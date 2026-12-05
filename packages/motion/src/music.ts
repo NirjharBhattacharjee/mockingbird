@@ -29,14 +29,25 @@ const CHUNK_SECONDS = 10;
  */
 export async function renderMusic(
   module: string,
-  { chrome: chromePath, out, params }: { chrome: string; out: string; params: MusicParams },
+  {
+    chrome: chromePath,
+    out,
+    params,
+    folders,
+  }: {
+    chrome: string;
+    out: string;
+    params: MusicParams;
+    /** The only folders it may read files from (#312). */
+    folders?: string[];
+  },
 ): Promise<void> {
   const url = pathToFileURL(module).href;
   let chrome: Chrome | undefined;
   const file = await open(out, "w");
   try {
     // gc(), for the page to clear away notes that have finished playing.
-    chrome = await launchChrome(chromePath, { flags: ["--js-flags=--expose-gc"] });
+    chrome = await launchChrome(chromePath, { flags: ["--js-flags=--expose-gc"], folders });
     // A page at the module's own address, so it and its relative imports load as files.
     const { targetId } = await chrome.send<{ targetId: string }>("Target.createTarget", { url });
     const { sessionId } = await chrome.send<{ sessionId: string }>("Target.attachToTarget", {
@@ -104,6 +115,8 @@ export async function renderMusic(
       })()`);
       await file.write(Buffer.from(piece, "base64"));
     }
+  } catch (error) {
+    throw chrome ? chrome.explain(error) : error;
   } finally {
     await file.close();
     await chrome?.close();

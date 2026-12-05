@@ -172,8 +172,16 @@ flowchart LR
   - A canvas script is imported by the runner itself, outside Chrome, so it
     runs only where there is an OS sandbox (macOS, Linux with a namespace);
     elsewhere `motion` refuses it and asks for a page. Chrome's own
-  sandbox can't start inside another, so it runs with `--no-sandbox`. The
-  page can read files as you, through `file://`, as a script can. Chrome is
+  sandbox can't start inside another, so it runs with `--no-sandbox`. A
+  motion page or music generator can read files through `file://` only in
+  its own folder, the fonts' folders and the plugin's (the kit, styles and
+  generators): the same `Fetch` gate fails any other file, after following
+  symlinks, so `fetch("../../x")` gets an error that names the file and the
+  folders the page may read (#312). A look board may also read the look's
+  folder; any other page keeps what it loads under its own. The sounds a page
+  lists in `mockingbird.audio` are read by ffmpeg, not Chrome, and aren't
+  limited this way. Caption pages don't run the agent's code and aren't
+  limited either. Chrome is
   pinned to one version and checked against its sha256 when pulled. A
   security fix in Chrome reaches users only when mockingbird bumps the pin,
   so the pin should move with Chrome's stable releases.

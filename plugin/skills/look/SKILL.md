@@ -254,7 +254,11 @@ The `edit` outline says `look look.ts (late-night radio), approved`.
 
 Now follow `viral-short` or `long-form`. Every graphic you make for the edit
 (titles, lower thirds, explainer scenes, chapter cards and overlays) is a
-`motion` page that imports the built look, as `look`'s reply shows:
+`motion` page that imports the built look, as `look`'s reply shows. A page
+reads files only in its own folder and the folders below it (#312), so keep
+the pages beside `look.ts` and its built `look.look.js`, or put the look in
+a folder under the pages, and keep each page's pictures and sounds under its
+folder too. A page that loads a file from anywhere else fails and names it.
 
 ```js
 import { page } from "KIT";

@@ -639,7 +639,7 @@ GPU (ANGLE on Metal on macOS, falling back to Chrome's software renderer when
 the GPU can't start; elsewhere, software), and 2D pages keep software
 rendering so their pixels don't change. On an M3, 10 s of a
 lit, shadowed 1920x1080 scene with footage as a texture drew in 33.4 s,
-against 199 s in software.
+against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
 
 ```html
 <!-- title.html -->

@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 
 /** A headless Chrome, driven over the DevTools protocol. */
 export type Chrome = {
@@ -18,6 +19,16 @@ export type Chrome = {
     timeout?: number,
   ) => Promise<T>;
   close: () => Promise<void>;
+  /** `error`, naming the first file the gate refused and the folders a page may read, if it refused one (#312). */
+  explain: (error: unknown) => unknown;
+};
+
+/** How Chrome starts for a page. */
+export type Launch = {
+  /** Draw WebGL on the GPU (macOS), for 3D pages. */
+  gpu?: boolean;
+  /** The only folders a page may read files from (#312); without it, any file on this computer. */
+  folders?: string[];
 };
 
 /** A paused request, as Fetch.requestPaused gives it. */
@@ -40,11 +51,16 @@ const COMMAND_TIMEOUT_MS = 60_000;
  * loopback included, goes to a proxy on the discard port, where nothing
  * answers; WebRTC may send UDP only through that proxy; and every request
  * any tab makes stops at the browser for `gate`, which lets through only a
- * file on this computer.
+ * file on this computer, and with `folders`, only one inside them (#312).
  */
 export async function launchChrome(
   path: string,
-  { wrap = [], gpu = false, flags = [] }: { wrap?: string[]; gpu?: boolean; flags?: string[] } = {},
+  {
+    wrap = [],
+    gpu = false,
+    flags = [],
+    folders,
+  }: { wrap?: string[]; flags?: string[] } & Launch = {},
 ): Promise<Chrome> {
   const profile = mkdtempSync(join(tmpdir(), "mockingbird-chrome-"));
   const [program = path, ...before] = [...wrap, path];
@@ -161,20 +177,23 @@ export async function launchChrome(
     });
   };
 
-  // Only a file here goes through. A file URL with a host is another
-  // machine's share on Windows (UNC, read over SMB), so it fails like http.
+  const refused: string[] = [];
   const gate = ({ requestId, request }: Paused) => {
-    let local = false;
-    try {
-      const url = new URL(request.url);
-      local = url.protocol === "file:" && url.host === "";
-    } catch {
-      // unparseable: failed
-    }
-    const [method, params] = local
+    const ok = readable(request.url, folders);
+    if (!ok && request.url.startsWith("file:")) refused.push(request.url);
+    const [method, params] = ok
       ? ["Fetch.continueRequest", { requestId }]
       : ["Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }];
     send(method as string, params).catch(() => {});
+  };
+
+  const explain = (error: unknown) => {
+    if (!folders || !refused[0]) return error;
+    const message = error instanceof Error ? error.message : String(error);
+    const more = refused.length > 1 ? ` and ${refused.length - 1} more` : "";
+    return new Error(
+      `${message} (Chrome refused ${refused[0]}${more}: a page may read files only in ${folders.join(", ")}, so move what it loads into one of them)`,
+    );
   };
 
   const close = async () => {
@@ -200,5 +219,36 @@ export async function launchChrome(
     await close();
     throw error;
   }
-  return { send, close };
+  return { send, close, explain };
+}
+
+/** A path with its symlinks followed; for one that isn't there, its nearest folder that is. */
+function real(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const up = dirname(path);
+    return up === path ? path : join(real(up), basename(path));
+  }
+}
+
+/**
+ * Whether the gate lets a page load `url`: a file on this computer and, with
+ * `folders`, one inside them once symlinks are followed, so a link inside a
+ * folder can't lead out of it (#312). A file URL with a host is another
+ * machine's share on Windows (UNC, read over SMB), so it fails like http.
+ */
+export function readable(url: string, folders?: string[]): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "file:" || parsed.host !== "") return false;
+    if (!folders) return true;
+    const path = real(fileURLToPath(parsed));
+    return folders.some((folder) => {
+      const r = relative(real(folder), path);
+      return r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r);
+    });
+  } catch {
+    return false; // unparseable, or a path with an encoded slash
+  }
 }

@@ -151,9 +151,13 @@ export async function lookBoard(
     );
     // A 3D look draws on the GPU, as a page that imports THREE does.
     const gpu = readFileSync(file, "utf8").includes('from "THREE"');
+    // The board imports the look from beside `file`, which may not be the page's folder (#312).
+    const folders = [dirname(file)];
     drawn = await motion(
       page,
-      path ? { path, duration, out: target, gpu } : { size, duration, out: target, gpu },
+      path
+        ? { path, duration, out: target, gpu, folders }
+        : { size, duration, out: target, gpu, folders },
     );
     // Twelve stills over the clip as drawn: over a shorter `path`, it's shorter than `duration`.
     const length = (await probe(target)).seconds || duration;
