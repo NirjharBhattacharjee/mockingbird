@@ -78,13 +78,13 @@ function make(ctx: any, t: number, m: any): Look {
     return 1 - Math.sin(((p - 0.75) / 0.25) * Math.PI) * 0.06;
   }
 
-  /** Pixel lettering: drawn small, then scaled up without smoothing so the pixels show. */
+  /** Pixel lettering: drawn on Silkscreen's 8 px grid, then scaled up unsmoothed. */
   function pixels(s: string, x: number, y: number, size: number, color: string, align = "center") {
-    const scale = Math.max(2, Math.round((size * u) / 13));
-    const key = `${s}|${scale}|${color}|${Math.round(size * u)}`;
+    const scale = Math.max(1, Math.round((size * u) / 8));
+    const key = `${s}|${scale}|${color}`;
     let tex = texts.get(key);
     if (!tex) {
-      const fs = Math.max(6, Math.round((size * u) / scale));
+      const fs = 8; // other sizes mangle its letters
       const probe = new OffscreenCanvas(4, 4).getContext("2d") as any;
       probe.font = `700 ${fs}px ${MONO}`;
       const w = Math.ceil(probe.measureText(s).width) + 2;
@@ -99,7 +99,7 @@ function make(ctx: any, t: number, m: any): Look {
       for (let i = 3; i < img.data.length; i += 4)
         img.data[i] = (img.data[i] as number) > 110 ? 255 : 0;
       c.putImageData(img, 0, 0);
-      texts.set(key, tex);
+      if (g.document?.fonts.status !== "loading") texts.set(key, tex);
     }
     const w = tex.width * scale;
     const h = tex.height * scale;
@@ -126,7 +126,7 @@ function make(ctx: any, t: number, m: any): Look {
     const y = cy - (1 - f) * 60 * u;
     ctx.save();
     ctx.globalAlpha = clamp(f * 3);
-    ctx.font = `700 ${Math.round(size * u)}px ${MONO}`;
+    ctx.font = `700 ${8 * Math.max(1, Math.round((size * u) / 8))}px ${MONO}`;
     const w = ctx.measureText(s).width * 1.15 + size * 1.2 * u;
     const h = size * 1.6 * u;
     const left = align === "center" ? cx - w / 2 : align === "right" ? cx - w : cx;
@@ -193,7 +193,7 @@ function make(ctx: any, t: number, m: any): Look {
       if (n <= 0) return;
       const shown = s.toUpperCase().slice(0, Math.ceil(n));
       ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${MONO}`;
+      ctx.font = `700 ${8 * Math.max(1, Math.round((size * u) / 8))}px ${MONO}`;
       const full = ctx.measureText(s.toUpperCase()).width * 1.15 + size * u;
       const left = align === "center" ? X(x) - full / 2 : align === "right" ? X(x) - full : X(x);
       ctx.fillStyle = "rgba(255,246,230,0.85)";

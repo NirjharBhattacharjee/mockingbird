@@ -46,9 +46,9 @@ export type Theme = {
 // Pinned fonts (#276): `models pull chrome` downloads them, so every machine draws the same.
 // Then colour emoji, for an emoji in a title or a label (#276).
 const FACES = {
-  display: 'Inter, "Noto Color Emoji"',
-  serif: '"Charis SIL", "Noto Color Emoji"',
-  mono: '"JetBrains Mono", "Noto Color Emoji"',
+  display: 'Inter, "Noto Color Emoji", sans-serif',
+  serif: '"Charis SIL", "Noto Color Emoji", serif',
+  mono: '"JetBrains Mono", "Noto Color Emoji", monospace',
 };
 
 export const THEMES: Record<string, Theme> = {

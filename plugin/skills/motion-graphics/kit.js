@@ -1,9 +1,9 @@
 const DIR = decodeURIComponent(new URL(".", import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, "$1").replace(/\/$/, "");
 export const sfx = (name) => `${DIR}/assets/sfx/${name}.wav`;
 const FACES = {
-  display: 'Inter, "Noto Color Emoji"',
-  serif: '"Charis SIL", "Noto Color Emoji"',
-  mono: '"JetBrains Mono", "Noto Color Emoji"'
+  display: 'Inter, "Noto Color Emoji", sans-serif',
+  serif: '"Charis SIL", "Noto Color Emoji", serif',
+  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
 };
 export const THEMES = {
   night: {

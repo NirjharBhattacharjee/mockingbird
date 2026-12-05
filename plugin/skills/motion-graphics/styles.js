@@ -1,9 +1,9 @@
 // plugin/skills/motion-graphics/kit.ts
 var DIR = decodeURIComponent(new URL(".", import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, "$1").replace(/\/$/, "");
 var FACES = {
-  display: 'Inter, "Noto Color Emoji"',
-  serif: '"Charis SIL", "Noto Color Emoji"',
-  mono: '"JetBrains Mono", "Noto Color Emoji"'
+  display: 'Inter, "Noto Color Emoji", sans-serif',
+  serif: '"Charis SIL", "Noto Color Emoji", serif',
+  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
 };
 var THEMES = {
   night: {
@@ -1903,7 +1903,8 @@ function make6(ctx, t, m) {
       b.fillText("Vol. III.", r + 4 * u, r - 3 * u);
       b.textAlign = "right";
       b.fillText("Pl. XXV.", W - r - 4 * u, r - 3 * u);
-      cache.set(key, c);
+      if (g.document?.fonts.status !== "loading")
+        cache.set(key, c);
     }
     ctx.drawImage(c, 0, 0);
   }
@@ -16960,7 +16961,8 @@ function make53(ctx, t, m) {
       for (let i = 3;i < d.data.length; i += 4)
         d.data[i] = d.data[i] > 100 ? 255 : 0;
       x.putImageData(d, 0, 0);
-      store_.text.set(key, img);
+      if (g.document?.fonts.status !== "loading")
+        store_.text.set(key, img);
     }
     return img;
   }
@@ -24716,7 +24718,7 @@ var BLOCK4 = {
   bad: "#C2412D",
   muted: "#9A8B70"
 };
-var SERIF17 = '"Charis SIL", "Noto Color Emoji", serif';
+var SERIF17 = '"Charis SIL", "Noto Sans JP", "Noto Color Emoji", serif';
 function make77(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const font = (size, w = 600) => `${w} ${Math.round(size * u)}px ${SERIF17}`;
@@ -25509,7 +25511,7 @@ function make79(ctx, t, m) {
     beam(lines, color, Math.max(1.2, size / 28));
     if (plain.length) {
       ctx.save();
-      ctx.font = `600 ${Math.round(7 * k)}px "JetBrains Mono", "Noto Color Emoji", monospace`;
+      ctx.font = `600 ${Math.round(7 * k)}px "JetBrains Mono", "Noto Sans SC", "Noto Color Emoji", monospace`;
       ctx.fillStyle = color;
       ctx.shadowColor = color;
       ctx.shadowBlur = 8 * u;
@@ -25798,11 +25800,11 @@ function make80(ctx, t, m) {
     return 1 - Math.sin((p - 0.75) / 0.25 * Math.PI) * 0.06;
   }
   function pixels(s, x, y, size, color, align = "center") {
-    const scale = Math.max(2, Math.round(size * u / 13));
-    const key = `${s}|${scale}|${color}|${Math.round(size * u)}`;
+    const scale = Math.max(1, Math.round(size * u / 8));
+    const key = `${s}|${scale}|${color}`;
     let tex = texts.get(key);
     if (!tex) {
-      const fs = Math.max(6, Math.round(size * u / scale));
+      const fs = 8;
       const probe = new OffscreenCanvas(4, 4).getContext("2d");
       probe.font = `700 ${fs}px ${MONO14}`;
       const w = Math.ceil(probe.measureText(s).width) + 2;
@@ -25816,7 +25818,8 @@ function make80(ctx, t, m) {
       for (let i = 3;i < img.data.length; i += 4)
         img.data[i] = img.data[i] > 110 ? 255 : 0;
       c.putImageData(img, 0, 0);
-      texts.set(key, tex);
+      if (g.document?.fonts.status !== "loading")
+        texts.set(key, tex);
     }
     const w = tex.width * scale;
     const h = tex.height * scale;
@@ -25833,7 +25836,7 @@ function make80(ctx, t, m) {
     const y = cy - (1 - f) * 60 * u;
     ctx.save();
     ctx.globalAlpha = clamp(f * 3);
-    ctx.font = `700 ${Math.round(size * u)}px ${MONO14}`;
+    ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
     const w = ctx.measureText(s).width * 1.15 + size * 1.2 * u;
     const h = size * 1.6 * u;
     const left = align === "center" ? cx - w / 2 : align === "right" ? cx - w : cx;
@@ -25891,7 +25894,7 @@ function make80(ctx, t, m) {
         return;
       const shown = s.toUpperCase().slice(0, Math.ceil(n));
       ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${MONO14}`;
+      ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
       const full = ctx.measureText(s.toUpperCase()).width * 1.15 + size * u;
       const left = align === "center" ? X(x) - full / 2 : align === "right" ? X(x) - full : X(x);
       ctx.fillStyle = "rgba(255,246,230,0.85)";
