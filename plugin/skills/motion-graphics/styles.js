@@ -25801,7 +25801,7 @@ function make80(ctx, t, m) {
   }
   function pixels(s, x, y, size, color, align = "center") {
     const scale = Math.max(1, Math.round(size * u / 8));
-    const key = `${s}|${scale}|${color}|${Math.round(size * u)}`;
+    const key = `${s}|${scale}|${color}`;
     let tex = texts.get(key);
     if (!tex) {
       const fs = 8;
@@ -25836,7 +25836,7 @@ function make80(ctx, t, m) {
     const y = cy - (1 - f) * 60 * u;
     ctx.save();
     ctx.globalAlpha = clamp(f * 3);
-    ctx.font = `700 ${Math.round(size * u)}px ${MONO14}`;
+    ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
     const w = ctx.measureText(s).width * 1.15 + size * 1.2 * u;
     const h = size * 1.6 * u;
     const left = align === "center" ? cx - w / 2 : align === "right" ? cx - w : cx;
@@ -25894,7 +25894,7 @@ function make80(ctx, t, m) {
         return;
       const shown = s.toUpperCase().slice(0, Math.ceil(n));
       ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${MONO14}`;
+      ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
       const full = ctx.measureText(s.toUpperCase()).width * 1.15 + size * u;
       const left = align === "center" ? X(x) - full / 2 : align === "right" ? X(x) - full : X(x);
       ctx.fillStyle = "rgba(255,246,230,0.85)";
