@@ -9,7 +9,7 @@
   "docs/ARCHITECTURE.md": { "max": 631, "why": "legacy, shrink by refactor (#300)" },
   "docs/MCP.md": { "max": 835, "why": "legacy, shrink by refactor (#300)" },
   "packages/captions/src/index.ts": { "max": 453, "why": "legacy, shrink by refactor (#300)" },
-  "packages/motion/src/html.ts": { "max": 497, "why": "legacy, shrink by refactor (#300)" },
+  "packages/motion/src/html.ts": { "max": 499, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/src/export.ts": { "max": 557, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/src/index.ts": { "max": 1459, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/test/timeline.test.ts": {

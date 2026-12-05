@@ -224,6 +224,7 @@ export async function renderHtml(
     alpha = false,
     videoFilters = "",
     gpu = false,
+    folders,
   }: {
     chrome: string;
     out: string;
@@ -249,6 +250,7 @@ export async function renderHtml(
     videoFilters?: string;
     /** Draw WebGL on the GPU (macOS), for 3D pages; see launchChrome. */
     gpu?: boolean;
+    folders?: string[];
   },
 ): Promise<number> {
   if (alpha && video) throw new Error("alpha is for a page on its own, not over a video");
@@ -269,7 +271,7 @@ export async function renderHtml(
   let pictures: AsyncGenerator<Uint8Array> | undefined;
   let drawn = 0;
   try {
-    chrome = await launchChrome(chromePath, { gpu });
+    chrome = await launchChrome(chromePath, { gpu, folders });
     const browser = chrome;
     const tabs = await Promise.all(
       Array.from({ length: Math.min(tabCount, total) }, () => openTab(browser, page, scene, clock)),

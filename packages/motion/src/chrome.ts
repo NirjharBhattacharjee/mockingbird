@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 
 /** A headless Chrome, driven over the DevTools protocol. */
 export type Chrome = {
@@ -40,12 +41,33 @@ const COMMAND_TIMEOUT_MS = 60_000;
  * loopback included, goes to a proxy on the discard port, where nothing
  * answers; WebRTC may send UDP only through that proxy; and every request
  * any tab makes stops at the browser for `gate`, which lets through only a
- * file on this computer.
+ * file on this computer, and with `folders`, only one inside them (#312).
  */
 export async function launchChrome(
   path: string,
-  { wrap = [], gpu = false, flags = [] }: { wrap?: string[]; gpu?: boolean; flags?: string[] } = {},
+  {
+    wrap = [],
+    gpu = false,
+    flags = [],
+    folders,
+  }: { wrap?: string[]; gpu?: boolean; flags?: string[]; folders?: string[] } = {},
 ): Promise<Chrome> {
+  // Real paths, so a symlink inside a folder can't lead out of it, and macOS's
+  // /var and /private/var are the same folder.
+  const real = (path: string) => {
+    try {
+      return realpathSync.native(path);
+    } catch {
+      return resolve(path); // not there: it fails to load anyway
+    }
+  };
+  const allowed = folders?.map(real);
+  const inside = (path: string) =>
+    !allowed ||
+    allowed.some((folder) => {
+      const r = relative(folder, real(path));
+      return r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r);
+    });
   const profile = mkdtempSync(join(tmpdir(), "mockingbird-chrome-"));
   const [program = path, ...before] = [...wrap, path];
   const proc = spawn(
@@ -161,13 +183,14 @@ export async function launchChrome(
     });
   };
 
-  // Only a file here goes through. A file URL with a host is another
-  // machine's share on Windows (UNC, read over SMB), so it fails like http.
+  // Only a file here, in `folders` if given, goes through. A file URL with a
+  // host is another machine's share on Windows (UNC, read over SMB), so it
+  // fails like http.
   const gate = ({ requestId, request }: Paused) => {
     let local = false;
     try {
       const url = new URL(request.url);
-      local = url.protocol === "file:" && url.host === "";
+      local = url.protocol === "file:" && url.host === "" && inside(fileURLToPath(url));
     } catch {
       // unparseable: failed
     }

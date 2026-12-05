@@ -9,9 +9,14 @@
  */
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderHtml, renderMusic } from "@mockingbird/motion";
+import { PLUGIN } from "../guide.ts";
 
 const { script, chrome, music, ...options } = JSON.parse(process.argv[2] ?? "{}");
+// The page reads files only from its own folder, its fonts' and the plugin's kit, styles and generators (#312).
+const fonts: { url: string }[] = options.fonts ?? [];
+const folders = [dirname(script), PLUGIN, ...fonts.map((f) => dirname(fileURLToPath(f.url)))];
 
 /** A list of sounds with paths from the page's folder. */
 function soundsOf(listed: unknown, where: string) {
@@ -27,7 +32,7 @@ function soundsOf(listed: unknown, where: string) {
 
 try {
   if (music) {
-    await renderMusic(script, { chrome, ...options });
+    await renderMusic(script, { chrome, folders, ...options });
     console.log(JSON.stringify({ made: true }));
     process.exit(0);
   }
@@ -37,6 +42,7 @@ try {
   const frames = await renderHtml(script, {
     ...options,
     chrome,
+    folders,
     // Checked once the page has loaded, before drawing, so a typo costs no render.
     onLoad: ({ audio }) => {
       sounds = soundsOf(audio, `${script}'s \`mockingbird.audio\``);

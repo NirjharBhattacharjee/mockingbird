@@ -1,5 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -348,6 +356,41 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml (integration)"
         duration: 1,
       }),
     ).rejects.toThrow(`couldn't load ${remote}`);
+  }, 60_000);
+
+  test("a page reads files only in the folders it's given (#312)", async () => {
+    const own = join(dir, "own");
+    const kit = join(dir, "kit");
+    mkdirSync(own, { recursive: true });
+    mkdirSync(kit, { recursive: true });
+    for (const f of [join(own, "in.txt"), join(kit, "kit.txt"), join(dir, "secret.txt")]) {
+      writeFileSync(f, "x");
+    }
+    const path = join(own, "escape.html");
+    // An image, a module or a fetch all go through the same gate; fetch is what the issue names.
+    const reads = (urls: string[]) =>
+      writeFileSync(
+        path,
+        `<!doctype html><script>window.mockingbird.draw = async () => {
+          for (const u of ${JSON.stringify(urls)}) await (await fetch(u)).text();
+        };</script>`,
+      );
+    const render = () =>
+      renderHtml(path, {
+        chrome: chrome(),
+        out: join(dir, "escape.mp4"),
+        width: 8,
+        height: 8,
+        fps: 1,
+        duration: 1,
+        folders: [own, kit],
+      });
+    reads(["in.txt", pathToFileURL(join(kit, "kit.txt")).href]);
+    expect(await render()).toBe(1);
+    for (const url of ["../secret.txt", pathToFileURL(join(dir, "secret.txt")).href]) {
+      reads([url]);
+      await expect(render()).rejects.toThrow(/Failed to fetch/);
+    }
   }, 60_000);
 
   test("any tab launchChrome opens is covered, with no setup of its own (#157)", async () => {
