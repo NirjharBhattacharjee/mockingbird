@@ -834,10 +834,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render (integration)", ()
       const dir = mkdtempSync(join(tmpdir(), "mb-subject-"));
       const home = process.env.MOCKINGBIRD_HOME;
       try {
-        // A home of its own, so nothing lands in the real cache; the model comes over by a link.
+        // A home of its own, so nothing lands in the real cache; the model is copied in (a link needs rights Windows may not give).
         process.env.MOCKINGBIRD_HOME = join(dir, "home");
         mkdirSync(join(dir, "home", "models"), { recursive: true });
-        symlinkSync(modnet, join(dir, "home", "models", "modnet.onnx"));
+        copyFileSync(modnet, join(dir, "home", "models", "modnet.onnx"));
         const src = join(dir, "talk.mp4");
         Bun.spawnSync([
           ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],

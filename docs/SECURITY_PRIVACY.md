@@ -95,10 +95,11 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
   the same way. `models pull modnet` fetches MODNet, the 26 MB model
   subject masks run, from a pinned Hugging Face commit, checked the same
   way. `mockingbird setup` runs
-  the same downloads (only the fonts where there's no pinned Chrome) after showing their size and hosts, and `brew install`
-  for a missing ffmpeg or whisper-cpp after naming them; each only on a yes
-  (or `--yes`). Homebrew fetches and checks its own downloads. No update
-  checks.
+  the same downloads (all but MODNet, which only `models pull modnet`
+  fetches; just the fonts where there's no pinned Chrome), after showing
+  their size and hosts, and `brew install` for a missing ffmpeg or
+  whisper-cpp after naming them; each only on a yes (or `--yes`). Homebrew
+  fetches and checks its own downloads. No update checks.
 - **`mockingbird mcp` opens no port.** The agent starts it and talks over
   stdin and stdout.
 - **The stack rule is a security control.** Every dependency is code in

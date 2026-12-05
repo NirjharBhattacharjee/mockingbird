@@ -1,14 +1,16 @@
 /**
  * Subject masks (#260): a grey video of a clip's stretch of its source, white
  * where MODNet sees the person, for a mask with `shape: "subject"`. Made
- * before the render and kept in the cache, keyed by the source, the stretch
- * and the model, so a second render reuses it.
+ * before the render and kept in the cache, keyed by the source (path, mtime,
+ * bytes), the stretch, the frame rate and the model, so a second render reuses it.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
 import { MODNET_FILE } from "../models.ts";
+import type { Effect } from "./catalog.ts";
+import type { Mask } from "./masks.ts";
 
 export type MaskJob = {
   path: string;
@@ -24,21 +26,30 @@ export type MaskJob = {
 
 let loaded: { model: string; matte: Promise<SubjectMatte> } | undefined;
 
+export const isSubject = (e: Effect) => (e.mask as Mask | undefined)?.shape === "subject";
+
+/** For a sound-only pass, which needs no matte: the effect stays for its sound (reverse). */
+export const unmaskSubjects = (effects?: Effect[]) =>
+  effects?.map((e) => (isSubject(e) ? { ...e, mask: undefined } : e));
+
 /** The mask video's path, made if it isn't in the cache. Logs its speed. */
 export async function subjectMask(
   job: MaskJob,
   log: (m: string) => void = () => {},
 ): Promise<string> {
   const path = resolve(job.path);
+  const stat = statSync(path);
   // The filters before the matte are in the key too: a changed HDR conversion makes a new mask.
   const key = createHash("sha256")
     .update(
       [
         path,
-        statSync(path).mtimeMs,
+        stat.mtimeMs,
+        stat.size,
         job.from,
         job.to,
         job.size,
+        job.fps,
         job.prefix,
         MODNET_FILE.sha256,
       ].join("|"),
@@ -73,7 +84,7 @@ export async function subjectMask(
   const decode = Bun.spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error"],
-      ...["-ss", String(job.from), "-t", String(job.to - job.from), "-i", path, "-an"],
+      ...["-ss", String(job.from), "-t", String(job.to - job.from), "-i", path, "-map", "0:v:0"],
       // At the rate the encoder labels it, so a variable-rate phone clip doesn't drift.
       ...["-vf", `${job.prefix}fps=${job.fps},scale=${width}:${height},format=rgb24`],
       ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],

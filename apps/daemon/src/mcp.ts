@@ -36,7 +36,7 @@ import { clock, fineClock } from "./clock.ts";
 import { type Ctx, EFFECTS, type Effect } from "./effects/catalog.ts";
 import { checkEffects, effectFilters, masked, pictureSteps } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
-import { subjectMask } from "./effects/subject.ts";
+import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
 import { guide, PLUGIN, playbooks } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { even, probe, quoted } from "./inspect/probe.ts";
@@ -1531,17 +1531,16 @@ async function renderCut(
     silent: audio && !of(c).audio,
     sdr: toSdrFor(of(c).transfer) ?? (hdr ? BT709 : undefined),
   }));
-  // A subject mask is made before the graph: MODNet runs outside ffmpeg (#260).
-  const subject = (e: Effect) => (e.mask as Mask | undefined)?.shape === "subject";
+  // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
   // Said before any mask is made, which can take minutes.
   for (const fx of [...adjust.map((a) => a.effects), ...inserts.map((i) => i.effects ?? [])]) {
-    if (fx.some(subject)) {
+    if (fx.some(isSubject)) {
       throw new Error("A subject mask goes on a clip's effects, not a layer or insert's.");
     }
   }
-  // A sound-only pass never draws the picture.
+  if (soundOnly) for (const c of shaped) c.effects = unmaskSubjects(c.effects);
   for (const c of soundOnly ? [] : shaped) {
-    if (!c.effects?.some(subject)) continue;
+    if (!c.effects?.some(isSubject)) continue;
     const from = of(c);
     const file = await subjectMask(
       {
@@ -1552,7 +1551,7 @@ async function renderCut(
       (m) => console.error(m),
     );
     c.effects = c.effects.map((e) =>
-      subject(e) ? { ...e, mask: { ...(e.mask as Mask), file, size: from.size } } : e,
+      isSubject(e) ? { ...e, mask: { ...(e.mask as Mask), file, size: from.size } } : e,
     );
   }
   // HDR b-roll too: a video insert is probed for its transfer, a still has none.
