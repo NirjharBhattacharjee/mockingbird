@@ -460,7 +460,8 @@ async function openTab(chrome: Chrome, page: string, scene: PageScene, clock: st
   if (errorText) throw new Error(`Chrome couldn't open ${page}: ${errorText}`);
   const ready = await evaluate(chrome, session, "__mockingbird.ready()");
   const { errors, audio, drawVideo } = ready as Omit<Tab, "session"> & { errors: string[] };
-  if (errors.length) throw new Error(`${page} failed while loading: ${errors[0]}`);
+  const failed = errors[0] ?? (chrome.refused[0] && `couldn't load ${chrome.refused[0]}`);
+  if (failed) throw new Error(`${page} failed while loading: ${failed}`);
   return { session, audio, drawVideo };
 }
 
