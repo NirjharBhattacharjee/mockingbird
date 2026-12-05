@@ -9,6 +9,8 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
 import { MODNET_FILE } from "../models.ts";
+import type { Effect } from "./catalog.ts";
+import type { Mask } from "./masks.ts";
 
 export type MaskJob = {
   path: string;
@@ -23,6 +25,12 @@ export type MaskJob = {
 };
 
 let loaded: { model: string; matte: Promise<SubjectMatte> } | undefined;
+
+export const isSubject = (e: Effect) => (e.mask as Mask | undefined)?.shape === "subject";
+
+/** For a sound-only pass, which needs no matte: the effect stays for its sound (reverse). */
+export const unmaskSubjects = (effects?: Effect[]) =>
+  effects?.map((e) => (isSubject(e) ? { ...e, mask: undefined } : e));
 
 /** The mask video's path, made if it isn't in the cache. Logs its speed. */
 export async function subjectMask(
