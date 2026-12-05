@@ -120,8 +120,8 @@ Constraints, not preferences. Check any proposed change against them.
    page in the browser.
 3. **Local-first, no exceptions.** No network call happens in normal
    operation. The only network activity is a download the user asks for:
-   `mockingbird models pull` (and `models pull chrome`, `models pull modnet`), the installer, which
-   runs both, or `mockingbird setup`, which runs the same downloads and
+   `mockingbird models pull` (and `models pull chrome`, and `models pull modnet`, which only a subject mask needs), the installer, which
+   runs the first two, or `mockingbird setup`, which runs the same downloads and
    `brew install` after asking. See [§9](#9-everything-is-local).
 4. **Headless-testable.** Every tool runs and is tested with no GUI, no mic
    and no permission prompt: feed it a file, assert on the output.
@@ -402,7 +402,7 @@ MCP server is its own short-lived process.
   Chrome and its fonts, and `models pull modnet` for subject masks), which names each URL and checks each file's sha256. On Linux and
   Windows `models pull` also downloads whisper.cpp's own whisper-server
   build (release b5454, pinned sha256) into `~/.mockingbird/bin`.
-  `mockingbird setup` runs the same downloads only after showing their size
+  `mockingbird setup` runs the same downloads, all but MODNet, only after showing their size
   and hosts and getting a yes, and asks before `brew install` for a missing
   ffmpeg or whisper-cpp (Homebrew fetches and checks those itself).
   mockingbird never checks for updates.

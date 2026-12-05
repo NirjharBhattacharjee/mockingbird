@@ -1531,7 +1531,7 @@ async function renderCut(
     silent: audio && !of(c).audio,
     sdr: toSdrFor(of(c).transfer) ?? (hdr ? BT709 : undefined),
   }));
-  // A subject mask is made before the graph: MODNet runs outside ffmpeg (#260).
+  // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only drops it.
   const subject = (e: Effect) => (e.mask as Mask | undefined)?.shape === "subject";
   // Said before any mask is made, which can take minutes.
   for (const fx of [...adjust.map((a) => a.effects), ...inserts.map((i) => i.effects ?? [])]) {
@@ -1539,7 +1539,7 @@ async function renderCut(
       throw new Error("A subject mask goes on a clip's effects, not a layer or insert's.");
     }
   }
-  // A sound-only pass never draws the picture.
+  if (soundOnly) for (const c of shaped) c.effects = c.effects?.filter((e) => !subject(e));
   for (const c of soundOnly ? [] : shaped) {
     if (!c.effects?.some(subject)) continue;
     const from = of(c);
