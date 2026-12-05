@@ -254,6 +254,10 @@ or zoom. A box that looks right on one still can drift on the next.
   for each `motion` call.
 - Call `picture(path)` for every image at the top of the script, so the page
   waits for it to load; `photo({ path })` and the grain use it too.
+- A page reads files only in its own folder and the folders below it, besides
+  the kit and the fonts (#312). Keep its images, sounds and the built
+  `look.look.js` there; a page that loads one from anywhere else fails and
+  says which file and which folders.
 - Everything is a function of `t`: no state between frames, no `Date`, no
   `Math.random()` (`hash(n)` is a fixed random). Work things out once from
   `m.cues` and cache them at module level, as the templates do with

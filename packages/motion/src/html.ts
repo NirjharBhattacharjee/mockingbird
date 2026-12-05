@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { pathToFileURL } from "node:url";
 import type { Subprocess } from "bun";
-import { type Chrome, launchChrome } from "./chrome.ts";
+import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import type { Cue } from "./index.ts";
 
 /** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
@@ -248,10 +248,7 @@ export async function renderHtml(
     alpha?: boolean;
     /** Filters every frame of `video` goes through first, e.g. the engine's HDR-to-SDR conversion. */
     videoFilters?: string;
-    /** Draw WebGL on the GPU (macOS), for 3D pages; see launchChrome. */
-    gpu?: boolean;
-    folders?: string[];
-  },
+  } & Launch,
 ): Promise<number> {
   if (alpha && video) throw new Error("alpha is for a page on its own, not over a video");
   if (!(Number.isInteger(tabCount) && tabCount >= 1)) {
@@ -396,7 +393,7 @@ export async function renderHtml(
     encoder?.kill("SIGKILL");
     await encoder?.exited;
     rmSync(out, { force: true });
-    throw error;
+    throw chrome ? chrome.explain(error) : error;
   } finally {
     // A decoder cut short is blocked writing frames nobody reads.
     decoder?.kill("SIGKILL");

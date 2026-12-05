@@ -38,7 +38,7 @@ export async function renderMusic(
     chrome: string;
     out: string;
     params: MusicParams;
-    /** The only folders it may read files from; see launchChrome (#312). */
+    /** The only folders it may read files from (#312). */
     folders?: string[];
   },
 ): Promise<void> {
@@ -115,6 +115,8 @@ export async function renderMusic(
       })()`);
       await file.write(Buffer.from(piece, "base64"));
     }
+  } catch (error) {
+    throw chrome ? chrome.explain(error) : error;
   } finally {
     await file.close();
     await chrome?.close();

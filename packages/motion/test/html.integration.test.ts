@@ -389,7 +389,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml (integration)"
     expect(await render()).toBe(1);
     for (const url of ["../secret.txt", pathToFileURL(join(dir, "secret.txt")).href]) {
       reads([url]);
-      await expect(render()).rejects.toThrow(/Failed to fetch/);
+      await expect(render()).rejects.toThrow(
+        /Failed to fetch.*Chrome refused file:.*a page may read files only in/,
+      );
     }
   }, 60_000);
 

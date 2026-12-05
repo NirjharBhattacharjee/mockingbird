@@ -13,10 +13,23 @@ import { fileURLToPath } from "node:url";
 import { renderHtml, renderMusic } from "@mockingbird/motion";
 import { PLUGIN } from "../guide.ts";
 
-const { script, chrome, music, ...options } = JSON.parse(process.argv[2] ?? "{}");
+const {
+  script,
+  chrome,
+  music,
+  folders: more = [],
+  ...options
+} = JSON.parse(process.argv[2] ?? "{}");
 // The page reads files only from its own folder, its fonts' and the plugin's kit, styles and generators (#312).
 const fonts: { url: string }[] = options.fonts ?? [];
-const folders = [dirname(script), PLUGIN, ...fonts.map((f) => dirname(fileURLToPath(f.url)))];
+const folders = [
+  ...new Set([
+    dirname(script),
+    PLUGIN,
+    ...fonts.map((f) => dirname(fileURLToPath(f.url))),
+    ...more,
+  ]),
+];
 
 /** A list of sounds with paths from the page's folder. */
 function soundsOf(listed: unknown, where: string) {
