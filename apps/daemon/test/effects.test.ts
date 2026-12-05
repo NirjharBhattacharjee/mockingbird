@@ -167,6 +167,18 @@ test("inserts take a box, a blend and effects; adjustment layers go under the te
   );
 });
 
+test("an adjustment layer off the frame grid starts at its first whole frame (#290)", () => {
+  const graph = renderGraph([{ from: 0, to: 4 }], {
+    audio: false,
+    size: "640x360",
+    fps: 29.97,
+    adjust: [{ start: 1.1, end: 3, effects: [{ name: "color", saturation: 0 }] }],
+  });
+  // 1.1 s is frame 32.967, so the layer's first frame is 33, and the blank frames pad up to it.
+  expect(graph).toContain("[ae0]trim=start_frame=33:end=3,");
+  expect(graph).toContain("tpad=start=33:stop=1[ad0]");
+});
+
 test("interpolate makes new frames before the frame rate is set (#200)", () => {
   const graph = renderGraph([{ from: 0, to: 1, speed: 0.25, effects: [{ name: "interpolate" }] }], {
     audio: false,
