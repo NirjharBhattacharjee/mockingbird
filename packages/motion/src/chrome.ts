@@ -21,6 +21,8 @@ export type Chrome = {
   close: () => Promise<void>;
   /** `error`, naming the first file the gate refused and the folders a page may read, if it refused one (#312). */
   explain: (error: unknown) => unknown;
+  /** Each file URL the gate refused, in order: Chrome sometimes fires no `error` for a refused image (#289). */
+  refused: readonly string[];
 };
 
 /** How Chrome starts for a page. */
@@ -219,7 +221,7 @@ export async function launchChrome(
     await close();
     throw error;
   }
-  return { send, close, explain };
+  return { send, close, explain, refused };
 }
 
 /** A path with its symlinks followed; for one that isn't there, its nearest folder that is. */
