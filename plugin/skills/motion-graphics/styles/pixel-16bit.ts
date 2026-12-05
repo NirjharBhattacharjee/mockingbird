@@ -75,7 +75,7 @@ function make(ctx: any, t: number, m: any): Look {
       const d = x.getImageData(0, 0, img.width, img.height);
       for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 100 ? 255 : 0;
       x.putImageData(d, 0, 0);
-      store_.text.set(key, img);
+      if (g.document?.fonts.status !== "loading") store_.text.set(key, img);
     }
     return img;
   }

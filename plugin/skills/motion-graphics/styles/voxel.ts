@@ -78,13 +78,13 @@ function make(ctx: any, t: number, m: any): Look {
     return 1 - Math.sin(((p - 0.75) / 0.25) * Math.PI) * 0.06;
   }
 
-  /** Pixel lettering: drawn small, then scaled up without smoothing so the pixels show. */
+  /** Pixel lettering: drawn on Silkscreen's 8 px grid, then scaled up unsmoothed. */
   function pixels(s: string, x: number, y: number, size: number, color: string, align = "center") {
-    const scale = Math.max(2, Math.round((size * u) / 13));
+    const scale = Math.max(1, Math.round((size * u) / 8));
     const key = `${s}|${scale}|${color}|${Math.round(size * u)}`;
     let tex = texts.get(key);
     if (!tex) {
-      const fs = Math.max(6, Math.round((size * u) / scale));
+      const fs = 8; // other sizes mangle its letters
       const probe = new OffscreenCanvas(4, 4).getContext("2d") as any;
       probe.font = `700 ${fs}px ${MONO}`;
       const w = Math.ceil(probe.measureText(s).width) + 2;
@@ -99,7 +99,7 @@ function make(ctx: any, t: number, m: any): Look {
       for (let i = 3; i < img.data.length; i += 4)
         img.data[i] = (img.data[i] as number) > 110 ? 255 : 0;
       c.putImageData(img, 0, 0);
-      texts.set(key, tex);
+      if (g.document?.fonts.status !== "loading") texts.set(key, tex);
     }
     const w = tex.width * scale;
     const h = tex.height * scale;

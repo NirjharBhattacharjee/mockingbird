@@ -93,7 +93,7 @@ function make(ctx: any, t: number, m: any): Look {
       b.fillText("Vol. III.", r + 4 * u, r - 3 * u);
       b.textAlign = "right";
       b.fillText("Pl. XXV.", W - r - 4 * u, r - 3 * u);
-      cache.set(key, c);
+      if (g.document?.fonts.status !== "loading") cache.set(key, c);
     }
     ctx.drawImage(c, 0, 0);
   }

@@ -379,11 +379,9 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     return 1;
   }
   const mb = deps.mbHome ?? mockingbirdHome();
+  const system = `${deps.platform ?? process.platform}-${deps.arch ?? process.arch}`;
   // Linux and Windows download whisper.cpp's own build with the models, no Homebrew needed.
-  const pinned = pinnedWhisper(
-    mb,
-    `${deps.platform ?? process.platform}-${deps.arch ?? process.arch}`,
-  );
+  const pinned = pinnedWhisper(mb, system);
   const server = broken.find((c) => c.name === "whisper-server");
   // Only a missing one is installed here; an override or a build that won't start needs the person.
   const noServer = server?.install !== undefined;
@@ -424,30 +422,32 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
 
   // Not needed to transcribe or cut, so a no or a failed download carries on.
   const override = (deps.env ?? process.env).MOCKINGBIRD_CHROME;
+  const chromePin = pinnedChrome(mb, system);
   if (override && !findChrome(deps.env ?? process.env, mb)) {
     log(
       `MOCKINGBIRD_CHROME is ${override}, which isn't a program that can run: point it at a Chrome that runs, or unset it.`,
     );
-  } else if (
-    (!findChrome(deps.env ?? process.env, mb) || missingFonts(mb).length) &&
-    pinnedChrome(mb)
-  ) {
-    if (
-      ask(
-        "Download the headless Chrome that captions and motion graphics draw in, and its fonts (about 150 MB), from storage.googleapis.com and raw.githubusercontent.com? [Y/n]",
-      )
-    ) {
+  } else if (missingFonts(mb).length || (chromePin && !findChrome(deps.env ?? process.env, mb))) {
+    const what = chromePin
+      ? "the headless Chrome that captions and motion graphics draw in, and its fonts (about 150 MB), from storage.googleapis.com and raw.githubusercontent.com"
+      : "the fonts that captions and motion graphics use (about 60 MB), from raw.githubusercontent.com";
+    if (ask(`Download ${what}? [Y/n]`)) {
       // A pull that throws (an unpack that fails) counts as a failed download, not the end of setup.
       const code = await (deps.pullChrome ?? (() => Promise.resolve(1)))().catch((error) => {
         log(`Chrome: ${error instanceof Error ? error.message : error}`);
         return 1;
       });
-      if (code !== 0) {
-        log("Chrome didn't download: run `mockingbird models pull chrome` to try again.");
+      // With no pin the pull exits 1 even when the fonts arrived, and says why itself.
+      if (chromePin ? code !== 0 : missingFonts(mb).length) {
+        log(
+          `${chromePin ? "Chrome" : "The fonts"} didn't download: run \`mockingbird models pull chrome\` to try again.`,
+        );
       }
     } else {
       log(
-        "Skipped Chrome: captions become plain subtitles, and motion and music can't run (`mockingbird models pull chrome`).",
+        chromePin
+          ? "Skipped Chrome: captions become plain subtitles, and motion and music can't run (`mockingbird models pull chrome`)."
+          : "Skipped the fonts: styles draw in a fallback (`mockingbird models pull chrome`).",
       );
     }
   }
