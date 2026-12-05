@@ -160,7 +160,7 @@ test("inserts take a box, a blend and effects; adjustment layers go under the te
   expect(graph).toContain("crop=160:90,setsar=1[ib0]");
   expect(graph).toContain("[c0][i0]overlay=x=320:y=36:eof_action=pass");
   expect(graph).toContain("blend=all_mode=screen:eof_action=pass");
-  expect(graph).toContain("[ae2]trim=start=2:end=3,setpts=PTS-STARTPTS[ar2]");
+  expect(graph).toContain("[ae2]trim=start_frame=60:end=3,setpts=PTS-STARTPTS[ar2]");
   // The text is laid last, over the adjusted picture.
   expect(graph.indexOf("[ak2][ad2]overlay")).toBeLessThan(
     graph.indexOf("overlay=x=(main_w-overlay_w)/2"),

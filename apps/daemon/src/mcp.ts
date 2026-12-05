@@ -370,12 +370,14 @@ export function renderGraph(
     }
     const ctx = { width: W, height: H, fps, length: end - start };
     if (kind === "adjust") {
-      // Its stretch of everything under it, through its effects, laid back over it.
+      // Its stretch of everything under it, through its effects, laid back over it. Blank frames
+      // before it stop overlay queueing (#290); one after it, or overlay drops its last frame.
+      const skip = Math.ceil(start * fps - 1e-6);
       return [
         `${label(i)}split[ak${i}][ae${i}]`,
-        `[ae${i}]trim=start=${start}:end=${end},setpts=PTS-STARTPTS[ar${i}]`,
+        `[ae${i}]trim=start_frame=${skip}:end=${end},setpts=PTS-STARTPTS[ar${i}]`,
         ...pictureSteps(layer.effects ?? [], `[ar${i}]`, `[ag${i}]`, ctx, `a${i}`),
-        `[ag${i}]setpts=PTS+${start}/TB[ad${i}]`,
+        `[ag${i}]tpad=start=${skip}:stop=1[ad${i}]`,
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
     }
@@ -421,7 +423,6 @@ export function renderGraph(
   const burnt = burn
     ? [`[laid]subtitles=filename=${CAPTIONS}:force_style='Alignment=2,MarginV=${margin}'[v]`]
     : [];
-
   const { length } = timeline(clips);
   return [
     ...parts,
