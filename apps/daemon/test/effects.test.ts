@@ -160,11 +160,23 @@ test("inserts take a box, a blend and effects; adjustment layers go under the te
   expect(graph).toContain("crop=160:90,setsar=1[ib0]");
   expect(graph).toContain("[c0][i0]overlay=x=320:y=36:eof_action=pass");
   expect(graph).toContain("blend=all_mode=screen:eof_action=pass");
-  expect(graph).toContain("[ae2]trim=start=2:end=3,setpts=PTS-STARTPTS[ar2]");
+  expect(graph).toContain("[ae2]trim=start_frame=60:end=3,setpts=PTS-STARTPTS[ar2]");
   // The text is laid last, over the adjusted picture.
   expect(graph.indexOf("[ak2][ad2]overlay")).toBeLessThan(
     graph.indexOf("overlay=x=(main_w-overlay_w)/2"),
   );
+});
+
+test("an adjustment layer off the frame grid starts at its first whole frame (#290)", () => {
+  const graph = renderGraph([{ from: 0, to: 4 }], {
+    audio: false,
+    size: "640x360",
+    fps: 29.97,
+    adjust: [{ start: 1.1, end: 3, effects: [{ name: "color", saturation: 0 }] }],
+  });
+  // 1.1 s is frame 32.967, so the layer's first frame is 33, and the blank frames pad up to it.
+  expect(graph).toContain("[ae0]trim=start_frame=33:end=3,");
+  expect(graph).toContain("tpad=start=33:stop=1[ad0]");
 });
 
 test("interpolate makes new frames before the frame rate is set (#200)", () => {
