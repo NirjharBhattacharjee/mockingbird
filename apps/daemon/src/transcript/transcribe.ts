@@ -1,24 +1,24 @@
 import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
-import { loadAudio, type PcmAudio } from "@mockingbird/audio";
+import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { applyCorrections, correctNames } from "@mockingbird/store";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import {
   type Engines,
-  enginesFor,
+  languageCode,
   type ModelChoice,
   requireFile,
   WHISPER_LANGUAGES,
 } from "../runtime.ts";
 import { readDictionary } from "./dictionary.ts";
+import { enginesFor } from "./engines.ts";
+import { languageNotes } from "./languages.ts";
 
 /**
  * Groups VAD's speech segments into chunks of at most `maxSamples`, so a long
  * recording goes to Whisper a piece at a time: each piece keeps its place in
  * the file for timestamps, and long silences never reach Whisper at all.
- * A single segment longer than that stays whole rather than being cut, which
- * would split a word: Whisper reads long input in 30-second windows itself,
- * and timedLines takes the timestamps from its word times.
+ * A single segment longer than that stays whole here; `pieces` bounds it.
  */
 export function chunks(segments: SpeechSegment[], maxSamples: number): SpeechSegment[] {
   const out: SpeechSegment[] = [];
@@ -27,6 +27,41 @@ export function chunks(segments: SpeechSegment[], maxSamples: number): SpeechSeg
     if (last && s.endSample - last.startSample <= maxSamples) last.endSample = s.endSample;
     else out.push({ ...s });
   }
+  return out;
+}
+
+/** How far hearing has got, `done` of `total` seconds: what an MCP call's progress takes. */
+export type Progress = (done: number, total: number, message?: string) => void;
+
+/** The most audio one Whisper request gets, in seconds (#320). */
+export const MAX_PIECE_S = 300;
+
+/**
+ * `c` in pieces of at most `max` samples, so no request to Whisper runs on
+ * for an hour of unbroken speech: each cut lands in the middle of the
+ * quietest 100 ms of the 30 s before the limit. The pieces join with no gap
+ * or overlap.
+ * ponytail: speech with no pause in those 30 s is cut mid-word, and Whisper
+ * may mishear that one word on each side of the cut.
+ */
+export function pieces(c: SpeechSegment, audio: PcmAudio, max: number): SpeechSegment[] {
+  const rate = audio.sampleRate;
+  const size = Math.max(1, Math.round(rate / 10));
+  const look = Math.min(30 * rate, Math.floor(max / 2));
+  const out: SpeechSegment[] = [];
+  let at = c.startSample;
+  while (c.endSample - at > max) {
+    const from = at + max - look;
+    const levels = windowLevels(
+      { sampleRate: rate, samples: audio.samples.subarray(from, at + max) },
+      100,
+    );
+    const quietest = levels.indexOf(Math.min(...levels));
+    const cut = quietest < 0 ? at + max : from + quietest * size + Math.floor(size / 2);
+    out.push({ startSample: at, endSample: cut });
+    at = cut;
+  }
+  out.push({ startSample: at, endSample: c.endSample });
   return out;
 }
 
@@ -102,7 +137,9 @@ export function speller(log: (m: string) => void, language: string): (text: stri
 
 /**
  * Whisper's words for `audio`, a piece at a time: VAD's speech, in chunks
- * of up to 30 seconds, each with where it starts in the file, in ms.
+ * of up to 30 seconds (an unbroken stretch up to MAX_PIECE_S), each with
+ * where it starts and ends in the file, in ms, and the language Whisper
+ * heard in it, as a code.
  */
 export async function* hear(
   audio: PcmAudio,
@@ -110,10 +147,22 @@ export async function* hear(
   { detectSpeech, asr }: Pick<Engines, "detectSpeech" | "asr">,
 ) {
   const rate = audio.sampleRate;
-  for (const c of chunks(await detectSpeech(audio), 30 * rate)) {
+  const speech = chunks(await detectSpeech(audio), 30 * rate);
+  for (const c of speech.flatMap((s) => pieces(s, audio, MAX_PIECE_S * rate))) {
     const piece = { sampleRate: rate, samples: audio.samples.subarray(c.startSample, c.endSample) };
-    const heard = (await asr.transcribe(piece)).words;
-    yield { heard, offsetMs: startMs + (c.startSample / rate) * 1000 };
+    const offsetMs = startMs + (c.startSample / rate) * 1000;
+    const endMs = startMs + (c.endSample / rate) * 1000;
+    let result: Awaited<ReturnType<typeof asr.transcribe>>;
+    try {
+      result = await asr.transcribe(piece);
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Couldn't transcribe ${clock(offsetMs)}-${clock(endMs)}: ${said}. \`mockingbird doctor\` checks whisper-server.`,
+        { cause: error },
+      );
+    }
+    yield { heard: result.words, offsetMs, endMs, language: languageCode(result.language) };
   }
 }
 
@@ -122,7 +171,8 @@ export async function* hear(
  * from the dictionary. No cleanup model: the client's model does better with a
  * whole meeting than a 4B one does with each 30 seconds of it. `from`/`to`
  * (seconds) take one stretch of the file; `words` gives each word's start and
- * end instead of lines, to cut a clip on.
+ * end instead of lines, to cut a clip on. `progress` hears how many seconds
+ * of the stretch are done after each piece.
  */
 export async function transcribe(
   path: string,
@@ -130,6 +180,7 @@ export async function transcribe(
   { from, to }: { from?: number; to?: number } = {},
   words = false,
   choice: ModelChoice = {},
+  progress?: Progress,
 ): Promise<string> {
   const file: PcmAudio = await loadAudio(requireFile(path, "File"));
   const rate = file.sampleRate;
@@ -150,7 +201,13 @@ export async function transcribe(
   try {
     const lines: string[] = [];
     let count = 0;
-    for await (const { heard, offsetMs } of hear(audio, startMs, engines)) {
+    // How long each language was heard for, in ms, when each piece is detected alone.
+    const spoken = new Map<string, number>();
+    const totalS = audio.samples.length / rate;
+    const lastMs = (last / rate) * 1000;
+    for await (const { heard, offsetMs, endMs, language } of hear(audio, startMs, engines)) {
+      progress?.((endMs - startMs) / 1000, totalS, `heard to ${clock(endMs)} of ${clock(lastMs)}`);
+      if (language) spoken.set(language, (spoken.get(language) ?? 0) + endMs - offsetMs);
       const timed = timedWords(heard, offsetMs);
       count += timed.length;
       if (words) {
@@ -170,17 +227,19 @@ export async function transcribe(
     const span =
       from === undefined && to === undefined
         ? `${Math.round(audio.samples.length / rate / 60)} min`
-        : `${clock(startMs)}-${clock((last / rate) * 1000)}`;
+        : `${clock(startMs)}-${clock(lastMs)}`;
+    const notes = languageNotes(picked, picked.language === "auto" ? spoken : undefined);
     // Which language and model, when the call picked them or the language was detected.
     const how =
-      choice.model || choice.language || picked.detected
-        ? `, ${WHISPER_LANGUAGES.get(picked.language) ?? picked.language}${picked.detected ? " (detected)" : ""} with ${picked.model}`
+      choice.model || choice.language || picked.detected || notes.heard
+        ? `, ${notes.heard ?? WHISPER_LANGUAGES.get(picked.language) ?? picked.language}${picked.detected ? " (detected)" : ""} with ${picked.model}`
         : "";
     // Speaking pace over the whole stretch, pauses included, as style-match compares it.
     const minutes = audio.samples.length / rate / 60;
     const pace = `, ${count} words, ${Math.round(count / minutes)} a minute`;
+    const caution = notes.caution ? `${notes.caution}\n\n` : "";
     return lines.length
-      ? `${path} (${span}${how}${pace})\n\n${lines.join("\n")}`
+      ? `${caution}${path} (${span}${how}${pace})\n\n${lines.join("\n")}`
       : `${path} (${span}${how}): no speech found.`;
   } finally {
     await engines.close();

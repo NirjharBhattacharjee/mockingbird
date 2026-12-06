@@ -1,6 +1,6 @@
 import { INSTRUCTIONS } from "../guide.ts";
 import { mcpTools } from "./tools.ts";
-import type { Message, Prompt, Tool } from "./types.ts";
+import type { Call, Message, Prompt, Tool } from "./types.ts";
 
 /**
  * `mockingbird mcp` (#88): mockingbird's local functions as Model Context
@@ -27,14 +27,41 @@ export const PROMPTS: Prompt[] = [
   },
 ];
 
-/** The MCP versions this server speaks, newest first. It uses nothing newer than tools and prompts. */
+/**
+ * The MCP versions this server speaks, newest first. It uses nothing newer
+ * than tools, prompts and progress notifications (a progress `message` is
+ * 2025-03-26's; older clients ignore it).
+ */
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-/** One JSON-RPC message in, its reply out; undefined for a notification. */
+/**
+ * A call's progress as `notifications/progress` for its `progressToken`
+ * (#320), each one further on than the last, as MCP requires. No token, no
+ * notifications.
+ */
+function callFor(message: Message, send: (message: object) => void): Call | undefined {
+  const progressToken = message.params?._meta?.progressToken;
+  if (progressToken === undefined) return undefined;
+  let last = Number.NEGATIVE_INFINITY;
+  return {
+    progress: (progress, total, text) => {
+      if (!(progress > last)) return;
+      last = progress;
+      const params = { progressToken, progress, total, ...(text ? { message: text } : {}) };
+      send({ jsonrpc: "2.0", method: "notifications/progress", params });
+    },
+  };
+}
+
+/**
+ * One JSON-RPC message in, its reply out; undefined for a notification.
+ * `send` writes anything else to the client while the call runs.
+ */
 export async function handle(
   message: Message,
   tools: Tool[],
   prompts: Prompt[] = [],
+  send: (message: object) => void = () => {},
 ): Promise<object | undefined> {
   const { id, method, params } = message;
   if (id === undefined) return undefined;
@@ -77,7 +104,7 @@ export async function handle(
         return { jsonrpc: "2.0", id, error: { code: -32602, message: `no tool ${params?.name}` } };
       }
       try {
-        const text = await tool.run(params?.arguments ?? {});
+        const text = await tool.run(params?.arguments ?? {}, callFor(message, send));
         return reply({ content: [{ type: "text", text }] });
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
@@ -97,6 +124,7 @@ export const serve = (status: () => Promise<object>, log: (m: string) => void) =
 export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<number> {
   const decoder = new TextDecoder();
   let pending = "";
+  const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
   const answer = async (line: string) => {
     let message: Message;
     try {
@@ -113,8 +141,8 @@ export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<numb
       );
       return;
     }
-    const reply = await handle(message, tools, prompts);
-    if (reply) process.stdout.write(`${JSON.stringify(reply)}\n`);
+    const reply = await handle(message, tools, prompts, send);
+    if (reply) send(reply);
   };
   // Each request is answered when it's done, so a status call isn't stuck
   // behind a long transcribe. Replies carry their id, so order doesn't matter.

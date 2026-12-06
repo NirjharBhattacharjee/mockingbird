@@ -3,7 +3,7 @@
 exports[`every tool's name, description and input schema 1`] = `
 [
   {
-    "description": "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of audio. \`from\`/\`to\` (seconds) transcribe one stretch only; \`words: true\` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, so keep that to a few minutes at a time. With \`project\` (an \`edit\` project file) instead of \`path\`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for \`cut_words\`. A project's sources are heard once and kept, so this is quick after the first time. \`model\` and \`language\` given with a project are kept on it, so cut_words, captions and render hear the same words.",
+    "description": "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of English, longer for other languages, and sends progress as it goes when the call asks for it. \`from\`/\`to\` (seconds) transcribe one stretch only; \`words: true\` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, so keep that to a few minutes at a time. With \`project\` (an \`edit\` project file) instead of \`path\`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for \`cut_words\`. A project's sources are heard once and kept, so this is quick after the first time. \`model\` and \`language\` given with a project are kept on it, so cut_words, captions and render hear the same words.",
     "inputSchema": {
       "properties": {
         "from": {
@@ -11,7 +11,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "number",
         },
         "language": {
-          "description": "What's spoken, as a Whisper code (en, bn, de, hi, …) or auto. Default: the user's setting. Give it for mixed speech, like Bangla and English in one sentence, where detection guesses wrong.",
+          "description": "What's spoken, as a Whisper code (en, bn, de, hi, …) or auto. Default: the user's setting. On auto the result names every language heard, with minutes, and opens with a caution when it heard more than one: Whisper guesses or translates speech in a language it wasn't expecting, so don't cut on that transcript; call again with \`language\` and a \`model\` for it. Give it for mixed speech, like Bangla and English in one sentence, where detection guesses wrong.",
           "type": "string",
         },
         "model": {

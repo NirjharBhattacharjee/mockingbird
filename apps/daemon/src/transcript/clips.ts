@@ -1,7 +1,8 @@
 import type { AsrWord } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio } from "@mockingbird/audio";
 import { probe } from "../inspect/probe.ts";
-import { enginesFor, type ModelChoice, requireFile } from "../runtime.ts";
+import { type ModelChoice, requireFile } from "../runtime.ts";
+import { enginesFor } from "./engines.ts";
 import { hear, speller, timedWords } from "./transcribe.ts";
 
 /** A clip as far as hearing goes: a stretch of its `path`, or of the call's own source. */

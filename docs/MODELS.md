@@ -79,7 +79,9 @@ long silences keeps it from dropping or inventing passages.
   names worse than Q5_0 (1.08 GB) did.
 - **Language.** `MOCKINGBIRD_LANGUAGE` (default `en`) pins it, so Whisper
   doesn't drift; pinned to the wrong one, it translates instead. `auto`
-  detects it per chunk, slower. The `.en` models only know English, so
+  detects it per chunk, slower, and the transcript names every language
+  heard, with minutes; with more than one it opens with a caution not to
+  cut on it (#320). The `.en` models only know English, so
   `mockingbird models` hides them in another language. §5 covers picking a
   model per language.
 - **Padding matters.** Cutting silences out of the middle, or trimming tight
@@ -158,15 +160,23 @@ fixed one name and bent two others the model had right ("Bhattacharjee" →
   settings and the environment, for that call only.
 - **Detection:** with the language on `auto`, no `model` given,
   `MOCKINGBIRD_ASR_MODEL` unset, and at least one model mapped to a
-  language, the call transcribes the first stretch of
-  speech (up to 30 s) with the saved global model (`models use`), reads the
-  language Whisper names ("german"), and, if the map has another model for
-  it, restarts on that one. That costs one extra model load, only when the
+  language, the call transcribes up to 30 s of speech at the start, the
+  middle and the end with the saved global model (`models use`), reads the
+  language Whisper names in each ("german"), takes the one named most (the
+  first on a tie), and, if the map has another model for it, restarts on
+  that one. When the samples disagree, the transcript opens with a caution
+  not to cut on it (#320). That costs one extra model load, only when the
   model changes; when it doesn't, the later chunks are held to the language
   heard rather than detected again. A `.en` global model can't detect, so a
   multilingual model from the map does it; with none, the call stays on the
   `.en` model and says detection can't run. The transcript's first line says
   which language and model it used.
+- **Long speech.** No request to whisper-server covers more than 5 minutes:
+  a longer unbroken stretch is cut at its quietest 100 ms in the 30 s before
+  the limit. A request gets a minute plus five times its audio's length to
+  answer. On an M-series Mac `ggml-large-v3.bin` heard 6.5 minutes of
+  English in 102 s and 3 minutes of synthetic Bangla (macOS `say`) in 177 s,
+  so an hour of Bangla takes about an hour (#320).
 - Mixed speech in one video is transcribed with the model chosen from the
   start. For Bangla and English in one sentence, give `language` (and the
   model) rather than rely on detection.

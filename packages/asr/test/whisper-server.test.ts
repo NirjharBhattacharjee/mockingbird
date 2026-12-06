@@ -6,6 +6,7 @@ import {
   dtwFlags,
   dtwPreset,
   parseVerboseJson,
+  requestTimeoutMs,
   speedFlags,
   startWhisperServer,
   stripNonSpeech,
@@ -179,6 +180,25 @@ describe("WhisperServerEngine language", () => {
       server.stop(true);
     }
     expect(asked).toEqual(["en", "de"]);
+  });
+
+  test("a server that never answers is an error, not an endless wait (#320)", async () => {
+    const server = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) });
+    const url = `http://127.0.0.1:${server.port}`;
+    const audio = { samples: new Int16Array(16_000 * 3), sampleRate: 16_000 };
+    try {
+      const engine = new WhisperServerEngine(url, "m", "en", (seconds) => seconds * 50);
+      await expect(engine.transcribe(audio)).rejects.toThrow(
+        "whisper-server didn't answer in 0 s for 3 s of audio",
+      );
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("the wait scales with the audio", () => {
+    expect(requestTimeoutMs(0)).toBe(60_000);
+    expect(requestTimeoutMs(300)).toBe(60_000 + 1_500_000);
   });
 });
 
