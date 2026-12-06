@@ -7,7 +7,7 @@
  * Whisper on this machine, no network. Development only: nothing in apps/
  * or packages/ imports it.
  */
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -50,27 +50,26 @@ async function detect(video: string, seconds: number) {
 
 /** How far off a pause each clip edge lands, from a 2 s window of its source around the edge. */
 async function edges(projectFile: string): Promise<Edge[]> {
+  // load() makes an empty project for a missing file; a typo must not read as "nothing to check".
+  if (!existsSync(projectFile)) throw new Error(`No project at ${projectFile}`);
   const { project } = load(projectFile);
   const compiled = compile(project, dirname(projectFile));
-  const lengths = new Map<string, number>();
+  const sources = new Map<string, { audio: boolean; seconds: number }>();
   const out: Edge[] = [];
   for (const [i, c] of compiled.clips.entries()) {
     const id = project.clips[i]?.id ?? `clip ${i + 1}`;
     const sound = c.sound ?? c;
-    if (!lengths.has(c.path)) lengths.set(c.path, (await probe(c.path)).seconds);
-    const length = lengths.get(c.path) ?? 0;
+    if (!sources.has(c.path)) sources.set(c.path, await probe(c.path));
+    const { audio, seconds } = sources.get(c.path) as { audio: boolean; seconds: number };
+    if (audio && seconds <= 0) throw new Error(`ffprobe gives ${c.path} no length`);
     for (const side of ["from", "to"] as const) {
       const at = sound[side];
-      // The source's own start or end isn't a cut.
-      if (at <= 0.05 || at >= length - 0.05) {
-        out.push({ clip: id, side, at, off: 0 });
-        continue;
-      }
-      const pauses = await findPauses(c.path, {
-        from: Math.max(0, at - 1),
-        to: at + 1,
-        shortest: 0.1,
-      }).catch(() => undefined);
+      // The source's own start or end isn't a cut, so it isn't counted.
+      if (at <= 0.05 || at >= seconds - 0.05) continue;
+      // A source with no sound can't be measured: off stays undefined.
+      const pauses = audio
+        ? await findPauses(c.path, { from: Math.max(0, at - 1), to: at + 1, shortest: 0.1 })
+        : undefined;
       out.push({ clip: id, side, at, off: pauses && offPause(at, pauses) });
     }
   }
@@ -91,13 +90,26 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
   process.env.MOCKINGBIRD_HOME = home;
   try {
     const p = await probe(video);
-    const kind = o.kind ?? (p.size === "1080x1920" ? "short" : "long");
-    const [stats, scan, cutEdges, heard] = await Promise.all([
+    const [w, h] = p.size.split("x").map(Number);
+    const kind = o.kind ?? ((h ?? 0) > (w ?? 0) ? "short" : "long");
+    const said: string[] = [];
+    // Settled, not all: the temp home is removed below only once every scan has stopped.
+    const settled = await Promise.allSettled([
       p.audio ? audioStats(video, {}, home).then(parseAudioStats) : undefined,
       p.video ? detect(video, p.seconds) : undefined,
       o.project ? edges(resolve(o.project)) : undefined,
-      o.said && p.audio ? transcribe(video, () => {}).then(heardText) : undefined,
+      o.said && p.audio ? transcribe(video, (m) => said.push(m)).then(heardText) : undefined,
     ]);
+    const failed = settled.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+    const [stats, scan, cutEdges, heard] = settled.map(
+      (r) => (r as PromiseFulfilledResult<unknown>).value,
+    ) as [
+      ReturnType<typeof parseAudioStats> | undefined,
+      Awaited<ReturnType<typeof detect>> | undefined,
+      Edge[] | undefined,
+      string | undefined,
+    ];
     const skip = (name: string, topic: Check["topic"], why: string): Check => ({
       name,
       topic,
@@ -105,18 +117,20 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
       measured: why,
     });
     return [
-      streams(p),
+      streams(kind, p),
       ...spec(kind, p),
       stats
         ? loudness(stats)
-        : { name: "loudness", topic: "3.3", verdict: "fail", measured: "no sound" },
+        : kind === "demo"
+          ? skip("loudness", "3.3", "no sound")
+          : { name: "loudness", topic: "3.3", verdict: "fail", measured: "no sound" },
       stats ? musicUnder(stats) : skip("music under voice", "3.3", "no sound"),
       ...(scan
         ? frames(kind, scan)
         : [skip("black frames", "3.3", "no picture"), skip("freezes", "3.3", "no picture")]),
       cutEdges ? cuts(cutEdges) : skip("cuts in pauses", "3.3", "no --project"),
       o.said && heard !== undefined
-        ? words(readFileSync(o.said, "utf8"), heard)
+        ? withNotes(words(readFileSync(o.said, "utf8"), heard), said)
         : skip("words", "3.4", o.said ? "no sound" : "no --said"),
     ];
   } finally {
@@ -125,6 +139,16 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
     rmSync(home, { recursive: true, force: true });
   }
 }
+
+/**
+ * The words check with what transcribe warned about (a model for the wrong
+ * language, say), and a reminder that the temp home has no saved model or
+ * dictionary: set MOCKINGBIRD_ASR_MODEL to pick the model.
+ */
+const withNotes = (c: Check, notes: string[]): Check => ({
+  ...c,
+  measured: `${c.measured} (${process.env.MOCKINGBIRD_ASR_MODEL ?? "default model"}, no dictionary${notes.length ? `; ${notes.join("; ")}` : ""})`,
+});
 
 /** One line per check, the verdict first, so `grep ^fail` finds the failures. */
 export const report = (checks: Check[]) =>

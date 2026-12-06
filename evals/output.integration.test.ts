@@ -186,16 +186,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     }, 120_000);
 
     test("each fault fails its own check and nothing else", async () => {
+      const model = process.env.MOCKINGBIRD_ASR_MODEL;
       process.env.MOCKINGBIRD_ASR_MODEL ??= "ggml-base.en.bin";
       let found = 0;
       let missed = 0;
       let falseAlarms = 0;
-      for (const c of cases) {
-        const checks = await evaluate(c.video, {
-          project: c.project,
-          kind: "short",
-          said: c.name === "clean" ? said : undefined,
-        });
+      const results: Check[][] = [];
+      try {
+        for (const c of cases) {
+          results.push(
+            await evaluate(c.video, {
+              project: c.project,
+              kind: "short",
+              said: c.name === "clean" ? said : undefined,
+            }),
+          );
+        }
+      } finally {
+        if (model === undefined) delete process.env.MOCKINGBIRD_ASR_MODEL;
+        else process.env.MOCKINGBIRD_ASR_MODEL = model;
+      }
+      for (const [i, c] of cases.entries()) {
+        const checks = results[i] as Check[];
         const failed = failing(checks);
         console.log(`\n${c.name}\n${report(checks)}`);
         if (c.own) {

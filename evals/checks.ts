@@ -72,13 +72,19 @@ const spans = (list: Span[]) =>
     .join(", ") + (list.length > 5 ? `, and ${list.length - 5} more` : "");
 
 /** The streams: a finished video has picture and sound. */
-export function streams(p: { video: boolean; audio: boolean }): Check {
+export function streams(kind: Kind, p: { video: boolean; audio: boolean }): Check {
   const missing = [!p.video && "no picture", !p.audio && "no sound"].filter(Boolean);
+  // A demo's brief can ask for a silent film; only the brief says whether this one did.
+  const silentDemo = kind === "demo" && p.video && !p.audio;
   return {
     name: "streams",
     topic: "3.3",
-    verdict: missing.length ? "fail" : "pass",
-    measured: missing.length ? missing.join(", ") : "picture and sound",
+    verdict: silentDemo ? "report" : missing.length ? "fail" : "pass",
+    measured: silentDemo
+      ? "no sound (fine only if the demo's brief asks for a silent film)"
+      : missing.length
+        ? missing.join(", ")
+        : "picture and sound",
   };
 }
 
@@ -157,8 +163,18 @@ export function frames(kind: Kind, d: { black: Span[]; frozen: Span[] }): Check[
     {
       name: "freezes",
       topic: "3.3",
-      verdict: kind !== "short" ? "skipped" : long.length ? "fail" : "pass",
-      measured: `${long.length} of 0.5 s or more${long.length ? ` at ${spans(long)}` : ""}${kind === "short" ? "" : ` (fine in ${kind === "long" ? "long-form" : "a demo"})`}`,
+      // A demo's hold passes only when its shot ledger explains it, which this can't read.
+      verdict:
+        kind === "long"
+          ? "skipped"
+          : kind === "demo"
+            ? long.length
+              ? "report"
+              : "pass"
+            : long.length
+              ? "fail"
+              : "pass",
+      measured: `${long.length} of 0.5 s or more${long.length ? ` at ${spans(long)}` : ""}${kind === "long" ? " (fine in long-form)" : kind === "demo" && long.length ? " (each fails unless the shot ledger explains it)" : ""}`,
     },
   ];
 }

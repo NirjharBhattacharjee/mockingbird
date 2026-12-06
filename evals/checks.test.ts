@@ -67,8 +67,9 @@ describe("parseAudioStats", () => {
 
 describe("verdicts", () => {
   test("streams", () => {
-    expect(streams({ video: true, audio: true }).verdict).toBe("pass");
-    expect(streams({ video: true, audio: false }).measured).toBe("no sound");
+    expect(streams("short", { video: true, audio: true }).verdict).toBe("pass");
+    expect(streams("short", { video: true, audio: false }).measured).toBe("no sound");
+    expect(streams("demo", { video: true, audio: false }).verdict).toBe("report");
   });
   test("a short is 1080x1920 and 15 to 180 s; others are skipped", () => {
     const v = (kind: "short" | "long", size: string, seconds: number) =>
@@ -97,6 +98,7 @@ describe("verdicts", () => {
     const scan = parseDetect(LOG, 20);
     expect(frames("short", scan).map((c) => c.verdict)).toEqual(["fail", "fail"]);
     expect(frames("long", scan).map((c) => c.verdict)).toEqual(["fail", "skipped"]);
+    expect(frames("demo", scan).map((c) => c.verdict)).toEqual(["fail", "report"]);
     const short = frames("short", { black: [], frozen: [{ start: 1, end: 1.49 }] });
     expect(short.map((c) => c.verdict)).toEqual(["pass", "pass"]);
   });
