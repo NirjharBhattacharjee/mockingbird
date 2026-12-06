@@ -18,6 +18,7 @@ injection, the cleanup model, the launchd agent) is in git:
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | `bun run eval:output` (#323): a finished render measured against the reviewer's bar (size, length, loudness, black and frozen frames, music under the voice, cuts in pauses, word error rate), in a top-level `evals/` that nothing in `apps/` or `packages/` imports. Development only, no network. |
 | 2026-12-20 | Rendering moved to [RENDER.md](./RENDER.md) (#713), unchanged but for the `pageClock` path (#749). |
 | 2026-12-13 | The grade (#538): a clip's colour is one `grade` effect, baked by `packages/grade` into one `.cube` from the camera's published log formula, used by `render`, `scopes` and the workspace's still alike; see [COLOUR.md](./COLOUR.md). |
 | 2026-12-08 | The workspace is allowed (#368): one UI served by the engine, a desktop shell on Electron that holds no editing logic, a server on this computer, and remote access the user turns on. Its design and rules are in [WORKSPACE.md](./WORKSPACE.md); its server, page and desktop window are built (#376 to #378). |
@@ -322,7 +323,7 @@ mockingbird/
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
 │                            the motion kit, templates, sound effects, research
 ├── .claude-plugin/ · mcpb/   the marketplace file that points at plugin/ · the Claude Desktop bundle's manifest and icon
-├── bench/                   Whisper model comparison over a synthetic corpus; the colour bench
+├── bench/, evals/           Whisper model comparison and the colour bench; checks on a finished render
 ├── scripts/                 install.sh, fixture generation, the bundle's packer
 └── .github/workflows/       ci.yml, release.yml
 ```
@@ -480,10 +481,9 @@ From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134), eac
   Linux and Windows.
 - **No compiled engine** ([§11](#11-packaging)): Bun has to be installed.
 - **One render call per edit.** Any change re-renders everything (step 5).
-- **The agent sees a few stills, not the video.** Tool outputs stay small so
-  an edit doesn't use up the user's subscription; token cost per edit isn't
-  measured yet.
-- **No eval** of edit quality: pacing, caption accuracy, reviewer pass rate.
+- **The agent sees a few stills, not the video.** Tool outputs stay small so an edit doesn't use
+  up the user's subscription; token cost per edit isn't measured yet.
+- **Evals measure the file, not the edit** ([evals/](../evals/README.md)): no pacing or process score.
 
 ## 17. Versioning & how this doc evolves
 
