@@ -273,6 +273,7 @@ from ~/Movies/talk.mp4".
 | `Couldn't replace ...mockingbird.exe` (Windows) | An agent has mockingbird running. Ask the person to close that agent, then step 2 again. |
 | `curl: (...)`, or an `Invoke-WebRequest` error, when starting step 2 | The installer didn't download, so nothing ran. Check the network, then step 2 again. |
 | `command not found: mockingbird` | Use the full path: `~/.local/bin/mockingbird`, or `~\.mockingbird\bin\mockingbird.cmd` on Windows. |
+| `edit` says the user's app cancelled mockingbird's question about the look, every time | The agent runs non-interactively (`claude -p`, a script or CI), which cancels every question the server asks. **(person)** Tell them; if they want the agent's word to settle the look there, they add `MOCKINGBIRD_LOOK_CONFIRM=off` to the env of the MCP config's mockingbird server. Don't set it yourself. |
 | The `status` tool isn't there after a restart | The MCP config has the wrong path, or wasn't reloaded. On Windows, check it runs `cmd /c`, as in step 4. |
 
 More detail for people: [the user guide](./README.md), especially

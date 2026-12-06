@@ -10,7 +10,7 @@ its own model, and renders it here.
 ## Where your text goes
 
 mockingbird itself still calls no model in the cloud and opens no port. The
-server talks to the client over stdin and stdout only (tools, prompts, and progress notifications for a call that sends a `progressToken`), and it runs only while
+server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, and an elicitation question when an edit approves or skips a look), and it runs only while
 the client has it open. **What a tool returns goes wherever that client sends
 it.** If the client is a cloud model, the transcript goes to that model's
 provider, the same as if you'd pasted it into a chat. A client backed by a
@@ -155,15 +155,10 @@ call and changing the cut doesn't break the timing of what's laid over it
 - **`captions`** makes word-by-word captions for the cut as it is when it's
   rendered, as the `captions` tool does: `perCue`, `lit`, `upper`, and `y`
   (where their middle sits). Leave it out, or `null`, for none.
-- **`look`** is the video's look ([Looks](#looks)): `file` (the look module
-  the agent wrote), `mood` (the vibe the user picked), and `approved`, which
-  is true once the user has seen the board and said yes. `{ "skipped": true }`
-  records that the user said to edit without one. The outline shows it.
-  `render` refuses a project with graphics (texts or HTML overlays) until its
-  look is approved or skipped, and the refusal says what to ask the user
-  (#264). A draft is held back too, since it has every text and overlay in
-  it; a sound-only render and a cut with no graphics aren't. An approved
-  look whose file is gone is refused as well.
+- **`look`** is the video's look ([Looks](#looks)): `file` (the look module the agent wrote), `mood` (the vibe the user picked), and `approved`, true once the user has seen the board and said yes. `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood. The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; a changed file or mood asks again.
+  With no way to ask (a client without the elicitation capability or older than MCP 2025-06-18, the CLI, or `MOCKINGBIRD_LOOK_CONFIRM=off`) the engine takes the agent's word and saves `by: "agent"`. A non-interactive run (`claude -p`, say) cancels every question at once, so every edit that settles the look fails there; such a run needs `MOCKINGBIRD_LOOK_CONFIRM=off` in the server's environment. A `by` the agent sends is overwritten. Anything but `by: "user"`, old projects included, reads "on the agent's word, not confirmed by the user" in the outline and in `render`'s result.
+  This can't prove a person approved: a hand edit of the JSON, a client without elicitation, or a client hook that answers the question for the user all get past it. It puts the question in front of the person, not the model.
+  `render` refuses a project with graphics (texts or HTML overlays) until its look is approved or skipped, and the refusal says what to ask the user (#264). A draft is held back too; a sound-only render and a cut with no graphics aren't. An approved look whose file is gone is refused as well.
 - **`split`** is `render`'s split; its clips are brought to the first
   clip's size first. A split always comes out 1080x1920, so `size` is that
   or left out.
@@ -181,7 +176,7 @@ call and changing the cut doesn't break the timing of what's laid over it
 | `{op: "trim", id, from?, to?}` | Changes a clip's source times. What's on it moves with the picture: trimming 2 s off the start moves its texts 2 s earlier, and drops any that were only on what's gone. |
 | `{op: "move", id, index}` | Moves a clip to another place in the cut. |
 | `{op: "cut_words", text, clip?, all?}` or `{op: "cut_words", from, to, clip?}` | Cuts words out of the cut by quoting them; see [Text-based editing](#text-based-editing). |
-| `{op: "set", id?, …fields}` | Sets fields of an item (`null` clears one), or without `id` the project's `size`, `fps`, `split`, `captions`, `level`, `look` and `transcription`. Unlike `trim`, setting a clip's `from`/`to` leaves what's on it where it is. |
+| `{op: "set", id?, …fields}` | Sets fields of an item (`null` clears one), or without `id` the project's `size`, `fps`, `split`, `captions`, `level`, `look` (asks the user to confirm an approval or skip; see `look` above) and `transcription`. Unlike `trim`, setting a clip's `from`/`to` leaves what's on it where it is. |
 
 New items get ids like `c1`, `t1`, `b1` and `a1` unless given one. A field
 the project doesn't have is an error, not ignored, so a misspelling is

@@ -1,8 +1,14 @@
 /** How far a call has got: `done` out of `total`, in the tool's own units. */
 export type Progress = (done: number, total: number, message?: string) => void;
 
-/** What a running tool can do besides return: report progress to the client. */
-export type Call = { progress: Progress };
+/** What the user did with a question the engine asked them (MCP elicitation). */
+export type Answer = "accept" | "decline" | "cancel";
+
+/**
+ * What a running tool can do besides return: report progress to the client,
+ * and, when the client can show the user a question, `ask` them (#321).
+ */
+export type Call = { progress: Progress; ask?: (question: string) => Promise<Answer> };
 
 export type Tool = {
   name: string;
@@ -28,8 +34,12 @@ export type Message = {
   method?: string;
   params?: {
     protocolVersion?: string;
+    capabilities?: { elicitation?: object };
     name?: string;
     arguments?: Record<string, unknown>;
     _meta?: { progressToken?: string | number };
   };
+  /** A reply to a request the server sent. */
+  result?: { action?: string };
+  error?: object;
 };

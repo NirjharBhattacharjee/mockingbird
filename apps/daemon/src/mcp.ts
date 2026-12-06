@@ -27,7 +27,7 @@ import {
 } from "@mockingbird/captions";
 import type { MusicParams, PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
-import { compile, lengthOf, load, lookGate, type Move } from "@mockingbird/timeline";
+import { compile, lengthOf, load, type Move } from "@mockingbird/timeline";
 import { captionFonts, captionFontWarning } from "./captions/burn.ts";
 import { cutCaptions } from "./captions/cues.ts";
 import { CAPTION_STYLE_SCHEMA } from "./captions/style.schema.ts";
@@ -46,6 +46,7 @@ import type { Tool } from "./mcp/types.ts";
 import { findChrome, fontFaces } from "./models.ts";
 import { withKit } from "./motion/kit.ts";
 import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from "./motion/run.ts";
+import { lookCheck } from "./project/look.ts";
 import { mockingbirdHome, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -2124,17 +2125,7 @@ async function renderProject(
 ) {
   const { project, created } = load(file);
   if (created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
-  // The sound alone draws nothing; any picture with graphics waits for the look,
-  // a draft too, since it has every text and overlay in it (#264).
-  const gate = soundOnly ? undefined : lookGate(project);
-  if (gate) throw new Error(gate);
-  const { approved: yes, file: lookFile } = project.look ?? {};
-  const approved = yes && lookFile ? resolve(dirname(file), lookFile) : undefined;
-  if (!soundOnly && approved && !existsSync(approved)) {
-    throw new Error(
-      `The approved look ${approved} isn't there. Draw it again with \`look\` and get the user's yes before rendering.`,
-    );
-  }
+  const lookNote = lookCheck(project, file, soundOnly);
   const cut = compile(project, dirname(file));
   const first = cut.clips[0]?.path;
   if (!first) throw new Error(`${file} has no clips yet; add some with \`edit\`.`);
@@ -2168,7 +2159,7 @@ async function renderProject(
         { size: cut.size ?? source.size, fps: cut.fps ?? source.fps },
         log,
       );
-  return render(clips[0]?.path ?? first, clips, {
+  const done = await render(clips[0]?.path ?? first, clips, {
     size: cut.size ?? (draft ? source.size : undefined),
     fps: cut.fps,
     split: cut.split,
@@ -2192,6 +2183,7 @@ async function renderProject(
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
   });
+  return lookNote ? `${done}\n${lookNote}` : done;
 }
 
 /** An insert's box: an area, and the `path` `track` gives to move it with a subject. */
