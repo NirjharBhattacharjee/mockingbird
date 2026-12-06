@@ -9,13 +9,13 @@ import {
   checkChoice,
   choiceEnv,
   type Engines,
-  enginesFor,
   languageModels,
   type ModelChoice,
   mockingbirdHome,
   requireFile,
 } from "../runtime.ts";
-import { hear, speller, timedWords } from "./transcribe.ts";
+import { enginesFor } from "./engines.ts";
+import { hear, type Progress, speller, timedWords } from "./transcribe.ts";
 
 /** A stretch of a source, in seconds. */
 export type Span = { from: number; to: number };
@@ -30,6 +30,16 @@ export function union(spans: Span[], gap = 0): Span[] {
   }
   return out;
 }
+
+/** How many seconds `spans` cover, counting an overlap once. */
+const length = (spans: Span[]) => union(spans).reduce((n, s) => n + s.to - s.from, 0);
+/** How much of `spans` lies between `from` and `to`. */
+const within = (spans: Span[], from: number, to: number) =>
+  length(
+    spans
+      .map((s) => ({ from: Math.max(s.from, from), to: Math.min(s.to, to) }))
+      .filter((s) => s.to > s.from),
+  );
 
 /** The parts of `needed` that `covered` leaves out. */
 export function uncovered(needed: Span[], covered: Span[]): Span[] {
@@ -153,7 +163,8 @@ async function serially<T>(file: string, fn: () => Promise<T>): Promise<T> {
  * from the dictionary as the words are read, so a word added to the
  * dictionary later still applies. `choice` is the project's transcription;
  * with the language on auto it's detected from the first stretch heard, as
- * `transcribe` does.
+ * `transcribe` does. `progress` hears how many of the seconds asked for are
+ * heard after each piece, those already kept counted as done.
  * ponytail: calls are serialised per cache file in this process only; two
  * engine processes filling one file at once keep the last one's words.
  */
@@ -161,8 +172,12 @@ export async function sourceWords(
   sources: Map<string, Span[]>,
   log: (m: string) => void,
   choice: ModelChoice = {},
+  progress?: Progress,
 ): Promise<Map<string, { words: Word[]; gaps: Span[] }>> {
   checkChoice(choice);
+  const total = [...sources.values()].reduce((n, spans) => n + length(spans), 0);
+  let done = 0;
+  const report = (at: number) => progress?.(Math.min(at, total), total, "seconds of speech heard");
   // The cache file for `source` under the settings as they are now: the model
   // and language, and on auto the language map detection picks the model from.
   const settings = (say = log) => asrChoice(say, choiceEnv(choice, process.env));
@@ -188,7 +203,13 @@ export async function sourceWords(
           // Not heard yet, or a file from a crash: hear it again.
         }
         // Stretches less than 4 s apart are heard as one: their padding would overlap anyway.
-        const todo = union(uncovered(spans, heard.covered), 4);
+        // Progress counts only the seconds asked for (`need`), not the gaps
+        // between them or the padding, so it measures what `total` does.
+        const need = uncovered(spans, heard.covered);
+        const todo = union(need, 4);
+        done += length(spans) - length(need);
+        report(done);
+        const start = done;
         if (!todo.length) return heard;
         // On auto, each source is detected on its own, once: the language heard
         // first is kept with its words, and later stretches are held to it.
@@ -236,6 +257,7 @@ export async function sourceWords(
                       : [w.atMs / 1000, (w.atEndMs ?? w.atMs) / 1000];
                   placed.push({ word: w.word, start: w.startMs / 1000, end: w.endMs / 1000, at });
                 }
+                report(start + within(need, 0, Math.min(s.to, c.endMs / 1000)));
               }
               // A word belongs to the stretch its middle is in: by its DTW points where it has them.
               for (const w of align(placed, heard.gaps)) {
@@ -243,6 +265,8 @@ export async function sourceWords(
               }
             }
           }
+          // Heard, or a source with no audio to hear: either way it's done.
+          done = start + length(need);
           heard.covered = union([...heard.covered, ...todo]);
           heard.words.sort((a, b) => a.start - b.start);
           // Settings changed while these were heard (`models use`): they're this

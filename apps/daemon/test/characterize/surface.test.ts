@@ -168,9 +168,10 @@ test("each tool's reply to missing or bad arguments", async () => {
     replies.push({ name, args, reply: reply.result });
   }
   expect(steady(replies)).toMatchSnapshot();
+  // A folder can't be made under a file, on any system, so save fails.
   const unwritable = (await call("tools/call", {
     name: "edit",
-    arguments: { project: "/nonexistent/p.json", ops: [] },
+    arguments: { project: join(wav, "sub/p.json"), ops: [] },
   })) as { result: { isError?: boolean } };
   expect(unwritable.result.isError).toBe(true);
 });

@@ -65,12 +65,23 @@ export function parseVerboseJson(body: VerboseJson): AsrResult {
   return { text, confidence, words, ...(body.language ? { language: body.language } : {}) };
 }
 
+/**
+ * How long to wait for whisper-server to hear `seconds` of audio, in ms: a
+ * minute, plus five times the audio (#320). large-v3 on an M-series Mac hears
+ * English at about a quarter of real time and synthetic Bangla at about real
+ * time, so this only fires on a server that has stopped answering.
+ * ponytail: a slow CPU with a big model could take longer than this; make
+ * it a setting if one does.
+ */
+export const requestTimeoutMs = (seconds: number) => 60_000 + 5_000 * seconds;
+
 export class WhisperServerEngine implements AsrEngine {
   constructor(
     private readonly baseUrl: string,
     readonly model: string,
     /** A Whisper language code, or "auto" to detect it on every dictation (~1.4s slower). */
     private readonly language = "en",
+    private readonly timeoutMs = requestTimeoutMs,
   ) {}
 
   async transcribe(
@@ -89,7 +100,21 @@ export class WhisperServerEngine implements AsrEngine {
     // Chargy"); given the word up front it writes it properly.
     if (vocabulary) form.append("prompt", vocabulary);
 
-    const res = await fetch(`${this.baseUrl}/inference`, { method: "POST", body: form });
+    const seconds = audio.samples.length / audio.sampleRate;
+    const ms = this.timeoutMs(seconds);
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}/inference`, {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(ms),
+      });
+    } catch (error) {
+      if ((error as Error)?.name !== "TimeoutError") throw error;
+      throw new AsrRequestError(
+        `whisper-server didn't answer in ${Math.round(ms / 1000)} s for ${Math.round(seconds)} s of audio`,
+      );
+    }
     if (!res.ok) throw new AsrRequestError(`whisper-server ${res.status}: ${await res.text()}`);
     return parseVerboseJson((await res.json()) as VerboseJson);
   }

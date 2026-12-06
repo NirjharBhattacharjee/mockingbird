@@ -2,7 +2,8 @@
 
 These tools inspect a local recording so you can choose what to review or edit.
 They use ffmpeg and ffprobe on the machine. `screen_privacy` also needs a
-locally installed `tesseract` on `PATH`; the other tools work without it.
+locally installed `tesseract` on `PATH` (`brew install tesseract`, or
+`mockingbird setup` asks and installs it); the other tools work without it.
 None of the tools downloads a model or sends media to a service. The MCP
 client controls where it sends the results it receives. ffmpeg and ffprobe
 accept local file and pipe protocols only. Playlist and manifest inputs are

@@ -97,8 +97,8 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
   way. `mockingbird setup` runs
   the same downloads (all but MODNet, which only `models pull modnet`
   fetches; just the fonts where there's no pinned Chrome), after showing
-  their size and hosts, and `brew install` for a missing ffmpeg or
-  whisper-cpp after naming them; each only on a yes (or `--yes`). Homebrew
+  their size and hosts, and `brew install` for a missing ffmpeg,
+  whisper-cpp or tesseract after naming them; each only on a yes (or `--yes`). Homebrew
   fetches and checks its own downloads. No update checks.
 - **`mockingbird mcp` opens no port.** The agent starts it and talks over
   stdin and stdout.

@@ -5,6 +5,7 @@ export {
   dtwFlags,
   dtwPreset,
   parseVerboseJson,
+  requestTimeoutMs,
   speedFlags,
   startWhisperServer,
   stripNonSpeech,

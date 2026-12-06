@@ -10,6 +10,7 @@ import {
   wanted,
 } from "@mockingbird/timeline";
 import { checkChoice, type ModelChoice, mockingbirdHome } from "../runtime.ts";
+import type { Progress } from "../transcript/transcribe.ts";
 import { type Span, sourceWords } from "../transcript/words.ts";
 
 /** What `wanted` asks of a project in `dir`, by absolute path. */
@@ -80,11 +81,12 @@ export async function editProject(file: string, ops: unknown[], log: (m: string)
   );
 }
 
-/** The words in the project in `file`'s cut, from the word cache. */
+/** The words in the project in `file`'s cut, from the word cache; `progress` hears how far hearing them has got. */
 export async function projectTranscript(
   file: string,
   log: (m: string) => void,
   choice: ModelChoice,
+  progress?: Progress,
 ) {
   if (load(file).created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
   checkChoice(choice);
@@ -100,6 +102,11 @@ export async function projectTranscript(
   }
   const { project } = load(file);
   const dir = dirname(file);
-  const heard = await sourceWords(wantedFrom(project, [], dir), log, project.transcription);
+  const heard = await sourceWords(
+    wantedFrom(project, [], dir),
+    log,
+    project.transcription,
+    progress,
+  );
   return transcript(project, file, (path) => heard.get(resolve(dir, path))?.words ?? []);
 }

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { seconds } from "../mcp/args.ts";
-import type { Tool } from "../mcp/types.ts";
+import type { Progress, Tool } from "../mcp/types.ts";
 import type { ModelChoice } from "../runtime.ts";
 import { addEntries, formatEntry, readDictionary } from "./dictionary.ts";
 import { choiceOf, transcribe } from "./transcribe.ts";
@@ -11,13 +11,13 @@ import { choiceOf, transcribe } from "./transcribe.ts";
  */
 export function transcriptTools(
   log: (m: string) => void,
-  project: (file: string, choice: ModelChoice) => Promise<string>,
+  project: (file: string, choice: ModelChoice, progress?: Progress) => Promise<string>,
 ): Tool[] {
   return [
     {
       name: "transcribe",
       description:
-        "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of audio. `from`/`to` (seconds) transcribe one stretch only; `words: true` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, so keep that to a few minutes at a time. With `project` (an `edit` project file) instead of `path`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for `cut_words`. A project's sources are heard once and kept, so this is quick after the first time. `model` and `language` given with a project are kept on it, so cut_words, captions and render hear the same words.",
+        "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of English, longer for other languages, and sends progress as it goes when the call asks for it. `from`/`to` (seconds) transcribe one stretch only; `words: true` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, so keep that to a few minutes at a time. With `project` (an `edit` project file) instead of `path`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for `cut_words`. A project's sources are heard once and kept, so this is quick after the first time. `model` and `language` given with a project are kept on it, so cut_words, captions and render hear the same words.",
       inputSchema: {
         type: "object",
         properties: {
@@ -34,14 +34,14 @@ export function transcriptTools(
           language: {
             type: "string",
             description:
-              "What's spoken, as a Whisper code (en, bn, de, hi, …) or auto. Default: the user's setting. Give it for mixed speech, like Bangla and English in one sentence, where detection guesses wrong.",
+              "What's spoken, as a Whisper code (en, bn, de, hi, …) or auto. Default: the user's setting. On auto the result names every language heard, with minutes, and opens with a caution when it heard more than one: Whisper guesses or translates speech in a language it wasn't expecting, so don't cut on that transcript; call again with `language` and a `model` for it. Give it for mixed speech, like Bangla and English in one sentence, where detection guesses wrong.",
           },
         },
       },
-      run: (a) => {
+      run: (a, call) => {
         if (a.project !== undefined) {
           // A project's words come from the word cache, heard with its transcription or the user's settings.
-          return project(resolve(String(a.project)), choiceOf(a));
+          return project(resolve(String(a.project)), choiceOf(a), call?.progress);
         }
         if (a.path === undefined) throw new Error("Give a `path`, or a `project`.");
         return transcribe(
@@ -50,6 +50,7 @@ export function transcriptTools(
           { from: seconds(a.from), to: seconds(a.to) },
           !!a.words,
           choiceOf(a),
+          call?.progress,
         );
       },
     },

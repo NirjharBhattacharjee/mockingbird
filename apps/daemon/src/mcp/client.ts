@@ -1,0 +1,56 @@
+import type { Answer, Message } from "./types.ts";
+
+/**
+ * The client on the other end of the pipe (#321): what it said it can do at
+ * initialize, and the requests the server sends it, each with an id of its
+ * own, waiting for their replies.
+ */
+export class Client {
+  private elicits = false;
+  private closed = false;
+  private next = 0;
+  private waiting = new Map<string, (reply: Message) => void>();
+
+  constructor(private send: (message: object) => void) {}
+
+  /** What `initialize` said: elicitation needs the capability and MCP 2025-06-18 or later. */
+  started(params: Message["params"], version: string) {
+    this.elicits = !!params?.capabilities?.elicitation && version >= "2025-06-18";
+  }
+
+  /** A reply to one of the server's requests: hands it to whoever is waiting. */
+  receive(reply: Message) {
+    const resolve = this.waiting.get(String(reply.id));
+    this.waiting.delete(String(reply.id));
+    resolve?.(reply);
+  }
+
+  /** The client went away: every question still open counts as cancelled. */
+  close() {
+    this.closed = true;
+    for (const [id, resolve] of this.waiting) resolve({ jsonrpc: "2.0", id, error: {} });
+    this.waiting.clear();
+  }
+
+  /**
+   * Asks the user, through the client and not the model, a yes-or-no
+   * question; undefined when the client can't. An error back, or no client
+   * any more, is a cancel.
+   */
+  get ask(): ((question: string) => Promise<Answer>) | undefined {
+    if (!this.elicits) return undefined;
+    return (question) =>
+      new Promise((resolve) => {
+        if (this.closed) return resolve("cancel");
+        const id = `mockingbird-${++this.next}`;
+        this.waiting.set(id, (reply) => {
+          const action = reply.result?.action;
+          resolve(action === "accept" || action === "decline" ? action : "cancel");
+        });
+        // No fields: the client shows the question with its accept and decline buttons.
+        const requestedSchema = { type: "object", properties: {} };
+        const params = { message: question, requestedSchema };
+        this.send({ jsonrpc: "2.0", id, method: "elicitation/create", params });
+      });
+  }
+}

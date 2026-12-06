@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   DEFAULT_ASR_MODEL,
-  enginesFor,
   englishOnly,
   ffmpegMissing,
   findAsrModel,
@@ -15,6 +14,7 @@ import {
   WHISPER_BUILD,
   WHISPER_LANGUAGES,
 } from "../src/runtime.ts";
+import { enginesFor } from "../src/transcript/engines.ts";
 
 const modelsWith = (...names: string[]) => {
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-models-"));

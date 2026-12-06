@@ -966,7 +966,7 @@ describe("the look gate (#264)", () => {
   });
 
   test("a skipped look needs no file, and the outline says it was skipped", () => {
-    const p = check({ ...base, look: { skipped: true } });
+    const p = check({ ...base, look: { skipped: true, by: "user" } });
     expect(outline(p, "p.json")).toContain("look skipped by the user");
     expect(() => check({ ...base, look: { mood: "calm" } })).toThrow("look.file");
   });

@@ -10,7 +10,7 @@ its own model, and renders it here.
 ## Where your text goes
 
 mockingbird itself still calls no model in the cloud and opens no port. The
-server talks to the client over stdin and stdout only, and it runs only while
+server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, and an elicitation question when an edit approves or skips a look), and it runs only while
 the client has it open. **What a tool returns goes wherever that client sends
 it.** If the client is a cloud model, the transcript goes to that model's
 provider, the same as if you'd pasted it into a chat. A client backed by a
@@ -45,8 +45,8 @@ with `"args": ["/c", "C:\\Users\\<you>\\.mockingbird\\bin\\mockingbird.cmd", "mc
 
 | Tool | What it does |
 |---|---|
-| `transcribe(path, from, to, words, model, language)` | An audio or video file (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) as text, in lines timestamped `[mm:ss]`, with names fixed from your dictionary (a `heard => term` entry first, then anything that sounds like a term). Each call starts its own whisper-server, so two can run at once. The client's model does any cleanup or summarising. `from` and `to` (seconds) take one stretch of the file. `words: true` gives one line per word with its start and end, `[01:23.48-01:23.71] Catppuccin`, to cut a clip on; names are fixed one word at a time there, so a name misheard as two words stays as heard. `model` (a file in `models/`) and `language` (a Whisper code, or `auto`) pick the model and language for this call only; given neither, with the language on `auto` and a model mapped to a language (`models use --language`), it detects the language from the first speech and uses that model (`MOCKINGBIRD_ASR_MODEL` in the server's environment turns detection off; see [MODELS.md §5](MODELS.md#5-choosing-a-model)). The first line then names the language and model. It also gives the word count and words a minute over the stretch heard, pauses included: a reference's speaking pace for style-match. |
-| `transcribe(project, model, language)` | The words in a project's cut, clip by clip, each line at its time in the finished video: the edit as text, to choose what `cut_words` cuts. `model` and `language` are kept on the project as its `transcription`, so `cut_words`, `captions` and `render` hear the same words. See [Text-based editing](#text-based-editing). |
+| `transcribe(path, from, to, words, model, language)` | An audio or video file (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) as text, in lines timestamped `[mm:ss]`, with names fixed from your dictionary (a `heard => term` entry first, then anything that sounds like a term). Each call starts its own whisper-server, so two can run at once. The client's model does any cleanup or summarising. `from` and `to` (seconds) take one stretch of the file. `words: true` gives one line per word with its start and end, `[01:23.48-01:23.71] Catppuccin`, to cut a clip on; names are fixed one word at a time there, so a name misheard as two words stays as heard. `model` (a file in `models/`) and `language` (a Whisper code, or `auto`) pick the model and language for this call only; given neither, with the language on `auto` and a model mapped to a language (`models use --language`), it detects the language from speech at the start, middle and end, goes with the one heard most and uses that model (`MOCKINGBIRD_ASR_MODEL` in the server's environment turns detection off; see [MODELS.md §5](MODELS.md#5-choosing-a-model)). The first line then names the language and model; left on `auto` with no map, it names every language heard, with minutes. More than one language, or samples that disagreed, and the result opens with a caution: don't cut on it, call again with `language` and `model`. Speech goes to Whisper at most 5 minutes at a time, cut at the quietest 100 ms before the limit; a piece whisper-server doesn't answer within a minute plus five times its length fails the call, naming the stretch. A call with a `progressToken` gets `notifications/progress` after each piece, in seconds of audio heard (#320). It also gives the word count and words a minute over the stretch heard, pauses included: a reference's speaking pace for style-match. |
+| `transcribe(project, model, language)` | The words in a project's cut, clip by clip, each line at its time in the finished video: the edit as text, to choose what `cut_words` cuts. `model` and `language` are kept on the project as its `transcription`, so `cut_words`, `captions` and `render` hear the same words. With a `progressToken`, progress counts the seconds of the cut heard, those already in the word cache as done. See [Text-based editing](#text-based-editing). |
 | `effects` | The effects catalog: each effect's name, whether it's on the picture or the sound, and its settings with ranges and defaults; see [Effects](#effects). |
 | `export(project, format, out)` | A project as FCPXML 1.10 and OpenTimelineIO, to finish the cut in Final Cut, Resolve or Premiere; see [Exporting to an editor](#exporting-to-an-editor). |
 | `track(path, from, to, box)` | Follows a box through a video by template matching on frames shrunk to 320 wide: its top left over time, five points a second, to give a mask as its `path` so a blur or a grade stays on a moving face, plate or logo. A test pattern moving across a busy 1280x720 background was followed for 6 s in 0.38 s, at most 4.4 px off. `worst` under about 0.5 means it was lost. A call follows up to two minutes: give `to` no later than `from` + 120 s (or the end of the video), since a longer window is refused. Every frame is kept at 320 wide while it runs, so track a long take a shot at a time. |
@@ -65,7 +65,7 @@ with `"args": ["/c", "C:\\Users\\<you>\\.mockingbird\\bin\\mockingbird.cmd", "mc
 | `captions(project)` | The same word-by-word SRT for an `edit` project's cut, timed to its finished video with speed, transitions and J and L cuts, from the word cache; `perCue`, `lit` and `upper` default to the project's captions. Pass it to `motion` as `captions` over the project's render. |
 | `pauses(path, from, to, noise, shortest, minPause, margin)` | The pauses in a file's sound (ffmpeg's `silencedetect`, quieter than `noise` dB, default −35, for at least `shortest` s, default 0.25), one `start end length` line each, then `render`'s `clips` as JSON: what's between pauses of at least `minPause` s (default 0.4), `margin` s (default 0.15) kept into each, a stretch of 0.3 s or less joined to the next. |
 | `measure(path)` | A finished video's picture size (WxH), length, integrated loudness and true peak; its cuts come from `scenes`. |
-| `edit(project, ops)` | Changes a project file, an edit kept between calls; see [Projects](#projects). Applies `ops` in order, all of them or none, saves the file, and returns an outline of the cut. Makes the file if it isn't there; with no ops it only reads it. |
+| `edit(project, ops)` | Changes a project file, an edit kept between calls; see [Projects](#projects). Applies `ops` in order, all of them or none, saves the file, and returns an outline of the cut. Makes the file, and its folders, if they aren't there; with no ops it only reads it. |
 | `render(project)` or `render(path, clips, …)` | Renders a project, or cuts `clips` out of one video and joins them, into one MP4 with ffmpeg; see [Render options](#render-options). Saves to `out`, or `<name>-render-N.mp4` beside the project (`<name>-short-N.mp4` beside the source), and never overwrites a file. An HDR source (HLG or PQ, which phones record by default) is brought to SDR BT.709 first, and a render with one in it is tagged BT.709; see [HDR sources](#hdr-sources). |
 | `motion(script, path, captions, size, duration, fps, out)` | Motion graphics written as code: an HTML page rendered in a pinned headless Chrome; see [Motion graphics](#motion-graphics). Saves to `out`, or `<name>-motion-N.mp4` beside the video or script, and never overwrites a file. |
 | `look(file, page, path, duration, board, size, out)` | Shows a look made for one video before editing starts: builds the agent's look module, draws a storyboard of `board` (words from the video) in it, and saves the clip and a sheet of twelve stills beside the look. See [Looks](#looks). |
@@ -143,7 +143,7 @@ call and changing the cut doesn't break the timing of what's laid over it
   "de" }`, is the model and language the project's words are heard with,
   when not the user's settings. `transcribe` with the project and a `model`
   or `language` sets it. With the language on `auto`, the language is
-  detected from the first stretch heard, as `transcribe` does.
+  detected from the first stretch heard (its start, middle and end), as `transcribe` does.
 - **`level`** evens out loudness between sources (#265): `true` for −16
   LUFS, or `{ "target": -18 }`. `render` measures each source's sound once
   (ffmpeg's `ebur128`) and puts a `gain` on all its clips, up to 30 dB either
@@ -155,15 +155,10 @@ call and changing the cut doesn't break the timing of what's laid over it
 - **`captions`** makes word-by-word captions for the cut as it is when it's
   rendered, as the `captions` tool does: `perCue`, `lit`, `upper`, and `y`
   (where their middle sits). Leave it out, or `null`, for none.
-- **`look`** is the video's look ([Looks](#looks)): `file` (the look module
-  the agent wrote), `mood` (the vibe the user picked), and `approved`, which
-  is true once the user has seen the board and said yes. `{ "skipped": true }`
-  records that the user said to edit without one. The outline shows it.
-  `render` refuses a project with graphics (texts or HTML overlays) until its
-  look is approved or skipped, and the refusal says what to ask the user
-  (#264). A draft is held back too, since it has every text and overlay in
-  it; a sound-only render and a cut with no graphics aren't. An approved
-  look whose file is gone is refused as well.
+- **`look`** is the video's look ([Looks](#looks)): `file` (the look module the agent wrote), `mood` (the vibe the user picked), and `approved`, true once the user has seen the board and said yes. `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood. The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; a changed file or mood asks again.
+  With no way to ask (a client without the elicitation capability or older than MCP 2025-06-18, the CLI, or `MOCKINGBIRD_LOOK_CONFIRM=off`) the engine takes the agent's word and saves `by: "agent"`. A non-interactive run (`claude -p`, say) cancels every question at once, so every edit that settles the look fails there; such a run needs `MOCKINGBIRD_LOOK_CONFIRM=off` in the server's environment. A `by` the agent sends is overwritten. Anything but `by: "user"`, old projects included, reads "on the agent's word, not confirmed by the user" in the outline and in `render`'s result.
+  This can't prove a person approved: a hand edit of the JSON, a client without elicitation, or a client hook that answers the question for the user all get past it. It puts the question in front of the person, not the model.
+  `render` refuses a project with graphics (texts or HTML overlays) until its look is approved or skipped, and the refusal says what to ask the user (#264). A draft is held back too; a sound-only render and a cut with no graphics aren't. An approved look whose file is gone is refused as well.
 - **`split`** is `render`'s split; its clips are brought to the first
   clip's size first. A split always comes out 1080x1920, so `size` is that
   or left out.
@@ -181,7 +176,7 @@ call and changing the cut doesn't break the timing of what's laid over it
 | `{op: "trim", id, from?, to?}` | Changes a clip's source times. What's on it moves with the picture: trimming 2 s off the start moves its texts 2 s earlier, and drops any that were only on what's gone. |
 | `{op: "move", id, index}` | Moves a clip to another place in the cut. |
 | `{op: "cut_words", text, clip?, all?}` or `{op: "cut_words", from, to, clip?}` | Cuts words out of the cut by quoting them; see [Text-based editing](#text-based-editing). |
-| `{op: "set", id?, …fields}` | Sets fields of an item (`null` clears one), or without `id` the project's `size`, `fps`, `split`, `captions`, `level`, `look` and `transcription`. Unlike `trim`, setting a clip's `from`/`to` leaves what's on it where it is. |
+| `{op: "set", id?, …fields}` | Sets fields of an item (`null` clears one), or without `id` the project's `size`, `fps`, `split`, `captions`, `level`, `look` (asks the user to confirm an approval or skip; see `look` above) and `transcription`. Unlike `trim`, setting a clip's `from`/`to` leaves what's on it where it is. |
 
 New items get ids like `c1`, `t1`, `b1` and `a1` unless given one. A field
 the project doesn't have is an error, not ignored, so a misspelling is
