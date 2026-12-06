@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 
@@ -651,31 +650,6 @@ function drop(p: Project, ids: Set<string>) {
   p.inserts = p.inserts.filter((t) => !ids.has(t.id));
   p.audio = p.audio.filter((t) => !ids.has(t.id));
   if (p.adjust) p.adjust = p.adjust.filter((t) => !ids.has(t.id));
-}
-
-const empty = (): Project => ({ version: 1, clips: [], texts: [], inserts: [], audio: [] });
-
-/** The project in `file`, or a new empty one if there's no file. */
-export function load(file: string): { project: Project; created: boolean } {
-  if (!existsSync(file)) return { project: empty(), created: true };
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    throw new Error(`${file} isn't JSON: ${(error as Error).message}`);
-  }
-  try {
-    return { project: check(json), created: false };
-  } catch (error) {
-    throw new Error(`${file}: ${(error as Error).message}`);
-  }
-}
-
-/** Writes `p` to `file` whole or not at all: a crash halfway leaves the old file. */
-export function save(file: string, p: Project): void {
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(p, null, 2)}\n`);
-  renameSync(temp, file);
 }
 
 const PREFIX = { clips: "c", texts: "t", inserts: "b", audio: "a", adjust: "j" } as const;
@@ -1445,15 +1419,4 @@ export function wanted(
   return out;
 }
 
-/**
- * `ops` applied to the project in `file` (made if it isn't there) and saved,
- * then its outline. No ops only reads it. `words` is needed for cut_words,
- * and `gaps` lets its cuts land in the silences.
- */
-export function edit(file: string, ops: unknown[], words?: Words, gaps?: Gaps): string {
-  const { project, created } = load(file);
-  // ponytail: no lock, so two edits of one file at once keep the last one's; a lock file if agents start doing that.
-  const { project: next, notes } = apply(project, ops, words, gaps);
-  if (ops.length || created) save(file, next);
-  return [...(created ? [`Made ${file}.`] : []), ...notes, outline(next, file)].join("\n");
-}
+export { edit, load, save } from "./file.ts";
