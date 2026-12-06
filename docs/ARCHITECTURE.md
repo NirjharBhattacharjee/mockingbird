@@ -404,7 +404,7 @@ MCP server is its own short-lived process.
   build (release b5454, pinned sha256) into `~/.mockingbird/bin`.
   `mockingbird setup` runs the same downloads, all but MODNet, only after showing their size
   and hosts and getting a yes, and asks before `brew install` for a missing
-  ffmpeg or whisper-cpp (Homebrew fetches and checks those itself).
+  ffmpeg, whisper-cpp or tesseract (Homebrew fetches and checks those itself).
   mockingbird never checks for updates.
 - **`mockingbird mcp` opens no port.** It speaks over stdin and stdout to the
   agent that started it.

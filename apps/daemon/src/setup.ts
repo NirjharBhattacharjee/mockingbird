@@ -19,6 +19,7 @@ import {
   pinnedWhisper,
   savedSetting,
 } from "./runtime.ts";
+import { offerTesseract, tesseractCheck, why } from "./setup-tools.ts";
 import { UsageError } from "./transcribe.ts";
 import { readDictionary } from "./transcript/dictionary.ts";
 
@@ -52,7 +53,8 @@ export type SetupDeps = {
 export const SETUP_USAGE = `usage: mockingbird setup [--yes]
 
 Installs what's missing (ffmpeg and whisper-cpp with Homebrew, the speech
-models, the headless Chrome that captions and motion draw in), then adds
+models, the headless Chrome that captions and motion draw in, and tesseract
+for screen_privacy), then adds
 mockingbird to the coding agents on this computer. It asks before each step;
 --yes answers yes to all of them.`;
 
@@ -87,10 +89,6 @@ const runIt = (argv: string[], timeout?: number) => {
     return { code: 127, out: error instanceof Error ? error.message : String(error) };
   }
 };
-
-/** The last line a failed command printed, or its exit code. */
-const why = (r: { code: number; out: string }) =>
-  r.out.trim().split("\n").at(-1) || `exit ${r.code}`;
 
 /** The full path an agent's config should run: the `mockingbird` command the installer or Homebrew put in place. */
 export function commandPath(deps: SetupDeps = {}): string | undefined {
@@ -322,6 +320,7 @@ export function checks(deps: SetupDeps = {}): Check[] {
       fix: OLD_PLUGIN_FIX,
     });
   }
+  list.push(tesseractCheck(which));
   return list;
 }
 
@@ -452,6 +451,7 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     }
   }
 
+  offerTesseract({ which, run, ask, log });
   const command = commandPath(deps);
   if (!command) {
     log(

@@ -101,7 +101,8 @@ downloads the speech models and whisper-server into `~/.mockingbird`, and
 puts the `mockingbird` command on the PATH. The first run downloads about
 1.1 GB, so it usually takes a few minutes. Where the tools come from:
 
-- **macOS:** Bun, whisper-cpp and ffmpeg from Homebrew.
+- **macOS:** Bun, whisper-cpp and ffmpeg from Homebrew. `mockingbird setup`
+  also offers tesseract, which only `screen_privacy` needs.
 - **Linux:** Bun from its own pinned release. Git and ffmpeg are the ones
   from step 1.
 - **Windows:** Git and ffmpeg from winget, Bun from its own pinned release.

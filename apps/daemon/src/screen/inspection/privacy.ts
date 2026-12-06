@@ -35,7 +35,7 @@ export async function screenPrivacy(a: Record<string, unknown>): Promise<string>
   const tesseract = Bun.which("tesseract");
   if (!tesseract)
     throw new Error(
-      "Privacy scanning needs a locally installed tesseract on PATH. Other screen tools still work.",
+      "Privacy scanning needs a locally installed tesseract on PATH: `brew install tesseract` (or your system's package manager), or run `mockingbird setup`. Other screen tools still work.",
     );
   const deadline = Date.now() + DEADLINE_MS;
   const metadata = await probeVideoMetadata(path, deadline);
