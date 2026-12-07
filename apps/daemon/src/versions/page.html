@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>mockingbird</title>
+<link rel="stylesheet" href="/page.css">
+<link rel="stylesheet" href="/panel.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand">mockingbird</div>
+    <div class="project" id="project"></div>
+    <div class="label">Threads</div>
+    <ul id="threads"></ul>
+    <form id="newThread">
+      <input id="newName" placeholder="new thread, e.g. punchier-intro" aria-label="new thread name">
+      <button type="submit" title="New thread from the one you're on">+</button>
+    </form>
+  </aside>
+
+  <section id="center">
+    <header class="bar">
+      <span class="crumb" id="crumb"></span>
+      <button type="button" class="icon" id="togglePanel" title="Show or hide the review panel">▥</button>
+    </header>
+    <div id="log"></div>
+    <div id="working" hidden></div>
+    <form id="composer">
+      <textarea id="prompt" placeholder="Ask for an edit: trim the intro, add captions, punch in on the demo…" aria-label="message"></textarea>
+      <div class="row">
+        <select id="agent" aria-label="agent"></select>
+        <button type="submit" id="send" class="send" title="Send">↑</button>
+      </div>
+    </form>
+  </section>
+
+  <aside id="panel">
+    <div class="card">
+      <div class="dir" id="dir"></div>
+      <div class="branch">⑂ <span id="branch"></span></div>
+      <div id="ahead"></div>
+      <button type="button" id="merge" class="primary" hidden></button>
+    </div>
+    <nav class="tabs">
+      <button type="button" data-tab="changes" class="on">Changes</button>
+      <button type="button" data-tab="timeline">Timeline</button>
+      <button type="button" data-tab="history">History</button>
+    </nav>
+    <div class="tab" id="changes"></div>
+    <div class="tab" id="timeline" hidden></div>
+    <ul class="tab" id="history" hidden></ul>
+  </aside>
+</div>
+<div id="toast"></div>
+<script src="/panel.js"></script>
+<script src="/page.js"></script>
+</body>
+</html>

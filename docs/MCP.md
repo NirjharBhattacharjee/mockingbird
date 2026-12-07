@@ -197,6 +197,11 @@ a2  0:00.00  audio music.m4a volume 0.15 loop duck
 A project's captions come from the same word cache as text-based editing,
 so a render only hears what no call has heard before.
 
+Each `edit` that changes the project commits its folder to git, with what
+changed in words as the message (#363); `motion` does too for a page in that
+folder. Only the folder's top-level `.json`, `.html`, `.css` and `.js` files
+are tracked, never footage or renders. `mockingbird review` shows the history.
+
 ### Speed, moves and transitions
 
 A clip can also have:

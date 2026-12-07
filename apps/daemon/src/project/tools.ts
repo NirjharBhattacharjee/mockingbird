@@ -1,5 +1,6 @@
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { Tool } from "../mcp/types.ts";
+import { saveVersion } from "../versions/git.ts";
 import { editProject } from "./edit.ts";
 import { exportProject } from "./export.ts";
 import { confirmLook } from "./look.ts";
@@ -38,11 +39,11 @@ export function projectTools(log: (m: string) => void): Tool[] {
         }
         if (!Array.isArray(a.ops ?? [])) throw new Error("ops must be a list");
         const file = resolve(a.project);
-        return editProject(
-          file,
-          await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask),
-          log,
-        );
+        const ops = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
+        const out = await editProject(file, ops, log);
+        // Every saved edit is a version (#363): the review page shows and undoes it.
+        if (ops.length) saveVersion(dirname(file), { init: true });
+        return out;
       },
     },
     {
