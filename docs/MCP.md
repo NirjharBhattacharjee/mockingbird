@@ -9,7 +9,7 @@ its own model, and renders it here.
 
 ## Where your text goes
 
-mockingbird itself still calls no model in the cloud and opens no port. The
+mockingbird itself still calls no model in the cloud, and `mockingbird mcp` opens no port. The
 server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, and an elicitation question when an edit approves or skips a look), and it runs only while
 the client has it open. **What a tool returns goes wherever that client sends
 it.** If the client is a cloud model, the transcript goes to that model's

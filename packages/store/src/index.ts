@@ -8,7 +8,13 @@ export {
   parseDictionary,
   soundOf,
 } from "./dictionary.ts";
-export { openWorkspace, type Workspace, type WorkspaceProject } from "./workspace.ts";
+export {
+  openWorkspace,
+  type ThreadChange,
+  type Workspace,
+  type WorkspaceProject,
+  type WorkspaceThread,
+} from "./workspace.ts";
 
 /** `data.db`'s schema, one step per release that changed it. Append, never edit. */
 const MIGRATIONS: Migration[] = [

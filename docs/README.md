@@ -138,6 +138,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `mockingbird models pull` | Downloads the speech models. `models pull <name or URL>` downloads any Whisper model, checked against its sha256 (a name like `large-v3-turbo`, a Hugging Face link, or any https link with `--sha256`). With `setup`, the only commands that use the network. |
 | `mockingbird status` | Whether the models, ffmpeg and whisper-server are installed. |
 | `mockingbird projects` | Lists your projects. `new "<name>"` makes a project folder (in `~/Movies/mockingbird`, or `--in <folder>`) with `footage/`, `assets/`, `videos/` and `renders/`. `add <folder>` adds a folder that already holds an edit, as it is. `import <project> <files>` copies footage, sound, pictures or fonts in (`--link` leaves them where they are). `show <project>` lists its videos and library. |
+| `mockingbird workspace` | Serves the workspace on this computer and prints its link: projects, threads and a conversation with your agent. `--port <n>` picks the port. Ctrl+C stops it. |
 | `mockingbird uninstall` | Removes mockingbird, after asking. |
 
 Settings, as environment variables:
@@ -145,6 +146,7 @@ Settings, as environment variables:
 | Variable | Default | Does |
 |---|---|---|
 | `MOCKINGBIRD_HOME` | `~/.mockingbird` | where models and `data.db` live |
+| `MOCKINGBIRD_PROJECTS` | `~/Movies/mockingbird` (`~/Videos` off a Mac) | where a new project's folder is made |
 | `MOCKINGBIRD_ASR_MODEL` | the one `models use` picked | a Whisper file in `models/`, or a path |
 | `MOCKINGBIRD_LANGUAGE` | `en` | what's spoken: a code like `de` or `hi`, or `auto` |
 

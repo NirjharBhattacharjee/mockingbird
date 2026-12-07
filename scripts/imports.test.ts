@@ -64,3 +64,12 @@ test("review fixes: tests, comments, extensionless paths, root files, tools-only
   const errors = check(new Map([[`${D}misc/tools.ts`, ""]]));
   expect(errors.some((e) => e.includes("misc/ isn't a domain"))).toBe(true);
 });
+
+test("the page and the desktop window import only the wire package", () => {
+  expect(forbidden("apps/web/src/lib/transport.ts", "packages/wire/src/")).toBeUndefined();
+  expect(forbidden("apps/desktop/src/preload.ts", "packages/wire/src/index.ts")).toBeUndefined();
+  expect(forbidden("apps/web/src/app.tsx", "packages/store/src/")).toContain("only packages/wire");
+  expect(forbidden("apps/desktop/src/main.ts", `${D}workspace/server.ts`)).toContain(
+    "only packages/wire",
+  );
+});

@@ -29,6 +29,7 @@ import { main as transcribeMain, UsageError } from "./transcribe.ts";
 import { main as dictionaryMain, readDictionary } from "./transcript/dictionary.ts";
 import { uninstallCommand } from "./uninstall.ts";
 import { main as projectsMain } from "./workspace/command.ts";
+import { main as workspaceMain } from "./workspace/serve.ts";
 
 /** The commands, for `--help`. */
 export const COMMANDS: { name: string; summary: string }[] = [
@@ -49,6 +50,7 @@ export const COMMANDS: { name: string; summary: string }[] = [
   { name: "status", summary: "whether the models and tools it needs are installed" },
   { name: "mcp", summary: "serve the editing tools to an AI agent over MCP" },
   { name: "projects", summary: "list, make and add projects, and import footage and assets" },
+  { name: "workspace", summary: "open the workspace: projects and threads with an agent" },
   { name: "uninstall", summary: "remove mockingbird and what it installed (asks first)" },
 ];
 
@@ -272,6 +274,8 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
       return uninstallCommand(rest);
     case "projects":
       return projectsMain(rest);
+    case "workspace":
+      return workspaceMain(rest);
     case "mcp":
       return serve(async () => engineStatus(), log);
     default:
