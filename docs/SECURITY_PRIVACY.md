@@ -180,7 +180,8 @@ flowchart LR
   sandbox can't start inside another, so it runs with `--no-sandbox`. A
   motion page or music generator can read files through `file://` only in
   its own folder, the fonts' folders and the plugin's (the kit, styles and
-  generators): the same `Fetch` gate fails any other file, after following
+  generators), and for a page inside a versioned project, that project's
+  `footage/` and `assets/` (#370): the same `Fetch` gate fails any other file, after following
   symlinks, so `fetch("../../x")` gets an error that names the file and the
   folders the page may read (#312). A look board may also read the look's
   folder; any other page keeps what it loads under its own. The sounds a page

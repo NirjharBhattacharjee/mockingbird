@@ -4,6 +4,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -84,13 +85,15 @@ export function importFile(
   const ext = extname(from);
   const name = basename(from, ext);
   let to = join(folder, name + ext);
-  for (let n = 2; existsSync(to); n++) {
-    if (same(from, to)) return { kind, path: relative(dir, to) };
+  // Not existsSync: a link whose file is gone still holds the name, and a copy would follow it out of the project.
+  for (let n = 2; lstatSync(to, { throwIfNoEntry: false }); n++) {
+    if (existsSync(to) && same(from, to)) return { kind, path: relative(dir, to) };
     to = join(folder, `${name}-${n}${ext}`);
   }
   if (o.link) symlinkSync(from, to);
   else {
-    copyFileSync(from, to, constants.COPYFILE_FICLONE);
+    // Exclusive: never through a link, never over a file that appeared meanwhile.
+    copyFileSync(from, to, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
     chmodSync(to, 0o444); // every thread reads this file; none may change it
   }
   return { kind, path: relative(dir, to) };

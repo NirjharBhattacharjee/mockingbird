@@ -106,7 +106,9 @@ CREATE TABLE project (
 Read and written by `mockingbird projects` (`apps/daemon/src/workspace/`).
 A project's videos, footage, assets and versions aren't rows: they're the
 files in its folder, so deleting `workspace.db` loses only the list, and
-`mockingbird projects add <folder>` puts a project back.
+`mockingbird projects add <folder>` puts a project back. The folder keeps
+the project's `id`, so adding a folder that was moved or renamed updates
+its row's `dir`, and a copy of a folder that's still there gets a new `id`.
 
 | # | Step |
 |---|---|

@@ -1,12 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,7 +30,8 @@ const FIXTURE = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "he
 
 const dirs: string[] = [];
 const temp = () => {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), "mb-projects-")));
+  // The native one: on Windows it expands a short (8.3) temp path, as git does.
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-projects-")));
   dirs.push(d);
   return d;
 };
@@ -50,6 +54,9 @@ test("a new project has its folders, a first video and a version, and is listed"
   expect(ws.projects().map((x) => x.id)).toEqual([p.id]);
   expect(findProject(ws, "my launch video").dir).toBe(p.dir);
   expect(() => createProject(ws, "My Launch Video", join(p.dir, ".."))).toThrow("already there");
+  // Inside a project, a new one would be a video of that project instead.
+  expect(() => createProject(ws, "Child", join(p.dir, "footage"))).toThrow("inside the project");
+  expect(existsSync(join(p.dir, "footage", "Child"))).toBe(false);
   expect(existsSync(join(home, "workspace.db"))).toBe(true);
   ws.close();
 });
@@ -162,5 +169,50 @@ test("adding a folder as it is versions it, and paths outside it still resolve f
   }
   expect(adoptProject(ws, folder).id).toBe(p.id); // adding it again changes nothing
   expect(() => adoptProject(ws, join(root, "nowhere"))).toThrow("isn't a folder");
+  ws.close();
+});
+
+test("a moved project is the same project, and a copy of one is its own", () => {
+  const ws = workspaceDb(temp());
+  const parent = temp();
+  const p = createProject(ws, "Trip", parent);
+  writeFileSync(join(p.dir, "footage", "a.mp4"), "footage");
+  const idea = newThread(p.dir, "idea", threadsHome(temp()));
+
+  const moved = join(parent, "Trip 2026");
+  renameSync(p.dir, moved);
+  const again = adoptProject(ws, moved);
+  expect({ id: again.id, dir: again.dir }).toEqual({ id: p.id, dir: moved });
+  expect(ws.projects().length).toBe(1);
+  // Its thread follows it: versions still read, and footage is found at the new place.
+  expect(versions(idea).length).toBe(1);
+  expect(readFileSync(join(idea, "footage", "a.mp4"), "utf8")).toBe("footage");
+
+  const copy = join(parent, "Trip copy");
+  cpSync(moved, copy, { recursive: true });
+  const second = adoptProject(ws, copy);
+  expect(second.id).not.toBe(p.id);
+  expect(ws.projects().length).toBe(2);
+  expect(versions(idea).length).toBe(1); // the original's thread is untouched
+  ws.close();
+});
+
+test("a folder named like a project file, or a link to nothing, is skipped and never followed", () => {
+  const ws = workspaceDb(temp());
+  const folder = join(temp(), "Old");
+  const outside = join(temp(), "elsewhere.wav");
+  mkdirSync(join(folder, "backup.json"), { recursive: true });
+  symlinkSync(join(folder, "gone.json"), join(folder, "broken.json"));
+  mkdirSync(join(folder, "assets", "music"), { recursive: true });
+  symlinkSync(outside, join(folder, "assets", "music", "hello.wav"));
+  edit(join(folder, "project.json"), []);
+  const p = adoptProject(ws, folder);
+  expect(videos(p.dir).map((v) => v.name)).toEqual(["project"]);
+  // The name is held by a link to nothing: the import takes another name, and writes nothing outside.
+  expect(importFile(p.dir, FIXTURE)).toEqual({
+    kind: "music",
+    path: join("assets", "music", "hello-2.wav"),
+  });
+  expect(existsSync(outside)).toBe(false);
   ws.close();
 });

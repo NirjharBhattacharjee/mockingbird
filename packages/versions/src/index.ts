@@ -2,6 +2,7 @@ export {
   changes,
   goBack,
   initProject,
+  ownCopy,
   projectId,
   projectOf,
   saveNow,
@@ -9,4 +10,12 @@ export {
   type Version,
   versions,
 } from "./git.ts";
-export { linkLibrary, newThread, type Thread, threadDir, threads } from "./threads.ts";
+export {
+  libraryFolders,
+  linkLibrary,
+  newThread,
+  relinkThreads,
+  type Thread,
+  threadDir,
+  threads,
+} from "./threads.ts";

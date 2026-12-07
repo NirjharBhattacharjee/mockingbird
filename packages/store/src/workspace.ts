@@ -33,6 +33,8 @@ export type Workspace = {
   project(idOrDir: string): WorkspaceProject | undefined;
   /** Adds a project; a folder that's already one comes back as it is. */
   addProject(p: { id: string; name: string; dir: string }): WorkspaceProject;
+  /** Records that a project's folder is somewhere else now. */
+  moveProject(id: string, dir: string): WorkspaceProject;
   /** Marks a project as just opened, so it lists first. */
   openProject(id: string): void;
   /** Archives a project, or brings it back. Its folder is never touched. */
@@ -86,6 +88,12 @@ export function openWorkspace(path: string): Workspace {
       const added = project(dir);
       if (!added) throw new Error(`Couldn't add the project in ${dir}.`);
       return added;
+    },
+    moveProject: (id, dir) => {
+      db.run("UPDATE project SET dir = ?2 WHERE id = ?1", [id, dir]);
+      const moved = project(id);
+      if (!moved) throw new Error(`No project ${id}.`);
+      return moved;
     },
     openProject: (id) => {
       // Later than every other, even within one millisecond, so it lists first.

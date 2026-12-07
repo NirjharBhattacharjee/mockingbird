@@ -4,7 +4,14 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
 import { edit, load, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
-import { initProject, projectId, saveNow } from "@mockingbird/versions";
+import {
+  initProject,
+  ownCopy,
+  projectId,
+  projectOf,
+  relinkThreads,
+  saveNow,
+} from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -48,6 +55,9 @@ const folderName = (name: string) =>
     .replace(/\s+/g, " ")
     .replace(/^[.\s]+|[.\s]+$/g, "");
 
+const isA = (path: string, what: "isFile" | "isDirectory") =>
+  statSync(path, { throwIfNoEntry: false })?.[what]() ?? false;
+
 export type Video = { name: string; file: string };
 
 /** A project's videos: each project file in `videos/<name>/`, and any at the top of a folder added as it was. */
@@ -56,7 +66,9 @@ export function videos(dir: string): Video[] {
   const look = (folder: string, name?: string) => {
     for (const f of readdirSync(folder).sort()) {
       const file = join(folder, f);
-      if (!f.endsWith(".json") || !read(readFileSync(file, "utf8"))) continue;
+      // A folder called x.json, or a link whose file is gone, isn't a video.
+      if (!f.endsWith(".json") || !isA(file, "isFile")) continue;
+      if (!read(readFileSync(file, "utf8"))) continue;
       const own = basename(f, ".json");
       out.push({
         name: name === undefined ? own : f === "project.json" ? name : `${name} (${own})`,
@@ -67,7 +79,7 @@ export function videos(dir: string): Video[] {
   const inVideos = join(dir, "videos");
   if (existsSync(inVideos)) {
     for (const d of readdirSync(inVideos).sort()) {
-      if (statSync(join(inVideos, d)).isDirectory()) look(join(inVideos, d), d);
+      if (isA(join(inVideos, d), "isDirectory")) look(join(inVideos, d), d);
     }
   }
   look(dir);
@@ -96,6 +108,15 @@ export function createProject(
   const dir = join(parent, clean);
   if (existsSync(dir)) {
     throw new Error(`${dir} is already there. Add it as a project, or pick another name.`);
+  }
+  // A folder inside a project is part of that project, so a new one there would change it.
+  let exists = parent;
+  while (!existsSync(exists) && dirname(exists) !== exists) exists = dirname(exists);
+  const around = projectOf(exists);
+  if (around) {
+    throw new Error(
+      `${parent} is inside the project ${basename(around)}. Pick a folder that isn't in a project.`,
+    );
   }
   for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
   const top = initProject(dir);
@@ -134,22 +155,31 @@ function anchor(file: string, top: string): void {
  * Adds a folder that already holds an edit as a project: versions it as it
  * is, and lists it. Nothing in it moves. Refuses what `initProject` refuses
  * (a folder in someone's own repository, Desktop or Documents themselves).
+ * A project whose folder was moved or renamed is the same project at its
+ * new place; a copy of one that's still there is a project of its own.
  */
 export function adoptProject(ws: Workspace, folder: string): WorkspaceProject {
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     throw new Error(`${folder} isn't a folder.`);
   }
-  const known = ws.project(realpathSync(folder));
+  const known = ws.project(realpathSync.native(folder));
   if (known) return known;
   const top = initProject(folder);
+  let id = projectId(top);
+  const twin = ws.project(id);
+  if (twin && !existsSync(twin.dir)) {
+    relinkThreads(top);
+    return ws.moveProject(id, top);
+  }
+  if (twin) id = ownCopy(top);
   for (const { file } of videos(top)) anchor(file, top);
   saveNow(top, "Added to mockingbird");
-  return ws.addProject({ id: projectId(top), name: basename(top), dir: top });
+  return ws.addProject({ id, name: basename(top), dir: top });
 }
 
 /** The project `which` names: its id, its folder, or its name. */
 export function findProject(ws: Workspace, which: string): WorkspaceProject {
-  const folder = existsSync(which) ? realpathSync(which) : which;
+  const folder = existsSync(which) ? realpathSync.native(which) : which;
   const found =
     ws.project(which) ??
     ws.project(folder) ??

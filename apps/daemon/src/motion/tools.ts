@@ -1,5 +1,5 @@
 import { basename, dirname, resolve } from "node:path";
-import { saveVersion } from "@mockingbird/versions";
+import { libraryFolders, saveVersion } from "@mockingbird/versions";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { lookBoard } from "./look.ts";
@@ -44,6 +44,8 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
           fps: Math.round(within(a.fps, 1, 120, "fps", 30)),
           captions: text(a.captions),
           out: path(a.out),
+          // A project's page may read its footage and assets, from a thread too (#370).
+          folders: libraryFolders(dirname(script)),
         });
         // A page in a versioned project folder is part of the edit (#370).
         saveVersion(dirname(script), `motion page ${basename(script)} rendered`);
