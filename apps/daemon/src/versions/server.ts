@@ -7,12 +7,14 @@ import {
   checkBranch,
   checkRev,
   EMPTY_TREE,
+  git,
   history,
   isProjectRepo,
   merge,
   newThread,
   rollback,
   saveVersion,
+  show,
   store,
   threadDir,
   threads,
@@ -84,9 +86,12 @@ function say(dir: string, thread: string, who: Message["who"], text: string) {
  * prints, then saves a version. Each thread is its own folder, so an agent
  * that remembers per folder (claude -p --continue) keeps one conversation per thread.
  */
+const running = new Set<string>(); // threads whose agent is working
+
 function runAgent(root: string, thread: string, agent: string[], prompt: string): Response {
   const dir = threadDir(root, thread);
   say(root, thread, "you", prompt);
+  running.add(thread);
   // After "--", a prompt starting with "-" can't pass as one of the agent's flags.
   const proc = Bun.spawn([...agent, "--", prompt], {
     cwd: dir,
@@ -109,6 +114,7 @@ function runAgent(root: string, thread: string, agent: string[], prompt: string)
       const saved = saveVersion(dir, { note: `Agent: ${prompt.slice(0, 60)}` });
       const tail = `\n[exit ${code}${saved ? `; saved "${saved}"` : ""}]`;
       say(root, thread, "agent", text.trim() + tail);
+      running.delete(thread);
       ctrl.enqueue(new TextEncoder().encode(tail));
       ctrl.close();
     },
@@ -116,7 +122,45 @@ function runAgent(root: string, thread: string, agent: string[], prompt: string)
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
 }
 
-export type Options = { dir: string; host: string; port: number; token?: string; agent: string[] };
+/** Each agent CLI the composer can pick, as its words. */
+export type Options = {
+  dir: string;
+  host: string;
+  port: number;
+  token?: string;
+  agents: string[][];
+};
+
+const out = (dir: string, args: string[]) => git(dir, args).out.trim();
+
+/** Every thread for the sidebar: is its agent working, its last version, versions not yet in main. */
+function sidebar(root: string) {
+  const all = threads(root);
+  const main = all[0]?.name ?? "main";
+  return all.map(({ name }) => {
+    const [time = "0", ...subject] = out(root, ["log", "-1", "--format=%ct%x09%s", name]).split(
+      "\t",
+    );
+    const ahead =
+      name === main ? 0 : Number(out(root, ["rev-list", "--count", `${main}..${name}`]));
+    return {
+      name,
+      running: running.has(name),
+      time: Number(time),
+      subject: subject.join("\t"),
+      ahead,
+    };
+  });
+}
+
+const FILES: Record<string, string> = {
+  "/": "page.html",
+  "/page.css": "page.css",
+  "/page.js": "page.js",
+  "/panel.css": "panel.css",
+  "/panel.js": "panel.js",
+};
+const TYPES: Record<string, string> = { html: "text/html", css: "text/css", js: "text/javascript" };
 
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -137,7 +181,6 @@ function allowed(req: Request, url: URL, token: string | undefined): boolean {
 }
 
 export function startServer(o: Options) {
-  const page = readFileSync(new URL("./page.html", import.meta.url), "utf8");
   const json = (v: unknown, status = 200) => Response.json(v, { status });
   return Bun.serve({
     hostname: o.host,
@@ -146,26 +189,39 @@ export function startServer(o: Options) {
     async fetch(req) {
       const url = new URL(req.url);
       if (!allowed(req, url, o.token)) return new Response("Forbidden", { status: 403 });
-      if (req.method === "GET" && url.pathname === "/") {
-        const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8" };
-        if (o.token)
+      const file = req.method === "GET" ? FILES[url.pathname] : undefined;
+      if (file) {
+        const type = TYPES[file.split(".").pop() ?? ""] ?? "text/plain";
+        const headers: Record<string, string> = { "content-type": `${type}; charset=utf-8` };
+        if (o.token && url.pathname === "/")
           headers["set-cookie"] = `mb_token=${o.token}; HttpOnly; SameSite=Strict; Path=/`;
-        return new Response(page, { headers });
+        return new Response(Bun.file(new URL(`./${file}`, import.meta.url)), { headers });
       }
       try {
         const q = (k: string) => url.searchParams.get(k) ?? "";
         if (req.method === "GET" && url.pathname === "/api/state") {
           const d = threadDir(o.dir, q("thread"));
           const { branch, commits } = history(d);
-          const list = threads(o.dir).map((t) => t.name);
+          const list = sidebar(o.dir);
+          const main = list[0]?.name ?? "main";
+          // What this thread changed: from where it left main, or the last version on main.
+          const base =
+            branch === main ? (commits[1]?.sha ?? "root") : out(d, ["merge-base", main, "HEAD"]);
           return json({
             dir: d,
-            agent: o.agent.length > 0,
+            agents: o.agents.map((a) => a.join(" ")),
             thread: branch,
+            main,
+            base,
             threads: list,
             commits,
             chat: chat(o.dir, branch),
           });
+        }
+        if (req.method === "GET" && url.pathname === "/api/project") {
+          const rev = q("rev") === "root" ? undefined : checkRev(q("rev"));
+          const text = rev && show(threadDir(o.dir, q("thread")), rev, "project.json");
+          return json(text ? JSON.parse(text) : { clips: [], texts: [] });
         }
         if (req.method === "GET" && url.pathname === "/api/diff")
           return json(await diff(threadDir(o.dir, q("thread")), q("from"), q("to")));
@@ -186,10 +242,13 @@ export function startServer(o: Options) {
             return json({ message: `New thread ${name}, in its own worktree.`, thread: name });
           case "/api/merge":
             return json({ message: merge(d, name) });
-          case "/api/agent":
-            if (!o.agent.length)
-              return json({ error: "No agent: start review with --agent." }, 400);
-            return runAgent(o.dir, history(d).branch, o.agent, String(a.prompt ?? ""));
+          case "/api/agent": {
+            const agent = o.agents[Number(a.agent ?? 0)];
+            if (!agent) return json({ error: "No agent: start review with --agent." }, 400);
+            const t = history(d).branch;
+            if (running.has(t)) return json({ error: `${t}'s agent is still working.` }, 409);
+            return runAgent(o.dir, t, agent, String(a.prompt ?? ""));
+          }
         }
         return new Response("Not found", { status: 404 });
       } catch (error) {
@@ -209,9 +268,10 @@ git worktree on its own branch with its own conversation.
   --host <addr>    listen on another address, e.g. a Tailscale IP; needs the
                    token, made for you unless --token gives one
   --token <t>      the token for --host
-  --agent <cmd>    a chat box runs this agent CLI headless in the folder with
-                   your message last, e.g. --agent "claude -p --continue"
-                   (--continue keeps one conversation per thread)`;
+  --agent <cmd>    an agent CLI each thread's conversation runs headless in
+                   its folder, your message last, e.g. --agent "claude -p
+                   --continue" (--continue keeps one conversation per
+                   thread); give it more than once to pick one per message`;
 
 export async function main(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -220,7 +280,7 @@ export async function main(args: string[]): Promise<number> {
       port: { type: "string", default: "4870" },
       host: { type: "string", default: "127.0.0.1" },
       token: { type: "string" },
-      agent: { type: "string" },
+      agent: { type: "string", multiple: true },
       help: { type: "boolean", short: "h" },
     },
     allowPositionals: true,
@@ -241,12 +301,12 @@ export async function main(args: string[]): Promise<number> {
   }
   saveVersion(dir); // anything changed by hand since the last edit
   const remote = !LOOPBACK.has(values.host);
-  const token = remote ? (values.token ?? randomBytes(18).toString("base64url")) : values.token;
+  const token = remote ? (values.token || randomBytes(18).toString("base64url")) : values.token;
   // Split like a shell would for quoted words, so a path with spaces can be quoted.
-  const agent = [...(values.agent ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(
-    (m) => m[1] ?? m[2] ?? m[3] ?? "",
+  const agents = (values.agent ?? []).map((cmd) =>
+    [...cmd.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? ""),
   );
-  const server = startServer({ dir, host: values.host, port: Number(values.port), token, agent });
+  const server = startServer({ dir, host: values.host, port: Number(values.port), token, agents });
   const shown = values.host.includes(":") ? `[${values.host}]` : values.host;
   console.log(`Review page: http://${shown}:${server.port}/${token ? `?token=${token}` : ""}`);
   if (remote)

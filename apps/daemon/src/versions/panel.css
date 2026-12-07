@@ -1,0 +1,189 @@
+/* The review panel: what a thread changed, as words with stills, a timeline and its versions. */
+#panel {
+  background: var(--side);
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  padding: 14px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: grid;
+  gap: 6px;
+}
+.dir {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.branch {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+#ahead {
+  font-size: 13px;
+  color: var(--dim);
+}
+.primary {
+  background: #2a4a7a;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 6px 12px;
+  justify-self: start;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  color: var(--dim);
+}
+.tabs button.on {
+  background: var(--raise);
+  color: var(--text);
+}
+.none {
+  color: var(--dim);
+  font-style: italic;
+}
+.change {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.change p {
+  margin: 0 0 8px;
+}
+.change p:last-child {
+  margin: 0;
+}
+.stills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+figure {
+  margin: 0;
+}
+figure img {
+  width: 100%;
+  border-radius: 4px;
+  display: block;
+  background: #000;
+}
+figcaption {
+  color: var(--dim);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 3px;
+}
+
+/* Timeline: one row of clips per version, widths in seconds */
+.track {
+  margin-bottom: 16px;
+}
+.track h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 500;
+}
+.lane {
+  display: flex;
+  gap: 2px;
+  height: 44px;
+}
+.clip {
+  background: #2b3550;
+  border: 1px solid #3a4870;
+  border-radius: 4px;
+  padding: 3px 5px;
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 6px;
+}
+.clip.added {
+  background: #1f3d2d;
+  border-color: var(--good);
+}
+.clip.changed {
+  background: #3d3420;
+  border-color: var(--warn);
+}
+.clip.removed {
+  background: #3d2020;
+  border-color: var(--bad);
+  text-decoration: line-through;
+}
+.texts {
+  position: relative;
+  height: 16px;
+  margin-top: 3px;
+}
+.texts span {
+  position: absolute;
+  height: 12px;
+  border-radius: 3px;
+  background: #4a3a6a;
+  font-size: 9px;
+  padding: 0 3px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.legend {
+  color: var(--dim);
+  font-size: 11px;
+  display: flex;
+  gap: 12px;
+}
+
+#history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#history li {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+#history li:hover {
+  background: var(--raise);
+}
+.sha {
+  font-family: var(--mono);
+  color: var(--accent);
+  font-size: 11px;
+}
+.when {
+  color: var(--dim);
+  font-size: 11px;
+  display: flex;
+  justify-content: space-between;
+}
+.when button {
+  font-size: 11px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--dim);
+}
+.when button:hover {
+  color: var(--bad);
+  border-color: var(--bad);
+}

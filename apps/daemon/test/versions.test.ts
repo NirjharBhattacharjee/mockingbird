@@ -155,7 +155,7 @@ group("server", () => {
     saveVersion(dir, { init: true });
     // A stand-in agent: prints the folder it ran in, then the prompt (after "--").
     const agent = ["sh", "-c", 'pwd; echo "$2"', "agent"];
-    const server = startServer({ dir, host: "127.0.0.1", port: 0, agent });
+    const server = startServer({ dir, host: "127.0.0.1", port: 0, agents: [agent] });
     try {
       const post = (path: string, body: object) =>
         fetch(`http://127.0.0.1:${server.port}${path}`, {
@@ -168,11 +168,11 @@ group("server", () => {
       expect(said).toContain("mockingbird-threads/idea");
       const state = async (t: string) =>
         (await (await fetch(`http://127.0.0.1:${server.port}/api/state?thread=${t}`)).json()) as {
-          threads: string[];
+          threads: { name: string }[];
           chat: { who: string; text: string }[];
         };
       const idea = await state("idea");
-      expect(idea.threads).toEqual(["main", "idea"]);
+      expect(idea.threads.map((t) => t.name)).toEqual(["main", "idea"]);
       expect(idea.chat.map((m) => m.who)).toEqual(["you", "agent"]);
       expect(idea.chat[1]?.text).toContain("hello");
       expect((await state("main")).chat).toEqual([]);
@@ -184,7 +184,7 @@ group("server", () => {
   test("with a token, every request needs it; writes need JSON", async () => {
     const dir = join(base(), "..");
     saveVersion(dir, { init: true });
-    const server = startServer({ dir, host: "127.0.0.1", port: 0, token: "s3cret", agent: [] });
+    const server = startServer({ dir, host: "127.0.0.1", port: 0, token: "s3cret", agents: [] });
     try {
       const url = `http://127.0.0.1:${server.port}`;
       expect((await fetch(`${url}/api/state`)).status).toBe(403);
