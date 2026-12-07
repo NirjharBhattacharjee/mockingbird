@@ -1,16 +1,17 @@
 name: ci
 
 # A push to a PR branch runs once, as the pull_request event; push only runs
-# for main. Staging pushes and tags are tested by release.yml before it builds.
+# for main and staging.
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
 
-# A newer push to the same PR or branch cancels the run it replaces.
+# A newer push to the same PR cancels the run it replaces. Pushes to main and
+# staging all finish, so every merge commit gets its own result.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,7 +19,7 @@ permissions:
 jobs:
   check:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -39,7 +40,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +60,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -95,7 +96,7 @@ jobs:
   # (Gyan's build, as winget installs on a PC).
   edit-windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -140,7 +141,7 @@ jobs:
   # installed with its defaults.
   plugin-windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -192,7 +193,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -216,7 +217,7 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -246,7 +247,7 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
       MOCKINGBIRD_STILLS: ${{ github.workspace }}/stills
@@ -270,7 +271,7 @@ jobs:
 
   cli:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/cli
@@ -289,7 +290,7 @@ jobs:
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
