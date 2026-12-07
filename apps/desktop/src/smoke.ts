@@ -46,8 +46,13 @@ export async function smoke(
       console.log("READY");
       console.log(`BRIDGE ${bridge}`);
       if (screenshot) {
-        writeFileSync(screenshot, (await web.capturePage()).toPNG());
-        console.log(`SCREENSHOT ${screenshot}`);
+        // A picture is evidence, not the check: Linux under xvfb can't always take one.
+        try {
+          writeFileSync(screenshot, (await web.capturePage()).toPNG());
+          console.log(`SCREENSHOT ${screenshot}`);
+        } catch (e) {
+          console.log(`NO SCREENSHOT ${(e as Error).message}`);
+        }
       }
       return finish(engine, 0);
     }
