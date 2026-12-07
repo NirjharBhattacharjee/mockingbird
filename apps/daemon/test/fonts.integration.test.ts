@@ -38,10 +38,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shipped fonts (integratio
     const noBengali = fonts.filter((f) => f.family !== "Noto Sans Bengali");
     const draw = async (with_: boolean) => {
       const dir = mkdtempSync(join(tmpdir(), "fonts-caption-"));
-      const [file] = (await drawCaptions(line, dir, 1080, 1920, {
+      const [file] = await drawCaptions(line, dir, 1080, 1920, {
         chrome,
         fonts: with_ ? fonts : noBengali,
-      })) ?? [""];
+      }).then((d) => ("files" in d ? d.files : [""]));
       keep(file as string, `caption-bengali-${with_ ? "after" : "before"}.png`);
       return readFileSync(file as string);
     };
@@ -53,11 +53,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shipped fonts (integratio
   test("a Japanese caption's kanji take the Japanese shapes", async () => {
     const draw = async (line: string, language: string) => {
       const dir = mkdtempSync(join(tmpdir(), "fonts-han-"));
-      const [file] = (await drawCaptions([line], dir, 1080, 1920, {
+      const [file] = await drawCaptions([line], dir, 1080, 1920, {
         chrome,
         fonts,
         language,
-      })) ?? [""];
+      }).then((d) => ("files" in d ? d.files : [""]));
       keep(file as string, `caption-han-${language}-${line.length}.png`);
       return readFileSync(file as string);
     };

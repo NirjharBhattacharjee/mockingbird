@@ -76,8 +76,8 @@ edit only once they approve it.
    starts at the cue where its first sentence starts. YouTube needs the first
    at 00:00, at least three, and each at least 10 seconds. Name each one for
    what the viewer gets, not "Part 2".
-9. **Render.** `render` with the `project`, b-roll inserts on the clips
-   where the speech names something visual. No music under explanation; music only on an intro, an
+9. **Render.** Where the speech names something visual, add b-roll inserts to the project with `edit`, then give `render` only the `project`.
+   No music under explanation; music only on an intro, an
    outro or a montage, ducked. A long video takes a while (about a quarter of
    its length on an M3); in Claude Code, raise `MCP_TOOL_TIMEOUT` if it's cut
    off.

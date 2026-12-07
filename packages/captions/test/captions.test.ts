@@ -76,14 +76,25 @@ test("Han characters take the shapes of the caption's language (#224)", () => {
   expect(hanOrder(undefined, ["你好"])).toEqual(["SC", "JP", "KR"]);
 });
 
-test("draws nothing without a Chrome", async () => {
-  expect(await drawCaptions(["hi"], tmpdir(), 1080)).toBeUndefined();
+test("draws nothing without a Chrome, and says so", async () => {
+  expect(await drawCaptions(["hi"], tmpdir(), 1080)).toEqual({
+    error: "no Chrome; `mockingbird models pull chrome` gets it",
+  });
+});
+
+test("says why a Chrome that won't start drew nothing", async () => {
+  const drawn = await drawCaptions(["hi"], tmpdir(), 1080, undefined, {
+    chrome: "/nonexistent/chrome",
+  });
+  expect("error" in drawn && drawn.error).toStartWith("drawing in Chrome failed: ");
 });
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drawCaptions (integration)", () => {
   const chrome = findChrome();
   const draw = (texts: string[], dir: string, side: number, height?: number) =>
-    drawCaptions(texts, dir, side, height, { chrome });
+    drawCaptions(texts, dir, side, height, { chrome }).then((d) =>
+      "files" in d ? d.files : undefined,
+    );
 
   test("draws one PNG per caption, as wide as the video, taller when it wraps", async () => {
     const dir = mkdtempSync(join(tmpdir(), "captions-test-"));
