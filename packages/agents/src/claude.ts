@@ -15,6 +15,8 @@ export type Seen = {
   message: string;
   /** Messages whose text arrived in pieces, so the whole one isn't said twice. */
   streamed: Set<string>;
+  /** Runs of text that arrived whole, counted so two in one message stay apart. */
+  whole: number;
   /** Tool calls by id, to name the tool when its result comes. */
   tools: Map<string, string>;
   stopped: boolean;
@@ -25,6 +27,7 @@ export const seen = (session?: string): Seen => ({
   session,
   message: "",
   streamed: new Set(),
+  whole: 0,
   tools: new Map(),
   stopped: false,
   done: false,
@@ -51,9 +54,9 @@ export function claudeEvents(m: SDKMessage, s: Seen): AgentEvent[] {
       out.push({ type: "text", id: `${s.message}:${e.index}`, delta: e.delta.text });
     }
   } else if (m.type === "assistant" && m.parent_tool_use_id === null) {
-    m.message.content.forEach((block, i) => {
+    for (const block of m.message.content) {
       if (block.type === "text" && block.text && !s.streamed.has(m.message.id)) {
-        out.push({ type: "text", id: `${m.message.id}:${i}`, delta: block.text });
+        out.push({ type: "text", id: `${m.message.id}:w${s.whole++}`, delta: block.text });
       }
       if (block.type === "tool_use") {
         s.tools.set(block.id, block.name);
@@ -65,7 +68,7 @@ export function claudeEvents(m: SDKMessage, s: Seen): AgentEvent[] {
           input: block.input,
         });
       }
-    });
+    }
   } else if (m.type === "user" && m.parent_tool_use_id === null) {
     for (const block of Array.isArray(m.message.content) ? m.message.content : []) {
       if (block.type !== "tool_result") continue;
@@ -79,6 +82,8 @@ export function claudeEvents(m: SDKMessage, s: Seen): AgentEvent[] {
     }
   } else if (m.type === "result") {
     for (const [model, u] of Object.entries(m.modelUsage)) {
+      // A turn that crashed can report zeros, which would wipe the totals so far.
+      if (!u.inputTokens && !u.outputTokens && !u.cacheReadInputTokens) continue;
       out.push({
         type: "usage",
         model,
@@ -128,12 +133,17 @@ function channel<T>() {
   };
 }
 
+type StartQuery = typeof import("@anthropic-ai/claude-agent-sdk").query;
+
 /**
  * The Claude agent. `program` is the user's `claude`; without it, the one on
  * the PATH. The SDK's own copy isn't installed (it's about 400 MB). `tap`
- * sees every message as the SDK gave it, for recording a turn.
+ * sees every message as the SDK gave it, for recording a turn. `query`
+ * stands in for the SDK's own, for tests.
  */
-export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = {}): Agent {
+export function claude(
+  o: { program?: string; tap?: (m: SDKMessage) => void; query?: StartQuery } = {},
+): Agent {
   return {
     id: "claude",
     name: "Claude",
@@ -141,6 +151,8 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
       let session = start.resume;
       let asked = 0;
       let running: { query: Query; seen: Seen } | undefined;
+      /** A stop that came while the turn was still starting, before there was anything to stop. */
+      let stopAsked = false;
       const waiting = new Map<string, (a: Answer) => void>();
       const refuse = () => {
         for (const answer of waiting.values()) answer({ allow: false });
@@ -148,6 +160,7 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
 
       const s: Session = {
         async *send(turn) {
+          stopAsked = false;
           const program = o.program ?? Bun.which("claude");
           if (!program) {
             yield {
@@ -158,9 +171,9 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
             };
             return;
           }
-          let sdk: typeof import("@anthropic-ai/claude-agent-sdk");
+          let startQuery: StartQuery;
           try {
-            sdk = await import("@anthropic-ai/claude-agent-sdk");
+            startQuery = o.query ?? (await import("@anthropic-ai/claude-agent-sdk")).query;
           } catch (e) {
             yield {
               type: "done",
@@ -185,9 +198,11 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
             };
             await turnOver;
           })();
-          const canUseTool: CanUseTool = (tool, input, { title }) =>
+          const canUseTool: CanUseTool = (tool, input, { title, signal }) =>
             new Promise((resolve) => {
               const id = `q${++asked}`;
+              // The SDK can take a question back; then nobody is left to hear the answer.
+              signal.addEventListener("abort", () => waiting.get(id)?.({ allow: false }));
               waiting.set(id, (a) => {
                 waiting.delete(id);
                 resolve(
@@ -205,7 +220,7 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
               });
             });
 
-          const query = sdk.query({
+          const query = startQuery({
             prompt,
             options: {
               cwd: start.dir,
@@ -223,6 +238,7 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
             },
           });
           running = { query, seen: state };
+          if (stopAsked) s.stop();
 
           (async () => {
             let error: string | undefined;
@@ -247,26 +263,30 @@ export function claude(o: { program?: string; tap?: (m: SDKMessage) => void } = 
               );
             }
             session = state.session ?? session;
-            running = undefined;
+            if (running?.query === query) running = undefined;
             refuse();
             over();
             query.close();
             out.close();
           })();
 
-          yield* out;
+          try {
+            yield* out;
+          } finally {
+            // A reader that left early would leave Claude working with nobody listening.
+            if (running?.query === query) s.stop();
+          }
         },
         answer: (question, answer) => waiting.get(question)?.(answer),
         stop: () => {
+          stopAsked = true;
           if (!running) return;
           const { query, seen: state } = running;
           state.stopped = true;
           refuse();
-          // Asked to stop first; closed if it hasn't by then, which ends the turn either way.
-          query
-            .interrupt()
-            .catch(() => {})
-            .finally(() => setTimeout(() => query.close(), 2000));
+          // Asked to stop first; closed two seconds on whether or not it answered, which ends the turn either way.
+          query.interrupt().catch(() => {});
+          setTimeout(() => query.close(), 2000);
         },
       };
       return s;

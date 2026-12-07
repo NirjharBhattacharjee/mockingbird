@@ -140,7 +140,7 @@ test("whole text is said only when it didn't stream, and a subagent's messages a
     });
   const state = seen();
   expect(claudeEvents(assistant("m1"), state)).toEqual([
-    { type: "text", id: "m1:0", delta: "Hello." },
+    { type: "text", id: "m1:w0", delta: "Hello." },
   ]);
   state.streamed.add("m2");
   expect(claudeEvents(assistant("m2"), state)).toEqual([]);
@@ -173,4 +173,72 @@ test("without Claude installed, a turn fails with what to do", async () => {
       error: "Claude isn't installed on this computer. Install Claude Code, then try again.",
     },
   ]);
+});
+
+/** A stand-in for the SDK's `query`: says the session started, then waits to be stopped. */
+function fakeQuery(calls: string[]) {
+  let end = () => {};
+  const ended = new Promise<void>((r) => {
+    end = r;
+  });
+  const query = (async function* () {
+    yield { type: "system", subtype: "init", session_id: "s1" } as SDKMessage;
+    await ended;
+  })();
+  return Object.assign(query, {
+    interrupt: async () => {
+      calls.push("interrupt");
+      end();
+    },
+    close: () => calls.push("close"),
+  });
+}
+
+test("a reader that leaves a Claude turn early stops it", async () => {
+  const calls: string[] = [];
+  const session = claude({
+    program: "claude",
+    query: (() => fakeQuery(calls)) as never,
+  }).start({ dir: "." });
+  for await (const e of session.send({ text: "hi" })) {
+    expect(e).toEqual({ type: "session", id: "s1" });
+    break;
+  }
+  expect(calls).toEqual(["interrupt"]);
+});
+
+test("stopping a Claude turn ends it as stopped", async () => {
+  const calls: string[] = [];
+  const session = claude({
+    program: "claude",
+    query: (() => fakeQuery(calls)) as never,
+  }).start({ dir: "." });
+  const events: AgentEvent[] = [];
+  for await (const e of session.send({ text: "hi" })) {
+    events.push(e);
+    if (e.type === "session") session.stop();
+  }
+  expect(events.at(-1)).toEqual({ type: "done", reason: "stopped" });
+  expect(calls).toContain("interrupt");
+});
+
+test("a crashed turn's zeroed usage doesn't replace the totals", () => {
+  const zero = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadInputTokens: 0,
+    cacheCreationInputTokens: 0,
+    costUSD: 0,
+  };
+  const events = claudeEvents(
+    {
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      errors: ["boom"],
+      modelUsage: { sonnet: zero },
+    } as unknown as SDKMessage,
+    seen(),
+  );
+  expect(events).toEqual([{ type: "done", reason: "failed", error: "boom" }]);
 });
