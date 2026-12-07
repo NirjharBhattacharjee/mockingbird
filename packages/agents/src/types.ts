@@ -1,0 +1,84 @@
+/**
+ * One interface for every agent the workspace can talk to (#374). An agent
+ * is a CLI the user installed; a driver starts it in a thread's folder and
+ * turns what it says into the events below. Nothing outside this package
+ * knows which agent it's talking to.
+ */
+
+/** What the user sends: their words, and files they attached, by path. */
+export type Turn = { text: string; files?: string[] };
+
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
+export type AgentEvent =
+  /** The id to resume this conversation with, once the agent has given one. */
+  | { type: "session"; id: string }
+  /** More of the reply. Pieces with the same `id` are one run of text. */
+  | { type: "text"; id: string; delta: string }
+  /** A tool the agent used: `running` when it starts, then `done` or `failed` with the same `id`. */
+  | {
+      type: "tool";
+      id: string;
+      name: string;
+      state: "running" | "done" | "failed";
+      input?: unknown;
+      output?: string;
+    }
+  /** Something only the user can answer. The turn waits for `Session.answer`. */
+  | { type: "question"; id: string; title: string; tool: string; input: Record<string, unknown> }
+  /** What the session has used so far on one model: totals, not this turn's share. */
+  | {
+      type: "usage";
+      model: string;
+      inputTokens: number;
+      outputTokens: number;
+      cachedTokens: number;
+      costUsd?: number;
+    }
+  /** The turn is over. Always the last event of a turn. */
+  | { type: "done"; reason: "finished" | "stopped" | "failed"; error?: string };
+
+/** The user's answer: yes (with the tool's input changed, if they changed it) or no. */
+export type Answer =
+  | { allow: true; input?: Record<string, unknown> }
+  | { allow: false; message?: string };
+
+export type Session = {
+  /** Sends one turn. Its events end with `done`. One turn at a time. */
+  send(turn: Turn): AsyncIterable<AgentEvent>;
+  /** Answers the question with this id. An id nobody is waiting on is ignored. */
+  answer(question: string, answer: Answer): void;
+  /** Stops the turn that's running. It still ends with `done`. */
+  stop(): void;
+};
+
+/** A program the agent may start for its tools, such as `mockingbird mcp`. */
+export type ToolServer = { command: string; args?: string[]; env?: Record<string, string> };
+
+export type StartOptions = {
+  /** The folder the agent works in: a thread's. */
+  dir: string;
+  /** A `session` event's id, to carry a conversation on. */
+  resume?: string;
+  model?: string;
+  effort?: Effort;
+  servers?: Record<string, ToolServer>;
+};
+
+export type Agent = {
+  /** Stable, for settings and storage: `claude`. */
+  id: string;
+  /** What the user sees: `Claude`. */
+  name: string;
+  start(o: StartOptions): Session;
+};
+
+/** The turn as one prompt: the words, then each attached file by path, which every agent can read. */
+export function promptOf(turn: Turn): string {
+  if (!turn.files?.length) return turn.text;
+  return `${turn.text}\n\nAttached files:\n${turn.files.map((f) => `- ${f}`).join("\n")}`;
+}
+
+/** Long tool output is cut for the conversation; the agent saw all of it. */
+export const clip = (text: string, max = 4000) =>
+  text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters)` : text;

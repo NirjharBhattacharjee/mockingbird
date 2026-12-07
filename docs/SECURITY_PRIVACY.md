@@ -220,6 +220,15 @@ flowchart LR
   download is flagged, and the README says what the user sees.
 - **Updates are never automatic.** A silent updater would be unannounced
   network activity and a way to compromise every install at once.
+- **Claude's Agent SDK** (`@anthropic-ai/claude-agent-sdk`, in
+  `packages/agents`) is the one dependency that isn't open source:
+  Anthropic publishes it under its own terms. It's pinned to an exact
+  version, checked against `bun.lock`, and loaded only when a Claude turn
+  starts, so nothing else needs it. The copy of Claude Code it bundles
+  (about 400 MB a platform) is left out of the install by the `overrides`
+  in `package.json`. It starts the `claude` the user installed, signed in
+  as they are, and that program talks to its provider as it does from a
+  terminal.
 
 ## 8. Known privacy issues — open, unresolved
 

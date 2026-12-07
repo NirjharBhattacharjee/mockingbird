@@ -1,0 +1,5 @@
+{
+  "name": "no-claude-binary",
+  "version": "0.0.0",
+  "description": "Stands in for the Claude program the Agent SDK bundles (about 400 MB a platform). mockingbird runs the claude the user installed."
+}

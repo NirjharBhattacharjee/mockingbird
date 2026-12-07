@@ -11,6 +11,7 @@ export const PACKAGES: Record<string, string[]> = {
   store: [],
   matte: [],
   motion: [],
+  agents: [],
   asr: ["audio"],
   vad: ["audio"],
   video: ["audio"],
