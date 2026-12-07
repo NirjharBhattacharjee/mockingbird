@@ -137,7 +137,9 @@ failing.
 
 - `data.db` is unencrypted SQLite holding the dictionary and settings
   ([DATABASE.md](./DATABASE.md)). Nothing in it expires.
-- Stills go to `mkdtemp` folders under the system temp directory.
+- Stills go to `mkdtemp` folders under the system temp directory. The
+  workspace's stills stay in `~/.mockingbird/cache/stills/` until it's
+  removed.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes `~/.mockingbird`, the code and the
   command, after offering to copy the dictionary out.
@@ -245,6 +247,15 @@ flowchart LR
   `~/.mockingbird/uploads/`, by the last part of its name only, so a name
   can't lead out of that folder. There's no limit on its size: the token is
   the gate.
+- **Stills and renders are read from the thread's folder only.** A still's
+  `file` and a render's `name` are paths in the thread's folder: one that
+  is absolute or has a `..` in it is refused, and a render must be one the
+  thread made. `footage/` and `assets/` are links to the project's library,
+  so a still may read through them. ffmpeg reads a still with only the
+  `file` protocol allowed, so a playlist left in the folder can't send it
+  to the network. Both routes need the token like every other, so another
+  site's `<img>` or `<video>` gets a 403. Stills are cached in
+  `~/.mockingbird/cache/stills/`.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries
   the token, so anyone who has the link has the workspace, agents included.

@@ -1,6 +1,7 @@
 import type {
   AnswerQuestion,
   ClientMessage,
+  GoBack,
   NewProject,
   NewThread,
   ProjectChange,
@@ -8,6 +9,7 @@ import type {
   ServerMessage,
   State,
   ThreadChange,
+  ThreadVideo,
 } from "@mockingbird/wire";
 
 /** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
@@ -20,6 +22,10 @@ export type Transport = {
   send(thread: string, s: Send): Promise<void>;
   stop(thread: string): Promise<void>;
   answer(thread: string, a: AnswerQuestion): Promise<void>;
+  /** The video beside a thread. An error with `status` 404 means this server has no such side. */
+  video(thread: string): Promise<ThreadVideo>;
+  back(thread: string, g: GoBack): Promise<void>;
+  keep(thread: string): Promise<void>;
   /** Puts a file from the browser on this computer and gives its path. */
   upload(file: File): Promise<string>;
   /** Every message from the server; returns the way to stop listening. */
@@ -31,7 +37,10 @@ export type Transport = {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { credentials: "same-origin", ...init });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.error ?? `The workspace didn't answer (${res.status}).`);
+  if (!res.ok) {
+    const message = body?.error ?? `The workspace didn't answer (${res.status}).`;
+    throw Object.assign(new Error(message), { status: res.status });
+  }
   return body as T;
 }
 
@@ -85,6 +94,9 @@ export function http(): Transport {
     send: async (t, s) => void (await post(`/api/threads/${id(t)}/send`, s)),
     stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),
+    video: (t) => call<ThreadVideo>(`/api/threads/${id(t)}/video`),
+    back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
+    keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
     upload: async (file) =>
       (
         await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {

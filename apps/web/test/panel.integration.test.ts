@@ -1,0 +1,151 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+
+/**
+ * The video panel in the pinned headless Chrome, on the in-page fake server
+ * (`?fake`). With MOCKINGBIRD_SHOTS set to a folder, it saves screenshots
+ * there: light, dark, the timeline opened up, the comparison, the empty
+ * player and phone width.
+ */
+
+const shots = process.env.MOCKINGBIRD_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
+
+const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+const count = (page: Page, selector: string) =>
+  page.eval<number>(`${PANEL}.querySelectorAll(${JSON.stringify(selector)}).length`);
+const visible = (page: Page, expression: string) =>
+  page.eval<boolean>(`!!(${expression}) && (${expression}).getBoundingClientRect().width > 0`);
+const versions = (page: Page) => count(page, "ol > li");
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integration)", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    await chrome?.close();
+    server?.stop(true);
+  });
+
+  const open = async (o: { width: number; height: number; dark?: boolean }, hash: string) => {
+    const page = await chrome.open("about:blank");
+    await page.view(o);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${hash}`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    return page;
+  };
+
+  test("the player, the timeline and the versions, going back and keeping", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.until(`${PANEL}?.querySelector("video")`);
+    await page.until(`${PANEL}.querySelector('[data-row="Clips"] button')`);
+    expect(await count(page, '[data-row="Clips"] button')).toBe(5);
+    const text = await panelText(page);
+    for (const seen of ["Preview", "Timeline", "What changed", "Now", "Keep this version"]) {
+      expect(text).toContain(seen);
+    }
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(page, "panel-light");
+
+    await page.click("All rows", '[aria-label="Video"] button');
+    await page.until(`${PANEL}.querySelector('[data-row="Overlays"]')`);
+    for (const row of ["Text", "Overlays", "Sound", "Captions"]) {
+      expect(await count(page, `[data-row="${row}"]`)).toBe(1);
+    }
+    expect(await panelText(page)).toContain("Captions on");
+    await shot(page, "timeline-open");
+
+    // A change with both stills shows them, labelled, before its sentence.
+    const pair = await page.eval<string[]>(
+      `[...${PANEL}.querySelector('button[aria-label^="Compare"]').querySelectorAll("img")].map((i) => i.alt)`,
+    );
+    expect(pair).toEqual([
+      "Before: Warmed the colour so skin looks natural.",
+      "After: Warmed the colour so skin looks natural.",
+    ]);
+    expect(text).toContain("Show all 5 changes");
+
+    await page.eval(`${PANEL}.querySelector('button[aria-label^="Compare"]').click()`);
+    await page.until(`document.querySelector('[role="dialog"] input[type="range"]')`);
+    expect(await page.eval<string>(`document.querySelector('[role="dialog"] input').value`)).toBe(
+      "50",
+    );
+    await shot(page, "compare");
+    await page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+
+    const before = await versions(page);
+    await page.click("Go back to this", '[aria-label="Video"] button');
+    await page.until(
+      `document.querySelector('[role="dialog"]')?.innerText.includes("Nothing is lost")`,
+    );
+    await page.click("Go back", '[role="dialog"] button');
+    await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+
+    await page.click("Keep this version", '[aria-label="Video"] button');
+    await page.until(
+      `document.querySelector('[role="dialog"]')?.innerText.includes("stays in its versions")`,
+    );
+    await page.click("Keep it", '[role="dialog"] button');
+    await page.until(`!${PANEL}.innerText.includes("Keep this version")`);
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+
+    const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
+    await dark.until(`${PANEL}?.querySelector('[data-row="Clips"] button')`);
+    await dark.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(dark, "panel-dark");
+  }, 60_000);
+
+  test("a thread with nothing rendered offers a preview", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t4");
+    await page.until(`${PANEL}?.innerText.includes("Render a preview")`);
+    const text = await panelText(page);
+    expect(text).toContain("once the agent renders it");
+    expect(text).toContain("Nothing is on the timeline yet");
+    await shot(page, "panel-empty");
+    await page.click("Render a preview", '[aria-label="Video"] button');
+    // The fake's turn renders a preview; once the turn ends the panel plays it.
+    await page.until(`${PANEL}.querySelector("video")`);
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 30_000);
+
+  test("narrow windows switch between the conversation and the video", async () => {
+    const page = await open({ width: 800, height: 900 }, "#t2");
+    await page.until(`document.querySelector('[role="log"]')`);
+    expect(await visible(page, PANEL)).toBe(false);
+    await page.click("Video", "header button");
+    await page.until(`${PANEL}.getBoundingClientRect().width > 400`);
+    expect(await visible(page, `document.querySelector('[role="log"]')`)).toBe(false);
+    await page.click("Chat", "header button");
+    await page.until(`document.querySelector('[role="log"]').getBoundingClientRect().width > 0`);
+    expect(await visible(page, PANEL)).toBe(false);
+
+    const phone = await open({ width: 390, height: 844 }, "#t2");
+    await phone.click("Video", "header button");
+    await phone.until(`${PANEL}?.querySelector('[data-row="Clips"] button')`);
+    await phone.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    const wide = `document.documentElement.scrollWidth > window.innerWidth || ${PANEL}.scrollWidth > ${PANEL}.clientWidth`;
+    expect(await phone.eval<boolean>(wide)).toBe(false);
+    await shot(phone, "panel-phone");
+  }, 30_000);
+});

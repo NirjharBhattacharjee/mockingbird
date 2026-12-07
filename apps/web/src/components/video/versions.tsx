@@ -1,0 +1,167 @@
+import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
+import { History } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { useWorkspace } from "@/lib/context";
+import { ago } from "@/lib/video";
+import { Button } from "../ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
+import { Compare } from "./compare";
+
+const SHOWN = 3;
+const BUSY = "You can go back or keep a version once the agent has finished.";
+
+/** What each version changed, newest first, with a way back to any of them. */
+export function Versions(props: { thread: Thread; video: ThreadVideo; reload: () => void }) {
+  const { thread, video } = props;
+  const w = useWorkspace();
+  const [asking, setAsking] = useState<{ kind: "back"; version: VersionInfo } | { kind: "keep" }>();
+  const [comparing, setComparing] = useState<Changed>();
+  const busy = thread.running;
+
+  const confirm = async () => {
+    const a = asking;
+    setAsking(undefined);
+    if (!a) return;
+    await w.run(() =>
+      a.kind === "back" ? w.t.back(thread.id, { version: a.version.id }) : w.t.keep(thread.id),
+    );
+    props.reload();
+  };
+
+  return (
+    <div className="grid gap-3">
+      <h2 className="text-sm font-semibold">What changed</h2>
+      {video.canKeep && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary/60 px-3 py-2.5 text-sm">
+          <p className="min-w-0 flex-1">This thread's edit isn't the video's current one yet.</p>
+          <Button size="sm" disabled={busy} onClick={() => setAsking({ kind: "keep" })}>
+            Keep this version
+          </Button>
+        </div>
+      )}
+      {busy && video.versions.length > 1 && <p className="text-xs text-muted-foreground">{BUSY}</p>}
+      {video.versions.length === 0 && (
+        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+          No versions yet. Each edit the agent saves shows up here.
+        </p>
+      )}
+      <ol className="grid gap-3">
+        {video.versions.map((v, n) => (
+          <Card key={v.id} version={v} now={n === 0} onCompare={setComparing}>
+            {n > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                title={busy ? BUSY : undefined}
+                onClick={() => setAsking({ kind: "back", version: v })}
+              >
+                <History /> Go back to this
+              </Button>
+            )}
+          </Card>
+        ))}
+      </ol>
+      <Compare change={comparing} onClose={() => setComparing(undefined)} />
+      <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(undefined)}>
+        <DialogContent>
+          <div className="grid gap-1.5 pr-6">
+            <DialogTitle>
+              {asking?.kind === "keep" ? "Keep this version?" : "Go back to this version?"}
+            </DialogTitle>
+            <DialogDescription>
+              {asking?.kind === "keep"
+                ? "This thread's edit becomes the video's current one. The one it replaces stays in its versions."
+                : "Your video goes back to how it was then. Nothing is lost: going back is saved as a new version."}
+            </DialogDescription>
+          </div>
+          <div className="flex justify-end gap-2">
+            <DialogClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </DialogClose>
+            <Button onClick={confirm}>{asking?.kind === "keep" ? "Keep it" : "Go back"}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function Card(props: {
+  version: VersionInfo;
+  now: boolean;
+  onCompare: (c: Changed) => void;
+  children?: ReactNode;
+}) {
+  const { version: v } = props;
+  const [all, setAll] = useState(false);
+  const changes = all ? v.changes : v.changes.slice(0, SHOWN);
+  return (
+    <li className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{v.title}</h3>
+        {props.now && (
+          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+            Now
+          </span>
+        )}
+        <span className="shrink-0 text-xs text-muted-foreground">{ago(v.at)}</span>
+      </div>
+      <ul className="grid gap-3">
+        {changes.map((c, n) => (
+          // Changes have no id of their own, and their order never changes within a version.
+          // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+          <li key={n} className="grid gap-1.5">
+            <Pictures change={c} onCompare={() => props.onCompare(c)} />
+            <p className="text-sm">{c.text}</p>
+          </li>
+        ))}
+      </ul>
+      {(v.changes.length > SHOWN || props.children) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {v.changes.length > SHOWN && (
+            <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${v.changes.length} changes`}
+            </Button>
+          )}
+          <span className="ml-auto">{props.children}</span>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** A change's stills, before the words. A pair opens the larger comparison. */
+function Pictures(props: { change: Changed; onCompare: () => void }) {
+  const { before, after, text } = props.change;
+  const pics = [
+    before && { src: before, name: "Before" },
+    after && { src: after, name: "After" },
+  ].filter((p) => !!p);
+  if (pics.length === 0) return null;
+  const row = (
+    <span className="grid grid-cols-2 gap-2">
+      {pics.map((p) => (
+        <span key={p.name} className="grid gap-1">
+          <img
+            src={p.src}
+            alt={`${p.name}: ${text}`}
+            className="aspect-video w-full rounded-md bg-neutral-900 object-contain"
+          />
+          <span className="text-xs text-muted-foreground">{p.name}</span>
+        </span>
+      ))}
+    </span>
+  );
+  if (pics.length < 2) return row;
+  return (
+    <button
+      type="button"
+      aria-label={`Compare before and after: ${text}`}
+      className="rounded-md text-left outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+      onClick={props.onCompare}
+    >
+      {row}
+    </button>
+  );
+}

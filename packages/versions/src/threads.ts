@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
-import { must, projectId, projectOf } from "./git.ts";
+import { git, must, projectId, projectOf, saveNow } from "./git.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -142,4 +142,34 @@ export function newThread(dir: string, name: string, home: string, from?: string
   must(from ?? main, ["worktree", "add", "-q", "-b", name, path]);
   linkLibrary(main, path);
   return path;
+}
+
+/** The tree a folder's latest version holds, or "" before its first. */
+const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
+
+/** Whether the thread at `dir` holds an edit the project folder doesn't have as its latest. */
+export function differs(dir: string): boolean {
+  return tree(dir) !== tree(threadDir(dir, ""));
+}
+
+/**
+ * Makes the thread at `dir`'s edit the project folder's, as a new version
+ * titled `Kept: <title>`, so the project's own edit before it can be gone
+ * back to. Both folders' unsaved work is saved first; if that fails,
+ * nothing is changed.
+ */
+export function keep(dir: string, title: string): string {
+  const main = threadDir(dir, "");
+  try {
+    saveNow(dir);
+    saveNow(main);
+  } catch (error) {
+    throw new Error(
+      `Your latest changes couldn't be saved, so nothing was changed: ${(error as Error).message}`,
+    );
+  }
+  const id = must(dir, ["rev-parse", "HEAD"]).trim();
+  // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
+  must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+  return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
 }

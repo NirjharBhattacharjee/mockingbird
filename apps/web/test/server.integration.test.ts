@@ -81,6 +81,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
             await page.eval<string>(`document.querySelector("nav").textContent`),
           ).not.toContain("Needs you");
 
+          // The video beside the thread: nothing rendered yet, or the versions the turn saved.
+          await page.click("Video", "header button");
+          const panel = `document.querySelector('section[aria-label="Video"]')?.innerText ?? ""`;
+          await page.until(`/Render a preview|What changed/.test(${panel})`);
+          expect(await page.eval<string>(panel)).not.toMatch(GIT_WORDS);
+          await page.click("Chat", "header button");
+
           const before = await log();
           // The old page is marked, so the wait can't be answered by it before the reload starts.
           await page.eval("window.old = true; location.reload()");

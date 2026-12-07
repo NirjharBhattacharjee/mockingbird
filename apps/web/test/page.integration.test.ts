@@ -88,7 +88,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     const after = await text(page);
     expect(after).not.toContain("The agent needs you");
     expect(
-      await page.eval<string>(`[...document.querySelectorAll("section")].at(-1).innerText`),
+      await page.eval<string>(
+        `[...document.querySelectorAll('[role="log"] section')].at(-1).innerText`,
+      ),
     ).toContain("Warm film");
   }, 30_000);
 
