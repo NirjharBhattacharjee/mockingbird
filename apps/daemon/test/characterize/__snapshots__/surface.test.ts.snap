@@ -90,9 +90,11 @@ exports[`every tool's name, description and input schema 1`] = `
                 "type": "array",
               },
               "from": {
+                "description": "Start, in seconds of the finished video",
                 "type": "number",
               },
               "to": {
+                "description": "End, in seconds of the finished video",
                 "type": "number",
               },
             },
@@ -252,9 +254,11 @@ exports[`every tool's name, description and input schema 1`] = `
                 "type": "object",
               },
               "from": {
+                "description": "Start, in seconds of the source",
                 "type": "number",
               },
               "to": {
+                "description": "End, in seconds of the source",
                 "type": "number",
               },
               "zoom": {
@@ -305,6 +309,7 @@ exports[`every tool's name, description and input schema 1`] = `
                 "type": "array",
               },
               "from": {
+                "description": "Start, in seconds of the finished video",
                 "type": "number",
               },
               "path": {
@@ -312,6 +317,7 @@ exports[`every tool's name, description and input schema 1`] = `
                 "type": "string",
               },
               "to": {
+                "description": "End, in seconds of the finished video",
                 "type": "number",
               },
             },
@@ -333,10 +339,14 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "string",
         },
         "project": {
-          "description": "Absolute path to a project file from \`edit\`. Takes the place of everything else but \`out\`; the video goes beside it as <name>-render-N.mp4",
+          "description": "Absolute path to a project file from \`edit\`. Takes the place of everything else but \`out\`, \`draft\` and \`soundOnly\`, and giving any of the rest with it is an error; the video goes beside it as <name>-render-N.mp4",
           "type": "string",
         },
         "sound": {
+          "description": "Deprecated: the old name for \`soundOnly\`",
+          "type": "boolean",
+        },
+        "soundOnly": {
           "description": "A project's sound alone, as <name>-sound-N.m4a at -14 LUFS, to check the mix (speech, music, effects) without rendering the picture",
           "type": "boolean",
         },
@@ -401,12 +411,14 @@ exports[`every tool's name, description and input schema 1`] = `
           "items": {
             "properties": {
               "from": {
+                "description": "Start, in seconds of the finished video",
                 "type": "number",
               },
               "text": {
                 "type": "string",
               },
               "to": {
+                "description": "End, in seconds of the finished video",
                 "type": "number",
               },
               "y": {
@@ -1483,7 +1495,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
     "reply": {
       "content": [
         {
-          "text": "No project at /nonexistent/p.json; make one with \`edit\`.",
+          "text": "A project renders its own clips, captions, sounds and frame; change them with \`edit\`, and drop \`path\`, \`paths\`.",
           "type": "text",
         },
       ],
@@ -2202,7 +2214,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
     "reply": {
       "content": [
         {
-          "text": "A clip needs 0 <= from < to, in seconds; got {"from":2,"to":1,"zoom":1}.",
+          "text": "clips[0] needs from < to, in seconds; got 2 to 1",
           "type": "text",
         },
       ],
@@ -2333,7 +2345,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
     "reply": {
       "content": [
         {
-          "text": "texts[0] needs from < to, in seconds",
+          "text": "texts[0] needs from < to, in seconds; got 3 to 1",
           "type": "text",
         },
       ],

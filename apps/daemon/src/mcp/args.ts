@@ -44,8 +44,30 @@ export function area(value: unknown, what: string): Area {
 
 /** A stretch of the finished video, `from` before `to`. */
 export function stretch(a: Record<string, unknown>, what: string) {
-  const from = seconds(a.from) ?? Number.NaN;
-  const to = seconds(a.to) ?? Number.NaN;
-  if (!(from < to)) throw new Error(`${what} needs from < to, in seconds`);
+  const need = (k: "from" | "to") => {
+    const n = seconds(a[k]);
+    if (n === undefined) throw new Error(`${what} has no \`${k}\`: give it in seconds`);
+    return n;
+  };
+  const from = need("from");
+  const to = need("to");
+  if (!(from < to)) throw new Error(`${what} needs from < to, in seconds; got ${from} to ${to}`);
   return { from, to };
 }
+
+/** A project renders from its own file: any argument it would ignore is an error that names it. */
+export function projectOnly(a: Record<string, unknown>) {
+  const kept = ["project", "out", "draft", "soundOnly", "sound"];
+  const extra = Object.keys(a).filter((k) => a[k] !== undefined && !kept.includes(k));
+  if (extra.length) {
+    throw new Error(
+      `A project renders its own clips, captions, sounds and frame; change them with \`edit\`, and drop ${extra.map((k) => `\`${k}\``).join(", ")}.`,
+    );
+  }
+}
+
+/** A schema's `from` and `to`, in seconds of `of`. */
+export const fromTo = (of: string) => ({
+  from: { type: "number", description: `Start, in seconds of ${of}` },
+  to: { type: "number", description: `End, in seconds of ${of}` },
+});

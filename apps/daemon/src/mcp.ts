@@ -41,7 +41,7 @@ import { guide, PLUGIN, playbooks } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { even, probe, quoted } from "./inspect/probe.ts";
 import { along, type TrackPoint } from "./inspect/track.ts";
-import { area, items, seconds, stretch, within } from "./mcp/args.ts";
+import { area, fromTo, items, projectOnly, stretch, within } from "./mcp/args.ts";
 import type { Tool } from "./mcp/types.ts";
 import { findChrome, fontFaces } from "./models.ts";
 import { withKit } from "./motion/kit.ts";
@@ -2217,11 +2217,12 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
       inputSchema: {
         type: "object",
         properties: {
-          sound: {
+          soundOnly: {
             type: "boolean",
             description:
               "A project's sound alone, as <name>-sound-N.m4a at -14 LUFS, to check the mix (speech, music, effects) without rendering the picture",
           },
+          sound: { type: "boolean", description: "Deprecated: the old name for `soundOnly`" },
           draft: {
             type: "boolean",
             description:
@@ -2230,7 +2231,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           project: {
             type: "string",
             description:
-              "Absolute path to a project file from `edit`. Takes the place of everything else but `out`; the video goes beside it as <name>-render-N.mp4",
+              "Absolute path to a project file from `edit`. Takes the place of everything else but `out`, `draft` and `soundOnly`, and giving any of the rest with it is an error; the video goes beside it as <name>-render-N.mp4",
           },
           path,
           clips: {
@@ -2239,8 +2240,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
             items: {
               type: "object",
               properties: {
-                from: { type: "number" },
-                to: { type: "number" },
+                ...fromTo("the source"),
                 focus: {
                   type: "object",
                   description:
@@ -2291,8 +2291,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
               type: "object",
               properties: {
                 text: { type: "string" },
-                from: { type: "number" },
-                to: { type: "number" },
+                ...fromTo("the finished video"),
                 y: { type: "number", description: "Its middle, 0-1 of the height (default 0.7)" },
               },
               required: ["text", "from", "to"],
@@ -2306,8 +2305,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
               type: "object",
               properties: {
                 path,
-                from: { type: "number" },
-                to: { type: "number" },
+                ...fromTo("the finished video"),
                 box: {
                   type: "object",
                   description:
@@ -2335,8 +2333,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
             items: {
               type: "object",
               properties: {
-                from: { type: "number" },
-                to: { type: "number" },
+                ...fromTo("the finished video"),
                 effects: { type: "array", items: { type: "object" } },
               },
               required: ["from", "to", "effects"],
@@ -2368,7 +2365,9 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
       run: (a) => {
         const out = a.out === undefined ? undefined : resolve(String(a.out));
         if (a.project !== undefined) {
-          return renderProject(resolve(String(a.project)), log, out, !!a.draft, !!a.sound);
+          projectOnly(a);
+          const soundOnly = !!(a.soundOnly ?? a.sound);
+          return renderProject(resolve(String(a.project)), log, out, !!a.draft, soundOnly);
         }
         if (a.path === undefined) throw new Error("Give a `project`, or a `path` and `clips`.");
         return render(
@@ -2376,8 +2375,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           items(a.clips).map((c, i) => {
             const focus = c.focus as Record<string, unknown> | undefined;
             return {
-              from: seconds(c.from) ?? Number.NaN,
-              to: seconds(c.to) ?? Number.NaN,
+              ...stretch(c, `clips[${i}]`),
               ...(focus && {
                 focus: {
                   x: within(focus.x, 0, 1, `clips[${i}].focus.x`, 0.5),

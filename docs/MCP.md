@@ -99,6 +99,8 @@ with `MCP_TOOL_TIMEOUT` (milliseconds) if a long file stops partway.
 | `inserts` | `[{ path, from, to }]`: pictures or videos laid over the whole frame for a stretch of the finished video (b-roll) while the speech carries on. They sit under the captions and are scaled to fill. A video's own sound isn't used. |
 | `audio` | `[{ path, at, volume, loop, duck }]`: sounds mixed under the speech from `at` seconds in. Music is `loop: true, duck: true` at about 0.15: it repeats to the end and drops while someone speaks (auto-editor's defaults: 85% down once the speech is above 4%, in 100 ms, back up in 500 ms). `volume` is relative to the speech brought to −14 LUFS first, so it means the same on a quiet recording as on a loud one. A sound effect is a path and an `at`. |
 
+Every `from` and `to` is in seconds: of the source for `clips`, of the finished video for `texts`, `inserts` and `adjust`. A clip missing either says which, as `clips[1] has no \`from\``. With `project`, only `out`, `draft` and `soundOnly` apply: the project holds the rest, so `render` refuses any other option given with it and names them (#360).
+
 The sound comes out at −14 LUFS (within about half a dB), the loudness Shorts, Reels, TikTok and YouTube play at, with peaks under −1.5 dBTP, so a quiet phone recording doesn't sound weak next to everything else in the feed. The sound is measured, measured again through the peak limiter, and the gain corrected once; a single pass of ffmpeg's `loudnorm` fell 1 to 2 dB short on quiet recordings with loud peaks (#127). The gain stops at +30 dB, so a recording quieter than −44 LUFS comes out under −14, and silence is left as it is.
 
 ## Projects
@@ -314,7 +316,7 @@ minute plus a second for each second of music, so a long bed isn't cut off
 length: on an M3, 60 s of `corporate.js` took 5 s and 600 s took 44 s
 (#272).
 
-`render` with `project` and `sound: true` saves the sound alone as
+`render` with `project` and `soundOnly: true` (`sound: true` still works, the old name) saves the sound alone as
 `<name>-sound-N.m4a` at −14 LUFS, to check the mix without the picture:
 nothing is drawn or encoded, and captions aren't transcribed. Overlays'
 sounds aren't in it. On an M3, a 12 s project with speech and a lo-fi bed:

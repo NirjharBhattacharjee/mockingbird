@@ -311,7 +311,7 @@ where concat puts it, the lengths of the segments before it, not the
 timeline's time. The sounds are then mixed under the joined speech, and the
 loudness is levelled over the whole video, as before. A project with nothing
 drawn over it and every clip as recorded keeps #166's stream copy instead,
-since copying beats encoding. Drafts and `sound: true` don't use the cache.
+since copying beats encoding. Drafts and `soundOnly: true` don't use the cache.
 
 Measured on a loaded M3 (load 5 to 10) with the v2 edit (96 clips, 389 s
 of 1080p60) and four texts:
