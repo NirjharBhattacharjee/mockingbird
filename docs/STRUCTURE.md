@@ -78,7 +78,7 @@ The row may import the column:
 
 Tests may import anything.
 
-**Package graph.** `audio`, `store`, `matte` and `motion` import no package.
+**Package graph.** `audio`, `store`, `matte`, `motion` and `agents` import no package.
 `asr`, `vad` and `video` may import `audio`; `captions` may import
 `motion`; `timeline` may import `captions`; `versions` may import `timeline`.
 

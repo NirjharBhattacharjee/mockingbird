@@ -445,7 +445,7 @@ mockingbird/
 ├── packages/
 │   ├── audio/               file decoding through ffmpeg, WAV, PCM helpers,
 │   │                        levels, the speech band, tempo, sections
-│   ├── vad/                 Silero ONNX wrapper
+│   ├── vad/ · agents/       Silero ONNX wrapper · the user's agent CLIs, one interface
 │   ├── matte/               MODNet ONNX wrapper: a frame's subject matte
 │   ├── asr/                 whisper-server adapter, word diff (WER)
 │   ├── captions/            SRT parsing, captions drawn as HTML in Chrome
