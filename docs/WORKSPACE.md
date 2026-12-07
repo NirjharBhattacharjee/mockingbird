@@ -88,8 +88,11 @@ in a rendered video.
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 
 Threads live outside `.git` because an agent refuses to edit files under it
-(measured on #364). Footage and assets are never copied per thread: every
-thread reads the project's one library, and imported files are read-only.
+(measured on #364). Footage and assets are never copied per thread. A
+thread's folder holds links to the project's `footage/` and `assets/`
+(junctions on Windows), so a clip's path such as `../../footage/take1.mov`
+finds the same file from any thread, and a file imported later is in every
+thread at once. Imported files are read-only.
 
 ## 5. Agents
 

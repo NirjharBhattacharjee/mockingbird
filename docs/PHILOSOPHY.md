@@ -113,8 +113,9 @@ this project is built inside of.
    asks); no telemetry, no account, no license server. The workspace runs a
    server, and that server listens on the user's own computer. It answers
    another device (a phone, a laptop) only after the user turns remote
-   access on and gives that device the link, and the footage still stays on
-   the computer it's on.
+   access on and gives that device the link. The original files stay on the
+   computer they're on; that device is sent the stills and previews it
+   shows.
 4. **The license must never allow this to be taken away from the people
    using it.** mockingbird is released under the [MIT License](../LICENSE):
    genuinely open source (OSI-approved), free to use, change, and fork, with

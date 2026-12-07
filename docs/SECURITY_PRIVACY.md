@@ -108,7 +108,7 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
   fetches and checks its own downloads. No update checks.
 - **`mockingbird mcp` opens no port.** The agent starts it and talks over
   stdin and stdout.
-- **The workspace's server is the one listener.** It binds `127.0.0.1`,
+- **The workspace's server is the one long-running listener.** It binds `127.0.0.1`,
   wants a token on every request and makes no call out. It binds another
   address only while the user has remote access on
   ([§6](#the-workspace)). The desktop app loads that server's page and
@@ -231,10 +231,13 @@ flowchart LR
   only as JSON, and checks the `Origin` of a WebSocket.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries
-  the token, so anyone who has the link has the workspace. The connection
-  is plain HTTP: over a private network such as Tailscale it's encrypted by
-  that network, and on shared Wi-Fi it isn't, which the workspace says when
-  remote access is turned on.
+  the token, so anyone who has the link has the workspace, agents included.
+  The connection is plain HTTP: a private network such as Tailscale
+  encrypts it, and on shared Wi-Fi anyone on that network can read the
+  token and use it. A warning doesn't protect the token. Whether remote
+  access may run on a network that doesn't encrypt it is the owner's
+  decision, recorded here before that code lands
+  ([§8](#8-known-privacy-issues--open-unresolved), issue 6).
 - **The server makes no outbound connection.** It serves, and it spawns
   processes on this computer.
 - **An agent is the user's own CLI**, started in the thread's folder with
@@ -274,10 +277,11 @@ flowchart LR
 - **Updates are never automatic.** A silent updater would be unannounced
   network activity and a way to compromise every install at once. That
   holds for the desktop app: no updater ships in it.
-- **Electron and the UI's libraries are npm packages** pinned by `bun.lock`
-  and fetched when the app is built, never when it runs. Electron's own
-  binary comes from its release on GitHub, checked against the sums the
-  `electron` package ships.
+- **Not built yet: the desktop app's packages.** Electron and the UI's
+  libraries must be npm packages pinned by `bun.lock` and fetched when the
+  app is built, never when it runs. Electron's own binary must come from
+  its release on GitHub, checked against the sums the `electron` package
+  ships. The PR that adds the desktop app turns this into what it does.
 
 ## 8. Known privacy issues — open, unresolved
 
@@ -292,8 +296,10 @@ flowchart LR
    codenames, people's names.
 6. **Remote access sends stills and previews to the device you opened it
    on.** That's footage leaving this computer because you asked for it. Over
-   a network you don't control it travels unencrypted
-   ([§6](#the-workspace)).
+   a network that doesn't encrypt it, someone on that network can read
+   them, and the link's token with them. Not built yet, and not decided:
+   remote access either requires an encrypted network, or this risk is
+   accepted and stated here ([§6](#the-workspace)).
 
 ## 9. Hardening roadmap
 
