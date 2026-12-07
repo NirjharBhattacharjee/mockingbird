@@ -1,7 +1,7 @@
 # mockingbird — security & privacy
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-11-03 (dictation removed, #135)
+> **Last updated:** 2026-12-08 (the workspace's rules, #368)
 >
 > Where something is a guarantee enforced in code, this says so. Where it's
 > an open risk, it says that instead. This file is not marketing copy.
@@ -39,6 +39,9 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
   anything mockingbird does.
 - A page an agent writes for `motion`, or a generator for `music`, reaching the network
   ([§6](#6-process--trust-boundaries)).
+- A web page open in your browser, another user of this computer, or another
+  device on your network reaching the workspace's server without its token
+  ([§6](#the-workspace)).
 
 **Not defended against:**
 
@@ -47,6 +50,9 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
   With a cloud-hosted model, that's its provider. That's your choice of
   tool, and [MCP.md](./MCP.md#where-your-text-goes) says so where the
   server is set up.
+- **A device you gave the workspace's link to.** Remote access is the whole
+  workspace: that device can read the project, see its stills and renders,
+  and tell an agent what to do, and an agent can run commands as you.
 - **A local attacker running code as you**, or malware on the machine. It
   can read your videos and `~/.mockingbird` directly, and reach a
   whisper-server on `127.0.0.1` while a transcription runs.
@@ -66,9 +72,13 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | A project's overlays, rendered (what its pages draw) | Medium | `~/.mockingbird/cache/overlays/` | yes, until `~/.mockingbird` is deleted or the cache folder is |
 | A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, until `~/.mockingbird` is deleted or the cache folder is |
 | Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp |
+| A versioned project's history: every saved state of its project files, pages and styles, never footage | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
+| A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |
 | Renders | High | beside the source, or where `out` says | yes, they're the point |
 | Dictionary (names, jargon) | Medium | `data.db`, `dictionary` | yes, until removed |
 | Settings (the model in use) | Low | `data.db`, `settings` | yes |
+| The projects mockingbird knows: each one's name and folder | Low | `workspace.db`, `project` | yes, until removed |
+| Imported footage and assets: a copy (a clone on APFS) or a link, read-only | High | the project folder, `footage/` and `assets/` | yes, they're yours |
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
 | Install logs | Low | `~/.mockingbird/logs/` | yes |
@@ -102,6 +112,11 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
   fetches and checks its own downloads. No update checks.
 - **`mockingbird mcp` opens no port.** The agent starts it and talks over
   stdin and stdout.
+- **The workspace's server is the one long-running listener.** It binds `127.0.0.1`,
+  wants a token on every request and makes no call out. It binds another
+  address only while the user has remote access on
+  ([§6](#the-workspace)). The desktop app loads that server's page and
+  nothing else, and never checks for updates.
 - **The stack rule is a security control.** Every dependency is code in
   this repo or a program we spawn with arguments we control
   ([ARCHITECTURE.md §3](./ARCHITECTURE.md#3-technology-stack)).
@@ -176,7 +191,8 @@ flowchart LR
   sandbox can't start inside another, so it runs with `--no-sandbox`. A
   motion page or music generator can read files through `file://` only in
   its own folder, the fonts' folders and the plugin's (the kit, styles and
-  generators): the same `Fetch` gate fails any other file, after following
+  generators), and for a page inside a versioned project, that project's
+  `footage/` and `assets/` (#370): the same `Fetch` gate fails any other file, after following
   symlinks, so `fetch("../../x")` gets an error that names the file and the
   folders the page may read (#312). A look board may also read the look's
   folder; any other page keeps what it loads under its own. The sounds a page
@@ -196,6 +212,51 @@ flowchart LR
   onnxruntime and ffmpeg are C/C++. Models are sha256-pinned; media isn't
   and can't be, so a malicious video is as dangerous as it is to ffmpeg
   anywhere.
+
+### The workspace
+
+The workspace ([WORKSPACE.md](./WORKSPACE.md)) isn't built yet. These are
+the rules its code lands under, and each phase's PR turns the ones it
+touches into a statement of what the code does, with its test.
+
+```mermaid
+flowchart LR
+    UI["the page\n(desktop window, or a device\nyou gave the link to)"] <-->|HTTP + WebSocket, token| WS["workspace server\n(127.0.0.1)"]
+    WS -->|spawn, in the thread's folder| AG["the agent CLI you picked"]
+    AG <-->|stdin/stdout| MCP["mockingbird mcp"]
+    MCP -->|HTTP, 127.0.0.1, token| WS
+```
+
+- **Every request needs the token**, on loopback too: another user of the
+  computer, or a web page in a browser on it, can reach `127.0.0.1`. The
+  server makes a new token each time it starts and hands it to the desktop
+  window. It compares tokens in constant time.
+- **A page on another site can't drive it.** The server refuses a request
+  whose `Host` isn't the address it bound (DNS rebinding), takes changes
+  only as JSON, and checks the `Origin` of a WebSocket.
+- **Remote access is off until the user turns it on**, and one click turns
+  it off. The workspace shows which devices are connected. The link carries
+  the token, so anyone who has the link has the workspace, agents included.
+  The connection is plain HTTP: a private network such as Tailscale
+  encrypts it, and on shared Wi-Fi anyone on that network can read the
+  token and use it. A warning doesn't protect the token. Whether remote
+  access may run on a network that doesn't encrypt it is the owner's
+  decision, recorded here before that code lands
+  ([§8](#8-known-privacy-issues--open-unresolved), issue 6).
+- **The server makes no outbound connection.** It serves, and it spawns
+  processes on this computer.
+- **An agent is the user's own CLI**, started in the thread's folder with
+  the permissions the user gave it. What it sends its provider is between
+  the user and that provider, as it is today
+  ([§1](#1-threat-model)). mockingbird keeps the conversation in
+  `workspace.db` on this computer and sends it nowhere.
+- **The engine asks the user through the server.** A `mockingbird mcp`
+  started for a thread reaches the server over loopback with the thread's
+  token, to put a question (approving a look) in the conversation. Only an
+  answer given in the workspace counts.
+- **The desktop app is a window.** It loads the server's page and nothing
+  else, with `contextIsolation` on and `nodeIntegration` off. A link to
+  another site opens in the system's browser. It has no updater.
 
 ## 7. Supply chain & install integrity
 
@@ -219,7 +280,13 @@ flowchart LR
   check them; their integrity comes from `checksums.txt`. A browser
   download is flagged, and the README says what the user sees.
 - **Updates are never automatic.** A silent updater would be unannounced
-  network activity and a way to compromise every install at once.
+  network activity and a way to compromise every install at once. That
+  holds for the desktop app: no updater ships in it.
+- **Not built yet: the desktop app's packages.** Electron and the UI's
+  libraries must be npm packages pinned by `bun.lock` and fetched when the
+  app is built, never when it runs. Electron's own binary must come from
+  its release on GitHub, checked against the sums the `electron` package
+  ships. The PR that adds the desktop app turns this into what it does.
 - **Claude's Agent SDK** (`@anthropic-ai/claude-agent-sdk`, in
   `packages/agents`) is the one dependency that isn't open source:
   Anthropic publishes it under its own terms. It's pinned to an exact
@@ -241,6 +308,12 @@ flowchart LR
    fetched, from your IP, at that time. Disclosed, user-run, still a leak.
 5. **The dictionary can be more sensitive than it looks**: client names,
    codenames, people's names.
+6. **Remote access sends stills and previews to the device you opened it
+   on.** That's footage leaving this computer because you asked for it. Over
+   a network that doesn't encrypt it, someone on that network can read
+   them, and the link's token with them. Not built yet, and not decided:
+   remote access either requires an encrypted network, or this risk is
+   accepted and stated here ([§6](#the-workspace)).
 
 ## 9. Hardening roadmap
 

@@ -137,6 +137,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `mockingbird models` | Lists the Whisper models you have. `models use <file>` picks one, `--language <code>` for one language only, `--default` goes back. |
 | `mockingbird models pull` | Downloads the speech models. `models pull <name or URL>` downloads any Whisper model, checked against its sha256 (a name like `large-v3-turbo`, a Hugging Face link, or any https link with `--sha256`). With `setup`, the only commands that use the network. |
 | `mockingbird status` | Whether the models, ffmpeg and whisper-server are installed. |
+| `mockingbird projects` | Lists your projects. `new "<name>"` makes a project folder (in `~/Movies/mockingbird`, or `--in <folder>`) with `footage/`, `assets/`, `videos/` and `renders/`. `add <folder>` adds a folder that already holds an edit, as it is. `import <project> <files>` copies footage, sound, pictures or fonts in (`--link` leaves them where they are). `show <project>` lists its videos and library. |
 | `mockingbird uninstall` | Removes mockingbird, after asking. |
 
 Settings, as environment variables:
@@ -234,6 +235,8 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
 - **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary and settings.
+- **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
+  (projects, threads, versions) and its rules. Not built yet.
 
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
 reading before an issue or PR, and **[../SECURITY.md](../SECURITY.md)**, where

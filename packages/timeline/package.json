@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./export": "./src/export.ts"
+    "./export": "./src/export.ts",
+    "./changes": "./src/changes.ts"
   },
   "dependencies": {
     "@mockingbird/captions": "workspace:*"

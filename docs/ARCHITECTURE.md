@@ -2,10 +2,9 @@
 
 > **Status:** pivot step 1 done (#135): dictation is gone, and mockingbird is a
 > video editing engine for AI agents, served over MCP, on macOS, Linux and
-> Windows. The
-> plan for the rest is [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134).
+> Windows. The plan for the rest is [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134).
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-11-04
+> **Last updated:** 2026-12-08
 
 This document is the single source of truth for what mockingbird is, what it's
 built from, and why. When architecture changes, this file changes in the same
@@ -19,6 +18,7 @@ injection, the cleanup model, the launchd agent) is in git:
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | The workspace is allowed (#368): one UI served by the engine, a desktop shell on Electron that holds no editing logic, a server on this computer, and remote access the user turns on. Its design and rules are in [WORKSPACE.md](./WORKSPACE.md); nothing in it ships yet. |
 | 2026-11-19 | Subject masks (#260): a mask's `shape: "subject"` is MODNet's matte of each frame, run on onnxruntime in a new `packages/matte` and fetched only by `models pull modnet` (26 MB, Apache-2.0). render makes it before the graph, caches it, and reads it back with `movie=` through the clip's own framing. |
 | 2026-11-18 | Camera and light for motion pages (#274, #275): the kit's `view()` is a 2.5D camera with depth, named presets on the spring and seeded-noise shakes; `page(draw, { blur: true })` averages four sub-frame draws for motion blur. A theme names one `light` that sets shadows, rims and sweeps. Six three.js add-ons (RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, BokehPass, OutputPass) ship in `vendor/three-addons.min.js` for `from "THREE_ADDONS"`, bundled from the same npm 0.187.0, nothing fetched at render time. |
 | 2026-11-19 | The rest of #276: each family's licence downloaded beside the fonts; user fonts from `~/.mockingbird/fonts/user/`, named by file; `motion`'s result lists the fonts drawn; each style's typography roles in `styles/roles.json` (read from what it draws) and `captionStyle.look` to take them; caption `pop` and `**keywords**`; Chinese and Japanese captions chunked by characters and joined without spaces; 20 characters a second at most per cue; captions follow each paragraph's direction (`unicode-bidi: plaintext`); `fit()` in the kit. |
@@ -111,18 +111,18 @@ point the client's model at it.
 Constraints, not preferences. Check any proposed change against them.
 
 1. **Two languages, each with one job.** The engine (`apps/daemon` and every
-   `packages/*`) is TypeScript on Bun. The `mockingbird` command users type
-   is Go, in `apps/cli` only; today it finds the engine and hands it every
-   command. Third-party programs (ffmpeg, whisper-server) run as
-   subprocesses. We never write a `.swift`, `.mm` or `.rs` file; native
-   macOS APIs are reached through `bun:ffi`.
-2. **No Electron, no native GUI toolkit.** A future preview runs as a local
-   page in the browser.
-3. **Local-first, no exceptions.** No network call happens in normal
+   `packages/*`) is TypeScript on Bun, and so is the workspace's UI (`apps/web`);
+   its desktop shell (`apps/desktop`) is TypeScript on Electron. The `mockingbird`
+   command users type is Go, in `apps/cli` only; it finds the engine and hands it
+   every command. Third-party programs (ffmpeg, whisper-server) run as subprocesses.
+   We never write a `.swift`, `.mm` or `.rs` file; native macOS APIs are reached through `bun:ffi`.
+2. **One UI, served by the engine.** The workspace is a web app. Its desktop shell (Electron) opens it
+   and starts the engine, and holds no editing logic ([WORKSPACE.md](./WORKSPACE.md)). No native GUI toolkit.
+3. **Local-first, no exceptions.** mockingbird makes no network call in normal
    operation. The only network activity is a download the user asks for:
    `mockingbird models pull` (and `models pull chrome`, and `models pull modnet`, which only a subject mask needs), the installer, which
    runs the first two, or `mockingbird setup`, which runs the same downloads and
-   `brew install` after asking. See [§9](#9-everything-is-local).
+   `brew install` after asking. The workspace's server listens on this computer. See [§9](#9-everything-is-local).
 4. **Headless-testable.** Every tool runs and is tested with no GUI, no mic
    and no permission prompt: feed it a file, assert on the output. The one question the engine asks, the user's confirmation of a look (MCP elicitation, #321), is drawn by the client, and without it the tool still runs.
 5. **Degrade, don't break.** A missing piece narrows what works instead of
@@ -370,8 +370,8 @@ needs.
 
 ## 8. State
 
-There's no daemon and nothing runs in the background. Each command and each
-MCP server is its own short-lived process.
+Nothing runs unless the user starts it. Each command and each MCP server is its own
+short-lived process. The workspace's server is the one that stays up, for as long as its window is open.
 
 | What | Where | Written by |
 |---|---|---|
@@ -406,8 +406,8 @@ MCP server is its own short-lived process.
   and hosts and getting a yes, and asks before `brew install` for a missing
   ffmpeg, whisper-cpp or tesseract (Homebrew fetches and checks those itself).
   mockingbird never checks for updates.
-- **`mockingbird mcp` opens no port.** It speaks over stdin and stdout to the
-  agent that started it.
+- **`mockingbird mcp` opens no port.** It speaks over stdin and stdout to the agent that started it. The workspace's
+  server binds `127.0.0.1` and wants a token; it binds another address only once the user turns remote access on.
 - **An agent's motion script or page can't reach the network.** Chrome
   resolves no host name, sends everything else to a proxy on the discard
   port, and fails every request but a local file at the browser, for every
@@ -451,7 +451,7 @@ mockingbird/
 │   ├── captions/            SRT parsing, captions drawn as HTML in Chrome
 │   ├── motion/              HTML pages and Web Audio music in headless Chrome,
 │   │                        to MP4 and WAV
-│   ├── timeline/            project files: format, checks, edit ops, outline
+│   ├── timeline/ · versions/   project files: format, checks, edit ops, outline, changes in words · a project folder's versions and threads, on git
 │   ├── video/               source metadata, frame timing and decoding
 │   └── store/               data.db, the dictionary's parsing and name matching
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
@@ -593,8 +593,7 @@ request, squash merges, green `check` and `cli`, and resolved threads on
 
 ## 15. Roadmap
 
-From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134),
-each step shippable on its own:
+From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134), each step shippable on its own:
 
 1. ~~Delete dictation~~ (#135).
 2. Render speed on today's engine: hardware encoding, parallel segments.
@@ -608,6 +607,7 @@ each step shippable on its own:
 9. Effects catalog, phase 2: keying, masks, stabilization; FCPXML and OTIO export.
 10. Self-hosted cloud.
 11. Effects catalog, phase 3: tracking, AI masks, multicam.
+12. The workspace ([WORKSPACE.md](./WORKSPACE.md), [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)).
 
 ## 16. Known gaps
 
@@ -625,7 +625,7 @@ each step shippable on its own:
 
 - A PR that changes architecture, data handling, a model or a tool updates
   the matching doc (this one, [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md),
-  [MODELS.md](./MODELS.md), [DATABASE.md](./DATABASE.md), [MCP.md](./MCP.md))
+  [MODELS.md](./MODELS.md), [DATABASE.md](./DATABASE.md), [MCP.md](./MCP.md), [WORKSPACE.md](./WORKSPACE.md))
   in the same PR, and adds a changelog row here when it changes this one.
 - Releases follow semver on the git tag. The `0.x` series can still change
   any tool's parameters; the timeline in step 5 will.

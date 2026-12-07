@@ -17,6 +17,7 @@ export const PACKAGES: Record<string, string[]> = {
   video: ["audio"],
   captions: ["motion"],
   timeline: ["captions"],
+  versions: ["timeline"],
 };
 
 /** Which domain folders under apps/daemon/src each one may import. Files at the root are legacy and open to all. */
@@ -30,6 +31,7 @@ export const DOMAINS: Record<string, string[]> = {
   captions: ["transcript", "motion", "install"],
   project: ["transcript", "captions", "inspect", "install"],
   render: ["effects", "captions", "motion", "project", "transcript", "inspect", "install"],
+  workspace: [],
 };
 
 /** The only files that may import the legacy mcp.ts. May only shrink. */

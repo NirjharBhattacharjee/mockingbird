@@ -16,7 +16,7 @@ in a file at the root of `apps/daemon/src/`.
 
 | Layer | Where | What goes in it |
 |---|---|---|
-| Package | `packages/*/src/` | Reusable mechanics with explicit inputs: decoding, VAD, Whisper, Chrome, project files. Knows nothing about MCP or the commands. |
+| Package | `packages/*/src/` | Reusable mechanics with explicit inputs: decoding, VAD, Whisper, Chrome, project files, a project folder's versions. Knows nothing about MCP or the commands. |
 | Domain | `apps/daemon/src/<domain>/` | The engine's decisions for one capability: which clips, which model, which filter graph. Knows nothing about MCP. |
 | Tool surface | `apps/daemon/src/<domain>/tools.ts`, `<name>.schema.ts` | Each tool's schema and a thin handler: check the arguments, call the domain, format the reply. |
 | MCP server | `apps/daemon/src/mcp/` | JSON-RPC (`server.ts`), prompts, the shared `Tool` type (`types.ts`) and argument parsers (`args.ts`), and `tools.ts`, which lists every domain's tools. |
@@ -35,6 +35,7 @@ in a file at the root of `apps/daemon/src/`.
 | Screen recording | inspection | screen_frames, screen_changes, screen_privacy, screen_watch | moved: `screen/tools.ts`, `screen/inspection/` | `D/screen/` |
 | | normalise, render | screen_normalize, screen_render | moved: `screen/tools.ts`, `screen/render.ts`; `packages/video` | `D/screen/` |
 | Project | edit ops, export | edit, export | moved: `project/tools.ts`, `edit.ts`, `export.ts`; `packages/timeline` | `D/project/` |
+| | versions and threads | (`edit` and `motion` save a version) | `packages/versions`; what changed in words is `packages/timeline/src/changes.ts` | no folder yet |
 | Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `style.schema.ts`, `burn.ts`; drawing itself is in render's `renderCut` (mcp.ts) until render moves; `packages/captions` | `D/captions/` |
 | Effects | catalog, filters, masks, subject mattes | effects | moved: `effects/tools.ts`, `catalog.ts`, `filters.ts`, `masks.ts`, `subject.ts`; `packages/matte` | `D/effects/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
@@ -45,6 +46,7 @@ in a file at the root of `apps/daemon/src/`.
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
 | Install | models, Chrome, fonts, whisper-server, runtime | status | models.ts, runtime.ts | `D/install/` |
+| Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
 | Playbooks | the plugin's skills | guide | guide.ts | `D/guide.ts` |
 
 Three words that mean more than one thing here:
@@ -78,7 +80,7 @@ Tests may import anything.
 
 **Package graph.** `audio`, `store`, `matte`, `motion` and `agents` import no package.
 `asr`, `vad` and `video` may import `audio`; `captions` may import
-`motion`; `timeline` may import `captions`.
+`motion`; `timeline` may import `captions`; `versions` may import `timeline`.
 
 **Domain graph** (folders under `D`):
 
@@ -93,6 +95,7 @@ Tests may import anything.
 | captions | transcript, motion, install |
 | project | transcript, captions, inspect (`probe`, for export), install |
 | render | effects, captions, motion, project, transcript, inspect, install |
+| workspace | — |
 
 A file at the root of `D` is legacy: it may import any domain, and any
 domain may import it, until it moves.

@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { serve } from "./mcp/server.ts";
@@ -14,7 +14,6 @@ import {
   resolveModel,
 } from "./models.ts";
 import { main as recordMain } from "./record.ts";
-import { retireDictation } from "./retire.ts";
 import {
   ffmpegMissing,
   findAsrModel,
@@ -28,7 +27,8 @@ import {
 import { doctor, OLD_PLUGIN_FIX, oldPlugin, setup } from "./setup.ts";
 import { main as transcribeMain, UsageError } from "./transcribe.ts";
 import { main as dictionaryMain, readDictionary } from "./transcript/dictionary.ts";
-import { uninstall } from "./uninstall.ts";
+import { uninstallCommand } from "./uninstall.ts";
+import { main as projectsMain } from "./workspace/command.ts";
 
 /** The commands, for `--help`. */
 export const COMMANDS: { name: string; summary: string }[] = [
@@ -48,6 +48,7 @@ export const COMMANDS: { name: string; summary: string }[] = [
   { name: "doctor", summary: "check every part, and say how to fix what's broken" },
   { name: "status", summary: "whether the models and tools it needs are installed" },
   { name: "mcp", summary: "serve the editing tools to an AI agent over MCP" },
+  { name: "projects", summary: "list, make and add projects, and import footage and assets" },
   { name: "uninstall", summary: "remove mockingbird and what it installed (asks first)" },
 ];
 
@@ -224,33 +225,6 @@ async function status(): Promise<number> {
     : 1;
 }
 
-/** `uninstall` with the real git and du behind it. */
-function uninstallHere(args: string[]): Promise<number> {
-  if (args.some((a) => a !== "--yes")) {
-    throw new UsageError("`mockingbird uninstall` takes only --yes");
-  }
-  const out = (argv: string[]) => {
-    const r = Bun.spawnSync(argv, { stderr: "ignore" });
-    return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
-  };
-  return uninstall(args, {
-    mockingbirdHome: mockingbirdHome(),
-    root:
-      process.env.MOCKINGBIRD_ROOT ??
-      realpathSync(join(dirname(Bun.fileURLToPath(import.meta.url)), "..", "..", "..")),
-    ask: (question, fallback) => {
-      const answer = prompt(question)?.trim();
-      return answer ? /^y/i.test(answer) : fallback;
-    },
-    log,
-    retire: () => retireDictation(),
-    git: (args) => out(["git", ...args]),
-    sizeOf: (path) => out(["du", "-sh", path])?.split("\t")[0] ?? "",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it, not JS.
-    zdotdir: out(["zsh", "-c", 'printf %s "${ZDOTDIR:-$HOME}"']),
-  });
-}
-
 export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> {
   const [command, ...rest] = argv;
   switch (command) {
@@ -295,7 +269,9 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
     case "record":
       return recordMain(rest);
     case "uninstall":
-      return uninstallHere(rest);
+      return uninstallCommand(rest);
+    case "projects":
+      return projectsMain(rest);
     case "mcp":
       return serve(async () => engineStatus(), log);
     default:
