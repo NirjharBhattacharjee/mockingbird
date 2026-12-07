@@ -1,0 +1,150 @@
+import { dirname, join } from "node:path";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  Menu,
+  type MenuItemConstructorOptions,
+  session,
+  shell,
+} from "electron";
+import type { Desktop } from "../../../packages/wire/src/index.ts";
+import { type Engine, startEngine } from "./engine.ts";
+import { smoke } from "./smoke.ts";
+
+const args = process.argv.slice(1);
+const isSmoke = args.includes("--smoke");
+const shot = args[args.indexOf("--screenshot") + 1];
+const screenshot = args.includes("--screenshot") ? shot : undefined;
+
+/** The page in development is the repo two folders above this app. */
+const repo = dirname(dirname(app.getAppPath()));
+const PARTITION = "mockingbird"; // no "persist:" prefix, so cookies and storage stay in memory
+
+let win: BrowserWindow | undefined;
+let engine: Engine | undefined;
+let quitting = false;
+
+function die(why: string) {
+  const message = `mockingbird's engine couldn't start.\n\n${why}`;
+  // A dialog would wait for a person; a smoke run has none.
+  if (isSmoke) process.stderr.write(`${message}\n`);
+  else dialog.showErrorBox("mockingbird", message);
+  app.exit(1);
+}
+
+function buildMenu() {
+  const mac = process.platform === "darwin";
+  const template: MenuItemConstructorOptions[] = [
+    ...(mac ? [{ role: "appMenu" as const }] : [{ role: "fileMenu" as const }]),
+    { role: "editMenu" },
+    { role: "viewMenu" },
+    { role: "windowMenu" },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/** The page may ask for nothing: no camera, microphone, location, notifications. */
+function lockPermissions() {
+  const ses = session.fromPartition(PARTITION);
+  ses.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+  ses.setPermissionCheckHandler(() => false);
+}
+
+function openWindow(url: string): BrowserWindow {
+  const origin = new URL(url).origin;
+  const w = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    title: "mockingbird",
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      partition: PARTITION,
+      // Not __dirname: bun build bakes in the source folder.
+      preload: join(app.getAppPath(), "dist", "preload.cjs"),
+    },
+  });
+  const external = (target: string) => {
+    // Only web links leave the app, and never one back at the engine, which carries the token.
+    const u = new URL(target);
+    if ((u.protocol === "http:" || u.protocol === "https:") && u.origin !== origin) {
+      void shell.openExternal(target);
+    }
+  };
+  w.webContents.setWindowOpenHandler(({ url: target }) => {
+    external(target);
+    return { action: "deny" };
+  });
+  // will-frame-navigate also covers frames inside the page, which will-navigate doesn't.
+  w.webContents.on("will-frame-navigate", (e) => {
+    if (new URL(e.url).origin === origin) return;
+    e.preventDefault();
+    if (e.isMainFrame) external(e.url);
+  });
+  w.webContents.on("did-fail-load", (_e, code, why, target) => {
+    if (isSmoke) process.stderr.write(`failed to load ${target.split("?")[0]}: ${why} (${code})\n`);
+  });
+
+  /** Dialogs open only for the window's own page, never for a frame inside it or another window. */
+  const own = (e: IpcMainInvokeEvent) =>
+    e.sender === w.webContents &&
+    e.senderFrame === w.webContents.mainFrame &&
+    new URL(e.senderFrame.url).origin === origin;
+  const pick: Pick<Desktop, "pickFolder" | "pickFiles"> = {
+    pickFolder: async () => {
+      const r = await dialog.showOpenDialog(w, {
+        properties: ["openDirectory", "createDirectory"],
+      });
+      return r.canceled ? undefined : r.filePaths[0];
+    },
+    pickFiles: async () => {
+      const r = await dialog.showOpenDialog(w, { properties: ["openFile", "multiSelections"] });
+      return r.canceled ? [] : r.filePaths;
+    },
+  };
+  ipcMain.handle("pickFolder", (e) => (own(e) ? pick.pickFolder() : undefined));
+  ipcMain.handle("pickFiles", (e) => (own(e) ? pick.pickFiles() : []));
+
+  void w.loadURL(url);
+  return w;
+}
+
+async function run() {
+  const started = await startEngine(repo).catch((e) => {
+    die(e instanceof Error ? e.message : String(e));
+  });
+  if (!started) return;
+  engine = started;
+  void started.exited.then(() => {
+    if (!quitting && !started.stopping) die(`It stopped.\n\n${started.tail()}`);
+  });
+  buildMenu();
+  lockPermissions();
+  win = openWindow(started.url);
+  if (isSmoke) void smoke(win, started, screenshot);
+}
+
+// Stop the engine before the process ends, so none lingers, also on macOS.
+app.on("before-quit", (e) => {
+  if (quitting || !engine) return;
+  quitting = true;
+  e.preventDefault();
+  void engine.stop().then(() => app.quit());
+});
+app.on("window-all-closed", () => app.quit());
+
+// A second launch focuses the window. A smoke run is its own instance.
+if (!isSmoke && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (win?.isMinimized()) win.restore();
+    win?.focus();
+  });
+  void app.whenReady().then(run);
+}

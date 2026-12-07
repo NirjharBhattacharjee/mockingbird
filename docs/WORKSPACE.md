@@ -1,8 +1,11 @@
 # mockingbird — the workspace
 
-> **Status:** design, agreed 2026-12-08. Nothing on this page ships yet. Each
-> phase in [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
-> updates it in the PR that builds that part.
+> **Status:** design, agreed 2026-12-08. Projects, threads and the
+> conversation with an agent are built, in a desktop window or a browser
+> ([§6](#6-running-it)). Versions in pictures, the preview, the timeline,
+> the library's view and the agents panel aren't yet. Each phase in
+> [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
+> updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
 
 The workspace is mockingbird with a window. It's for people who edit video
@@ -65,6 +68,7 @@ and carry the same weight.
 apps/desktop    Electron: window, menus, file dialogs, starts the engine
 apps/web        the UI: React and TypeScript, Tailwind, shadcn/ui, bundled by Bun
 apps/daemon/src/workspace/   the server: projects, threads, agent runs, previews
+packages/wire                what the server and the page say to each other
 packages/versions            versions and threads, on git
 packages/agents              one interface over the agent CLIs
 packages/store               workspace.db, beside data.db
@@ -87,6 +91,7 @@ in a rendered video.
 | Versions | a git repository inside the project folder |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
+| Files attached to a message from a browser | `~/.mockingbird/uploads/` |
 
 Threads live outside `.git` because an agent refuses to edit files under it
 (measured on #364). Footage and assets are never copied per thread. A
@@ -110,6 +115,37 @@ The Agent SDK is under Anthropic's commercial terms, not an open-source
 licence. It's loaded only when the user picks Claude, and nothing else in
 the workspace depends on it.
 
-A question reaches the user two ways: the agent's own request, and the
-engine's, when a tool needs the user's own answer (approving a look). Both
-appear in the conversation and the user answers there.
+Only the Claude driver is built so far. An agent that isn't installed is
+listed and can't be picked, with the reason.
+
+A question reaches the user two ways: the agent's own request (to run a
+tool, or to choose between options), and the engine's, when a tool needs
+the user's own answer (approving a look). The engine asks through the
+agent's client and never through the model, as it does in any MCP client,
+and the driver puts that question in the conversation. Both kinds wait
+there for the user, and a turn that ends first answers them no.
+
+Every agent is told where it is: the user may not be technical, versions
+are saved for them, and git is never mentioned or touched.
+
+## 6. Running it
+
+```sh
+mockingbird workspace            # serves the workspace and prints its link
+cd apps/desktop && bun install && bun run start    # the desktop window
+```
+
+`mockingbird workspace` listens on `127.0.0.1`, on any free port unless
+`--port` names one, until Ctrl+C. The link it prints carries the token.
+`--json` prints `{"url","port","token"}` as one line and stops when its
+standard input closes: that's how the desktop app starts it and stops it.
+The page is built the first time it's asked for (`bun run build:web`
+builds it by hand).
+
+The desktop app (`apps/desktop`) is its own package, outside the engine's
+workspace, so installing the engine never downloads Electron. There is no
+installer yet: it runs from a checkout.
+
+`MOCKINGBIRD_PROJECTS` moves where a new project's folder is made, and
+`MOCKINGBIRD_SCRIPTED=1` adds a scripted agent that plays a fixed reply,
+for trying the workspace with no agent installed.
