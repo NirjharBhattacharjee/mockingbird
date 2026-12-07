@@ -93,6 +93,7 @@ export function ThreadView(props: {
           </Conversation>
           <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-6 md:pb-5">
             <Composer
+              key={thread.id}
               thread={thread}
               draft={drafts[thread.id] ?? ""}
               setDraft={(text) => setDrafts((d) => ({ ...d, [thread.id]: text }))}

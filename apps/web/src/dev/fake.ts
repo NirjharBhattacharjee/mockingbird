@@ -210,7 +210,8 @@ export function fake(o: { delay?: number } = {}): Transport {
       emit({ type: "state", state: snapshot() });
       return { thread: id };
     },
-    changeThread: async (id, c) => change(id, c),
+    changeThread: async (id, { model, effort, ...c }) =>
+      change(id, { ...c, model: model ?? undefined, effort: effort ?? undefined }),
     send: async (id, s) => {
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });

@@ -89,6 +89,8 @@ export function http(): Transport {
       (
         await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {
           method: "POST",
+          // The server takes a file only as plain bytes, whatever kind of file it is.
+          headers: { "content-type": "application/octet-stream" },
           body: file,
         })
       ).path,

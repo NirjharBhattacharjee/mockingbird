@@ -9,7 +9,13 @@ import type { Transport } from "./lib/transport";
 import { cn } from "./lib/utils";
 
 /** The open thread lives in the address's #, so a reload opens it again. */
-const fromHash = () => decodeURIComponent(location.hash.slice(1)) || undefined;
+function fromHash(): string | undefined {
+  try {
+    return decodeURIComponent(location.hash.slice(1)) || undefined;
+  } catch {
+    return undefined; // a # that isn't a thread, such as a cut-off link
+  }
+}
 
 export function App({ transport: t }: { transport: Transport }) {
   const [state, setState] = useState<State>();
@@ -84,6 +90,8 @@ export function App({ transport: t }: { transport: Transport }) {
 
   const project = w.state.projects.find((p) => p.threads.some((x) => x.id === current));
   const thread = project?.threads.find((x) => x.id === current);
+  // A settled thread, or one whose project was archived, is no longer open.
+  const gone = thread?.archived || project?.archived;
 
   return (
     <WorkspaceContext value={w}>
@@ -124,8 +132,8 @@ export function App({ transport: t }: { transport: Transport }) {
             </div>
           )}
           <ThreadView
-            project={thread?.archived ? undefined : project}
-            thread={thread?.archived ? undefined : thread}
+            project={gone ? undefined : project}
+            thread={gone ? undefined : thread}
             items={items}
             onMenu={() => setDrawer(true)}
           />

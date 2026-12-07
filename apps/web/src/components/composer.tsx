@@ -137,7 +137,9 @@ export function Composer(props: {
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          // 229: Safari says the Enter that picks a composed word isn't composing.
+          const composing = e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
+          if (e.key === "Enter" && !e.shiftKey && !composing) {
             e.preventDefault();
             send();
           }
@@ -179,7 +181,7 @@ export function Composer(props: {
         {agent && agent.models.length > 0 && (
           <Select
             value={thread.model ?? DEFAULT}
-            onValueChange={(m) => change({ model: m === DEFAULT ? undefined : m })}
+            onValueChange={(m) => change({ model: m === DEFAULT ? null : m })}
           >
             <SelectTrigger aria-label="Model" className="min-w-0 shrink">
               <SelectValue>{thread.model ?? "Model"}</SelectValue>
@@ -198,7 +200,7 @@ export function Composer(props: {
           <Select
             value={thread.effort ?? DEFAULT}
             onValueChange={(e) =>
-              change({ effort: e === DEFAULT ? undefined : (e as Thread["effort"]) })
+              change({ effort: e === DEFAULT ? null : (e as NonNullable<Thread["effort"]>) })
             }
           >
             <SelectTrigger aria-label="Effort" className="min-w-0 shrink">
