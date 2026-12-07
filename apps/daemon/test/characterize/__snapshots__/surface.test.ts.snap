@@ -1484,18 +1484,13 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
   },
   {
     "args": {
-      "path": "/nonexistent/x.mp4",
-      "paths": [
-        "/nonexistent/a.mp4",
-        "/nonexistent/b.mp4",
-      ],
       "project": "/nonexistent/p.json",
     },
     "name": "render",
     "reply": {
       "content": [
         {
-          "text": "A project renders its own clips, captions, sounds and frame; change them with \`edit\`, and drop \`path\`, \`paths\`.",
+          "text": "No project at /nonexistent/p.json; make one with \`edit\`.",
           "type": "text",
         },
       ],

@@ -112,11 +112,14 @@ const BAD: [string, Record<string, unknown>][] = [
       [n, {}],
       [
         n,
-        {
-          path: "/nonexistent/x.mp4",
-          project: "/nonexistent/p.json",
-          paths: ["/nonexistent/a.mp4", "/nonexistent/b.mp4"],
-        },
+        // render refuses a project with anything else (#360), which would hide its project check.
+        n === "render"
+          ? { project: "/nonexistent/p.json" }
+          : {
+              path: "/nonexistent/x.mp4",
+              project: "/nonexistent/p.json",
+              paths: ["/nonexistent/a.mp4", "/nonexistent/b.mp4"],
+            },
       ],
     ])
     // screen_render and screen_normalize need ffprobe to get as far as their checks; edit

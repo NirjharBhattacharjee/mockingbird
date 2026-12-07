@@ -143,7 +143,7 @@ function left(cut: Compiled, fcpxml: boolean, more: string[] = []): string[] {
   }
   const generated = cut.sounds.filter((s) => !s.path).length;
   if (generated)
-    notes.push(`${generated} generated music beds (render one with sound: true and add the file)`);
+    notes.push(`${generated} generated music beds (render one with soundOnly: true and add it)`);
   if (fcpxml && cut.clips.some((c) => (c.speed ?? 1) !== 1))
     notes.push("speed changes (OTIO keeps them)");
   if (fcpxml && cut.clips.some((c) => c.sound)) notes.push("J and L cuts (OTIO keeps them)");
