@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { saveVersion } from "@mockingbird/versions";
 import type { Tool } from "../mcp/types.ts";
 import { editProject } from "./edit.ts";
 import { exportProject } from "./export.ts";
@@ -38,11 +39,11 @@ export function projectTools(log: (m: string) => void): Tool[] {
         }
         if (!Array.isArray(a.ops ?? [])) throw new Error("ops must be a list");
         const file = resolve(a.project);
-        return editProject(
-          file,
-          await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask),
-          log,
-        );
+        const ops = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
+        const out = await editProject(file, ops, log);
+        // In a versioned project folder, every saved edit is a version (#370).
+        if (ops.length) saveVersion(dirname(file));
+        return out;
       },
     },
     {
