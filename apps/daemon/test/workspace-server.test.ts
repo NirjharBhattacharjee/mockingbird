@@ -329,7 +329,8 @@ test("after a restart the conversation is there and the next turn resumes its se
   expect(starts[0]?.servers?.mockingbird?.args?.at(-1)).toBe("mcp");
   expect(starts[0]?.servers?.mockingbird?.env).toEqual({ MOCKINGBIRD_HOME: first.home });
   expect(t.items(thread).map((i) => i.id)).toContain("2/user");
-});
+  // Two servers and two saved turns take over the default 5 s on a Windows runner.
+}, 20_000);
 
 test("a turn a crash left open is ended, and its question answered no", async () => {
   const home = temp();
