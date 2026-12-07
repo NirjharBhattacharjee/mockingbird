@@ -159,8 +159,17 @@ function anchor(file: string, top: string): void {
  * (a folder in someone's own repository, Desktop or Documents themselves).
  * A project whose folder was moved or renamed is the same project at its
  * new place; a copy of one that's still there is a project of its own.
+ * An archived project whose folder is added again is back in the list.
  */
 export function adoptProject(ws: Workspace, folder: string): WorkspaceProject {
+  const p = adopt(ws, folder);
+  if (p.archivedAt === undefined) return p;
+  // Opening an archived project's folder again is how the user gets it back.
+  ws.archiveProject(p.id, false);
+  return ws.project(p.id) ?? p;
+}
+
+function adopt(ws: Workspace, folder: string): WorkspaceProject {
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     throw new Error(`${folder} isn't a folder.`);
   }

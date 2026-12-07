@@ -1,0 +1,110 @@
+import type {
+  AnswerQuestion,
+  ClientMessage,
+  NewProject,
+  NewThread,
+  ProjectChange,
+  Send,
+  ServerMessage,
+  State,
+  ThreadChange,
+} from "@mockingbird/wire";
+
+/** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
+export type Transport = {
+  state(): Promise<State>;
+  newProject(p: NewProject): Promise<{ project: string }>;
+  changeProject(id: string, c: ProjectChange): Promise<void>;
+  newThread(project: string, t: NewThread): Promise<{ thread: string }>;
+  changeThread(id: string, c: ThreadChange): Promise<void>;
+  send(thread: string, s: Send): Promise<void>;
+  stop(thread: string): Promise<void>;
+  answer(thread: string, a: AnswerQuestion): Promise<void>;
+  /** Puts a file from the browser on this computer and gives its path. */
+  upload(file: File): Promise<string>;
+  /** Every message from the server; returns the way to stop listening. */
+  subscribe(fn: (m: ServerMessage) => void): () => void;
+  watch(thread: string): void;
+  unwatch(thread: string): void;
+};
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { credentials: "same-origin", ...init });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body?.error ?? `The workspace didn't answer (${res.status}).`);
+  return body as T;
+}
+
+const post = <T = unknown>(path: string, body: unknown) =>
+  call<T>(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+const id = encodeURIComponent;
+
+/** The server this page came from: HTTP for changes, one WebSocket for what happens. */
+export function http(): Transport {
+  const listeners = new Set<(m: ServerMessage) => void>();
+  const watching = new Set<string>();
+  let socket: WebSocket | undefined;
+  let wait = 500;
+
+  const say = (m: ClientMessage) => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m));
+  };
+
+  const connect = () => {
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${scheme}://${location.host}/api/ws`);
+    socket = ws;
+    ws.onopen = () => {
+      wait = 500;
+      // The server forgets what a closed socket watched, so say it again.
+      for (const thread of watching) say({ type: "watch", thread });
+    };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data)) as ServerMessage;
+      for (const fn of listeners) fn(m);
+    };
+    ws.onclose = () => {
+      if (socket !== ws) return;
+      setTimeout(connect, wait);
+      wait = Math.min(wait * 2, 10_000);
+    };
+  };
+  connect();
+
+  return {
+    state: () => call<State>("/api/state"),
+    newProject: (p) => post("/api/projects", p),
+    changeProject: async (p, c) => void (await post(`/api/projects/${id(p)}`, c)),
+    newThread: (p, t) => post(`/api/projects/${id(p)}/threads`, t),
+    changeThread: async (t, c) => void (await post(`/api/threads/${id(t)}`, c)),
+    send: async (t, s) => void (await post(`/api/threads/${id(t)}/send`, s)),
+    stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
+    answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),
+    upload: async (file) =>
+      (
+        await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {
+          method: "POST",
+          // The server takes a file only as plain bytes, whatever kind of file it is.
+          headers: { "content-type": "application/octet-stream" },
+          body: file,
+        })
+      ).path,
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    watch: (thread) => {
+      watching.add(thread);
+      say({ type: "watch", thread });
+    },
+    unwatch: (thread) => {
+      watching.delete(thread);
+      say({ type: "unwatch", thread });
+    },
+  };
+}

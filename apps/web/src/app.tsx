@@ -1,0 +1,207 @@
+import { apply, type Item, READY, type State } from "@mockingbird/wire";
+import { CircleAlert, LoaderCircle, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Sidebar } from "./components/sidebar";
+import { ThreadView } from "./components/thread-view";
+import { Button } from "./components/ui/button";
+import { type Workspace, WorkspaceContext } from "./lib/context";
+import type { Transport } from "./lib/transport";
+import { cn } from "./lib/utils";
+
+/** The open thread lives in the address's #, so a reload opens it again. */
+function fromHash(): string | undefined {
+  try {
+    return decodeURIComponent(location.hash.slice(1)) || undefined;
+  } catch {
+    return undefined; // a # that isn't a thread, such as a cut-off link
+  }
+}
+
+export function App({ transport: t }: { transport: Transport }) {
+  const [state, setState] = useState<State>();
+  const [current, setCurrent] = useState(fromHash);
+  const [items, setItems] = useState<Item[]>([]);
+  const [error, setError] = useState<string>();
+  const [drawer, setDrawer] = useState(false);
+  const watched = useRef(current);
+  // Goes up each time a thread is picked, so a slow "new thread" can tell it was overtaken.
+  const picks = useRef(0);
+  const side = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+
+  const run = useCallback(async <T,>(call: () => Promise<T>) => {
+    try {
+      return await call();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return undefined;
+    }
+  }, []);
+
+  const load = useCallback(
+    () => run(() => t.state()).then((s) => s && setState((now) => now ?? s)),
+    [t, run],
+  );
+
+  useEffect(() => {
+    const off = t.subscribe((m) => {
+      if (m.type === "state") return setState(m.state);
+      const thread = watched.current;
+      if (thread) setItems((now) => apply(now, thread, m));
+    });
+    load();
+    return off;
+  }, [t, load]);
+
+  useEffect(() => {
+    watched.current = current;
+    const hash = current ? `#${encodeURIComponent(current)}` : "";
+    history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+    setItems([]);
+    if (!current) return;
+    t.watch(current);
+    return () => t.unwatch(current);
+  }, [t, current]);
+
+  useEffect(() => {
+    if (state) document.documentElement.dataset[READY] = "true";
+  }, [state]);
+
+  // On a phone the list is a drawer over the page: focus goes into it, Escape
+  // closes it, and focus goes back to the button that opens it.
+  useEffect(() => {
+    if (!drawer) return;
+    const button = menu.current;
+    side.current?.querySelector("button")?.focus();
+    // A menu or a dialog in the drawer takes its own Escape first, and marks it as handled.
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setDrawer(false);
+    };
+    // At desktop width the list is always there, with nothing left to close.
+    const wide = matchMedia("(min-width: 48rem)");
+    const widened = () => {
+      if (wide.matches) setDrawer(false);
+    };
+    document.addEventListener("keydown", key);
+    wide.addEventListener("change", widened);
+    return () => {
+      document.removeEventListener("keydown", key);
+      wide.removeEventListener("change", widened);
+      button?.focus();
+    };
+  }, [drawer]);
+
+  const w = useMemo<Workspace | undefined>(() => {
+    if (!state) return undefined;
+    return {
+      t,
+      state,
+      run,
+      current,
+      open: (thread) => {
+        picks.current++;
+        setCurrent(thread);
+        setDrawer(false);
+      },
+      close: (thread) => {
+        if (watched.current !== thread) return;
+        setCurrent(undefined);
+        setDrawer(false);
+      },
+      newThread: async (project) => {
+        const before = picks.current;
+        const agent = state.agents.find((a) => a.ready)?.id;
+        const made = await run(() => t.newThread(project, agent ? { agent } : {}));
+        // If the user picked another thread while this one was being made, they stay there.
+        if (made && picks.current === before) {
+          picks.current++;
+          setCurrent(made.thread);
+          setDrawer(false);
+        }
+      },
+    };
+  }, [t, state, run, current]);
+
+  if (!w && error) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+        <p role="alert">{error}</p>
+        <Button
+          onClick={() => {
+            setError(undefined);
+            load();
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  if (!w) {
+    return (
+      <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening your projects
+      </div>
+    );
+  }
+
+  const project = w.state.projects.find((p) => p.threads.some((x) => x.id === current));
+  const thread = project?.threads.find((x) => x.id === current);
+  // A settled thread, or one whose project was archived, is no longer open.
+  const gone = thread?.archived || project?.archived;
+
+  return (
+    <WorkspaceContext value={w}>
+      <div className="flex h-full overflow-hidden">
+        {drawer && (
+          <button
+            type="button"
+            aria-label="Close the list"
+            className="fixed inset-0 z-30 bg-black/40 md:hidden"
+            onClick={() => setDrawer(false)}
+          />
+        )}
+        <aside
+          ref={side}
+          className={cn(
+            "fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] border-r bg-sidebar transition-transform md:static md:visible md:translate-x-0",
+            drawer ? "translate-x-0" : "invisible -translate-x-full",
+          )}
+        >
+          <Sidebar onClose={() => setDrawer(false)} />
+        </aside>
+        <main className="relative flex min-w-0 flex-1 flex-col">
+          {error && (
+            <div
+              role="alert"
+              // Above the drawer and a dialog: what went wrong in one of them has to be readable.
+              className="absolute top-16 left-1/2 z-60 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
+            >
+              <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+              <p className="min-w-0 flex-1">{error}</p>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="-my-1"
+                onClick={() => setError(undefined)}
+                aria-label="Dismiss"
+              >
+                <X />
+              </Button>
+            </div>
+          )}
+          {/* Under the open drawer the page can't be tabbed into. The error above it still can be read. */}
+          <div inert={drawer} className="contents">
+            <ThreadView
+              project={gone ? undefined : project}
+              thread={gone ? undefined : thread}
+              items={items}
+              menu={menu}
+              onMenu={() => setDrawer(true)}
+            />
+          </div>
+        </main>
+      </div>
+    </WorkspaceContext>
+  );
+}

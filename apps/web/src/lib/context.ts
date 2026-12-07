@@ -1,0 +1,36 @@
+import type { Desktop, State } from "@mockingbird/wire";
+import { createContext, useContext } from "react";
+import type { Transport } from "./transport";
+
+declare global {
+  interface Window {
+    mockingbirdDesktop?: Desktop;
+  }
+}
+
+/** The desktop app's extras, or undefined in a plain browser. */
+export const desktop = () =>
+  typeof window === "undefined" ? undefined : window.mockingbirdDesktop;
+
+export type Workspace = {
+  t: Transport;
+  state: State;
+  /** Runs a call to the server and shows its error, if it fails, instead of throwing. */
+  run: <T>(call: () => Promise<T>) => Promise<T | undefined>;
+  /** Opens a thread, or none. */
+  open: (thread: string | undefined) => void;
+  /** Closes a thread, if it's the one that's open. */
+  close: (thread: string) => void;
+  /** Starts a thread in a project with the first agent that's ready, and opens it. */
+  newThread: (project: string) => Promise<void>;
+  /** The thread that's open, if any. */
+  current?: string;
+};
+
+export const WorkspaceContext = createContext<Workspace | undefined>(undefined);
+
+export function useWorkspace(): Workspace {
+  const w = useContext(WorkspaceContext);
+  if (!w) throw new Error("useWorkspace outside the app");
+  return w;
+}

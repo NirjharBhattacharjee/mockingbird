@@ -1,0 +1,188 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Readable, Writable } from "node:stream";
+
+/**
+ * The pinned headless Chrome, driven over its DevTools pipe, for the page's
+ * browser tests. packages/motion's launchChrome isn't used: it shuts every
+ * page off from the network, loopback included, and these pages need their
+ * server on 127.0.0.1.
+ */
+
+/** MOCKINGBIRD_CHROME, or the one `mockingbird models pull chrome` put in ~/.mockingbird/bin. */
+export function chromePath(): string {
+  if (process.env.MOCKINGBIRD_CHROME) return process.env.MOCKINGBIRD_CHROME;
+  const bin = join(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"), "bin");
+  for (const version of existsSync(bin) ? readdirSync(bin) : []) {
+    if (!version.startsWith("chrome-headless-shell-")) continue;
+    for (const build of readdirSync(join(bin, version))) {
+      const exe = process.platform === "win32" ? ".exe" : "";
+      const program = join(bin, version, build, `chrome-headless-shell${exe}`);
+      if (existsSync(program)) return program;
+    }
+  }
+  throw new Error("No Chrome: run `mockingbird models pull chrome`, or set MOCKINGBIRD_CHROME.");
+}
+
+/** Builds the page into apps/web/dist. */
+export function buildPage(): string {
+  const built = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "build.ts")]);
+  if (built.exitCode !== 0) throw new Error(`build failed: ${built.stderr.toString()}`);
+  return join(import.meta.dir, "..", "dist");
+}
+
+export type Page = {
+  /** A JavaScript expression's value in the page. */
+  eval<T = unknown>(expression: string): Promise<T>;
+  /** Waits until `expression` is truthy in the page. */
+  until(expression: string, timeout?: number): Promise<void>;
+  /** Clicks the first `selector` whose text includes `text`. */
+  click(text: string, selector?: string): Promise<void>;
+  /** Types into the element `selector` picks, as a person would. */
+  type(selector: string, text: string): Promise<void>;
+  /** Width, height and whether the system is dark, as the page sees it. */
+  view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
+  goto(url: string): Promise<void>;
+  shot(path: string): Promise<void>;
+};
+
+export async function launch(): Promise<{
+  open(url: string): Promise<Page>;
+  close(): Promise<void>;
+}> {
+  const profile = mkdtempSync(join(tmpdir(), "web-chrome-"));
+  const proc = spawn(
+    chromePath(),
+    [
+      "--remote-debugging-pipe",
+      "--no-sandbox",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--hide-scrollbars",
+      "--force-color-profile=srgb",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
+  );
+  const input = proc.stdio[3] as Writable;
+  const output = proc.stdio[4] as Readable;
+  let id = 0;
+  const waiting = new Map<number, (m: { result?: unknown; error?: { message: string } }) => void>();
+  // Set once Chrome is gone, so a command fails instead of waiting for an answer that can't come.
+  let gone: Error | undefined;
+  const fail = (error: Error) => {
+    gone ??= error;
+    for (const answer of waiting.values()) answer({ error: { message: gone.message } });
+    waiting.clear();
+  };
+  proc.once("exit", () => fail(new Error("Chrome exited")));
+  proc.once("error", fail);
+  // A write to a Chrome that just died fails here; its exit, right behind, fails the command.
+  input.on("error", () => {});
+  let parts: Buffer[] = [];
+  output.on("data", (chunk: Buffer) => {
+    let at = 0;
+    for (let end = chunk.indexOf(0, at); end !== -1; end = chunk.indexOf(0, at)) {
+      parts.push(chunk.subarray(at, end));
+      const m = JSON.parse(Buffer.concat(parts).toString());
+      parts = [];
+      at = end + 1;
+      waiting.get(m.id)?.(m);
+      waiting.delete(m.id);
+    }
+    if (at < chunk.length) parts.push(chunk.subarray(at));
+  });
+  const send = <T>(method: string, params: object = {}, sessionId?: string) =>
+    new Promise<T>((resolve, reject) => {
+      if (gone) return reject(new Error(`${method}: ${gone.message}`));
+      const n = ++id;
+      waiting.set(n, (m) =>
+        m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result as T),
+      );
+      input.write(`${JSON.stringify({ id: n, method, params, sessionId })}\0`);
+    });
+
+  const open = async (url: string): Promise<Page> => {
+    const { targetId } = await send<{ targetId: string }>("Target.createTarget", {
+      url: "about:blank",
+    });
+    const { sessionId: s } = await send<{ sessionId: string }>("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    const page: Page = {
+      eval: async <T>(expression: string) => {
+        const r = await send<{ result: { value: T }; exceptionDetails?: { text: string } }>(
+          "Runtime.evaluate",
+          { expression, awaitPromise: true, returnByValue: true },
+          s,
+        );
+        if (r.exceptionDetails) throw new Error(`${expression}: ${r.exceptionDetails.text}`);
+        return r.result.value;
+      },
+      until: async (expression, timeout = 10_000) => {
+        for (const end = Date.now() + timeout; ; await Bun.sleep(20)) {
+          if (await page.eval(`!!(${expression})`).catch(() => false)) return;
+          if (Date.now() > end) throw new Error(`timed out waiting for ${expression}`);
+        }
+      },
+      click: async (text, selector = "button") => {
+        await page.until(
+          `[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`,
+        );
+        await page.eval(
+          `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)})).click()`,
+        );
+      },
+      type: async (selector, text) => {
+        await page.until(`document.querySelector(${JSON.stringify(selector)})`);
+        await page.eval(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+        await send("Input.insertText", { text }, s);
+      },
+      view: async ({ width, height, dark = false }) => {
+        await send(
+          "Emulation.setDeviceMetricsOverride",
+          { width, height, deviceScaleFactor: 2, mobile: width < 600 },
+          s,
+        );
+        await send(
+          "Emulation.setEmulatedMedia",
+          { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] },
+          s,
+        );
+      },
+      goto: async (to) => {
+        await send("Page.navigate", { url: to }, s);
+      },
+      shot: async (path) => {
+        await Bun.sleep(150); // let a transition finish
+        const { data } = await send<{ data: string }>("Page.captureScreenshot", {}, s);
+        writeFileSync(path, Buffer.from(data, "base64"));
+      },
+    };
+    await page.goto(url);
+    return page;
+  };
+
+  const close = async () => {
+    // A Chrome that has already exited, or never started, has no exit left to wait for.
+    if (!gone && proc.exitCode === null && proc.signalCode === null) {
+      const exited = new Promise((r) => proc.once("exit", r));
+      proc.kill("SIGKILL");
+      await exited;
+    }
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  };
+  try {
+    await send("Browser.getVersion");
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return { open, close };
+}
+
+/** Text a user could read that names a git idea. */
+export const GIT_WORDS = /\b(commit|branch|merge|sha|worktree|repository)\b/i;
