@@ -1,0 +1,178 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { edit, load } from "@mockingbird/timeline";
+import { git } from "../src/git.ts";
+import {
+  changes,
+  goBack,
+  initProject,
+  linkLibrary,
+  newThread,
+  projectOf,
+  saveNow,
+  saveVersion,
+  threads,
+  versions,
+} from "../src/index.ts";
+
+const dirs: string[] = [];
+const temp = () => {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), "mb-versions-")));
+  dirs.push(d);
+  return d;
+};
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+/** A project folder with two clips, versioned. */
+const project = (name = "project.json") => {
+  const dir = join(temp(), "My Video");
+  mkdirSync(dir);
+  const file = join(dir, name);
+  edit(file, [
+    { op: "add", type: "clip", path: "a.mp4", from: 0, to: 4 },
+    { op: "add", type: "clip", path: "b.mp4", from: 2, to: 5 },
+  ]);
+  initProject(dir);
+  return { dir, file };
+};
+
+test("each save is a version in words, footage stays out, and going back keeps everything", () => {
+  const { dir, file } = project();
+  writeFileSync(join(dir, "a.mp4"), "not really a video");
+  expect(saveVersion(dir)).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s) (+1 more)");
+  expect(git(dir, ["ls-files"]).out.trim()).toBe("project.json");
+
+  edit(file, [{ op: "trim", id: "c2", to: 4 }]);
+  expect(saveVersion(dir)).toBe("clip c2 trimmed 1s shorter: ends 1s earlier");
+  expect(saveVersion(dir)).toBeUndefined(); // nothing changed
+
+  writeFileSync(join(dir, "title.html"), "<p>hi</p>");
+  expect(saveVersion(dir, "motion page title.html rendered")).toBe(
+    "motion page title.html rendered",
+  );
+  const [page, trim, first] = versions(dir);
+  expect(changes(dir, trim?.id ?? "", page?.id ?? "").map((c) => c.text)).toEqual([
+    "title.html added",
+  ]);
+  expect(changes(dir, "root", first?.id ?? "").length).toBe(2);
+
+  // Back to the first version: the trim is undone and the page, added since, is gone.
+  expect(goBack(dir, first?.id ?? "")).toStartWith("Went back to: clip c1 added");
+  expect(load(file).project.clips[1]?.to).toBe(5);
+  expect(existsSync(join(dir, "title.html"))).toBe(false);
+  expect(readFileSync(join(dir, "a.mp4"), "utf8")).toBe("not really a video");
+  expect(versions(dir).length).toBe(4); // nothing in between was dropped
+});
+
+test("a change with no wording is still a version", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  writeFileSync(file, JSON.stringify(load(file).project)); // the same project on one line
+  expect(saveVersion(dir)).toBe("project.json changed");
+  expect(versions(dir).length).toBe(2);
+});
+
+test("a project file with any name, anywhere under the project, is described", () => {
+  const dir = join(temp(), "Series");
+  const file = join(dir, "videos", "intro", "short.json");
+  mkdirSync(join(dir, "footage"), { recursive: true });
+  writeFileSync(join(dir, "footage", "a.mp4"), "footage");
+  edit(file, [{ op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 4 }]);
+  writeFileSync(join(dirname(file), "short-1.mp4"), "a render beside its project");
+  initProject(dir);
+  // The tools pass the project file's own folder; the version is the whole project's.
+  expect(saveVersion(dirname(file))).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s)");
+  expect(git(dir, ["ls-files"]).out.trim()).toBe("videos/intro/short.json");
+  expect(projectOf(dirname(file))).toBe(dir);
+});
+
+test("going back changes nothing when the unsaved work can't be saved first", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  saveVersion(dir);
+  edit(file, [{ op: "add", type: "text", text: "unsaved", from: 0, to: 1 }]);
+  const unsaved = readFileSync(file, "utf8");
+  const first = versions(dir).at(-1)?.id ?? "";
+  writeFileSync(join(dir, ".git", "index.lock"), ""); // another save that never finishes
+  expect(() => goBack(dir, first)).toThrow("nothing was changed");
+  expect(readFileSync(file, "utf8")).toBe(unsaved);
+  rmSync(join(dir, ".git", "index.lock"));
+  expect(goBack(dir, first)).toStartWith("Went back to");
+  expect(versions(dir).map((v) => v.title)).toContain('text "unsaved" added at 0:00.0');
+}, 15_000);
+
+test("a thread is its own copy outside .git, sharing the project's footage", () => {
+  const { dir, file } = project();
+  const home = join(temp(), "threads");
+  mkdirSync(join(dir, "footage"));
+  writeFileSync(join(dir, "footage", "a.mp4"), "footage");
+  writeFileSync(join(dir, "b.mp4"), "beside the project");
+  mkdirSync(join(dir, "renders"));
+  saveVersion(dir);
+
+  const idea = newThread(dir, "idea", home);
+  expect(idea.startsWith(home)).toBe(true);
+  expect(idea).not.toContain(".git");
+  expect(idea.startsWith(dir)).toBe(false);
+  expect(threads(dir).map((t) => t.name)).toEqual(["main", "idea"]);
+
+  // Footage is linked as a folder, so a file added later is there too.
+  expect(lstatSync(join(idea, "footage")).isSymbolicLink()).toBe(true);
+  writeFileSync(join(dir, "footage", "later.mp4"), "added after the thread");
+  expect(readFileSync(join(idea, "footage", "later.mp4"), "utf8")).toBe("added after the thread");
+  expect(readFileSync(join(idea, "b.mp4"), "utf8")).toBe("beside the project");
+  expect(existsSync(join(idea, "renders"))).toBe(false); // each thread renders into its own
+
+  // A file added at the top of the project later needs the links run again.
+  writeFileSync(join(dir, "c.mp4"), "new source");
+  linkLibrary(dir, idea);
+  expect(readFileSync(join(idea, "c.mp4"), "utf8")).toBe("new source");
+
+  // Editing the thread leaves the project as it was, and saves in the thread.
+  edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+  expect(saveVersion(idea)).toBe('text "Hi" added at 0:00.0');
+  expect(git(idea, ["status", "--porcelain"]).out).toBe(""); // the links aren't versioned
+  expect(load(file).project.texts).toEqual([]);
+  expect(versions(idea).length).toBe(2);
+  expect(versions(dir).length).toBe(1);
+  expect(() => newThread(dir, "idea", home)).toThrow("already a thread");
+});
+
+test("never a project: someone's own repository, the temp folder, a folder with no project", () => {
+  const outer = temp();
+  git(outer, ["init", "-q"]);
+  const inner = join(outer, "video");
+  mkdirSync(inner);
+  expect(() => initProject(inner)).toThrow("inside another repository");
+  expect(existsSync(join(inner, ".git"))).toBe(false);
+  expect(() => initProject(tmpdir())).toThrow("more than one thing");
+  // A folder nobody made a project is left alone by a save.
+  const plain = temp();
+  writeFileSync(join(plain, "project.json"), "{}");
+  expect(saveVersion(plain)).toBeUndefined();
+  expect(saveNow(inner)).toBeUndefined();
+  expect(existsSync(join(plain, ".git"))).toBe(false);
+});
+
+test("bad thread names and versions are refused before git sees them", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  expect(() => newThread(dir, "--force", temp())).toThrow("isn't a thread name");
+  expect(() => newThread(dir, "a/b", temp())).toThrow("isn't a thread name");
+  expect(() => goBack(dir, "HEAD~1")).toThrow("isn't a version");
+  expect(() => changes(dir, "root", "--output=x")).toThrow("isn't a version");
+});

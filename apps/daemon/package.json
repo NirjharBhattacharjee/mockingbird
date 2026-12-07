@@ -11,6 +11,7 @@
     "@mockingbird/store": "workspace:*",
     "@mockingbird/timeline": "workspace:*",
     "@mockingbird/vad": "workspace:*",
+    "@mockingbird/versions": "workspace:*",
     "@mockingbird/video": "workspace:*"
   }
 }

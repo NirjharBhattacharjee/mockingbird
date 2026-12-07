@@ -21,6 +21,7 @@
         "@mockingbird/store": "workspace:*",
         "@mockingbird/timeline": "workspace:*",
         "@mockingbird/vad": "workspace:*",
+        "@mockingbird/versions": "workspace:*",
         "@mockingbird/video": "workspace:*",
       },
     },
@@ -62,6 +63,12 @@
       "dependencies": {
         "@mockingbird/audio": "workspace:*",
         "onnxruntime-node": "1.30.0",
+      },
+    },
+    "packages/versions": {
+      "name": "@mockingbird/versions",
+      "dependencies": {
+        "@mockingbird/timeline": "workspace:*",
       },
     },
     "packages/video": {
@@ -107,6 +114,8 @@
     "@mockingbird/timeline": ["@mockingbird/timeline@workspace:packages/timeline"],
 
     "@mockingbird/vad": ["@mockingbird/vad@workspace:packages/vad"],
+
+    "@mockingbird/versions": ["@mockingbird/versions@workspace:packages/versions"],
 
     "@mockingbird/video": ["@mockingbird/video@workspace:packages/video"],
 

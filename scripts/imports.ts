@@ -16,6 +16,7 @@ export const PACKAGES: Record<string, string[]> = {
   video: ["audio"],
   captions: ["motion"],
   timeline: ["captions"],
+  versions: ["timeline"],
 };
 
 /** Which domain folders under apps/daemon/src each one may import. Files at the root are legacy and open to all. */

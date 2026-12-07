@@ -451,7 +451,7 @@ mockingbird/
 │   ├── captions/            SRT parsing, captions drawn as HTML in Chrome
 │   ├── motion/              HTML pages and Web Audio music in headless Chrome,
 │   │                        to MP4 and WAV
-│   ├── timeline/            project files: format, checks, edit ops, outline
+│   ├── timeline/ · versions/   project files: format, checks, edit ops, outline, changes in words · a project folder's versions and threads, on git
 │   ├── video/               source metadata, frame timing and decoding
 │   └── store/               data.db, the dictionary's parsing and name matching
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,

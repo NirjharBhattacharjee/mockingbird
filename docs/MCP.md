@@ -199,6 +199,8 @@ a2  0:00.00  audio music.m4a volume 0.15 loop duck
 A project's captions come from the same word cache as text-based editing,
 so a render only hears what no call has heard before.
 
+In a project folder the workspace versions (#370), each `edit` that changes the project saves a version, titled with what changed in words, and `motion` does for a page in that folder. Only `.json`, `.html`, `.css` and `.js` files are versioned, never footage, assets or renders, and a folder nobody made a project is left alone.
+
 ### Speed, moves and transitions
 
 A clip can also have:

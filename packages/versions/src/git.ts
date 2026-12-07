@@ -1,0 +1,226 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Change, describe, read, titleOf } from "@mockingbird/timeline/changes";
+
+/**
+ * A project folder's versions, kept in git (#370). Only the edit is
+ * versioned: project files, pages and styles. Footage, assets and renders
+ * are referenced by path and stay out, through `.git/info/exclude`, so
+ * nothing new appears in the user's folder but `.git`. Nothing outside this
+ * package needs to know it's git.
+ */
+
+/** git's empty tree: what "before" is for a first version. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+const EXCLUDE = `# Written by mockingbird: version the edit (project files, pages, styles), never footage, assets or renders.
+*
+!*/
+!*.json
+!*.html
+!*.css
+!*.js
+/footage/
+/assets/
+/renders/
+`;
+
+export type Run = { ok: boolean; out: string; err: string };
+
+/**
+ * git in `dir`. Arguments go straight to git, never through a shell. File
+ * names come back unquoted, so a Bangla or accented name reads as itself.
+ * An agent's edit and the workspace can both be saving: a command that
+ * finds the index locked waits for the other and tries again.
+ */
+export function git(dir: string, args: string[]): Run {
+  for (let tries = 0; ; tries++) {
+    const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.quotePath=false", ...args], {
+      stdin: "ignore",
+    });
+    const run = { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString().trim() };
+    if (run.ok || !run.err.includes("index.lock") || tries >= 20) return run;
+    Bun.sleepSync(100);
+  }
+}
+
+export function must(dir: string, args: string[]): string {
+  const r = git(dir, args);
+  if (!r.ok) throw new Error(r.err || `git ${args[0]} failed`);
+  return r.out;
+}
+
+const setting = (dir: string, key: string) => git(dir, ["config", "--get", key]).out.trim();
+
+/**
+ * The top folder of the mockingbird project `dir` is in (the project folder
+ * itself, or a thread's), or undefined when it isn't in one. A folder in
+ * someone's own repository is never a project.
+ */
+export function projectOf(dir: string): string | undefined {
+  if (!Bun.which("git") || !existsSync(dir)) return;
+  const top = git(dir, ["rev-parse", "--show-toplevel"]);
+  if (!top.ok) return;
+  const folder = realpathSync(top.out.trim());
+  return setting(folder, "mockingbird.project") === "true" ? folder : undefined;
+}
+
+/** Folders that hold more than one project: never made into one. */
+const SHARED = ["", "Desktop", "Documents", "Downloads"];
+
+/**
+ * Starts versioning `dir`, and returns its top folder. Refuses a folder
+ * inside someone's own repository, and the home folder, Desktop, Documents,
+ * Downloads and the temp folder themselves: their other files would go into
+ * the project's history.
+ */
+export function initProject(dir: string): string {
+  if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
+  const real = realpathSync(dir);
+  const already = projectOf(real);
+  if (already) return already;
+  if (git(real, ["rev-parse", "--show-toplevel"]).ok) {
+    throw new Error(`${dir} is inside another repository, so it can't be a project.`);
+  }
+  // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
+  // Joined, never read: touching Desktop or Documents makes macOS ask the user for access.
+  const home = realpathSync(homedir());
+  if ([...SHARED.map((d) => join(home, d)), realpathSync(tmpdir())].includes(real)) {
+    throw new Error(`${dir} holds more than one thing. Make a folder in it for the project.`);
+  }
+  must(real, ["init", "-q", "-b", "main"]);
+  // Local identity, no signing and none of the user's global hooks, so a
+  // save never stops to ask for a key or fails a message rule.
+  for (const [k, v] of [
+    ["core.hooksPath", join(real, ".git", "mockingbird-no-hooks")],
+    ["user.name", "mockingbird"],
+    ["user.email", "mockingbird@localhost"],
+    ["commit.gpgsign", "false"],
+    ["mockingbird.project", "true"],
+    ["mockingbird.id", randomBytes(4).toString("hex")],
+  ] as const) {
+    must(real, ["config", k, v]);
+  }
+  writeFileSync(join(real, ".git", "info", "exclude"), EXCLUDE);
+  return real;
+}
+
+const head = (dir: string): string | undefined => {
+  const r = git(dir, ["rev-parse", "--verify", "-q", "HEAD"]);
+  return r.ok ? r.out.trim() : undefined;
+};
+
+/** A file's text at `rev` ("" for what's about to be saved), or undefined if it isn't there. */
+function show(dir: string, rev: string, name: string): string | undefined {
+  const r = git(dir, ["show", `${rev}:${name}`]);
+  return r.ok ? r.out : undefined;
+}
+
+const ID = /^[0-9a-f]{4,40}$/;
+
+function checkId(id: string): string {
+  if (!ID.test(id)) throw new Error(`${JSON.stringify(id)} isn't a version.`);
+  return id;
+}
+
+/**
+ * What changed in the project from version `from` to `to` ("root" is before
+ * the first, "" is what's about to be saved): a project file's changes in
+ * words, any other file by name. Every changed file gives at least one line.
+ */
+export function changes(dir: string, from: string, to: string): Change[] {
+  const a = from === "root" ? EMPTY_TREE : checkId(from);
+  const args = to
+    ? ["diff", "--name-status", "--no-renames", a, checkId(to)]
+    : ["diff", "--cached", "--name-status", "--no-renames", a];
+  const out: Change[] = [];
+  for (const line of must(dir, args).trim().split("\n").filter(Boolean)) {
+    const [status, name = ""] = line.split("\t");
+    const before = show(dir, a, name);
+    const after = show(dir, to, name);
+    const was = read(before);
+    const now = read(after);
+    const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
+    const said = isProject ? describe(was, now) : [];
+    // A change with no wording (a reformatted file, a field describe doesn't know) is still a change.
+    if (said.length) out.push(...said);
+    else
+      out.push({
+        text: `${name} ${status === "A" ? "added" : status === "D" ? "removed" : "changed"}`,
+      });
+  }
+  return out;
+}
+
+/** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
+export function saveNow(dir: string, note?: string): string | undefined {
+  const top = projectOf(dir);
+  if (!top) return;
+  must(top, ["add", "-A"]);
+  if (git(top, ["diff", "--cached", "--quiet"]).ok) return; // nothing to save
+  const list = changes(top, head(top) ?? "root", "");
+  const title = note ?? titleOf(list);
+  must(top, [
+    "commit",
+    "-q",
+    "--no-verify",
+    "-m",
+    title,
+    "-m",
+    list.map((c) => `- ${c.text}`).join("\n"),
+  ]);
+  return title;
+}
+
+/**
+ * `saveNow` for an edit that has already been written: never throws, since
+ * a version that couldn't be saved mustn't fail the edit ("degrade, don't
+ * break"). A folder that isn't a project is left alone.
+ */
+export function saveVersion(dir: string, note?: string): string | undefined {
+  try {
+    return saveNow(dir, note);
+  } catch (error) {
+    console.error(`mockingbird: this version wasn't saved: ${(error as Error).message}`);
+    return;
+  }
+}
+
+export type Version = { id: string; time: number; title: string };
+
+/** The versions of the project or thread at `dir`, newest first. */
+export function versions(dir: string, limit = 200): Version[] {
+  const log = git(dir, ["log", "-n", String(limit), "--format=%H%x09%ct%x09%s"]);
+  if (!log.ok) return []; // nothing saved yet
+  return log.out
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const [id = "", time = "0", ...title] = l.split("\t");
+      return { id, time: Number(time), title: title.join("\t") };
+    });
+}
+
+/**
+ * Puts the project back as it was at version `id`, as a new version, so
+ * nothing in between is lost. What's unsaved is saved first; if that fails,
+ * nothing is changed.
+ */
+export function goBack(dir: string, id: string): string {
+  checkId(id);
+  const top = projectOf(dir);
+  if (!top) throw new Error(`${dir} isn't a project.`);
+  const title = must(top, ["log", "-1", "--format=%s", id]).trim();
+  try {
+    saveNow(top);
+  } catch (error) {
+    throw new Error(
+      `Your latest changes couldn't be saved, so nothing was changed: ${(error as Error).message}`,
+    );
+  }
+  must(top, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+  return saveNow(top, `Went back to: ${title}`) ?? "Already at that version.";
+}
