@@ -181,8 +181,8 @@ These are enforced, not stylistic suggestions:
 
 These are the checks a PR must pass
 (see [ARCHITECTURE.md §14](./docs/ARCHITECTURE.md#14-cicd-pipeline)).
-`ci.yml` currently runs the first four, and the Go checks, on every push and
-PR, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
+`ci.yml` currently runs the first four, and the Go checks, on every PR and
+every push to `main`, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 `main` only takes changes through a pull request, squash-merged, once the
 `check` and `cli` jobs pass and every review thread is resolved.
 

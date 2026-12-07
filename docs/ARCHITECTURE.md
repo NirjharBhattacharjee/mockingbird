@@ -541,7 +541,7 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 
 ## 14. CI/CD pipeline
 
-**`ci.yml`**, on every push and pull request:
+**`ci.yml`**, on each PR and push to `main` (a newer push cancels the old run):
 
 1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
    `bun run lint` (Biome), `bun test`. Integration tests
