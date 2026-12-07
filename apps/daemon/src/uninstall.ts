@@ -8,7 +8,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { retireDictation } from "./retire.ts";
+import { mockingbirdHome } from "./runtime.ts";
+import { UsageError } from "./transcribe.ts";
 import { formatEntry, readDictionary } from "./transcript/dictionary.ts";
 
 /** The lines scripts/install.sh adds to a shell profile, exactly. */
@@ -219,4 +222,31 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     for (const line of failed) log(`  - ${line}`);
   }
   return failed.length ? 1 : 0;
+}
+
+/** `uninstall` with the real git and du behind it. */
+export function uninstallCommand(args: string[]): Promise<number> {
+  if (args.some((a) => a !== "--yes")) {
+    throw new UsageError("`mockingbird uninstall` takes only --yes");
+  }
+  const out = (argv: string[]) => {
+    const r = Bun.spawnSync(argv, { stderr: "ignore" });
+    return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+  };
+  return uninstall(args, {
+    mockingbirdHome: mockingbirdHome(),
+    root:
+      process.env.MOCKINGBIRD_ROOT ??
+      realpathSync(join(dirname(Bun.fileURLToPath(import.meta.url)), "..", "..", "..")),
+    ask: (question, fallback) => {
+      const answer = prompt(question)?.trim();
+      return answer ? /^y/i.test(answer) : fallback;
+    },
+    log: (message) => console.error(message),
+    retire: () => retireDictation(),
+    git: (args) => out(["git", ...args]),
+    sizeOf: (path) => out(["du", "-sh", path])?.split("\t")[0] ?? "",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it, not JS.
+    zdotdir: out(["zsh", "-c", 'printf %s "${ZDOTDIR:-$HOME}"']),
+  });
 }

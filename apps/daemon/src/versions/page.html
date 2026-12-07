@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>mockingbird review</title>
+<style>
+  :root {
+    --bg: #0e1013; --panel: #161a1f; --raise: #1d2229; --line: #2a3039;
+    --text: #e6e9ee; --dim: #8b94a3; --accent: #7cc4ff; --good: #7ee0a1; --bad: #ff8a8a;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0 12px 0 0; font-weight: 600; }
+  header .dir { color: var(--dim); font-family: var(--mono); font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group { display: flex; gap: 6px; align-items: center; }
+  label { color: var(--dim); font-size: 12px; }
+  select, input, textarea, button { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.danger:hover { border-color: var(--bad); color: var(--bad); }
+  main { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; height: calc(100vh - 57px); }
+  #history { border-right: 1px solid var(--line); overflow: auto; margin: 0; padding: 0; list-style: none; }
+  #history li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  #history li:hover { background: var(--raise); }
+  #history li.on { background: #1b2a3a; box-shadow: inset 3px 0 var(--accent); }
+  .sha { font-family: var(--mono); color: var(--accent); font-size: 12px; }
+  .when { color: var(--dim); font-size: 12px; grid-column: 2; display: flex; justify-content: space-between; align-items: center; }
+  .when button { font-size: 12px; padding: 1px 8px; }
+  #diff { overflow: auto; padding: 18px 24px; }
+  #diff h2 { font-size: 14px; font-weight: 600; margin: 0 0 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .change { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .change p { margin: 0 0 10px; }
+  .change p:last-child { margin: 0; }
+  .stills { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border-radius: 4px; display: block; background: #000; }
+  figcaption { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  .none { color: var(--dim); font-style: italic; }
+  #toast { position: fixed; bottom: 16px; right: 16px; padding: 10px 14px; border-radius: 8px; background: var(--raise); border: 1px solid var(--line); opacity: 0; transition: opacity .2s; max-width: 420px; }
+  #toast.show { opacity: 1; }
+  #toast.err { border-color: var(--bad); color: var(--bad); }
+  #chat { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+  #chat textarea { width: 100%; min-height: 60px; resize: vertical; }
+  #chat pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+  #chat pre:empty { display: none; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; height: auto; } #history { max-height: 40vh; border-right: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>mockingbird review</h1>
+  <span class="dir" id="dir"></span>
+  <div class="group"><label for="branch">Branch</label><select id="branch"></select></div>
+  <div class="group"><input id="newName" placeholder="new branch" size="12"><button type="button" id="newBranch">Create</button></div>
+  <div class="group"><select id="mergeFrom"></select><button type="button" id="merge">Merge in</button></div>
+</header>
+<main>
+  <ul id="history"></ul>
+  <section id="diff">
+    <h2>
+      <label for="from">From</label><select id="from"></select>
+      <label for="to">to</label><select id="to"></select>
+    </h2>
+    <div id="changes"></div>
+    <div id="chat" hidden>
+      <label for="prompt">Ask your agent to change the project</label>
+      <textarea id="prompt" placeholder="e.g. trim the first clip so it starts on the first word"></textarea>
+      <p><button type="button" id="send">Run</button></p>
+      <pre id="out"></pre>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+let state = { commits: [] };
+
+function toast(msg, err) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = `show${err ? " err" : ""}`;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.className = ""), 3500);
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  toast(j.message);
+  await load();
+}
+const act = (path, body) => post(path, body).catch((e) => toast(e.message, true));
+
+const ago = (t) => {
+  const s = Date.now() / 1000 - t;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(t * 1000).toLocaleString();
+};
+
+function options(select, items, value) {
+  select.replaceChildren(...items.map(([v, text]) => new Option(text, v, false, v === value)));
+}
+
+async function load() {
+  const r = await fetch("/api/state");
+  state = await r.json();
+  if (state.error) return toast(state.error, true);
+  $("dir").textContent = state.dir;
+  $("chat").hidden = !state.agent;
+  options($("branch"), state.branches.map((b) => [b, b]), state.branch);
+  options($("mergeFrom"), state.branches.filter((b) => b !== state.branch).map((b) => [b, b]));
+  $("merge").disabled = state.branches.length < 2;
+  const picks = [...state.commits.map((c) => [c.sha, `${c.short} ${c.subject}`]), ["root", "(empty project)"]];
+  options($("from"), picks, state.commits[1]?.sha ?? "root");
+  options($("to"), picks.slice(0, -1), state.commits[0]?.sha);
+  $("history").replaceChildren(
+    ...state.commits.map((c, i) => {
+      const li = document.createElement("li");
+      li.dataset.sha = c.sha;
+      li.innerHTML = `<span class="sha"></span><span class="subject"></span><span class="when"><span></span>${i ? '<button type="button" class="danger">Roll back</button>' : ""}</span>`;
+      li.querySelector(".sha").textContent = c.short;
+      li.querySelector(".subject").textContent = c.subject;
+      li.querySelector(".when span").textContent = ago(c.time);
+      li.onclick = () => pick(i);
+      const rb = li.querySelector("button");
+      if (rb) rb.onclick = (e) => {
+        e.stopPropagation();
+        if (confirm(`Roll the project back to ${c.short}? This adds a new version; nothing is lost.`)) act("/api/rollback", { sha: c.sha });
+      };
+      return li;
+    }),
+  );
+  // A link to a version: #<sha> opens it compared with the one before.
+  const linked = state.commits.findIndex((c) => location.hash.length > 4 && c.sha.startsWith(location.hash.slice(1)));
+  if (linked > 0) return pick(linked);
+  await showDiff();
+}
+
+function pick(i) {
+  history.replaceState(null, "", i ? `#${state.commits[i].short}` : location.pathname);
+  $("to").value = state.commits[i].sha;
+  $("from").value = state.commits[i + 1]?.sha ?? "root";
+  showDiff();
+}
+
+async function showDiff() {
+  const from = $("from").value, to = $("to").value;
+  for (const li of $("history").children) li.classList.toggle("on", li.dataset.sha === to);
+  const box = $("changes");
+  if (!to) return box.replaceChildren(Object.assign(document.createElement("p"), { className: "none", textContent: "No versions yet." }));
+  box.innerHTML = '<p class="none">Reading the changes and their stills…</p>';
+  const r = await fetch(`/api/diff?from=${from}&to=${to}`);
+  const changes = await r.json();
+  if (changes.error) return toast(changes.error, true);
+  if (!changes.length) {
+    box.innerHTML = '<p class="none">No changes between these versions.</p>';
+    return;
+  }
+  box.replaceChildren(
+    ...changes.map((c) => {
+      const div = document.createElement("div");
+      div.className = "change";
+      const p = document.createElement("p");
+      p.textContent = c.text;
+      div.append(p);
+      if (c.before || c.after) {
+        const stills = document.createElement("div");
+        stills.className = "stills";
+        for (const [name, src] of [["before", c.before], ["after", c.after]]) {
+          const f = document.createElement("figure");
+          f.innerHTML = `<figcaption>${name}</figcaption>`;
+          f.append(src ? Object.assign(new Image(), { src, alt: `${name}: ${c.text}` }) : Object.assign(document.createElement("p"), { className: "none", textContent: "—" }));
+          stills.append(f);
+        }
+        div.append(stills);
+      }
+      return div;
+    }),
+  );
+}
+
+$("from").onchange = $("to").onchange = showDiff;
+$("branch").onchange = (e) => act("/api/switch", { name: e.target.value });
+$("newBranch").onclick = () => act("/api/branch", { name: $("newName").value.trim() }).then(() => ($("newName").value = ""));
+$("merge").onclick = () => act("/api/merge", { name: $("mergeFrom").value });
+$("send").onclick = async () => {
+  const out = $("out");
+  out.textContent = "";
+  $("send").disabled = true;
+  try {
+    const r = await fetch("/api/agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: $("prompt").value }) });
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out.textContent += dec.decode(value, { stream: true });
+      out.scrollTop = out.scrollHeight;
+    }
+  } finally {
+    $("send").disabled = false;
+    await load();
+  }
+};
+load();
+</script>
+</body>
+</html>

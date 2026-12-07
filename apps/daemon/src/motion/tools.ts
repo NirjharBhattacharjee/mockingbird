@@ -1,6 +1,7 @@
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
+import { saveVersion } from "../versions/git.ts";
 import { lookBoard } from "./look.ts";
 import {
   boardFrom,
@@ -34,15 +35,20 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
       name: "motion",
       description: MOTION_DESCRIPTION,
       inputSchema: MOTION_INPUT,
-      run: (a) =>
-        motion(resolve(String(a.script)), {
+      run: async (a) => {
+        const script = resolve(String(a.script));
+        const out = await motion(script, {
           path: path(a.path),
           size: text(a.size),
           duration: seconds(a.duration),
           fps: Math.round(within(a.fps, 1, 120, "fps", 30)),
           captions: text(a.captions),
           out: path(a.out),
-        }),
+        });
+        // A page in a versioned project folder is part of the project (#363).
+        saveVersion(dirname(script), { note: `motion page ${basename(script)} rendered` });
+        return out;
+      },
     },
   ];
 }
