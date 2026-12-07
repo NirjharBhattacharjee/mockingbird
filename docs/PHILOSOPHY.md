@@ -4,7 +4,8 @@
 > isn't expected to change as the code evolves. If a technical decision ever
 > conflicts with this document, the technical decision is what has to give.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-11-03 (the pivot from dictation to video editing, #134)
+> **Last updated:** 2026-12-08 (the workspace, #368: a window, a server on
+> this computer, and remote access the user turns on; the owner's decision)
 
 This document is for two audiences equally: every human who contributes to
 mockingbird, and every AI agent (Claude Code or otherwise) that works on this
@@ -72,7 +73,7 @@ public.
 - **Complexity is a barrier to contribution, and barriers to contribution
   are a barrier to the mission.** Every architectural choice in
   [ARCHITECTURE.md](./ARCHITECTURE.md) — two languages each in one place,
-  no Electron, no Swift, every tool headless-testable — also happens to make it easier for a new
+  no Swift, one UI with no editing logic in its desktop shell, every tool headless-testable — also happens to make it easier for a new
   contributor to read the code and understand it in one sitting. That's not
   a coincidence; approachability is part of what "open to contribute"
   actually requires.
@@ -92,7 +93,10 @@ this project is built inside of.
    no — that is the exact problem named in [§1](#1-why-this-exists).
    Money, if any, comes from services around the software (support
    contracts, deployment, custom work, long-term-support releases,
-   training), never from withholding the software.
+   training), never from withholding the software. The workspace
+   ([WORKSPACE.md](./WORKSPACE.md)) may show a user what their own agent
+   used and the limits that agent's provider set. That is reporting.
+   mockingbird limits nothing by it and takes no payment anywhere.
 2. **Open to everyone, always.** No discrimination in who gets to use this,
    contribute to it, or be credited for contributing to it, on any basis —
    caste, gender, creed, nationality, disability, religion, sexuality, or
@@ -104,9 +108,13 @@ this project is built inside of.
    one.** Privacy shouldn't be a premium feature either; it's the default,
    for everyone, always. See [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)
    for the specifics of what that guarantees and what it doesn't yet. The
-   only network calls are downloads the user explicitly approves
-   (`mockingbird models pull`, or `mockingbird setup` after it asks); no
-   telemetry, no account, no license server.
+   only network calls mockingbird makes are downloads the user explicitly
+   approves (`mockingbird models pull`, or `mockingbird setup` after it
+   asks); no telemetry, no account, no license server. The workspace runs a
+   server, and that server listens on the user's own computer. It answers
+   another device (a phone, a laptop) only after the user turns remote
+   access on and gives that device the link, and the footage still stays on
+   the computer it's on.
 4. **The license must never allow this to be taken away from the people
    using it.** mockingbird is released under the [MIT License](../LICENSE):
    genuinely open source (OSI-approved), free to use, change, and fork, with
@@ -181,6 +189,8 @@ repository, this section is a direct instruction, not background reading:
   built and enforced.
 - [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md) — how the *privacy-first*
   commitment is enforced, and honestly, where it still falls short.
+- [WORKSPACE.md](./WORKSPACE.md) — the window over the engine, and the
+  rules it's built inside.
 - [MODELS.md](./MODELS.md) — why every model in this system runs on-device,
   at zero cost, with no account required.
 
