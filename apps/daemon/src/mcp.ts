@@ -1259,7 +1259,7 @@ async function segmented(
     const language = spoken ?? spokenLanguage();
     // Which shapes Han characters take: in the segment key, since it changes what's drawn.
     const han = hanOrder(language, lines);
-    const images = lines.length
+    const drawn = lines.length
       ? await drawCaptions(lines, dir, width ?? 1080, height, {
           chrome,
           wrap,
@@ -1267,8 +1267,9 @@ async function segmented(
           language,
           style,
         })
-      : [];
-    if (!images) return undefined;
+      : { files: [] };
+    if (!("files" in drawn)) return undefined;
+    const images = drawn.files;
     const layers = [
       ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
       ...texts.map(({ from, to, y }) => ({ start: from, end: to, y })),
@@ -1641,15 +1642,15 @@ async function renderCut(
     // Drawn in the pinned Chrome, started under the no-network sandbox where there is one (#157).
     const chrome = lines.length ? findChrome() : undefined;
     const wrap = noNetwork();
-    const images = chrome
-      ? await drawCaptions(lines, dir, width ?? 1080, height, {
-          chrome,
-          wrap,
-          fonts: captionFonts(),
-          language: language ?? spokenLanguage(),
-          style,
-        })
-      : undefined;
+    const drawn = await drawCaptions(lines, dir, width ?? 1080, height, {
+      chrome,
+      wrap,
+      fonts: captionFonts(),
+      language: language ?? spokenLanguage(),
+      style,
+    });
+    const images = "files" in drawn ? drawn.files : undefined;
+    const why = "error" in drawn ? ` (${drawn.error})` : "";
     const burn = !!text && !images && (await canBurn());
     sidecar = !!text && !images && !burn;
     target = outputFor(named, out, sidecar, kind, soundOnly ? ".m4a" : ".mp4");
@@ -1767,10 +1768,11 @@ async function renderCut(
     if (srt && sidecar) copyFileSync(srt, srtFor(target));
     made = true;
     const lost =
-      texts.length && !images ? "; the text couldn't be drawn here, so it's left out" : "";
+      texts.length && !images ? `; the text couldn't be drawn${why}, so it's left out` : "";
     if (!text) return `${target} (${length})${lost}`;
+    if (burn) return `${target} (${length}), captions burned in by ffmpeg${why}${lost}`;
     if (!sidecar) return `${target} (${length}), captions drawn on the picture${lost}`;
-    return `${target} (${length}), captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here; an editor such as CapCut can burn in the .srt.`;
+    return `${target} (${length}), captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here${why}; an editor such as CapCut can burn in the .srt.`;
   } finally {
     // The claimed names stay only if the video and its .srt were both made.
     if (!made && target) {

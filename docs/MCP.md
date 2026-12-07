@@ -427,7 +427,8 @@ draws them; a word too long for a line breaks between characters. Each
 render starts Chrome once for all its captions, about 0.3 s. If the images
 can't be drawn, or Chrome isn't pulled (`mockingbird models pull chrome`), `render` falls back to ffmpeg's `subtitles` filter
 when your ffmpeg has libass (at `captionsY` too, and over any inserts), and otherwise to a subtitle track plus an `.srt`
-beside the video, which an editor such as CapCut can burn in.
+beside the video, which an editor such as CapCut can burn in. Either way, the result says why
+Chrome couldn't draw them (#357).
 
 On an M3, `render` took 1.3 seconds, including starting the server, to make a
 9.5-second 1080x1920 short from two clips of a 1080p video. A 10-second split

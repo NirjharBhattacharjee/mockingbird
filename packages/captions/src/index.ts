@@ -307,7 +307,7 @@ export function pieces(text: string): Piece[][] {
  * the same on every OS; `wrap` starts Chrome inside a sandbox, and `fonts`
  * are the ones mockingbird ships (#156). `language` (a Whisper code) picks
  * which shapes Han characters take; see hanOrder. Returns the files in
- * order, or undefined if they can't be drawn.
+ * order, or why they couldn't be drawn.
  */
 export async function drawCaptions(
   texts: string[],
@@ -327,8 +327,8 @@ export async function drawCaptions(
     language?: string;
     style?: CaptionStyle;
   } = {},
-): Promise<string[] | undefined> {
-  if (!chromePath) return undefined;
+): Promise<{ files: string[] } | { error: string }> {
+  if (!chromePath) return { error: "no Chrome; `mockingbird models pull chrome` gets it" };
   const tall = height >= side;
   const size = Math.round(tall ? side * TALL_TEXT : height * WIDE_TEXT);
   const outline = size * style.outline;
@@ -444,9 +444,9 @@ export async function drawCaptions(
       writeFileSync(file, Buffer.from(data, "base64"));
       files.push(file);
     }
-    return files;
-  } catch {
-    return undefined;
+    return { files };
+  } catch (error) {
+    return { error: `drawing in Chrome failed: ${error instanceof Error ? error.message : error}` };
   } finally {
     await chrome?.close();
   }
