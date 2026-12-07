@@ -42,9 +42,11 @@ export const threadsHome = (home = mockingbirdHome()) => join(home, "threads");
 /**
  * Where a new project goes unless told: Movies on a Mac, Videos elsewhere.
  * Joined, never read, and not Documents or Desktop: touching those makes
- * macOS ask the user for access.
+ * macOS ask the user for access. `MOCKINGBIRD_PROJECTS` moves it, as
+ * `MOCKINGBIRD_HOME` moves the rest, so a test never writes in the user's.
  */
 export const projectsHome = () =>
+  process.env.MOCKINGBIRD_PROJECTS ??
   join(homedir(), process.platform === "darwin" ? "Movies" : "Videos", "mockingbird");
 
 /** `name` as a folder name: what the user typed, without what a file system refuses. */

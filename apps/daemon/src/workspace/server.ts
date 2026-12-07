@@ -1,0 +1,139 @@
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { type Agent, claude, scripted } from "@mockingbird/agents";
+import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
+import { mockingbirdHome } from "../runtime.ts";
+import { api } from "./api.ts";
+import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts";
+import { PAGE, page as servePage } from "./page.ts";
+import { workspaceDb } from "./projects.ts";
+import { type Context, runs } from "./runs.ts";
+
+/**
+ * The workspace's server (#376): the page, its API and one WebSocket, on
+ * 127.0.0.1 only, behind a token made new each start. It makes no call out;
+ * it serves, and starts the agents the user picked.
+ */
+
+export type ServerOptions = { home?: string; port?: number; agents?: Agent[]; page?: string };
+export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
+
+/** The agents on offer: Claude, and the scripted one for trying the workspace without an agent. */
+const defaultAgents = (): Agent[] => [
+  claude(),
+  ...(process.env.MOCKINGBIRD_SCRIPTED === "1" ? [scripted()] : []),
+];
+
+/** The engine's own command, which an agent starts for mockingbird's editing tools. */
+const CLI = join(import.meta.dir, "..", "cli.ts");
+
+const STATE = "state";
+const topic = (thread: string) => `thread:${thread}`;
+
+export async function startServer(o: ServerOptions = {}): Promise<Running> {
+  const home = o.home ?? mockingbirdHome();
+  const dir = o.page ?? PAGE;
+  const token = randomBytes(32).toString("hex");
+  const ws = workspaceDb(home);
+  let server: ReturnType<typeof Bun.serve<undefined>> | undefined;
+  const send = (to: string, m: ServerMessage) => server?.publish(to, JSON.stringify(m));
+
+  const ctx: Context & { home: string } = {
+    home,
+    ws,
+    agents: o.agents ?? defaultAgents(),
+    servers: {
+      mockingbird: {
+        command: process.execPath,
+        args: [CLI, "mcp"],
+        env: { MOCKINGBIRD_HOME: home },
+      },
+    },
+    publish: (thread, m) => send(topic(thread), m),
+    changed: () => send(STATE, { type: "state", state: routes.state() }),
+  };
+  const turns = runs(ctx);
+  const routes = api(ctx, turns);
+  turns.recover();
+
+  server = Bun.serve<undefined>({
+    hostname: "127.0.0.1",
+    port: o.port ?? 0,
+    // ponytail: no cap on a request's size, for uploads of whole videos; the token is the gate.
+    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+    async fetch(req, srv) {
+      const url = new URL(req.url);
+      const host = req.headers.get("host") ?? "";
+      if (!hostsFor(srv.port ?? 0).has(host)) {
+        return harden(
+          plain(403, "Open the workspace at 127.0.0.1, from mockingbird's link."),
+          host,
+        );
+      }
+      const res = await route(req, url, srv, host);
+      return res && harden(res, host);
+    },
+    websocket: {
+      open(socket) {
+        socket.subscribe(STATE);
+        socket.send(
+          JSON.stringify({ type: "state", state: routes.state() } satisfies ServerMessage),
+        );
+      },
+      message(socket, raw) {
+        let m: ClientMessage;
+        try {
+          m = JSON.parse(String(raw));
+        } catch {
+          return;
+        }
+        if (typeof m?.thread !== "string") return;
+        if (m.type === "unwatch") socket.unsubscribe(topic(m.thread));
+        if (m.type !== "watch") return;
+        // The snapshot and the subscription in one step, so no message falls between them.
+        const items = turns.items(m.thread);
+        socket.send(
+          JSON.stringify({ type: "thread", thread: m.thread, items } satisfies ServerMessage),
+        );
+        socket.subscribe(topic(m.thread));
+      },
+    },
+  });
+
+  async function route(
+    req: Request,
+    url: URL,
+    srv: NonNullable<typeof server>,
+    host: string,
+  ): Promise<Response | undefined> {
+    // A page on another site can open a WebSocket here with the cookie; its Origin gives it away.
+    const refused = ownOrigin(req, host) ?? admit(req, url, token, srv.port ?? 0);
+    if (refused) return refused;
+    if (url.pathname === "/api/ws") {
+      return srv.upgrade(req) ? undefined : plain(400, "Connect with a WebSocket.");
+    }
+    if (url.pathname.startsWith("/api/")) {
+      if (req.method === "POST") {
+        const wrongType = changeType(req, url);
+        if (wrongType) return wrongType;
+      }
+      return routes.handle(req, url);
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return plain(405, "The page can only be read.");
+    }
+    return servePage(dir, url.pathname);
+  }
+
+  const port = server.port ?? 0;
+  return {
+    url: `http://127.0.0.1:${port}/?token=${token}`,
+    port,
+    token,
+    async stop() {
+      await turns.close();
+      server?.stop(true);
+      ws.close();
+    },
+  };
+}

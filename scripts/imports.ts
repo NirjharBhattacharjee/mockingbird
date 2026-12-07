@@ -18,6 +18,7 @@ export const PACKAGES: Record<string, string[]> = {
   captions: ["motion"],
   timeline: ["captions"],
   versions: ["timeline"],
+  wire: ["agents"],
 };
 
 /** Which domain folders under apps/daemon/src each one may import. Files at the root are legacy and open to all. */
@@ -91,7 +92,13 @@ export function forbidden(from: string, to: string): string | undefined {
   const b = layerOf(to);
   if (b.kind === "legacy-mcp")
     return MCP_IMPORTERS.includes(from) ? undefined : "nothing new may import mcp.ts";
-  if (a.kind === "test" || a.kind === "other") return;
+  if (a.kind === "test") return;
+  // The page and the desktop window know the engine only by what it sends them: no database, no engine code.
+  if (/^apps\/(web|desktop)\//.test(from)) {
+    const ok = !to.startsWith("apps/daemon/") && (b.kind !== "package" || b.name === "wire");
+    return ok ? undefined : "apps/web and apps/desktop import only packages/wire";
+  }
+  if (a.kind === "other") return;
   if (b.kind === "test") return "only tests import tests";
   if (b.kind === "entry") return "nothing imports an entry point";
   if (a.kind === "package") {

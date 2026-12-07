@@ -215,25 +215,36 @@ flowchart LR
 
 ### The workspace
 
-The workspace ([WORKSPACE.md](./WORKSPACE.md)) isn't built yet. These are
-the rules its code lands under, and each phase's PR turns the ones it
-touches into a statement of what the code does, with its test.
+The workspace's server is built ([WORKSPACE.md](./WORKSPACE.md)); its
+page, the desktop window and remote access aren't yet. The server's rules
+below are what the code does, each checked by
+`apps/daemon/test/workspace-server.test.ts`. The rest are rules for code to
+land under.
 
 ```mermaid
 flowchart LR
     UI["the page\n(desktop window, or a device\nyou gave the link to)"] <-->|HTTP + WebSocket, token| WS["workspace server\n(127.0.0.1)"]
     WS -->|spawn, in the thread's folder| AG["the agent CLI you picked"]
     AG <-->|stdin/stdout| MCP["mockingbird mcp"]
-    MCP -->|HTTP, 127.0.0.1, token| WS
 ```
 
 - **Every request needs the token**, on loopback too: another user of the
   computer, or a web page in a browser on it, can reach `127.0.0.1`. The
-  server makes a new token each time it starts and hands it to the desktop
-  window. It compares tokens in constant time.
+  server makes a new token (32 random bytes) each time it starts and hands
+  it to the desktop window in the link. Opening the link trades the token
+  for an `HttpOnly`, `SameSite=Strict` cookie and takes it out of the
+  address. Tokens are compared in constant time, and a request without one
+  gets a 403.
 - **A page on another site can't drive it.** The server refuses a request
-  whose `Host` isn't the address it bound (DNS rebinding), takes changes
-  only as JSON, and checks the `Origin` of a WebSocket.
+  whose `Host` isn't `127.0.0.1` or `localhost` on its own port (DNS
+  rebinding), refuses one whose `Origin` isn't its own page, WebSockets
+  included, and takes changes only as JSON. Every answer carries a
+  Content-Security-Policy that lets the page load from the server alone,
+  and `Cache-Control: no-store`.
+- **A file attached from a browser** is saved under
+  `~/.mockingbird/uploads/`, by the last part of its name only, so a name
+  can't lead out of that folder. There's no limit on its size: the token is
+  the gate.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries
   the token, so anyone who has the link has the workspace, agents included.
@@ -250,10 +261,11 @@ flowchart LR
   the user and that provider, as it is today
   ([§1](#1-threat-model)). mockingbird keeps the conversation in
   `workspace.db` on this computer and sends it nowhere.
-- **The engine asks the user through the server.** A `mockingbird mcp`
-  started for a thread reaches the server over loopback with the thread's
-  token, to put a question (approving a look) in the conversation. Only an
-  answer given in the workspace counts.
+- **The engine asks the user through the agent's client, never the
+  model.** A `mockingbird mcp` started for a thread asks its question
+  (approving a look) over stdin and stdout, as it does in any MCP client.
+  The driver puts it in the conversation and only an answer given there
+  counts. A turn that ends first answers it no.
 - **The desktop app is a window.** It loads the server's page and nothing
   else, with `contextIsolation` on and `nodeIntegration` off. A link to
   another site opens in the system's browser. It has no updater.
@@ -282,11 +294,13 @@ flowchart LR
 - **Updates are never automatic.** A silent updater would be unannounced
   network activity and a way to compromise every install at once. That
   holds for the desktop app: no updater ships in it.
-- **Not built yet: the desktop app's packages.** Electron and the UI's
-  libraries must be npm packages pinned by `bun.lock` and fetched when the
-  app is built, never when it runs. Electron's own binary must come from
-  its release on GitHub, checked against the sums the `electron` package
-  ships. The PR that adds the desktop app turns this into what it does.
+- **The workspace's packages.** The page's libraries (React, Tailwind,
+  Radix and a Markdown renderer) are npm packages pinned by `bun.lock`.
+  They're bundled into static files on this computer, and the page loads
+  nothing from the network when it runs. Not built yet: the desktop app.
+  Electron must be pinned the same way and fetched only by someone who
+  runs that app, never by the engine, and its binary checked against the
+  sums the `electron` package ships.
 - **Claude's Agent SDK** (`@anthropic-ai/claude-agent-sdk`, in
   `packages/agents`) is the one dependency that isn't open source:
   Anthropic publishes it under its own terms. It's pinned to an exact

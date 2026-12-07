@@ -110,6 +110,48 @@ files in its folder, so deleting `workspace.db` loses only the list, and
 the project's `id`, so adding a folder that was moved or renamed updates
 its row's `dir`, and a copy of a folder that's still there gets a new `id`.
 
+Threads and their conversations are rows too, written by the workspace's
+server (`mockingbird workspace`, `apps/daemon/src/workspace/server.ts`).
+Each conversation is a thread; nobody talks to an agent in the project
+folder itself.
+
+```sql
+CREATE TABLE thread (
+  id           TEXT PRIMARY KEY,      -- t-<8 hex>, also its name
+  project_id   TEXT NOT NULL,         -- project.id
+  name         TEXT NOT NULL,         -- the thread's name among the project's, which names its folder
+  dir          TEXT NOT NULL,         -- its copy of the edit, ~/.mockingbird/threads/<project>/<name>
+  title        TEXT NOT NULL,         -- "New thread", then the first message's first 60 characters
+  agent        TEXT NOT NULL,         -- the agent's id: claude, scripted
+  model        TEXT,                  -- unset: the agent's own default
+  effort       TEXT,                  -- low, medium, high, xhigh or max; unset: the agent's default
+  session      TEXT,                  -- the agent's session id, to carry the conversation on after a restart
+  usage        TEXT NOT NULL DEFAULT '{}', -- JSON: the latest totals the agent reported, by model
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,      -- a message sent or a turn over; the list puts the latest first
+  archived_at  INTEGER                -- settled; its folder stays
+);
+CREATE INDEX thread_project ON thread (project_id);
+
+CREATE TABLE item (
+  thread_id  TEXT NOT NULL,
+  id         TEXT NOT NULL,           -- unique in the thread: 3/user, 3:<agent's id>, 3/end for turn 3
+  seq        INTEGER NOT NULL,        -- the order it was first added in
+  json       TEXT NOT NULL,           -- the Item from packages/wire, as the page gets it
+  PRIMARY KEY (thread_id, id)
+);
+```
+
+An item is replaced where it stands when it changes (a tool finishing, a
+question answered). Text the agent is still writing is saved at most twice
+a second and when its run of text ends, so a crash loses at most half a
+second of it. Whether a turn is running, or a question waiting, isn't
+stored: it's whatever the running server is doing. When the server starts,
+a turn a crash left without its `end` item gets one with reason `stopped`,
+and a question nobody answered is answered no. Usage is reported, never
+used to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
+
 | # | Step |
 |---|---|
 | 1 | `project` (#372) |
+| 2 | `thread` and `item` (#376) |

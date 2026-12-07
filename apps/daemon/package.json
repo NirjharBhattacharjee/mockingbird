@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@mockingbird/agents": "workspace:*",
     "@mockingbird/asr": "workspace:*",
     "@mockingbird/audio": "workspace:*",
     "@mockingbird/captions": "workspace:*",
@@ -12,6 +13,7 @@
     "@mockingbird/timeline": "workspace:*",
     "@mockingbird/vad": "workspace:*",
     "@mockingbird/versions": "workspace:*",
-    "@mockingbird/video": "workspace:*"
+    "@mockingbird/video": "workspace:*",
+    "@mockingbird/wire": "workspace:*"
   }
 }

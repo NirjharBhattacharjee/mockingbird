@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/*",
+    "apps/daemon",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
     "lint": "biome check . && bun scripts/file-size.ts && bun scripts/imports.ts",
     "format": "biome check --write .",
     "test": "bun test",
@@ -17,7 +18,8 @@
     "fixtures": "sh scripts/make-fixtures.sh",
     "bench:models": "bun bench/models.ts",
     "kit": "bun build plugin/skills/motion-graphics/kit.ts --no-bundle --target=browser --outfile plugin/skills/motion-graphics/kit.js && bun build plugin/skills/motion-graphics/styles/index.ts --target=browser --outfile plugin/skills/motion-graphics/styles.js",
-    "styles": "bun scripts/styles-index.ts && bun run kit"
+    "styles": "bun scripts/styles-index.ts && bun run kit",
+    "build:web": "bun apps/web/build.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",

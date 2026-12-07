@@ -47,6 +47,7 @@ in a file at the root of `apps/daemon/src/`.
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
 | Install | models, Chrome, fonts, whisper-server, runtime | status | models.ts, runtime.ts | `D/install/` |
 | Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
+| | the server: the page, its API, threads and their turns | none: `mockingbird workspace` | new: `workspace/server.ts`, `auth.ts`, `api.ts`, `runs.ts`, `page.ts`, `serve.ts`; `packages/agents`, `packages/wire` | `D/workspace/` |
 | Playbooks | the plugin's skills | guide | guide.ts | `D/guide.ts` |
 
 Three words that mean more than one thing here:
@@ -80,7 +81,13 @@ Tests may import anything.
 
 **Package graph.** `audio`, `store`, `matte`, `motion` and `agents` import no package.
 `asr`, `vad` and `video` may import `audio`; `captions` may import
-`motion`; `timeline` may import `captions`; `versions` may import `timeline`.
+`motion`; `timeline` may import `captions`; `versions` may import `timeline`;
+`wire` may import `agents`, for the types an agent's events share with the page.
+
+**The workspace's page and window.** `apps/web` and `apps/desktop` are not
+the engine. They import `packages/wire` and nothing else of ours: no other
+package, and nothing under `apps/daemon`. What they know of the engine is
+what its server sends them.
 
 **Domain graph** (folders under `D`):
 
