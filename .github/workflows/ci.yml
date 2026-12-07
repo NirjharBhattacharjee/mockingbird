@@ -1,8 +1,17 @@
 name: ci
 
+# A push to a PR branch runs once, as the pull_request event; push only runs
+# for main and staging.
 on:
   push:
+    branches: [main, staging]
   pull_request:
+
+# A newer push to the same PR cancels the run it replaces. Pushes to main and
+# staging all finish, so every merge commit gets its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -10,6 +19,7 @@ permissions:
 jobs:
   check:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -30,6 +40,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -42,14 +53,14 @@ jobs:
       - run: bun test
 
   # whisper-server pulled by `models pull whisper-server` (#153), then the
-  # whisper-server and transcribe integration tests with base.en, and the time
-  # for one fixed file (MODELS.md §2).
+  # whisper-server and transcribe integration tests with base.en.
   transcribe-other:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -63,7 +74,13 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - run: bun apps/daemon/src/cli.ts models pull whisper-server
+      - uses: actions/cache@v4
+        id: models
+        with:
+          path: .mb-home/models
+          key: models-base.en-5359861-silero-v6.2.2
       - name: Models (base.en and the VAD, as the integration tests use)
+        if: steps.models.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
           curl -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
@@ -73,17 +90,13 @@ jobs:
       # Says what it found; ffmpeg isn't on the runners and isn't needed here.
       - run: bun apps/daemon/src/cli.ts status || true
       - run: MOCKINGBIRD_INTEGRATION=1 bun test packages/asr/test/whisper-server.integration.test.ts apps/daemon/test/transcribe.test.ts
-      - name: Time for bench/fixtures/hello.wav
-        run: |
-          for i in 1 2 3; do
-            time MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun apps/daemon/src/cli.ts transcribe bench/fixtures/hello.wav > /dev/null
-          done
 
   # The editing tools on Windows (#202): render, captions, frames and the
   # rest of the engine's integration tests, with ffmpeg from Chocolatey
   # (Gyan's build, as winget installs on a PC).
   edit-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -99,7 +112,13 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: bun apps/daemon/src/cli.ts models pull whisper-server
       - run: bun apps/daemon/src/cli.ts models pull chrome
+      - uses: actions/cache@v4
+        id: models
+        with:
+          path: .mb-home/models
+          key: models-base.en-5359861-silero-v6.2.2
       - name: Models (base.en and the VAD, as the integration tests use)
+        if: steps.models.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
           curl -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
@@ -122,6 +141,7 @@ jobs:
   # installed with its defaults.
   plugin-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -134,7 +154,16 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - run: npm install -g @anthropic-ai/claude-code
+      # Pinned, so a Claude Code release can't change what this job checks.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.337
+      # `claude mcp list` skips the health check in a folder the user hasn't
+      # trusted, so trust the checkout as running `claude` there once would.
+      - name: Trust the checkout
+        run: |
+          New-Item -ItemType Directory -Force $env:CLAUDE_CONFIG_DIR | Out-Null
+          $dir = "$pwd"
+          $projects = @{ $dir = @{ hasTrustDialogAccepted = $true }; ($dir -replace '\\', '/') = @{ hasTrustDialogAccepted = $true } }
+          @{ projects = $projects } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 "$env:CLAUDE_CONFIG_DIR\.claude.json"
       - name: No sh on the PATH
         run: |
           $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'Git\\(usr\\)?bin|msys|cygwin' }
@@ -164,6 +193,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -187,6 +217,7 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -216,6 +247,7 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
       MOCKINGBIRD_STILLS: ${{ github.workspace }}/stills
@@ -239,6 +271,7 @@ jobs:
 
   cli:
     runs-on: macos-15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/cli
@@ -257,6 +290,7 @@ jobs:
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

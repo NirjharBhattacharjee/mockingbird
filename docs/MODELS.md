@@ -61,7 +61,8 @@ long silences keeps it from dropping or inventing passages.
   `~/.mockingbird/bin`. The CUDA builds are 0.5 GB and need NVIDIA's
   runtime, so they're not pulled. `MOCKINGBIRD_WHISPER_SERVER` points at
   another. Time to transcribe `bench/fixtures/hello.wav` (4.5 s) with
-  `base.en`, the whole `mockingbird transcribe` command, best of three:
+  `base.en`, the whole `mockingbird transcribe` command, best of three
+  (measured once; CI doesn't rerun it):
 
   | System | whisper-server | Time |
   |---|---|---|
