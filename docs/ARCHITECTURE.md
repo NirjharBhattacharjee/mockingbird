@@ -19,6 +19,7 @@ injection, the cleanup model, the launchd agent) is in git:
 
 | Date | Change |
 |---|---|
+| 2026-12-07 | `bun run eval:output` (#323): a finished render measured against the reviewer's bar (size, length, loudness, black and frozen frames, music under the voice, cuts in pauses, word error rate), in a top-level `evals/` that nothing in `apps/` or `packages/` imports. Development only, no network. |
 | 2026-11-19 | Subject masks (#260): a mask's `shape: "subject"` is MODNet's matte of each frame, run on onnxruntime in a new `packages/matte` and fetched only by `models pull modnet` (26 MB, Apache-2.0). render makes it before the graph, caches it, and reads it back with `movie=` through the clip's own framing. |
 | 2026-11-18 | Camera and light for motion pages (#274, #275): the kit's `view()` is a 2.5D camera with depth, named presets on the spring and seeded-noise shakes; `page(draw, { blur: true })` averages four sub-frame draws for motion blur. A theme names one `light` that sets shadows, rims and sweeps. Six three.js add-ons (RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, BokehPass, OutputPass) ship in `vendor/three-addons.min.js` for `from "THREE_ADDONS"`, bundled from the same npm 0.187.0, nothing fetched at render time. |
 | 2026-11-19 | The rest of #276: each family's licence downloaded beside the fonts; user fonts from `~/.mockingbird/fonts/user/`, named by file; `motion`'s result lists the fonts drawn; each style's typography roles in `styles/roles.json` (read from what it draws) and `captionStyle.look` to take them; caption `pop` and `**keywords**`; Chinese and Japanese captions chunked by characters and joined without spaces; 20 characters a second at most per cue; captions follow each paragraph's direction (`unicode-bidi: plaintext`); `fit()` in the kit. |
@@ -457,7 +458,7 @@ mockingbird/
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
 │                            the motion kit, templates, sound effects, research
 ├── .claude-plugin/          the marketplace file that points at plugin/
-├── bench/                   Whisper model comparison over a synthetic corpus
+├── bench/, evals/           Whisper model comparison; checks on a finished render
 ├── scripts/                 install.sh, fixture generation
 └── .github/workflows/       ci.yml, release.yml
 ```
@@ -616,10 +617,9 @@ each step shippable on its own:
   Linux and Windows.
 - **No compiled engine** ([§11](#11-packaging)): Bun has to be installed.
 - **One render call per edit.** Any change re-renders everything (step 5).
-- **The agent sees a few stills, not the video.** Tool outputs stay small so
-  an edit doesn't use up the user's subscription; token cost per edit isn't
-  measured yet.
-- **No eval** of edit quality: pacing, caption accuracy, reviewer pass rate.
+- **The agent sees a few stills, not the video.** Tool outputs stay small so an edit doesn't use
+  up the user's subscription; token cost per edit isn't measured yet.
+- **Evals measure the file, not the edit** ([evals/](../evals/README.md)): no pacing or process score.
 
 ## 17. Versioning & how this doc evolves
 
