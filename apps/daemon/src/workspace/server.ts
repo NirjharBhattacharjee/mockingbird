@@ -70,8 +70,14 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
           host,
         );
       }
-      const res = await route(req, url, srv, host);
-      return res && harden(res, host);
+      try {
+        const res = await route(req, url, srv, host);
+        return res && harden(res, host);
+      } catch (error) {
+        // Without this Bun answers itself, with a stack trace and none of the headers.
+        console.error(`mockingbird: ${(error as Error).stack}`);
+        return harden(plain(500, "Something went wrong in mockingbird. Try again."), host);
+      }
     },
     websocket: {
       open(socket) {

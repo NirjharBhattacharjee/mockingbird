@@ -344,6 +344,7 @@ test("a turn a crash left open is ended, and its question answered no", async ()
   });
   db.putItem("t-1", { id: "1/user", at: 1, kind: "user", text: "hi" });
   db.putItem("t-1", { id: "1:q", at: 2, kind: "question", title: "?", tool: "look", input: {} });
+  db.putItem("t-1", { id: "1:u", at: 3, kind: "tool", name: "render", state: "running" });
   db.close();
   const { r } = await start({ home });
   const s = await socket(r);
@@ -352,6 +353,7 @@ test("a turn a crash left open is ended, and its question answered no", async ()
   expect(s.items("t-1").map(({ at: _, ...i }) => i)).toEqual([
     { id: "1/user", kind: "user", text: "hi" },
     { id: "1:q", kind: "question", title: "?", tool: "look", input: {}, answer: { allow: false } },
+    { id: "1:u", kind: "tool", name: "render", state: "failed" },
     { id: "1/end", kind: "end", reason: "stopped" },
   ]);
 });
@@ -372,4 +374,28 @@ test("an upload is saved under the home's uploads, and its name can't lead out",
   expect(readFileSync(path, "utf8")).toBe("bytes");
   expect((await up("..")).status).toBe(400);
   expect((await up("x.txt", "application/json")).status).toBe(415);
+});
+
+test("a model goes back to the agent's default, and a failed turn never says git", async () => {
+  const failing: Script = () => {
+    throw new Error("fatal: not a git repository");
+  };
+  const { r, call } = await start({ agents: [{ ...scripted(failing), id: "claude" }] });
+  const id = await project(call);
+  const made = await call(`/api/projects/${id}/threads`, { model: "opus" });
+  const thread = made.json.thread as string;
+  const row = async () =>
+    ((await call("/api/state")).json as unknown as State).projects[0]?.threads[0];
+  expect((await row())?.model).toBe("opus");
+  expect((await call(`/api/threads/${thread}`, { model: null })).status).toBe(200);
+  expect((await row())?.model).toBeUndefined();
+
+  const s = await socket(r);
+  s.watch(thread);
+  await call(`/api/threads/${thread}/send`, { text: "hi" });
+  await until(() => ended(s.items(thread)));
+  const end = s.items(thread).at(-1);
+  expect(end).toMatchObject({ kind: "end", reason: "failed" });
+  expect(JSON.stringify(end)).not.toMatch(/\bgit\b|repository/);
+  expect((await row())?.running).toBe(false);
 });

@@ -17,7 +17,7 @@ import type {
   ThreadChange,
 } from "@mockingbird/wire";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
-import { type Context, Refuse, type Runs, titleOf } from "./runs.ts";
+import { type Context, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 
 /** The routes in `packages/wire`, each answering JSON. */
 
@@ -41,20 +41,6 @@ export const describe = (a: Agent): AgentInfo => ({
   name: a.name,
   ...(KNOWN[a.id]?.() ?? { models: [], efforts: [], ready: true }),
 });
-
-const GIT_WORDS = /\b(git|commit|branch|merge|sha|worktree|repository)\b/i;
-
-/** An error as a sentence the user can act on, never in version-control words. */
-export function sentence(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/inside another repository/.test(message)) {
-    return "That folder is already kept by another versioning tool, so it can't be a project. Pick a folder outside it.";
-  }
-  if (GIT_WORDS.test(message)) {
-    return "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.";
-  }
-  return message;
-}
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
@@ -187,13 +173,18 @@ export function api(ctx: Context & { home: string }, turns: Runs) {
         if (turns.running(t.id)) {
           throw new Refuse(409, "Wait for the agent to finish before changing how it works.");
         }
-        const s = settings({ ...c, agent: c.agent ?? t.agent }, t.agent);
+        const s = settings(
+          { agent: c.agent ?? t.agent, model: c.model ?? undefined, effort: c.effort ?? undefined },
+          t.agent,
+        );
         const otherAgent = s.agent !== t.agent;
+        // null puts a choice back to the agent's own default. A model or an effort
+        // belongs to one agent, and so does its conversation.
+        const kept = otherAgent ? null : undefined;
         ws.changeThread(t.id, {
           agent: s.agent,
-          // A model or an effort belongs to one agent, and so does its conversation.
-          model: c.model ?? (otherAgent ? null : undefined),
-          effort: c.effort ?? (otherAgent ? null : undefined),
+          model: c.model !== undefined ? c.model : kept,
+          effort: c.effort !== undefined ? c.effort : kept,
           ...(otherAgent && { session: null }),
         });
         turns.forget(t.id);

@@ -100,7 +100,14 @@ export type Item =
 export type NewProject = { name: string } | { folder: string };
 export type ProjectChange = { name?: string; archived?: boolean };
 export type NewThread = { title?: string; agent?: string; model?: string; effort?: Effort };
-export type ThreadChange = NewThread & { archived?: boolean };
+/** A `null` model or effort puts it back to the agent's own default. */
+export type ThreadChange = {
+  title?: string;
+  agent?: string;
+  model?: string | null;
+  effort?: Effort | null;
+  archived?: boolean;
+};
 export type Send = { text: string; files?: string[] };
 export type AnswerQuestion = { question: string; answer: Answer };
 

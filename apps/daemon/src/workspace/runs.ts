@@ -10,6 +10,28 @@ import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
  * text from one every turn can't overwrite an earlier turn's.
  */
 
+const GIT_WORDS = /\b(git|commit|branch|merge|sha|worktree|repository)\b/i;
+
+/** An error as a sentence the user can act on, never in version-control words. */
+export function sentence(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/inside another repository/.test(message)) {
+    return "That folder is already kept by another versioning tool, so it can't be a project. Pick a folder outside it.";
+  }
+  if (GIT_WORDS.test(message)) {
+    return "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.";
+  }
+  return message;
+}
+
+/** Why a turn failed, as the agent put it, unless it put it in version-control words. */
+const agentError = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  return GIT_WORDS.test(message)
+    ? "The agent ran into a problem it didn't explain in plain words. Send your message again, or ask it what went wrong."
+    : message;
+};
+
 /** A request the user can fix, with the sentence that says how. */
 export class Refuse extends Error {
   constructor(
@@ -67,6 +89,7 @@ const SAVE_EVERY = 500;
 export function runs(ctx: Context) {
   const { ws } = ctx;
   const live = new Map<string, Live>();
+  let closing = false;
   const of = (id: string): Live => {
     const l = live.get(id) ?? {};
     live.set(id, l);
@@ -165,7 +188,7 @@ export function runs(ctx: Context) {
           at: Date.now(),
           kind: "end",
           reason: e.reason,
-          ...(e.error && { error: e.error }),
+          ...(e.error && { error: agentError(e.error) }),
         };
     }
   }
@@ -184,9 +207,19 @@ export function runs(ctx: Context) {
       for await (const e of l.session.send(turn)) end = event(row, t, e) ?? end;
     } catch (error) {
       l.session = undefined; // the next turn starts it again, resuming the same conversation
-      const message = (error as Error).message;
-      end = { id: `${t.n}/end`, at: Date.now(), kind: "end", reason: "failed", error: message };
+      const id = `${t.n}/end`;
+      end = { id, at: Date.now(), kind: "end", reason: "failed", error: agentError(error) };
     }
+    try {
+      finish(row, t, end);
+    } finally {
+      // Whatever went wrong saving the end, the thread must not look busy for good.
+      l.turn = undefined;
+      ctx.changed();
+    }
+  }
+
+  function finish(row: WorkspaceThread, t: Turn, end: Item | undefined): void {
     saveTexts(row.id, t, true);
     refuseWaiting(row.id, t.questions.keys());
     // A turn that was stopped or failed can leave a tool mid-run; it isn't running any more.
@@ -202,9 +235,7 @@ export function runs(ctx: Context) {
       console.error(`mockingbird: this turn's version wasn't saved: ${(error as Error).message}`);
     }
     put(row.id, end ?? { id: `${t.n}/end`, at: Date.now(), kind: "end", reason: "finished" });
-    l.turn = undefined;
     ws.touchThread(row.id);
-    ctx.changed();
   }
 
   return {
@@ -220,6 +251,7 @@ export function runs(ctx: Context) {
 
     /** Starts a turn and returns once the user's message is in; the agent goes on without the request. */
     send(row: WorkspaceThread, turn: Send): void {
+      if (closing) throw new Refuse(409, "mockingbird is closing. Open it again to carry on.");
       const l = of(row.id);
       if (l.turn) {
         throw new Refuse(
@@ -247,7 +279,9 @@ export function runs(ctx: Context) {
       }
       ws.touchThread(row.id);
       ctx.changed();
-      play(row, l, t, turn).finally(finished);
+      play(row, l, t, turn)
+        .catch((error) => console.error(`mockingbird: a turn's end wasn't saved: ${error}`))
+        .finally(finished);
     },
 
     stop(thread: string): void {
@@ -288,6 +322,11 @@ export function runs(ctx: Context) {
         const lastUser = items.findLastIndex((i) => i.kind === "user");
         const lastEnd = items.findLastIndex((i) => i.kind === "end");
         if (lastUser > lastEnd) {
+          for (const i of items.slice(lastUser)) {
+            if (i.kind === "tool" && i.state === "running") {
+              ws.putItem(row.id, { ...i, state: "failed" });
+            }
+          }
           const n = items.filter((i) => i.kind === "user").length;
           ws.putItem(row.id, { id: `${n}/end`, at: Date.now(), kind: "end", reason: "stopped" });
         }
@@ -296,6 +335,7 @@ export function runs(ctx: Context) {
 
     /** Stops every turn and waits for them to end, for at most `ms`. */
     async close(ms = 5000): Promise<void> {
+      closing = true;
       const turns = [...live.values()].flatMap((l) => (l.turn ? [l.turn.over] : []));
       for (const l of live.values()) if (l.turn) l.session?.stop();
       await Promise.race([Promise.all(turns), Bun.sleep(ms)]);
