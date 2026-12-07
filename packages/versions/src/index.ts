@@ -2,6 +2,7 @@ export {
   changes,
   goBack,
   initProject,
+  projectId,
   projectOf,
   saveNow,
   saveVersion,

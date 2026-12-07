@@ -1,6 +1,6 @@
 import { existsSync, linkSync, mkdirSync, statSync, symlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { git, must, projectOf } from "./git.ts";
+import { must, projectId, projectOf } from "./git.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -72,7 +72,7 @@ export function linkLibrary(dir: string, thread: string): void {
 
 /** The folder name a project's threads are kept under: its own name and its id. */
 function slot(main: string): string {
-  const id = git(main, ["config", "--get", "mockingbird.id"]).out.trim() || "0";
+  const id = projectId(main) || "0";
   return `${basename(main).replace(/[^A-Za-z0-9._-]+/g, "-")}-${id}`;
 }
 

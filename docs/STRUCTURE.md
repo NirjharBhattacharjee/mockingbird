@@ -46,6 +46,7 @@ in a file at the root of `apps/daemon/src/`.
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
 | Install | models, Chrome, fonts, whisper-server, runtime | status | models.ts, runtime.ts | `D/install/` |
+| Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
 | Playbooks | the plugin's skills | guide | guide.ts | `D/guide.ts` |
 
 Three words that mean more than one thing here:
@@ -94,6 +95,7 @@ Tests may import anything.
 | captions | transcript, motion, install |
 | project | transcript, captions, inspect (`probe`, for export), install |
 | render | effects, captions, motion, project, transcript, inspect, install |
+| workspace | — |
 
 A file at the root of `D` is legacy: it may import any domain, and any
 domain may import it, until it moves.

@@ -67,6 +67,9 @@ export function projectOf(dir: string): string | undefined {
   return setting(folder, "mockingbird.project") === "true" ? folder : undefined;
 }
 
+/** The id a project got when it was made: what `workspace.db` and its threads' folder know it by. */
+export const projectId = (dir: string) => setting(dir, "mockingbird.id");
+
 /** Folders that hold more than one project: never made into one. */
 const SHARED = ["", "Desktop", "Documents", "Downloads"];
 
