@@ -30,6 +30,7 @@ export const DOMAINS: Record<string, string[]> = {
   captions: ["transcript", "motion", "install"],
   project: ["transcript", "captions", "inspect", "install"],
   render: ["effects", "captions", "motion", "project", "transcript", "inspect", "install"],
+  workspace: [],
 };
 
 /** The only files that may import the legacy mcp.ts. May only shrink. */

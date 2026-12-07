@@ -77,6 +77,8 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Renders | High | beside the source, or where `out` says | yes, they're the point |
 | Dictionary (names, jargon) | Medium | `data.db`, `dictionary` | yes, until removed |
 | Settings (the model in use) | Low | `data.db`, `settings` | yes |
+| The projects mockingbird knows: each one's name and folder | Low | `workspace.db`, `project` | yes, until removed |
+| Imported footage and assets: a copy (a clone on APFS) or a link, read-only | High | the project folder, `footage/` and `assets/` | yes, they're yours |
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
 | Install logs | Low | `~/.mockingbird/logs/` | yes |

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
@@ -65,6 +65,20 @@ export function projectOf(dir: string): string | undefined {
   if (!top.ok) return;
   const folder = realpathSync.native(top.out.trim());
   return setting(folder, "mockingbird.project") === "true" ? folder : undefined;
+}
+
+/** The id a project got when it was made: what `workspace.db` and its threads' folder know it by. */
+export const projectId = (dir: string) => setting(dir, "mockingbird.id");
+
+/**
+ * Makes a copy of a project folder its own project: a new id, and none of
+ * the original's threads, which the copied `.git` still listed. Returns the id.
+ */
+export function ownCopy(dir: string): string {
+  rmSync(join(dir, ".git", "worktrees"), { recursive: true, force: true });
+  const id = randomBytes(4).toString("hex");
+  must(dir, ["config", "mockingbird.id", id]);
+  return id;
 }
 
 /** Folders that hold more than one project: never made into one. */

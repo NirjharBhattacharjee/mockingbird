@@ -1,0 +1,189 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
+import { edit, load, save } from "@mockingbird/timeline";
+import { read } from "@mockingbird/timeline/changes";
+import {
+  initProject,
+  ownCopy,
+  projectId,
+  projectOf,
+  relinkThreads,
+  saveNow,
+} from "@mockingbird/versions";
+import { mockingbirdHome } from "../runtime.ts";
+
+/**
+ * The workspace's projects (#372). A project is one folder: its footage,
+ * its assets, one video or several, and its renders. Only `videos/` is
+ * versioned; the rest is the library every thread reads.
+ */
+
+/** The folders a new project has. */
+export const FOLDERS = [
+  "footage",
+  "assets/fonts",
+  "assets/pictures",
+  "assets/music",
+  "videos",
+  "renders",
+];
+
+/** `workspace.db`, in mockingbird's home. */
+export function workspaceDb(home = mockingbirdHome()): Workspace {
+  mkdirSync(home, { recursive: true });
+  return openWorkspace(join(home, "workspace.db"));
+}
+
+/** Where threads are kept: outside every project folder, and outside `.git`. */
+export const threadsHome = (home = mockingbirdHome()) => join(home, "threads");
+
+/**
+ * Where a new project goes unless told: Movies on a Mac, Videos elsewhere.
+ * Joined, never read, and not Documents or Desktop: touching those makes
+ * macOS ask the user for access.
+ */
+export const projectsHome = () =>
+  join(homedir(), process.platform === "darwin" ? "Movies" : "Videos", "mockingbird");
+
+/** `name` as a folder name: what the user typed, without what a file system refuses. */
+const folderName = (name: string) =>
+  name
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters can't be in a file name.
+    .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+|[.\s]+$/g, "");
+
+const isA = (path: string, what: "isFile" | "isDirectory") =>
+  statSync(path, { throwIfNoEntry: false })?.[what]() ?? false;
+
+export type Video = { name: string; file: string };
+
+/** A project's videos: each project file in `videos/<name>/`, and any at the top of a folder added as it was. */
+export function videos(dir: string): Video[] {
+  const out: Video[] = [];
+  const look = (folder: string, name?: string) => {
+    for (const f of readdirSync(folder).sort()) {
+      const file = join(folder, f);
+      // A folder called x.json, or a link whose file is gone, isn't a video.
+      if (!f.endsWith(".json") || !isA(file, "isFile")) continue;
+      if (!read(readFileSync(file, "utf8"))) continue;
+      const own = basename(f, ".json");
+      out.push({
+        name: name === undefined ? own : f === "project.json" ? name : `${name} (${own})`,
+        file,
+      });
+    }
+  };
+  const inVideos = join(dir, "videos");
+  if (existsSync(inVideos)) {
+    for (const d of readdirSync(inVideos).sort()) {
+      if (isA(join(inVideos, d), "isDirectory")) look(join(inVideos, d), d);
+    }
+  }
+  look(dir);
+  return out;
+}
+
+/** A new, empty video in the project, saved as a version. Returns its project file. */
+export function addVideo(dir: string, name: string): string {
+  const clean = folderName(name);
+  if (!clean) throw new Error("Give the video a name.");
+  const file = join(dir, "videos", clean, "project.json");
+  if (existsSync(file)) throw new Error(`There's already a video called ${clean}.`);
+  edit(file, []);
+  saveNow(dir, `video ${clean} added`);
+  return file;
+}
+
+/** A new project folder in `parent`, with its first video, versioned and listed. */
+export function createProject(
+  ws: Workspace,
+  name: string,
+  parent = projectsHome(),
+): WorkspaceProject {
+  const clean = folderName(name);
+  if (!clean) throw new Error("Give the project a name.");
+  const dir = join(parent, clean);
+  if (existsSync(dir)) {
+    throw new Error(`${dir} is already there. Add it as a project, or pick another name.`);
+  }
+  // A folder inside a project is part of that project, so a new one there would change it.
+  let exists = parent;
+  while (!existsSync(exists) && dirname(exists) !== exists) exists = dirname(exists);
+  const around = projectOf(exists);
+  if (around) {
+    throw new Error(
+      `${parent} is inside the project ${basename(around)}. Pick a folder that isn't in a project.`,
+    );
+  }
+  for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
+  const top = initProject(dir);
+  addVideo(top, clean);
+  return ws.addProject({ id: projectId(top), name: clean, dir: top });
+}
+
+/**
+ * Makes a project file's paths that point outside the project folder
+ * absolute. A thread is a copy of the edit somewhere else, and `../x.mp4`
+ * would point at nothing from there.
+ */
+function anchor(file: string, top: string): void {
+  const { project } = load(file);
+  const dir = dirname(file);
+  let changed = false;
+  const fix = <T extends { path?: string }>(x: T): T => {
+    if (!x.path || isAbsolute(x.path)) return x;
+    const full = resolve(dir, x.path);
+    const rel = relative(top, full);
+    if (!rel.startsWith("..") && !isAbsolute(rel)) return x; // inside the project
+    changed = true;
+    return { ...x, path: full };
+  };
+  // ponytail: clips, b-roll and sounds. A LUT or a page outside the folder stays relative; add it when one turns up.
+  const next = {
+    ...project,
+    clips: project.clips.map(fix),
+    inserts: project.inserts.map(fix),
+    audio: project.audio.map(fix),
+  };
+  if (changed) save(file, next);
+}
+
+/**
+ * Adds a folder that already holds an edit as a project: versions it as it
+ * is, and lists it. Nothing in it moves. Refuses what `initProject` refuses
+ * (a folder in someone's own repository, Desktop or Documents themselves).
+ * A project whose folder was moved or renamed is the same project at its
+ * new place; a copy of one that's still there is a project of its own.
+ */
+export function adoptProject(ws: Workspace, folder: string): WorkspaceProject {
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+    throw new Error(`${folder} isn't a folder.`);
+  }
+  const known = ws.project(realpathSync.native(folder));
+  if (known) return known;
+  const top = initProject(folder);
+  let id = projectId(top);
+  const twin = ws.project(id);
+  if (twin && !existsSync(twin.dir)) {
+    relinkThreads(top);
+    return ws.moveProject(id, top);
+  }
+  if (twin) id = ownCopy(top);
+  for (const { file } of videos(top)) anchor(file, top);
+  saveNow(top, "Added to mockingbird");
+  return ws.addProject({ id, name: basename(top), dir: top });
+}
+
+/** The project `which` names: its id, its folder, or its name. */
+export function findProject(ws: Workspace, which: string): WorkspaceProject {
+  const folder = existsSync(which) ? realpathSync.native(which) : which;
+  const found =
+    ws.project(which) ??
+    ws.project(folder) ??
+    ws.projects(true).find((p) => p.name.toLowerCase() === which.toLowerCase());
+  if (!found) throw new Error(`No project called ${JSON.stringify(which)}.`);
+  return found;
+}

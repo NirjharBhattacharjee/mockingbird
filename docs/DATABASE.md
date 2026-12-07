@@ -72,8 +72,44 @@ both migrate. Steps are appended, never edited.
 | 4 | `calibration` (#106) |
 | 5 | drops `correction`, `calibration`, `dictionary.learned` and `dictionary.uses` (#135). Learned words stay as ordinary ones. |
 
+`MIGRATIONS` runs through `openDb` (`packages/store/src/db.ts`), which
+`workspace.db` uses too.
+
 ## 5. Retention
 
 Nothing expires. `mockingbird dictionary remove` deletes a word;
 `mockingbird uninstall` offers to copy the dictionary out, then deletes
 `~/.mockingbird`.
+
+## 6. `workspace.db`
+
+A second file beside `data.db`, opened by `openWorkspace`
+(`packages/store/src/workspace.ts`), for what the workspace
+([WORKSPACE.md](./WORKSPACE.md)) knows that isn't in a project's own folder.
+It's separate because its rows name folders on this computer, which
+`data.db`'s never do ([§1](#1-design-goals-for-this-schema)), so `data.db`
+can still be copied between machines and `workspace.db` isn't meant to be.
+Any engine process may write it, the same way. `apps/cli`, `apps/web` and
+`apps/desktop` never open it.
+
+```sql
+CREATE TABLE project (
+  id           TEXT PRIMARY KEY,      -- the id the project folder was given when it was versioned
+  name         TEXT NOT NULL,
+  dir          TEXT NOT NULL UNIQUE,  -- the project's folder
+  created_at   INTEGER NOT NULL,      -- ms since the epoch
+  opened_at    INTEGER NOT NULL,      -- the last one opened lists first
+  archived_at  INTEGER                -- set when archived; the folder is never touched
+);
+```
+
+Read and written by `mockingbird projects` (`apps/daemon/src/workspace/`).
+A project's videos, footage, assets and versions aren't rows: they're the
+files in its folder, so deleting `workspace.db` loses only the list, and
+`mockingbird projects add <folder>` puts a project back. The folder keeps
+the project's `id`, so adding a folder that was moved or renamed updates
+its row's `dir`, and a copy of a folder that's still there gets a new `id`.
+
+| # | Step |
+|---|---|
+| 1 | `project` (#372) |

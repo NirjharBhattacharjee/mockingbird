@@ -4,12 +4,13 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
-import { git, must, projectOf } from "./git.ts";
+import { must, projectId, projectOf } from "./git.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -52,6 +53,7 @@ export function threadDir(dir: string, name: string): string {
 const OWN = new Set(["renders", ".DS_Store"]);
 
 function link(from: string, to: string): void {
+  rmSync(to, { force: true }); // a link left pointing at where the project used to be
   try {
     // A junction needs no rights on Windows, where a symlink does.
     symlinkSync(from, to, statSync(from).isDirectory() ? "junction" : "file");
@@ -100,6 +102,12 @@ export function linkLibrary(dir: string, thread: string): void {
   }
 }
 
+/** After a project folder was moved or renamed: points its threads, and their links, at where it is now. */
+export function relinkThreads(dir: string): void {
+  must(dir, ["worktree", "repair"]);
+  for (const t of threads(dir).slice(1)) if (existsSync(t.dir)) linkLibrary(dir, t.dir);
+}
+
 /**
  * The library folders of the project or thread `dir` is in, as real paths:
  * what a page there may read besides its own folder. In a thread they're
@@ -116,7 +124,7 @@ export function libraryFolders(dir: string): string[] {
 
 /** The folder name a project's threads are kept under: its own name and its id. */
 function slot(main: string): string {
-  const id = git(main, ["config", "--get", "mockingbird.id"]).out.trim() || "0";
+  const id = projectId(main) || "0";
   return `${basename(main).replace(/[^A-Za-z0-9._-]+/g, "-")}-${id}`;
 }
 

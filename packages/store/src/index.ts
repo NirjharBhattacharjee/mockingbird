@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import { type Migration, openDb } from "./db.ts";
 import type { DictionaryEntry } from "./dictionary.ts";
 
 export {
@@ -8,12 +8,10 @@ export {
   parseDictionary,
   soundOf,
 } from "./dictionary.ts";
+export { openWorkspace, type Workspace, type WorkspaceProject } from "./workspace.ts";
 
-/**
- * The schema, one step per release that changed it. `PRAGMA user_version`
- * records how many have run, so each runs once. Append, never edit.
- */
-const MIGRATIONS: (string | ((db: Database) => void))[] = [
+/** `data.db`'s schema, one step per release that changed it. Append, never edit. */
+const MIGRATIONS: Migration[] = [
   `CREATE TABLE dictionary (
      term        TEXT PRIMARY KEY COLLATE NOCASE,
      heard       TEXT,
@@ -88,21 +86,7 @@ export type Store = {
  * command and an MCP server write at once.
  */
 export function openStore(path: string): Store {
-  const db = new Database(path, { create: true });
-  db.run("PRAGMA busy_timeout = 5000");
-  db.run("PRAGMA journal_mode = WAL");
-  // Immediate, so two mockingbirds starting at once can't both read version 0.
-  db.transaction(() => {
-    const { user_version: version } = db.query("PRAGMA user_version").get() as {
-      user_version: number;
-    };
-    for (const step of MIGRATIONS.slice(version)) {
-      if (typeof step === "string") db.run(step);
-      else step(db);
-    }
-    // Never lowered: a newer mockingbird's data.db stays at its version.
-    db.run(`PRAGMA user_version = ${Math.max(version, MIGRATIONS.length)}`);
-  }).immediate();
+  const db = openDb(path, MIGRATIONS);
 
   const upsert = db.query(
     `INSERT INTO dictionary (term, heard, hint, created_at, updated_at)
