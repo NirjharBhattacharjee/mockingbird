@@ -52,6 +52,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         expect(after).toBe(before);
         expect(after).toContain("Trim the start");
         expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+
+        // A file attached in a browser goes to the server as plain bytes and comes back as a path.
+        await page.eval(`(() => {
+          const files = new DataTransfer();
+          files.items.add(new File(["a clip"], "clip.txt", { type: "text/plain" }));
+          const input = document.querySelector('input[type="file"]');
+          input.files = files.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        })()`);
+        await page.until(`document.body.innerText.includes("clip.txt")`);
+        const saved = new Bun.Glob("*/clip.txt").scanSync(join(root, "home", "uploads"));
+        expect([...saved]).toHaveLength(1);
       } finally {
         await chrome.close();
         await server.stop();
