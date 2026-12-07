@@ -19,6 +19,8 @@ const shot = async (page: Page, name: string) => {
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let server: ReturnType<typeof Bun.serve>;
+  /** What `/api/state` answers a page that isn't on the fake: nothing, until a test says so. */
+  let state: object | undefined;
 
   beforeAll(async () => {
     const dist = buildPage();
@@ -26,7 +28,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
       port: 0,
       hostname: "127.0.0.1",
       fetch(req) {
-        const path = join(dist, new URL(req.url).pathname);
+        const { pathname } = new URL(req.url);
+        if (pathname.startsWith("/api/")) {
+          return pathname === "/api/state" && state
+            ? Response.json(state)
+            : Response.json({ error: "The workspace isn't running." }, { status: 500 });
+        }
+        const path = join(dist, pathname);
         const file = statSync(path, { throwIfNoEntry: false })?.isFile();
         return new Response(Bun.file(file ? path : join(dist, "index.html")));
       },
@@ -34,8 +42,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     chrome = await launch();
   });
   afterAll(async () => {
-    await chrome?.close();
-    server?.stop(true);
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
   });
 
   const open = async (o: { width: number; height: number; dark?: boolean }, hash = "") => {
@@ -85,11 +96,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     const page = await open({ width: 1280, height: 820 }, "#t4");
     await page.until(`document.body.innerText.includes("What should we do with your video?")`);
     await shot(page, "new-thread-light");
+    // The fake holds the reply before its last word until the test has looked at it.
+    await page.eval("window.holdFake = true");
     await page.type("#message", "Cut the pauses");
     await page.click("Send");
     // Seen part way through, then whole: the reply arrives in pieces.
-    await page.until(`document.body.innerText.includes("On it.")`);
+    await page.until(`document.body.innerText.includes("Show you the")`);
     expect(await text(page)).not.toContain("Show you the result");
+    await page.eval("delete window.holdFake");
     await page.until(`document.body.innerText.includes("Show you the result")`);
     expect(await text(page)).toContain("Cut the pauses");
     expect(await page.eval<string>(`document.querySelector("textarea").value`)).toBe("");
@@ -110,5 +124,69 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     await shot(phone, "drawer-phone");
     expect(await phone.eval<boolean>(wide)).toBe(false);
     expect(await text(phone)).not.toMatch(GIT_WORDS);
+
+    // The open drawer has the keyboard, and Escape gives it back to the button that opened it.
+    const focus = (inside: string) =>
+      phone.eval<boolean>(
+        `document.querySelector(${JSON.stringify(inside)}).contains(document.activeElement)`,
+      );
+    expect(await focus("aside")).toBe(true);
+    expect(await phone.eval<boolean>(`document.querySelector("main [inert]") !== null`)).toBe(true);
+    await phone.eval(
+      `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
+    );
+    await phone.until(`document.activeElement.getAttribute("aria-label") === "Show projects"`);
+    expect(await phone.eval<boolean>(`document.querySelector("main [inert]") === null`)).toBe(true);
+  }, 30_000);
+
+  test("a thread's draft and attached files are still there after a look at another thread", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t4");
+    await page.type("#message", "Trim the intro to five seconds");
+    await page.eval(`(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["a clip"], "clip.mov"));
+      const input = document.querySelector('input[type="file"]');
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    const attached = `document.querySelector('[aria-label="Attached files"]')?.innerText.includes("clip.mov")`;
+    await page.until(attached);
+    expect(
+      await page.eval<string>(`document.querySelector('form [role="status"]').textContent`),
+    ).toBe("1 file attached");
+
+    await page.click("Colour pass");
+    await page.until(`document.querySelector("h1").textContent === "Colour pass"`);
+    expect(await page.eval<string>(`document.querySelector("textarea").value`)).toBe("");
+    expect(await page.eval<boolean>(`!!(${attached})`)).toBe(false);
+
+    await page.click("Trim the intro");
+    await page.until(attached);
+    expect(await page.eval<string>(`document.querySelector("textarea").value`)).toBe(
+      "Trim the intro to five seconds",
+    );
+  }, 30_000);
+
+  test("a page that can't reach its server says so, and trying again opens it", async () => {
+    const page = await chrome.open(`http://127.0.0.1:${server.port}/`);
+    await page.until(`document.body.innerText.includes("The workspace isn't running.")`);
+    expect(await page.eval<string | undefined>("document.documentElement.dataset.ready")).toBe(
+      undefined,
+    );
+    state = { projects: [], agents: [] };
+    await page.click("Try again");
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    expect(await text(page)).toContain("Welcome to mockingbird");
+  }, 30_000);
+
+  test("a Chrome that's gone fails its commands instead of leaving them waiting", async () => {
+    const other = await launch();
+    const page = await other.open("about:blank");
+    // Caught here, not with expect().rejects: that would wait for it before Chrome is closed.
+    const waiting = page.eval("new Promise(() => {})").catch((e: Error) => e.message);
+    await other.close();
+    expect(await waiting).toContain("Chrome exited");
+    await expect(page.eval("1")).rejects.toThrow("Chrome exited");
+    await other.close(); // already gone: there's no exit to wait for
   }, 30_000);
 });

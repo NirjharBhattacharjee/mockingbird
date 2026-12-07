@@ -14,7 +14,8 @@ are and stay usable without it.
 ## 1. What a user sees
 
 - **Projects.** A project is a folder holding one video or several, with the
-  footage, assets and renders they use.
+  footage, assets and renders they use. An archived project leaves the list,
+  and opening its folder again brings it back.
 - **Threads.** A thread is a conversation with an agent about a video. Each
   thread works on its own copy of the edit, so two threads never overwrite
   each other. A finished thread is settled, which archives it.

@@ -150,6 +150,20 @@ test("a project made by name goes where new projects are kept", async () => {
   }
 });
 
+test("opening an archived project's folder again brings it back", async () => {
+  const { call } = await start();
+  const folder = join(temp(), "Film");
+  edit(join(folder, "videos", "Film", "project.json"), []);
+  const id = (await call("/api/projects", { folder })).json.project as string;
+  const archived = async () =>
+    ((await call("/api/state")).json as unknown as State).projects.find((p) => p.id === id)
+      ?.archived;
+  expect((await call(`/api/projects/${id}`, { archived: true })).status).toBe(200);
+  expect(await archived()).toBe(true);
+  expect((await call("/api/projects", { folder })).json.project).toBe(id);
+  expect(await archived()).toBe(false);
+});
+
 test("a WebSocket from another site is refused", async () => {
   const { r } = await start();
   await expect(socket(r, { origin: "http://evil.example" })).rejects.toBeDefined();

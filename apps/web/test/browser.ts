@@ -70,6 +70,17 @@ export async function launch(): Promise<{
   const output = proc.stdio[4] as Readable;
   let id = 0;
   const waiting = new Map<number, (m: { result?: unknown; error?: { message: string } }) => void>();
+  // Set once Chrome is gone, so a command fails instead of waiting for an answer that can't come.
+  let gone: Error | undefined;
+  const fail = (error: Error) => {
+    gone ??= error;
+    for (const answer of waiting.values()) answer({ error: { message: gone.message } });
+    waiting.clear();
+  };
+  proc.once("exit", () => fail(new Error("Chrome exited")));
+  proc.once("error", fail);
+  // A write to a Chrome that just died fails here; its exit, right behind, fails the command.
+  input.on("error", () => {});
   let parts: Buffer[] = [];
   output.on("data", (chunk: Buffer) => {
     let at = 0;
@@ -85,6 +96,7 @@ export async function launch(): Promise<{
   });
   const send = <T>(method: string, params: object = {}, sessionId?: string) =>
     new Promise<T>((resolve, reject) => {
+      if (gone) return reject(new Error(`${method}: ${gone.message}`));
       const n = ++id;
       waiting.set(n, (m) =>
         m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result as T),
@@ -155,12 +167,20 @@ export async function launch(): Promise<{
   };
 
   const close = async () => {
-    const exited = new Promise((r) => proc.once("exit", r));
-    proc.kill("SIGKILL");
-    await exited;
+    // A Chrome that has already exited, or never started, has no exit left to wait for.
+    if (!gone && proc.exitCode === null && proc.signalCode === null) {
+      const exited = new Promise((r) => proc.once("exit", r));
+      proc.kill("SIGKILL");
+      await exited;
+    }
     rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   };
-  await send("Browser.getVersion");
+  try {
+    await send("Browser.getVersion");
+  } catch (error) {
+    await close();
+    throw error;
+  }
   return { open, close };
 }
 

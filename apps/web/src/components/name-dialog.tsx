@@ -13,23 +13,33 @@ export function NameDialog(props: {
   placeholder?: string;
   initial?: string;
   submit: string;
-  onSubmit: (value: string) => void;
+  /** Whether it worked. The dialog stays open, with what was typed, if it didn't. */
+  onSubmit: (value: string) => Promise<boolean>;
 }) {
   const [value, setValue] = useState(props.initial ?? "");
+  const [busy, setBusy] = useState(false);
   const id = useId();
   useEffect(() => {
     if (props.open) setValue(props.initial ?? "");
   }, [props.open, props.initial]);
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => {
+        // It stays until the answer is in, so a slow one can't close a dialog opened after it.
+        if (!busy) props.onOpenChange(open);
+      }}
+    >
       <DialogContent>
         <form
           className="grid gap-4"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!value.trim()) return;
-            props.onSubmit(value.trim());
-            props.onOpenChange(false);
+            if (!value.trim() || busy) return;
+            setBusy(true);
+            const ok = await props.onSubmit(value.trim());
+            setBusy(false);
+            if (ok) props.onOpenChange(false);
           }}
         >
           <div className="grid gap-1.5 pr-6">
@@ -48,9 +58,11 @@ export function NameDialog(props: {
           </div>
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
-              <Button variant="ghost">Cancel</Button>
+              <Button variant="ghost" disabled={busy}>
+                Cancel
+              </Button>
             </DialogClose>
-            <Button type="submit" disabled={!value.trim()}>
+            <Button type="submit" disabled={!value.trim() || busy}>
               {props.submit}
             </Button>
           </div>

@@ -97,7 +97,8 @@ function conversation(start: number): Item[] {
   ];
 }
 
-export function fake(o: { delay?: number } = {}): Transport {
+/** `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
+export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transport {
   const delay = o.delay ?? 40;
   const now = Date.now();
   const thread = (id: string, project: string, title: string, ago: number, more = {}): Thread => ({
@@ -135,6 +136,8 @@ export function fake(o: { delay?: number } = {}): Transport {
   ];
   const items = new Map<string, Item[]>([["t1", conversation(now - 600_000)]]);
   const listeners = new Set<(m: ServerMessage) => void>();
+  /** Each thread's reply that is still being said, by its item's id. Stop takes it out. */
+  const replying = new Map<string, string>();
   let ids = 0;
 
   const emit = (m: ServerMessage) =>
@@ -166,34 +169,35 @@ export function fake(o: { delay?: number } = {}): Transport {
   const add = (thread: string, item: Draft) =>
     put(thread, { ...item, id: `f${++ids}`, at: Date.now() } as Item);
 
-  /** Streams `text` word by word, then ends the turn. */
-  const reply = (thread: string, text: string) => {
+  /** Streams `text` word by word, then ends the turn, unless it's stopped or another reply starts first. */
+  const reply = async (thread: string, text: string) => {
     const id = `f${++ids}`;
+    replying.set(thread, id);
     put(thread, { id, at: Date.now(), kind: "text", text: "" });
     const words = text.split(/(?<= )/);
-    words.forEach((word, n) => {
-      setTimeout(
-        () => {
-          const list = items.get(thread) ?? [];
-          items.set(
-            thread,
-            list.map((i) => (i.id === id && i.kind === "text" ? { ...i, text: i.text + word } : i)),
-          );
-          emit({ type: "delta", thread, id, text: word });
-          if (n === words.length - 1) {
-            add(thread, { kind: "end", reason: "finished" });
-            change(thread, { running: false, waiting: false });
-          }
-        },
-        delay * (n + 1),
+    const pause = () => new Promise((r) => setTimeout(r, delay));
+    for (const [n, word] of words.entries()) {
+      await pause();
+      // A held reply waits here, before its last word.
+      while (n === words.length - 1 && o.hold?.() && replying.get(thread) === id) await pause();
+      if (replying.get(thread) !== id) return;
+      const list = items.get(thread) ?? [];
+      items.set(
+        thread,
+        list.map((i) => (i.id === id && i.kind === "text" ? { ...i, text: i.text + word } : i)),
       );
-    });
+      emit({ type: "delta", thread, id, text: word });
+    }
+    replying.delete(thread);
+    add(thread, { kind: "end", reason: "finished" });
+    change(thread, { running: false, waiting: false });
   };
 
   return {
     state: async () => snapshot(),
     newProject: async (p) => {
-      const id = `p${++ids}`;
+      // Not p1 or t1: the projects and threads above have those.
+      const id = `project-${++ids}`;
       const name = "name" in p ? p.name : fileName(p.folder);
       projects.unshift({ id, name, dir: "", videos: [], archived: false, threads: [] });
       emit({ type: "state", state: snapshot() });
@@ -204,14 +208,20 @@ export function fake(o: { delay?: number } = {}): Transport {
       emit({ type: "state", state: snapshot() });
     },
     newThread: async (project, t) => {
-      const id = `t${++ids}`;
-      const row = thread(id, project, t.title ?? "", 0, { agent: t.agent ?? "claude" });
+      const id = `thread-${++ids}`;
+      const { title = "", agent = "claude", model, effort } = t;
+      const row = thread(id, project, title, 0, { agent, model, effort });
       projects.find((p) => p.id === project)?.threads.push(row);
       emit({ type: "state", state: snapshot() });
       return { thread: id };
     },
-    changeThread: async (id, { model, effort, ...c }) =>
-      change(id, { ...c, model: model ?? undefined, effort: effort ?? undefined }),
+    changeThread: async (id, { model, effort, ...c }) => {
+      const to: Partial<Thread> = c;
+      // null is back to the agent's default. A setting the change doesn't name stays as it is.
+      if (model !== undefined) to.model = model ?? undefined;
+      if (effort !== undefined) to.effort = effort ?? undefined;
+      change(id, to);
+    },
     send: async (id, s) => {
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });
@@ -221,6 +231,7 @@ export function fake(o: { delay?: number } = {}): Transport {
       );
     },
     stop: async (id) => {
+      replying.delete(id);
       add(id, { kind: "end", reason: "stopped" });
       change(id, { running: false, waiting: false });
     },

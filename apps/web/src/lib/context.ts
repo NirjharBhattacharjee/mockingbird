@@ -19,6 +19,8 @@ export type Workspace = {
   run: <T>(call: () => Promise<T>) => Promise<T | undefined>;
   /** Opens a thread, or none. */
   open: (thread: string | undefined) => void;
+  /** Closes a thread, if it's the one that's open. */
+  close: (thread: string) => void;
   /** Starts a thread in a project with the first agent that's ready, and opens it. */
   newThread: (project: string) => Promise<void>;
   /** The thread that's open, if any. */

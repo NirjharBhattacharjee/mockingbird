@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { desktop, useWorkspace } from "@/lib/context";
+import { desktop, useWorkspace, type Workspace } from "@/lib/context";
 import { cn } from "@/lib/utils";
 import { NameDialog } from "./name-dialog";
 import { Button } from "./ui/button";
@@ -23,6 +23,13 @@ import {
 } from "./ui/dropdown-menu";
 
 type Ask = "project" | "folder" | { rename: Thread } | undefined;
+
+/** Whether a call to the server worked. If it didn't, `run` has already shown why. */
+const worked = async (w: Workspace, call: () => Promise<unknown>) =>
+  (await w.run(async () => {
+    await call();
+    return true;
+  })) === true;
 
 export function Sidebar({ onClose }: { onClose: () => void }) {
   const w = useWorkspace();
@@ -38,6 +45,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
   const makeProject = async (name: string) => {
     const made = await w.run(() => w.t.newProject({ name }));
     if (made) await w.newThread(made.project);
+    return made !== undefined;
   };
 
   return (
@@ -86,7 +94,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         label="Folder"
         placeholder="/Users/you/Movies/My edit"
         submit="Open"
-        onSubmit={(folder) => w.run(() => w.t.newProject({ folder }))}
+        onSubmit={(folder) => worked(w, () => w.t.newProject({ folder }))}
       />
       <NameDialog
         open={typeof ask === "object"}
@@ -95,8 +103,8 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         label="Name"
         initial={typeof ask === "object" ? ask.rename.title : ""}
         submit="Rename"
-        onSubmit={(title) =>
-          typeof ask === "object" && w.run(() => w.t.changeThread(ask.rename.id, { title }))
+        onSubmit={async (title) =>
+          typeof ask === "object" && worked(w, () => w.t.changeThread(ask.rename.id, { title }))
         }
       />
     </div>
@@ -226,9 +234,11 @@ function ThreadRow({ thread, onRename }: { thread: Thread; onRename: () => void 
             <Pencil /> Rename
           </DropdownMenuItem>
           <DropdownMenuItem
-            onSelect={() => {
-              if (active) w.open(undefined);
-              w.run(() => w.t.changeThread(thread.id, { archived: true }));
+            onSelect={async () => {
+              const settled = await worked(w, () =>
+                w.t.changeThread(thread.id, { archived: true }),
+              );
+              if (settled) w.close(thread.id);
             }}
           >
             <Archive /> Settle

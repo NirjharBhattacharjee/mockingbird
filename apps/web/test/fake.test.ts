@@ -3,8 +3,8 @@ import { apply, type Item, type ServerMessage, type State } from "@mockingbird/w
 import { fake } from "../src/dev/fake.ts";
 
 /** Follows one thread through the fake the way the page does: `state` kept, items through `apply`. */
-function follow(thread: string) {
-  const t = fake({ delay: 1 });
+function follow(thread: string, hold?: () => boolean) {
+  const t = fake({ delay: 1, hold });
   const seen: { state?: State; items: Item[] } = { items: [] };
   t.subscribe((m: ServerMessage) => {
     if (m.type === "state") seen.state = m.state;
@@ -59,8 +59,30 @@ test("answering the waiting question records the answer and lets the thread go o
 test("new projects and threads show up in the state, newest thread first", async () => {
   const { t, seen } = follow("none");
   const { project } = await t.newProject({ folder: "/Users/me/Movies/Edit two" });
-  const { thread } = await t.newThread(project, {});
+  const { thread } = await t.newThread(project, { model: "opus", effort: "high" });
   await t.changeThread(thread, { title: "Captions" });
   await until(() => seen.state?.projects[0]?.threads[0]?.title === "Captions");
   expect(seen.state?.projects[0]?.name).toBe("Edit two");
+  // Renaming left the model and the effort alone; null puts one back to the default.
+  expect(seen.state?.projects[0]?.threads[0]).toMatchObject({ model: "opus", effort: "high" });
+  await t.changeThread(thread, { model: null });
+  await until(() => seen.state?.projects[0]?.threads[0]?.model === undefined);
+  expect(seen.state?.projects[0]?.threads[0]?.effort).toBe("high");
+  // A new one never takes the id of one that was already there.
+  const ids = seen.state?.projects.flatMap((p) => [p.id, ...p.threads.map((x) => x.id)]) ?? [];
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+test("stop ends a reply for good: no word and no second ending comes after it", async () => {
+  const { t, seen } = follow("t4", () => true);
+  await t.send("t4", { text: "Cut the pauses" });
+  // Held before its last word, so the stop always lands while it's still being said.
+  const said = () => seen.items.find((i) => i.kind === "text")?.text ?? "";
+  await until(() => said().endsWith("the "));
+  await t.stop("t4");
+  await until(() => seen.items.at(-1)?.kind === "end");
+  await Bun.sleep(30);
+  expect(said()).not.toContain("result");
+  expect(seen.items.flatMap((i) => (i.kind === "end" ? [i.reason] : []))).toEqual(["stopped"]);
+  expect(seen.state?.projects[1]?.threads[0]?.running).toBe(false);
 });

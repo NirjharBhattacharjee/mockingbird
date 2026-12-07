@@ -15,15 +15,22 @@ const EFFORT: Record<NonNullable<Thread["effort"]>, string> = {
   max: "Most effort",
 };
 
+/**
+ * What's in a thread's message box. It's kept by whoever shows the box, so it's
+ * still there after a look at another thread, and an upload that ends while the
+ * user is away lands in the thread it was for.
+ */
+export type Draft = { text: string; files: string[]; uploading: number; sending: boolean };
+export const EMPTY: Draft = { text: "", files: [], uploading: 0, sending: false };
+
 export function Composer(props: {
   thread: Thread;
-  draft: string;
-  setDraft: (text: string) => void;
+  draft: Draft;
+  update: (to: (d: Draft) => Draft) => void;
 }) {
-  const { thread, draft, setDraft } = props;
+  const { thread, draft, update } = props;
+  const { files, uploading, sending } = draft;
   const w = useWorkspace();
-  const [files, setFiles] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(0);
   const [dragging, setDragging] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -36,10 +43,11 @@ export function Composer(props: {
   });
 
   const add = (paths: string[]) =>
-    setFiles((now) => [...now, ...paths.filter((p) => !now.includes(p))]);
+    update((d) => ({ ...d, files: [...d.files, ...paths.filter((p) => !d.files.includes(p))] }));
 
   // The desktop app knows where a file is; a browser has to hand the server its bytes.
   const take = async (list: FileList | File[]) => {
+    if (sending) return;
     const d = desktop();
     for (const file of Array.from(list)) {
       const local = d?.pathOf(file);
@@ -47,9 +55,9 @@ export function Composer(props: {
         add([local]);
         continue;
       }
-      setUploading((n) => n + 1);
+      update((now) => ({ ...now, uploading: now.uploading + 1 }));
       const path = await w.run(() => w.t.upload(file));
-      setUploading((n) => n - 1);
+      update((now) => ({ ...now, uploading: now.uploading - 1 }));
       if (path) add([path]);
     }
   };
@@ -61,19 +69,21 @@ export function Composer(props: {
   };
 
   const send = async () => {
-    const text = draft.trim();
-    if (!text || thread.running || uploading) return;
+    const text = draft.text.trim();
+    if (!text || thread.running || uploading || sending) return;
     const attached = files;
-    setDraft("");
-    setFiles([]);
+    update((d) => ({ ...d, text: "", files: [], sending: true }));
     const sent = await w.run(async () => {
       await w.t.send(thread.id, { text, ...(attached.length ? { files: attached } : {}) });
       return true;
     });
-    if (!sent) {
-      setDraft(text);
-      setFiles(attached);
-    }
+    // The box is locked while a message is on its way, so putting a failed one
+    // back writes over nothing. Only the desktop's file dialog can still add a file.
+    update((d) => {
+      if (sent) return { ...d, sending: false };
+      const later = d.files.filter((f) => !attached.includes(f));
+      return { ...d, text, files: [...attached, ...later], sending: false };
+    });
   };
 
   const agent = w.state.agents.find((a) => a.id === thread.agent);
@@ -114,7 +124,8 @@ export function Composer(props: {
                 type="button"
                 className="rounded p-0.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={`Remove ${fileName(f)}`}
-                onClick={() => setFiles((now) => now.filter((x) => x !== f))}
+                disabled={sending}
+                onClick={() => update((d) => ({ ...d, files: d.files.filter((x) => x !== f) }))}
               >
                 <X className="size-3" />
               </button>
@@ -127,6 +138,14 @@ export function Composer(props: {
           )}
         </ul>
       )}
+      {/* Always there, so a screen reader hears it change. */}
+      <p role="status" className="sr-only">
+        {uploading > 0
+          ? "Adding files"
+          : files.length === 1
+            ? "1 file attached"
+            : files.length > 1 && `${files.length} files attached`}
+      </p>
       <label htmlFor="message" className="sr-only">
         Message
       </label>
@@ -134,8 +153,12 @@ export function Composer(props: {
         id="message"
         ref={area}
         rows={1}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        value={draft.text}
+        readOnly={sending}
+        onChange={(e) => {
+          const text = e.target.value;
+          update((d) => ({ ...d, text }));
+        }}
         onKeyDown={(e) => {
           // 229: Safari says the Enter that picks a composed word isn't composing.
           const composing = e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
@@ -158,7 +181,13 @@ export function Composer(props: {
         }}
       />
       <div className="flex items-center gap-1 px-2 pb-2">
-        <Button variant="ghost" size="icon-sm" onClick={attach} aria-label="Attach files">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={attach}
+          disabled={sending}
+          aria-label="Attach files"
+        >
           <Paperclip />
         </Button>
         <Select value={thread.agent} onValueChange={(agent) => change({ agent })}>
@@ -222,7 +251,11 @@ export function Composer(props: {
               <Square className="fill-current" /> <span className="max-sm:sr-only">Stop</span>
             </Button>
           ) : (
-            <Button type="submit" size="sm" disabled={!draft.trim() || uploading > 0}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!draft.text.trim() || uploading > 0 || sending}
+            >
               <ArrowUp /> <span className="max-sm:sr-only">Send</span>
             </Button>
           )}

@@ -1,9 +1,9 @@
 import type { Item, Project, Thread } from "@mockingbird/wire";
 import { Clapperboard, Film, Menu, MessageSquare, Plus } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { cn } from "@/lib/utils";
-import { Composer } from "./composer";
+import { Composer, type Draft, EMPTY } from "./composer";
 import { ItemView } from "./items";
 import { Button } from "./ui/button";
 
@@ -17,17 +17,22 @@ export function ThreadView(props: {
   project?: Project;
   thread?: Thread;
   items: Item[];
+  /** The button that shows the list on a phone, so focus can go back to it. */
+  menu?: Ref<HTMLButtonElement>;
   onMenu: () => void;
 }) {
   const { project, thread } = props;
   const w = useWorkspace();
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const change = (id: string, to: (d: Draft) => Draft) =>
+    setDrafts((all) => ({ ...all, [id]: to(all[id] ?? EMPTY) }));
   const firstProject = w.state.projects.find((p) => !p.archived);
 
   return (
     <div className="flex h-full min-w-0 flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 md:px-5">
         <Button
+          ref={props.menu}
           variant="ghost"
           size="icon-sm"
           className="md:hidden"
@@ -82,7 +87,7 @@ export function ThreadView(props: {
                       key={e}
                       type="button"
                       className="rounded-lg border bg-card px-3 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => setDrafts({ ...drafts, [thread.id]: e })}
+                      onClick={() => change(thread.id, (d) => (d.sending ? d : { ...d, text: e }))}
                     >
                       {e}
                     </button>
@@ -95,8 +100,8 @@ export function ThreadView(props: {
             <Composer
               key={thread.id}
               thread={thread}
-              draft={drafts[thread.id] ?? ""}
-              setDraft={(text) => setDrafts((d) => ({ ...d, [thread.id]: text }))}
+              draft={drafts[thread.id] ?? EMPTY}
+              update={(to) => change(thread.id, to)}
             />
           </div>
         </>

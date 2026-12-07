@@ -24,6 +24,10 @@ export function App({ transport: t }: { transport: Transport }) {
   const [error, setError] = useState<string>();
   const [drawer, setDrawer] = useState(false);
   const watched = useRef(current);
+  // Goes up each time a thread is picked, so a slow "new thread" can tell it was overtaken.
+  const picks = useRef(0);
+  const side = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
 
   const run = useCallback(async <T,>(call: () => Promise<T>) => {
     try {
@@ -34,15 +38,20 @@ export function App({ transport: t }: { transport: Transport }) {
     }
   }, []);
 
+  const load = useCallback(
+    () => run(() => t.state()).then((s) => s && setState((now) => now ?? s)),
+    [t, run],
+  );
+
   useEffect(() => {
     const off = t.subscribe((m) => {
       if (m.type === "state") return setState(m.state);
       const thread = watched.current;
       if (thread) setItems((now) => apply(now, thread, m));
     });
-    run(() => t.state()).then((s) => s && setState((now) => now ?? s));
+    load();
     return off;
-  }, [t, run]);
+  }, [t, load]);
 
   useEffect(() => {
     watched.current = current;
@@ -58,6 +67,30 @@ export function App({ transport: t }: { transport: Transport }) {
     if (state) document.documentElement.dataset[READY] = "true";
   }, [state]);
 
+  // On a phone the list is a drawer over the page: focus goes into it, Escape
+  // closes it, and focus goes back to the button that opens it.
+  useEffect(() => {
+    if (!drawer) return;
+    const button = menu.current;
+    side.current?.querySelector("button")?.focus();
+    // A menu or a dialog in the drawer takes its own Escape first, and marks it as handled.
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setDrawer(false);
+    };
+    // At desktop width the list is always there, with nothing left to close.
+    const wide = matchMedia("(min-width: 48rem)");
+    const widened = () => {
+      if (wide.matches) setDrawer(false);
+    };
+    document.addEventListener("keydown", key);
+    wide.addEventListener("change", widened);
+    return () => {
+      document.removeEventListener("keydown", key);
+      wide.removeEventListener("change", widened);
+      button?.focus();
+    };
+  }, [drawer]);
+
   const w = useMemo<Workspace | undefined>(() => {
     if (!state) return undefined;
     return {
@@ -66,13 +99,22 @@ export function App({ transport: t }: { transport: Transport }) {
       run,
       current,
       open: (thread) => {
+        picks.current++;
         setCurrent(thread);
         setDrawer(false);
       },
+      close: (thread) => {
+        if (watched.current !== thread) return;
+        setCurrent(undefined);
+        setDrawer(false);
+      },
       newThread: async (project) => {
+        const before = picks.current;
         const agent = state.agents.find((a) => a.ready)?.id;
         const made = await run(() => t.newThread(project, agent ? { agent } : {}));
-        if (made) {
+        // If the user picked another thread while this one was being made, they stay there.
+        if (made && picks.current === before) {
+          picks.current++;
           setCurrent(made.thread);
           setDrawer(false);
         }
@@ -80,6 +122,21 @@ export function App({ transport: t }: { transport: Transport }) {
     };
   }, [t, state, run, current]);
 
+  if (!w && error) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+        <p role="alert">{error}</p>
+        <Button
+          onClick={() => {
+            setError(undefined);
+            load();
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
   if (!w) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -105,6 +162,7 @@ export function App({ transport: t }: { transport: Transport }) {
           />
         )}
         <aside
+          ref={side}
           className={cn(
             "fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] border-r bg-sidebar transition-transform md:static md:visible md:translate-x-0",
             drawer ? "translate-x-0" : "invisible -translate-x-full",
@@ -116,7 +174,8 @@ export function App({ transport: t }: { transport: Transport }) {
           {error && (
             <div
               role="alert"
-              className="absolute top-16 left-1/2 z-20 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
+              // Above the drawer and a dialog: what went wrong in one of them has to be readable.
+              className="absolute top-16 left-1/2 z-60 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
             >
               <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
               <p className="min-w-0 flex-1">{error}</p>
@@ -131,12 +190,16 @@ export function App({ transport: t }: { transport: Transport }) {
               </Button>
             </div>
           )}
-          <ThreadView
-            project={gone ? undefined : project}
-            thread={gone ? undefined : thread}
-            items={items}
-            onMenu={() => setDrawer(true)}
-          />
+          {/* Under the open drawer the page can't be tabbed into. The error above it still can be read. */}
+          <div inert={drawer} className="contents">
+            <ThreadView
+              project={gone ? undefined : project}
+              thread={gone ? undefined : thread}
+              items={items}
+              menu={menu}
+              onMenu={() => setDrawer(true)}
+            />
+          </div>
         </main>
       </div>
     </WorkspaceContext>
