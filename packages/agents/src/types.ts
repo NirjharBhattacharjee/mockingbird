@@ -15,7 +15,11 @@ export type AgentEvent =
   | { type: "session"; id: string }
   /** More of the reply. Pieces with the same `id` are one run of text. */
   | { type: "text"; id: string; delta: string }
-  /** A tool the agent used: `running` when it starts, then `done` or `failed` with the same `id`. */
+  /**
+   * A tool the agent used: `running` when it starts, then `done` or `failed`
+   * with the same `id`. A turn that's stopped or fails can end with a tool
+   * still `running`: the turn's `done` is that tool's end too.
+   */
   | {
       type: "tool";
       id: string;
@@ -24,7 +28,11 @@ export type AgentEvent =
       input?: unknown;
       output?: string;
     }
-  /** Something only the user can answer. The turn waits for `Session.answer`. */
+  /**
+   * Something only the user can answer. The turn waits for `Session.answer`.
+   * `tool` is the tool that wants to run, or empty for a plain yes-or-no
+   * question, which `title` asks.
+   */
   | { type: "question"; id: string; title: string; tool: string; input: Record<string, unknown> }
   /** What the session has used so far on one model: totals, not this turn's share. */
   | {
@@ -63,6 +71,8 @@ export type StartOptions = {
   model?: string;
   effort?: Effort;
   servers?: Record<string, ToolServer>;
+  /** Added to the agent's own instructions: where it is and who it's talking to. */
+  instructions?: string;
 };
 
 export type Agent = {

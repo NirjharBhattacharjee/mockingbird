@@ -1,4 +1,10 @@
-import type { CanUseTool, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  CanUseTool,
+  OnElicitation,
+  Query,
+  SDKMessage,
+  SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import { type Agent, type AgentEvent, type Answer, clip, promptOf, type Session } from "./types.ts";
 
 /**
@@ -198,27 +204,42 @@ export function claude(
             };
             await turnOver;
           })();
-          const canUseTool: CanUseTool = (tool, input, { title, signal }) =>
-            new Promise((resolve) => {
+          /** Puts a question to the user and waits for the answer. */
+          const ask = (
+            signal: AbortSignal,
+            q: { title: string; tool: string; input: Record<string, unknown> },
+          ) =>
+            new Promise<Answer>((resolve) => {
               const id = `q${++asked}`;
               // The SDK can take a question back; then nobody is left to hear the answer.
               signal.addEventListener("abort", () => waiting.get(id)?.({ allow: false }));
               waiting.set(id, (a) => {
                 waiting.delete(id);
-                resolve(
-                  a.allow
-                    ? { behavior: "allow", updatedInput: a.input ?? input }
-                    : { behavior: "deny", message: a.message ?? "The user said no." },
-                );
+                resolve(a);
               });
-              out.push({
-                type: "question",
-                id,
-                title: title ?? `Claude wants to use ${tool}`,
-                tool,
-                input,
-              });
+              out.push({ type: "question", id, ...q });
             });
+          // The tools the workspace itself hands over need no question.
+          const own = Object.keys(start.servers ?? {}).map((name) => `mcp__${name}__`);
+          const canUseTool: CanUseTool = async (tool, input, { title, signal }) => {
+            if (own.some((prefix) => tool.startsWith(prefix))) {
+              return { behavior: "allow", updatedInput: input };
+            }
+            const a = await ask(signal, {
+              title: title ?? `Claude wants to use ${tool}`,
+              tool,
+              input,
+            });
+            return a.allow
+              ? { behavior: "allow", updatedInput: a.input ?? input }
+              : { behavior: "deny", message: a.message ?? "The user said no." };
+          };
+          // A tool's own yes-or-no question for the user, such as mockingbird's "is this look approved?".
+          const onElicitation: OnElicitation = async (request, { signal }) => {
+            if (request.mode === "url") return { action: "decline" };
+            const a = await ask(signal, { title: request.message, tool: "", input: {} });
+            return a.allow ? { action: "accept", content: {} } : { action: "decline" };
+          };
 
           const query = startQuery({
             prompt,
@@ -232,9 +253,15 @@ export function claude(
               // Edits inside the thread's folder go ahead: every one is a version the user can go back from.
               permissionMode: "acceptEdits",
               canUseTool,
+              onElicitation,
               mcpServers: start.servers,
-              // The tools the workspace itself hands over need no question.
-              allowedTools: Object.keys(start.servers ?? {}).map((name) => `mcp__${name}`),
+              ...(start.instructions && {
+                systemPrompt: {
+                  type: "preset" as const,
+                  preset: "claude_code" as const,
+                  append: start.instructions,
+                },
+              }),
             },
           });
           running = { query, seen: state };

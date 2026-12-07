@@ -22,11 +22,15 @@ const DEMO: Script = (turn) => [
  */
 export function scripted(script: Script = DEMO, o: { delay?: number } = {}): Agent {
   let sessions = 0;
+  const used = new Set<string>();
   return {
     id: "scripted",
     name: "Scripted agent",
     start: ({ resume }) => {
-      const id = resume ?? `scripted-${++sessions}`;
+      // A new session never takes an id an earlier one was resumed under.
+      let id = resume ?? `scripted-${++sessions}`;
+      while (!resume && used.has(id)) id = `scripted-${++sessions}`;
+      used.add(id);
       let turns = 0;
       let stopped = false;
       const waiting = new Map<string, (a: Answer) => void>();

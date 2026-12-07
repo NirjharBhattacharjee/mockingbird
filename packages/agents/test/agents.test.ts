@@ -242,3 +242,56 @@ test("a crashed turn's zeroed usage doesn't replace the totals", () => {
   );
   expect(events).toEqual([{ type: "done", reason: "failed", error: "boom" }]);
 });
+
+test("a tool's own yes-or-no question waits for the user, and the workspace's tools need none", async () => {
+  type Options = {
+    canUseTool: (tool: string, input: object, o: object) => Promise<unknown>;
+    onElicitation: (request: object, o: object) => Promise<unknown>;
+  };
+  let options: Options | undefined;
+  const session = claude({
+    program: "claude",
+    query: ((q: { options: Options }) => {
+      options = q.options;
+      return fakeQuery([]);
+    }) as never,
+  }).start({ dir: ".", servers: { mockingbird: { command: "x" } } });
+  const { signal } = new AbortController();
+  const replies: unknown[] = [];
+  for await (const e of session.send({ text: "hi" })) {
+    if (e.type === "session") {
+      replies.push(await options?.canUseTool("mcp__mockingbird__render", { a: 1 }, { signal }));
+      options
+        ?.onElicitation(
+          { serverName: "mockingbird", message: "Is this look approved?" },
+          { signal },
+        )
+        .then((r) => {
+          replies.push(r);
+          session.stop();
+        });
+    }
+    if (e.type === "question") {
+      expect(e).toMatchObject({ title: "Is this look approved?", tool: "", input: {} });
+      session.answer(e.id, { allow: true });
+    }
+  }
+  expect(replies).toEqual([
+    { behavior: "allow", updatedInput: { a: 1 } },
+    { action: "accept", content: {} },
+  ]);
+});
+
+test("a new scripted session never takes an id an earlier one was resumed under", async () => {
+  const agent = scripted();
+  const ids = async (resume?: string) => {
+    for await (const e of agent.start({ dir: ".", resume }).send({ text: "hi" })) {
+      if (e.type === "session") return e.id;
+    }
+  };
+  expect(await Promise.all([ids("scripted-1"), ids(), ids()])).toEqual([
+    "scripted-1",
+    "scripted-2",
+    "scripted-3",
+  ]);
+});
