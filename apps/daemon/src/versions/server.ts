@@ -1,18 +1,21 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { frames } from "../inspect/frames.ts";
 import {
-  branch,
+  checkBranch,
   checkRev,
   EMPTY_TREE,
   history,
   isProjectRepo,
   merge,
+  newThread,
   rollback,
   saveVersion,
-  switchTo,
+  store,
+  threadDir,
+  threads,
 } from "./git.ts";
 import { type Change, changesIn, type Shot } from "./words.ts";
 
@@ -56,8 +59,34 @@ async function diff(dir: string, from: string, to: string) {
   );
 }
 
-/** Runs the agent CLI headless in the project folder, streaming what it prints, then saves a version. */
-function runAgent(dir: string, agent: string[], prompt: string): Response {
+type Message = { who: "you" | "agent"; text: string; time: number };
+
+/** A thread's conversation, kept in .git beside its worktree. */
+const chatFile = (dir: string, thread: string) =>
+  join(store(dir, "chats"), `${checkBranch(thread)}.json`);
+
+function chat(dir: string, thread: string): Message[] {
+  try {
+    return JSON.parse(readFileSync(chatFile(dir, thread), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+function say(dir: string, thread: string, who: Message["who"], text: string) {
+  const file = chatFile(dir, thread);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify([...chat(dir, thread), { who, text, time: Date.now() }]));
+}
+
+/**
+ * Runs the agent CLI headless in the thread's worktree, streaming what it
+ * prints, then saves a version. Each thread is its own folder, so an agent
+ * that remembers per folder (claude -p --continue) keeps one conversation per thread.
+ */
+function runAgent(root: string, thread: string, agent: string[], prompt: string): Response {
+  const dir = threadDir(root, thread);
+  say(root, thread, "you", prompt);
   // After "--", a prompt starting with "-" can't pass as one of the agent's flags.
   const proc = Bun.spawn([...agent, "--", prompt], {
     cwd: dir,
@@ -67,15 +96,20 @@ function runAgent(dir: string, agent: string[], prompt: string): Response {
   });
   const body = new ReadableStream({
     async start(ctrl) {
+      let text = "";
+      const dec = new TextDecoder();
       const pump = async (s: ReadableStream<Uint8Array>) => {
-        for await (const chunk of s) ctrl.enqueue(chunk);
+        for await (const chunk of s) {
+          text += dec.decode(chunk, { stream: true });
+          ctrl.enqueue(chunk);
+        }
       };
       await Promise.all([pump(proc.stdout), pump(proc.stderr)]);
       const code = await proc.exited;
       const saved = saveVersion(dir, { note: `Agent: ${prompt.slice(0, 60)}` });
-      ctrl.enqueue(
-        new TextEncoder().encode(`\n[exit ${code}${saved ? `; saved "${saved}"` : ""}]\n`),
-      );
+      const tail = `\n[exit ${code}${saved ? `; saved "${saved}"` : ""}]`;
+      say(root, thread, "agent", text.trim() + tail);
+      ctrl.enqueue(new TextEncoder().encode(tail));
       ctrl.close();
     },
   });
@@ -119,35 +153,43 @@ export function startServer(o: Options) {
         return new Response(page, { headers });
       }
       try {
-        if (req.method === "GET" && url.pathname === "/api/state")
-          return json({ dir: o.dir, agent: o.agent.length > 0, ...history(o.dir) });
-        if (req.method === "GET" && url.pathname === "/api/diff") {
-          return json(
-            await diff(o.dir, url.searchParams.get("from") ?? "", url.searchParams.get("to") ?? ""),
-          );
+        const q = (k: string) => url.searchParams.get(k) ?? "";
+        if (req.method === "GET" && url.pathname === "/api/state") {
+          const d = threadDir(o.dir, q("thread"));
+          const { branch, commits } = history(d);
+          const list = threads(o.dir).map((t) => t.name);
+          return json({
+            dir: d,
+            agent: o.agent.length > 0,
+            thread: branch,
+            threads: list,
+            commits,
+            chat: chat(o.dir, branch),
+          });
         }
+        if (req.method === "GET" && url.pathname === "/api/diff")
+          return json(await diff(threadDir(o.dir, q("thread")), q("from"), q("to")));
         // JSON only: a form on another site can't send it without asking first (CORS).
         if (req.method !== "POST" || req.headers.get("content-type") !== "application/json") {
           return new Response("Not found", { status: 404 });
         }
         const a = (await req.json()) as Record<string, string>;
-        saveVersion(o.dir); // anything changed by hand first, so a switch or merge can't lose it
+        const thread = String(a.thread ?? "");
+        const d = threadDir(o.dir, thread);
+        saveVersion(d); // anything changed by hand first, so a merge can't lose it
         const name = String(a.name ?? "");
         switch (url.pathname) {
           case "/api/rollback":
-            return json({ message: rollback(o.dir, String(a.sha ?? "")) });
-          case "/api/branch":
-            branch(o.dir, name);
-            return json({ message: `On new branch ${name}.` });
-          case "/api/switch":
-            switchTo(o.dir, name);
-            return json({ message: `On ${name}.` });
+            return json({ message: rollback(d, String(a.sha ?? "")) });
+          case "/api/thread":
+            newThread(o.dir, name, d);
+            return json({ message: `New thread ${name}, in its own worktree.`, thread: name });
           case "/api/merge":
-            return json({ message: merge(o.dir, name) });
+            return json({ message: merge(d, name) });
           case "/api/agent":
             if (!o.agent.length)
               return json({ error: "No agent: start review with --agent." }, 400);
-            return runAgent(o.dir, o.agent, String(a.prompt ?? ""));
+            return runAgent(o.dir, history(d).branch, o.agent, String(a.prompt ?? ""));
         }
         return new Response("Not found", { status: 404 });
       } catch (error) {
@@ -160,14 +202,16 @@ export function startServer(o: Options) {
 const USAGE = `Usage: mockingbird review [project folder or project.json] [options]
 
 Serves a page in your browser with the project's versions: every edit's
-commit, what changed in words with stills, roll back, branches.
+commit, what changed in words with stills, roll back, and threads: each a
+git worktree on its own branch with its own conversation.
 
   --port <n>       port (default 4870)
   --host <addr>    listen on another address, e.g. a Tailscale IP; needs the
                    token, made for you unless --token gives one
   --token <t>      the token for --host
   --agent <cmd>    a chat box runs this agent CLI headless in the folder with
-                   your message last, e.g. --agent "claude -p"`;
+                   your message last, e.g. --agent "claude -p --continue"
+                   (--continue keeps one conversation per thread)`;
 
 export async function main(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({

@@ -22,7 +22,12 @@
   button { cursor: pointer; }
   button:hover { border-color: var(--accent); }
   button.danger:hover { border-color: var(--bad); color: var(--bad); }
-  main { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; height: calc(100vh - 57px); }
+  nav { display: flex; gap: 2px; align-items: end; padding: 8px 20px 0; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
+  nav button.tab { border-radius: 6px 6px 0 0; border-bottom: 0; background: transparent; color: var(--dim); white-space: nowrap; }
+  nav button.tab.on { background: var(--bg); color: var(--text); border-color: var(--line); box-shadow: inset 0 2px var(--accent); }
+  nav .group { margin-left: auto; padding-bottom: 6px; }
+  main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr minmax(300px, 400px); height: calc(100vh - 100px); }
+  main.noagent { grid-template-columns: minmax(260px, 340px) 1fr; }
   #history { border-right: 1px solid var(--line); overflow: auto; margin: 0; padding: 0; list-style: none; }
   #history li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
   #history li:hover { background: var(--raise); }
@@ -43,22 +48,29 @@
   #toast { position: fixed; bottom: 16px; right: 16px; padding: 10px 14px; border-radius: 8px; background: var(--raise); border: 1px solid var(--line); opacity: 0; transition: opacity .2s; max-width: 420px; }
   #toast.show { opacity: 1; }
   #toast.err { border-color: var(--bad); color: var(--bad); }
-  #chat { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
-  #chat textarea { width: 100%; min-height: 60px; resize: vertical; }
-  #chat pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
-  #chat pre:empty { display: none; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; height: auto; } #history { max-height: 40vh; border-right: 0; } }
+  #chat { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  main.noagent #chat { display: none; }
+  #log { flex: 1; overflow: auto; padding: 14px 16px; }
+  .msg { margin-bottom: 12px; }
+  .msg b { display: block; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 3px; }
+  .msg pre { margin: 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .msg.you pre { font-family: inherit; font-size: 14px; background: #1b2a3a; }
+  #ask { border-top: 1px solid var(--line); padding: 12px 16px; display: grid; gap: 8px; }
+  #ask textarea { width: 100%; min-height: 60px; resize: vertical; }
+  @media (max-width: 900px) { main, main.noagent { grid-template-columns: 1fr; height: auto; } #history { max-height: 40vh; border-right: 0; } #chat { border-left: 0; } }
 </style>
 </head>
 <body>
 <header>
   <h1>mockingbird review</h1>
   <span class="dir" id="dir"></span>
-  <div class="group"><label for="branch">Branch</label><select id="branch"></select></div>
-  <div class="group"><input id="newName" placeholder="new branch" size="12"><button type="button" id="newBranch">Create</button></div>
-  <div class="group"><select id="mergeFrom"></select><button type="button" id="merge">Merge in</button></div>
+  <div class="group"><select id="mergeFrom" aria-label="thread to merge"></select><button type="button" id="merge">Merge into this thread</button></div>
 </header>
-<main>
+<nav>
+  <span id="tabs" role="tablist"></span>
+  <div class="group"><input id="newName" placeholder="new thread" size="12" aria-label="new thread name"><button type="button" id="newThread">+ Thread</button></div>
+</nav>
+<main id="main">
   <ul id="history"></ul>
   <section id="diff">
     <h2>
@@ -66,11 +78,13 @@
       <label for="to">to</label><select id="to"></select>
     </h2>
     <div id="changes"></div>
-    <div id="chat" hidden>
-      <label for="prompt">Ask your agent to change the project</label>
+  </section>
+  <section id="chat">
+    <div id="log"></div>
+    <div id="ask">
+      <label for="prompt">Ask this thread's agent to change the project</label>
       <textarea id="prompt" placeholder="e.g. trim the first clip so it starts on the first word"></textarea>
-      <p><button type="button" id="send">Run</button></p>
-      <pre id="out"></pre>
+      <button type="button" id="send">Send</button>
     </div>
   </section>
 </main>
@@ -78,6 +92,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let state = { commits: [] };
+let thread = "";
+const busy = new Set(); // threads whose agent is running: several can run at once
 
 function toast(msg, err) {
   const t = $("toast");
@@ -88,9 +104,10 @@ function toast(msg, err) {
 }
 
 async function post(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ thread, ...body }) });
   const j = await r.json();
   if (j.error) throw new Error(j.error);
+  if (j.thread) thread = j.thread;
   toast(j.message);
   await load();
 }
@@ -116,14 +133,24 @@ function options(select, items, value) {
 }
 
 async function load() {
-  const r = await fetch("/api/state");
+  const r = await fetch(`/api/state?thread=${encodeURIComponent(thread)}`);
   state = await r.json();
   if (state.error) return toast(state.error, true);
+  thread = state.thread;
   $("dir").textContent = state.dir;
-  $("chat").hidden = !state.agent;
-  options($("branch"), state.branches.map((b) => [b, b]), state.branch);
-  options($("mergeFrom"), state.branches.filter((b) => b !== state.branch).map((b) => [b, b]));
-  $("merge").disabled = state.branches.length < 2;
+  $("main").classList.toggle("noagent", !state.agent);
+  $("tabs").replaceChildren(
+    ...state.threads.map((t) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: `tab${t === thread ? " on" : ""}`, textContent: t });
+      b.setAttribute("role", "tab");
+      b.onclick = () => { thread = t; location.hash = ""; load(); };
+      return b;
+    }),
+  );
+  options($("mergeFrom"), state.threads.filter((t) => t !== thread).map((t) => [t, t]));
+  $("merge").disabled = state.threads.length < 2;
+  showChat();
+  $("send").disabled = busy.has(thread);
   const picks = [...state.commits.map((c) => [c.sha, `${c.short} ${c.subject}`]), ["root", "(empty project)"]];
   options($("from"), picks, state.commits[1]?.sha ?? "root");
   options($("to"), picks.slice(0, -1), state.commits[0]?.sha);
@@ -163,7 +190,7 @@ async function showDiff() {
   const box = $("changes");
   if (!to) return box.replaceChildren(Object.assign(document.createElement("p"), { className: "none", textContent: "No versions yet." }));
   box.innerHTML = '<p class="none">Reading the changes and their stills…</p>';
-  const r = await fetch(`/api/diff?from=${from}&to=${to}`);
+  const r = await fetch(`/api/diff?thread=${encodeURIComponent(thread)}&from=${from}&to=${to}`);
   const changes = await r.json();
   if (changes.error) return toast(changes.error, true);
   if (!changes.length) {
@@ -194,28 +221,49 @@ async function showDiff() {
 }
 
 $("from").onchange = $("to").onchange = showDiff;
-$("branch").onchange = (e) => act("/api/switch", { name: e.target.value });
-$("newBranch").onclick = () => act("/api/branch", { name: $("newName").value.trim() }).then((ok) => {
+function message(who, text) {
+  const div = document.createElement("div");
+  div.className = `msg ${who}`;
+  div.innerHTML = "<b></b><pre></pre>";
+  div.querySelector("b").textContent = who;
+  div.querySelector("pre").textContent = text;
+  $("log").append(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  return div.querySelector("pre");
+}
+
+function showChat() {
+  $("log").replaceChildren();
+  if (!state.chat.length) message("agent", "No messages in this thread yet.");
+  for (const m of state.chat) message(m.who, m.text);
+}
+
+$("newThread").onclick = () => act("/api/thread", { name: $("newName").value.trim() }).then((ok) => {
   if (ok) $("newName").value = "";
 });
 $("merge").onclick = () => act("/api/merge", { name: $("mergeFrom").value });
 $("send").onclick = async () => {
-  const out = $("out");
-  out.textContent = "";
+  const prompt = $("prompt").value.trim();
+  if (!prompt) return;
+  const mine = thread;
+  message("you", prompt);
+  const out = message("agent", "");
+  $("prompt").value = "";
+  busy.add(mine);
   $("send").disabled = true;
   try {
-    const r = await fetch("/api/agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: $("prompt").value }) });
+    const r = await fetch("/api/agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ thread: mine, prompt }) });
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      out.textContent += dec.decode(value, { stream: true });
-      out.scrollTop = out.scrollHeight;
+      if (thread === mine) out.textContent += dec.decode(value, { stream: true });
+      $("log").scrollTop = $("log").scrollHeight;
     }
   } finally {
-    $("send").disabled = false;
-    await load();
+    busy.delete(mine);
+    if (thread === mine) await load();
   }
 };
 load();

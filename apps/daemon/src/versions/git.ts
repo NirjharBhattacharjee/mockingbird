@@ -1,6 +1,6 @@
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { changesIn, subjectOf } from "./words.ts";
 
 /**
@@ -169,12 +169,53 @@ export function rollback(dir: string, rev: string): string {
   return saveVersion(dir, { note: `Rolled back to ${subject}` }) ?? "Nothing to roll back";
 }
 
-/** A new branch from here, switched to. */
-export const branch = (dir: string, name: string) =>
-  must(dir, ["switch", "-q", "-c", checkBranch(name)]);
+export type Thread = { name: string; dir: string };
 
-export const switchTo = (dir: string, name: string) =>
-  must(dir, ["switch", "-q", checkBranch(name)]);
+/**
+ * The project's threads: the folder itself, then one git worktree per
+ * thread, each on its own branch, so several agents can edit at once.
+ */
+export function threads(dir: string): Thread[] {
+  return must(dir, ["worktree", "list", "--porcelain"])
+    .split("\n\n")
+    .map((block) => ({
+      dir: /^worktree (.+)$/m.exec(block)?.[1] ?? "",
+      name: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? "",
+    }))
+    .filter((t) => t.dir && t.name);
+}
+
+export function threadDir(dir: string, name: string): string {
+  const t = name ? threads(dir).find((x) => x.name === name) : threads(dir)[0];
+  if (!t) throw new Error(`No thread called ${JSON.stringify(name)}.`);
+  return t.dir;
+}
+
+/** Where threads and their conversations live: inside .git, so the folder shows nothing new. */
+export const store = (dir: string, what: "threads" | "chats") =>
+  join(
+    must(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim(),
+    `mockingbird-${what}`,
+  );
+
+/**
+ * A new thread branched from `from`'s current version, in its own worktree.
+ * Footage isn't in git, so each untracked file of the project folder is
+ * linked in and the clips' relative paths still find it.
+ */
+export function newThread(dir: string, name: string, from = dir): string {
+  const path = join(store(dir, "threads"), checkBranch(name));
+  mkdirSync(dirname(path), { recursive: true });
+  must(from, ["worktree", "add", "-q", "-b", name, path]);
+  const main = threadDir(dir, "");
+  // ponytail: linked once; footage added to the folder later needs a new thread.
+  const untracked = must(main, ["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"]);
+  for (const f of untracked.split("\0").filter(Boolean)) {
+    const n = f.replace(/\/$/, "");
+    if (!existsSync(join(path, n))) symlinkSync(join(main, n), join(path, n));
+  }
+  return path;
+}
 
 /**
  * `name` merged into the current branch. On a conflict nothing changes: the

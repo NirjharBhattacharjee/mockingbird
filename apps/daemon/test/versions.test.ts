@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
 import {
-  branch,
   git,
   history,
   isProjectRepo,
   merge,
+  newThread,
   rollback,
   saveVersion,
-  switchTo,
+  threads,
 } from "../src/versions/git.ts";
 import { startServer } from "../src/versions/server.ts";
 import { describe } from "../src/versions/words.ts";
@@ -70,7 +70,7 @@ group("describe", () => {
 });
 
 group("versions", () => {
-  test("commits each save in words, keeps footage out, branches, merges and rolls back", () => {
+  test("commits each save in words, keeps footage out, threads, merges and rolls back", () => {
     const file = base();
     const dir = join(file, "..");
     writeFileSync(join(dir, "a.mp4"), "not really a video");
@@ -83,16 +83,18 @@ group("versions", () => {
     expect(saveVersion(dir)).toBe("clip c2 trimmed 1s shorter: ends 1s earlier");
     expect(saveVersion(dir)).toBeUndefined(); // nothing changed
 
-    branch(dir, "idea");
-    edit(file, [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
-    saveVersion(dir);
-    switchTo(dir, "main");
+    // A thread is its own worktree: the main folder doesn't change while it's edited.
+    const idea = newThread(dir, "idea");
+    expect(threads(dir).map((t) => t.name)).toEqual(["main", "idea"]);
+    expect(readFileSync(join(idea, "a.mp4"), "utf8")).toBe("not really a video"); // footage linked in
+    edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+    saveVersion(idea);
+    expect(git(idea, ["ls-files"]).out.trim()).toBe("project.json");
     expect(load(file).project.texts).toEqual([]);
     expect(merge(dir, "idea")).toBe("Merged idea.");
     expect(load(file).project.texts.length).toBe(1);
 
-    const { commits, branches } = history(dir);
-    expect(branches).toEqual(["idea", "main"]);
+    const { commits } = history(dir);
     expect(rollback(dir, commits[2]?.sha ?? "")).toStartWith("Rolled back to");
     expect(load(file).project.clips[1]?.to).toBe(5);
     expect(history(dir).commits.length).toBe(4);
@@ -102,10 +104,9 @@ group("versions", () => {
     const file = base();
     const dir = join(file, "..");
     saveVersion(dir, { init: true });
-    branch(dir, "other");
-    edit(file, [{ op: "trim", id: "c1", to: 3 }]);
-    saveVersion(dir);
-    switchTo(dir, "main");
+    const other = newThread(dir, "other");
+    edit(join(other, "project.json"), [{ op: "trim", id: "c1", to: 3 }]);
+    saveVersion(other);
     edit(file, [{ op: "trim", id: "c1", to: 2 }]);
     saveVersion(dir);
     const before = readFileSync(file, "utf8");
@@ -143,12 +144,43 @@ group("versions", () => {
   test("bad branch names and commits are refused before git sees them", () => {
     const dir = join(base(), "..");
     saveVersion(dir, { init: true });
-    expect(() => branch(dir, "--force")).toThrow("isn't a branch name");
+    expect(() => newThread(dir, "--force")).toThrow("isn't a branch name");
     expect(() => rollback(dir, "HEAD~1")).toThrow("isn't a commit");
   });
 });
 
 group("server", () => {
+  test("each thread keeps its own conversation and runs its agent in its own worktree", async () => {
+    const dir = join(base(), "..");
+    saveVersion(dir, { init: true });
+    // A stand-in agent: prints the folder it ran in, then the prompt (after "--").
+    const agent = ["sh", "-c", 'pwd; echo "$2"', "agent"];
+    const server = startServer({ dir, host: "127.0.0.1", port: 0, agent });
+    try {
+      const post = (path: string, body: object) =>
+        fetch(`http://127.0.0.1:${server.port}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      expect((await post("/api/thread", { name: "idea" })).status).toBe(200);
+      const said = await (await post("/api/agent", { thread: "idea", prompt: "hello" })).text();
+      expect(said).toContain("mockingbird-threads/idea");
+      const state = async (t: string) =>
+        (await (await fetch(`http://127.0.0.1:${server.port}/api/state?thread=${t}`)).json()) as {
+          threads: string[];
+          chat: { who: string; text: string }[];
+        };
+      const idea = await state("idea");
+      expect(idea.threads).toEqual(["main", "idea"]);
+      expect(idea.chat.map((m) => m.who)).toEqual(["you", "agent"]);
+      expect(idea.chat[1]?.text).toContain("hello");
+      expect((await state("main")).chat).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("with a token, every request needs it; writes need JSON", async () => {
     const dir = join(base(), "..");
     saveVersion(dir, { init: true });
@@ -163,10 +195,10 @@ group("server", () => {
       );
       const auth = { authorization: "Bearer s3cret" };
       const state = (await (await fetch(`${url}/api/state`, { headers: auth })).json()) as {
-        branch: string;
+        thread: string;
       };
-      expect(state.branch).toBe("main");
-      const form = await fetch(`${url}/api/branch`, {
+      expect(state.thread).toBe("main");
+      const form = await fetch(`${url}/api/thread`, {
         method: "POST",
         headers: auth,
         body: "name=x",
