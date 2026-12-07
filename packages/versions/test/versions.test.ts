@@ -17,6 +17,7 @@ import {
   changes,
   goBack,
   initProject,
+  libraryFolders,
   linkLibrary,
   newThread,
   projectOf,
@@ -28,7 +29,8 @@ import {
 
 const dirs: string[] = [];
 const temp = () => {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), "mb-versions-")));
+  // The native one: on Windows it expands a short (8.3) temp path, as git does.
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-versions-")));
   dirs.push(d);
   return d;
 };
@@ -97,6 +99,45 @@ test("a project file with any name, anywhere under the project, is described", (
   expect(saveVersion(dirname(file))).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s)");
   expect(git(dir, ["ls-files"]).out.trim()).toBe("videos/intro/short.json");
   expect(projectOf(dirname(file))).toBe(dir);
+  // The frame to show is named from the project folder, not the project file's.
+  const [first] = versions(dir);
+  expect(changes(dir, "root", first?.id ?? "")[0]?.after).toEqual({
+    path: join("footage", "a.mp4"),
+    t: 0,
+  });
+});
+
+test("a thread gets the sources its project files name, not the renders beside them", () => {
+  const dir = join(temp(), "Series");
+  const file = join(dir, "videos", "intro", "short.json");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(join(dirname(file), "take.mp4"), "a source beside its project");
+  writeFileSync(join(dirname(file), "short-1.mp4"), "a render beside its project");
+  edit(file, [{ op: "add", type: "clip", path: "take.mp4", from: 0, to: 4 }]);
+  initProject(dir);
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  expect(readFileSync(join(idea, "videos", "intro", "take.mp4"), "utf8")).toBe(
+    "a source beside its project",
+  );
+  expect(existsSync(join(idea, "videos", "intro", "short-1.mp4"))).toBe(false);
+  expect(git(idea, ["status", "--porcelain"]).out).toBe("");
+});
+
+test("a page in a project may read its footage and assets, from a thread too", () => {
+  const { dir } = project();
+  mkdirSync(join(dir, "assets", "pictures"), { recursive: true });
+  writeFileSync(join(dir, "assets", "pictures", "logo.png"), "png");
+  writeFileSync(join(dir, "title.html"), "<p>hi</p>");
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  // In the thread assets/ is a link, and the gate follows links: the folder to allow is the project's.
+  expect(libraryFolders(idea)).toEqual([join(dir, "assets")]);
+  expect(realpathSync.native(join(idea, "assets", "pictures", "logo.png"))).toBe(
+    join(dir, "assets", "pictures", "logo.png"),
+  );
+  expect(libraryFolders(dir)).toEqual([join(dir, "assets")]);
+  expect(libraryFolders(temp())).toEqual([]); // not a project: nothing more to read
 });
 
 test("going back changes nothing when the unsaved work can't be saved first", () => {

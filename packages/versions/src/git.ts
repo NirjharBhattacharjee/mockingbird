@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { type Change, describe, read, titleOf } from "@mockingbird/timeline/changes";
+import { dirname, isAbsolute, join } from "node:path";
+import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 
 /**
  * A project folder's versions, kept in git (#370). Only the edit is
@@ -63,7 +63,7 @@ export function projectOf(dir: string): string | undefined {
   if (!Bun.which("git") || !existsSync(dir)) return;
   const top = git(dir, ["rev-parse", "--show-toplevel"]);
   if (!top.ok) return;
-  const folder = realpathSync(top.out.trim());
+  const folder = realpathSync.native(top.out.trim());
   return setting(folder, "mockingbird.project") === "true" ? folder : undefined;
 }
 
@@ -78,7 +78,8 @@ const SHARED = ["", "Desktop", "Documents", "Downloads"];
  */
 export function initProject(dir: string): string {
   if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
-  const real = realpathSync(dir);
+  // The native one: on Windows it expands a short (8.3) name, as git does.
+  const real = realpathSync.native(dir);
   const already = projectOf(real);
   if (already) return already;
   if (git(real, ["rev-parse", "--show-toplevel"]).ok) {
@@ -86,8 +87,8 @@ export function initProject(dir: string): string {
   }
   // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
   // Joined, never read: touching Desktop or Documents makes macOS ask the user for access.
-  const home = realpathSync(homedir());
-  if ([...SHARED.map((d) => join(home, d)), realpathSync(tmpdir())].includes(real)) {
+  const home = realpathSync.native(homedir());
+  if ([...SHARED.map((d) => join(home, d)), realpathSync.native(tmpdir())].includes(real)) {
     throw new Error(`${dir} holds more than one thing. Make a folder in it for the project.`);
   }
   must(real, ["init", "-q", "-b", "main"]);
@@ -129,6 +130,8 @@ function checkId(id: string): string {
  * What changed in the project from version `from` to `to` ("root" is before
  * the first, "" is what's about to be saved): a project file's changes in
  * words, any other file by name. Every changed file gives at least one line.
+ * A change's frames name their source from the project folder, wherever
+ * under it the project file is.
  */
 export function changes(dir: string, from: string, to: string): Change[] {
   const a = from === "root" ? EMPTY_TREE : checkId(from);
@@ -143,7 +146,12 @@ export function changes(dir: string, from: string, to: string): Change[] {
     const was = read(before);
     const now = read(after);
     const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
-    const said = isProject ? describe(was, now) : [];
+    // A clip's path is from its project file's folder; a caller has only the project's.
+    const here = (s?: Shot) =>
+      s && { ...s, path: isAbsolute(s.path) ? s.path : join(dirname(name), s.path) };
+    const said = isProject
+      ? describe(was, now).map((c) => ({ ...c, before: here(c.before), after: here(c.after) }))
+      : [];
     // A change with no wording (a reformatted file, a field describe doesn't know) is still a change.
     if (said.length) out.push(...said);
     else

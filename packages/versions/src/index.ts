@@ -8,4 +8,11 @@ export {
   type Version,
   versions,
 } from "./git.ts";
-export { linkLibrary, newThread, type Thread, threadDir, threads } from "./threads.ts";
+export {
+  libraryFolders,
+  linkLibrary,
+  newThread,
+  type Thread,
+  threadDir,
+  threads,
+} from "./threads.ts";
