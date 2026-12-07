@@ -1,0 +1,168 @@
+import type { Item } from "@mockingbird/wire";
+import {
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleStop,
+  LoaderCircle,
+  Paperclip,
+} from "lucide-react";
+import { memo, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { toolLabel } from "@/lib/questions";
+import { cn, fileName } from "@/lib/utils";
+import { QuestionCard } from "./question";
+
+type Of<K extends Item["kind"]> = Extract<Item, { kind: K }>;
+
+/** One item of a conversation. `streaming` marks the reply that's still arriving. */
+export function ItemView({
+  item,
+  thread,
+  streaming,
+}: {
+  item: Item;
+  thread: string;
+  streaming: boolean;
+}) {
+  switch (item.kind) {
+    case "user":
+      return <UserMessage item={item} />;
+    case "text":
+      return <AgentText text={item.text} streaming={streaming} />;
+    case "tool":
+      return <ToolRow item={item} />;
+    case "question":
+      return <QuestionCard item={item} thread={thread} />;
+    case "end":
+      return <TurnEnd item={item} />;
+  }
+}
+
+function UserMessage({ item }: { item: Of<"user"> }) {
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 whitespace-pre-wrap text-primary-foreground [overflow-wrap:anywhere]">
+        {item.text}
+      </div>
+      {item.files?.length ? (
+        <ul className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
+          {item.files.map((f) => (
+            <li
+              key={f}
+              className="flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground"
+            >
+              <Paperclip className="size-3" aria-hidden /> {fileName(f)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+// Markdown parsing is the costly part of a long conversation, so a reply that didn't change isn't parsed again.
+const AgentText = memo(function AgentText({
+  text,
+  streaming,
+}: {
+  text: string;
+  streaming: boolean;
+}) {
+  return (
+    <div className="md text-[15px]">
+      <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      {streaming && (
+        <span
+          className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary align-text-bottom"
+          aria-hidden
+        />
+      )}
+    </div>
+  );
+});
+
+function ToolRow({ item }: { item: Of<"tool"> }) {
+  const [open, setOpen] = useState(false);
+  const detail = item.input !== undefined || item.output;
+  const status = {
+    running: (
+      <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-label="Running" />
+    ),
+    done: <Check className="size-4 text-success" aria-label="Done" />,
+    failed: <CircleAlert className="size-4 text-destructive" aria-label="Failed" />,
+  }[item.state];
+  return (
+    <div
+      className={cn(
+        "rounded-lg border bg-card text-sm",
+        item.state === "failed" && "border-destructive/40",
+      )}
+    >
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+        aria-expanded={detail ? open : undefined}
+        disabled={!detail}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {status}
+        <span className="min-w-0 flex-1 truncate font-medium">{toolLabel(item.name)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {{ running: "Working", done: "Done", failed: "Didn't work" }[item.state]}
+        </span>
+        {detail && (
+          <ChevronRight
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-90",
+            )}
+            aria-hidden
+          />
+        )}
+      </button>
+      {open && (
+        <div className="grid gap-2 border-t px-3 py-2">
+          {item.input !== undefined && (
+            <Detail label="What it was given" text={pretty(item.input)} />
+          )}
+          {item.output && <Detail label="What came back" text={item.output} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Detail({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {text}
+      </pre>
+    </div>
+  );
+}
+
+const pretty = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
+
+function TurnEnd({ item }: { item: Of<"end"> }) {
+  if (item.reason === "finished") return null;
+  if (item.reason === "stopped") {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <CircleStop className="size-4" aria-hidden /> Stopped. Send a message to carry on.
+      </p>
+    );
+  }
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+      <div>
+        <p className="font-medium">Something went wrong, so the agent stopped.</p>
+        {item.error && <p className="text-muted-foreground">{item.error}</p>}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test";
+import { apply, type Item, type ServerMessage, type State } from "@mockingbird/wire";
+import { fake } from "../src/dev/fake.ts";
+
+/** Follows one thread through the fake the way the page does: `state` kept, items through `apply`. */
+function follow(thread: string) {
+  const t = fake({ delay: 1 });
+  const seen: { state?: State; items: Item[] } = { items: [] };
+  t.subscribe((m: ServerMessage) => {
+    if (m.type === "state") seen.state = m.state;
+    else seen.items = apply(seen.items, thread, m);
+  });
+  t.watch(thread);
+  return { t, seen };
+}
+
+const until = async (ok: () => boolean) => {
+  for (const end = Date.now() + 2000; !ok(); await Bun.sleep(5)) {
+    if (Date.now() > end) throw new Error("timed out");
+  }
+};
+
+test("the canned conversation has every kind of item", async () => {
+  const { seen } = follow("t1");
+  await until(() => seen.items.length > 0);
+  const kinds = new Set(seen.items.map((i) => (i.kind === "tool" ? `tool ${i.state}` : i.kind)));
+  for (const k of ["user", "text", "tool running", "tool done", "tool failed", "question", "end"]) {
+    expect(kinds.has(k)).toBe(true);
+  }
+  const ends = seen.items.flatMap((i) => (i.kind === "end" ? [i.reason] : []));
+  expect(ends).toEqual(["finished", "stopped", "failed"]);
+});
+
+test("a send streams a reply and ends the turn", async () => {
+  const { t, seen } = follow("t4");
+  await t.send("t4", { text: "Cut the pauses" });
+  await until(() => seen.items.at(-1)?.kind === "end");
+  const [user, reply, end] = seen.items;
+  expect(user).toMatchObject({ kind: "user", text: "Cut the pauses" });
+  expect(reply?.kind === "text" && reply.text).toContain("**Cut the pauses**");
+  expect(end).toMatchObject({ kind: "end", reason: "finished" });
+  await until(() => seen.state?.projects[1]?.threads[0]?.running === false);
+});
+
+test("answering the waiting question records the answer and lets the thread go on", async () => {
+  const { t, seen } = follow("t1");
+  await until(() => seen.items.length > 0);
+  const question = seen.items.findLast((i) => i.kind === "question");
+  if (question?.kind !== "question") throw new Error("no question");
+  expect(question.answer).toBeUndefined();
+  const answer = { allow: true as const, input: { answers: { "Which look?": "Warm film" } } };
+  await t.answer("t1", { question: question.id, answer });
+  await until(() => seen.items.at(-1)?.kind === "end");
+  expect(seen.items.find((i) => i.id === question.id)).toMatchObject({ answer });
+  expect(seen.state?.projects[0]?.threads.find((x) => x.id === "t1")?.waiting).toBe(false);
+  await expect(t.answer("t1", { question: "nope", answer })).rejects.toThrow();
+});
+
+test("new projects and threads show up in the state, newest thread first", async () => {
+  const { t, seen } = follow("none");
+  const { project } = await t.newProject({ folder: "/Users/me/Movies/Edit two" });
+  const { thread } = await t.newThread(project, {});
+  await t.changeThread(thread, { title: "Captions" });
+  await until(() => seen.state?.projects[0]?.threads[0]?.title === "Captions");
+  expect(seen.state?.projects[0]?.name).toBe("Edit two");
+});

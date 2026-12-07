@@ -1,0 +1,231 @@
+import type { Thread } from "@mockingbird/wire";
+import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { desktop, useWorkspace } from "@/lib/context";
+import { cn, fileName } from "@/lib/utils";
+import { Button } from "./ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+
+const DEFAULT = "default";
+const EFFORT: Record<NonNullable<Thread["effort"]>, string> = {
+  low: "Low effort",
+  medium: "Medium effort",
+  high: "High effort",
+  xhigh: "Extra high effort",
+  max: "Most effort",
+};
+
+export function Composer(props: {
+  thread: Thread;
+  draft: string;
+  setDraft: (text: string) => void;
+}) {
+  const { thread, draft, setDraft } = props;
+  const w = useWorkspace();
+  const [files, setFiles] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+  });
+
+  const add = (paths: string[]) =>
+    setFiles((now) => [...now, ...paths.filter((p) => !now.includes(p))]);
+
+  // The desktop app knows where a file is; a browser has to hand the server its bytes.
+  const take = async (list: FileList | File[]) => {
+    const d = desktop();
+    for (const file of Array.from(list)) {
+      const local = d?.pathOf(file);
+      if (local) {
+        add([local]);
+        continue;
+      }
+      setUploading((n) => n + 1);
+      const path = await w.run(() => w.t.upload(file));
+      setUploading((n) => n - 1);
+      if (path) add([path]);
+    }
+  };
+
+  const attach = async () => {
+    const d = desktop();
+    if (d) add(await d.pickFiles());
+    else picker.current?.click();
+  };
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || thread.running || uploading) return;
+    const attached = files;
+    setDraft("");
+    setFiles([]);
+    const sent = await w.run(async () => {
+      await w.t.send(thread.id, { text, ...(attached.length ? { files: attached } : {}) });
+      return true;
+    });
+    if (!sent) {
+      setDraft(text);
+      setFiles(attached);
+    }
+  };
+
+  const agent = w.state.agents.find((a) => a.id === thread.agent);
+  const change = (c: Parameters<typeof w.t.changeThread>[1]) =>
+    w.run(() => w.t.changeThread(thread.id, c));
+
+  return (
+    <form
+      className={cn(
+        "rounded-2xl border bg-card shadow-sm focus-within:ring-2 focus-within:ring-ring/40",
+        dragging && "ring-2 ring-primary",
+      )}
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        take(e.dataTransfer.files);
+      }}
+    >
+      {(files.length > 0 || uploading > 0) && (
+        <ul className="flex flex-wrap gap-1.5 px-3 pt-3" aria-label="Attached files">
+          {files.map((f) => (
+            <li
+              key={f}
+              className="flex max-w-full items-center gap-1 rounded-md bg-secondary py-1 pr-1 pl-2 text-xs"
+            >
+              <Paperclip className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{fileName(f)}</span>
+              <button
+                type="button"
+                className="rounded p-0.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`Remove ${fileName(f)}`}
+                onClick={() => setFiles((now) => now.filter((x) => x !== f))}
+              >
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+          {uploading > 0 && (
+            <li className="flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground">
+              <LoaderCircle className="size-3 animate-spin" aria-hidden /> Adding files
+            </li>
+          )}
+        </ul>
+      )}
+      <label htmlFor="message" className="sr-only">
+        Message
+      </label>
+      <textarea
+        id="message"
+        ref={area}
+        rows={1}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
+        placeholder="Tell the agent what to do with your video"
+        className="block max-h-60 w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] outline-none placeholder:text-muted-foreground"
+      />
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) take(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <div className="flex items-center gap-1 px-2 pb-2">
+        <Button variant="ghost" size="icon-sm" onClick={attach} aria-label="Attach files">
+          <Paperclip />
+        </Button>
+        <Select value={thread.agent} onValueChange={(agent) => change({ agent })}>
+          <SelectTrigger aria-label="Agent" className="shrink-0">
+            <SelectValue placeholder="Pick an agent" />
+          </SelectTrigger>
+          <SelectContent>
+            {w.state.agents.map((a) => (
+              <SelectItem
+                key={a.id}
+                value={a.id}
+                disabled={!a.ready}
+                hint={a.ready ? undefined : a.why}
+              >
+                {a.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {agent && agent.models.length > 0 && (
+          <Select
+            value={thread.model ?? DEFAULT}
+            onValueChange={(m) => change({ model: m === DEFAULT ? undefined : m })}
+          >
+            <SelectTrigger aria-label="Model" className="min-w-0 shrink">
+              <SelectValue>{thread.model ?? "Model"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT}>Default model</SelectItem>
+              {agent.models.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {agent && agent.efforts.length > 0 && (
+          <Select
+            value={thread.effort ?? DEFAULT}
+            onValueChange={(e) =>
+              change({ effort: e === DEFAULT ? undefined : (e as Thread["effort"]) })
+            }
+          >
+            <SelectTrigger aria-label="Effort" className="min-w-0 shrink">
+              <SelectValue>{thread.effort ? EFFORT[thread.effort] : "Effort"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT}>Default effort</SelectItem>
+              {agent.efforts.map((e) => (
+                <SelectItem key={e} value={e}>
+                  {EFFORT[e]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <div className="ml-auto shrink-0 pl-1">
+          {thread.running ? (
+            <Button variant="secondary" size="sm" onClick={() => w.run(() => w.t.stop(thread.id))}>
+              <Square className="fill-current" /> <span className="max-sm:sr-only">Stop</span>
+            </Button>
+          ) : (
+            <Button type="submit" size="sm" disabled={!draft.trim() || uploading > 0}>
+              <ArrowUp /> <span className="max-sm:sr-only">Send</span>
+            </Button>
+          )}
+        </div>
+      </div>
+    </form>
+  );
+}
