@@ -123,6 +123,23 @@ group("versions", () => {
     expect(existsSync(join(inner, ".git"))).toBe(false);
   });
 
+  test("no empty versions, names as written, a missing branch said plainly", () => {
+    const dir = join(base(), "..");
+    saveVersion(dir, { init: true });
+    expect(saveVersion(dir, { note: "motion page x.html rendered" })).toBeUndefined();
+    writeFileSync(join(dir, "café.html"), "<p>hi</p>");
+    expect(saveVersion(dir, { note: "motion page café.html rendered" })).toBe(
+      "motion page café.html rendered",
+    );
+    expect(git(dir, ["log", "-1", "--format=%b"]).out.trim()).toBe("- café.html added");
+    expect(() => merge(dir, "gone")).toThrow("gone");
+    expect(() => merge(dir, "gone")).not.toThrow("same lines");
+  });
+
+  test("the temp folder itself is never versioned", () => {
+    expect(isProjectRepo(tmpdir(), true)).toBe(false);
+  });
+
   test("bad branch names and commits are refused before git sees them", () => {
     const dir = join(base(), "..");
     saveVersion(dir, { init: true });

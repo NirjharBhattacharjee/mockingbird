@@ -58,7 +58,8 @@ async function diff(dir: string, from: string, to: string) {
 
 /** Runs the agent CLI headless in the project folder, streaming what it prints, then saves a version. */
 function runAgent(dir: string, agent: string[], prompt: string): Response {
-  const proc = Bun.spawn([...agent, prompt], {
+  // After "--", a prompt starting with "-" can't pass as one of the agent's flags.
+  const proc = Bun.spawn([...agent, "--", prompt], {
     cwd: dir,
     stdout: "pipe",
     stderr: "pipe",
@@ -197,7 +198,10 @@ export async function main(args: string[]): Promise<number> {
   saveVersion(dir); // anything changed by hand since the last edit
   const remote = !LOOPBACK.has(values.host);
   const token = remote ? (values.token ?? randomBytes(18).toString("base64url")) : values.token;
-  const agent = values.agent?.split(" ").filter(Boolean) ?? [];
+  // Split like a shell would for quoted words, so a path with spaces can be quoted.
+  const agent = [...(values.agent ?? "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(
+    (m) => m[1] ?? m[2] ?? m[3] ?? "",
+  );
   const server = startServer({ dir, host: values.host, port: Number(values.port), token, agent });
   const shown = values.host.includes(":") ? `[${values.host}]` : values.host;
   console.log(`Review page: http://${shown}:${server.port}/${token ? `?token=${token}` : ""}`);

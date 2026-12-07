@@ -94,7 +94,14 @@ async function post(path, body) {
   toast(j.message);
   await load();
 }
-const act = (path, body) => post(path, body).catch((e) => toast(e.message, true));
+const act = (path, body) =>
+  post(path, body).then(
+    () => true,
+    (e) => {
+      toast(e.message, true);
+      return false;
+    },
+  );
 
 const ago = (t) => {
   const s = Date.now() / 1000 - t;
@@ -188,7 +195,9 @@ async function showDiff() {
 
 $("from").onchange = $("to").onchange = showDiff;
 $("branch").onchange = (e) => act("/api/switch", { name: e.target.value });
-$("newBranch").onclick = () => act("/api/branch", { name: $("newName").value.trim() }).then(() => ($("newName").value = ""));
+$("newBranch").onclick = () => act("/api/branch", { name: $("newName").value.trim() }).then((ok) => {
+  if (ok) $("newName").value = "";
+});
 $("merge").onclick = () => act("/api/merge", { name: $("mergeFrom").value });
 $("send").onclick = async () => {
   const out = $("out");

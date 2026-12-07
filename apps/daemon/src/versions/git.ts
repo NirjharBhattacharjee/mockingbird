@@ -1,5 +1,5 @@
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { changesIn, subjectOf } from "./words.ts";
 
@@ -23,10 +23,21 @@ const EXCLUDE = `# Written by mockingbird: track the project and its pages, neve
 
 export type Run = { ok: boolean; out: string; err: string };
 
-/** git in `dir`. Arguments go straight to git, never through a shell. */
+/**
+ * git in `dir`. Arguments go straight to git, never through a shell. File
+ * names come back unquoted, so a Bangla or accented name reads as itself.
+ * The review page and an agent's edit can both be committing: a command
+ * that finds the index locked waits for the other and tries again.
+ */
 export function git(dir: string, args: string[]): Run {
-  const r = Bun.spawnSync(["git", "-C", dir, ...args], { stdin: "ignore" });
-  return { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString().trim() };
+  for (let tries = 0; ; tries++) {
+    const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.quotePath=false", ...args], {
+      stdin: "ignore",
+    });
+    const run = { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString().trim() };
+    if (run.ok || !run.err.includes("index.lock") || tries >= 20) return run;
+    Bun.sleepSync(100);
+  }
 }
 
 function must(dir: string, args: string[]): string {
@@ -35,10 +46,14 @@ function must(dir: string, args: string[]): string {
   return r.out;
 }
 
+/** Folders that hold more than one project: never made into a project repo. */
+const SHARED = ["", "Desktop", "Documents", "Downloads"];
+
 /**
  * Whether `dir` is a project repo mockingbird made. With `init`, makes one
- * when `dir` isn't inside any repo yet. A folder in someone's own repo (or
- * the home folder) is never touched.
+ * when `dir` isn't inside any repo yet. A folder in someone's own repo, the
+ * home folder, Desktop, Documents, Downloads and the temp folder itself are
+ * never touched: their other files would go into the project's history.
  */
 export function isProjectRepo(dir: string, init = false): boolean {
   if (!Bun.which("git") || !existsSync(dir)) return false;
@@ -50,10 +65,16 @@ export function isProjectRepo(dir: string, init = false): boolean {
       git(real, ["config", "--get", "mockingbird.project"]).out.trim() === "true"
     );
   }
-  if (!init || real === realpathSync(homedir())) return false;
+  // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
+  // Joined, never read: touching Desktop or Documents makes macOS ask the user for access.
+  const home = realpathSync(homedir());
+  const shared = [...SHARED.map((d) => join(home, d)), realpathSync(tmpdir())];
+  if (!init || shared.includes(real)) return false;
   must(real, ["init", "-q", "-b", "main"]);
-  // Local identity and no signing, so a commit never stops to ask for a key.
+  // Local identity, no signing and none of the user's global hooks, so a
+  // commit never stops to ask for a key or fails a commit-message rule.
   for (const [k, v] of [
+    ["core.hooksPath", join(real, ".git", "mockingbird-no-hooks")],
     ["user.name", "mockingbird"],
     ["user.email", "mockingbird@localhost"],
     ["commit.gpgsign", "false"],
@@ -92,17 +113,10 @@ export function saveVersion(
     must(dir, ["add", "-A"]);
     const from = head(dir) ?? EMPTY_TREE;
     const changes = changesIn(dir, from, "");
-    if (!changes.length && !note) return;
+    if (!changes.length) return;
     const lines = changes.map((c) => `- ${c.text}`);
     const subject = note ?? subjectOf(changes);
-    must(dir, [
-      "commit",
-      "-q",
-      "--allow-empty",
-      "-m",
-      subject,
-      ...(lines.length ? ["-m", lines.join("\n")] : []),
-    ]);
+    must(dir, ["commit", "-q", "--no-verify", "-m", subject, "-m", lines.join("\n")]);
     return subject;
   } catch (error) {
     console.error(`mockingbird: not versioned: ${(error as Error).message}`);
@@ -167,8 +181,10 @@ export const switchTo = (dir: string, name: string) =>
  * merge is aborted and the error says so (resolving conflicts is out of scope).
  */
 export function merge(dir: string, name: string): string {
-  const r = git(dir, ["merge", "--no-edit", "-q", checkBranch(name)]);
+  const r = git(dir, ["merge", "--no-edit", "--no-verify", "-q", checkBranch(name)]);
   if (r.ok) return `Merged ${name}.`;
+  const conflicted = git(dir, ["diff", "--name-only", "--diff-filter=U"]).out.trim();
+  if (!conflicted) throw new Error(r.err || `Couldn't merge ${name}.`);
   git(dir, ["merge", "--abort"]);
   throw new Error(`${name} changes the same lines as this branch, so nothing was merged.`);
 }

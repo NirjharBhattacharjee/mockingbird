@@ -59,5 +59,7 @@ export async function frames(
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
+  // No still at all (every time past the last frame): leave no empty folder behind.
+  if (!stills.length) rmSync(dir, { recursive: true, force: true });
   return stills.join("\n");
 }
