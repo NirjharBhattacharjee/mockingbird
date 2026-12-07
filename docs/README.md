@@ -235,6 +235,8 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
 - **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary and settings.
+- **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
+  (projects, threads, versions) and its rules. Not built yet.
 
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
 reading before an issue or PR, and **[../SECURITY.md](../SECURITY.md)**, where

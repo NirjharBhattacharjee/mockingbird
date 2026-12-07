@@ -8,8 +8,9 @@
 > **Read [docs/PHILOSOPHY.md](./docs/PHILOSOPHY.md) and
 > [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) first**, plus
 > [docs/STRUCTURE.md](./docs/STRUCTURE.md) for where code goes and what may import what,
-> [docs/DATABASE.md](./docs/DATABASE.md) for any change touching `data.db`
-> and [docs/MCP.md](./docs/MCP.md) for any change to a tool — this file
+> [docs/DATABASE.md](./docs/DATABASE.md) for any change touching `data.db`,
+> [docs/MCP.md](./docs/MCP.md) for any change to a tool and
+> [docs/WORKSPACE.md](./docs/WORKSPACE.md) for any change to the workspace — this file
 > condenses them into checklist form; it doesn't replace them.
 
 ## Workflow
@@ -65,7 +66,8 @@ coderabbit-loop have something to check a "fix" against.
 
 - No paywall, usage cap, credits, metering, license key, or "free now, paid
   later" plan, ever, for any feature — enterprise features included. Open
-  source, not open core.
+  source, not open core. The workspace may show what the user's own agent
+  used and its provider's limits; mockingbird limits nothing by them.
 - No discriminatory content or behavior, anywhere in the project, on any
   basis.
 - No telemetry/analytics by default; if ever added, opt-in and separate
@@ -76,31 +78,44 @@ coderabbit-loop have something to check a "fix" against.
   and `mockingbird setup`, which runs that same download and `brew install`
   only after the user says yes (or passes `--yes`)
   ([ARCHITECTURE.md §9](./docs/ARCHITECTURE.md#9-everything-is-local)).
+  The workspace's server makes no call out. It listens on `127.0.0.1` with
+  a token on every request, and on another address only while the user has
+  remote access on.
 - No CLA — contributor licensing is DCO-only
   ([CONTRIBUTING.md §11](./CONTRIBUTING.md#11-contributor-licensing--dco-not-a-cla)).
 
 **Technical** — from [ARCHITECTURE.md §2](./docs/ARCHITECTURE.md#2-core-principles):
 
 - Two languages, each in its own place. The engine (`apps/daemon` and every
-  `packages/*`) is TypeScript on Bun. The user-facing command (`apps/cli`)
-  is Go. Go lives nowhere else, and never a `.swift`/`.mm`/`.rs` file we
+  `packages/*`) is TypeScript on Bun. The workspace's UI (`apps/web`) is
+  TypeScript bundled by Bun, and its desktop shell (`apps/desktop`) is
+  TypeScript on Electron. The user-facing command (`apps/cli`) is Go. Go lives nowhere else, and never a `.swift`/`.mm`/`.rs` file we
   write or compile ourselves. Third-party binaries are consumed as
   subprocesses or prebuilt native modules.
-- No Electron, no native GUI toolkit — a future preview is a local page in
-  the browser.
+- One UI. The workspace is a web app the engine serves. `apps/desktop`
+  (Electron) opens it and starts the engine: no editing logic, no updater,
+  no page but the engine's. No native GUI toolkit.
+- The workspace's rules ([WORKSPACE.md §2](./docs/WORKSPACE.md#2-rules-the-workspace-is-built-inside)):
+  no git words in its UI (commit, branch, merge, SHA, worktree), a change
+  shown in pictures before words, and no agent vendor required or favoured.
+  Agents are CLIs the user brings, behind `packages/agents`' one interface.
+- Tailwind and shadcn/ui only in `apps/web`. Motion pages, the kit and the
+  styles stay canvas and hand-written CSS.
 - `packages/*` never imports from `apps/*`, and imports follow
   [STRUCTURE.md](./docs/STRUCTURE.md)'s rules (`scripts/imports.ts`).
 - Every editing tool must run and be testable with no GUI, mic or
   permission prompt — a change that breaks headless testability is a design
-  problem to raise, not merge around.
+  problem to raise, not merge around. The workspace's server and UI are
+  tested with a scripted agent and the pinned headless Chrome.
 - A dependency dying degrades functionality; it never breaks every tool
   ("degrade, don't break").
 - **Only the engine writes `data.db`**, through `packages/store` (any engine
-  process may; WAL serialises them). `apps/cli` never opens it; see
+  process may; WAL serialises them), and `workspace.db` the same way.
+  `apps/cli`, `apps/web` and `apps/desktop` never open either; see
   [DATABASE.md §1](./docs/DATABASE.md#1-design-goals-for-this-schema).
 - Any PR changing architecture, data handling, a model, or a tool must
   update the relevant doc (`ARCHITECTURE.md` / `SECURITY_PRIVACY.md` /
-  `MODELS.md` / `DATABASE.md` / `MCP.md`) in the same PR
+  `MODELS.md` / `DATABASE.md` / `MCP.md` / `WORKSPACE.md`) in the same PR
   ([ARCHITECTURE.md §17](./docs/ARCHITECTURE.md#17-versioning--how-this-doc-evolves)).
 
 ## Multi-agent rules
@@ -137,6 +152,9 @@ This repo tightens them in these ways:
   CodeRabbit can't review (rate-limited, down, or it skipped the PR). Make
   one push per review round, with every fix from that round in it, and
   don't push just to set off a review.
+- **Workspace work ([#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367))
+  goes into `staging`.** Branch from `origin/staging` and open the PR
+  against it. The owner tries it there before `staging` is merged to `main`.
 - **Run integration tests** only for a change to
   `packages/{audio,vad,asr,captions,motion}`, a tool, or an integration
   test or its setup, as in [§Commands & checks](#commands--checks).

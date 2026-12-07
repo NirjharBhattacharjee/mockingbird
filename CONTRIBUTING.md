@@ -136,8 +136,9 @@ These are enforced, not stylistic suggestions:
   `mockingbird` command in `apps/cli` is Go. No other language we
   write. Third-party binaries are consumed as subprocesses or prebuilt
   native modules.
-- **No Electron, no Swift, no native GUI toolkit.** Point 2 of the same
-  section. A future preview is a local page in the browser.
+- **One UI, no Swift, no native GUI toolkit.** Point 2 of the same
+  section. The workspace is a web app the engine serves (`apps/web`,
+  TypeScript), and `apps/desktop` (Electron) only opens it.
 - **Respect package boundaries:**
   `packages/*` never imports from `apps/*`
   ([ARCHITECTURE.md §10](./docs/ARCHITECTURE.md#10-repository-layout)).
