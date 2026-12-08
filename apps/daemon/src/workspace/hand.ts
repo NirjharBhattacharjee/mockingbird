@@ -3,16 +3,16 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { edit, load, type Project } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
-import type { HandEdit, HandOp, RenderDraft } from "@mockingbird/wire";
+import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 
 /**
- * A change made by hand on the timeline (#384), and a draft asked for by
- * hand. The page is the other side of a trust boundary: only the shapes of
- * `HandOp` reach the edit tool's `edit`, so nothing else of the project,
- * its look's approval least of all, can be set from here.
+ * A change made by hand on the timeline (#384) or in the picture (#387), and
+ * a draft asked for by hand. The page is the other side of a trust boundary:
+ * only the shapes of `HandOp` reach the edit tool's `edit`, so nothing else
+ * of the project, its look's approval least of all, can be set from here.
  */
 
 /** How long measuring a clip's footage may take, in ms. */
@@ -26,8 +26,14 @@ const UNREAD =
   "That change couldn't be read, so nothing was changed. Reload the page and try again.";
 const GONE = "That part of the timeline isn't there any more. Reload the page.";
 const NO_VIDEO = "That video isn't in this thread. Reload the page.";
+const OUTSIDE = "That would put it outside the picture, so nothing was changed.";
+const TOO_SMALL = "That would make it too small to see, so nothing was changed.";
+const FOLLOWS = "That one follows something in the picture, so it can't be moved by hand.";
+const NO_CAPTIONS = "This video has no captions to move.";
 
-const seconds = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const seconds = (v: unknown) => number(v) && (v as number) >= 0;
+const SIDES = ["x", "y", "w", "h"];
 /** What each field has to be. */
 const FIELDS: Record<string, (v: unknown) => boolean> = {
   id: (v) => typeof v === "string" && v !== "" && v.length <= MAX_ID,
@@ -36,6 +42,13 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   at: seconds,
   index: (v) => seconds(v) && Number.isInteger(v),
   text: (v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_TEXT,
+  // Numbers here; whether they fit the picture is `fits`, which has its own sentences.
+  y: number,
+  box: (v) => {
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+    const sides = Object.entries(v);
+    return sides.length === 4 && sides.every(([k, n]) => SIDES.includes(k) && number(n));
+  },
 };
 /** Each operation's fields: the ones it needs, then the ones it may have, one of them at least. */
 const SHAPES: Record<string, [need: string[], may: string[]]> = {
@@ -43,13 +56,27 @@ const SHAPES: Record<string, [need: string[], may: string[]]> = {
   split: [["id", "at"], []],
   move: [["id", "index"], []],
   remove: [["id"], []],
-  set: [["id"], ["text", "from", "to", "at"]],
+  set: [["id"], ["text", "from", "to", "at", "y", "box"]],
+  captions: [["y"], []],
 };
 /** What `set` may change on each kind of thing. A clip's times are `trim`'s. */
-const SETS = { texts: ["text", "from", "to"], inserts: ["from", "to"], audio: ["at"] } as const;
+const SETS = {
+  texts: ["text", "from", "to", "y"],
+  inserts: ["from", "to", "box"],
+  audio: ["at"],
+} as const;
 
-/** `raw` as a `HandOp` for the project `p`, or a 400. */
-function handOp(raw: unknown, p: Project): HandOp {
+/** Refuses a `y` or a `box` that isn't inside the picture, by the project file's own bounds. */
+function fits({ y, box }: { y?: number; box?: Area }) {
+  if (y !== undefined && (y < 0 || y > 1)) throw new Refuse(400, OUTSIDE);
+  if (!box) return;
+  if (box.w < 0.01 || box.h < 0.01) throw new Refuse(400, TOO_SMALL);
+  const past = box.x < 0 || box.y < 0 || box.x + box.w > 1.001 || box.y + box.h > 1.001;
+  if (past || box.w > 1 || box.h > 1) throw new Refuse(400, OUTSIDE);
+}
+
+/** `raw`, a `HandOp`, as the edit tool's operation for the project `p`, or a 400. */
+function handOp(raw: unknown, p: Project): unknown {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Refuse(400, UNREAD);
   const { op, ...fields } = raw as Record<string, unknown>;
   const shape = typeof op === "string" && Object.hasOwn(SHAPES, op) ? SHAPES[op] : undefined;
@@ -66,8 +93,16 @@ function handOp(raw: unknown, p: Project): HandOp {
     if (!kind) throw new Refuse(400, p.clips.some((c) => c.id === fields.id) ? UNREAD : GONE);
     const allowed: readonly string[] = SETS[kind];
     if (!keys.every((k) => k === "id" || allowed.includes(k))) throw new Refuse(400, UNREAD);
+    // A new box would drop the points a tracked one follows.
+    if (fields.box && p.inserts.find((x) => x.id === fields.id)?.box?.path) {
+      throw new Refuse(400, FOLLOWS);
+    }
   }
-  return raw as HandOp;
+  fits(fields as { y?: number; box?: Area });
+  if (op !== "captions") return raw;
+  if (!p.captions) throw new Refuse(400, NO_CAPTIONS);
+  // The edit tool's `set` replaces the captions whole, so the rest of them goes along.
+  return { op: "set", captions: { ...p.captions, y: fields.y } };
 }
 
 /**

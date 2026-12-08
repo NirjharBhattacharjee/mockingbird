@@ -20,7 +20,10 @@ const W = 320;
 const H = 180;
 
 /** A frame of a made-up interview: a sky, a hill and a speaker, at a hue and brightness. */
-function draw(c: CanvasRenderingContext2D, o: { hue: number; light?: number; caption?: string }) {
+function draw(
+  c: CanvasRenderingContext2D,
+  o: { hue: number; light?: number; caption?: string; title?: string },
+) {
   const light = o.light ?? 1;
   const sky = c.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, `hsl(${o.hue} 60% ${62 * light}%)`);
@@ -39,6 +42,13 @@ function draw(c: CanvasRenderingContext2D, o: { hue: number; light?: number; cap
   c.beginPath();
   c.arc(W * 0.62, H * 0.42, 24, 0, Math.PI * 2);
   c.fill();
+  if (o.title) {
+    // Where the timeline's first text says it is: across the middle, a quarter of the way down.
+    c.font = "600 15px system-ui, sans-serif";
+    c.fillStyle = "#fff";
+    c.textAlign = "center";
+    c.fillText(o.title, W / 2, H * 0.25 + 5);
+  }
   if (o.caption) {
     c.font = "600 15px system-ui, sans-serif";
     const w = c.measureText(o.caption).width + 16;
@@ -79,6 +89,7 @@ async function record(): Promise<string | undefined> {
     draw(c, {
       hue: 200 + t * 60,
       caption: t < 0.5 ? "So here's the thing" : "It changed everything",
+      title: t < 0.5 ? undefined : "Ana Duarte, designer",
     });
     if (rec.state === "recording") requestAnimationFrame(frame);
   };
@@ -120,15 +131,37 @@ function timeline(): Timeline {
         from: 1,
         to: 6,
         text: "Ana Duarte, designer",
+        y: 0.25,
       }),
-      bar("x2", 44, 6, "Lisbon, 2019", { origin: 43, from: 1, to: 7, text: "Lisbon, 2019" }),
+      bar("x2", 44, 6, "Lisbon, 2019", {
+        origin: 43,
+        from: 1,
+        to: 7,
+        text: "Lisbon, 2019",
+        y: 0.8,
+      }),
     ],
     inserts: [
-      bar("i1", 20, 9, "Tram on the hill", { hue: 50, origin: 12, from: 8, to: 17 }),
+      bar("i1", 20, 9, "Tram on the hill", {
+        hue: 50,
+        origin: 12,
+        from: 8,
+        to: 17,
+        box: { x: 0.55, y: 0.1, w: 0.35, h: 0.35 },
+      }),
+      // One that keeps to the speaker's face, so it can't be moved by hand.
+      bar("i3", 32, 6, "Name tag", {
+        from: 32,
+        to: 38,
+        box: { x: 0.1, y: 0.3, w: 0.3, h: 0.15 },
+        follows: true,
+      }),
+      // No part of the picture of its own: it fills it.
       bar("i2", 60, 7, "Map of the city", { from: 60, to: 67 }),
     ],
     sound: [bar("s1", 0, 96, "Soft piano", { from: 0 })],
     captions: true,
+    captionsY: 0.87,
   };
 }
 
@@ -219,7 +252,7 @@ export function fakeVideo(o: {
     outputs: [
       { name: "interview-preview.webm", url: "", at: at - 90_000, bytes: 8e5, draft: true },
       { name: "interview.webm", url: "", at: at - 3_500_000, bytes: 2e6, draft: false },
-    ],
+    ].map((o) => ({ ...o, video: "Interview" })),
     versions: versions(at),
     timelines: [
       timeline(),
@@ -253,6 +286,7 @@ export function fakeVideo(o: {
       at: Date.now(),
       bytes: 8e5,
       draft: true,
+      video,
     });
     o.emit({ type: "render", thread, video, done: true });
   };

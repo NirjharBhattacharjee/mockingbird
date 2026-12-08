@@ -125,6 +125,23 @@ test("the video side lists versions with what changed, the timeline, and whether
   expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`)).status).toBe(404);
 });
 
+test("each render says which video it's of", async () => {
+  const { dir, video } = await setup();
+  const at = join(dir, "videos", "Film");
+  // A second project file in the folder is a video of its own, named after both.
+  writeFileSync(join(at, "alt.json"), readFileSync(join(at, "project.json")));
+  const names = ["project-draft-1.mp4", "alt-draft-1.mp4", "final.mp4", "../../loose.mp4"];
+  for (const n of names) writeFileSync(join(at, n), "\0\0\0\x0cftypdraf\0\0\0\x08moov");
+  const { outputs } = await video();
+  expect(Object.fromEntries(outputs.map((o) => [o.name, o.video]))).toEqual({
+    "videos/Film/project-draft-1.mp4": "Film",
+    "videos/Film/alt-draft-1.mp4": "Film (alt)",
+    // Named after neither, in a folder of two videos, and one in no video's folder: nobody's.
+    "videos/Film/final.mp4": undefined,
+    "loose.mp4": undefined,
+  });
+});
+
 test("renders are served whole or in part, and nothing else is", async () => {
   const { r, base, get, thread, dir, video } = await setup();
   const at = join(dir, "videos", "Film");

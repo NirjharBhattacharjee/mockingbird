@@ -100,6 +100,18 @@ export function Inspector(props: {
           {kind === "clip" ? "In seconds of the footage." : "In seconds of the video."}
         </p>
       </div>
+      {kind === "text" && bar.y !== undefined && (
+        <p className="text-xs text-muted-foreground">
+          To move it, drag it up or down in the picture while it shows.
+        </p>
+      )}
+      {kind === "overlay" && bar.box && (
+        <p className="text-xs text-muted-foreground">
+          {bar.follows
+            ? "It follows something in the picture, so it can't be moved by hand."
+            : "To move it, drag it in the picture while it shows. Drag its corner to resize it."}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {kind === "clip" && (
           <>

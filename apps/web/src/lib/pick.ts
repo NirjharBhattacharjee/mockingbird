@@ -1,0 +1,129 @@
+import type { Area, HandOp, Timeline } from "@mockingbird/wire";
+
+/**
+ * What can be selected and moved in the picture itself (#387): where each
+ * thing is, and a drag as the edit tool's operation. Pure, like `hand.ts`,
+ * so the arithmetic is tested without a browser. A drag that can't be made,
+ * or ends where it began, gives no operations.
+ */
+
+/** A text, an overlay or the captions, and the part of the picture it takes. */
+export type Mark = {
+  kind: "text" | "overlay" | "captions";
+  id: string;
+  label: string;
+  /**
+   * Where it is. A text's or the captions' band can reach past the top or the
+   * bottom, since its middle is the text's own: `inside` is where it's drawn.
+   */
+  area: Area;
+};
+
+/** What a drag takes hold of: the whole thing, or a box's bottom right corner. */
+export type Grip = "move" | "size";
+
+/** The captions have no bar of their own, so this stands for their id. */
+export const CAPTIONS = "captions";
+
+// ponytail: a text's height isn't in the contract, so a text and the captions are drawn as a
+// band a tenth of the picture tall. Use the measured height once the engine sends one.
+export const BAND = 0.1;
+
+/** The smallest a box is dragged to: well over the contract's 0.01, so a finger can still take it. */
+export const SMALLEST = 0.05;
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+const held = (n: number, least: number, most: number) => Math.max(least, Math.min(n, most));
+const band = (middle: number, w = 1): Area => ({
+  x: (1 - w) / 2,
+  y: middle - BAND / 2,
+  w,
+  h: BAND,
+});
+/** An area drawn with all of it in the picture, wherever its middle is. */
+export const inside = (a: Area): Area => ({ ...a, y: held(a.y, 0, Math.max(0, 1 - a.h)) });
+// ponytail: a text's width isn't in the contract either. The engine centres it, in letters 7.5%
+// of the picture's width or 5% of its height, whichever is less, and a letter is about 0.6 of
+// that wide. Wrapped lines and wide scripts aren't counted. Use the measured width once it's sent.
+const wide = (letters: number, shape: number) =>
+  held(letters * 0.6 * Math.min(0.075, 0.05 / shape) + 0.06, 0.2, 1);
+const SIDES = ["x", "y", "w", "h"] as const;
+const same = (a: Area, b: Area) => SIDES.every((s) => round(a[s]) === round(b[s]));
+
+/**
+ * Where the picture is inside an element that shows all of it with bars at
+ * the sides or above and below (`object-contain`), in the element's pixels.
+ * Nothing until both sizes are known.
+ */
+export function fit(
+  el: { w: number; h: number },
+  video: { w: number; h: number },
+): Area | undefined {
+  if (!(el.w > 0 && el.h > 0 && video.w > 0 && video.h > 0)) return undefined;
+  const scale = Math.min(el.w / video.w, el.h / video.h);
+  const w = video.w * scale;
+  const h = video.h * scale;
+  return { x: (el.w - w) / 2, y: (el.h - h) / 2, w, h };
+}
+
+/**
+ * What's in the picture at `time`: overlays that have a part of the picture
+ * of their own (one that fills it has nothing to take hold of, and one that
+ * follows something isn't where its box says, and can't be moved by hand),
+ * texts and the captions. The biggest comes first, so where two overlap the smaller
+ * one is on top and can still be taken. `shape` is the picture's width over
+ * its height.
+ */
+export function showing(tl: Timeline, time: number, shape = 16 / 9): Mark[] {
+  const now = <T extends { start: number; length: number }>(bars: T[]) =>
+    bars.filter((b) => time >= b.start && time < b.start + b.length);
+  const marks: Mark[] = [];
+  for (const b of now(tl.inserts)) {
+    if (!b.box || b.follows) continue;
+    marks.push({ kind: "overlay", id: b.id, label: b.label, area: b.box });
+  }
+  for (const b of now(tl.texts)) {
+    if (b.y === undefined) continue;
+    const area = band(b.y, wide((b.text ?? b.label).length, shape));
+    marks.push({ kind: "text", id: b.id, label: b.label, area });
+  }
+  if (tl.captions && tl.captionsY !== undefined) {
+    marks.push({ kind: "captions", id: CAPTIONS, label: "Captions", area: band(tl.captionsY) });
+  }
+  return marks.sort((a, b) => b.area.w * b.area.h - a.area.w * a.area.h);
+}
+
+/**
+ * Where a mark would be after a drag of `dx` across and `dy` down, each a
+ * share of the picture. A text and the captions only go up and down, as far
+ * as their middle at the picture's edge. All of a box stays inside the
+ * picture, and it keeps SMALLEST each way.
+ */
+export function dragged(mark: Mark, grip: Grip, dx: number, dy: number): Area {
+  const a = mark.area;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return a;
+  if (mark.kind !== "overlay") return { ...a, y: round(held(a.y + dy, -a.h / 2, 1 - a.h / 2)) };
+  if (grip === "move") {
+    return { ...a, x: round(held(a.x + dx, 0, 1 - a.w)), y: round(held(a.y + dy, 0, 1 - a.h)) };
+  }
+  return {
+    ...a,
+    w: round(held(a.w + dx, Math.min(SMALLEST, 1 - a.x), 1 - a.x)),
+    h: round(held(a.h + dy, Math.min(SMALLEST, 1 - a.y), 1 - a.y)),
+  };
+}
+
+/**
+ * The change that puts a mark at `to`; none when that's where it is. A side
+ * of a box the drag left alone keeps its own number, so a move isn't a
+ * resize by a rounding.
+ */
+export function place(mark: Mark, to: Area): HandOp[] {
+  if (same(mark.area, to)) return [];
+  const side = (s: (typeof SIDES)[number]) =>
+    round(to[s]) === round(mark.area[s]) ? mark.area[s] : round(to[s]);
+  const box = { x: side("x"), y: side("y"), w: side("w"), h: side("h") };
+  if (mark.kind === "overlay") return [{ op: "set", id: mark.id, box }];
+  const y = round(to.y + to.h / 2);
+  return [mark.kind === "captions" ? { op: "captions", y } : { op: "set", id: mark.id, y }];
+}

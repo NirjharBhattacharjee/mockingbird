@@ -263,12 +263,16 @@ flowchart LR
   site's `<img>` or `<video>` gets a 403. Stills are cached in
   `~/.mockingbird/cache/stills/`.
 - **A change by hand can do only what the timeline shows.**
-  `POST /api/threads/:id/edit` lets five operations through, on one of the
-  thread's own videos: trim, split, move, remove, and a `set` that carries
-  only a text's words and times, an overlay's times or a sound's start. Any
+  `POST /api/threads/:id/edit` lets six operations through, on one of the
+  thread's own videos: trim, split, move, remove, a `set` that carries
+  only a text's words, times and height in the picture, an overlay's times
+  and box or a sound's start, and one that moves the captions up or down.
+  A height or a box has to be numbers inside the picture, and a box has
+  its four sides and nothing else. Any
   other operation, field or value is refused before anything is changed, as
   is a request with more than 50 operations. So the page can't add a file by
-  its path, change an effect, or set the project's size, captions or look.
+  its path, change an effect, or set the project's size or look, or anything
+  of its captions but where they sit.
   It never takes the look's approval. That stays the user's yes in the
   conversation, and the engine that renders the draft afterwards is started
   with no way to ask for it, so a video whose look isn't approved gets no

@@ -3,6 +3,9 @@ import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
 /** How long the fake takes every source file to be, so an end past it can be refused. */
 const SOURCE = 600;
 
+const OUTSIDE = "That would put it outside the picture, so nothing was changed.";
+const inside = (y: number) => y >= 0 && y <= 1;
+
 /**
  * Makes a change by hand to a fake timeline, roughly as the edit tool would,
  * and says what it did, a sentence per operation. It throws before the
@@ -24,6 +27,12 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
   };
 
   const said = ops.map((op) => {
+    if (op.op === "captions") {
+      if (!tl.captions) throw new Error("This video has no captions to move.");
+      if (!inside(op.y)) throw new Error(OUTSIDE);
+      tl.captionsY = op.y;
+      return "Moved the captions.";
+    }
     const at = tl.clips.findIndex((c) => c.id === op.id);
     const clip = tl.clips[at];
     const item = laid().find((b) => b.id === op.id);
@@ -41,6 +50,23 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
       const from = op.from ?? op.at;
       if (from !== undefined) item.from = from;
       if (op.to !== undefined) item.to = op.to;
+      if (op.y !== undefined) {
+        if (!inside(op.y)) throw new Error(OUTSIDE);
+        item.y = op.y;
+      }
+      if (op.box) {
+        const { x, y, w, h } = op.box;
+        if (item.follows) {
+          throw new Error(
+            "That one follows something in the picture, so it can't be moved by hand.",
+          );
+        }
+        if (w < 0.01 || h < 0.01) {
+          throw new Error("That would make it too small to see, so nothing was changed.");
+        }
+        if (x < 0 || y < 0 || x + w > 1.001 || y + h > 1.001) throw new Error(OUTSIDE);
+        item.box = op.box;
+      }
       return `Changed ${name}.`;
     }
     if (!clip || op.op === "set") throw new Error("That can't be changed this way.");

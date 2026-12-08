@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { lengthOf, type Project, starts } from "@mockingbird/timeline";
+import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, differs, goBack, keep, versions } from "@mockingbird/versions";
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
@@ -174,6 +174,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         to: x.to,
         origin: origin(x.clip),
         text: x.text,
+        y: x.y ?? CAPTIONS_Y,
       })),
       inserts: p.inserts.map((x) => ({
         id: x.id,
@@ -185,6 +186,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         origin: origin(x.clip),
         // A page is drawn by the motion tool, not read by ffmpeg.
         still: /\.html?$/i.test(x.path) ? undefined : stillOf(t, base, x.path, 0),
+        // Where it sits in the picture, without the points a box that follows something has.
+        ...(x.box && { box: { x: x.box.x, y: x.box.y, w: x.box.w, h: x.box.h } }),
+        ...(x.box?.path && { follows: true as const }),
       })),
       sound: p.audio.map((s) => {
         const start = origin(s.clip) + s.at;
@@ -199,19 +203,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         };
       }),
       captions: !!p.captions,
+      ...(p.captions && { captionsY: p.captions.y ?? CAPTIONS_Y }),
     };
   }
 
   function threadVideo(t: WorkspaceThread): ThreadVideo {
     const enc = encodeURIComponent;
-    const outputs: Output[] = renders(t.dir).map((o) => ({
-      // From the thread's folder, so two videos' renders of one file name stay apart.
-      name: o.name,
-      url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
-      at: o.at,
-      bytes: o.bytes,
-      draft: DRAFT.test(o.name),
-    }));
     const list = versions(t.dir, SHOWN + 1);
     const shown: VersionInfo[] = list.slice(0, SHOWN).map((v, i) => {
       let c = said.get(v.id);
@@ -242,6 +239,33 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     } catch {
       // A thread whose folder is gone shows no timelines.
     }
+    // A render is of the video whose project file's name its own starts with, the longest if
+    // several do. One named some other way is of its folder's video, when the folder has one.
+    const stems = listed
+      .map((v) => ({
+        name: v.name,
+        stem: relative(t.dir, v.file).split(sep).join("/").slice(0, -".json".length),
+      }))
+      .sort((a, b) => b.stem.length - a.stem.length);
+    const of = (render: string) => {
+      const mine = stems.find(
+        (s) => render.startsWith(`${s.stem}-`) || render.startsWith(`${s.stem}.`),
+      );
+      const beside = stems.filter((s) => dirname(s.stem) === dirname(render));
+      return mine?.name ?? (beside.length === 1 ? beside[0]?.name : undefined);
+    };
+    const outputs: Output[] = renders(t.dir).map((o) => {
+      const video = of(o.name);
+      return {
+        // From the thread's folder, so two videos' renders of one file name stay apart.
+        name: o.name,
+        url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
+        at: o.at,
+        bytes: o.bytes,
+        draft: DRAFT.test(o.name),
+        ...(video && { video }),
+      };
+    });
     const timelines = listed.flatMap(({ name, file }) => {
       try {
         const p = read(readFileSync(file, "utf8"));

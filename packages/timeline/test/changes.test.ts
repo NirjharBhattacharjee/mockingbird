@@ -96,6 +96,62 @@ test("clips counted in one cut, a reorder that says what moved, and no ids", () 
   ]);
 });
 
+test("a move in the picture is said in words, never in numbers", () => {
+  const file = base();
+  const box = { x: 0.1, y: 0.1, w: 0.3, h: 0.3 };
+  edit(file, [
+    { op: "add", type: "text", text: "Hello", from: 1, to: 2 },
+    { op: "add", type: "text", text: "Low", from: 1, to: 2, y: 0.9 },
+    { op: "add", type: "insert", path: "pic.png", from: 0, to: 2 },
+    { op: "add", type: "insert", path: "logo.png", from: 0, to: 2, box },
+    { op: "set", captions: { perCue: 2 } },
+  ]);
+  /** What the project's changes read as after `ops`. */
+  const said = (ops: object[]) => {
+    const a = load(file).project;
+    edit(file, ops);
+    return describe(a, load(file).project).map((c) => c.text);
+  };
+  const all = said([
+    { op: "set", id: "t1", y: 0.2 },
+    { op: "set", id: "t2", y: 0.95, text: "Lower" },
+    { op: "set", id: "b1", box: { x: 0.5, y: 0.5, w: 0.4, h: 0.4 } },
+    { op: "set", id: "b2", box: { ...box, x: 0.4 } },
+    { op: "set", captions: { perCue: 3, y: 0.5 } },
+  ]);
+  expect(all).toEqual([
+    'Text "Hello" at 0:01.0 moved up',
+    'Text "Lower" at 0:01.0 moved down',
+    'Text "Lower" at 0:01.0 changed: text Low → Lower',
+    "B-roll pic.png at 0:00.0 made smaller",
+    "B-roll logo.png at 0:00.0 moved",
+    "Captions moved up",
+    "Captions changed: perCue 2 → 3",
+  ]);
+  expect(all.join()).not.toMatch(/\by\b|box/);
+
+  expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.6, h: 0.6 } }])).toEqual([
+    "B-roll logo.png at 0:00.0 made bigger",
+  ]);
+  expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.9, h: 0.4 } }])).toEqual([
+    "B-roll logo.png at 0:00.0 given a new shape",
+  ]);
+  const path = [{ at: 0, x: 0.1, y: 0.1 }];
+  expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.9, h: 0.4, path } }])).toEqual([
+    "B-roll logo.png at 0:00.0 now follows something in the picture",
+  ]);
+  expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.9, h: 0.4 } }])).toEqual([
+    "B-roll logo.png at 0:00.0 no longer follows anything",
+  ]);
+  expect(said([{ op: "set", id: "b1", box: null }])).toEqual([
+    "B-roll pic.png at 0:00.0 made bigger",
+  ]);
+  expect(said([{ op: "set", captions: { perCue: 3, y: 0.8 } }])).toEqual(["Captions moved down"]);
+  // The place it already had, written out, is no change to say.
+  expect(said([{ op: "set", id: "t1", y: 0.2 }])).toEqual([]);
+  expect(said([{ op: "set", captions: null }])).toEqual(["Captions turned off"]);
+});
+
 test("read takes a project and nothing else", () => {
   expect(read('{"version":1,"clips":[],"texts":[],"inserts":[],"audio":[]}')?.clips).toEqual([]);
   expect(read('{"name":"a look"}')).toBeUndefined();

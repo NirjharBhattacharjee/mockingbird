@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { CAPTION_FONTS, CAPTION_PRESETS, type CaptionStyle } from "@mockingbird/captions";
 import { PLUGIN } from "../guide.ts";
 
-/** Where caption images sit unless told: a little below the middle, where Shorts and Reels leave room for text. */
-export const CAPTIONS_Y = 0.7;
+/** Where caption images sit unless told. The project file's default, so the workspace shows the same place. */
+export { CAPTIONS_Y } from "@mockingbird/timeline";
 
 /** Each motion style's typography roles (#276), from plugin/skills/motion-graphics/styles/roles.json. */
 type Roles = Record<
