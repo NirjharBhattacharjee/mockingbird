@@ -12,9 +12,11 @@ export type Mark = {
   kind: "text" | "overlay" | "captions";
   id: string;
   label: string;
+  /**
+   * Where it is. A text's or the captions' band can reach past the top or the
+   * bottom, since its middle is the text's own: `inside` is where it's drawn.
+   */
   area: Area;
-  /** It follows something in the picture, so it can't be moved by hand. */
-  follows?: true;
 };
 
 /** What a drag takes hold of: the whole thing, or a box's bottom right corner. */
@@ -34,10 +36,12 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 const held = (n: number, least: number, most: number) => Math.max(least, Math.min(n, most));
 const band = (middle: number, w = 1): Area => ({
   x: (1 - w) / 2,
-  y: held(middle - BAND / 2, 0, 1 - BAND),
+  y: middle - BAND / 2,
   w,
   h: BAND,
 });
+/** An area drawn with all of it in the picture, wherever its middle is. */
+export const inside = (a: Area): Area => ({ ...a, y: held(a.y, 0, Math.max(0, 1 - a.h)) });
 // ponytail: a text's width isn't in the contract either. The engine centres it, in letters 7.5%
 // of the picture's width or 5% of its height, whichever is less, and a letter is about 0.6 of
 // that wide. Wrapped lines and wide scripts aren't counted. Use the measured width once it's sent.
@@ -63,19 +67,10 @@ export function fit(
 }
 
 /**
- * The video a render is of. A render's name is its path in the thread's
- * folder, `videos/<the video's name>/<file>`, so it's the timeline named by
- * one of the folders on the way.
- */
-export function videoOf(output: string, timelines: Timeline[]): Timeline | undefined {
-  const folders = output.split("/").slice(0, -1);
-  return timelines.find((t) => folders.includes(t.name));
-}
-
-/**
  * What's in the picture at `time`: overlays that have a part of the picture
- * of their own (one that fills it has nothing to take hold of), texts and
- * the captions. The biggest comes first, so where two overlap the smaller
+ * of their own (one that fills it has nothing to take hold of, and one that
+ * follows something isn't where its box says, and can't be moved by hand),
+ * texts and the captions. The biggest comes first, so where two overlap the smaller
  * one is on top and can still be taken. `shape` is the picture's width over
  * its height.
  */
@@ -84,9 +79,8 @@ export function showing(tl: Timeline, time: number, shape = 16 / 9): Mark[] {
     bars.filter((b) => time >= b.start && time < b.start + b.length);
   const marks: Mark[] = [];
   for (const b of now(tl.inserts)) {
-    if (!b.box) continue;
-    const follows = b.follows ? { follows: b.follows } : {};
-    marks.push({ kind: "overlay", id: b.id, label: b.label, area: b.box, ...follows });
+    if (!b.box || b.follows) continue;
+    marks.push({ kind: "overlay", id: b.id, label: b.label, area: b.box });
   }
   for (const b of now(tl.texts)) {
     if (b.y === undefined) continue;
@@ -101,13 +95,14 @@ export function showing(tl: Timeline, time: number, shape = 16 / 9): Mark[] {
 
 /**
  * Where a mark would be after a drag of `dx` across and `dy` down, each a
- * share of the picture. A text and the captions only go up and down. All of
- * it stays inside the picture, and a box keeps SMALLEST each way.
+ * share of the picture. A text and the captions only go up and down, as far
+ * as their middle at the picture's edge. All of a box stays inside the
+ * picture, and it keeps SMALLEST each way.
  */
 export function dragged(mark: Mark, grip: Grip, dx: number, dy: number): Area {
   const a = mark.area;
-  if (mark.follows || !Number.isFinite(dx) || !Number.isFinite(dy)) return a;
-  if (mark.kind !== "overlay") return { ...a, y: round(held(a.y + dy, 0, 1 - a.h)) };
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return a;
+  if (mark.kind !== "overlay") return { ...a, y: round(held(a.y + dy, -a.h / 2, 1 - a.h / 2)) };
   if (grip === "move") {
     return { ...a, x: round(held(a.x + dx, 0, 1 - a.w)), y: round(held(a.y + dy, 0, 1 - a.h)) };
   }
@@ -118,10 +113,16 @@ export function dragged(mark: Mark, grip: Grip, dx: number, dy: number): Area {
   };
 }
 
-/** The change that puts a mark at `to`; none when that's where it is, or it follows something. */
+/**
+ * The change that puts a mark at `to`; none when that's where it is. A side
+ * of a box the drag left alone keeps its own number, so a move isn't a
+ * resize by a rounding.
+ */
 export function place(mark: Mark, to: Area): HandOp[] {
-  if (mark.follows || same(mark.area, to)) return [];
-  const box = { x: round(to.x), y: round(to.y), w: round(to.w), h: round(to.h) };
+  if (same(mark.area, to)) return [];
+  const side = (s: (typeof SIDES)[number]) =>
+    round(to[s]) === round(mark.area[s]) ? mark.area[s] : round(to[s]);
+  const box = { x: side("x"), y: side("y"), w: side("w"), h: side("h") };
   if (mark.kind === "overlay") return [{ op: "set", id: mark.id, box }];
   const y = round(to.y + to.h / 2);
   return [mark.kind === "captions" ? { op: "captions", y } : { op: "set", id: mark.id, y }];

@@ -1,6 +1,6 @@
 import type { Area, HandOp } from "@mockingbird/wire";
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
-import { dragged, type Grip, type Mark, place } from "@/lib/pick";
+import { dragged, type Grip, inside, type Mark, place } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 /** The least a mark is across or tall where it's taken hold of, in pixels, so a finger can. */
@@ -25,13 +25,11 @@ const name = (m: Mark) =>
     : `${m.kind === "text" ? "Text" : "Overlay"} in the picture: ${m.label}`;
 
 const hint = (m: Mark) =>
-  m.follows
-    ? "It follows something in the picture, so it can't be moved by hand."
-    : m.kind === "overlay"
-      ? "Drag it to move it, or its corner to resize it. The arrow keys move it, and resize it with Shift held."
-      : m.kind === "captions"
-        ? "Drag them up or down. The up and down arrow keys move them too."
-        : "Drag it up or down. The up and down arrow keys move it too.";
+  m.kind === "overlay"
+    ? "Drag it to move it, or its corner to resize it. The arrow keys move it, and resize it with Shift held."
+    : m.kind === "captions"
+      ? "Drag them up or down. The up and down arrow keys move them too."
+      : "Drag it up or down. The up and down arrow keys move it too.";
 
 /**
  * One thing in the picture: nothing to see until the pointer is over it, the
@@ -61,9 +59,16 @@ export function MarkButton(props: {
   // What the timer sends is worked out from the mark as it is then, not as it was at the key.
   const live = useRef(props);
   live.current = props;
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // Gone from the picture with arrow keys still waiting (the playhead passed its end): they're sent now.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      if (pending.current) live.current.onOps(place(live.current.mark, pending.current));
+    },
+    [],
+  );
 
-  const fixed = props.disabled || !!mark.follows;
+  const fixed = props.disabled;
   const show = (area?: Area) => {
     pending.current = area;
     setTo(area);
@@ -78,7 +83,8 @@ export function MarkButton(props: {
     dragged(mark, d.grip, (e.clientX - d.x) / pic.w, (e.clientY - d.y) / pic.h);
 
   // The outline is the thing's own size. What takes the pointer is at least a finger's width.
-  const a = to ?? mark.area;
+  // What can't be changed just now shows where it is, not where a drag had it.
+  const a = inside((!fixed && to) || mark.area);
   const w = Math.max(a.w * pic.w, HIT);
   const h = Math.max(a.h * pic.h, HIT);
   const top = (a.y + a.h / 2) * pic.h - h / 2;
@@ -99,11 +105,9 @@ export function MarkButton(props: {
         cut > 0 && "[clip-path:inset(-1rem_-1rem_var(--cut)_-1rem)] focus-visible:[clip-path:none]",
         props.disabled
           ? "cursor-not-allowed"
-          : mark.follows
-            ? "cursor-default"
-            : mark.kind === "overlay"
-              ? "cursor-move"
-              : "cursor-ns-resize",
+          : mark.kind === "overlay"
+            ? "cursor-move"
+            : "cursor-ns-resize",
       )}
       style={
         {
@@ -137,7 +141,8 @@ export function MarkButton(props: {
         drag.current = undefined;
         if (!d?.far) return;
         spent.current = true;
-        if (fixed) return;
+        // The agent began, or another change did, mid-drag: nothing is changed and the outline goes back.
+        if (fixed) return show(undefined);
         pending.current = gone(e, d);
         commit();
       }}
@@ -177,7 +182,7 @@ export function MarkButton(props: {
         )}
         style={{ width: a.w * pic.w, height: a.h * pic.h }}
       >
-        {mark.kind === "overlay" && !mark.follows && (
+        {mark.kind === "overlay" && (
           <span
             data-corner
             className={cn(

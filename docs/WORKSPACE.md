@@ -106,7 +106,8 @@ Beside the conversation the page shows the thread's video (#382), from
 `<project>-render-N.mp4` beside the project file, and a draft
 `<project>-draft-N.mp4`; a file still being written, or one the project
 plays, isn't listed), its last 30 versions with what each changed, and
-a timeline per project file. A timeline also says where things sit in the
+a timeline per project file. A render says which video it's of when its
+name starts with a project file's name, or when its folder holds only one. A timeline also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in
@@ -141,7 +142,10 @@ without captions has none to move. Each of those is refused with a
 sentence saying why.
 
 The page marks each of these over the player at the moment the playhead
-is on, and a mark can be clicked, dragged or moved with the arrow keys. A
+is on, and a mark can be clicked, dragged or moved with the arrow keys. An
+overlay that follows something isn't marked, because its box isn't where
+it is at that moment. It's selected on the timeline, which says why it
+can't be moved. A
 text's and the captions' marks are estimates: a band a tenth of the picture
 tall, about as wide as the words, since the engine doesn't yet say what it
 measured. The player's own controls cover the bottom of the picture, so

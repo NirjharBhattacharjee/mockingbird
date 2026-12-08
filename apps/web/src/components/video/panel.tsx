@@ -2,7 +2,6 @@ import type { Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire
 import { Check, ChevronDown, CircleAlert, Film, LoaderCircle, RotateCw } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { videoOf } from "@/lib/pick";
 import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -115,8 +114,9 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
         video={video}
         render={tl?.clips.length ? tl.name : undefined}
         player={player}
-        // A new render opens where the last one was, so a change made there is seen there.
-        onLoaded={() => seek(time)}
+        // A new render of the same video opens where the last one was, so a change made there is
+        // seen there. Any other render opens at its start.
+        onLoaded={(same) => (same ? seek(time) : played(player.current?.currentTime ?? 0))}
         onTime={played}
         onSeeked={seeked}
         tl={tl}
@@ -135,8 +135,8 @@ function Player(props: {
   /** The video a preview would be of; none when its timeline is empty. */
   render?: string;
   player: RefObject<HTMLVideoElement | null>;
-  /** A render is ready to play. */
-  onLoaded: () => void;
+  /** A render is ready to play. `same` when it's of the video the last one was of. */
+  onLoaded: (same: boolean) => void;
   onTime: (seconds: number) => void;
   onSeeked: (player: HTMLVideoElement) => void;
   /** The video whose timeline shows, which the picture is taken to be of when the render doesn't say. */
@@ -157,7 +157,9 @@ function Player(props: {
   // The last render's shape holds the player's size while the next one loads, so a new
   // preview doesn't make everything under the player jump.
   const [shape, setShape] = useState("16 / 9");
-  const of = (shown && videoOf(shown.name, props.video.timelines)) ?? props.tl;
+  const of = props.video.timelines.find((t) => t.name === shown?.video) ?? props.tl;
+  /** The video the render before this one was of. */
+  const last = useRef<string>(undefined);
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
   const making: Rendering | undefined =
     state.rendering ?? (asked.busy && render ? { video: render } : undefined);
@@ -227,7 +229,8 @@ function Player(props: {
           onLoadedMetadata={(e) => {
             const { videoWidth: vw, videoHeight: vh } = e.currentTarget;
             if (vw && vh) setShape(`${vw} / ${vh}`);
-            props.onLoaded();
+            props.onLoaded(!!shown.video && shown.video === last.current);
+            last.current = shown.video;
           }}
           onPlay={(e) => follow(e.currentTarget)}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}

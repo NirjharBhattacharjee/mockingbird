@@ -184,7 +184,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
   }, 60_000);
 
-  test("an overlay: moved, resized by its corner, and one that follows stays put", async () => {
+  test("an overlay: moved, resized by its corner, and one that follows isn't marked", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const start = await loaded(page);
     const tram = mark("overlay", "i1");
@@ -226,22 +226,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(at.y + at.h).toBeCloseTo(1, 2);
     expect(at.x + at.w).toBeLessThanOrEqual(1.001);
 
-    // The name tag follows the speaker: it can be selected, and a drag does nothing.
-    const tag = mark("overlay", "i3");
+    // The name tag follows the speaker, so it isn't where its box says and the picture doesn't
+    // mark it. It's selected on the timeline, which says why it can't be moved.
     await seek(page, 34);
-    await page.until(tag);
-    const was = await placed(page, tag);
-    await click(page, tag);
+    await page.eval(`${bar("Overlays", "Name tag")}.click()`);
     await page.until(q('section[aria-label="Overlay: Name tag"]'));
     expect(await panelText(page)).toContain(
       "It follows something in the picture, so it can't be moved by hand.",
     );
-    expect(await page.eval<boolean>(`!${tag}.querySelector("[data-corner]")`)).toBe(true);
-    await drag(page, tag, 60, 40);
-    await Bun.sleep(300);
+    expect(await page.eval<boolean>(`!${mark("overlay", "i3")}`)).toBe(true);
     expect(await versions(page)).toBe(start + 3);
-    expect(await placed(page, tag)).toEqual(was);
-    expect(await pressed(page, tag)).toBe("true");
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
   }, 60_000);
 

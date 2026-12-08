@@ -252,7 +252,7 @@ export function fakeVideo(o: {
     outputs: [
       { name: "interview-preview.webm", url: "", at: at - 90_000, bytes: 8e5, draft: true },
       { name: "interview.webm", url: "", at: at - 3_500_000, bytes: 2e6, draft: false },
-    ],
+    ].map((o) => ({ ...o, video: "Interview" })),
     versions: versions(at),
     timelines: [
       timeline(),
@@ -286,6 +286,7 @@ export function fakeVideo(o: {
       at: Date.now(),
       bytes: 8e5,
       draft: true,
+      video,
     });
     o.emit({ type: "render", thread, video, done: true });
   };

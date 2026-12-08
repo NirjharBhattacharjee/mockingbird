@@ -142,8 +142,18 @@ export type ThreadVideo = {
 /** A draft on its way: which video, and how far along from 0 to 1 once that's known. */
 export type Rendering = { video: string; fraction?: number };
 
-/** A rendered file. `draft` is a quick preview at half the size. */
-export type Output = { name: string; url: string; at: number; bytes: number; draft: boolean };
+/**
+ * A rendered file. `draft` is a quick preview at half the size. `video` is
+ * the name of the video it's of, when the server can tell (#387).
+ */
+export type Output = {
+  name: string;
+  url: string;
+  at: number;
+  bytes: number;
+  draft: boolean;
+  video?: string;
+};
 
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */
 export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };

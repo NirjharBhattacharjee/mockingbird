@@ -6,11 +6,11 @@ import {
   CAPTIONS,
   dragged,
   fit,
+  inside,
   type Mark,
   place,
   SMALLEST,
   showing,
-  videoOf,
 } from "../src/lib/pick.ts";
 
 const bar = (id: string, start: number, length: number) => ({ id, start, length, label: id });
@@ -57,15 +57,6 @@ test("the picture inside the player: bars at the sides, or above and below", () 
   expect(fit({ w: 0, h: 0 }, { w: 320, h: 180 })).toBeUndefined();
 });
 
-test("a render is of the video whose folder it's in", () => {
-  const short = { ...tl, name: "Short" };
-  expect(videoOf("videos/Film/project-draft-1.mp4", [short, tl])).toBe(tl);
-  expect(videoOf("videos/Short/project.mp4", [short, tl])).toBe(short);
-  // A file's own name isn't a folder, and a render elsewhere is of no video in particular.
-  expect(videoOf("videos/Other/Film", [short, tl])).toBeUndefined();
-  expect(videoOf("preview.webm", [short, tl])).toBeUndefined();
-});
-
 test("what's in the picture at a time", () => {
   const at = (time: number) => showing(tl, time).map((m) => `${m.kind} ${m.id}`);
   expect(at(0)).toEqual([`captions ${CAPTIONS}`]);
@@ -74,7 +65,8 @@ test("what's in the picture at a time", () => {
   // It shows from its start and is gone at its end.
   expect(at(1)).toContain("text title");
   expect(at(5)).not.toContain("text title");
-  expect(at(12)).toEqual([`captions ${CAPTIONS}`, "overlay tag", "text third"]);
+  // An overlay that follows something isn't where its box says, so it isn't marked.
+  expect(at(12)).toEqual([`captions ${CAPTIONS}`, "text third"]);
   // An overlay with no part of the picture of its own fills it, so there's nothing to mark.
   expect(at(22)).toEqual([`captions ${CAPTIONS}`]);
   expect(showing({ ...tl, captions: false }, 22)).toEqual([]);
@@ -99,10 +91,13 @@ test("what's in the picture at a time", () => {
     label: "map",
     area: { x: 0.5, y: 0.1, w: 0.4, h: 0.3 },
   });
-  expect(mark("tag", 12).follows).toBe(true);
-  // A band whose middle is at the very edge is still drawn inside the picture.
-  const edge = showing({ ...tl, captionsY: 1 }, 0)[0];
-  expect(edge?.area.y).toBeCloseTo(1 - BAND);
+  // A band whose middle is at the very edge keeps its middle, and is drawn inside the picture.
+  const [edge] = showing({ ...tl, captionsY: 1 }, 0);
+  if (!edge) throw new Error("no captions");
+  expect(edge.area.y).toBeCloseTo(1 - BAND / 2);
+  expect(inside(edge.area).y).toBeCloseTo(1 - BAND);
+  // One press of the up arrow from there is one step, not a jump to where it was drawn.
+  expect(place(edge, dragged(edge, "move", 0, -0.01))).toEqual([{ op: "captions", y: 0.99 }]);
 });
 
 test("a text and the captions go up and down only, and stay in the picture", () => {
@@ -115,11 +110,9 @@ test("a text and the captions go up and down only, and stay in the picture", () 
   expect(place(title, dragged(title, "move", 0, 0.12345))).toEqual([
     { op: "set", id: "title", y: 0.373 },
   ]);
-  // Past the top or the bottom, it stops with all of it inside.
-  expect(place(title, dragged(title, "move", 0, -3))).toEqual([
-    { op: "set", id: "title", y: 0.05 },
-  ]);
-  expect(place(title, dragged(title, "move", 0, 3))).toEqual([{ op: "set", id: "title", y: 0.95 }]);
+  // Past the top or the bottom, it stops with its middle at the edge.
+  expect(place(title, dragged(title, "move", 0, -3))).toEqual([{ op: "set", id: "title", y: 0 }]);
+  expect(place(title, dragged(title, "move", 0, 3))).toEqual([{ op: "set", id: "title", y: 1 }]);
   // The corner is an overlay's; on a text it moves it all the same.
   expect(dragged(title, "size", 0, 0.1).h).toBe(BAND);
 
@@ -127,7 +120,7 @@ test("a text and the captions go up and down only, and stay in the picture", () 
   expect(place(captions, dragged(captions, "move", 0.5, -0.37))).toEqual([
     { op: "captions", y: 0.5 },
   ]);
-  expect(place(captions, dragged(captions, "move", 0, 1))).toEqual([{ op: "captions", y: 0.95 }]);
+  expect(place(captions, dragged(captions, "move", 0, 1))).toEqual([{ op: "captions", y: 1 }]);
 });
 
 test("an overlay moves and resizes inside the picture", () => {
@@ -154,7 +147,7 @@ test("an overlay moves and resizes inside the picture", () => {
   expect(most.y + most.h).toBeLessThanOrEqual(1);
 });
 
-test("no change for no movement, or for one that follows something", () => {
+test("no change for no movement, and a move that isn't a resize", () => {
   for (const m of showing(tl, 3)) {
     expect(place(m, m.area)).toEqual([]);
     expect(place(m, dragged(m, "move", 0, 0))).toEqual([]);
@@ -164,13 +157,14 @@ test("no change for no movement, or for one that follows something", () => {
   const map = mark("map", 3);
   expect(place(map, dragged(map, "move", 0.0004, -0.0004))).toEqual([]);
   // Already at the top: pushed further up, it has nowhere to go.
-  const top = { ...mark("title", 3), area: { x: 0, y: 0, w: 1, h: BAND } };
+  const top = { ...mark("title", 3), area: { x: 0, y: -BAND / 2, w: 1, h: BAND } };
   expect(place(top, dragged(top, "move", 0, -0.5))).toEqual([]);
 
-  const tag = mark("tag", 12);
-  expect(dragged(tag, "move", 0.2, 0.2)).toEqual(tag.area);
-  expect(dragged(tag, "size", 0.2, 0.2)).toEqual(tag.area);
-  expect(place(tag, { x: 0.5, y: 0.5, w: 0.3, h: 0.15 })).toEqual([]);
+  // A box with more places than a drag keeps: moved, its size is the same to the last one.
+  const fine = { ...map, area: { x: 0.1, y: 0.1, w: 0.3333, h: 0.1875 } };
+  expect(place(fine, dragged(fine, "move", 0.2, 0))).toEqual([
+    { op: "set", id: "map", box: { x: 0.3, y: 0.1, w: 0.3333, h: 0.1875 } },
+  ]);
 });
 
 test("the fake moves a text, an overlay and the captions, and refuses what the server would", async () => {
