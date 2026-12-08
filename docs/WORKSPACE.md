@@ -1,9 +1,9 @@
 # mockingbird — the workspace
 
 > **Status:** design, agreed 2026-12-08. Projects, threads, the
-> conversation with an agent and each project's library are built, in a
-> desktop window or a browser ([§6](#6-running-it)). Versions in pictures,
-> the preview, the timeline and the agents panel aren't yet. Each phase in
+> conversation with an agent, each project's library and the agents view
+> are built, in a desktop window or a browser ([§6](#6-running-it)).
+> Versions in pictures, the preview and the timeline aren't yet. Each phase in
 > [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
 > updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
@@ -33,8 +33,11 @@ are and stay usable without it.
   finished videos, opened from the project in the list. Footage and
   pictures show as thumbnails, a clip or a sound plays there, and Add files
   or a drop on it brings more in.
-- **Agents.** The agent CLIs on this computer, each one's own plan limits,
-  and what they used.
+- **Agents.** Opened from the bottom of the list and shown over the page.
+  It lists the agent CLIs on this computer, whether each is ready and its
+  version, what an agent said about its own plan's limits, and what the
+  agents used on the user's videos: a chart of the last 14 days, then by
+  model, then by project and thread.
 
 ## 2. Rules the workspace is built inside
 
@@ -267,8 +270,53 @@ the protocol is one more line there. This is what the driver does:
   can't start or ends mid-turn fails the turn with a sentence that says
   what to do, such as running it once in a terminal to sign in.
 
-Model and effort can't be chosen for these agents yet, and their usage
-isn't recorded.
+Model and effort can't be chosen for these agents yet.
+
+### What the agents used
+
+An agent's `usage` event carries its session's totals so far for each
+model: tokens read, written and read again from a cache, and the cost when
+the agent gives one. The server (`workspace/usage.ts`) turns totals into
+what was newly used. It keeps the last totals per thread and model in
+`thread.usage` and takes them away from the next ones. Totals that went
+down on any count mean the agent started again from zero, so the new
+totals are all new. A new session id clears the kept totals. What was
+newly used is added to that thread and model's row for the computer's
+local day ([DATABASE.md](./DATABASE.md)), in the same step that saves the
+new totals, so nothing is counted twice and nothing goes below zero. A
+count that starts again and has already passed the old totals on every
+number looks carried on, and then too little is counted.
+
+Claude Code's usage is recorded, and no other agent's yet. Its totals
+carry on across a session resumed in a new process (measured on 2.1.337,
+where the second turn's totals were the first turn's plus its own), and
+the SDK says they can start again from zero when the session's own record
+saved none. The ACP driver drops OpenCode's `usage_update`. In the
+recorded sessions its `used` was the size of the last request (what was
+read plus what was read again) against a `size` of 200,000, which is how
+full the conversation is and not what was used, and its cost was 0 both
+times on a free model, so what that number means couldn't be told. No
+Gemini CLI turn has been recorded, so what it reports isn't known.
+
+The Agent SDK's stream has one message about the user's plan,
+`rate_limit_event`, sent to people signed in with a claude.ai plan when
+the plan's state changes. The driver passes it on as a `limit` event:
+whether the limit is fine, close or reached, which limit, the share used
+and when it starts again. The server keeps the last one per agent in
+memory and the view shows it as a sentence. Nothing acts on it. The SDK
+can also be asked for the plan's usage, which has `claude` fetch it from
+Anthropic, so mockingbird doesn't ask. An agent that reports nothing gets
+one sentence saying where its own numbers are: `/usage` in Claude Code,
+`/stats` in Gemini CLI, `opencode stats` in a terminal.
+
+`GET /api/agents` answers with every agent the server knows (name, ready
+or the reason it isn't, the version its program printed for `--version`,
+the last limit it reported) and the usage: each of the last 14 local days,
+and everything recorded by model and by project and thread. The version is
+read once per program file, given 5 seconds, and a request waits 1.5
+seconds for it at most, so a slow or broken program shows no version and
+fails nothing. The page asks again whenever a thread's state changes. No
+part of mockingbird reads these numbers to allow, slow or refuse anything.
 
 A question reaches the user two ways: the agent's own request (to run a
 tool, or to choose between options), and the engine's, when a tool needs

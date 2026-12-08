@@ -29,11 +29,13 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/projects/:id/library/file?path=    a library file, with Range
  *   GET  /api/projects/:id/library/video?name=   a finished video, with Range
  *   GET  /api/projects/:id/library/thumb?path= or ?video=   its picture → image/jpeg
+ *   GET  /api/agents                    → AgentsReport
  *   POST /api/uploads?name=<file name>  the file's bytes → { path }
  *   GET  /api/ws                        a WebSocket: ClientMessage up, ServerMessage down
  *   GET  anything else                  the page
  */
 
+export type * from "./agents.ts";
 export type * from "./library.ts";
 export type { Answer, Effort };
 

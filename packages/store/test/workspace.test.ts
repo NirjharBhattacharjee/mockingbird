@@ -1,0 +1,156 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openWorkspace } from "../src/index.ts";
+
+const dbPath = () => join(mkdtempSync(join(tmpdir(), "mockingbird-workspace-")), "workspace.db");
+
+/** A workspace with one project and one thread in it. */
+function withThread(path = dbPath()) {
+  const ws = openWorkspace(path);
+  ws.addProject({ id: "p1", name: "Film", dir: "/films/film" });
+  ws.addThread({
+    id: "t1",
+    projectId: "p1",
+    name: "t1",
+    dir: "/threads/t1",
+    title: "Cut it",
+    agent: "claude",
+  });
+  return ws;
+}
+
+const row = {
+  day: "2026-12-07",
+  threadId: "t1",
+  projectId: "p1",
+  agent: "claude",
+  model: "sonnet",
+  inputTokens: 100,
+  outputTokens: 20,
+  cachedTokens: 3000,
+};
+
+test("usage adds up in one row per day, thread, agent and model", () => {
+  const ws = withThread();
+  expect(ws.usage()).toEqual([]);
+  ws.addUsage(row, {});
+  ws.addUsage({ ...row, inputTokens: 5, outputTokens: 1, cachedTokens: 0 }, {});
+  ws.addUsage({ ...row, model: "haiku" }, {});
+  ws.addUsage({ ...row, day: "2026-12-08", agent: "scripted" }, {});
+  ws.addUsage({ ...row, day: "2026-12-06" }, {});
+  expect(ws.usage()).toEqual([
+    { ...row, day: "2026-12-06" },
+    { ...row, inputTokens: 105, outputTokens: 21 },
+    { ...row, model: "haiku" },
+    { ...row, day: "2026-12-08", agent: "scripted" },
+  ]);
+  ws.close();
+});
+
+test("a cost is kept only where one was reported, and added to", () => {
+  const ws = withThread();
+  ws.addUsage(row, {});
+  expect(ws.usage()[0]?.costUsd).toBeUndefined();
+  ws.addUsage({ ...row, costUsd: 0.25 }, {});
+  ws.addUsage({ ...row, costUsd: 0.5 }, {});
+  // More with no cost leaves the cost there was.
+  ws.addUsage(row, {});
+  expect(ws.usage()).toEqual([
+    { ...row, inputTokens: 400, outputTokens: 80, cachedTokens: 12000, costUsd: 0.75 },
+  ]);
+  ws.close();
+});
+
+test("the totals the usage was worked out from are kept on the thread in the same step", () => {
+  const ws = withThread();
+  const totals = { sonnet: { inputTokens: 100, outputTokens: 20, cachedTokens: 3000 } };
+  ws.addUsage(row, totals);
+  expect(ws.thread("t1")?.usage).toEqual(totals);
+  // A row that can't go in leaves the totals as they were, so nothing is lost or counted twice.
+  expect(() =>
+    ws.addUsage({ ...row, inputTokens: null as unknown as number }, { sonnet: "changed" }),
+  ).toThrow();
+  expect(ws.thread("t1")?.usage).toEqual(totals);
+  expect(ws.usage()).toEqual([row]);
+  ws.close();
+});
+
+test("a workspace.db from before the usage table gets it, with what its threads had used", () => {
+  const path = dbPath();
+  // The schema as it was at version 2 (#376), with threads that already reported totals.
+  const old = new Database(path);
+  old.run(`CREATE TABLE project (id TEXT PRIMARY KEY, name TEXT NOT NULL, dir TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL, opened_at INTEGER NOT NULL, archived_at INTEGER)`);
+  old.run(`CREATE TABLE thread (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, name TEXT NOT NULL,
+    dir TEXT NOT NULL, title TEXT NOT NULL, agent TEXT NOT NULL, model TEXT, effort TEXT, session TEXT,
+    usage TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    archived_at INTEGER)`);
+  old.run("CREATE INDEX thread_project ON thread (project_id)");
+  old.run(`CREATE TABLE item (thread_id TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL,
+    json TEXT NOT NULL, PRIMARY KEY (thread_id, id))`);
+  old.run("INSERT INTO project VALUES ('p1', 'Film', '/films/film', 0, 0, NULL)");
+  // Local time, so the day is the same whatever zone the test runs in.
+  const moved = new Date(2026, 10, 30, 23, 30).getTime();
+  const totals = {
+    "claude-haiku-5-5": {
+      inputTokens: 54658,
+      outputTokens: 390,
+      cachedTokens: 106245,
+      costUsd: 0.012,
+    },
+    scripted: { inputTokens: 12, outputTokens: 8, cachedTokens: 0 },
+  };
+  const add = (id: string, usage: string, session: string | null) =>
+    old.run(
+      `INSERT INTO thread (id, project_id, name, dir, title, agent, session, usage, created_at, updated_at)
+       VALUES (?1, 'p1', ?1, '/threads/' || ?1, 'A thread', 'claude', ?3, ?2, 0, ?4)`,
+      [id, usage, session, moved],
+    );
+  add("t1", JSON.stringify(totals), "s1");
+  add("t2", "{}", null);
+  // Nothing mockingbird wrote, but nothing the upgrade should stop at or count either.
+  add(
+    "t4",
+    JSON.stringify({ odd: "words", worse: { inputTokens: "many", outputTokens: -4 } }),
+    null,
+  );
+  old.run("PRAGMA user_version = 2");
+  old.close();
+
+  const ws = openWorkspace(path);
+  const base = { day: "2026-11-30", threadId: "t1", projectId: "p1", agent: "claude" };
+  expect(ws.usage()).toEqual([
+    {
+      ...base,
+      model: "claude-haiku-5-5",
+      inputTokens: 54658,
+      outputTokens: 390,
+      cachedTokens: 106245,
+      costUsd: 0.012,
+    },
+    { ...base, model: "scripted", inputTokens: 12, outputTokens: 8, cachedTokens: 0 },
+  ]);
+  // The thread still has its totals and its session, so what it uses next is measured from them.
+  expect(ws.thread("t1")).toMatchObject({ usage: totals, session: "s1" });
+  ws.close();
+  // Opening it again runs nothing twice.
+  const again = openWorkspace(path);
+  expect(again.usage()).toHaveLength(2);
+  again.close();
+});
+
+test("a thread whose saved totals can't be read doesn't stop the upgrade", () => {
+  const path = dbPath();
+  withThread(path).close();
+  const old = new Database(path);
+  old.run("DROP TABLE usage");
+  old.run("UPDATE thread SET usage = 'not json'");
+  old.run("PRAGMA user_version = 2");
+  old.close();
+  const ws = openWorkspace(path);
+  expect(ws.usage()).toEqual([]);
+  ws.close();
+});

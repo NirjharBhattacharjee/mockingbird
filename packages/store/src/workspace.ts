@@ -1,4 +1,5 @@
 import { type Migration, openDb } from "./db.ts";
+import { type UsageStore, usageMigration, usageStore } from "./usage.ts";
 
 /**
  * `workspace.db`: what the workspace knows that isn't in a project's own
@@ -39,6 +40,7 @@ const MIGRATIONS: Migration[] = [
      json       TEXT NOT NULL,
      PRIMARY KEY (thread_id, id)
    )`,
+  usageMigration,
 ];
 
 export type WorkspaceProject = {
@@ -64,7 +66,7 @@ export type WorkspaceThread = {
   effort?: string;
   /** The agent's session id, to carry the conversation on after a restart. */
   session?: string;
-  /** The latest totals the agent reported, by model. */
+  /** The totals the agent's session last reported, by model: what the next ones are measured from. */
   usage: Record<string, unknown>;
   createdAt: number;
   /** When the conversation last moved: a message sent or a turn over. */
@@ -83,7 +85,7 @@ export type ThreadChange = {
   archived?: boolean;
 };
 
-export type Workspace = {
+export type Workspace = UsageStore & {
   /** Every project, the one opened last first. Archived ones only with `all`. */
   projects(all?: boolean): WorkspaceProject[];
   /** A project by its id or its folder. */
@@ -180,6 +182,7 @@ export function openWorkspace(path: string): Workspace {
     return row ? fromRow(row) : undefined;
   };
   return {
+    ...usageStore(db),
     projects: (all = false) =>
       db
         .query<Row, []>(

@@ -1,6 +1,7 @@
 import type { Project, Thread } from "@mockingbird/wire";
 import {
   Archive,
+  Bot,
   Clapperboard,
   Ellipsis,
   FolderOpen,
@@ -14,6 +15,7 @@ import {
 import { useState } from "react";
 import { desktop, useWorkspace, type Workspace } from "@/lib/context";
 import { cn } from "@/lib/utils";
+import { AgentsView } from "./agents";
 import { NameDialog } from "./name-dialog";
 import { Button } from "./ui/button";
 import {
@@ -35,6 +37,7 @@ const worked = async (w: Workspace, call: () => Promise<unknown>) =>
 export function Sidebar({ onClose }: { onClose: () => void }) {
   const w = useWorkspace();
   const [ask, setAsk] = useState<Ask>();
+  const [agents, setAgents] = useState(false);
   const projects = w.state.projects.filter((p) => !p.archived);
 
   const addFolder = async () => {
@@ -77,6 +80,20 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
           <ProjectSection key={p.id} project={p} onRename={(t) => setAsk({ rename: t })} />
         ))}
       </nav>
+      <div className="border-t p-3">
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            setAgents(true);
+            // On a phone the list is a drawer, and the view opens over the page, not over it.
+            onClose();
+          }}
+        >
+          <Bot /> Agents
+        </Button>
+      </div>
+      {agents && <AgentsView onClose={() => setAgents(false)} />}
       <NameDialog
         open={ask === "project"}
         onOpenChange={(o) => !o && setAsk(undefined)}

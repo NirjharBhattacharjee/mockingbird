@@ -3,6 +3,7 @@ import type { Workspace, WorkspaceThread } from "@mockingbird/store";
 import { saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
 import { INSTRUCTIONS } from "./instructions.ts";
+import { recordUsage } from "./usage.ts";
 
 /**
  * A thread's turns (#376): the agent's events become the conversation's
@@ -53,6 +54,8 @@ export type Context = {
   changed(): void;
   /** Sends a message to every open page. */
   tell(m: ServerMessage): void;
+  /** Takes what an agent passed on about the user's plan, for the agents view to show. */
+  heard(agent: string, e: Extract<AgentEvent, { type: "limit" }>): void;
 };
 
 type TextItem = Extract<Item, { kind: "text" }>;
@@ -166,14 +169,17 @@ export function runs(ctx: Context) {
         ctx.changed();
         return;
       case "session":
-        if (e.id !== ws.thread(row.id)?.session) ws.changeThread(row.id, { session: e.id });
+        // A new session counts what it uses from zero, so the old one's totals go.
+        if (e.id !== ws.thread(row.id)?.session) {
+          ws.changeThread(row.id, { session: e.id, usage: {} });
+        }
         return;
-      case "usage": {
-        const { type: _, model, ...totals } = e;
-        const usage = { ...ws.thread(row.id)?.usage, [model]: totals };
-        ws.changeThread(row.id, { usage });
+      case "usage":
+        recordUsage(ws, row, e);
         return;
-      }
+      case "limit":
+        ctx.heard(row.agent, e);
+        return;
       case "done":
         return {
           id: `${t.n}/end`,

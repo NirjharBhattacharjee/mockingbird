@@ -1,7 +1,7 @@
 # mockingbird — security & privacy
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-08 (the workspace's library, #392)
+> **Last updated:** 2026-12-08 (the workspace's agents view, #394)
 >
 > Where something is a guarantee enforced in code, this says so. Where it's
 > an open risk, it says that instead. This file is not marketing copy.
@@ -78,6 +78,7 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Dictionary (names, jargon) | Medium | `data.db`, `dictionary` | yes, until removed |
 | Settings (the model in use) | Low | `data.db`, `settings` | yes |
 | The projects mockingbird knows: each one's name and folder | Low | `workspace.db`, `project` | yes, until removed |
+| What your agents used: token counts and cost per day, thread, agent and model | Low | `workspace.db`, `usage` | yes, until `workspace.db` is deleted |
 | Imported footage and assets: a copy (a clone on APFS) or a link, read-only | High | the project folder, `footage/` and `assets/` | yes, they're yours |
 | Model weights | None (public files) | `~/.mockingbird/models/` | yes |
 | Headless Chrome | None (public files) | `~/.mockingbird/bin/` | yes |
@@ -325,6 +326,15 @@ flowchart LR
   the user and that provider, as it is today
   ([§1](#1-threat-model)). mockingbird keeps the conversation in
   `workspace.db` on this computer and sends it nowhere.
+- **The agents view shows numbers the agents gave, and they stay here.**
+  What an agent says it used (token counts, and a cost when it gives one)
+  is kept in `workspace.db` by day, thread, agent and model. What Claude
+  says about the plan's limit is kept in memory until the server stops.
+  Neither leaves this computer, and mockingbird asks no service about a
+  plan, a limit or a price. The one thing the view starts is each
+  installed agent's own program with `--version`, once per program file
+  and stopped after 5 seconds, to show its version. Nothing in mockingbird
+  reads these numbers to limit anything.
 - **An agent driven over the Agent Client Protocol** (Gemini CLI,
   OpenCode) is handed the thread's folder, the command that starts
   `mockingbird mcp`, and the user's messages, over its stdin. The driver
