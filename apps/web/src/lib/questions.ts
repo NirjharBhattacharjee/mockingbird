@@ -66,7 +66,8 @@ export function doing(items: Item[]): string {
     return input.draft ? "Making a preview" : "Rendering the video";
   }
   // A subagent: Claude names the kind it starts, such as mockingbird's reviewer.
-  if (/review/i.test(`${name} ${input.subagent_type ?? ""} ${input.description ?? ""}`)) {
+  // Whole word starts only, so "preview" isn't a review, and never the free-text description.
+  if (/\breview/i.test(`${name} ${input.subagent_type ?? ""}`)) {
     return "Reviewing the video";
   }
   return `Working: ${toolLabel(name)}`;

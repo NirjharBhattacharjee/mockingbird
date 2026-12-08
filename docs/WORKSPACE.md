@@ -136,14 +136,17 @@ any file the thread made that its edit plays and no version holds, such as
 a motion clip. The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it. Agents didn't
-always listen (#397), so the engine holds them to it. The workspace starts
-its agents' engine with `MOCKINGBIRD_THREAD` set to the thread's folder,
-and an engine started inside a thread's folder (the user's own plugin,
-started by the same agent) finds the thread from there. In a thread,
-`render` refuses footage on its own, a project file outside the thread and
-an `out` outside it, each with a sentence telling the agent to render the
-thread's project file. That render lands beside the project file, where
-the page shows it with its timeline and what changed.
+always listen (#397), so the engine holds `render` to the thread.
+`screen_render`, `motion` and `look` aren't held to it yet, and their
+renders can still land beside their source, outside the thread. The
+workspace starts its agents' engine with `MOCKINGBIRD_THREAD` set to the
+thread's folder, and an engine started inside a thread's folder (the
+user's own plugin, started by the same agent) finds the thread from
+there. In a thread, `render` refuses footage on its own, a project file
+outside the thread and an `out` outside it, each with a sentence telling
+the agent to render the thread's project file. That render lands beside
+the project file, where the page shows it with its timeline and what
+changed.
 
 The user can change the video by hand on its timeline too (#384).
 `POST /api/threads/:id/edit` takes the edit tool's own operations and lets

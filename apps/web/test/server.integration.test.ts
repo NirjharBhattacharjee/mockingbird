@@ -161,13 +161,19 @@ async function byHand(page: Page) {
  * A long turn (#398): quiet while it thinks, then a render, each step held until the test
  * lets it go with `next`, then the reply.
  */
-let next = () => {};
+let held = Promise.withResolvers<() => void>();
+/** Lets the agent go on, once it has stopped at its step. */
+const next = async () => {
+  const go = await held.promise;
+  held = Promise.withResolvers();
+  go();
+};
 const slow: Agent = {
   id: "slow",
   name: "Slow agent",
   start: () => ({
     async *send(): AsyncIterable<AgentEvent> {
-      const step = () => new Promise<void>((go) => (next = go));
+      const step = () => new Promise<void>((go) => held.resolve(go));
       yield { type: "session", id: "slow-1" };
       await step();
       const render = { type: "tool", id: "r1", name: "mcp__mockingbird__render" } as const;
@@ -203,12 +209,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.click("Send");
           // Thinking: nothing has come back yet, and the page still says it's working.
           await page.until(`${status} === "Working…"`);
-          next();
+          await next();
           await page.until(`${status} === "Rendering the video…"`);
           // The page goes away and comes back while the render runs.
           await page.eval("window.old = true; location.reload()");
           await page.until(`!window.old && ${status} === "Rendering the video…"`);
-          next();
+          await next();
           await page.until(`document.body.innerText.includes("Your video is rendered.")`);
           await page.until(`${status} === ""`);
           expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);

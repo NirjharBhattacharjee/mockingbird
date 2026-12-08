@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import path, { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -43,7 +43,8 @@ function real(path: string): string {
 
 const inside = (dir: string, path: string) => {
   const rel = relative(real(dir), real(path));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  // A folder may be named "..drafts", so only ".." itself leads out.
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 };
 
 /**

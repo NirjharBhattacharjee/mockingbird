@@ -87,6 +87,9 @@ describe("words for people", () => {
     expect(doing([tool("Task", { subagent_type: "mockingbird:reviewer" })])).toBe(
       "Reviewing the video",
     );
+    // "preview" has "review" in it, and a description is free text: neither is a review.
+    expect(doing([tool("Bash", { description: "Render a preview frame" })])).toBe("Working: Bash");
+    expect(doing([tool("mcp__t3-code__preview_snapshot", {})])).toBe("Working: Preview snapshot");
     expect(doing([tool("mcp__mockingbird__transcribe", {})])).toBe("Working: Transcribe");
     // A tool that finished isn't what it's doing now.
     expect(doing([tool("mcp__mockingbird__render", {}, "done")])).toBe("Working");
