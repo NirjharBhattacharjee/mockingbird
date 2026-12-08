@@ -166,7 +166,12 @@ export type Timeline = {
   sound: Bar[];
   /** Whether captions are on. */
   captions: boolean;
+  /** Where the captions sit in the picture, as a text's `y`, when they're on (#387). */
+  captionsY?: number;
 };
+
+/** A part of the picture, each side from 0 to 1 of its width or height, from the top left. */
+export type Area = { x: number; y: number; w: number; h: number };
 
 /**
  * Something on a timeline: where it starts, how long it lasts, what to call
@@ -179,6 +184,12 @@ export type Timeline = {
  * clip it's tied to, or 0 when it's tied to none. A sound has `from` only,
  * which the project file calls `at`. `text` is a text's words in full, where
  * `label` may be cut short.
+ *
+ * Where it is in the picture (#387): a text has `y`, the height of its
+ * middle from 0 at the top to 1 at the bottom, and is always centred across.
+ * An overlay with `box` sits in that part of the picture, and one without
+ * fills it. `follows` means the box moves with something in the picture, so
+ * it can't be moved by hand.
  */
 export type Bar = {
   id: string;
@@ -191,13 +202,17 @@ export type Bar = {
   speed?: number;
   origin?: number;
   text?: string;
+  y?: number;
+  box?: Area;
+  follows?: true;
 };
 
 /**
  * A change made by hand on the timeline (#384). `ops` are the edit tool's
  * own operations (MCP.md, "Projects"), applied all or none and saved as one
  * version. Only these shapes are let through: nothing else of `set`, and
- * never the look's approval. Refused with a 409 while the agent is working.
+ * never the look's approval. A change made in the picture (#387) is one of
+ * them too: a text's `y`, an overlay's `box`, or the captions' `y`. Refused with a 409 while the agent is working.
  */
 export type HandEdit = { video: string; ops: HandOp[] };
 
@@ -209,8 +224,22 @@ export type HandOp =
   /** Moves a clip to place `index` in the cut, counted from 0. */
   | { op: "move"; id: string; index: number }
   | { op: "remove"; id: string }
-  /** A text's words and when it shows; an overlay's `from` and `to`; a sound's `at`. */
-  | { op: "set"; id: string; text?: string; from?: number; to?: number; at?: number };
+  /**
+   * A text's words, when it shows and its `y`; an overlay's `from`, `to` and
+   * `box` (refused for one that `follows`); a sound's `at`.
+   */
+  | {
+      op: "set";
+      id: string;
+      text?: string;
+      from?: number;
+      to?: number;
+      at?: number;
+      y?: number;
+      box?: Area;
+    }
+  /** Moves the captions up or down. Refused when the video has none. */
+  | { op: "captions"; y: number };
 
 /** Asks for a draft of `video` as the thread has it now. Refused with a 409 while the agent is working or a draft is already on its way. */
 export type RenderDraft = { video: string };
