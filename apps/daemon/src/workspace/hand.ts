@@ -1,6 +1,8 @@
+import { dirname, resolve } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { edit, load, type Project } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
+import { probeVideoMetadata } from "@mockingbird/video";
 import type { HandEdit, HandOp, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { type Video, videos } from "./projects.ts";
@@ -13,6 +15,8 @@ import { type Context, Refuse, type Runs } from "./runs.ts";
  * its look's approval least of all, can be set from here.
  */
 
+/** How long measuring a clip's footage may take, in ms. */
+const PROBE_MS = 5000;
 /** The most operations one change may carry. */
 export const MAX_OPS = 50;
 const MAX_TEXT = 2000;
@@ -66,6 +70,34 @@ function handOp(raw: unknown, p: Project): HandOp {
   return raw as HandOp;
 }
 
+/**
+ * Refuses a trim or a split past the end of a clip's footage. The edit tool
+ * takes one, and only the render after it fails, which would leave the
+ * video unable to render. Footage that can't be measured (no ffprobe, a
+ * file that's gone) is let through, and the render says what's wrong.
+ */
+async function inFootage(file: string, p: Project, ops: unknown[]): Promise<void> {
+  for (const op of ops as { op?: string; id?: string; to?: number; at?: number }[]) {
+    const end = op.op === "trim" ? op.to : op.op === "split" ? op.at : undefined;
+    const clip = end === undefined ? undefined : p.clips.find((c) => c.id === op.id);
+    if (end === undefined || !clip) continue;
+    let length: number;
+    try {
+      const path = resolve(dirname(file), clip.path);
+      length = Number(
+        (await probeVideoMetadata(path, Date.now() + PROBE_MS)).formatTiming.duration,
+      );
+    } catch {
+      continue;
+    }
+    // A frame's worth of slack: a length is rarely a round number.
+    if (end > length + 0.05) {
+      const s = Math.floor(length * 10) / 10;
+      throw new Refuse(400, `That's past the end of the footage, which is ${s} seconds long.`);
+    }
+  }
+}
+
 /** The edit tool's errors a hand can cause, in the user's words. They're written for an agent. */
 const SAID: [RegExp, string][] = [
   [/No item has the id|isn't a clip/, GONE],
@@ -101,7 +133,7 @@ export function hand(ctx: Context, turns: Runs, drafts: Drafts) {
 
   return {
     /** `HandEdit`: applied whole or not at all, saved as a version, then drafted. */
-    edit(t: WorkspaceThread, body: unknown): object {
+    async edit(t: WorkspaceThread, body: unknown): Promise<object> {
       idle(t, "changing the video by hand");
       const b = body as Partial<HandEdit> | null;
       const v = videoOf(t, b?.video);
@@ -112,10 +144,11 @@ export function hand(ctx: Context, turns: Runs, drafts: Drafts) {
       }
       try {
         const { project } = load(v.file);
-        edit(
-          v.file,
-          raw.map((op) => handOp(op, project)),
-        );
+        const ops = raw.map((op) => handOp(op, project));
+        await inFootage(v.file, project, ops);
+        // The wait was long enough for a turn to start.
+        idle(t, "changing the video by hand");
+        edit(v.file, ops);
       } catch (error) {
         throw error instanceof Refuse ? error : new Refuse(400, plain(error));
       }

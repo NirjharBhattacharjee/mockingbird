@@ -76,7 +76,7 @@ export const engineDraft: StartDraft = ({ engine, dir, file, progress }) => {
       await exited;
       rmSync(temp, { recursive: true, force: true });
       if (finished) return;
-      // ponytail: a draft an agent's turn made here since this one started goes too; keep turns and drafts apart if that happens.
+      // Only this draft can have made them: a thread's draft is ended before an agent's turn starts there.
       for (const f of readdirSync(folder)) {
         if (LEFT.test(f) && !before.has(f)) rmSync(join(folder, f), { force: true });
       }
@@ -176,6 +176,7 @@ export function drafts(
 ) {
   /** One draft a thread at most. */
   const running = new Map<string, Running>();
+  let closing = false;
 
   return {
     rendering(thread: string): Rendering | undefined {
@@ -185,6 +186,7 @@ export function drafts(
 
     /** Starts a draft of `video` in the thread at `dir`, in place of one already on its way there. */
     start(thread: string, dir: string, video: { name: string; file: string }): void {
+      if (closing) return; // the server is stopping, and nothing would be left to end this one
       const say = (m: { fraction?: number; done?: true; error?: string }) =>
         ctx.publish(thread, { type: "render", thread, video: video.name, ...m });
       // The one before is gone, with what it left, before this one's engine starts.
@@ -222,8 +224,22 @@ export function drafts(
         });
     },
 
-    /** Ends every draft, and waits for them to be gone, for at most `ms`. */
+    /**
+     * Ends the thread's draft and waits for what it left to be cleared. An
+     * agent's turn is about to start there, and its renders are told from a
+     * killed draft's leftovers only by which came first.
+     */
+    async stop(thread: string): Promise<void> {
+      const r = running.get(thread);
+      if (!r) return;
+      running.delete(thread);
+      ctx.publish(thread, { type: "render", thread, video: r.video, done: true });
+      await Promise.resolve(r.stop()).catch(() => {});
+    },
+
+    /** Ends every draft, and waits for them to be gone, for at most `ms`. None starts after. */
     async close(ms = 2000): Promise<void> {
+      closing = true;
       const all = [...running.values()];
       running.clear();
       await Promise.race([Promise.allSettled(all.map(async (r) => r.stop())), Bun.sleep(ms)]);

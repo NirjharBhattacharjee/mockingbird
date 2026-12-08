@@ -71,6 +71,7 @@ async function addClips() {
   edit(join(threads, file), [
     { ...clip, from: 0, to: 4 },
     { ...clip, from: 5, to: 8 },
+    { op: "add", type: "text", text: "Hello", from: 0, to: 2 },
   ]);
 }
 
@@ -105,6 +106,54 @@ async function byHand(page: Page) {
   await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
   finishDraft();
   await page.until(`!${bar}`);
+  expect(await page.eval<string>(`${q('[role="alert"]')}?.innerText ?? ""`)).toBe("");
+
+  // The other changes, each one a version and a draft on the real server.
+  const clips = `[...document.querySelectorAll('section[aria-label="Video"] [data-row="Clips"] button')]`;
+  const labels = () => page.eval<string[]>(`${clips}.map((b) => b.getAttribute("aria-label"))`);
+  let versions = before + 1;
+  const made = async () => {
+    versions++;
+    await page.until(`${saved} === ${versions}`);
+    await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
+    finishDraft();
+    await page.until(`!${bar}`);
+  };
+  // Split: a click a second into the first clip selects it and puts the playhead there.
+  const row = await page.eval<{ x: number; y: number; w: number; h: number }>(
+    `(() => { const r = ${q('[data-row="Clips"]')}.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`,
+  );
+  const at = { x: row.x + row.w / 6, y: row.y + row.h / 2 };
+  await page.mouse("down", at.x, at.y);
+  await page.mouse("up", at.x, at.y);
+  await page.click("Split here", '[aria-label="Video"] button:not(:disabled)');
+  await made();
+  expect((await labels()).map((l) => l.split(", ")[1])).toEqual([
+    "0:00 to 0:01",
+    "0:01 to 0:03",
+    "0:03 to 0:06",
+  ]);
+  // Moved later, the first clip is the second.
+  await page.eval(`${clip}.click()`);
+  await page.click("Move later", '[aria-label="Video"] button:not(:disabled)');
+  await made();
+  expect((await labels())[0]).toEndWith("0:00 to 0:02");
+  // Deleted, two are left.
+  await page.eval(`${clip}.click()`);
+  await page.click("Delete", '[aria-label="Video"] button:not(:disabled)');
+  await made();
+  expect((await labels()).length).toBe(2);
+  // A text's words.
+  const text = q('[data-row="Text"] button');
+  await page.eval(`${text}.click()`);
+  await page.until(q('[data-hand="Words"]'));
+  await page.eval(`${q('[data-hand="Words"]')}.select()`);
+  await page.type('section[aria-label="Video"] [data-hand="Words"]', "Hello there");
+  await page.eval(
+    `${q('[data-hand="Words"]')}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+  );
+  await made();
+  expect(await page.eval<string>(`${text}.getAttribute("aria-label")`)).toStartWith("Hello there");
   expect(await page.eval<string>(`${q('[role="alert"]')}?.innerText ?? ""`)).toBe("");
 }
 

@@ -160,6 +160,8 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
         if (s.files !== undefined && !(Array.isArray(s.files) && s.files.every(str))) {
           throw new Refuse(400, "Those attached files couldn't be read. Attach them again.");
         }
+        // The agent renders in the same folder, so a draft made by hand goes first.
+        await drafts.stop(t.id);
         turns.send(t, { text: s.text, ...(s.files?.length && { files: s.files }) });
         return {};
       }

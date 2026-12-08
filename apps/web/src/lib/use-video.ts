@@ -26,7 +26,7 @@ export type VideoState = {
  */
 export function useVideo(t: Transport, thread: string | undefined): VideoState {
   const [s, set] = useState<Omit<VideoState, "reload"> & { thread?: string }>({});
-  const soon = useRef(() => {});
+  const soon = useRef((_fresh?: boolean) => {});
 
   useEffect(() => {
     if (!thread) return;
@@ -59,7 +59,9 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
         set((now) => ({ ...(now.thread === thread ? now : {}), thread, error }));
       }
     };
-    soon.current = () => {
+    soon.current = (fresh) => {
+      // After a change, an answer already on its way may be from before it: it's dropped.
+      if (fresh) asked++;
       timer ??= setTimeout(load, wait(last, Date.now()));
     };
     load();
@@ -70,7 +72,13 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
       if (m.type !== "render") return;
       heard++;
       const rendering = m.done ? undefined : { video: m.video, fraction: m.fraction };
-      set((now) => (now.thread === thread ? { ...now, rendering, failed: m.error } : now));
+      // Kept even before the first answer: the video itself never says a draft failed.
+      set((now) => ({
+        ...(now.thread === thread ? now : {}),
+        thread,
+        rendering,
+        failed: m.error,
+      }));
       if (m.fraction === undefined) soon.current();
     });
     return () => {
@@ -80,7 +88,7 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     };
   }, [t, thread]);
 
-  const reload = useCallback(() => soon.current(), []);
+  const reload = useCallback(() => soon.current(true), []);
   // Another thread's answer, still on screen for a moment after switching, isn't shown.
   return s.thread === thread ? { ...s, reload } : { reload };
 }

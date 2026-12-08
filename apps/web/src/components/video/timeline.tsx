@@ -41,6 +41,8 @@ export function TimelineView(props: {
   const root = useRef<HTMLDivElement>(null);
   /** The control a change was made from, so the keyboard's focus can go back to it. */
   const from = useRef<string>(undefined);
+  /** The control focus last left, which a change made on the way out came from. */
+  const left = useRef<string>(undefined);
   const working = thread.running || thread.waiting;
   const off = working || change.busy;
   const empty = !tl || !(tl.length > 0) || tl.clips.length === 0;
@@ -52,7 +54,8 @@ export function TimelineView(props: {
 
   const edit = (ops: HandOp[]) => {
     if (!tl || off || ops.length === 0) return;
-    from.current = (document.activeElement as HTMLElement | null)?.dataset.hand;
+    // A field that commits as focus leaves it isn't the active element any more.
+    from.current = (document.activeElement as HTMLElement | null)?.dataset.hand ?? left.current;
     change.run(() => w.t.edit(thread.id, { video: tl.name, ops }));
   };
 
@@ -73,7 +76,14 @@ export function TimelineView(props: {
   }, [change.busy]);
 
   return (
-    <div ref={root} className="grid gap-2">
+    <div
+      ref={root}
+      className="grid gap-2"
+      // Before the field's own blur, which is where it commits.
+      onBlurCapture={(e) => {
+        left.current = (e.target as HTMLElement).dataset.hand;
+      }}
+    >
       <div className="flex min-w-0 items-center gap-2">
         <h2 className="text-sm font-semibold">Timeline</h2>
         {video.timelines.length > 1 && tl && (

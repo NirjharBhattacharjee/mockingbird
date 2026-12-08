@@ -469,6 +469,17 @@ test("a draft says it started, how far along it is, and that it's done", async (
   }
 });
 
+test("a message to the agent ends the thread's draft first", async () => {
+  const { thread, call, draft, video, renders, engine } = await setup();
+  await draft();
+  await until(() => engine.asked.length === 1);
+  // The agent renders in the same folder: the draft is gone, and said so, before its turn starts.
+  expect((await call(`/api/threads/${thread}/send`, { text: "go" })).status).toBe(200);
+  expect(engine.asked[0]?.stopped).toBe(true);
+  await until(() => renders().some((m) => m.done));
+  expect((await video()).rendering).toBeUndefined();
+});
+
 test("a change by hand starts a running draft again, and closing ends it", async () => {
   const { r, thread, draft, hand, video, renders, engine } = await setup();
   await draft();
@@ -535,7 +546,18 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     expect(v.outputs[0]?.bytes).toBeGreaterThan(1000);
     expect(v.versions[0]?.changes[0]?.text).toMatch(/clip c1 trimmed/);
 
+    // Past the end of the two minutes of footage: refused, with nothing changed.
+    const past = await hand([{ op: "trim", id: "c1", from: 0, to: 5000 }]);
+    expect([past.status, past.json.error]).toEqual([
+      400,
+      "That's past the end of the footage, which is 120 seconds long.",
+    ]);
+    expect((await hand([{ op: "split", id: "c1", at: 130 }])).status).toBe(400);
+    expect((await video()).versions.length).toBe(2);
+
     // A long one, closed while its ffmpeg runs: no process of it is left, and no file.
+    // ponytail: pgrep is POSIX's, so Windows stops here. List processes with wmic if the kill is ever in doubt there.
+    if (process.platform === "win32") return;
     expect((await hand([{ op: "trim", id: "c1", from: 0, to: 120 }])).status).toBe(200);
     const mine = () => Bun.spawnSync(["pgrep", "-f", dir]).stdout.toString().trim();
     await until(() => mine() !== "", 30_000);

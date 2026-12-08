@@ -144,7 +144,7 @@ test.skipIf(process.platform === "win32")(
 test.skipIf(process.platform === "win32")(
   "closing kills a draft's engine and what it started, and clears what they left",
   async () => {
-    const { got, making, seen, left, gone } = await faked("hang");
+    const { dir, file, got, making, seen, left, gone } = await faked("hang");
     await until(() => making.rendering("t1")?.fraction === 0.5);
     expect([alive(seen.pid), alive(seen.child), left().length]).toEqual([true, true, 2]);
     await making.close();
@@ -152,6 +152,28 @@ test.skipIf(process.platform === "win32")(
     await gone();
     expect(left()).toEqual(["project.json"]);
     expect(got.some((m) => m.done)).toBe(false);
+    // Nothing starts once it's closing: there'd be nobody left to end it.
+    const said = got.length;
+    making.start("t1", dir, { name: "Film", file });
+    expect([making.rendering("t1"), got.length]).toEqual([undefined, said]);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "stopping a thread's draft says it's done, and leaves a render made before it alone",
+  async () => {
+    const { got, making, file, seen, left, gone } = await faked("hang");
+    await until(() => making.rendering("t1")?.fraction === 0.5);
+    // What an agent rendered earlier isn't this draft's to clear. Its own claimed name is.
+    expect(left()).toEqual(["project-draft-1.mp4", "project.json"]);
+    writeFileSync(join(dirname(file), "project-render-1.mp4"), "the agent's");
+    await making.stop("t1");
+    expect(got.at(-1)).toEqual({ type: "render", thread: "t1", video: "Film", done: true });
+    expect(making.rendering("t1")).toBeUndefined();
+    await gone();
+    expect(left()).toEqual(["project-render-1.mp4", "project.json"]);
+    expect(alive(seen.pid)).toBe(false);
+    await making.stop("t1"); // nothing to stop is fine
   },
 );
 
