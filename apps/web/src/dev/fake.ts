@@ -1,6 +1,7 @@
 import type { AgentInfo, Item, Project, ServerMessage, State, Thread } from "@mockingbird/wire";
 import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
+import { fakeVideo } from "./fake-video";
 
 /**
  * A server that lives in the page, used when the URL has `?fake`, so the UI
@@ -138,6 +139,7 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
   const listeners = new Set<(m: ServerMessage) => void>();
   /** Each thread's reply that is still being said, by its item's id. Stop takes it out. */
   const replying = new Map<string, string>();
+  const video = fakeVideo();
   let ids = 0;
 
   const emit = (m: ServerMessage) =>
@@ -225,6 +227,7 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
     send: async (id, s) => {
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });
+      if (/preview/i.test(s.text)) video.render(id);
       reply(
         id,
         `On it. Here's my plan for **${s.text}**:\n\n1. Watch the footage\n2. Make the edit\n3. Show you the result`,
@@ -242,6 +245,9 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
       change(id, { waiting: false });
       reply(id, a.answer.allow ? "Thanks, carrying on with that." : "All right, I won't.");
     },
+    video: (id) => video.video(id),
+    back: (id, g) => video.back(id, g.version),
+    keep: (id) => video.keep(id),
     upload: async (file) => `/uploads/${file.name}`,
     subscribe: (fn) => {
       listeners.add(fn);

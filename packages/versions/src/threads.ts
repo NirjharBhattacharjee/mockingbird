@@ -1,6 +1,8 @@
 import {
+  copyFileSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -10,7 +12,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
-import { must, projectId, projectOf } from "./git.ts";
+import { git, must, projectId, projectOf, saveNow } from "./git.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -142,4 +144,66 @@ export function newThread(dir: string, name: string, home: string, from?: string
   must(from ?? main, ["worktree", "add", "-q", "-b", name, path]);
   linkLibrary(main, path);
   return path;
+}
+
+/** The tree a folder's latest version holds, or "" before its first. */
+const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
+
+/**
+ * Whether the thread at `dir` holds an edit the project folder doesn't have
+ * as its latest. Work a failed save left unsaved counts: keeping saves it first.
+ */
+export function differs(dir: string): boolean {
+  return (
+    tree(dir) !== tree(threadDir(dir, "")) || git(dir, ["status", "--porcelain"]).out.trim() !== ""
+  );
+}
+
+/**
+ * Copies into the project folder the files the thread's edit plays that no
+ * version holds and the project doesn't have: a motion render made in the
+ * thread and laid over the video. Without them the kept edit would name
+ * files that only the thread has.
+ */
+function carry(dir: string, main: string): void {
+  for (const name of must(dir, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean)) {
+    const file = join(dir, name);
+    const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
+    for (const { path } of project
+      ? [...project.clips, ...project.inserts, ...project.audio]
+      : []) {
+      if (!path || isAbsolute(path)) continue;
+      const from = resolve(dirname(file), path);
+      const inside = relative(dir, from);
+      if (inside.startsWith("..") || isAbsolute(inside)) continue;
+      const to = join(main, inside);
+      // A link is the project's own file already. Only what the thread made is copied.
+      if (existsSync(to) || !lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
+      mkdirSync(dirname(to), { recursive: true });
+      copyFileSync(from, to);
+    }
+  }
+}
+
+/**
+ * Makes the thread at `dir`'s edit the project folder's, as a new version
+ * titled `Kept: <title>`, so the project's own edit before it can be gone
+ * back to. Both folders' unsaved work is saved first; if that fails,
+ * nothing is changed.
+ */
+export function keep(dir: string, title: string): string {
+  const main = threadDir(dir, "");
+  try {
+    saveNow(dir);
+    saveNow(main);
+  } catch (error) {
+    throw new Error(
+      `Your latest changes couldn't be saved, so nothing was changed: ${(error as Error).message}`,
+    );
+  }
+  const id = must(dir, ["rev-parse", "HEAD"]).trim();
+  // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
+  must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+  carry(dir, main);
+  return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
 }

@@ -18,6 +18,7 @@ import type {
 } from "@mockingbird/wire";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { type Context, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
+import { video } from "./video.ts";
 
 /** The routes in `packages/wire`, each answering JSON. */
 
@@ -46,6 +47,7 @@ const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "
 
 export function api(ctx: Context & { home: string }, turns: Runs) {
   const { ws } = ctx;
+  const side = video(ctx, turns);
 
   const thread = (t: WorkspaceThread): Thread => ({
     id: t.id,
@@ -105,7 +107,7 @@ export function api(ctx: Context & { home: string }, turns: Runs) {
     const b = (body ?? {}) as Record<string, unknown>;
     const projectPath = path.match(/^\/api\/projects\/([^/]+)$/);
     const threadsPath = path.match(/^\/api\/projects\/([^/]+)\/threads$/);
-    const m = path.match(/^\/api\/threads\/([^/]+)(?:\/(send|stop|answer))?$/);
+    const m = path.match(/^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep))?$/);
     if (path === "/api/projects") {
       const n = b as NewProject;
       const p =
@@ -156,6 +158,8 @@ export function api(ctx: Context & { home: string }, turns: Runs) {
         turns.send(t, { text: s.text, ...(s.files?.length && { files: s.files }) });
         return {};
       }
+      if (m[2] === "back") return side.back(t, b);
+      if (m[2] === "keep") return side.keep(t);
       if (m[2] === "stop") {
         turns.stop(t.id);
         return {};
@@ -225,6 +229,15 @@ export function api(ctx: Context & { home: string }, turns: Runs) {
     async handle(req: Request, url: URL): Promise<Response> {
       try {
         if (req.method === "GET" && url.pathname === "/api/state") return Response.json(state());
+        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output)$/);
+        if (req.method === "GET" && seen) {
+          return await side.get(
+            findThread(decodeURIComponent(seen[1] as string)),
+            seen[2] as string,
+            req,
+            url,
+          );
+        }
         if (req.method !== "POST") throw new Refuse(405, "There's nothing to get at that address.");
         if (url.pathname === "/api/uploads") return Response.json(await upload(req, url));
         let body: unknown;

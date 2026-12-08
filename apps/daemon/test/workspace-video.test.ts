@@ -1,0 +1,281 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Agent, type Script, scripted } from "@mockingbird/agents";
+import { edit, load } from "@mockingbird/timeline";
+import { saveVersion } from "@mockingbird/versions";
+import type { State, ThreadVideo } from "@mockingbird/wire";
+import { workspaceDb } from "../src/workspace/projects.ts";
+import { type Running, startServer } from "../src/workspace/server.ts";
+
+const dirs: string[] = [];
+const servers: Running[] = [];
+const temp = () => {
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-video-")));
+  dirs.push(d);
+  return d;
+};
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.stop();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+const CLIP = "../../footage/a.mp4";
+
+/**
+ * A server with a project whose one clip is under `footage/`, and a thread
+ * of it. `footage` writes the clip; a fake one has any bytes.
+ */
+async function setup(o: { agents?: Agent[]; footage?: (file: string) => void } = {}) {
+  const home = temp();
+  process.env.MOCKINGBIRD_PROJECTS = temp();
+  const r = await startServer({ home, port: 0, agents: o.agents ?? [scripted()] });
+  servers.push(r);
+  const base = `http://127.0.0.1:${r.port}`;
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    fetch(base + path, { headers: { authorization: `Bearer ${r.token}`, ...headers } });
+  const call = async (path: string, body: unknown) => {
+    const res = await fetch(base + path, {
+      method: "POST",
+      headers: { authorization: `Bearer ${r.token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  };
+  const folder = join(temp(), "Film");
+  mkdirSync(join(folder, "footage"), { recursive: true });
+  (o.footage ?? ((f) => writeFileSync(f, "not really a video")))(join(folder, "footage", "a.mp4"));
+  const file = join(folder, "videos", "Film", "project.json");
+  edit(file, [{ op: "add", type: "clip", path: CLIP, from: 0, to: 2 }]);
+  const project = (await call("/api/projects", { folder })).json.project as string;
+  const thread = (await call(`/api/projects/${project}/threads`, {})).json.thread as string;
+  const db = workspaceDb(home);
+  const dir = db.thread(thread)?.dir ?? "";
+  db.close();
+  const video = async () =>
+    (await (await get(`/api/threads/${thread}/video`)).json()) as ThreadVideo;
+  return { r, home, base, get, call, folder, file, thread, dir, video };
+}
+
+test("the video side lists versions with what changed, the timeline, and whether to keep", async () => {
+  const { get, call, file, thread, dir, video } = await setup();
+  const mine = join(dir, "videos", "Film", "project.json");
+  expect((await video()).canKeep).toBe(false);
+  edit(mine, [
+    { op: "add", type: "clip", path: CLIP, from: 1, to: 2 },
+    {
+      op: "add",
+      type: "text",
+      text: "A title that is longer than forty characters, by far",
+      from: 0.5,
+      to: 1,
+    },
+  ]);
+  saveVersion(dir);
+
+  const v = await video();
+  expect(v.canKeep).toBe(true);
+  expect(v.versions.map((x) => x.title)).toEqual([
+    expect.stringContaining("clip c2 added"),
+    "Added to mockingbird",
+  ]);
+  const added = v.versions[0]?.changes[0];
+  expect(added?.text).toStartWith("clip c2 added at 0:02.0");
+  expect(added?.after).toBe(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=1`);
+  const [timeline] = v.timelines;
+  expect(timeline?.name).toBe("Film");
+  expect(timeline?.length).toBe(3);
+  expect(timeline?.clips.map((c) => [c.start, c.length, c.label])).toEqual([
+    [0, 2, "a"],
+    [2, 1, "a"],
+  ]);
+  expect(timeline?.clips[0]?.still).toBe(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`);
+  expect(timeline?.texts[0]).toMatchObject({ start: 0.5, length: 0.5 });
+  expect(timeline?.texts[0]?.label.length).toBe(40);
+  expect(timeline?.captions).toBe(false);
+
+  // Keeping makes the project folder's edit the thread's, as a version of its own.
+  expect((await call(`/api/threads/${thread}/keep`, {})).status).toBe(200);
+  expect(load(file).project.clips.length).toBe(2);
+  expect((await video()).canKeep).toBe(false);
+
+  // Going back restores the earlier edit in the thread, as one more version.
+  const first = v.versions[1]?.id;
+  expect((await call(`/api/threads/${thread}/back`, { version: first })).status).toBe(200);
+  expect(load(mine).project.clips.length).toBe(1);
+  const after = await video();
+  expect(after.versions.length).toBe(3);
+  expect(after.versions[0]?.title).toStartWith("Went back to");
+  expect(after.canKeep).toBe(true);
+  const bad = await call(`/api/threads/${thread}/back`, { version: "abcdef12" });
+  expect(bad.status).toBe(400);
+  expect(bad.json.error).toBe("That version isn't one of this thread's. Reload the page.");
+  // A still of a file ffmpeg can't read, or with no ffmpeg at all, is no picture.
+  expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`)).status).toBe(404);
+});
+
+test("renders are served whole or in part, and nothing else is", async () => {
+  const { r, base, get, thread, dir, video } = await setup();
+  const at = join(dir, "videos", "Film");
+  // The least an MP4 can be and still be finished: a moov box after its first one.
+  const mp4 = (fill: string) => `\0\0\0\x0c${fill}\0\0\0\x08moov`;
+  writeFileSync(join(at, "project-draft-1.mp4"), mp4("ftypdraf"));
+  await Bun.sleep(10);
+  writeFileSync(join(at, "project-render-1.mp4"), mp4("ftyprend"));
+  // A name render has claimed, a render still being written, and a source the
+  // project plays (a hard link on Windows, so a plain file) aren't renders.
+  writeFileSync(join(at, "project-draft-2.mp4"), "");
+  writeFileSync(join(at, "project-draft-3.mp4"), "\0\0\0\x0cftypdraf\0\0\0\0mdat....");
+  writeFileSync(join(at, "b-roll.mp4"), mp4("ftypsrc "));
+  edit(join(at, "project.json"), [
+    { op: "add", type: "insert", path: "b-roll.mp4", from: 0, to: 1 },
+  ]);
+  const { outputs } = await video();
+  expect(outputs.map((o) => [o.name, o.draft, o.bytes])).toEqual([
+    ["videos/Film/project-render-1.mp4", false, 20],
+    ["videos/Film/project-draft-1.mp4", true, 20],
+  ]);
+  expect(outputs[0]?.url).toBe(
+    `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4`,
+  );
+
+  const whole = await get(outputs[1]?.url ?? "");
+  expect(whole.status).toBe(200);
+  expect(whole.headers.get("content-type")).toBe("video/mp4");
+  expect(whole.headers.get("accept-ranges")).toBe("bytes");
+  expect(await whole.text()).toBe(mp4("ftypdraf"));
+  const part = await get(outputs[1]?.url ?? "", { range: "bytes=4-7" });
+  expect(part.status).toBe(206);
+  expect(part.headers.get("content-range")).toBe("bytes 4-7/20");
+  expect(await part.text()).toBe("ftyp");
+  expect((await get(outputs[1]?.url ?? "", { range: "bytes=20-" })).status).toBe(416);
+
+  const out = (name: string) =>
+    get(`/api/threads/${thread}/output?name=${encodeURIComponent(name)}`);
+  expect((await out("../x.mp4")).status).toBe(400);
+  expect((await out(join(at, "project-draft-1.mp4"))).status).toBe(400);
+  expect((await out("footage/a.mp4")).status).toBe(404); // the library's, not a render
+  const still = (file: string) =>
+    get(`/api/threads/${thread}/still?file=${encodeURIComponent(file)}&t=0`);
+  expect((await still("../Film/footage/a.mp4")).status).toBe(400);
+  expect((await still(join(dir, "footage", "a.mp4"))).status).toBe(400);
+  expect((await still("footage/none.mp4")).status).toBe(400);
+  // A link in the thread's folder to a file outside it and its project isn't followed.
+  const elsewhere = join(temp(), "private.mp4");
+  writeFileSync(elsewhere, "someone else's");
+  symlinkSync(elsewhere, join(at, "linked.mp4"));
+  expect((await still("videos/Film/linked.mp4")).status).toBe(400);
+  expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&w=5000`)).status).toBe(400);
+
+  // Without the token none of it answers, so another site's <img> or <video> gets nothing.
+  for (const path of [
+    `/api/threads/${thread}/video`,
+    `/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`,
+    outputs[0]?.url ?? "",
+  ]) {
+    expect((await fetch(base + path)).status).toBe(403);
+  }
+  for (const path of ["back", "keep"]) {
+    const res = await fetch(`${base}/api/threads/${thread}/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(res.status).toBe(403);
+  }
+  expect(r.port).toBeGreaterThan(0);
+});
+
+test("going back and keeping wait for the agent to finish", async () => {
+  const long: Script = () =>
+    Array.from({ length: 50 }, (_, i) => ({ type: "text" as const, id: "t", delta: `${i} ` }));
+  const { get, call, thread, video } = await setup({ agents: [scripted(long, { delay: 10 })] });
+  const [version] = (await video()).versions;
+  await call(`/api/threads/${thread}/send`, { text: "go" });
+  const back = await call(`/api/threads/${thread}/back`, { version: version?.id });
+  expect(back.status).toBe(409);
+  expect(back.json.error).toBe("Wait for the agent to finish before going back.");
+  expect((await call(`/api/threads/${thread}/keep`, {})).status).toBe(409);
+  await call(`/api/threads/${thread}/stop`, {});
+  const running = async () => {
+    const s = (await (await get("/api/state")).json()) as State;
+    return s.projects.flatMap((p) => p.threads).some((t) => t.running);
+  };
+  for (let i = 0; i < 200 && (await running()); i++) await Bun.sleep(10);
+  expect((await call(`/api/threads/${thread}/back`, { version: version?.id })).status).toBe(200);
+});
+
+/** A JPEG's width, from its first frame header. */
+function width(jpg: Uint8Array): number {
+  for (let i = 0; i < jpg.length - 8; i++) {
+    if (jpg[i] === 0xff && (jpg[i + 1] === 0xc0 || jpg[i + 1] === 0xc2)) {
+      return ((jpg[i + 7] ?? 0) << 8) | (jpg[i + 8] ?? 0);
+    }
+  }
+  return 0;
+}
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "a still is a JPEG of the clip, made once and kept",
+  async () => {
+    const { home, dir, get, thread } = await setup({
+      footage: (file) => {
+        const made = Bun.spawnSync(
+          [
+            ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+            ...["-i", "testsrc=duration=2:size=320x240:rate=25", "-pix_fmt", "yuv420p", file],
+          ],
+          { stdin: "ignore" },
+        );
+        expect(made.exitCode).toBe(0);
+      },
+    });
+    const url = `/api/threads/${thread}/still?file=footage%2Fa.mp4&t=1`;
+    const one = await get(url);
+    expect(one.status).toBe(200);
+    expect(one.headers.get("content-type")).toBe("image/jpeg");
+    const jpg = new Uint8Array(await one.arrayBuffer());
+    expect([jpg[0], jpg[1]]).toEqual([0xff, 0xd8]);
+    expect(width(jpg)).toBe(480);
+
+    const folder = join(home, "cache", "stills");
+    const [cached] = readdirSync(folder);
+    const made = statSync(join(folder, cached ?? "")).mtimeMs;
+    await Bun.sleep(20);
+    expect((await get(url)).status).toBe(200);
+    expect(statSync(join(folder, cached ?? "")).mtimeMs).toBe(made);
+    expect(readdirSync(folder).length).toBe(1);
+
+    const small = await get(`${url}&w=100`);
+    expect(width(new Uint8Array(await small.arrayBuffer()))).toBe(100);
+    expect(readFileSync(join(folder, cached ?? "")).length).toBe(jpg.length);
+
+    // A playlist is refused: ffmpeg would open whatever it names, a network path on
+    // Windows included. Without the format list this one gives a picture.
+    const at = join(dir, "videos", "Film");
+    const hls = Bun.spawnSync(
+      [
+        ...["ffmpeg", "-nostdin", "-loglevel", "error", "-i", join(dir, "footage", "a.mp4")],
+        ...["-c", "copy", "-f", "hls", "-hls_segment_filename", join(at, "part%d.ts")],
+        join(at, "list.m3u8"),
+      ],
+      { stdin: "ignore" },
+    );
+    expect(hls.exitCode).toBe(0);
+    const list = `/api/threads/${thread}/still?file=videos%2FFilm%2Flist.m3u8&t=1`;
+    expect((await get(list)).status).toBe(404);
+    expect(readdirSync(folder).length).toBe(2);
+  },
+  30_000,
+);

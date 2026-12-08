@@ -17,6 +17,11 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/send          Send            → {}
  *   POST /api/threads/:id/stop          {}              → {}
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
+ *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo
+ *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
+ *   GET  /api/threads/:id/output?name=  a render, with Range → the video file
+ *   POST /api/threads/:id/back          GoBack          → {}
+ *   POST /api/threads/:id/keep          {}              → {}
  *   POST /api/uploads?name=<file name>  the file's bytes → { path }
  *   GET  /api/ws                        a WebSocket: ClientMessage up, ServerMessage down
  *   GET  anything else                  the page
@@ -110,6 +115,56 @@ export type ThreadChange = {
 };
 export type Send = { text: string; files?: string[] };
 export type AnswerQuestion = { question: string; answer: Answer };
+
+/**
+ * The video beside a thread's conversation (#382): what it rendered, what
+ * each version changed, and what's on its timeline. The page asks for it
+ * when a thread opens and again whenever one of the thread's turns ends or
+ * a tool finishes. Every address in it is a path on this server, ready to
+ * be an `<img>` or `<video>` source. Times are seconds in the finished
+ * video.
+ */
+export type ThreadVideo = {
+  /** Renders in the thread's folder, newest first. */
+  outputs: Output[];
+  /** The thread's versions, newest first. The first is what the thread holds now. */
+  versions: VersionInfo[];
+  /** Each video in the project, as the thread has it now. */
+  timelines: Timeline[];
+  /** True when the thread's edit differs from the project's own, so keeping it would change something. */
+  canKeep: boolean;
+};
+
+/** A rendered file. `draft` is a quick preview at half the size. */
+export type Output = { name: string; url: string; at: number; bytes: number; draft: boolean };
+
+/** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */
+export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };
+
+/** One change in a sentence, with the frame that shows it before and after, when there is one. */
+export type Changed = { text: string; before?: string; after?: string };
+
+/** A video's timeline, read from its project file. */
+export type Timeline = {
+  /** The video's name, as `State`'s `Video.name`. */
+  name: string;
+  /** Seconds. */
+  length: number;
+  /** The clips, in order, end to end. */
+  clips: Bar[];
+  texts: Bar[];
+  /** Pictures and clips laid over the video (b-roll, overlays, generated graphics). */
+  inserts: Bar[];
+  /** Music and other sound added under the video. */
+  sound: Bar[];
+  /** Whether captions are on. */
+  captions: boolean;
+};
+
+/** Something on a timeline: where it starts, how long it lasts, what to call it, and a frame of it when it has one. */
+export type Bar = { id: string; start: number; length: number; label: string; still?: string };
+
+export type GoBack = { version: string };
 
 /**
  * What the desktop app adds to the page, as `window.mockingbirdDesktop`. A

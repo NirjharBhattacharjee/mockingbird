@@ -92,6 +92,7 @@ in a rendered video.
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/` |
+| Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/` |
 
 Threads live outside `.git` because an agent refuses to edit files under it
 (measured on #364). Footage and assets are never copied per thread. A
@@ -99,6 +100,24 @@ thread's folder holds links to the project's `footage/` and `assets/`
 (junctions on Windows), so a clip's path such as `../../footage/take1.mov`
 finds the same file from any thread, and a file imported later is in every
 thread at once. Imported files are read-only.
+
+Beside the conversation the page shows the thread's video (#382), from
+`GET /api/threads/:id/video`: its renders (the `render` tool writes
+`<project>-render-N.mp4` beside the project file, and a draft
+`<project>-draft-N.mp4`; a file still being written, or one the project
+plays, isn't listed), its last 30 versions with what each changed, and
+a timeline per project file. A still is one ffmpeg frame, cached by the
+source file's path, size and time, with three made at once at most; with
+no ffmpeg the page shows none. Going back restores a version in the
+thread as a new version. Keeping saves the project folder's own work, then
+makes the thread's edit the project's as a version titled `Kept: <thread>`,
+so the project's edit before it can be gone back to. While the agent is
+working both are refused with a 409 and a sentence saying to wait, and the
+user asks again once it's done. Keeping also copies into the project folder
+any file the thread made that its edit plays and no version holds, such as
+a motion clip. The agent is told to make every change in the project
+file and to render that file, because a render of a footage file on its
+own lands in the library and the page shows none of it.
 
 ## 5. Agents
 
