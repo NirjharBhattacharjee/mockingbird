@@ -1,6 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Chrome, launchChrome, type PageFont, pageFonts } from "@mockingbird/motion";
+import { type Chrome, launchChrome, type PageFont } from "@mockingbird/motion";
+import { findFont, fontChoices, type LibraryFont } from "./fonts.ts";
+import { type Line, linePage, wordsOf } from "./page.ts";
+
+export { CAPTION_FONTS, findFont, fontChoices, libraryFace, libraryFonts } from "./fonts.ts";
+export { type Line, lineOf, linePage, type Placed, pieces } from "./page.ts";
 
 /** One caption: its text, and when it shows, in seconds. */
 export type Cue = { start: number; end: number; text: string };
@@ -40,36 +45,13 @@ export function parseSrt(srt: string): Cue[] {
 }
 
 /**
- * Text height: a share of a tall video's width, as Shorts captions are, or of
- * a wide video's height, as subtitles are (#127). A style's outline is a share of it.
- */
-const TALL_TEXT = 0.075;
-const WIDE_TEXT = 0.05;
-/** How much of the width a line may take before it wraps: subtitles keep clear of the corners. */
-const TALL_LINE = 0.9;
-const WIDE_LINE = 0.6;
-/** The families a caption can be set in: each one `models pull chrome` downloads (#276). */
-export const CAPTION_FONTS = [
-  "Inter",
-  "Montserrat",
-  "Anton",
-  "Archivo Black",
-  "Bebas Neue",
-  "Oswald",
-  "Bangers",
-  "Space Grotesk",
-  "Playfair Display",
-  "Charis SIL",
-] as const;
-
-/**
  * Chinese, Japanese and Korean share Han characters, drawn in each one's own
  * shapes: the first of Noto's three a caption lists draws them (#224). By
  * the captions first: any kana is Japanese, any Hangul Korean. Han alone
  * goes by the language when it's one of the three, and Chinese otherwise.
  */
-export function hanOrder(language: string | undefined, texts: string[]): string[] {
-  const all = texts.join("");
+export function hanOrder(language: string | undefined, texts: Line[]): string[] {
+  const all = texts.map(wordsOf).join("");
   // What the captions show wins: the setting is the user's, the captions may be another language's.
   const first = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(all)
     ? "ja"
@@ -88,7 +70,9 @@ export function hanOrder(language: string | undefined, texts: string[]): string[
  * `maxChars` narrows a line to about that many characters.
  */
 export type CaptionStyle = {
-  font: (typeof CAPTION_FONTS)[number];
+  /** A pinned family, or a font from the project's library with its file in `fontFile` (#396). */
+  font: string;
+  fontFile?: string;
   weight: number;
   upper: boolean;
   tracking: number;
@@ -170,9 +154,16 @@ const COLOUR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d.,\s%/deg]+\)|[a-z]+)$/i;
 /**
  * A caption style from a preset's name, or `{ preset?, ...fields }` laid
  * over that preset (default `classic`). Throws, naming `what`, on anything
- * it doesn't know. Capitals get 0.06 em of tracking unless it's given.
+ * it doesn't know. Capitals get 0.06 em of tracking unless it's given. A
+ * `font` is a pinned family or one of `library`, a project's own fonts, as
+ * findFont reads it; "any" takes any name, for a project file read where
+ * its library isn't known, and leaves finding it to whoever draws.
  */
-export function captionStyle(v: unknown, what = "captionStyle"): CaptionStyle {
+export function captionStyle(
+  v: unknown,
+  what = "captionStyle",
+  library: LibraryFont[] | "any" = [],
+): CaptionStyle {
   const presets: Record<string, CaptionStyle> = CAPTION_PRESETS;
   const named = (name: unknown) => {
     const p = presets[String(name)];
@@ -223,10 +214,14 @@ export function captionStyle(v: unknown, what = "captionStyle"): CaptionStyle {
     return c;
   };
   if (o.font !== undefined) {
-    if (!(CAPTION_FONTS as readonly string[]).includes(String(o.font))) {
-      throw new Error(`${what}.font is one of ${CAPTION_FONTS.join(", ")}`);
+    const own = library === "any" ? [] : library;
+    const name = typeof o.font === "string" ? o.font.trim() : "";
+    const found = name ? findFont(name, own) : undefined;
+    if (!found && !(name && library === "any")) {
+      throw new Error(`${what}.font is one of ${fontChoices(own)}`);
     }
-    out.font = String(o.font) as CaptionStyle["font"];
+    out.font = found?.family ?? name;
+    if (found?.file) out.fontFile = found.file;
   }
   if (o.weight !== undefined) out.weight = Math.round(num("weight", 100, 1000));
   const flag = (k: string) => {
@@ -253,64 +248,24 @@ export function captionStyle(v: unknown, what = "captionStyle"): CaptionStyle {
 }
 
 /**
- * The style's font, then Noto for scripts it lacks (Han in `han`'s order) and
- * for emoji. No system font: one would draw differently on every machine (#276).
- */
-const families = (font: string, han: string[]) =>
-  [
-    `"${font}"`,
-    ...["Bengali", "Devanagari", "Arabic", "Hebrew", "Thai", "Tamil", ...han].map(
-      (script) => `"Noto Sans ${script}"`,
-    ),
-    '"Noto Color Emoji"',
-    "sans-serif",
-  ].join(",");
-
-/** A word, and whether it's highlighted. */
-type Piece = { text: string; lit: boolean; key?: boolean; glue?: boolean };
-
-/**
- * A caption's paragraphs, each its words: `*marked*` ones lit (the spoken
- * word), `**marked**` ones keywords. A mark inside a word, as in Chinese or
- * Japanese with no spaces (`这是*一*个`), splits it into pieces drawn with no
- * space between (`glue`).
- */
-export function pieces(text: string): Piece[][] {
-  return text.split("\n").map((paragraph) =>
-    paragraph
-      .split(/\s+/)
-      .filter(Boolean)
-      .flatMap((word) =>
-        word
-          .split(/(\*\*[^*]+\*\*|\*[^*]+\*)/)
-          .filter(Boolean)
-          .map((part, i) => {
-            const glue = i > 0 ? { glue: true } : {};
-            if (/^\*\*[^*]+\*\*$/.test(part))
-              return { text: part.slice(2, -2), lit: false, key: true, ...glue };
-            const lit = /^\*[^*]+\*$/.test(part);
-            return { text: lit ? part.slice(1, -1) : part, lit, ...glue };
-          }),
-      ),
-  );
-}
-
-/**
  * Draws each of `texts` into `dir` as a transparent PNG in `style` (white
  * bold text with a black outline unless told otherwise), centred, sized and
  * wrapped for a video `side` pixels wide and `height` high (9:16 if not
  * given), as wide as the video. A word written `*like this*` is drawn in the
- * style's `active` colour. A word too long for a line,
- * like a Japanese sentence with no spaces, breaks between characters.
+ * style's `active` colour. A word too long for a line, like a Japanese
+ * sentence with no spaces, breaks between characters. A text can say where
+ * its middle is across the picture, how big it is and which family it's in
+ * (#396); see linePage.
  *
  * It's drawn as HTML in the headless Chrome at `chrome`, so captions look
  * the same on every OS; `wrap` starts Chrome inside a sandbox, and `fonts`
- * are the ones mockingbird ships (#156). `language` (a Whisper code) picks
- * which shapes Han characters take; see hanOrder. Returns the files in
- * order, or why they couldn't be drawn.
+ * are the ones mockingbird ships (#156), with any from the project's library.
+ * `language` (a Whisper code) picks which shapes Han characters take; see
+ * hanOrder. Returns the files in order and the families whose file Chrome
+ * couldn't load (`unloaded`), or why nothing could be drawn.
  */
 export async function drawCaptions(
-  texts: string[],
+  texts: Line[],
   dir: string,
   side: number,
   height = (side * 16) / 9,
@@ -327,16 +282,9 @@ export async function drawCaptions(
     language?: string;
     style?: CaptionStyle;
   } = {},
-): Promise<{ files: string[] } | { error: string }> {
+): Promise<{ files: string[]; unloaded: string[] } | { error: string }> {
   if (!chromePath) return { error: "no Chrome; `mockingbird models pull chrome` gets it" };
-  const tall = height >= side;
-  const size = Math.round(tall ? side * TALL_TEXT : height * WIDE_TEXT);
-  const outline = size * style.outline;
-  // ponytail: a character is taken as half the text height wide, so maxChars is about that many.
-  const margin = Math.max(
-    (side * (1 - (tall ? TALL_LINE : WIDE_LINE))) / 2,
-    style.maxChars ? (side - style.maxChars * size * 0.5) / 2 : 0,
-  );
+  const look = { side, height, style, han: hanOrder(language, texts), fonts };
   let chrome: Chrome | undefined;
   try {
     chrome = await launchChrome(chromePath, { wrap });
@@ -373,67 +321,12 @@ export async function drawCaptions(
     await send("Emulation.setDefaultBackgroundColorOverride", {
       color: { r: 0, g: 0, b: 0, a: 0 },
     });
-    // The outline is a stroke centred on each glyph's edge with the fill painted
-    // over its inner half, as Core Graphics drew it before #155.
-    const css = [
-      `width:${side}px`,
-      "box-sizing:border-box",
-      `padding:${outline}px ${margin}px`,
-      "text-align:center",
-      `font:${style.weight} ${size}px/normal ${families(style.font, hanOrder(language, texts))}`,
-      `color:${style.fill}`,
-      `-webkit-text-stroke:${outline}px ${style.stroke}`,
-      "paint-order:stroke fill",
-      "overflow-wrap:anywhere",
-      ...(style.upper ? ["text-transform:uppercase"] : []),
-      ...(style.tracking ? [`letter-spacing:${style.tracking}em`] : []),
-      ...(style.shadow ? [`text-shadow:0 ${size * 0.05}px ${size * 0.2}px rgba(0,0,0,0.6)`] : []),
-      // Arabic and Hebrew read right to left, each paragraph by its own first letter (#276).
-      "unicode-bidi:plaintext",
-    ].join(";");
-    const key = `color:${style.keyword ?? style.active};font-size:1.15em`;
-    // The spoken word: its colour, on a pill without the outline if there's one.
-    const lit = [
-      `color:${style.active}`,
-      ...(style.pop && style.pop !== 1 ? [`font-size:${style.pop}em`] : []),
-      ...(style.pill
-        ? [
-            `background:${style.pill}`,
-            "-webkit-text-stroke:0",
-            "text-shadow:none",
-            "padding:0 0.18em",
-            "border-radius:0.22em",
-            "box-decoration-break:clone",
-          ]
-        : []),
-    ].join(";");
     const files: string[] = [];
     for (const [n, text] of texts.entries()) {
-      // Built with textContent, so a caption is only ever text, never markup.
       const { result } = await send<{ result: { value: number } }>("Runtime.evaluate", {
         awaitPromise: true,
         returnByValue: true,
-        expression: `(async () => {
-          if (!document.fonts.size) { ${pageFonts(fonts)} }
-          while (document.readyState !== "complete") await new Promise((r) => setTimeout(r, 10));
-          document.body.style.margin = "0";
-          const box = document.createElement("div");
-          box.style.cssText = ${JSON.stringify(css)};
-          ${JSON.stringify(pieces(text))}.forEach((words, p) => {
-            if (p) box.append(document.createElement("br"));
-            words.forEach((word, w) => {
-              if (w && !word.glue) box.append(" ");
-              const span = document.createElement("span");
-              span.textContent = word.text;
-              if (word.lit) span.style.cssText = ${JSON.stringify(lit)};
-              if (word.key) span.style.cssText = ${JSON.stringify(key)};
-              box.append(span);
-            });
-          });
-          document.body.replaceChildren(box);
-          await document.fonts.ready;
-          return Math.ceil(box.getBoundingClientRect().height);
-        })()`,
+        expression: linePage(text, look),
       });
       const { data } = await send<{ data: string }>("Page.captureScreenshot", {
         format: "png",
@@ -444,7 +337,12 @@ export async function drawCaptions(
       writeFileSync(file, Buffer.from(data, "base64"));
       files.push(file);
     }
-    return { files };
+    // A face Chrome asked for and couldn't read: what was set in it is drawn in the next family (#396).
+    const { result } = await send<{ result: { value: string[] } }>("Runtime.evaluate", {
+      returnByValue: true,
+      expression: `[...document.fonts].filter((f) => f.status === "error").map((f) => f.family.replace(/^"|"$/g, ""))`,
+    });
+    return { files, unloaded: [...new Set(result.value)] };
   } catch (error) {
     return { error: `drawing in Chrome failed: ${error instanceof Error ? error.message : error}` };
   } finally {

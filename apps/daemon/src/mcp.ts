@@ -23,12 +23,13 @@ import {
   captionStyle,
   drawCaptions,
   hanOrder,
+  lineOf,
   parseSrt,
 } from "@mockingbird/captions";
 import type { MusicParams, PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
-import { compile, lengthOf, load, type Move } from "@mockingbird/timeline";
-import { captionFonts, captionFontWarning } from "./captions/burn.ts";
+import { type Compiled, compile, lengthOf, load, type Move } from "@mockingbird/timeline";
+import { captionFonts, captionFontWarning, projectFonts, unloaded } from "./captions/burn.ts";
 import { cutCaptions } from "./captions/cues.ts";
 import { CAPTION_STYLE_SCHEMA } from "./captions/style.schema.ts";
 import { CAPTIONS_Y, lookCaptions } from "./captions/style.ts";
@@ -591,8 +592,8 @@ function outputFor(
   }
 }
 
-/** Text drawn over a stretch of the finished video, its middle at `y` of the height. */
-export type Text = { text: string; from: number; to: number; y?: number };
+/** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */
+export type Text = Compiled["texts"][number] & { fontFile?: string };
 
 /** A picture or video laid over the finished video from `from` to `to` seconds; its sound isn't used. */
 export type Insert = { path: string; from: number; to: number } & Look;
@@ -1199,6 +1200,7 @@ const ENGINE = createHash("sha256")
   .update(readFileSync(join(import.meta.dir, "captions/burn.ts")))
   .update(readFileSync(join(import.meta.dir, "captions/style.ts")))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions", import.meta.dir)))
+  .update(readFileSync(join(import.meta.dir, "../../../packages/captions/src/page.ts")))
   .digest("hex");
 
 /**
@@ -1252,11 +1254,11 @@ async function segmented(
   let target: string | undefined;
   let made = false;
   try {
-    const lines = [...cues.map((c) => c.text), ...texts.map((t) => t.text)];
+    const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
     const [width, height] = (split ? "1080x1920" : size).split("x").map(Number);
     const chrome = lines.length ? findChrome() : undefined;
     const wrap = noNetwork();
-    const fonts = captionFonts();
+    const fonts = captionFonts(style, texts);
     const language = spoken ?? spokenLanguage();
     // Which shapes Han characters take: in the segment key, since it changes what's drawn.
     const han = hanOrder(language, lines);
@@ -1268,7 +1270,7 @@ async function segmented(
           language,
           style,
         })
-      : { files: [] };
+      : { files: [], unloaded: [] };
     if (!("files" in drawn)) return undefined;
     const images = drawn.files;
     const layers = [
@@ -1405,7 +1407,7 @@ async function segmented(
     }
     made = true;
     const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock((await probe(target)).seconds * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}`;
+    return `${target} (${fineClock((await probe(target)).seconds * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
     if (!made && target) rmSync(target, { force: true });
     rmSync(dir, { recursive: true, force: true });
@@ -1638,7 +1640,7 @@ async function renderCut(
   let sidecar = false;
   let made = false;
   try {
-    const lines = [...cues.map((c) => c.text), ...texts.map((t) => t.text)];
+    const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
     const [width, height] = (split ? "1080x1920" : frameSize).split("x").map(Number);
     // Drawn in the pinned Chrome, started under the no-network sandbox where there is one (#157).
     const chrome = lines.length ? findChrome() : undefined;
@@ -1646,7 +1648,7 @@ async function renderCut(
     const drawn = await drawCaptions(lines, dir, width ?? 1080, height, {
       chrome,
       wrap,
-      fonts: captionFonts(),
+      fonts: captionFonts(style, texts),
       language: language ?? spokenLanguage(),
       style,
     });
@@ -1770,9 +1772,10 @@ async function renderCut(
     made = true;
     const lost =
       texts.length && !images ? `; the text couldn't be drawn${why}, so it's left out` : "";
-    if (!text) return `${target} (${length})${lost}`;
+    if (!text) return `${target} (${length})${lost}${unloaded(drawn)}`;
     if (burn) return `${target} (${length}), captions burned in by ffmpeg${why}${lost}`;
-    if (!sidecar) return `${target} (${length}), captions drawn on the picture${lost}`;
+    if (!sidecar)
+      return `${target} (${length}), captions drawn on the picture${lost}${unloaded(drawn)}`;
     return `${target} (${length}), captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here${why}; an editor such as CapCut can burn in the .srt.`;
   } finally {
     // The claimed names stay only if the video and its .srt were both made.
@@ -2155,6 +2158,8 @@ async function renderProject(
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
   const source = await probe(first);
+  // Each font found among the pinned ones and the project's library (#396).
+  const set = projectFonts(file, cut);
   const laid = soundOnly
     ? { inserts: [], sounds: [] }
     : await overlays(
@@ -2168,11 +2173,8 @@ async function renderProject(
     split: cut.split,
     captions: said,
     captionsY: cut.captions?.y ?? CAPTIONS_Y,
-    captionStyle: captionStyle(
-      lookCaptions(cut.captions?.style, "captions.style"),
-      "captions.style",
-    ),
-    texts: soundOnly ? [] : cut.texts,
+    captionStyle: set.style,
+    texts: soundOnly ? [] : set.texts,
     inserts: laid.inserts,
     adjust: soundOnly ? [] : cut.adjust,
     sounds: [...(await beds(cut, log)), ...laid.sounds],
@@ -2186,7 +2188,7 @@ async function renderProject(
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
   });
-  return lookNote ? `${done}\n${lookNote}` : done;
+  return `${done}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
 }
 
 /** An insert's box: an area, and the `path` `track` gives to move it with a subject. */

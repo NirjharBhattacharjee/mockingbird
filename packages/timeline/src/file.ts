@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { apply, check, type Gaps, outline, type Project, type Words } from "./index.ts";
+import { checkFonts } from "./text.ts";
 
 /** The project file on disk: reading it, saving it whole, and `edit`, which does both. */
 
@@ -55,12 +56,14 @@ export function save(file: string, p: Project): void {
 /**
  * `ops` applied to the project in `file` (made if it isn't there) and saved,
  * then its outline. No ops only reads it. `words` is needed for cut_words,
- * and `gaps` lets its cuts land in the silences.
+ * and `gaps` lets its cuts land in the silences. A font the ops give a text
+ * or the captions has to be there, pinned or in the project's library.
  */
 export function edit(file: string, ops: unknown[], words?: Words, gaps?: Gaps): string {
   const { project, created } = load(file);
   // ponytail: no lock, so two edits of one file at once keep the last one's; a lock file if agents start doing that.
   const { project: next, notes } = apply(project, ops, words, gaps);
+  checkFonts(file, project, next);
   if (ops.length || created) save(file, next);
   return [...(created ? [`Made ${file}.`] : []), ...notes, outline(next, file)].join("\n");
 }

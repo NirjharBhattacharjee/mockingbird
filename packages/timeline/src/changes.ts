@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { fixChanges } from "./fixes.ts";
 import { check, type Insert, lengthOf, type Project, starts } from "./index.ts";
-import { captions, placed, raised, retimed, secs } from "./words.ts";
+import { captions, fonted, type Placed, placed, raised, retimed, secs, sized } from "./words.ts";
 
 export { titleOf } from "./words.ts";
 
@@ -158,7 +158,7 @@ function clips(a: Project, b: Project, out: Change[]) {
   }
 }
 
-type Timed = { id: string; clip?: string; from?: number; to?: number; at?: number; y?: number };
+type Timed = { id: string; clip?: string; from?: number; to?: number; at?: number } & Placed;
 const KINDS = { texts: "text", inserts: "", audio: "sound", adjust: "adjustment layer" } as const;
 
 /** What a thing laid over the video is called: a picture, a motion graphic (`.html`), or a video on top of the edit. */
@@ -209,9 +209,14 @@ function items(a: Project, b: Project, out: Change[]) {
       const [was1, now1] = [tied(a, was.clip), tied(b, x.clip)];
       const A = was as Record<string, unknown>;
       const B = x as Record<string, unknown>;
-      const diff = fields(A, B, ["id", "y", "box", "from", "to", "at", "clip", "text"]);
+      const diff = fields(A, B, [
+        ...["id", "y", "x", "size", "font", "box"],
+        ...["from", "to", "at", "clip", "text"],
+      ]);
       const said = [
         key === "texts" && raised(was, x),
+        key === "texts" && sized(was, x),
+        key === "texts" && fonted(was, x),
         key === "inserts" && placed((was as Insert).box, (x as Insert).box),
         was.clip !== x.clip && (now1 ? `now goes with clip ${now1}` : "no longer goes with a clip"),
         retimed(was, x),
