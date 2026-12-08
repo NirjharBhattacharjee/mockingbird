@@ -48,7 +48,7 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
           folders: libraryFolders(dirname(script)),
         });
         // A page in a versioned project folder is part of the edit (#370).
-        saveVersion(dirname(script), `motion page ${basename(script)} rendered`);
+        saveVersion(dirname(script), `Motion page ${basename(script)} rendered`);
         return out;
       },
     },

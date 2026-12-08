@@ -87,11 +87,11 @@ test("the video side lists versions with what changed, the timeline, and whether
   const v = await video();
   expect(v.canKeep).toBe(true);
   expect(v.versions.map((x) => x.title)).toEqual([
-    expect.stringContaining("clip c2 added"),
+    expect.stringContaining("Clip 2 added"),
     "Added to mockingbird",
   ]);
   const added = v.versions[0]?.changes[0];
-  expect(added?.text).toStartWith("clip c2 added at 0:02.0");
+  expect(added?.text).toStartWith("Clip 2 added at 0:02.0");
   expect(added?.after).toBe(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=1`);
   const [timeline] = v.timelines;
   expect(timeline?.name).toBe("Film");

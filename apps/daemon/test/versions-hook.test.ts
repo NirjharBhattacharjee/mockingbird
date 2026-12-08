@@ -30,8 +30,8 @@ test("edit saves a version in a versioned project, one per call that changes it 
   await edit({ project, ops: [] }); // reading the outline isn't a version
   await edit({ project, ops: [{ op: "trim", id: "c1", to: 3 }] });
   expect(versions(dir).map((v) => v.title)).toEqual([
-    "clip c1 trimmed 1s shorter: ends 1s earlier",
-    "clip c1 added at 0:00.0 (a.mp4 0s–4s)",
+    "Clip 1 (a.mp4) trimmed 1s shorter: ends 1s earlier",
+    "Clip 1 added at 0:00.0 (a.mp4, 0s to 4s)",
   ]);
 });
 

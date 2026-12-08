@@ -50,7 +50,7 @@ test("a new project has its folders, a first video and a version, and is listed"
   expect(videos(p.dir)).toEqual([
     { name: "My Launch Video", file: join(p.dir, "videos", "My Launch Video", "project.json") },
   ]);
-  expect(versions(p.dir).map((v) => v.title)).toEqual(["video My Launch Video added"]);
+  expect(versions(p.dir).map((v) => v.title)).toEqual(["Video My Launch Video added"]);
   expect(ws.projects().map((x) => x.id)).toEqual([p.id]);
   expect(findProject(ws, "my launch video").dir).toBe(p.dir);
   expect(() => createProject(ws, "My Launch Video", join(p.dir, ".."))).toThrow("already there");

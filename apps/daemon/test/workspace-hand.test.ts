@@ -154,17 +154,17 @@ test("each kind of change by hand changes the project file, as one version, and 
   const steps: [op: object, said: RegExp, check: () => void][] = [
     [
       { op: "trim", id: "c1", to: 3 },
-      /clip c1 trimmed/,
+      /^Clip 1 \(a\.mp4\) trimmed 1s shorter/,
       () => expect(load(file).project.clips[0]).toMatchObject({ from: 0, to: 3 }),
     ],
     [
       { op: "split", id: "c1", at: 2 },
-      /clip c3 added at 0:02/,
+      /Clip 2 added at 0:02/,
       () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c1", "c3", "c2"]),
     ],
     [
       { op: "move", id: "c2", index: 0 },
-      /clips reordered: c2, c1, c3/,
+      /^Clip 1 \(a\.mp4\) moved earlier \(was clip 3\)$/,
       () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c2", "c1", "c3"]),
     ],
     [
@@ -190,7 +190,7 @@ test("each kind of change by hand changes the project file, as one version, and 
     ],
     [
       { op: "remove", id: "c3" },
-      /clip c3 removed/,
+      /^Clip removed \(was clip 3 at /,
       () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c2", "c1"]),
     ],
   ];
@@ -544,7 +544,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       ["videos/Film/project-draft-1.mp4", true],
     ]);
     expect(v.outputs[0]?.bytes).toBeGreaterThan(1000);
-    expect(v.versions[0]?.changes[0]?.text).toMatch(/clip c1 trimmed/);
+    expect(v.versions[0]?.changes[0]?.text).toMatch(/^Clip 1 \(a\.mp4\) trimmed/);
 
     // Past the end of the two minutes of footage: refused, with nothing changed.
     const past = await hand([{ op: "trim", id: "c1", from: 0, to: 5000 }]);

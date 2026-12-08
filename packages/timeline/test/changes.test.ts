@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, read, titleOf } from "../src/changes.ts";
@@ -32,16 +32,16 @@ test("says each change in words, with the frames before and after", () => {
   ]);
   const changes = describe(a, load(file).project);
   expect(changes.map((c) => c.text)).toEqual([
-    "clip c1 trimmed 1.2s shorter: starts 1.2s later",
-    "clips reordered: c2, c1",
-    'text "Hello" added at 0:01.0',
-    "captions turned on",
+    "Clip 2 (a.mp4) trimmed 1.2s shorter: starts 1.2s later",
+    "Clip 1 (b.mp4) moved earlier (was clip 2)",
+    'Text "Hello" added at 0:01.0',
+    "Captions turned on",
   ]);
   expect(changes[0]?.before).toEqual({ path: "a.mp4", t: 0 });
   expect(changes[0]?.after).toEqual({ path: "a.mp4", t: 1.2 });
   // The text is 1 s into c2, which now opens the video: 3 s into b.mp4.
   expect(changes[2]?.after).toEqual({ path: "b.mp4", t: 3 });
-  expect(titleOf(changes)).toBe("clip c1 trimmed 1.2s shorter: starts 1.2s later (+3 more)");
+  expect(titleOf(changes)).toBe("Clip 2 (a.mp4) trimmed 1.2s shorter: starts 1.2s later (+3 more)");
 });
 
 test("a removed clip and a first version", () => {
@@ -49,9 +49,51 @@ test("a removed clip and a first version", () => {
   const a = load(file).project;
   edit(file, [{ op: "remove", id: "c2" }]);
   expect(describe(a, load(file).project).map((c) => c.text)).toEqual([
-    "clip c2 removed (was at 0:04.0, b.mp4)",
+    "Clip removed (was clip 2 at 0:04.0, b.mp4)",
   ]);
-  expect(describe(undefined, a)[0]?.text).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s)");
+  expect(describe(undefined, a)[0]?.text).toBe("Clip 1 added at 0:00.0 (a.mp4, 0s to 4s)");
+});
+
+test("clips counted in one cut, a reorder that says what moved, and no ids", () => {
+  const file = base();
+  edit(file, [
+    { op: "add", type: "clip", path: "c.mp4", from: 0, to: 2 },
+    { op: "add", type: "text", text: "Hi", clip: "c1", from: 0, to: 1 },
+    { op: "add", type: "audio", generator: { generator: "bed.js" }, at: 0 },
+  ]);
+  const a = load(file).project;
+  const said = (ops: unknown[]) => {
+    edit(file, ops);
+    const out = describe(a, load(file).project).map((c) => c.text);
+    writeFileSync(file, JSON.stringify(a));
+    return out;
+  };
+  // The first clip goes and the second is trimmed: one is "Clip 1" now, the other says what it was.
+  expect(
+    said([
+      { op: "remove", id: "c1" },
+      { op: "trim", id: "c2", to: 4 },
+    ]),
+  ).toEqual([
+    "Clip 1 (b.mp4) trimmed 1s shorter: ends 1s earlier",
+    "Clip removed (was clip 1 at 0:00.0, a.mp4)",
+    'Text "Hi" removed (was at 0:00.0)',
+  ]);
+  // Every clip in a new place isn't one move.
+  const [, , third] = a.clips;
+  expect(
+    said([
+      { op: "move", id: third?.id, index: 0 },
+      { op: "move", id: "c2", index: 1 },
+    ]),
+  ).toEqual(["Clips put in a new order (they were clips 3, 2, 1)"]);
+  // A text tied to another clip says so by place, and a sound with no file has a name.
+  expect(said([{ op: "set", id: a.texts[0]?.id, clip: "c2" }])).toEqual([
+    'Text "Hi" at 0:04.0 changed: clip 1 → 2',
+  ]);
+  expect(said([{ op: "remove", id: a.audio[0]?.id }])).toEqual([
+    "Sound music removed (was at 0:00.0)",
+  ]);
 });
 
 test("read takes a project and nothing else", () => {
