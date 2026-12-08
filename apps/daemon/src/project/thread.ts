@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import path, { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -15,11 +15,21 @@ import { mockingbirdHome } from "../runtime.ts";
  * engine was started in (`<home>/threads/<project>/<thread>`), which is how
  * the engine of the user's own plugin, started by the same agent, finds it.
  */
-export function threadOf(env = process.env, cwd = process.cwd()): string | undefined {
+export function threadOf(
+  env = process.env,
+  cwd = process.cwd(),
+  p: path.PlatformPath = path,
+): string | undefined {
   if (env.MOCKINGBIRD_THREAD) return env.MOCKINGBIRD_THREAD;
-  const [project, thread] = relative(join(mockingbirdHome(env), "threads"), cwd).split(sep);
-  if (!project || !thread || project === ".." || isAbsolute(project)) return undefined;
-  return join(mockingbirdHome(env), "threads", project, thread);
+  const threads = p.join(mockingbirdHome(env), "threads");
+  // On Windows a folder on another drive has no relative path: `relative`
+  // gives it back absolute (`D:\a\b`), so check the whole result.
+  const rel = p.relative(threads, p.resolve(cwd));
+  if (rel === "" || rel === ".." || rel.startsWith(`..${p.sep}`) || p.isAbsolute(rel))
+    return undefined;
+  const [project, thread] = rel.split(p.sep);
+  if (!project || !thread) return undefined;
+  return p.join(threads, project, thread);
 }
 
 /** Where `path` really is: through a link in its folder, such as a thread's `footage/`. */
