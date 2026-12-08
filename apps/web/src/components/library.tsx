@@ -51,7 +51,14 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
   // ponytail: one file at a time and counted in files, so a big file shows no movement until
   // it's in. fetch can't say how much of an upload has gone; XMLHttpRequest can, if that's missed.
   const bring = async (things: (File | string)[]) => {
-    if (busy || things.length === 0) return;
+    if (things.length === 0) return;
+    if (busy) {
+      // Dropped while others are still coming in: said, not swallowed.
+      const error = "Wait for the files being added to finish, then add those again.";
+      return setResults((all) =>
+        all.some((r) => "error" in r && r.error === error) ? all : [...all, { file: "", error }],
+      );
+    }
     const d = desktop();
     setResults([]);
     setBusy({ done: 0, total: things.length });
@@ -86,7 +93,7 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
       <DialogContent
         className={cn(
           "flex h-dvh max-w-none flex-col gap-0 rounded-none border-0 p-0 max-sm:w-full sm:h-[85vh] sm:max-w-4xl sm:rounded-lg sm:border",
-          dragging && "ring-2 ring-primary",
+          dragging && !busy && "ring-2 ring-primary",
         )}
         onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus()}
         onDragOver={(e) => {
@@ -150,8 +157,9 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
             <div className="grid min-w-0 flex-1 gap-1">
               {said.refused.length > 0 && (
                 <ul role="alert" className="grid gap-1">
-                  {said.refused.map((sentence) => (
-                    <li key={sentence} className="flex items-start gap-2">
+                  {said.refused.map((sentence, n) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: two files can get the same sentence, and the list only grows.
+                    <li key={n} className="flex items-start gap-2">
                       <CircleAlert
                         className="mt-0.5 size-4 shrink-0 text-destructive"
                         aria-hidden
@@ -161,8 +169,9 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
                   ))}
                 </ul>
               )}
-              {said.already.map((sentence) => (
-                <p key={sentence} className="break-words text-muted-foreground">
+              {said.already.map((sentence, n) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: two files can get the same sentence, and the list only grows.
+                <p key={n} className="break-words text-muted-foreground">
                   {sentence}
                 </p>
               ))}

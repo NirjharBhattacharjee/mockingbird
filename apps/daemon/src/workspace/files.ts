@@ -2,7 +2,7 @@ import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
-import { importFile, kindOf, library } from "./library.ts";
+import { importFile, kindOf, library, linkThreads } from "./library.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 import { DRAFT, renders, send } from "./video.ts";
@@ -31,23 +31,35 @@ function typeOf(name: string): string {
  * serves nothing.
  */
 function held(dir: string) {
-  const roots = ["footage", "assets"]
+  const roots = rootsOf(dir);
+  return library(dir).flatMap((i) => {
+    const path = i.path.split(sep).join("/");
+    const found = really(dir, roots, path);
+    return found ? [{ ...i, path, ...found }] : [];
+  });
+}
+
+const rootsOf = (dir: string) =>
+  ["footage", "assets"]
     .map((r) => join(dir, r))
     .filter((r) => existsSync(r))
     .map((r) => realpathSync.native(r));
-  return library(dir).flatMap((i) => {
-    try {
-      const file = join(dir, i.path);
-      const folder = realpathSync.native(dirname(file));
-      if (!roots.some((r) => folder === r || folder.startsWith(r + sep))) return [];
-      // ponytail: when the file's entry last changed, which is when it came in unless it was touched since.
-      const at = lstatSync(file).ctimeMs;
-      return [{ ...i, path: i.path.split(sep).join("/"), real: realpathSync.native(file), at }];
-    } catch {
-      return []; // gone since it was listed
-    }
-  });
+
+/** Where the library file at `path` really is and when it came in, if its folder is the library's own. */
+function really(dir: string, roots: string[], path: string) {
+  try {
+    const file = join(dir, path);
+    const folder = realpathSync.native(dirname(file));
+    if (!roots.some((r) => folder === r || folder.startsWith(r + sep))) return undefined;
+    // ponytail: when the file's entry last changed, which is when it came in unless it was touched since.
+    return { real: realpathSync.native(file), at: lstatSync(file).ctimeMs };
+  } catch {
+    return undefined; // gone since it was listed
+  }
 }
+
+/** A path the listing can hold: a file's own name, straight inside one of the library's folders. */
+const LISTED = /^(?:footage|assets\/(?:pictures|music|fonts))\/([^/\\]+)$/;
 
 /** A video's renders sit beside its project file, in the folder named after it. */
 const titleOf = (name: string) =>
@@ -100,11 +112,18 @@ export function files(ctx: Context & { home: string }) {
     };
   }
 
-  /** The library file at `path`, as the listing gives it. Nothing the listing doesn't hold is served. */
+  /**
+   * The library file at `path`, as the listing gives it. Nothing the listing
+   * wouldn't hold is served. It's checked on its own, so a page of pictures
+   * doesn't list the whole library once for each.
+   */
   function file(p: WorkspaceProject, path: string | null) {
-    const found = held(p.dir).find((i) => i.path === path);
-    if (!found) throw new Refuse(404, "That file isn't in this project's library.");
-    return found;
+    const name = path?.match(LISTED)?.[1];
+    const found = name && !name.startsWith(".") && really(p.dir, rootsOf(p.dir), path as string);
+    if (!found || !statSync(found.real, { throwIfNoEntry: false })?.isFile()) {
+      throw new Refuse(404, "That file isn't in this project's library.");
+    }
+    return { real: found.real, name };
   }
 
   /** A finished video's file, by its name in the listing. */
@@ -179,12 +198,26 @@ export function files(ctx: Context & { home: string }) {
         const done = one(source);
         // A file a browser sent was put on this computer only to be brought in. In or refused,
         // the copy it was sent as isn't kept.
-        const sent = relative(uploads, resolve(source)).split(sep);
-        if (isAbsolute(source) && sent.length === 2 && sent[0] !== "..") {
-          rmSync(join(uploads, sent[0] as string), { recursive: true, force: true });
+        const sent = resolve(source);
+        const [folder, ...rest] = relative(uploads, sent).split(sep);
+        if (isAbsolute(source) && sent.startsWith(uploads + sep) && folder && rest.length === 1) {
+          try {
+            rmSync(join(uploads, folder), { recursive: true, force: true });
+          } catch {
+            // The file is in or refused all the same. What's left is a copy in mockingbird's own folder.
+          }
         }
         return done;
       });
+      // A thread that has no link to a library folder yet gets one: it was started before the
+      // folder was there, and an earlier try at linking it didn't work.
+      const tops = new Set(
+        out.flatMap((f) => ("kind" in f ? [f.kind === "footage" ? "footage" : "assets"] : [])),
+      );
+      const lacking = ctx.ws
+        .threads(p.id)
+        .some((t) => existsSync(t.dir) && [...tops].some((top) => !existsSync(join(t.dir, top))));
+      if (lacking) linkThreads(p.dir);
       if (out.some((f) => "name" in f && !f.already)) ctx.tell({ type: "library", project: p.id });
       return { files: out };
     },

@@ -26,6 +26,11 @@ export function App({ transport: t }: { transport: Transport }) {
   const [drawer, setDrawer] = useState(false);
   /** The project whose library is showing, over the thread, which stays as it is underneath. */
   const [library, setLibrary] = useState<string>();
+  // A library whose project was archived closes for good, not until the project comes back.
+  useEffect(() => {
+    const open = state?.projects.some((p) => p.id === library && !p.archived);
+    if (library && state && !open) setLibrary(undefined);
+  }, [library, state]);
   const watched = useRef(current);
   // Goes up each time a thread is picked, so a slow "new thread" can tell it was overtaken.
   const picks = useRef(0);

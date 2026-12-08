@@ -247,7 +247,8 @@ flowchart LR
   `~/.mockingbird/uploads/`, by the last part of its name only, so a name
   can't lead out of that folder. There's no limit on its size: the token is
   the gate. A file sent to be added to the library is removed from there
-  once it's in or refused.
+  when the library takes or refuses it. One whose request to add it never
+  arrived stays, as a file attached to a message does.
 - **The library's routes read the project's library and nothing else.** A
   file is served only if the library's own listing holds it: a file
   directly in the project's `footage/`, `assets/pictures/`, `assets/music/`

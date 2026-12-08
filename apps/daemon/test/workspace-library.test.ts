@@ -95,6 +95,17 @@ test("one of each kind comes in, is listed with its addresses, and every page is
   expect(told()[0]).toEqual({ type: "library", project: project.id });
 });
 
+test("a thread that lost its link to the library gets it back with the next file", async () => {
+  const { make, add, dir } = await start();
+  const logo = make("logo.png");
+  await add([logo]);
+  expect(existsSync(join(dir, "assets", "pictures", "logo.png"))).toBe(true);
+  // As if the first try at linking hadn't worked: the folder is there, the thread's link isn't.
+  rmSync(join(dir, "assets"));
+  expect((await add([logo])).files).toMatchObject([{ name: "logo.png", already: true }]);
+  expect(existsSync(join(dir, "assets", "pictures", "logo.png"))).toBe(true);
+});
+
 test("a file that's already there isn't copied twice", async () => {
   const { project, make, add, list, told } = await start();
   const take = make("take.mov");

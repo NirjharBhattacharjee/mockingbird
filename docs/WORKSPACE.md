@@ -95,7 +95,7 @@ in a rendered video.
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/` |
-| A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed once it's in or refused |
+| A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it |
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/` |
 
 Threads live outside `.git` because an agent refuses to edit files under it

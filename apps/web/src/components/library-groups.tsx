@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 /** What's open to be watched or looked at. */
-type Viewing = { title: string; url: string; picture?: boolean };
+type Viewing = { title: string; url: string; picture?: boolean; broken?: boolean };
 
 const day = (at: number) =>
   new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -25,6 +25,7 @@ const minute = (at: number) =>
  */
 export function LibraryGroups({ library }: { library: Library }) {
   const [viewing, setViewing] = useState<Viewing>();
+  const broken = () => setViewing((v) => v && { ...v, broken: true });
   const meta = (i: { bytes: number; at: number }) => `${size(i.bytes)} · ${day(i.at)}`;
   const of = (kind: LibraryKind) => library.items.filter((i) => i.kind === kind);
   const [footage, pictures, music, fonts] = [
@@ -130,11 +131,17 @@ export function LibraryGroups({ library }: { library: Library }) {
         {viewing && (
           <DialogContent className="max-w-3xl gap-3 p-4" aria-describedby={undefined}>
             <DialogTitle className="truncate pr-8 text-base">{viewing.title}</DialogTitle>
-            {viewing.picture ? (
+            {viewing.broken ? (
+              // A kind the library takes and the browser can't show, such as MKV or HEIC.
+              <p role="alert" className="py-8 text-center text-sm text-muted-foreground">
+                This kind of file can't be shown here. It can still be used in a video.
+              </p>
+            ) : viewing.picture ? (
               <img
                 src={viewing.url}
                 alt={viewing.title}
                 className="max-h-[70vh] w-full rounded-md object-contain"
+                onError={broken}
               />
             ) : (
               // biome-ignore lint/a11y/useMediaCaption: the user's own footage and renders come with no caption file.
@@ -145,6 +152,7 @@ export function LibraryGroups({ library }: { library: Library }) {
                 playsInline
                 aria-label={viewing.title}
                 className="max-h-[70vh] w-full rounded-md bg-neutral-950"
+                onError={broken}
               />
             )}
           </DialogContent>
