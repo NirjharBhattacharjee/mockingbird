@@ -297,6 +297,29 @@ test("the project's full renders are its finished videos, newest first", async (
   expect((await get(`${at}/thumb?path=footage%2Fa.mp4`)).status).toBe(404);
 });
 
+test("a full render made in a thread is a finished video too, with the thread it's from", async () => {
+  const { get, list, dir, thread } = await start();
+  const film = join(dir, "videos", "Film");
+  writeFileSync(join(film, "project-render-1.mp4"), "\0\0\0\x0cftypmine\0\0\0\x08moov");
+  writeFileSync(join(film, "project-draft-1.mp4"), "\0\0\0\x0cftypdraf\0\0\0\x08moov");
+  const state = (await (await get("/api/state")).json()) as State;
+  const title = state.projects[0]?.threads.find((t) => t.id === thread)?.title;
+  expect(title).toBeTruthy();
+  const { finished } = await list();
+  expect(finished).toMatchObject([
+    {
+      name: `${thread}/videos/Film/project-render-1.mp4`,
+      title: "Film",
+      from: title,
+      url: `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4`,
+      thumb: `/api/threads/${thread}/still?file=videos%2FFilm%2Fproject-render-1.mp4&t=0`,
+    },
+  ]);
+  const whole = await get(finished[0]?.url ?? "");
+  expect(whole.status).toBe(200);
+  expect(await whole.text()).toContain("ftypmine");
+});
+
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "footage and a picture each get a real picture, and a drawing is its own",
   async () => {

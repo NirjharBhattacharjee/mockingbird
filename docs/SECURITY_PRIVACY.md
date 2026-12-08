@@ -259,7 +259,9 @@ flowchart LR
   leads: that's how footage left on another disk is in the library, and
   only someone who can already write the project folder can make one. A
   finished video is served only if it's one of the project's own full
-  renders, found by walking the folder without following links. A file
+  renders, found by walking the folder without following links. One made
+  in a thread is listed with that thread's own addresses, and served by
+  its routes under their checks. A file
   keeps its type only when that's a video, a sound, a picture or a font.
   Anything else goes out as plain bytes with `nosniff`, so nothing in a
   library can be loaded by the page as a script or opened as a page. The

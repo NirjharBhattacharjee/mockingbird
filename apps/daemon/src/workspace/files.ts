@@ -49,7 +49,11 @@ function held(dir: string) {
   });
 }
 
-/** The project's full renders, newest first. A draft isn't a finished video. */
+/** A video's renders sit beside its project file, in the folder named after it. */
+const titleOf = (name: string) =>
+  name.match(/^videos\/([^/]+)\//)?.[1] ?? basename(name, extname(name));
+
+/** The full renders under a folder, newest first. A draft isn't a finished video. */
 const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
 
 export function files(ctx: Context & { home: string }) {
@@ -70,15 +74,29 @@ export function files(ctx: Context & { home: string }) {
           ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
         };
       }),
-      finished: finished(p.dir).map((o) => ({
-        name: o.name,
-        // A video's renders sit beside its project file, in the folder named after it.
-        title: o.name.match(/^videos\/([^/]+)\//)?.[1] ?? basename(o.name, extname(o.name)),
-        url: at("video", "name", o.name),
-        thumb: at("thumb", "video", o.name),
-        at: o.at,
-        bytes: o.bytes,
-      })),
+      finished: [
+        ...finished(p.dir).map((o) => ({
+          name: o.name,
+          title: titleOf(o.name),
+          url: at("video", "name", o.name),
+          thumb: at("thumb", "video", o.name),
+          at: o.at,
+          bytes: o.bytes,
+        })),
+        // A full render made in a thread stays in the thread's folder. It's as finished as one in
+        // the project's, so it's listed too, served by the thread's own routes.
+        ...ctx.ws.threads(p.id).flatMap((t) =>
+          finished(t.dir).map((o) => ({
+            name: `${t.id}/${o.name}`,
+            title: titleOf(o.name),
+            from: t.title,
+            url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
+            thumb: `/api/threads/${enc(t.id)}/still?file=${enc(o.name)}&t=0`,
+            at: o.at,
+            bytes: o.bytes,
+          })),
+        ),
+      ].sort((a, b) => b.at - a.at),
     };
   }
 

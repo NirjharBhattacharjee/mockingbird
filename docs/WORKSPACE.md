@@ -178,10 +178,10 @@ and shown over the page, so the thread underneath keeps its conversation
 and its video. `GET /api/projects/:id/library` lists the files in
 `footage/` and `assets/{pictures,music,fonts}` by kind, each with its name,
 its size, when it came in and the address that serves it, and the
-project's finished videos: the full renders in the project's own folder,
-found the way a thread's are, newest first. A draft isn't one. A thread's
-renders stay in the thread, so one made there isn't listed until it's in
-the project's folder.
+project's finished videos: the full renders in the project's own folder
+and in each of its threads', found the way a thread's are, newest first. A
+draft isn't one. One made in a thread says which thread, and is served by
+that thread's own routes.
 `POST /api/projects/:id/library` takes `{ files }`, full paths on this
 computer, and brings each in with the same import `mockingbird projects
 import` uses: footage to `footage/`, the rest to its folder under

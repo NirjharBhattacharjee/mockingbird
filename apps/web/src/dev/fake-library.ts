@@ -76,7 +76,10 @@ export function fakeLibrary(o: {
           item("fonts", "PlayfairDisplay-Italic.otf", 2.9e5, 6),
         ],
         finished: [
-          video("videos/Interview/project-render-2.mp4", 0.1, 9.4e7, 200),
+          {
+            ...video("t1/videos/Interview/project-render-2.mp4", 0.1, 9.4e7, 200),
+            from: "Short for Instagram",
+          },
           video("videos/Interview/project-render-1.mp4", 1, 8.8e7, 170),
         ],
       },

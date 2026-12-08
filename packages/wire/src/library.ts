@@ -1,6 +1,6 @@
 /**
- * A project's library (#392): its footage, pictures, music and fonts, and the
- * videos finished in the project's own folder. Every address is a path on
+ * A project's library (#392): its footage, pictures, music and fonts, and its
+ * finished videos. Every address is a path on
  * this server, ready to be an `<img>`, `<video>` or `<audio>` source. Times
  * are ms since the epoch.
  */
@@ -22,12 +22,14 @@ export type LibraryItem = {
 };
 
 /**
- * A full render in the project's folder, newest first. `name` is its place
- * there, for keys. `title` is the video it's of, or its file name.
+ * A full render in the project's folder or in one of its threads', newest
+ * first. `name` is for keys. `title` is the video it's of, or its file name.
+ * `from` is the title of the thread it was made in, when it's in a thread's.
  */
 export type FinishedVideo = {
   name: string;
   title: string;
+  from?: string;
   url: string;
   thumb: string;
   at: number;

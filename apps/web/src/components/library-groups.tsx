@@ -118,7 +118,7 @@ export function LibraryGroups({ library }: { library: Library }) {
             <Tile
               key={v.name}
               name={v.title}
-              meta={`${minute(v.at)} · ${size(v.bytes)}`}
+              meta={`${minute(v.at)} · ${size(v.bytes)}${v.from ? ` · ${v.from}` : ""}`}
               thumb={v.thumb}
               video
               onOpen={() => setViewing({ title: v.title, url: v.url })}
