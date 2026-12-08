@@ -243,6 +243,23 @@ test("a crashed turn's zeroed usage doesn't replace the totals", () => {
   expect(events).toEqual([{ type: "done", reason: "failed", error: "boom" }]);
 });
 
+test("what Claude says about the plan's limit is passed on, with the reset in ms", () => {
+  const limit = (rate_limit_info: object) =>
+    claudeEvents(message({ type: "rate_limit_event", rate_limit_info }), seen());
+  expect(
+    limit({
+      status: "allowed_warning",
+      rateLimitType: "five_hour",
+      utilization: 0.86,
+      resetsAt: 1_796_700_000,
+    }),
+  ).toEqual([
+    { type: "limit", state: "near", window: "five_hour", used: 0.86, resetsAt: 1_796_700_000_000 },
+  ]);
+  expect(limit({ status: "rejected" })).toEqual([{ type: "limit", state: "reached" }]);
+  expect(limit({ status: "allowed" })).toEqual([{ type: "limit", state: "ok" }]);
+});
+
 test("a tool's own yes-or-no question waits for the user, and the workspace's tools need none", async () => {
   type Options = {
     canUseTool: (tool: string, input: object, o: object) => Promise<unknown>;

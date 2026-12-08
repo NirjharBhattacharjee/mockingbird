@@ -8,6 +8,7 @@ export {
   parseDictionary,
   soundOf,
 } from "./dictionary.ts";
+export { localDay, totalsOf, type UsageRow, type Used } from "./usage.ts";
 export {
   openWorkspace,
   type ThreadChange,

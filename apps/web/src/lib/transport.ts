@@ -1,4 +1,5 @@
 import type {
+  AgentsReport,
   AnswerQuestion,
   ClientMessage,
   GoBack,
@@ -39,6 +40,8 @@ export type Transport = {
   addFiles(project: string, files: string[]): Promise<Imported[]>;
   /** Puts a file from the browser on this computer and gives its path. */
   upload(file: File): Promise<string>;
+  /** The user's agents and what they used. */
+  agents(): Promise<AgentsReport>;
   /** Every message from the server; returns the way to stop listening. */
   subscribe(fn: (m: ServerMessage) => void): () => void;
   watch(thread: string): void;
@@ -122,6 +125,7 @@ export function http(): Transport {
           body: file,
         })
       ).path,
+    agents: () => call<AgentsReport>("/api/agents"),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);

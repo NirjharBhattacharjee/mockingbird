@@ -94,6 +94,17 @@ export function claudeEvents(m: SDKMessage, s: Seen): AgentEvent[] {
         output: clip(textOf(block.content)),
       });
     }
+  } else if (m.type === "rate_limit_event") {
+    // Sent when the plan's state changes, for a claude.ai sign-in only. The SDK gives the
+    // reset in seconds and the share used from 0 to 1 (read from Claude Code 2.1.337).
+    const { status, rateLimitType, utilization, resetsAt } = m.rate_limit_info;
+    out.push({
+      type: "limit",
+      state: status === "rejected" ? "reached" : status === "allowed_warning" ? "near" : "ok",
+      ...(rateLimitType && { window: rateLimitType }),
+      ...(utilization !== undefined && { used: utilization }),
+      ...(resetsAt !== undefined && { resetsAt: resetsAt * 1000 }),
+    });
   } else if (m.type === "result") {
     for (const [model, u] of Object.entries(m.modelUsage)) {
       // A turn that crashed can report zeros, which would wipe the totals so far.

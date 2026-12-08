@@ -1,11 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import type { Agent } from "@mockingbird/agents";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { newThread } from "@mockingbird/versions";
 import type {
-  AgentInfo,
   AnswerQuestion,
   Effort,
   NewProject,
@@ -16,6 +14,7 @@ import type {
   Thread,
   ThreadChange,
 } from "@mockingbird/wire";
+import { type AgentsView, describe } from "./agents.ts";
 import type { Drafts } from "./draft.ts";
 import { files } from "./files.ts";
 import { hand } from "./hand.ts";
@@ -25,43 +24,14 @@ import { video } from "./video.ts";
 
 /** The routes in `packages/wire`, each answering JSON. */
 
-const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
-
-/** An agent with no choices to offer, ready when its command is installed. */
-const installed = (command: string, name: string) => (): Omit<AgentInfo, "id" | "name"> => {
-  const ready = Bun.which(command) !== null;
-  return {
-    models: [],
-    efforts: [],
-    ready,
-    ...(!ready && { why: `${name} isn't installed on this computer.` }),
-  };
-};
-
-/** What the page shows about each agent mockingbird knows. An agent it doesn't know has no choices and is ready. */
-const KNOWN: Record<string, () => Omit<AgentInfo, "id" | "name">> = {
-  gemini: installed("gemini", "Gemini CLI"),
-  opencode: installed("opencode", "OpenCode"),
-  claude: () => {
-    const ready = Bun.which("claude") !== null;
-    return {
-      models: ["sonnet", "opus", "haiku"],
-      efforts: EFFORTS,
-      ready,
-      ...(!ready && { why: "Claude Code isn't installed on this computer." }),
-    };
-  },
-};
-
-export const describe = (a: Agent): AgentInfo => ({
-  id: a.id,
-  name: a.name,
-  ...(KNOWN[a.id]?.() ?? { models: [], efforts: [], ready: true }),
-});
-
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
-export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
+export function api(
+  ctx: Context & { home: string },
+  turns: Runs,
+  drafts: Drafts,
+  about: AgentsView,
+) {
   const { ws } = ctx;
   const side = video(ctx, turns, drafts);
   const byHand = hand(ctx, turns, drafts);
@@ -259,6 +229,9 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
     async handle(req: Request, url: URL): Promise<Response> {
       try {
         if (req.method === "GET" && url.pathname === "/api/state") return Response.json(state());
+        if (req.method === "GET" && url.pathname === "/api/agents") {
+          return Response.json(await about.report());
+        }
         const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output)$/);
         if (req.method === "GET" && seen) {
           return await side.get(

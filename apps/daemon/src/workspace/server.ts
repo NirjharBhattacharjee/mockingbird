@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Agent, claude, gemini, opencode, scripted } from "@mockingbird/agents";
 import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
 import { mockingbirdHome } from "../runtime.ts";
+import { agentsView } from "./agents.ts";
 import { api } from "./api.ts";
 import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts";
 import { drafts, type StartDraft } from "./draft.ts";
@@ -48,10 +49,13 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   let server: ReturnType<typeof Bun.serve<undefined>> | undefined;
   const send = (to: string, m: ServerMessage) => server?.publish(to, JSON.stringify(m));
 
+  const agents = o.agents ?? defaultAgents();
+  const about = agentsView(ws, agents);
   const ctx: Context & { home: string } = {
     home,
     ws,
-    agents: o.agents ?? defaultAgents(),
+    agents,
+    heard: about.heard,
     servers: {
       mockingbird: {
         command: process.execPath,
@@ -65,7 +69,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   };
   const turns = runs(ctx);
   const making = drafts(ctx, o.draft);
-  const routes = api(ctx, turns, making);
+  const routes = api(ctx, turns, making, about);
   turns.recover();
 
   server = Bun.serve<undefined>({

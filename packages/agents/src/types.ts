@@ -34,7 +34,12 @@ export type AgentEvent =
    * question, which `title` asks.
    */
   | { type: "question"; id: string; title: string; tool: string; input: Record<string, unknown> }
-  /** What the session has used so far on one model: totals, not this turn's share. */
+  /**
+   * What the session has used so far on one model: totals, not this turn's
+   * share. A session that's carried on in a new process may count on from
+   * where it was or start again from zero, and whoever adds these up has to
+   * allow for both.
+   */
   | {
       type: "usage";
       model: string;
@@ -42,6 +47,19 @@ export type AgentEvent =
       outputTokens: number;
       cachedTokens: number;
       costUsd?: number;
+    }
+  /**
+   * What the agent passed on about the user's plan with its provider, when it
+   * says anything. It's shown to the user and nothing in mockingbird acts on it.
+   * `window` is the agent's own word for which limit, such as `five_hour`.
+   * `used` is how much of it is gone, from 0 to 1. `resetsAt` is ms since the epoch.
+   */
+  | {
+      type: "limit";
+      state: "ok" | "near" | "reached";
+      window?: string;
+      used?: number;
+      resetsAt?: number;
     }
   /** The turn is over. Always the last event of a turn. */
   | { type: "done"; reason: "finished" | "stopped" | "failed"; error?: string };

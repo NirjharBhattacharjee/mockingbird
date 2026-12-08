@@ -1,6 +1,7 @@
 import type { AgentInfo, Item, Project, ServerMessage, State, Thread } from "@mockingbird/wire";
 import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
+import { fakeAgents } from "./fake-agents";
 import { fakeLibrary } from "./fake-library";
 import { fakeVideo } from "./fake-video";
 
@@ -275,6 +276,7 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
     library: (project) => library.library(project),
     addFiles: (project, files) => library.addFiles(project, files),
     upload: async (file) => `/uploads/${file.name}`,
+    agents: async () => fakeAgents(AGENTS),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);

@@ -1,7 +1,7 @@
 # mockingbird — database schema
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-11-03 (dictation tables dropped, #135)
+> **Last updated:** 2026-12-08 (`usage` in `workspace.db`, #394)
 
 `~/.mockingbird/data.db` is one SQLite file opened with `bun:sqlite`
 (`packages/store`). It holds the user's dictionary and the choices they made
@@ -126,7 +126,7 @@ CREATE TABLE thread (
   model        TEXT,                  -- unset: the agent's own default
   effort       TEXT,                  -- low, medium, high, xhigh or max; unset: the agent's default
   session      TEXT,                  -- the agent's session id, to carry the conversation on after a restart
-  usage        TEXT NOT NULL DEFAULT '{}', -- JSON: the latest totals the agent reported, by model
+  usage        TEXT NOT NULL DEFAULT '{}', -- JSON: the totals the agent's session last reported, by model
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,      -- a message sent or a turn over; the list puts the latest first
   archived_at  INTEGER                -- settled; its folder stays
@@ -148,10 +148,36 @@ a second and when its run of text ends, so a crash loses at most half a
 second of it. Whether a turn is running, or a question waiting, isn't
 stored: it's whatever the running server is doing. When the server starts,
 a turn a crash left without its `end` item gets one with reason `stopped`,
-and a question nobody answered is answered no. Usage is reported, never
-used to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
+and a question nobody answered is answered no.
+
+What the agents used is a row per local day, thread, agent and model
+(#394):
+
+```sql
+CREATE TABLE usage (
+  day            TEXT NOT NULL,       -- the computer's local day it was used on, 2026-12-08
+  thread_id      TEXT NOT NULL,       -- thread.id
+  project_id     TEXT NOT NULL,       -- project.id
+  agent          TEXT NOT NULL,       -- the agent's id
+  model          TEXT NOT NULL,       -- the model's name as the agent gave it
+  input_tokens   INTEGER NOT NULL DEFAULT 0,
+  output_tokens  INTEGER NOT NULL DEFAULT 0,
+  cached_tokens  INTEGER NOT NULL DEFAULT 0, -- read again from a cache
+  cost_usd       REAL,                -- unset: the agent gave no cost
+  PRIMARY KEY (day, thread_id, agent, model)
+);
+```
+
+An agent reports its session's totals, not what a turn used. `thread.usage`
+keeps the last totals, and what a row gets is the new totals less those
+([WORKSPACE.md §5](./WORKSPACE.md#what-the-agents-used)). The row and
+`thread.usage` are written in one transaction, so a crash between them
+can't count anything twice. The day is worked out by the engine, not by
+SQLite, so it's the same day the page shows. Usage is reported, never used
+to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 
 | # | Step |
 |---|---|
 | 1 | `project` (#372) |
 | 2 | `thread` and `item` (#376) |
+| 3 | `usage` (#394). Each thread's totals so far become rows on the local day the thread was last updated, under the agent it has now, since the day and agent they were used on were never stored. `thread.usage` stays, so the next totals count on from it. A thread whose `usage` can't be read is skipped. |
