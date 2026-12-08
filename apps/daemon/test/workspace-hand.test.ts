@@ -454,7 +454,12 @@ test("a draft says it started, how far along it is, and that it's done", async (
     expect((await draft()).status).toBe(200);
     await until(() => engine.asked.length === n + 1);
     engine.asked[n]?.fail(new Error(message));
-    await until(() => renders().at(-1)?.done === true);
+    // Messages come over the socket a moment later: wait for this draft's own end, not the last one's.
+    await until(() =>
+      renders()
+        .slice(sent)
+        .some((m) => m.done),
+    );
     expect(renders().slice(sent)).toEqual([
       about,
       { ...about, done: true, error: expect.stringMatching(error) },
