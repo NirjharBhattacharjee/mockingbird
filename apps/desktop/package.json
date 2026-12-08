@@ -1,0 +1,18 @@
+{
+  "name": "@mockingbird/desktop",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "fetch-electron": "bun node_modules/electron/install.js",
+    "build": "bun build src/main.ts --target=node --format=cjs --external electron --outfile dist/main.cjs && bun build src/preload.ts --target=node --format=cjs --external electron --outfile dist/preload.cjs",
+    "start": "bun run build && electron .",
+    "smoke": "bun run build && bun test/smoke.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.2",
+    "electron": "45.6.1",
+    "typescript": "7.0.2"
+  }
+}

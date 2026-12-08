@@ -42,6 +42,48 @@ jobs:
       - run: bun run lint
       - run: bun test
 
+  # The workspace's desktop window (#378): the app starts, loads the page its
+  # engine serves, and the engine stops with it. First against a stub engine,
+  # then against the real one with the scripted agent. Not required yet.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1
+      - run: bun install --frozen-lockfile
+      - run: bun run build:web
+      - run: bun install --frozen-lockfile
+        working-directory: apps/desktop
+      - run: bun run typecheck
+        working-directory: apps/desktop
+      - run: bun run fetch-electron
+        working-directory: apps/desktop
+      - name: Smoke test, stub engine
+        working-directory: apps/desktop
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun run smoke -- --screenshot smoke-stub.png
+      - name: Smoke test, real engine
+        working-directory: apps/desktop
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test/smoke.ts --real --screenshot smoke-real.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-smoke-${{ matrix.os }}
+          path: apps/desktop/smoke-*.png
+          if-no-files-found: ignore
+
   # whisper-server pulled by `models pull whisper-server` (#153), then the
   # whisper-server and transcribe integration tests with base.en, and the time
   # for one fixed file (MODELS.md §2).

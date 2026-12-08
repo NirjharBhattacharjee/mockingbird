@@ -215,11 +215,11 @@ flowchart LR
 
 ### The workspace
 
-The workspace's server is built ([WORKSPACE.md](./WORKSPACE.md)); its
-page, the desktop window and remote access aren't yet. The server's rules
+The workspace's server, page and desktop window are built
+([WORKSPACE.md](./WORKSPACE.md)); remote access isn't. The server's rules
 below are what the code does, each checked by
-`apps/daemon/test/workspace-server.test.ts`. The rest are rules for code to
-land under.
+`apps/daemon/test/workspace-server.test.ts`. Remote access is still a rule
+for code to land under.
 
 ```mermaid
 flowchart LR
@@ -267,8 +267,14 @@ flowchart LR
   The driver puts it in the conversation and only an answer given there
   counts. A turn that ends first answers it no.
 - **The desktop app is a window.** It loads the server's page and nothing
-  else, with `contextIsolation` on and `nodeIntegration` off. A link to
-  another site opens in the system's browser. It has no updater.
+  else, with `contextIsolation` and the sandbox on and `nodeIntegration`
+  off. It won't navigate anywhere but the server's address, opens no other
+  window, and refuses every permission a page can ask for. A link to
+  another site opens in the system's browser. The page gets three things
+  from it: a folder picker, a file picker and a dropped file's path. It has
+  no updater and no crash reporter, and its smoke test
+  (`apps/desktop/test/smoke.ts`) checks the window loads the engine's page
+  and the engine stops with it.
 
 ## 7. Supply chain & install integrity
 
@@ -297,10 +303,12 @@ flowchart LR
 - **The workspace's packages.** The page's libraries (React, Tailwind,
   Radix and a Markdown renderer) are npm packages pinned by `bun.lock`.
   They're bundled into static files on this computer, and the page loads
-  nothing from the network when it runs. Not built yet: the desktop app.
-  Electron must be pinned the same way and fetched only by someone who
-  runs that app, never by the engine, and its binary checked against the
-  sums the `electron` package ships.
+  nothing from the network when it runs. Electron is pinned to an exact
+  version in `apps/desktop`'s own `bun.lock`, outside the engine's
+  workspace, so only someone who runs the desktop app fetches it. Its
+  binary comes from Electron's release on GitHub the first time the app is
+  run, through the package's own script, which checks it against the sums
+  the `electron` package ships.
 - **Claude's Agent SDK** (`@anthropic-ai/claude-agent-sdk`, in
   `packages/agents`) is the one dependency that isn't open source:
   Anthropic publishes it under its own terms. It's pinned to an exact
