@@ -1,0 +1,89 @@
+import type { Bar, HandOp } from "@mockingbird/wire";
+import { type PointerEvent, useState } from "react";
+import { dragged, type Edge, trimBy } from "@/lib/hand";
+import { cn } from "@/lib/utils";
+
+/**
+ * The two ends of the selected clip, to drag. They go inside the clips' row,
+ * over its bars. While an end is dragged an outline shows where the clip
+ * would sit and how long it would be; letting go makes the change. Dragging
+ * is for a pointer only: the fields under the timeline do the same from the
+ * keyboard.
+ */
+export function TrimHandles(props: {
+  clip: Bar;
+  /** The whole video's length, which the row is as wide as. */
+  length: number;
+  disabled: boolean;
+  onTrim: (ops: HandOp[]) => void;
+}) {
+  const { clip, length } = props;
+  // `x` is where the pointer went down; `by` is how far it has gone, in seconds of the video.
+  const [drag, setDrag] = useState<{ edge: Edge; x: number; by: number }>();
+  const shown = drag ? dragged(clip, drag.edge, drag.by) : clip;
+  const pct = (seconds: number) => `${Math.min(100, Math.max(0, (seconds / length) * 100))}%`;
+
+  const handle = (edge: Edge) => {
+    /** How far the pointer has gone since it went down, in seconds of the video. */
+    const gone = (e: PointerEvent<HTMLSpanElement>, x: number) => {
+      const row = e.currentTarget.parentElement?.getBoundingClientRect().width;
+      return row ? ((e.clientX - x) / row) * length : 0;
+    };
+    return (
+      // Hidden from a screen reader: the "Starts at" and "Ends at" fields are its way to trim.
+      <span
+        aria-hidden
+        data-handle={edge}
+        className={cn(
+          "group/handle absolute inset-y-0 z-30 flex w-6 -translate-x-1/2 touch-none justify-center max-lg:w-10 pointer-coarse:w-10",
+          props.disabled ? "cursor-not-allowed" : "cursor-ew-resize",
+        )}
+        style={{ left: pct(edge === "start" ? shown.start : shown.start + shown.length) }}
+        onPointerDown={(e) => {
+          if (props.disabled) return;
+          e.preventDefault();
+          // The pointer keeps the handle while it's down, wherever it goes.
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setDrag({ edge, x: e.clientX, by: 0 });
+        }}
+        onPointerMove={(e) => {
+          if (drag?.edge === edge) setDrag({ ...drag, by: gone(e, drag.x) });
+        }}
+        onPointerUp={(e) => {
+          if (drag?.edge !== edge) return;
+          setDrag(undefined);
+          props.onTrim(trimBy(clip, edge, gone(e, drag.x)));
+        }}
+        onPointerCancel={() => setDrag(undefined)}
+        // The click that ends a drag isn't one on the row, which would move the player.
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span
+          className={cn(
+            "my-1 w-1.5 rounded-full bg-primary shadow-sm ring-1 ring-background group-hover/handle:w-2",
+            props.disabled && "opacity-50",
+          )}
+        />
+      </span>
+    );
+  };
+
+  return (
+    <>
+      {drag && (
+        <span
+          aria-hidden
+          data-outline
+          className="pointer-events-none absolute inset-y-0 z-20 flex items-start justify-center rounded-sm bg-primary/20 ring-2 ring-primary ring-inset"
+          style={{ left: pct(shown.start), width: pct(shown.length) }}
+        >
+          <span className="mt-1 rounded bg-foreground px-1 text-[11px] leading-4 whitespace-nowrap text-background tabular-nums">
+            {shown.length.toFixed(1)} s
+          </span>
+        </span>
+      )}
+      {handle("start")}
+      {handle("end")}
+    </>
+  );
+}

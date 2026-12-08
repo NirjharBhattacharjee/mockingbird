@@ -1,4 +1,13 @@
-import type { Bar, Changed, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
+import type {
+  Bar,
+  Changed,
+  HandEdit,
+  ServerMessage,
+  ThreadVideo,
+  Timeline,
+  VersionInfo,
+} from "@mockingbird/wire";
+import { applyOps } from "./fake-hand";
 
 /**
  * The fake server's video side: canned renders, versions and a timeline for
@@ -80,9 +89,17 @@ async function record(): Promise<string | undefined> {
   return URL.createObjectURL(new Blob(parts, { type: "video/webm" }));
 }
 
-const bar = (id: string, start: number, length: number, label: string, hue?: number): Bar => {
+/** A bar, with what a change by hand is counted in: source seconds for a clip, seconds from `origin` for the rest. */
+const bar = (
+  id: string,
+  start: number,
+  length: number,
+  label: string,
+  more: Partial<Bar> & { hue?: number } = {},
+): Bar => {
+  const { hue, ...rest } = more;
   const s = hue === undefined ? undefined : still({ hue });
-  return { id, start, length, label, ...(s ? { still: s } : {}) };
+  return { id, start, length, label, ...rest, ...(s ? { still: s } : {}) };
 };
 
 function timeline(): Timeline {
@@ -90,16 +107,44 @@ function timeline(): Timeline {
     name: "Interview",
     length: 96,
     clips: [
-      bar("c1", 0, 12, "Opening line", 200),
-      bar("c2", 12, 31, "Why Lisbon", 170),
-      bar("c3", 43, 8, "The laugh", 30),
-      bar("c4", 51, 27, "Moving here", 260),
-      bar("c5", 78, 18, "Last word", 320),
+      bar("c1", 0, 12, "Opening line", { hue: 200, from: 4, to: 16 }),
+      bar("c2", 12, 31, "Why Lisbon", { hue: 170, from: 30, to: 61 }),
+      bar("c3", 43, 8, "The laugh", { hue: 30, from: 80, to: 88 }),
+      bar("c4", 51, 27, "Moving here", { hue: 260, from: 100, to: 127 }),
+      // Played at double speed, so 36 s of footage fill 18 s.
+      bar("c5", 78, 18, "Last word", { hue: 320, from: 140, to: 176, speed: 2 }),
     ],
-    texts: [bar("x1", 1, 5, "Ana Duarte, designer"), bar("x2", 44, 6, "Lisbon, 2019")],
-    inserts: [bar("i1", 20, 9, "Tram on the hill", 50), bar("i2", 60, 7, "Map of the city")],
-    sound: [bar("s1", 0, 96, "Soft piano")],
+    texts: [
+      bar("x1", 1, 5, "Ana Duarte, designer", {
+        origin: 0,
+        from: 1,
+        to: 6,
+        text: "Ana Duarte, designer",
+      }),
+      bar("x2", 44, 6, "Lisbon, 2019", { origin: 43, from: 1, to: 7, text: "Lisbon, 2019" }),
+    ],
+    inserts: [
+      bar("i1", 20, 9, "Tram on the hill", { hue: 50, origin: 12, from: 8, to: 17 }),
+      bar("i2", 60, 7, "Map of the city", { from: 60, to: 67 }),
+    ],
+    sound: [bar("s1", 0, 96, "Soft piano", { from: 0 })],
     captions: true,
+  };
+}
+
+/** A cut nobody has rendered yet. */
+function rough(): Timeline {
+  return {
+    name: "Episode 12",
+    length: 40,
+    clips: [
+      bar("c1", 0, 25, "Cold open", { hue: 140, from: 0, to: 25 }),
+      bar("c2", 25, 15, "Intro", { hue: 290, from: 60, to: 75 }),
+    ],
+    texts: [],
+    inserts: [],
+    sound: [],
+    captions: false,
   };
 }
 
@@ -150,14 +195,22 @@ function versions(now: number): VersionInfo[] {
 
 const empty = (): ThreadVideo => ({ outputs: [], versions: [], timelines: [], canKeep: false });
 
-export function fakeVideo() {
+export function fakeVideo(o: {
+  emit: (m: ServerMessage) => void;
+  pause: () => Promise<unknown>;
+  hold?: () => boolean;
+}) {
   const now = Date.now();
   const clip = record();
   const videos = new Map<string, ThreadVideo>();
+  /** Each thread's draft on its way, by a number that a newer draft takes over. */
+  const drafts = new Map<string, number>();
+  let ids = 0;
   const made = (thread: string) => {
     let v = videos.get(thread);
     if (!v) {
       v = thread === "t1" || thread === "t2" ? rich(now) : empty();
+      if (thread === "t4") v.timelines = [rough()];
       videos.set(thread, v);
     }
     return v;
@@ -174,6 +227,35 @@ export function fakeVideo() {
     ],
     canKeep: true,
   });
+
+  /** Plays a draft's messages: started, a few steps, done. A newer draft of the thread takes over. */
+  const draft = async (thread: string, video: string) => {
+    const v = made(thread);
+    const mine = ++ids;
+    drafts.set(thread, mine);
+    v.rendering = { video };
+    o.emit({ type: "render", thread, video });
+    for (const fraction of [0.2, 0.5, 0.8]) {
+      await o.pause();
+      if (drafts.get(thread) !== mine) return;
+      v.rendering = { video, fraction };
+      o.emit({ type: "render", thread, video, fraction });
+    }
+    // A held draft waits here, before it's done.
+    do await o.pause();
+    while (o.hold?.() && drafts.get(thread) === mine);
+    if (drafts.get(thread) !== mine) return;
+    drafts.delete(thread);
+    delete v.rendering;
+    v.outputs.unshift({
+      name: `preview-${mine}.webm`,
+      url: "",
+      at: Date.now(),
+      bytes: 8e5,
+      draft: true,
+    });
+    o.emit({ type: "render", thread, video, done: true });
+  };
 
   return {
     video: async (thread: string): Promise<ThreadVideo> => {
@@ -196,10 +278,30 @@ export function fakeVideo() {
     keep: async (thread: string) => {
       made(thread).canKeep = false;
     },
-    /** What a preview render leaves behind: a new draft output. */
-    render: (thread: string) => {
-      const name = `preview-${Date.now()}.webm`;
-      made(thread).outputs.unshift({ name, url: "", at: Date.now(), bytes: 8e5, draft: true });
+    /** A change by hand: all of it or none, saved as one version, and a new draft started. */
+    edit: async (thread: string, e: HandEdit) => {
+      const v = made(thread);
+      const at = v.timelines.findIndex((x) => x.name === e.video);
+      const next = structuredClone(v.timelines[at]);
+      if (!next) throw new Error("That video isn't in this project any more.");
+      const said = applyOps(next, e.ops);
+      v.timelines[at] = next;
+      v.versions.unshift({
+        id: `v${v.versions.length + 1}`,
+        at: Date.now(),
+        title: "Changed by hand",
+        changes: said.map((text) => ({ text })),
+      });
+      v.canKeep = true;
+      draft(thread, e.video);
+    },
+    render: async (thread: string, video: string) => {
+      const v = made(thread);
+      if (v.rendering) throw new Error("A preview is already being made.");
+      if (!v.timelines.some((x) => x.name === video && x.clips.length > 0)) {
+        throw new Error("There's nothing on the timeline to render yet.");
+      }
+      draft(thread, video);
     },
   };
 }

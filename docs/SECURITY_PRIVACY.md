@@ -262,6 +262,18 @@ flowchart LR
   Both routes need the token like every other, so another
   site's `<img>` or `<video>` gets a 403. Stills are cached in
   `~/.mockingbird/cache/stills/`.
+- **A change by hand can do only what the timeline shows.**
+  `POST /api/threads/:id/edit` lets five operations through, on one of the
+  thread's own videos: trim, split, move, remove, and a `set` that carries
+  only a text's words and times, an overlay's times or a sound's start. Any
+  other operation, field or value is refused before anything is changed, as
+  is a request with more than 50 operations. So the page can't add a file by
+  its path, change an effect, or set the project's size, captions or look.
+  It never takes the look's approval. That stays the user's yes in the
+  conversation, and the engine that renders the draft afterwards is started
+  with no way to ask for it, so a video whose look isn't approved gets no
+  draft. Both this route and the one that asks for a draft need the token
+  and are refused while the agent is working.
 - **Remote access is off until the user turns it on**, and one click turns
   it off. The workspace shows which devices are connected. The link carries
   the token, so anyone who has the link has the workspace, agents included.

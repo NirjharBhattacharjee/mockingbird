@@ -5,6 +5,7 @@ import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
 import { mockingbirdHome } from "../runtime.ts";
 import { api } from "./api.ts";
 import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts";
+import { drafts, type StartDraft } from "./draft.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
 import { type Context, runs } from "./runs.ts";
@@ -15,7 +16,14 @@ import { type Context, runs } from "./runs.ts";
  * it serves, and starts the agents the user picked.
  */
 
-export type ServerOptions = { home?: string; port?: number; agents?: Agent[]; page?: string };
+export type ServerOptions = {
+  home?: string;
+  port?: number;
+  agents?: Agent[];
+  page?: string;
+  /** What renders a draft for the page, when not the engine: a test's stand-in. */
+  draft?: StartDraft;
+};
 export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
 
 /** The agents on offer: Claude, and the scripted one for trying the workspace without an agent. */
@@ -53,7 +61,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     changed: () => send(STATE, { type: "state", state: routes.state() }),
   };
   const turns = runs(ctx);
-  const routes = api(ctx, turns);
+  const making = drafts(ctx, o.draft);
+  const routes = api(ctx, turns, making);
   turns.recover();
 
   server = Bun.serve<undefined>({
@@ -138,6 +147,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     token,
     async stop() {
       await turns.close();
+      await making.close();
       server?.stop(true);
       ws.close();
     },

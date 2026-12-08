@@ -1,0 +1,174 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { edit } from "@mockingbird/timeline";
+import type { ServerMessage } from "@mockingbird/wire";
+import { drafts, engineDraft } from "../src/workspace/draft.ts";
+
+/**
+ * The real way a draft is made (#384), on a stand-in for the engine: what
+ * it's asked over MCP, and that nothing of it outlives it. The routes are
+ * in workspace-hand.test.ts.
+ */
+
+const dirs: string[] = [];
+const temp = () => {
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-draft-")));
+  dirs.push(d);
+  return d;
+};
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+async function until(check: () => boolean, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await Bun.sleep(5);
+  }
+}
+
+type Render = Extract<ServerMessage, { type: "render" }>;
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A program that answers as the engine's MCP server does, and starts a child as render starts ffmpeg. */
+const FAKE = `
+import { spawn } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
+const { FAKE_MODE: mode, FAKE_LOG: log } = process.env;
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");
+let pending = "";
+let init;
+for await (const chunk of Bun.stdin.stream()) {
+  const lines = (pending + new TextDecoder().decode(chunk)).split("\\n");
+  pending = lines.pop();
+  for (const m of lines.filter(Boolean).map((l) => JSON.parse(l))) {
+    if (m.method === "initialize") {
+      init = m.params;
+      send({ id: m.id, result: { protocolVersion: "2025-06-18", capabilities: {} } });
+    }
+    if (m.method !== "tools/call") continue;
+    const child = spawn("sleep", ["60"], { stdio: "ignore" });
+    const out = m.params.arguments.project.replace(/\\.json$/, "-draft-1.mp4");
+    writeFileSync(out, "");
+    const { MOCKINGBIRD_HOME: home, TMPDIR: temp } = process.env;
+    const seen = { pid: process.pid, child: child.pid, init, call: m.params, home, temp };
+    writeFileSync(log, JSON.stringify({ ...seen, cwd: process.cwd(), argv: process.argv.slice(2) }));
+    const progressToken = m.params._meta.progressToken;
+    for (const progress of [1, 2]) {
+      send({ method: "notifications/progress", params: { progressToken, progress, total: 4 } });
+    }
+    const text = "This project has graphics, but the user hasn't approved a look for them yet.";
+    if (mode === "ok") {
+      writeFileSync(out, "a video");
+      send({ id: m.id, result: { content: [{ type: "text", text: out }] } });
+    }
+    if (mode === "look") {
+      rmSync(out);
+      send({ id: m.id, result: { content: [{ type: "text", text }], isError: true } });
+    }
+    if (mode === "dies") process.exit(1);
+  }
+}
+`;
+
+/** The real way a draft is made, on the stand-in program: what it was asked, and what's left of it after. */
+async function faked(mode: string) {
+  const dir = temp();
+  const file = join(dir, "videos", "Film", "project.json");
+  edit(file, []);
+  const program = join(temp(), "engine.js");
+  writeFileSync(program, FAKE);
+  const log = join(dirname(program), "log.json");
+  const got: ServerMessage[] = [];
+  const making = drafts(
+    {
+      servers: {
+        mockingbird: {
+          command: process.execPath,
+          args: [program, "mcp"],
+          env: { MOCKINGBIRD_HOME: "/the/home", FAKE_MODE: mode, FAKE_LOG: log },
+        },
+      },
+      publish: (_, m) => got.push(m),
+    },
+    engineDraft,
+  );
+  making.start("t1", dir, { name: "Film", file });
+  await until(() => existsSync(log) && readFileSync(log, "utf8").endsWith("}"));
+  const seen = JSON.parse(readFileSync(log, "utf8"));
+  const left = () => readdirSync(dirname(file)).sort();
+  const gone = () => until(() => !alive(seen.pid) && !alive(seen.child) && !existsSync(seen.temp));
+  return { dir, file, got: got as Render[], making, seen, left, gone };
+}
+
+test.skipIf(process.platform === "win32")(
+  "a draft is the engine's render tool, called as an agent would, and nothing of it is left",
+  async () => {
+    const { dir, file, got, making, seen, left, gone } = await faked("ok");
+    await until(() => got.some((m) => m.done));
+    const about = { type: "render", thread: "t1", video: "Film" } as const;
+    expect(got).toEqual([about, { ...about, fraction: 0.25 }, { ...about, done: true }]);
+    expect(seen.call).toEqual({
+      name: "render",
+      arguments: { project: file, draft: true },
+      _meta: { progressToken: "draft" },
+    });
+    // Without the capability the engine never asks this client to approve a look.
+    expect(seen.init.capabilities).toEqual({});
+    expect([seen.argv, seen.cwd, seen.home]).toEqual([["mcp"], dir, "/the/home"]);
+    await gone();
+    expect(left()).toEqual(["project-draft-1.mp4", "project.json"]);
+    expect(making.rendering("t1")).toBeUndefined();
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "closing kills a draft's engine and what it started, and clears what they left",
+  async () => {
+    const { got, making, seen, left, gone } = await faked("hang");
+    await until(() => making.rendering("t1")?.fraction === 0.5);
+    expect([alive(seen.pid), alive(seen.child), left().length]).toEqual([true, true, 2]);
+    await making.close();
+    expect(alive(seen.pid)).toBe(false);
+    await gone();
+    expect(left()).toEqual(["project.json"]);
+    expect(got.some((m) => m.done)).toBe(false);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "an engine that refuses or dies ends the draft with a sentence",
+  async () => {
+    const refused = await faked("look");
+    await until(() => refused.got.some((m) => m.done));
+    expect(refused.got.at(-1)?.error).toMatch(/look needs your yes first/);
+    const died = await faked("dies");
+    await until(() => died.got.some((m) => m.done));
+    expect(died.got.at(-1)?.error).toBe(
+      "The preview stopped before it was finished. Try it again.",
+    );
+    for (const one of [refused, died]) {
+      await one.gone();
+      expect(one.left()).toEqual(["project.json"]);
+    }
+  },
+);

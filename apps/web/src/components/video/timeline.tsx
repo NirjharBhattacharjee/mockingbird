@@ -1,34 +1,94 @@
-import type { Bar, Timeline } from "@mockingbird/wire";
-import { ChevronDown } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import type { Bar, HandOp, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
+import { ChevronDown, CircleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/lib/context";
+import { useChange } from "@/lib/use-change";
 import { cn } from "@/lib/utils";
-import { blocks, clock } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { Inspector, type Kind } from "./inspector";
+import { Row, Ruler } from "./row";
+import { TrimHandles } from "./trim-handles";
 
-/** A video's timeline, read-only: the clips as pictures, and on request the rows laid over them. */
+/** The rows under the clips, in the order they're drawn. */
+const ROWS: { kind: Kind; name: string; tone: string; of: (tl: Timeline) => Bar[] }[] = [
+  { kind: "text", name: "Text", tone: "bg-primary/20", of: (tl) => tl.texts },
+  { kind: "overlay", name: "Overlays", tone: "bg-warning/30", of: (tl) => tl.inserts },
+  { kind: "sound", name: "Sound", tone: "bg-success/25", of: (tl) => tl.sound },
+];
+
+/**
+ * A video's timeline: the clips as pictures, and on request the rows laid
+ * over them. With the rows open, a bar can be selected and changed by hand
+ * (#384): each change is one request and one version, and nothing on the
+ * page moves until the server has said yes.
+ */
 export function TimelineView(props: {
-  timelines: Timeline[];
+  thread: Thread;
+  video: ThreadVideo;
+  /** The video whose timeline shows. */
+  tl?: Timeline;
+  onName: (name: string) => void;
   time: number;
-  /** Moves the player; missing when there's no player to move. */
-  onSeek?: (seconds: number) => void;
+  onSeek: (seconds: number) => void;
+  reload: () => void;
 }) {
-  const [name, setName] = useState<string>();
+  const { thread, video, tl } = props;
+  const w = useWorkspace();
   const [open, setOpen] = useState(false);
-  const tl = props.timelines.find((x) => x.name === name) ?? props.timelines[0];
+  const [picked, setPicked] = useState<{ kind: Kind; id: string }>();
+  const change = useChange(video, props.reload);
+  const root = useRef<HTMLDivElement>(null);
+  /** The control a change was made from, so the keyboard's focus can go back to it. */
+  const from = useRef<string>(undefined);
+  const working = thread.running || thread.waiting;
+  const off = working || change.busy;
   const empty = !tl || !(tl.length > 0) || tl.clips.length === 0;
+  const barsOf = (kind: Kind) =>
+    !tl ? [] : kind === "clip" ? tl.clips : (ROWS.find((r) => r.kind === kind)?.of(tl) ?? []);
+  const bar = open && picked ? barsOf(picked.kind).find((b) => b.id === picked.id) : undefined;
+
+  const row = { time: props.time, onSeek: props.onSeek };
+
+  const edit = (ops: HandOp[]) => {
+    if (!tl || off || ops.length === 0) return;
+    from.current = (document.activeElement as HTMLElement | null)?.dataset.hand;
+    change.run(() => w.t.edit(thread.id, { video: tl.name, ops }));
+  };
+
+  // A control that's disabled while its change is made loses the keyboard's focus. Once the
+  // change is in, focus goes back to it, or to what's selected, or to the rows' button.
+  useEffect(() => {
+    if (change.busy || !from.current) return;
+    const at = document.activeElement;
+    const el = root.current;
+    if (el && (!at || at === document.body || at.matches(":disabled"))) {
+      const to =
+        el.querySelector<HTMLElement>(`[data-hand="${from.current}"]:not(:disabled)`) ??
+        el.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        el.querySelector<HTMLElement>("[data-rows]");
+      to?.focus();
+    }
+    from.current = undefined;
+  }, [change.busy]);
 
   return (
-    <div className="grid gap-2">
+    <div ref={root} className="grid gap-2">
       <div className="flex min-w-0 items-center gap-2">
         <h2 className="text-sm font-semibold">Timeline</h2>
-        {props.timelines.length > 1 && tl && (
-          <Select value={tl.name} onValueChange={setName}>
+        {video.timelines.length > 1 && tl && (
+          <Select
+            value={tl.name}
+            onValueChange={(name) => {
+              setPicked(undefined);
+              props.onName(name);
+            }}
+          >
             <SelectTrigger aria-label="Which video" className="max-w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {props.timelines.map((x) => (
+              {video.timelines.map((x) => (
                 <SelectItem key={x.name} value={x.name}>
                   {x.name}
                 </SelectItem>
@@ -42,6 +102,7 @@ export function TimelineView(props: {
             size="sm"
             className="ml-auto text-muted-foreground"
             aria-expanded={open}
+            data-rows
             onClick={() => setOpen(!open)}
           >
             {open ? "Fewer rows" : "All rows"}
@@ -55,12 +116,33 @@ export function TimelineView(props: {
         </p>
       ) : (
         <div className="grid gap-1.5">
-          <Row name="Clips" tl={tl} bars={tl.clips} {...props} tall />
+          <Row
+            name="Clips"
+            tl={tl}
+            bars={tl.clips}
+            {...row}
+            tall
+            picked={picked?.kind === "clip" ? bar?.id : undefined}
+            onPick={open ? (id) => setPicked({ kind: "clip", id }) : undefined}
+          >
+            {picked?.kind === "clip" && bar && (
+              <TrimHandles clip={bar} length={tl.length} disabled={off} onTrim={edit} />
+            )}
+          </Row>
           {open && (
             <>
-              <Row name="Text" tl={tl} bars={tl.texts} {...props} tone="bg-primary/20" />
-              <Row name="Overlays" tl={tl} bars={tl.inserts} {...props} tone="bg-warning/30" />
-              <Row name="Sound" tl={tl} bars={tl.sound} {...props} tone="bg-success/25" />
+              {ROWS.map((r) => (
+                <Row
+                  key={r.kind}
+                  name={r.name}
+                  tl={tl}
+                  bars={r.of(tl)}
+                  {...row}
+                  tone={r.tone}
+                  picked={picked?.kind === r.kind ? bar?.id : undefined}
+                  onPick={(id) => setPicked({ kind: r.kind, id })}
+                />
+              ))}
               <Row
                 name="Captions"
                 tl={tl}
@@ -69,7 +151,7 @@ export function TimelineView(props: {
                     ? [{ id: "on", start: 0, length: tl.length, label: "Captions on" }]
                     : []
                 }
-                {...props}
+                {...row}
                 tone="bg-muted-foreground/20"
               />
             </>
@@ -77,104 +159,37 @@ export function TimelineView(props: {
           <Ruler length={tl.length} />
         </div>
       )}
-    </div>
-  );
-}
-
-const LABEL = "grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2";
-
-function Row(props: {
-  name: string;
-  tl: Timeline;
-  bars: Bar[];
-  time: number;
-  onSeek?: (seconds: number) => void;
-  tall?: boolean;
-  tone?: string;
-}) {
-  const { tl, onSeek } = props;
-  const placed = blocks(props.bars, tl.length);
-  const at = Math.min(100, Math.max(0, (props.time / tl.length) * 100));
-  const seekTo = (e: MouseEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    onSeek?.(((e.clientX - box.left) / box.width) * tl.length);
-  };
-
-  return (
-    <div className={LABEL}>
-      <span className="truncate text-xs text-muted-foreground">{props.name}</span>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; each block is a button for the keyboard. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above. */}
-      <div
-        className={cn(
-          "relative overflow-hidden rounded-md bg-muted",
-          props.tall ? "h-14" : "h-6",
-          onSeek && "cursor-pointer",
-        )}
-        onClick={onSeek && seekTo}
-        data-row={props.name}
-      >
-        {placed.length === 0 && (
-          <span className="absolute inset-0 flex items-center px-2 text-xs text-muted-foreground">
-            None
-          </span>
-        )}
-        {placed.map(({ bar, left, width }) => (
-          <button
-            key={bar.id}
-            type="button"
-            aria-label={`${bar.label}, ${clock(bar.start)} to ${clock(bar.start + bar.length)}`}
-            title={bar.label}
-            className={cn(
-              "group absolute inset-y-0 min-w-1 overflow-hidden border-r-2 border-background bg-cover bg-center text-left outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              !bar.still && (props.tone ?? "bg-primary/25"),
-              !props.tall && "rounded-sm",
-            )}
-            style={{
-              left: `${left}%`,
-              width: `${width}%`,
-              ...(bar.still ? { backgroundImage: `url("${bar.still}")` } : {}),
-            }}
-            onClick={(e) => {
-              // A keyboard press has no pointer position, so it goes to the block's start.
-              if (e.detail !== 0) return;
-              e.stopPropagation();
-              onSeek?.(bar.start);
-            }}
-          >
-            <span
-              className={cn(
-                "absolute inset-x-0 bottom-0 truncate px-1.5 text-[11px] leading-5",
-                bar.still
-                  ? "bg-black/60 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-                  : "text-foreground",
-              )}
-            >
-              {bar.label}
-            </span>
-          </button>
-        ))}
-        {onSeek && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 z-20 w-0.5 -translate-x-1/2 bg-destructive"
-            style={{ left: `${at}%` }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Ruler({ length }: { length: number }) {
-  return (
-    <div className={LABEL}>
-      <span />
-      <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
-        <span>0:00</span>
-        <span>{clock(length / 2)}</span>
-        <span>{clock(length)}</span>
-      </div>
+      {open && !empty && tl && (
+        <>
+          {change.error && (
+            <p role="alert" className="flex items-start gap-2 text-sm">
+              <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+              {change.error}
+            </p>
+          )}
+          {working && (
+            <p className="text-xs text-muted-foreground">
+              The agent is working on the video. You can change it by hand once it has finished.
+            </p>
+          )}
+          {bar && picked ? (
+            <Inspector
+              kind={picked.kind}
+              bar={bar}
+              tl={tl}
+              time={props.time}
+              disabled={off}
+              onOps={edit}
+            />
+          ) : (
+            !working && (
+              <p className="text-xs text-muted-foreground">
+                Select something on the timeline to change it.
+              </p>
+            )
+          )}
+        </>
+      )}
     </div>
   );
 }

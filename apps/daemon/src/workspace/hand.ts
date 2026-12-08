@@ -1,0 +1,138 @@
+import type { WorkspaceThread } from "@mockingbird/store";
+import { edit, load, type Project } from "@mockingbird/timeline";
+import { saveVersion } from "@mockingbird/versions";
+import type { HandEdit, HandOp, RenderDraft } from "@mockingbird/wire";
+import type { Drafts } from "./draft.ts";
+import { type Video, videos } from "./projects.ts";
+import { type Context, Refuse, type Runs } from "./runs.ts";
+
+/**
+ * A change made by hand on the timeline (#384), and a draft asked for by
+ * hand. The page is the other side of a trust boundary: only the shapes of
+ * `HandOp` reach the edit tool's `edit`, so nothing else of the project,
+ * its look's approval least of all, can be set from here.
+ */
+
+/** The most operations one change may carry. */
+export const MAX_OPS = 50;
+const MAX_TEXT = 2000;
+const MAX_ID = 100;
+
+const UNREAD =
+  "That change couldn't be read, so nothing was changed. Reload the page and try again.";
+const GONE = "That part of the timeline isn't there any more. Reload the page.";
+const NO_VIDEO = "That video isn't in this thread. Reload the page.";
+
+const seconds = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+/** What each field has to be. */
+const FIELDS: Record<string, (v: unknown) => boolean> = {
+  id: (v) => typeof v === "string" && v !== "" && v.length <= MAX_ID,
+  from: seconds,
+  to: seconds,
+  at: seconds,
+  index: (v) => seconds(v) && Number.isInteger(v),
+  text: (v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_TEXT,
+};
+/** Each operation's fields: the ones it needs, then the ones it may have, one of them at least. */
+const SHAPES: Record<string, [need: string[], may: string[]]> = {
+  trim: [["id"], ["from", "to"]],
+  split: [["id", "at"], []],
+  move: [["id", "index"], []],
+  remove: [["id"], []],
+  set: [["id"], ["text", "from", "to", "at"]],
+};
+/** What `set` may change on each kind of thing. A clip's times are `trim`'s. */
+const SETS = { texts: ["text", "from", "to"], inserts: ["from", "to"], audio: ["at"] } as const;
+
+/** `raw` as a `HandOp` for the project `p`, or a 400. */
+function handOp(raw: unknown, p: Project): HandOp {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Refuse(400, UNREAD);
+  const { op, ...fields } = raw as Record<string, unknown>;
+  const shape = typeof op === "string" && Object.hasOwn(SHAPES, op) ? SHAPES[op] : undefined;
+  if (!shape) throw new Refuse(400, UNREAD);
+  const [need, may] = shape;
+  const keys = Object.keys(fields);
+  const known = keys.every((k) => (need.includes(k) || may.includes(k)) && FIELDS[k]?.(fields[k]));
+  const whole = need.every((k) => keys.includes(k)) && (!may.length || keys.length > need.length);
+  if (!known || !whole) throw new Refuse(400, UNREAD);
+  if (op === "set") {
+    const kind = (Object.keys(SETS) as (keyof typeof SETS)[]).find((k) =>
+      p[k].some((x) => x.id === fields.id),
+    );
+    if (!kind) throw new Refuse(400, p.clips.some((c) => c.id === fields.id) ? UNREAD : GONE);
+    const allowed: readonly string[] = SETS[kind];
+    if (!keys.every((k) => k === "id" || allowed.includes(k))) throw new Refuse(400, UNREAD);
+  }
+  return raw as HandOp;
+}
+
+/** The edit tool's errors a hand can cause, in the user's words. They're written for an agent. */
+const SAID: [RegExp, string][] = [
+  [/No item has the id|isn't a clip/, GONE],
+  [/needs from < to/, "That would leave it with no length. Its start has to come before its end."],
+  [/at a source time inside it/, "A clip can only be split somewhere inside it."],
+  [/\.index must be/, "A clip can't be moved past the ends of the timeline."],
+];
+
+function plain(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    SAID.find(([said]) => said.test(message))?.[1] ??
+    "That change doesn't fit the video as it is now, so nothing was changed."
+  );
+}
+
+export function hand(ctx: Context, turns: Runs, drafts: Drafts) {
+  const idle = (t: WorkspaceThread, what: string) => {
+    if (turns.running(t.id)) throw new Refuse(409, `Wait for the agent to finish before ${what}.`);
+  };
+
+  const videoOf = (t: WorkspaceThread, name: unknown): Video => {
+    let listed: Video[] = [];
+    try {
+      listed = videos(t.dir);
+    } catch {
+      // A thread whose folder is gone has no videos.
+    }
+    const v = listed.find((x) => x.name === name);
+    if (!v) throw new Refuse(400, NO_VIDEO);
+    return v;
+  };
+
+  return {
+    /** `HandEdit`: applied whole or not at all, saved as a version, then drafted. */
+    edit(t: WorkspaceThread, body: unknown): object {
+      idle(t, "changing the video by hand");
+      const b = body as Partial<HandEdit> | null;
+      const v = videoOf(t, b?.video);
+      const raw: unknown = b?.ops;
+      if (!Array.isArray(raw) || raw.length === 0) throw new Refuse(400, UNREAD);
+      if (raw.length > MAX_OPS) {
+        throw new Refuse(400, "That's too many changes at once. Make a few at a time.");
+      }
+      try {
+        const { project } = load(v.file);
+        edit(
+          v.file,
+          raw.map((op) => handOp(op, project)),
+        );
+      } catch (error) {
+        throw error instanceof Refuse ? error : new Refuse(400, plain(error));
+      }
+      saveVersion(t.dir);
+      ctx.changed();
+      drafts.start(t.id, t.dir, v);
+      return {};
+    },
+
+    /** `RenderDraft`: a draft of the video as the thread has it now. */
+    render(t: WorkspaceThread, body: unknown): object {
+      idle(t, "making a preview");
+      if (drafts.rendering(t.id)) {
+        throw new Refuse(409, "A preview is already being made. It'll show here when it's done.");
+      }
+      drafts.start(t.id, t.dir, videoOf(t, (body as Partial<RenderDraft> | null)?.video));
+      return {};
+    },
+  };
+}

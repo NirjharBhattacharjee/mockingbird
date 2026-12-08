@@ -119,6 +119,25 @@ a motion clip. The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it.
 
+The user can change the video by hand on its timeline too (#384).
+`POST /api/threads/:id/edit` takes the edit tool's own operations and lets
+five through: `trim`, `split`, `move`, `remove`, and a `set` of a text's
+words and times, an overlay's times or a sound's start. They're applied
+all or none to the thread's project file and saved as one version, so a
+change by hand is gone back to like any other. The server then renders a
+draft for the page. It starts the thread's own engine the way an agent
+gets it and calls its `render` tool with `draft: true`.
+`POST /api/threads/:id/render` asks for a draft with no change. A thread
+has one draft on its way at a time. A new change by hand stops the one
+running and starts again, and closing the workspace stops them all, the
+engine's ffmpeg included. The page hears `render` messages on the socket
+when a draft starts, how far along it is whenever the engine says, and
+when it's done or why it failed. The `render` tool reports no progress
+yet, so today the page hears the start and the end. Both routes wait while
+the agent is working. A video with titles or graphics still needs its look
+approved in the conversation before a draft of it is made, and the page
+can't approve one.
+
 ## 5. Agents
 
 `packages/agents` has one interface (start or resume a session in a folder,

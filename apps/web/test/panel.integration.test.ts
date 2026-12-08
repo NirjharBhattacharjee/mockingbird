@@ -7,7 +7,8 @@ import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
  * The video panel in the pinned headless Chrome, on the in-page fake server
  * (`?fake`). With MOCKINGBIRD_SHOTS set to a folder, it saves screenshots
  * there: light, dark, the timeline opened up, the comparison, the empty
- * player and phone width.
+ * player and phone width. The tests of changing the timeline by hand are in
+ * hand.integration.test.ts.
  */
 
 const shots = process.env.MOCKINGBIRD_SHOTS;
@@ -116,17 +117,31 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await shot(dark, "panel-dark");
   }, 60_000);
 
-  test("a thread with nothing rendered offers a preview", async () => {
+  test("a thread with nothing rendered makes its own preview", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t4");
     await page.until(`${PANEL}?.innerText.includes("Render a preview")`);
-    const text = await panelText(page);
-    expect(text).toContain("once the agent renders it");
-    expect(text).toContain("Nothing is on the timeline yet");
+    expect(await panelText(page)).toContain("once the agent renders it");
+    expect(await count(page, '[data-row="Clips"] button')).toBe(2);
     await shot(page, "panel-empty");
+    // The draft is held before it's done, so its progress can be looked at.
+    await page.eval("window.holdFake = true");
     await page.click("Render a preview", '[aria-label="Video"] button');
-    // The fake's turn renders a preview; once the turn ends the panel plays it.
+    await page.until(
+      `${PANEL}.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === "80"`,
+    );
+    expect(await panelText(page)).toContain("Making a preview, 80%");
+    await shot(page, "panel-empty-rendering");
+    await page.eval("delete window.holdFake");
+    // Once it's made, the panel plays it.
     await page.until(`${PANEL}.querySelector("video")`);
+    await page.until(`!${PANEL}.querySelector('[role="progressbar"]')`);
+    expect(await panelText(page)).toContain("Preview");
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+
+    // A thread with no video at all has nothing to render, so it offers nothing.
+    await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
+    await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
+    expect(await panelText(page)).not.toContain("Render a preview");
   }, 30_000);
 
   test("narrow windows switch between the conversation and the video", async () => {

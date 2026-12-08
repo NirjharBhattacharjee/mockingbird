@@ -1,4 +1,4 @@
-import type { ThreadVideo } from "@mockingbird/wire";
+import type { Rendering, ThreadVideo } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Transport } from "./transport";
 import { refreshes, wait } from "./video";
@@ -9,6 +9,10 @@ export type VideoState = {
   error?: string;
   /** The server has no video side (an older one answers 404), so the panel stays hidden. */
   missing?: boolean;
+  /** The draft on its way, from the last fetch or a newer `render` message. */
+  rendering?: Rendering;
+  /** Why the last draft failed, until another starts. */
+  failed?: string;
   /** Fetches again, at most once a second. */
   reload: () => void;
 };
@@ -16,7 +20,9 @@ export type VideoState = {
 /**
  * The open thread's video: fetched when the thread opens, and again when one
  * of its turns ends, a tool finishes or the thread is sent whole, since any
- * of those may mean a render or a version. The last answer stays on screen while the next is on its way.
+ * of those may mean a render or a version. A `render` message moves the
+ * draft's progress along, and one without a fraction (started, done) fetches
+ * again. The last answer stays on screen while the next is on its way.
  */
 export function useVideo(t: Transport, thread: string | undefined): VideoState {
   const [s, set] = useState<Omit<VideoState, "reload"> & { thread?: string }>({});
@@ -27,6 +33,8 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     let alive = true;
     let last = 0;
     let asked = 0;
+    // Counts `render` messages, so a fetch that one overtook doesn't put the draft's progress back.
+    let heard = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       timer = undefined;
@@ -34,9 +42,16 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
       // Only the newest fetch's answer is shown: an older one can come back after it.
       const mine = ++asked;
       const current = () => alive && mine === asked;
+      const before = heard;
       try {
         const video = await t.video(thread);
-        if (current()) set({ thread, video });
+        if (!current()) return;
+        set((now) => ({
+          thread,
+          video,
+          rendering: heard === before || now.thread !== thread ? video.rendering : now.rendering,
+          failed: now.thread === thread ? now.failed : undefined,
+        }));
       } catch (e) {
         if (!current()) return;
         if ((e as { status?: number }).status === 404) return set({ thread, missing: true });
@@ -52,6 +67,11 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
       if (m.type === "state" || m.thread !== thread) return;
       // A whole thread arrives after a reconnect, when items may have been missed.
       if (m.type === "thread" || (m.type === "item" && refreshes(m.item))) soon.current();
+      if (m.type !== "render") return;
+      heard++;
+      const rendering = m.done ? undefined : { video: m.video, fraction: m.fraction };
+      set((now) => (now.thread === thread ? { ...now, rendering, failed: m.error } : now));
+      if (m.fraction === undefined) soon.current();
     });
     return () => {
       alive = false;

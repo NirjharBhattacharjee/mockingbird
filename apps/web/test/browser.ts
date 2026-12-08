@@ -42,6 +42,8 @@ export type Page = {
   click(text: string, selector?: string): Promise<void>;
   /** Types into the element `selector` picks, as a person would. */
   type(selector: string, text: string): Promise<void>;
+  /** The left mouse button going down or up at a point, or the mouse moving there with it held. */
+  mouse(kind: "down" | "move" | "up", x: number, y: number): Promise<void>;
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
@@ -140,6 +142,11 @@ export async function launch(): Promise<{
         await page.until(`document.querySelector(${JSON.stringify(selector)})`);
         await page.eval(`document.querySelector(${JSON.stringify(selector)}).focus()`);
         await send("Input.insertText", { text }, s);
+      },
+      mouse: async (kind, x, y) => {
+        const type = { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[kind];
+        const held = { button: "left", buttons: kind === "up" ? 0 : 1, clickCount: 1 };
+        await send("Input.dispatchMouseEvent", { type, x, y, ...held }, s);
       },
       view: async ({ width, height, dark = false }) => {
         await send(
