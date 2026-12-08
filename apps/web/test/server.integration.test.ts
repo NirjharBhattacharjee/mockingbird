@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Script } from "../../../packages/agents/src/index.ts";
+import type { Agent, AgentEvent, Script } from "../../../packages/agents/src/index.ts";
 import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 
 /**
@@ -40,13 +40,13 @@ let finishDraft = () => {};
  * is a stand-in that gets halfway and waits there for `finishDraft`, so no test waits on ffmpeg
  * or misses the progress.
  */
-async function startServer(page: string) {
+async function startServer(page: string, agents?: Agent[]) {
   process.env.MOCKINGBIRD_PROJECTS = join(root, "projects");
   const { startServer: start } = await import("../../daemon/src/workspace/server.ts");
   const { scripted } = await import("../../../packages/agents/src/index.ts");
   return start({
-    home: join(root, "home"),
-    agents: [scripted(script)],
+    home: join(root, agents ? "slow" : "home"),
+    agents: agents ?? [scripted(script)],
     page,
     draft: ({ progress }) => ({
       done: new Promise<void>((done) => {
@@ -157,9 +157,69 @@ async function byHand(page: Page) {
   expect(await page.eval<string>(`${q('[role="alert"]')}?.innerText ?? ""`)).toBe("");
 }
 
+/**
+ * A long turn (#398): quiet while it thinks, then a render, each step held until the test
+ * lets it go with `next`, then the reply.
+ */
+let next = () => {};
+const slow: Agent = {
+  id: "slow",
+  name: "Slow agent",
+  start: () => ({
+    async *send(): AsyncIterable<AgentEvent> {
+      const step = () => new Promise<void>((go) => (next = go));
+      yield { type: "session", id: "slow-1" };
+      await step();
+      const render = { type: "tool", id: "r1", name: "mcp__mockingbird__render" } as const;
+      yield { ...render, state: "running", input: { project: "project.json" } };
+      await step();
+      yield { ...render, state: "done", output: "Rendered 0:04." };
+      yield { type: "text", id: "t1", delta: "Your video is rendered." };
+      yield { type: "done", reason: "finished" };
+    },
+    answer() {},
+    stop() {},
+  }),
+};
+
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "the page on the real server (integration)",
   () => {
+    test("a long turn shows what the agent is doing, and its reply after the page reconnects", async () => {
+      const server = await startServer(buildPage(), [slow]);
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open(server.url);
+          const status = `(document.querySelector('[role="log"] [role="status"]')?.innerText ?? "")`;
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          await page.click("New project");
+          await page.type('[role="dialog"] input', "Long turn");
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(
+            `document.body.innerText.includes("What should we do with your video?")`,
+          );
+          await page.type("#message", "Render it");
+          await page.click("Send");
+          // Thinking: nothing has come back yet, and the page still says it's working.
+          await page.until(`${status} === "Working…"`);
+          next();
+          await page.until(`${status} === "Rendering the video…"`);
+          // The page goes away and comes back while the render runs.
+          await page.eval("window.old = true; location.reload()");
+          await page.until(`!window.old && ${status} === "Rendering the video…"`);
+          next();
+          await page.until(`document.body.innerText.includes("Your video is rendered.")`);
+          await page.until(`${status} === ""`);
+          expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await server.stop();
+      }
+    }, 60_000);
+
     test("a project, a thread, a reply, a question, and the same conversation after a reload", async () => {
       const server = await startServer(buildPage());
       try {

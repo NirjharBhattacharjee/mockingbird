@@ -2,7 +2,7 @@ import type { Agent, AgentEvent, Effort, Session, ToolServer } from "@mockingbir
 import type { Workspace, WorkspaceThread } from "@mockingbird/store";
 import { saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
-import { INSTRUCTIONS } from "./instructions.ts";
+import { INSTRUCTIONS, inThread } from "./instructions.ts";
 import { recordUsage } from "./usage.ts";
 
 /**
@@ -199,7 +199,7 @@ export function runs(ctx: Context) {
         resume: row.session,
         model: row.model,
         effort: row.effort as Effort | undefined,
-        servers: ctx.servers,
+        servers: inThread(ctx.servers, row.dir),
         instructions: INSTRUCTIONS,
       });
       for await (const e of l.session.send(turn)) end = event(row, t, e) ?? end;
