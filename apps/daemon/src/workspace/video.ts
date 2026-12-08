@@ -31,7 +31,7 @@ const TYPES: Record<string, string> = {
   ".webm": "video/webm",
 };
 /** render names a draft `<project>-draft-N.mp4` and a full render `<project>-render-N.mp4`. */
-const DRAFT = /-draft-\d+\.[^./]+$/i;
+export const DRAFT = /-draft-\d+\.[^./]+$/i;
 /** How many versions the page is shown. */
 const SHOWN = 30;
 
@@ -77,7 +77,7 @@ function sources(dir: string): Set<string> {
 }
 
 /** The finished renders under `dir`, newest first; `name` is from `dir`, with `/` between folders. */
-function renders(dir: string): Found[] {
+export function renders(dir: string): Found[] {
   const out: Found[] = [];
   const played = sources(dir);
   const walk = (rel: string) => {
@@ -115,7 +115,7 @@ function within(dir: string, file: string | null): string {
 const said = new Map<string, Change[]>();
 
 /** The body of a GET: a file, sent whole or the part a `Range` asks for. */
-function send(path: string, type: string, req: Request): Response {
+export function send(path: string, type: string, req: Request): Response {
   const file = Bun.file(path);
   const size = file.size;
   const headers = { "content-type": type, "accept-ranges": "bytes" };

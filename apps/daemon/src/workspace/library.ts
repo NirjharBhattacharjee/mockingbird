@@ -14,6 +14,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
+import { relinkThreads } from "@mockingbird/versions";
 
 /**
  * A project's library (#372): its footage, and its assets (fonts, pictures,
@@ -81,6 +82,7 @@ export function importFile(
     );
   }
   const folder = join(dir, folderOf(kind));
+  const fresh = !existsSync(join(dir, kind === "footage" ? "footage" : "assets"));
   mkdirSync(folder, { recursive: true });
   const ext = extname(from);
   const name = basename(from, ext);
@@ -96,7 +98,19 @@ export function importFile(
     copyFileSync(from, to, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
     chmodSync(to, 0o444); // every thread reads this file; none may change it
   }
+  // A thread links `footage/` and `assets/` when it starts, so one made just now isn't in any yet.
+  // The file is in either way: a link that can't be made now is made by the next `linkThreads`.
+  if (fresh) linkThreads(dir);
   return { kind, path: relative(dir, to) };
+}
+
+/** Links the project's library folders into its threads. One that can't be linked doesn't stop the caller. */
+export function linkThreads(dir: string): void {
+  try {
+    relinkThreads(dir);
+  } catch (error) {
+    console.error(`mockingbird: ${(error as Error).message}`);
+  }
 }
 
 export type Item = Imported & { name: string; bytes: number };

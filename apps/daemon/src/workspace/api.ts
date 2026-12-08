@@ -17,6 +17,7 @@ import type {
   ThreadChange,
 } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
+import { files } from "./files.ts";
 import { hand } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { type Context, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
@@ -64,6 +65,7 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
   const { ws } = ctx;
   const side = video(ctx, turns, drafts);
   const byHand = hand(ctx, turns, drafts);
+  const library = files(ctx);
 
   const thread = (t: WorkspaceThread): Thread => ({
     id: t.id,
@@ -98,6 +100,12 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
     agents: ctx.agents.map(describe),
   });
 
+  const findProject = (id: string) => {
+    const p = ws.project(decodeURIComponent(id));
+    if (!p) throw new Refuse(404, "That project isn't there any more.");
+    return p;
+  };
+
   const findThread = (id: string) => {
     const t = ws.thread(id);
     if (!t) throw new Refuse(404, "That thread isn't there any more. Reload the page.");
@@ -123,6 +131,7 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
     const b = (body ?? {}) as Record<string, unknown>;
     const projectPath = path.match(/^\/api\/projects\/([^/]+)$/);
     const threadsPath = path.match(/^\/api\/projects\/([^/]+)\/threads$/);
+    const libraryPath = path.match(/^\/api\/projects\/([^/]+)\/library$/);
     const m = path.match(
       /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render))?$/,
     );
@@ -139,9 +148,9 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
       ctx.changed();
       return { project: p.id };
     }
+    if (libraryPath) return library.add(findProject(libraryPath[1] as string), b);
     if (projectPath) {
-      const id = decodeURIComponent(projectPath[1] as string);
-      if (!ws.project(id)) throw new Refuse(404, "That project isn't there any more.");
+      const { id } = findProject(projectPath[1] as string);
       const c = b as ProjectChange;
       if (c.name !== undefined) {
         if (!str(c.name)) throw new Refuse(400, "Give the project a name.");
@@ -152,8 +161,7 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
       return {};
     }
     if (threadsPath) {
-      const project = ws.project(decodeURIComponent(threadsPath[1] as string));
-      if (!project) throw new Refuse(404, "That project isn't there any more.");
+      const project = findProject(threadsPath[1] as string);
       const n = b as NewThread;
       const s = settings(n);
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
@@ -259,6 +267,12 @@ export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts
             req,
             url,
           );
+        }
+        const held = url.pathname.match(
+          /^\/api\/projects\/([^/]+)\/library(?:\/(file|video|thumb))?$/,
+        );
+        if (req.method === "GET" && held) {
+          return await library.get(findProject(held[1] as string), held[2] ?? "", req, url);
         }
         if (req.method !== "POST") throw new Refuse(405, "There's nothing to get at that address.");
         if (url.pathname === "/api/uploads") return Response.json(await upload(req, url));

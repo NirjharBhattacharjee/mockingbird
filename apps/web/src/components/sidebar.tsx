@@ -4,6 +4,7 @@ import {
   Clapperboard,
   Ellipsis,
   FolderOpen,
+  Images,
   LoaderCircle,
   Pencil,
   Plus,
@@ -156,6 +157,14 @@ function ProjectSection({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={`Library of ${project.name}`}
+        onClick={() => w.library(project.id)}
+      >
+        <Images className="size-4 shrink-0" aria-hidden /> Library
+      </button>
       <ul className="grid gap-0.5">
         {live.map((t) => (
           <ThreadRow key={t.id} thread={t} onRename={() => onRename(t)} />

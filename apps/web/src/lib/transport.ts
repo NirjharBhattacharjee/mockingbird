@@ -3,6 +3,8 @@ import type {
   ClientMessage,
   GoBack,
   HandEdit,
+  Imported,
+  Library,
   NewProject,
   NewThread,
   ProjectChange,
@@ -32,6 +34,9 @@ export type Transport = {
   edit(thread: string, e: HandEdit): Promise<void>;
   /** Starts a draft; its progress comes as `render` messages. */
   render(thread: string, r: RenderDraft): Promise<void>;
+  library(project: string): Promise<Library>;
+  /** Brings files on this computer into a project's library by their paths, and says what became of each. */
+  addFiles(project: string, files: string[]): Promise<Imported[]>;
   /** Puts a file from the browser on this computer and gives its path. */
   upload(file: File): Promise<string>;
   /** Every message from the server; returns the way to stop listening. */
@@ -105,6 +110,9 @@ export function http(): Transport {
     keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
     render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),
+    library: (p) => call<Library>(`/api/projects/${id(p)}/library`),
+    addFiles: async (p, files) =>
+      (await post<{ files: Imported[] }>(`/api/projects/${id(p)}/library`, { files })).files,
     upload: async (file) =>
       (
         await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {

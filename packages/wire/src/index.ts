@@ -24,11 +24,17 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/keep          {}              → {}
  *   POST /api/threads/:id/edit          HandEdit        → {}
  *   POST /api/threads/:id/render        RenderDraft     → {}
+ *   GET  /api/projects/:id/library      → Library
+ *   POST /api/projects/:id/library      ImportFiles     → { files: Imported[] }
+ *   GET  /api/projects/:id/library/file?path=    a library file, with Range
+ *   GET  /api/projects/:id/library/video?name=   a finished video, with Range
+ *   GET  /api/projects/:id/library/thumb?path= or ?video=   its picture → image/jpeg
  *   POST /api/uploads?name=<file name>  the file's bytes → { path }
  *   GET  /api/ws                        a WebSocket: ClientMessage up, ServerMessage down
  *   GET  anything else                  the page
  */
 
+export type * from "./library.ts";
 export type { Answer, Effort };
 
 /** An agent the user can pick. `ready` is false when its program isn't installed, with `why`. */
@@ -306,11 +312,14 @@ export type ServerMessage =
       fraction?: number;
       done?: true;
       error?: string;
-    };
+    }
+  /** A project's library has a file it didn't have (#392): a page showing it asks for it again. */
+  | { type: "library"; project: string };
 
 /** A thread's conversation after one more message about it. Messages about other threads change nothing. */
 export function apply(items: Item[], thread: string, m: ServerMessage): Item[] {
-  if (m.type === "state" || m.type === "render" || m.thread !== thread) return items;
+  if (m.type === "state" || m.type === "render" || m.type === "library") return items;
+  if (m.thread !== thread) return items;
   if (m.type === "thread") return m.items;
   if (m.type === "item") {
     const at = items.findIndex((i) => i.id === m.item.id);

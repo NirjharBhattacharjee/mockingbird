@@ -1,0 +1,365 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Imported, Library, State } from "@mockingbird/wire";
+import { cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
+
+/** A project's library over the server's routes (#392). */
+
+const FIXTURE = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "hello.wav");
+const dirs: string[] = [];
+afterEach(async () => {
+  await cleanup();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+/** The shared server, its one project (which has `footage/a.mp4`), and files on this computer to bring in. */
+async function start() {
+  const s = await setup();
+  const auth = { authorization: `Bearer ${s.r.token}` };
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    fetch(s.base + path, { headers: { ...auth, ...headers } });
+  const state = (await (await get("/api/state")).json()) as State;
+  const project = state.projects[0];
+  if (!project) throw new Error("no project");
+  const at = `/api/projects/${project.id}/library`;
+  const from = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-library-")));
+  dirs.push(from);
+  const make = (name: string, bytes = name) => {
+    writeFileSync(join(from, name), bytes);
+    return join(from, name);
+  };
+  const add = async (files: unknown) => {
+    const res = await s.call(at, { files });
+    return { status: res.status, files: res.json.files as Imported[], error: res.json.error };
+  };
+  const list = async () => (await (await get(at)).json()) as Library;
+  const told = () => s.got.filter((m) => m.type === "library");
+  return { ...s, get, project, at, from, make, add, list, told };
+}
+
+const names = (l: Library) => l.items.map((i) => `${i.kind} ${i.name}`);
+
+test("one of each kind comes in, is listed with its addresses, and every page is told", async () => {
+  const { project, at, make, add, list, told, dir } = await start();
+  expect(names(await list())).toEqual(["footage a.mp4"]);
+  const before = Date.now();
+  const [take, logo, font] = [make("take.mov"), make("logo.png"), make("Inter.ttf")];
+  // The project had no `assets` folder when its thread started.
+  expect(existsSync(join(project.dir, "assets"))).toBe(false);
+  const { status, files } = await add([take, logo, FIXTURE, font]);
+  expect(status).toBe(200);
+  expect(files).toEqual([
+    { file: take, kind: "footage", name: "take.mov" },
+    { file: logo, kind: "pictures", name: "logo.png" },
+    { file: FIXTURE, kind: "music", name: "hello.wav" },
+    { file: font, kind: "fonts", name: "Inter.ttf" },
+  ]);
+  const library = await list();
+  expect(names(library)).toEqual([
+    "footage a.mp4",
+    "footage take.mov",
+    "music hello.wav",
+    "pictures logo.png",
+    "fonts Inter.ttf",
+  ]);
+  const listed = library.items[1];
+  expect(listed).toMatchObject({
+    bytes: 8,
+    url: `${at}/file?path=footage%2Ftake.mov`,
+    thumb: `${at}/thumb?path=footage%2Ftake.mov`,
+  });
+  expect(listed?.at).toBeGreaterThan(before - 2000);
+  expect(library.items[3]?.thumb).toBe(`${at}/thumb?path=assets%2Fpictures%2Flogo.png`);
+  // A sound and a font have no picture.
+  expect(library.items[2]?.thumb).toBeUndefined();
+  expect(library.items[4]?.thumb).toBeUndefined();
+  // In the project's own folder, read-only, and in the thread that was started before it came in.
+  expect(readFileSync(join(project.dir, "footage", "take.mov"), "utf8")).toBe("take.mov");
+  expect(() => writeFileSync(join(project.dir, "footage", "take.mov"), "x")).toThrow();
+  expect(readFileSync(join(dir, "footage", "take.mov"), "utf8")).toBe("take.mov");
+  expect(existsSync(join(dir, "assets", "fonts", "Inter.ttf"))).toBe(true);
+  // The socket setup opened is another page: it hears that this project's library changed.
+  await until(() => told().length === 1);
+  expect(told()[0]).toEqual({ type: "library", project: project.id });
+});
+
+test("a thread that lost its link to the library gets it back with the next file", async () => {
+  const { make, add, dir } = await start();
+  const logo = make("logo.png");
+  await add([logo]);
+  expect(existsSync(join(dir, "assets", "pictures", "logo.png"))).toBe(true);
+  // As if the first try at linking hadn't worked: the folder is there, the thread's link isn't.
+  rmSync(join(dir, "assets"));
+  expect((await add([logo])).files).toMatchObject([{ name: "logo.png", already: true }]);
+  expect(existsSync(join(dir, "assets", "pictures", "logo.png"))).toBe(true);
+});
+
+test("a file that's already there isn't copied twice", async () => {
+  const { project, make, add, list, told } = await start();
+  const take = make("take.mov");
+  expect((await add([take])).files).toEqual([{ file: take, kind: "footage", name: "take.mov" }]);
+  await until(() => told().length === 1);
+  expect((await add([take, take])).files).toEqual([
+    { file: take, kind: "footage", name: "take.mov", already: true },
+    { file: take, kind: "footage", name: "take.mov", already: true },
+  ]);
+  expect(readdirSync(join(project.dir, "footage")).sort()).toEqual(["a.mp4", "take.mov"]);
+  // A different file of the same name is kept beside it, and said to be new.
+  const other = make("other.mov", "a second take");
+  const again = join(dirname(other), "again", "take.mov");
+  mkdirSync(dirname(again));
+  writeFileSync(again, "a second take");
+  expect((await add([again])).files).toEqual([
+    { file: again, kind: "footage", name: "take-2.mov" },
+  ]);
+  expect(names(await list())).toContain("footage take-2.mov");
+  await Bun.sleep(50);
+  // Nothing new came in the second time, so nobody was told then.
+  expect(told().length).toBe(2);
+});
+
+test("a file mockingbird can't use is refused by name, and the others still come in", async () => {
+  const { from, make, add, list, told } = await start();
+  const [notes, clip, song] = [make("notes.xyz"), make("clip.mp4"), make("song.mp3")];
+  const missing = join(from, "missing.mp4");
+  const { status, files } = await add([notes, clip, missing, from, "relative.mp4", song]);
+  expect(status).toBe(200);
+  expect(files).toEqual([
+    {
+      file: notes,
+      error: "mockingbird can't use notes.xyz. It takes video, sound, pictures and fonts.",
+    },
+    { file: clip, kind: "footage", name: "clip.mp4" },
+    { file: missing, error: "missing.mp4 isn't a file on this computer." },
+    // A folder isn't a file.
+    { file: from, error: expect.stringContaining("isn't a file on this computer.") },
+    { file: "relative.mp4", error: "relative.mp4 isn't a file on this computer." },
+    { file: song, kind: "music", name: "song.mp3" },
+  ]);
+  for (const f of files) if ("error" in f) expect(f.error).not.toMatch(NOT_PLAIN);
+  expect(names(await list())).toEqual(["footage a.mp4", "footage clip.mp4", "music song.mp3"]);
+  await until(() => told().length === 1);
+
+  // A request that names no files, or isn't a list of paths, changes nothing.
+  for (const bad of [[], "clip.mp4", [1], [""], undefined]) {
+    const res = await add(bad);
+    expect(res.status).toBe(400);
+    expect(res.error).toBe("Pick the files to add.");
+  }
+  expect((await add([clip])).files[0]).toMatchObject({ already: true });
+});
+
+test("a file sent from a browser comes in, and the copy it was sent as is removed", async () => {
+  const { r, base, make, add, list } = await start();
+  const send = async (name: string) => {
+    const res = await fetch(`${base}/api/uploads?name=${name}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${r.token}`, "content-type": "application/octet-stream" },
+      body: "a picture",
+    });
+    return ((await res.json()) as { path: string }).path;
+  };
+  const path = await send("drop.png");
+  expect(existsSync(path)).toBe(true);
+  expect((await add([path])).files).toEqual([{ file: path, kind: "pictures", name: "drop.png" }]);
+  expect(existsSync(dirname(path))).toBe(false);
+  expect(existsSync(dirname(dirname(path)))).toBe(true);
+  expect(names(await list())).toContain("pictures drop.png");
+  // One that's refused isn't kept either. A file from anywhere else on this computer is left alone.
+  const sheet = await send("sheet.xlsx");
+  const mine = make("mine.png");
+  const refused = make("mine.xlsx");
+  expect((await add([sheet, mine, refused])).files.map((f) => "error" in f)).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  expect(existsSync(dirname(sheet))).toBe(false);
+  expect(existsSync(mine) && existsSync(refused)).toBe(true);
+});
+
+test("a library file is served whole or in part, and nothing outside the library is", async () => {
+  const { base, get, project, at, from, make, add, list } = await start();
+  await add([FIXTURE]);
+  const wav = `${at}/file?path=${encodeURIComponent("assets/music/hello.wav")}`;
+  const whole = await get(wav);
+  expect(whole.status).toBe(200);
+  expect(whole.headers.get("content-type")).toStartWith("audio/");
+  expect(whole.headers.get("accept-ranges")).toBe("bytes");
+  expect(new Uint8Array(await whole.arrayBuffer())).toEqual(new Uint8Array(readFileSync(FIXTURE)));
+  const part = await get(wav, { range: "bytes=0-3" });
+  expect(part.status).toBe(206);
+  expect(await part.text()).toBe("RIFF");
+
+  // Footage left where it is, as a link in the library, is the library's to read.
+  const big = make("big.mov", "footage kept on another disk");
+  symlinkSync(big, join(project.dir, "footage", "big.mov"));
+  const linked = await get(`${at}/file?path=footage%2Fbig.mov`);
+  expect(linked.status).toBe(200);
+  expect(await linked.text()).toBe("footage kept on another disk");
+
+  // A file the page could run or open as a page of its own is served as plain bytes.
+  writeFileSync(join(project.dir, "footage", "run.js"), "alert(1)");
+  writeFileSync(join(project.dir, "footage", "cam.mts"), "avchd");
+  writeFileSync(join(project.dir, "footage", "page.html"), "<script>alert(1)</script>");
+  for (const name of ["run.js", "cam.mts", "page.html"]) {
+    const res = await get(`${at}/file?path=footage%2F${name}`);
+    expect(res.headers.get("content-type")).toBe("application/octet-stream");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  }
+
+  // Outside the library: 404, never a 500, and never the file.
+  make("secret.mp4");
+  writeFileSync(join(project.dir, "secret.mp4"), "the project's, not the library's");
+  const file = (path: string) => get(`${at}/file?path=${encodeURIComponent(path)}`);
+  for (const path of [
+    "../secret.mp4",
+    "secret.mp4",
+    "footage/../secret.mp4",
+    "footage/../../secret.mp4",
+    join(from, "secret.mp4"),
+    join(project.dir, "footage", "a.mp4"),
+    "footage",
+    "footage/none.mp4",
+    "videos/Film/project.json",
+    ".git/HEAD",
+    "",
+  ]) {
+    const res = await file(path);
+    expect([path, res.status]).toEqual([path, 404]);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "That file isn't in this project's library.",
+    );
+  }
+  expect((await get(`${at}/file`)).status).toBe(404);
+  expect((await get(`${at}/thumb?path=..%2Fsecret.mp4`)).status).toBe(404);
+
+  // A folder of the library that is a link to somewhere else holds nothing of the library's.
+  rmSync(join(project.dir, "assets", "music"), { recursive: true });
+  symlinkSync(from, join(project.dir, "assets", "music"));
+  make("theirs.wav");
+  expect(names(await list())).not.toContain("music theirs.wav");
+  expect((await file("assets/music/theirs.wav")).status).toBe(404);
+
+  // A project that isn't there, and a request without the token.
+  expect((await get("/api/projects/nobody/library")).status).toBe(404);
+  expect((await get("/api/projects/nobody/library/file?path=footage%2Fa.mp4")).status).toBe(404);
+  for (const path of [at, wav, `${at}/thumb?path=footage%2Fa.mp4`]) {
+    expect((await fetch(base + path)).status).toBe(403);
+  }
+  const noToken = await fetch(base + at, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ files: [FIXTURE] }),
+  });
+  expect(noToken.status).toBe(403);
+});
+
+test("the project's full renders are its finished videos, newest first", async () => {
+  const { get, project, at, list } = await start();
+  const film = join(project.dir, "videos", "Film");
+  const mp4 = (fill: string) => `\0\0\0\x0c${fill}\0\0\0\x08moov`;
+  writeFileSync(join(film, "project-render-1.mp4"), mp4("ftypone "));
+  writeFileSync(join(film, "project-draft-1.mp4"), mp4("ftypdraf"));
+  writeFileSync(join(film, "project-render-2.mp4"), ""); // a name a render has only claimed
+  await Bun.sleep(10);
+  mkdirSync(join(project.dir, "renders"), { recursive: true });
+  writeFileSync(join(project.dir, "renders", "trailer.mp4"), mp4("ftyptwo "));
+  const { finished } = await list();
+  expect(finished.map((f) => [f.name, f.title, f.bytes])).toEqual([
+    ["renders/trailer.mp4", "trailer", 20],
+    ["videos/Film/project-render-1.mp4", "Film", 20],
+  ]);
+  expect(finished[0]).toMatchObject({
+    url: `${at}/video?name=renders%2Ftrailer.mp4`,
+    thumb: `${at}/thumb?video=renders%2Ftrailer.mp4`,
+  });
+  const part = await get(finished[1]?.url ?? "", { range: "bytes=4-7" });
+  expect(part.status).toBe(206);
+  expect(part.headers.get("content-type")).toBe("video/mp4");
+  expect(await part.text()).toBe("ftyp");
+
+  const video = (name: string) => get(`${at}/video?name=${encodeURIComponent(name)}`);
+  for (const name of [
+    "videos/Film/project-draft-1.mp4",
+    "footage/a.mp4",
+    "../x.mp4",
+    join(film, "project-render-1.mp4"),
+    "videos/Film/project.json",
+    "",
+  ]) {
+    expect([name, (await video(name)).status]).toEqual([name, 404]);
+  }
+  expect((await get(`${at}/thumb?video=..%2Fx.mp4`)).status).toBe(404);
+  // No picture of a file ffmpeg can't read, or with no ffmpeg at all.
+  expect((await get(finished[0]?.thumb ?? "")).status).toBe(404);
+  expect((await get(`${at}/thumb?path=footage%2Fa.mp4`)).status).toBe(404);
+});
+
+test("a full render made in a thread is a finished video too, with the thread it's from", async () => {
+  const { get, list, dir, thread } = await start();
+  const film = join(dir, "videos", "Film");
+  writeFileSync(join(film, "project-render-1.mp4"), "\0\0\0\x0cftypmine\0\0\0\x08moov");
+  writeFileSync(join(film, "project-draft-1.mp4"), "\0\0\0\x0cftypdraf\0\0\0\x08moov");
+  const state = (await (await get("/api/state")).json()) as State;
+  const title = state.projects[0]?.threads.find((t) => t.id === thread)?.title;
+  expect(title).toBeTruthy();
+  const { finished } = await list();
+  expect(finished).toMatchObject([
+    {
+      name: `${thread}/videos/Film/project-render-1.mp4`,
+      title: "Film",
+      from: title,
+      url: `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4`,
+      thumb: `/api/threads/${thread}/still?file=videos%2FFilm%2Fproject-render-1.mp4&t=0`,
+    },
+  ]);
+  const whole = await get(finished[0]?.url ?? "");
+  expect(whole.status).toBe(200);
+  expect(await whole.text()).toContain("ftypmine");
+});
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "footage and a picture each get a real picture, and a drawing is its own",
+  async () => {
+    const { get, from, add, list } = await start();
+    const ffmpeg = (...args: string[]) => {
+      const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-loglevel", "error", ...args], {
+        stdin: "ignore",
+      });
+      expect(made.exitCode).toBe(0);
+    };
+    const clip = join(from, "bars.mp4");
+    const card = join(from, "card.png");
+    const source = ["-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=25"];
+    ffmpeg(...source, "-pix_fmt", "yuv420p", clip);
+    ffmpeg(...source, "-frames:v", "1", card);
+    const drawing = join(from, "mark.svg");
+    writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>');
+    await add([clip, card, drawing]);
+    const { items } = await list();
+    for (const name of ["bars.mp4", "card.png"]) {
+      const res = await get(items.find((i) => i.name === name)?.thumb ?? "");
+      expect([name, res.status]).toEqual([name, 200]);
+      expect(res.headers.get("content-type")).toBe("image/jpeg");
+      const jpg = new Uint8Array(await res.arrayBuffer());
+      expect([jpg[0], jpg[1]]).toEqual([0xff, 0xd8]);
+    }
+    const svg = items.find((i) => i.name === "mark.svg");
+    expect(svg?.thumb).toBe(svg?.url);
+    expect((await get(svg?.thumb ?? "")).headers.get("content-type")).toBe("image/svg+xml");
+  },
+  30_000,
+);

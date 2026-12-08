@@ -66,7 +66,7 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     };
     load();
     const off = t.subscribe((m) => {
-      if (m.type === "state" || m.thread !== thread) return;
+      if (!("thread" in m) || m.thread !== thread) return;
       // A whole thread arrives after a reconnect, when items may have been missed.
       if (m.type === "thread" || (m.type === "item" && refreshes(m.item))) soon.current();
       if (m.type !== "render") return;

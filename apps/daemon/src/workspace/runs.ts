@@ -51,6 +51,8 @@ export type Context = {
   publish(thread: string, m: ServerMessage): void;
   /** A project or thread row changed: every page gets the state again. */
   changed(): void;
+  /** Sends a message to every open page. */
+  tell(m: ServerMessage): void;
 };
 
 type TextItem = Extract<Item, { kind: "text" }>;

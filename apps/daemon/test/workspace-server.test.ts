@@ -255,9 +255,8 @@ test("watching another thread stops the first one's messages", async () => {
   await call(`/api/threads/${b}/send`, { text: "two" });
   await until(() => ended(s.items(b)));
   await until(() => s.state().projects[0]?.threads.every((t) => !t.running) ?? false);
-  expect(s.got.some((m) => m.type !== "state" && m.type !== "thread" && m.thread === a)).toBe(
-    false,
-  );
+  // Every message about one thread but its snapshot, which `watch` asked for.
+  expect(s.got.some((m) => "thread" in m && m.type !== "thread" && m.thread === a)).toBe(false);
 });
 
 test("a question waits for the user, and the answer carries the turn on", async () => {

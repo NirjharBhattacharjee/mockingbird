@@ -1,9 +1,9 @@
 # mockingbird — the workspace
 
-> **Status:** design, agreed 2026-12-08. Projects, threads and the
-> conversation with an agent are built, in a desktop window or a browser
-> ([§6](#6-running-it)). Versions in pictures, the preview, the timeline,
-> the library's view and the agents panel aren't yet. Each phase in
+> **Status:** design, agreed 2026-12-08. Projects, threads, the
+> conversation with an agent and each project's library are built, in a
+> desktop window or a browser ([§6](#6-running-it)). Versions in pictures,
+> the preview, the timeline and the agents panel aren't yet. Each phase in
 > [#367](https://github.com/NirjharBhattacharjee/mockingbird/issues/367)
 > updates this page in the PR that builds that part.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
@@ -29,7 +29,10 @@ are and stay usable without it.
   picture and changed there.
 - **The timeline.** A thin strip under the preview that expands to a full
   view: trim, split, reorder, delete.
-- **The library.** Footage, assets (fonts, pictures, music) and renders.
+- **The library.** Each project's footage, pictures, music, fonts and
+  finished videos, opened from the project in the list. Footage and
+  pictures show as thumbnails, a clip or a sound plays there, and Add files
+  or a drop on it brings more in.
 - **Agents.** The agent CLIs on this computer, each one's own plan limits,
   and what they used.
 
@@ -92,6 +95,7 @@ in a rendered video.
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/` |
+| A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it |
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/` |
 
 Threads live outside `.git` because an agent refuses to edit files under it
@@ -168,6 +172,47 @@ yet, so today the page hears the start and the end. Both routes wait while
 the agent is working. A video with titles or graphics still needs its look
 approved in the conversation before a draft of it is made, and the page
 can't approve one.
+
+Each project has a library (#392), opened from the project in the list
+and shown over the page, so the thread underneath keeps its conversation
+and its video. `GET /api/projects/:id/library` lists the files in
+`footage/` and `assets/{pictures,music,fonts}` by kind, each with its name,
+its size, when it came in and the address that serves it, and the
+project's finished videos: the full renders in the project's own folder
+and in each of its threads', found the way a thread's are, newest first. A
+draft isn't one. One made in a thread says which thread, and is served by
+that thread's own routes.
+`POST /api/projects/:id/library` takes `{ files }`, full paths on this
+computer, and brings each in with the same import `mockingbird projects
+import` uses: footage to `footage/`, the rest to its folder under
+`assets/`, a file the library already holds left alone, a different file
+of the same name numbered. It answers per file, so one that can't come in
+doesn't lose the others. A refusal is a sentence that names the file: one
+that isn't a file on this computer, or one that isn't video, sound, a
+picture or a font. The desktop app gives the page a file's path. A plain
+browser uploads it first, and that copy is removed once the file is in or
+refused. The copy into the library is made in the server's own process. On
+one disk it's a clone and instant; from another disk a big file holds
+every request until it's in.
+
+Every thread reads the project's `footage/` and `assets/` through links,
+so a file is in each of them as soon as it's in. A project opened from a
+folder that had no `footage/` or `assets/` gets the folder on its first
+import, and its threads are linked to it then. Every open page hears
+`{ type: "library", project }` on the socket when a library gets a file it
+didn't have, and one showing that library asks for it again. A finished
+video is announced by nothing, so it shows the next time the library is
+opened.
+
+`GET /api/projects/:id/library/file?path=` serves a library file and
+`.../video?name=` a finished video, both with `Range`, and
+`.../thumb?path=` or `?video=` a 480-pixel still of its first frame, made
+and cached like a thread's. A drawing (SVG) is its own thumbnail. A file
+ffmpeg can't read, or no ffmpeg, gives no picture, and the page shows a
+plain tile. What these routes will and won't read is in
+[SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is
+drawn in itself on the page. Captions and text set in an imported font,
+and removing or renaming a library file, aren't built.
 
 ## 5. Agents
 

@@ -61,6 +61,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     },
     publish: (thread, m) => send(topic(thread), m),
     changed: () => send(STATE, { type: "state", state: routes.state() }),
+    tell: (m) => send(STATE, m),
   };
   const turns = runs(ctx);
   const making = drafts(ctx, o.draft);

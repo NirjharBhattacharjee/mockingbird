@@ -62,7 +62,7 @@ function draw(
 
 const browser = typeof document !== "undefined";
 
-function still(o: Parameters<typeof draw>[1]): string | undefined {
+export function still(o: Parameters<typeof draw>[1]): string | undefined {
   if (!browser) return undefined;
   const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
   const c = canvas.getContext("2d");
@@ -292,6 +292,7 @@ export function fakeVideo(o: {
   };
 
   return {
+    clip,
     video: async (thread: string): Promise<ThreadVideo> => {
       const url = (await clip) ?? "";
       const v = made(thread);
