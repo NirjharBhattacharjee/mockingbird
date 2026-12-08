@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AgentEvent, scripted } from "@mockingbird/agents";
-import { openWorkspace, type Used } from "@mockingbird/store";
+import { openWorkspace, type Used, type Workspace } from "@mockingbird/store";
 import type { AgentsReport } from "@mockingbird/wire";
 import { agentsView, readVersion } from "../src/workspace/agents.ts";
 import { lastDays, newlyUsed, recordUsage, report } from "../src/workspace/usage.ts";
@@ -12,8 +12,11 @@ import { cleanup, setup, until } from "./workspace-setup.ts";
 /** What the agents used (#394): the arithmetic on a clock the test sets, then the server's route. */
 
 const dirs: string[] = [];
+const opened: Workspace[] = [];
 afterEach(async () => {
   await cleanup();
+  // Closed first: Windows won't remove a folder with an open database in it.
+  for (const ws of opened.splice(0)) ws.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -40,6 +43,7 @@ function workspace() {
   const dir = mkdtempSync(join(tmpdir(), "mb-usage-"));
   dirs.push(dir);
   const ws = openWorkspace(join(dir, "workspace.db"));
+  opened.push(ws);
   const thread = (id: string, projectId: string, title: string, agent = "claude") =>
     ws.addThread({ id, projectId, name: id, dir: `/threads/${id}`, title, agent });
   ws.addProject({ id: "p1", name: "Film", dir: "/films/film" });
@@ -95,6 +99,22 @@ test("a session that's resumed and counts on adds only what's new", () => {
   // The same report twice, as after a turn that used nothing, adds nothing.
   recordUsage(ws, cut, totals("haiku", 54_800, 500, 160_000, 0.02), at(7));
   expect(days(at(7))).toEqual(["2026-12-07: 54800 500 160000"]);
+});
+
+test("a cost left out of a report, or revised down, isn't counted again later", () => {
+  const { ws, cut, grade, seen } = workspace();
+  recordUsage(ws, cut, totals("haiku", 100, 10, 1000, 0.5), at(7));
+  recordUsage(ws, cut, totals("haiku", 200, 20, 2000), at(7));
+  recordUsage(ws, cut, totals("haiku", 300, 30, 3000, 0.7), at(7));
+  recordUsage(ws, grade, totals("haiku", 100, 10, 1000, 0.5), at(7));
+  recordUsage(ws, grade, totals("haiku", 200, 20, 2000, 0.4), at(7));
+  recordUsage(ws, grade, totals("haiku", 300, 30, 3000, 0.5), at(7));
+  const [first, second] = seen(at(7)).projects[0]?.threads ?? [];
+  expect(first?.costUsd).toBeCloseTo(0.7, 10);
+  expect(second?.costUsd).toBeCloseTo(0.5, 10);
+  // A count that starts again starts its cost again too.
+  recordUsage(ws, grade, totals("haiku", 50, 5, 500, 0.1), at(7));
+  expect(seen(at(7)).projects[0]?.threads.find((t) => t.id === "t2")?.costUsd).toBeCloseTo(0.6, 10);
 });
 
 test("a session that starts again from zero is added whole", () => {

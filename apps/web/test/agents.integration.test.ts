@@ -83,8 +83,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
       "Claude",
       "Ready",
       "Version 2.1.337",
-      "You're close to your 5-hour limit. 86% of it is used. It starts again at",
-      "Claude said so at",
+      // "at 14:05" the same day and "on Tuesday at 00:05" across midnight, so neither word is checked.
+      "You're close to your 5-hour limit. 86% of it is used. It starts again ",
+      "Claude said so ",
       "See them any time with /usage in Claude Code.",
     ]) {
       expect(claude).toContain(words);
@@ -254,5 +255,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     expect(
       await page.eval<boolean>(`document.querySelector("aside").className.includes("invisible")`),
     ).toBe(true);
+    // Closed, the focus goes to the button that shows the list: the list itself is hidden.
+    await pressEscape(page);
+    await page.until(`!${VIEW}`);
+    expect(await page.eval<string>(`document.activeElement?.getAttribute("aria-label")`)).toBe(
+      "Show projects",
+    );
   }, 60_000);
 });

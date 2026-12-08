@@ -80,7 +80,7 @@ function DaysChart({ days }: { days: UsageReport["days"] }) {
           <>
             <span className="font-medium">{dayName(on.day)}</span>{" "}
             <span className="text-muted-foreground">
-              {total(on) > 0 ? withCost(on) : "Nothing used"}
+              {total(on) > 0 || (on.costUsd ?? 0) > 0 ? withCost(on) : "Nothing used"}
             </span>
           </>
         ) : (
@@ -155,7 +155,8 @@ export function Usage({ usage }: { usage: UsageReport }) {
       </p>
     );
   }
-  const used = usage.days.filter((d) => total(d) > 0).reverse();
+  // A day can have a cost and no tokens: an agent can put its cost up after the tokens were counted.
+  const used = usage.days.filter((d) => total(d) > 0 || (d.costUsd ?? 0) > 0).reverse();
   const first = usage.days[0];
   const last = usage.days.at(-1);
   return (

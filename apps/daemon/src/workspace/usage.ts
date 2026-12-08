@@ -32,6 +32,9 @@ export function lastDays(ms: number): string[] {
   );
 }
 
+const carriedOn = (last: Used | undefined, now: Used): last is Used =>
+  last !== undefined && COUNTS.every((k) => now[k] >= last[k]);
+
 /**
  * What a session newly used, from its totals now and the ones before.
  *
@@ -47,8 +50,7 @@ export function lastDays(ms: number): string[] {
  * it shows, the driver has to say when its count starts again.
  */
 export function newlyUsed(last: Used | undefined, now: Used): Used {
-  const carried = last !== undefined && COUNTS.every((k) => now[k] >= last[k]);
-  const from = carried ? last : undefined;
+  const from = carriedOn(last, now) ? last : undefined;
   return {
     inputTokens: now.inputTokens - (from?.inputTokens ?? 0),
     outputTokens: now.outputTokens - (from?.outputTokens ?? 0),
@@ -78,9 +80,16 @@ export function recordUsage(
   const model = typeof e.model === "string" ? e.model.trim().slice(0, 100) : "";
   const before = ws.thread(row.id)?.usage;
   if (!model || !before) return;
+  const last = model in before ? totalsOf(before[model]) : undefined;
   const now = totalsOf(e);
-  const used = newlyUsed(model in before ? totalsOf(before[model]) : undefined, now);
-  const totals = { ...before, [model]: now };
+  const used = newlyUsed(last, now);
+  // While the count carries on, the next report is measured from the highest cost counted so
+  // far. A report with no cost, or a lower one, would otherwise get the same money counted again.
+  const kept =
+    carriedOn(last, now) && last.costUsd !== undefined
+      ? { ...now, costUsd: Math.max(last.costUsd, now.costUsd ?? 0) }
+      : now;
+  const totals = { ...before, [model]: kept };
   if (!some(used)) {
     ws.changeThread(row.id, { usage: totals });
     return;

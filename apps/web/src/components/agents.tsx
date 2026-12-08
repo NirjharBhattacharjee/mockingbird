@@ -48,7 +48,15 @@ export function AgentsView({ onClose }: { onClose: () => void }) {
       <DialogContent
         data-agents
         className="flex h-dvh max-w-none flex-col gap-0 rounded-none border-0 p-0 max-sm:w-full sm:h-[85vh] sm:max-w-2xl sm:rounded-lg sm:border"
-        onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus()}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const from = opener.current as HTMLElement | null;
+          from?.focus();
+          // On a phone the list it was opened from is hidden again by now and can't take the
+          // focus, so the button that shows the list does.
+          if (document.activeElement !== from)
+            document.querySelector<HTMLElement>('button[aria-label="Show projects"]')?.focus();
+        }}
       >
         <header className="shrink-0 border-b py-3 pr-12 pl-4 sm:pl-6">
           <DialogTitle className="text-base">Agents</DialogTitle>
