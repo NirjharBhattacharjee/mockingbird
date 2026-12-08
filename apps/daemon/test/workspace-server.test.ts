@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Agent, type Script, type StartOptions, scripted } from "@mockingbird/agents";
+import { type Agent, acp, type Script, type StartOptions, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import { apply, type Item, type ServerMessage, type State } from "@mockingbird/wire";
 import { workspaceDb } from "../src/workspace/projects.ts";
@@ -413,4 +413,70 @@ test("a model goes back to the agent's default, and a failed turn never says git
   expect(end).toMatchObject({ kind: "end", reason: "failed" });
   expect(JSON.stringify(end)).not.toMatch(/\bgit\b|repository/);
   expect((await row())?.running).toBe(false);
+});
+
+test("an agent driven over the Agent Client Protocol asks, is answered, and is resumed on the next turn", async () => {
+  // The stand-in agent of packages/agents' own tests, started as a real program.
+  const fixtures = join(
+    import.meta.dir,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "agents",
+    "test",
+    "fixtures",
+  );
+  const fake = acp({
+    id: "fake",
+    name: "Fake",
+    command: process.execPath,
+    args: [join(fixtures, "acp-agent.ts")],
+  });
+  const { r, call } = await start({ agents: [fake] });
+  const thread = (await call(`/api/projects/${await project(call)}/threads`, {})).json
+    .thread as string;
+  const s = await socket(r);
+  s.watch(thread);
+  expect(s.state().agents).toEqual([
+    { id: "fake", name: "Fake", models: [], efforts: [], ready: true },
+  ]);
+  await call(`/api/threads/${thread}/send`, { text: "ask first" });
+  await until(() => s.items(thread).some((i) => i.kind === "question"));
+  const question = s.items(thread).find((i) => i.kind === "question");
+  expect(question).toMatchObject({ title: "Fake wants to use write", tool: "write" });
+  const answer = { question: question?.id, answer: { allow: true } };
+  expect((await call(`/api/threads/${thread}/answer`, answer)).status).toBe(200);
+  await until(() => ended(s.items(thread)));
+  expect(s.items(thread).map(({ at: _, ...i }) => i)).toEqual([
+    { id: "1/user", kind: "user", text: "ask first" },
+    {
+      id: "1:call_1",
+      kind: "tool",
+      name: "write",
+      state: "done",
+      input: { filePath: "/thread/note.txt", content: "ready\n" },
+      output: "Wrote file successfully.",
+    },
+    {
+      id: "1:q1",
+      kind: "question",
+      title: "Fake wants to use write",
+      tool: "write",
+      input: { filepath: "/thread/note.txt", diff: "@@ -0,0 +1,1 @@\n+ready\n" },
+      answer: { allow: true },
+    },
+    { id: "1:text:1", kind: "text", text: "Picked once." },
+    { id: "1/end", kind: "end", reason: "finished" },
+  ]);
+
+  // The next turn is a new program that loads the same conversation, in the thread's folder.
+  await until(() => s.state().projects[0]?.threads[0]?.running === false);
+  await call(`/api/threads/${thread}/send`, { text: "echo" });
+  await until(() => s.items(thread).filter((i) => i.kind === "end").length === 2);
+  const said = s.items(thread).findLast((i) => i.kind === "text");
+  const heard = JSON.parse(said?.kind === "text" ? said.text : "{}");
+  expect(heard).toMatchObject({ loaded: true, text: "echo", started: { sessionId: "ses_new1" } });
+  expect(heard.started.cwd).toEndWith(thread);
+  expect(heard.started.mcpServers.map((m: { name: string }) => m.name)).toEqual(["mockingbird"]);
 });

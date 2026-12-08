@@ -26,8 +26,21 @@ import { video } from "./video.ts";
 
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
+/** An agent with no choices to offer, ready when its command is installed. */
+const installed = (command: string, name: string) => (): Omit<AgentInfo, "id" | "name"> => {
+  const ready = Bun.which(command) !== null;
+  return {
+    models: [],
+    efforts: [],
+    ready,
+    ...(!ready && { why: `${name} isn't installed on this computer.` }),
+  };
+};
+
 /** What the page shows about each agent mockingbird knows. An agent it doesn't know has no choices and is ready. */
 const KNOWN: Record<string, () => Omit<AgentInfo, "id" | "name">> = {
+  gemini: installed("gemini", "Gemini CLI"),
+  opencode: installed("opencode", "OpenCode"),
   claude: () => {
     const ready = Bun.which("claude") !== null;
     return {
