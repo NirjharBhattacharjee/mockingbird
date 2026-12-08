@@ -1,4 +1,12 @@
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { lengthOf, type Project, starts } from "@mockingbird/timeline";
@@ -28,17 +36,61 @@ const SHOWN = 30;
 
 type Found = { name: string; at: number; bytes: number };
 
-/** The renders under `dir`, newest first; `name` is from `dir`, with `/` between folders. */
+/**
+ * Whether an MP4 or MOV is finished. ffmpeg writes its `moov` box last, and
+ * `render` claims a name with an empty file before it starts, so a render
+ * still on its way has none.
+ */
+function finished(path: string, size: number): boolean {
+  const fd = openSync(path, "r");
+  try {
+    const head = Buffer.alloc(16);
+    for (let at = 0; at + 8 <= size; ) {
+      if (readSync(fd, head, 0, 16, at) < 8) return false;
+      if (head.toString("latin1", 4, 8) === "moov") return true;
+      let length = head.readUInt32BE(0);
+      if (length === 1) length = Number(head.readBigUInt64BE(8));
+      if (length < 8) return false; // 0 is "to the end of the file", and it wasn't moov
+      at += length;
+    }
+    return false;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The files the thread's project files play, by full path: sources, never renders. */
+function sources(dir: string): Set<string> {
+  const out = new Set<string>();
+  try {
+    for (const { file } of videos(dir)) {
+      const p = read(readFileSync(file, "utf8"));
+      for (const x of p ? [...p.clips, ...p.inserts, ...p.audio] : []) {
+        if (x.path) out.add(resolve(dirname(file), x.path));
+      }
+    }
+  } catch {
+    // A project file that can't be read names no sources.
+  }
+  return out;
+}
+
+/** The finished renders under `dir`, newest first; `name` is from `dir`, with `/` between folders. */
 function renders(dir: string): Found[] {
   const out: Found[] = [];
+  const played = sources(dir);
   const walk = (rel: string) => {
     for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
       const name = rel ? `${rel}/${e.name}` : e.name;
+      const type = TYPES[extname(e.name).toLowerCase()];
       // A link is the library's (a source beside a project file), never something rendered here.
       if (e.isDirectory() && !SKIP.has(e.name)) walk(name);
-      else if (e.isFile() && TYPES[extname(e.name).toLowerCase()]) {
+      // On Windows such a source can be a hard link, which looks like any file: go by what the project plays.
+      else if (e.isFile() && type && !played.has(join(dir, name))) {
         const s = statSync(join(dir, name));
-        out.push({ name, at: s.mtimeMs, bytes: s.size });
+        if (type === "video/webm" ? s.size > 0 : finished(join(dir, name), s.size)) {
+          out.push({ name, at: s.mtimeMs, bytes: s.size });
+        }
       }
     }
   };
@@ -140,7 +192,8 @@ export function video(ctx: Context & { home: string }, turns: Runs) {
   function threadVideo(t: WorkspaceThread): ThreadVideo {
     const enc = encodeURIComponent;
     const outputs: Output[] = renders(t.dir).map((o) => ({
-      name: basename(o.name),
+      // From the thread's folder, so two videos' renders of one file name stay apart.
+      name: o.name,
       url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
       at: o.at,
       bytes: o.bytes,
@@ -216,8 +269,13 @@ export function video(ctx: Context & { home: string }, turns: Runs) {
       }
       let real: string;
       try {
-        // `footage/` is a link to the library: the file is wherever it leads.
+        // `footage/` is a link to the library: the file is wherever it leads, as long as
+        // that's still the thread's folder or its project's.
         real = realpathSync.native(path);
+        const roots = [t.dir, ctx.ws.project(t.projectId)?.dir ?? t.dir].map((d) =>
+          realpathSync.native(d),
+        );
+        if (!roots.some((r) => real.startsWith(r + sep))) throw new Error();
         if (!statSync(real).isFile()) throw new Error();
       } catch {
         throw new Refuse(400, "That file isn't part of this thread's video.");

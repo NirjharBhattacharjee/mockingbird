@@ -227,19 +227,26 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   expect(differs(idea)).toBe(false);
   edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
   writeFileSync(join(idea, "title.html"), "<p>hi</p>"); // unsaved, and still kept
-  expect(differs(idea)).toBe(false); // nothing saved in the thread yet
+  expect(differs(idea)).toBe(true); // unsaved work counts: keeping saves it first
+  // A picture made in the thread and laid over the video is in no version, and goes along.
+  writeFileSync(join(idea, "title-motion-1.mp4"), "made here");
+  edit(join(idea, "project.json"), [
+    { op: "add", type: "insert", path: "title-motion-1.mp4", from: 0, to: 1 },
+  ]);
   edit(file, [{ op: "trim", id: "c2", to: 4 }]); // unsaved in the project
 
   expect(keep(idea, "Add a title")).toBe("Kept: Add a title");
   expect(load(file).project.texts.map((t) => t.text)).toEqual(["Hi"]);
   expect(load(file).project.clips[1]?.to).toBe(5); // the thread's edit, whole
   expect(existsSync(join(dir, "title.html"))).toBe(true);
+  expect(readFileSync(join(dir, "title-motion-1.mp4"), "utf8")).toBe("made here");
   expect(differs(idea)).toBe(false);
   const [kept, trim] = versions(dir);
   expect(kept?.title).toBe("Kept: Add a title");
   expect(trim?.title).toStartWith("clip c2 trimmed"); // the project's own work was saved first
   expect(goBack(dir, trim?.id ?? "")).toStartWith("Went back to");
   expect(load(file).project.texts).toEqual([]);
+  expect(load(file).project.inserts).toEqual([]);
   expect(differs(idea)).toBe(true);
   expect(keep(idea, "Again")).toBe("Kept: Again");
   expect(keep(idea, "Again")).toBe("Already the project's edit.");

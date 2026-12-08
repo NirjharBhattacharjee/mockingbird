@@ -251,9 +251,15 @@ flowchart LR
   `file` and a render's `name` are paths in the thread's folder: one that
   is absolute or has a `..` in it is refused, and a render must be one the
   thread made. `footage/` and `assets/` are links to the project's library,
-  so a still may read through them. ffmpeg reads a still with only the
-  `file` protocol allowed, so a playlist left in the folder can't send it
-  to the network. Both routes need the token like every other, so another
+  so a still may read through them, and a link that leads anywhere but the
+  thread's folder or its project's is refused. ffmpeg reads a still with
+  only the `file` protocol and a fixed list of video and picture formats
+  allowed. The protocol alone isn't enough: on Windows a `\\server\share`
+  path is a file, so a playlist could still send ffmpeg to another
+  computer. The format list leaves out every playlist and list-of-files
+  format, so a still reads the one file it was asked for. A still of a
+  format outside the list (a rare camera format, say) shows no picture.
+  Both routes need the token like every other, so another
   site's `<img>` or `<video>` gets a 403. Stills are cached in
   `~/.mockingbird/cache/stills/`.
 - **Remote access is off until the user turns it on**, and one click turns

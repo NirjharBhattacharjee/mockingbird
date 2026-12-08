@@ -7,6 +7,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -127,13 +128,23 @@ test("the video side lists versions with what changed, the timeline, and whether
 test("renders are served whole or in part, and nothing else is", async () => {
   const { r, base, get, thread, dir, video } = await setup();
   const at = join(dir, "videos", "Film");
-  writeFileSync(join(at, "project-draft-1.mp4"), "0123456789");
+  // The least an MP4 can be and still be finished: a moov box after its first one.
+  const mp4 = (fill: string) => `\0\0\0\x0c${fill}\0\0\0\x08moov`;
+  writeFileSync(join(at, "project-draft-1.mp4"), mp4("ftypdraf"));
   await Bun.sleep(10);
-  writeFileSync(join(at, "project-render-1.mp4"), "abcdefghij");
+  writeFileSync(join(at, "project-render-1.mp4"), mp4("ftyprend"));
+  // A name render has claimed, a render still being written, and a source the
+  // project plays (a hard link on Windows, so a plain file) aren't renders.
+  writeFileSync(join(at, "project-draft-2.mp4"), "");
+  writeFileSync(join(at, "project-draft-3.mp4"), "\0\0\0\x0cftypdraf\0\0\0\0mdat....");
+  writeFileSync(join(at, "b-roll.mp4"), mp4("ftypsrc "));
+  edit(join(at, "project.json"), [
+    { op: "add", type: "insert", path: "b-roll.mp4", from: 0, to: 1 },
+  ]);
   const { outputs } = await video();
   expect(outputs.map((o) => [o.name, o.draft, o.bytes])).toEqual([
-    ["project-render-1.mp4", false, 10],
-    ["project-draft-1.mp4", true, 10],
+    ["videos/Film/project-render-1.mp4", false, 20],
+    ["videos/Film/project-draft-1.mp4", true, 20],
   ]);
   expect(outputs[0]?.url).toBe(
     `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4`,
@@ -143,11 +154,11 @@ test("renders are served whole or in part, and nothing else is", async () => {
   expect(whole.status).toBe(200);
   expect(whole.headers.get("content-type")).toBe("video/mp4");
   expect(whole.headers.get("accept-ranges")).toBe("bytes");
-  expect(await whole.text()).toBe("0123456789");
-  const part = await get(outputs[1]?.url ?? "", { range: "bytes=2-5" });
+  expect(await whole.text()).toBe(mp4("ftypdraf"));
+  const part = await get(outputs[1]?.url ?? "", { range: "bytes=4-7" });
   expect(part.status).toBe(206);
-  expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
-  expect(await part.text()).toBe("2345");
+  expect(part.headers.get("content-range")).toBe("bytes 4-7/20");
+  expect(await part.text()).toBe("ftyp");
   expect((await get(outputs[1]?.url ?? "", { range: "bytes=20-" })).status).toBe(416);
 
   const out = (name: string) =>
@@ -160,6 +171,11 @@ test("renders are served whole or in part, and nothing else is", async () => {
   expect((await still("../Film/footage/a.mp4")).status).toBe(400);
   expect((await still(join(dir, "footage", "a.mp4"))).status).toBe(400);
   expect((await still("footage/none.mp4")).status).toBe(400);
+  // A link in the thread's folder to a file outside it and its project isn't followed.
+  const elsewhere = join(temp(), "private.mp4");
+  writeFileSync(elsewhere, "someone else's");
+  symlinkSync(elsewhere, join(at, "linked.mp4"));
+  expect((await still("videos/Film/linked.mp4")).status).toBe(400);
   expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&w=5000`)).status).toBe(400);
 
   // Without the token none of it answers, so another site's <img> or <video> gets nothing.
@@ -213,7 +229,7 @@ function width(jpg: Uint8Array): number {
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "a still is a JPEG of the clip, made once and kept",
   async () => {
-    const { home, get, thread } = await setup({
+    const { home, dir, get, thread } = await setup({
       footage: (file) => {
         const made = Bun.spawnSync(
           [
@@ -244,6 +260,22 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const small = await get(`${url}&w=100`);
     expect(width(new Uint8Array(await small.arrayBuffer()))).toBe(100);
     expect(readFileSync(join(folder, cached ?? "")).length).toBe(jpg.length);
+
+    // A playlist is refused: ffmpeg would open whatever it names, a network path on
+    // Windows included. Without the format list this one gives a picture.
+    const at = join(dir, "videos", "Film");
+    const hls = Bun.spawnSync(
+      [
+        ...["ffmpeg", "-nostdin", "-loglevel", "error", "-i", join(dir, "footage", "a.mp4")],
+        ...["-c", "copy", "-f", "hls", "-hls_segment_filename", join(at, "part%d.ts")],
+        join(at, "list.m3u8"),
+      ],
+      { stdin: "ignore" },
+    );
+    expect(hls.exitCode).toBe(0);
+    const list = `/api/threads/${thread}/still?file=videos%2FFilm%2Flist.m3u8&t=1`;
+    expect((await get(list)).status).toBe(404);
+    expect(readdirSync(folder).length).toBe(2);
   },
   30_000,
 );

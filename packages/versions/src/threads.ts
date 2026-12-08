@@ -1,6 +1,8 @@
 import {
+  copyFileSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -147,9 +149,40 @@ export function newThread(dir: string, name: string, home: string, from?: string
 /** The tree a folder's latest version holds, or "" before its first. */
 const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
 
-/** Whether the thread at `dir` holds an edit the project folder doesn't have as its latest. */
+/**
+ * Whether the thread at `dir` holds an edit the project folder doesn't have
+ * as its latest. Work a failed save left unsaved counts: keeping saves it first.
+ */
 export function differs(dir: string): boolean {
-  return tree(dir) !== tree(threadDir(dir, ""));
+  return (
+    tree(dir) !== tree(threadDir(dir, "")) || git(dir, ["status", "--porcelain"]).out.trim() !== ""
+  );
+}
+
+/**
+ * Copies into the project folder the files the thread's edit plays that no
+ * version holds and the project doesn't have: a motion render made in the
+ * thread and laid over the video. Without them the kept edit would name
+ * files that only the thread has.
+ */
+function carry(dir: string, main: string): void {
+  for (const name of must(dir, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean)) {
+    const file = join(dir, name);
+    const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
+    for (const { path } of project
+      ? [...project.clips, ...project.inserts, ...project.audio]
+      : []) {
+      if (!path || isAbsolute(path)) continue;
+      const from = resolve(dirname(file), path);
+      const inside = relative(dir, from);
+      if (inside.startsWith("..") || isAbsolute(inside)) continue;
+      const to = join(main, inside);
+      // A link is the project's own file already. Only what the thread made is copied.
+      if (existsSync(to) || !lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
+      mkdirSync(dirname(to), { recursive: true });
+      copyFileSync(from, to);
+    }
+  }
 }
 
 /**
@@ -171,5 +204,6 @@ export function keep(dir: string, title: string): string {
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
   must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+  carry(dir, main);
   return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
 }

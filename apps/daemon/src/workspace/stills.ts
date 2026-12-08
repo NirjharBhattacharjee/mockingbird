@@ -24,6 +24,10 @@ async function turn<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
+const FORMATS =
+  "mov,matroska,avi,mpegts,mpeg,flv,asf,mxf,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,gif,apng";
+
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
 const making = new Map<string, Promise<string | undefined>>();
 
@@ -55,8 +59,11 @@ export function still(
     const proc = Bun.spawn(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y"],
-        // Files only: a playlist in the thread's folder can't send ffmpeg to the network.
-        ...["-protocol_whitelist", "file", "-ss", String(t), "-i", real],
+        // A playlist or a list of files would send ffmpeg to whatever it names, on Windows
+        // a network share too. Only formats that hold their own picture are read, and only
+        // from files.
+        ...["-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+        ...["-ss", String(t), "-i", real],
         ...["-frames:v", "1", "-vf", `scale=${w}:-2`, "-q:v", "4", part],
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },

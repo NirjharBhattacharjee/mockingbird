@@ -15,8 +15,8 @@ export type VideoState = {
 
 /**
  * The open thread's video: fetched when the thread opens, and again when one
- * of its turns ends or a tool finishes, since either may have rendered or
- * saved a version. The last answer stays on screen while the next is on its way.
+ * of its turns ends, a tool finishes or the thread is sent whole, since any
+ * of those may mean a render or a version. The last answer stays on screen while the next is on its way.
  */
 export function useVideo(t: Transport, thread: string | undefined): VideoState {
   const [s, set] = useState<Omit<VideoState, "reload"> & { thread?: string }>({});
@@ -26,15 +26,19 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     if (!thread) return;
     let alive = true;
     let last = 0;
+    let asked = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       timer = undefined;
       last = Date.now();
+      // Only the newest fetch's answer is shown: an older one can come back after it.
+      const mine = ++asked;
+      const current = () => alive && mine === asked;
       try {
         const video = await t.video(thread);
-        if (alive) set({ thread, video });
+        if (current()) set({ thread, video });
       } catch (e) {
-        if (!alive) return;
+        if (!current()) return;
         if ((e as { status?: number }).status === 404) return set({ thread, missing: true });
         const error = e instanceof Error ? e.message : String(e);
         set((now) => ({ ...(now.thread === thread ? now : {}), thread, error }));
@@ -45,7 +49,9 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     };
     load();
     const off = t.subscribe((m) => {
-      if (m.type === "item" && m.thread === thread && refreshes(m.item)) soon.current();
+      if (m.type === "state" || m.thread !== thread) return;
+      // A whole thread arrives after a reconnect, when items may have been missed.
+      if (m.type === "thread" || (m.type === "item" && refreshes(m.item))) soon.current();
     });
     return () => {
       alive = false;

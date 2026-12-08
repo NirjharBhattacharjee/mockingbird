@@ -124,6 +124,7 @@ function Player(props: {
           preload="metadata"
           aria-label={shown.draft ? "Preview" : "Final video"}
           className="mx-auto block max-h-[min(50vh,28rem)] w-full object-contain"
+          onLoadedMetadata={(e) => props.onTime(e.currentTarget.currentTime)}
           onPlay={(e) => follow(e.currentTarget)}
           onSeeked={(e) => props.onTime(e.currentTarget.currentTime)}
         />
