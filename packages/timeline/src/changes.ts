@@ -50,8 +50,12 @@ function clips(a: Project, b: Project, out: Change[]) {
   const sa = starts(a).at;
   const sb = starts(b).at;
   const old = byId(a.clips);
-  // A clip is named by its place in the video: its id is the project file's, not the user's.
-  const nth = (p: Project, id: string) => `Clip ${p.clips.findIndex((c) => c.id === id) + 1}`;
+  // A clip is named by its place in the video as it is after the change, with its file: its id
+  // is the project file's, not the user's. A removed clip has no place left, so it says the
+  // one it had.
+  const place = (p: Project, id: string) => p.clips.findIndex((c) => c.id === id) + 1;
+  const nth = (p: Project, id: string) => `Clip ${place(p, id)}`;
+  const named = (c: { id: string; path: string }) => `${nth(b, c.id)} (${basename(c.path)})`;
   for (const c of b.clips) {
     const was = old.get(c.id);
     const after = { path: c.path, t: c.from };
@@ -72,7 +76,7 @@ function clips(a: Project, b: Project, out: Change[]) {
       const d = lengthOf(c) - lengthOf(was);
       const end = c.from === was.from; // only the end moved: show the end
       out.push({
-        text: `${nth(b, c.id)} trimmed ${secs(d)} ${d < 0 ? "shorter" : "longer"}: ${trims.join(", ")}`,
+        text: `${named(c)} trimmed ${secs(d)} ${d < 0 ? "shorter" : "longer"}: ${trims.join(", ")}`,
         before: end ? { path: was.path, t: Math.max(was.from, was.to - 0.1) } : before,
         after: end ? { path: c.path, t: Math.max(c.from, c.to - 0.1) } : after,
       });
@@ -80,7 +84,7 @@ function clips(a: Project, b: Project, out: Change[]) {
     const rest = fields(was, c, ["id", "from", "to"]);
     if (rest)
       out.push({
-        text: `${nth(b, c.id)} at ${at(sb.get(c.id) ?? 0)} changed: ${rest}`,
+        text: `${named(c)} at ${at(sb.get(c.id) ?? 0)} changed: ${rest}`,
         before,
         after,
       });
@@ -88,7 +92,7 @@ function clips(a: Project, b: Project, out: Change[]) {
   for (const c of a.clips) {
     if (!sb.has(c.id)) {
       out.push({
-        text: `${nth(a, c.id)} removed (was at ${at(sa.get(c.id) ?? 0)}, ${basename(c.path)})`,
+        text: `Clip removed (was clip ${place(a, c.id)} at ${at(sa.get(c.id) ?? 0)}, ${basename(c.path)})`,
         before: { path: c.path, t: c.from },
       });
     }
@@ -96,7 +100,21 @@ function clips(a: Project, b: Project, out: Change[]) {
   const kept = (p: Project, other: Map<string, number>) =>
     p.clips.filter((c) => other.has(c.id)).map((c) => c.id);
   const order = kept(b, sa);
-  if (order.join() !== kept(a, sb).join()) out.push({ text: "Clips put in a new order" });
+  const prev = kept(a, sb);
+  if (order.join() === prev.join()) return;
+  // One clip taken out of both leaves the same order: that's the clip that moved.
+  const without = (ids: string[], id: string) => ids.filter((x) => x !== id).join();
+  const moved = b.clips.find((c) => sa.has(c.id) && without(order, c.id) === without(prev, c.id));
+  if (moved) {
+    const way = order.indexOf(moved.id) < prev.indexOf(moved.id) ? "earlier" : "later";
+    out.push({
+      text: `${named(moved)} moved ${way} (was clip ${place(a, moved.id)})`,
+      after: { path: moved.path, t: moved.from },
+    });
+  } else {
+    const were = order.map((id) => place(a, id)).join(", ");
+    out.push({ text: `Clips put in a new order (they were clips ${were})` });
+  }
 }
 
 type Timed = { id: string; clip?: string; from?: number; at?: number };
@@ -116,7 +134,7 @@ function label(x: Record<string, unknown>): string {
   if (typeof x.path === "string") return basename(x.path);
   if (Array.isArray(x.effects))
     return x.effects.map((e) => (e as { name: string }).name).join(" + ");
-  return String(x.id);
+  return x.generator ? "music" : "";
 }
 
 function items(a: Project, b: Project, out: Change[]) {
@@ -126,10 +144,17 @@ function items(a: Project, b: Project, out: Change[]) {
     for (const [id, x] of now) {
       const was = old.get(id);
       const t = when(b, x);
-      const name = `${kind} ${label(x as Record<string, unknown>)}`;
+      const name = `${kind} ${label(x as Record<string, unknown>)}`.trim();
       if (!was) out.push({ text: `${name} added at ${at(t)}`, after: shotAt(b, t) });
       else {
-        const diff = fields(was, x);
+        // The clip it's tied to is said by place, and only when it's another clip.
+        const tied = (p: Project, id?: string) =>
+          id === undefined ? undefined : p.clips.findIndex((c) => c.id === id) + 1;
+        const diff = fields(
+          { ...was, clip: tied(a, was.clip) },
+          { ...x, clip: tied(b, x.clip) },
+          was.clip === x.clip ? ["id", "clip"] : ["id"],
+        );
         const tb = when(a, was);
         if (diff)
           out.push({
@@ -143,7 +168,7 @@ function items(a: Project, b: Project, out: Change[]) {
       if (!now.has(id)) {
         const t = when(a, x);
         out.push({
-          text: `${kind} ${label(x as Record<string, unknown>)} removed (was at ${at(t)})`,
+          text: `${`${kind} ${label(x as Record<string, unknown>)}`.trim()} removed (was at ${at(t)})`,
           before: shotAt(a, t),
         });
       }
@@ -187,6 +212,8 @@ export function describe(a: Project | undefined, b: Project | undefined): Change
       out.push({ text: `${key}: ${fields(x ?? {}, y ?? {})}` });
     else out.push({ text: `${key} ${val(x)} → ${val(y)}` });
   }
+  // Every sentence starts with a capital, whichever branch wrote it.
+  for (const c of out) c.text = c.text.charAt(0).toUpperCase() + c.text.slice(1);
   return out;
 }
 

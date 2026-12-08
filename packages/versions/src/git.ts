@@ -140,11 +140,9 @@ function checkId(id: string): string {
   return id;
 }
 
-/** A file as the user knows it: a video by its folder's name, anything else by its path. */
-const called = (name: string) =>
-  basename(name) === "project.json" && dirname(name) !== "."
-    ? `Video ${basename(dirname(name))}`
-    : name;
+/** A file as the user knows it: a video's project file by its folder's name, anything else by its path. */
+const called = (name: string, isProject: boolean) =>
+  isProject && dirname(name) !== "." ? `Video ${basename(dirname(name))}` : name;
 
 /**
  * What changed in the project from version `from` to `to` ("root" is before
@@ -176,7 +174,7 @@ export function changes(dir: string, from: string, to: string): Change[] {
     if (said.length) out.push(...said);
     else
       out.push({
-        text: `${called(name)} ${status === "A" ? "added" : status === "D" ? "removed" : "changed"}`,
+        text: `${called(name, !!isProject)} ${status === "A" ? "added" : status === "D" ? "removed" : "changed"}`,
       });
   }
   return out;

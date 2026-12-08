@@ -60,7 +60,7 @@ test("each save is a version in words, footage stays out, and going back keeps e
   expect(git(dir, ["ls-files"]).out.trim()).toBe("project.json");
 
   edit(file, [{ op: "trim", id: "c2", to: 4 }]);
-  expect(saveVersion(dir)).toBe("Clip 2 trimmed 1s shorter: ends 1s earlier");
+  expect(saveVersion(dir)).toBe("Clip 2 (b.mp4) trimmed 1s shorter: ends 1s earlier");
   expect(saveVersion(dir)).toBeUndefined(); // nothing changed
 
   writeFileSync(join(dir, "title.html"), "<p>hi</p>");
@@ -243,7 +243,7 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   expect(differs(idea)).toBe(false);
   const [kept, trim] = versions(dir);
   expect(kept?.title).toBe("Kept: Add a title");
-  expect(trim?.title).toStartWith("Clip 2 trimmed"); // the project's own work was saved first
+  expect(trim?.title).toStartWith("Clip 2 (b.mp4) trimmed"); // the project's own work was saved first
   expect(goBack(dir, trim?.id ?? "")).toStartWith("Went back to");
   expect(load(file).project.texts).toEqual([]);
   expect(load(file).project.inserts).toEqual([]);
