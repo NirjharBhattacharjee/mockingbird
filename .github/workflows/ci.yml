@@ -40,7 +40,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun test
+      # A Windows runner starts git slowly, and the workspace's tests start it
+      # many times: two of them have run past the default 5 s there.
+      - run: bun test --timeout 20000
 
   # The workspace's desktop window (#378): the app starts, loads the page its
   # engine serves, and the engine stops with it. First against a stub engine,
