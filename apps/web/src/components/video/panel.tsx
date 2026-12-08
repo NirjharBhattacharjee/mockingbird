@@ -1,7 +1,8 @@
-import type { Rendering, Thread, ThreadVideo } from "@mockingbird/wire";
+import type { Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { Check, ChevronDown, CircleAlert, Film, LoaderCircle, RotateCw } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { videoOf } from "@/lib/pick";
 import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { type Hand, type Picked, Picture } from "./picture";
 import { TimelineView } from "./timeline";
 import { Versions } from "./versions";
 
@@ -20,28 +22,6 @@ import { Versions } from "./versions";
 export function VideoPanel(props: { thread: Thread; state: VideoState; className?: string }) {
   const { thread, state } = props;
   const { video, error } = state;
-  const player = useRef<HTMLVideoElement>(null);
-  const [time, setTime] = useState(0);
-  const [name, setName] = useState<string>();
-  /** Where the timeline last sent the player, until the player goes somewhere of its own. */
-  const sent = useRef<number>(undefined);
-  // Without a render there's no player to move, and the timeline's own marker still does.
-  const seek = (seconds: number) => {
-    sent.current = seconds;
-    if (player.current) player.current.currentTime = seconds;
-    setTime(seconds);
-  };
-  const played = (seconds: number) => {
-    sent.current = undefined;
-    setTime(seconds);
-  };
-  // A render shorter than the timeline stops at its own end when it's sent past it. The
-  // marker stays where the timeline put it, so a clip past that end can still be split.
-  const seeked = (v: HTMLVideoElement) => {
-    if (v.ended && sent.current !== undefined && sent.current > v.currentTime) return;
-    played(v.currentTime);
-  };
-  const tl = video?.timelines.find((x) => x.name === name) ?? video?.timelines[0];
 
   return (
     <section
@@ -66,31 +46,85 @@ export function VideoPanel(props: { thread: Thread; state: VideoState; className
           )
         ) : (
           <>
-            <Player
-              key={thread.id}
-              thread={thread}
-              state={state}
-              video={video}
-              render={tl?.clips.length ? tl.name : undefined}
-              player={player}
-              onTime={played}
-              onSeeked={seeked}
-            />
-            <TimelineView
-              key={thread.id}
-              thread={thread}
-              video={video}
-              tl={tl}
-              onName={setName}
-              time={time}
-              onSeek={seek}
-              reload={state.reload}
-            />
+            <Editor key={thread.id} thread={thread} state={state} video={video} />
             <Versions thread={thread} video={video} reload={state.reload} />
           </>
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The player and the timeline. They share where the player is, what's
+ * selected and the one change being made, so something selected on the
+ * timeline is selected in the picture too, and either locks both.
+ */
+function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }) {
+  const { thread, state, video } = props;
+  const w = useWorkspace();
+  const player = useRef<HTMLVideoElement>(null);
+  const [time, setTime] = useState(0);
+  const [name, setName] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Picked>();
+  const change = useChange(video, state.reload);
+  const off = thread.running || thread.waiting || change.busy;
+  /** Where the timeline last sent the player, until the player goes somewhere of its own. */
+  const sent = useRef<number>(undefined);
+  // Without a render there's no player to move, and the timeline's own marker still does.
+  const seek = (seconds: number) => {
+    sent.current = seconds;
+    if (player.current) player.current.currentTime = seconds;
+    setTime(seconds);
+  };
+  const played = (seconds: number) => {
+    sent.current = undefined;
+    setTime(seconds);
+  };
+  // A render shorter than the timeline stops at its own end when it's sent past it. The
+  // marker stays where the timeline put it, so a clip past that end can still be split.
+  const seeked = (v: HTMLVideoElement) => {
+    if (v.ended && sent.current !== undefined && sent.current > v.currentTime) return;
+    played(v.currentTime);
+  };
+  const tl = video.timelines.find((x) => x.name === name) ?? video.timelines[0];
+  const hand: Hand = {
+    open,
+    setOpen,
+    picked,
+    busy: change.busy,
+    off,
+    error: change.error,
+    pick: (of, to) => {
+      setName(of);
+      setPicked(to);
+      // A selection's controls are under the rows, so the rows open for it.
+      if (to) setOpen(true);
+    },
+    edit: (of, ops) => {
+      if (!off && ops.length > 0) change.run(() => w.t.edit(thread.id, { video: of, ops }));
+    },
+  };
+
+  return (
+    <>
+      <Player
+        thread={thread}
+        state={state}
+        video={video}
+        render={tl?.clips.length ? tl.name : undefined}
+        player={player}
+        // A new render opens where the last one was, so a change made there is seen there.
+        onLoaded={() => seek(time)}
+        onTime={played}
+        onSeeked={seeked}
+        tl={tl}
+        time={time}
+        hand={hand}
+      />
+      <TimelineView thread={thread} video={video} tl={tl} time={time} onSeek={seek} hand={hand} />
+    </>
   );
 }
 
@@ -101,10 +135,16 @@ function Player(props: {
   /** The video a preview would be of; none when its timeline is empty. */
   render?: string;
   player: RefObject<HTMLVideoElement | null>;
+  /** A render is ready to play. */
+  onLoaded: () => void;
   onTime: (seconds: number) => void;
   onSeeked: (player: HTMLVideoElement) => void;
+  /** The video whose timeline shows, which the picture is taken to be of when the render doesn't say. */
+  tl?: Timeline;
+  time: number;
+  hand: Hand;
 }) {
-  const { thread, state, render } = props;
+  const { thread, state, render, hand } = props;
   const { outputs } = props.video;
   const w = useWorkspace();
   const asked = useChange(props.video, state.reload);
@@ -114,6 +154,10 @@ function Player(props: {
   const shown =
     (pick?.newest === newest && outputs.find((o) => o.name === pick?.name)) || outputs[0];
   const working = thread.running || thread.waiting;
+  // The last render's shape holds the player's size while the next one loads, so a new
+  // preview doesn't make everything under the player jump.
+  const [shape, setShape] = useState("16 / 9");
+  const of = (shown && videoOf(shown.name, props.video.timelines)) ?? props.tl;
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
   const making: Rendering | undefined =
     state.rendering ?? (asked.busy && render ? { video: render } : undefined);
@@ -169,7 +213,7 @@ function Player(props: {
 
   return (
     <div className="grid gap-2">
-      <div className="overflow-hidden rounded-lg bg-neutral-950">
+      <div className="relative overflow-hidden rounded-lg bg-neutral-950">
         {/* biome-ignore lint/a11y/useMediaCaption: the agent's renders carry their captions burned in. */}
         <video
           key={shown.url + shown.name}
@@ -179,10 +223,27 @@ function Player(props: {
           preload="metadata"
           aria-label={shown.draft ? "Preview" : "Final video"}
           className="mx-auto block max-h-[min(50vh,28rem)] w-full object-contain"
-          onLoadedMetadata={(e) => props.onTime(e.currentTarget.currentTime)}
+          style={{ aspectRatio: shape }}
+          onLoadedMetadata={(e) => {
+            const { videoWidth: vw, videoHeight: vh } = e.currentTarget;
+            if (vw && vh) setShape(`${vw} / ${vh}`);
+            props.onLoaded();
+          }}
           onPlay={(e) => follow(e.currentTarget)}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
+        {of && (
+          <Picture
+            player={props.player}
+            render={shown.url + shown.name}
+            tl={of}
+            time={props.time}
+            picked={hand.open && of === props.tl ? hand.picked : undefined}
+            disabled={hand.off}
+            onPick={(to) => hand.pick(of.name, to)}
+            onOps={(ops) => hand.edit(of.name, ops)}
+          />
+        )}
       </div>
       <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {making ? (

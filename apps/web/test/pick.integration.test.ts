@@ -1,0 +1,377 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+
+/**
+ * Selecting and moving things in the picture itself (#387), in the pinned
+ * headless Chrome on the in-page fake server (`?fake`). With
+ * MOCKINGBIRD_SHOTS set to a folder, it saves screenshots there: a text
+ * selected, an overlay being resized, the dark theme and phone width.
+ */
+
+const shots = process.env.MOCKINGBIRD_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
+
+const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
+const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
+const mark = (kind: string, id: string) => q(`[data-mark="${kind}"][data-id="${id}"]`);
+const pressed = (page: Page, el: string) =>
+  page.eval<string>(`${el}?.getAttribute("aria-pressed") ?? ""`);
+const bar = (row: string, label: string) => q(`[data-row="${row}"] button[aria-label^="${label}"]`);
+/** Waits for one more version than `before`, which is how a change that was made shows. */
+const saved = (page: Page, before: number) =>
+  page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+type Box = { x: number; y: number; w: number; h: number };
+/** Where an element is on the page, in pixels. */
+const rect = (page: Page, el: string) =>
+  page.eval<Box>(`(() => {
+    const r = ${el}.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  })()`);
+/** Where a mark's outline is, as shares of the picture, to three places. */
+const placed = (page: Page, el: string) =>
+  page.eval<Box>(`(() => {
+    const p = ${q("[data-picture]")}.getBoundingClientRect();
+    const r = ${el}.firstElementChild.getBoundingClientRect();
+    const n = (v) => Math.round(v * 1000) / 1000;
+    return {
+      x: n((r.left - p.left) / p.width),
+      y: n((r.top - p.top) / p.height),
+      w: n(r.width / p.width),
+      h: n(r.height / p.height),
+    };
+  })()`);
+
+/**
+ * Waits for the versions, the timeline and the picture's marks. The captions are on for the
+ * whole of the fake's video, so there's a mark from the start once the render has loaded.
+ */
+async function loaded(page: Page) {
+  await page.until(q('[data-row="Clips"] button'));
+  await page.until(q("[data-picture]"));
+  return versions(page);
+}
+
+/** Moves the player to `seconds` by a click on the clips' row, which is as long as the video's 96 s. */
+async function seek(page: Page, seconds: number) {
+  const row = await rect(page, q('[data-row="Clips"]'));
+  const at = { x: row.x + (row.w * seconds) / 96, y: row.y + row.h / 2 };
+  await page.mouse("down", at.x, at.y);
+  await page.mouse("up", at.x, at.y);
+}
+
+/** A click of the mouse at an element's middle. */
+async function click(page: Page, el: string) {
+  const r = await rect(page, el);
+  await page.mouse("move", r.x + r.w / 2, r.y + r.h / 2);
+  await page.mouse("down", r.x + r.w / 2, r.y + r.h / 2);
+  await page.mouse("up", r.x + r.w / 2, r.y + r.h / 2);
+}
+
+/** Drags an element by its middle, in two steps as a hand would, and lets go unless told to hold. */
+async function drag(page: Page, el: string, dx: number, dy: number, hold = false) {
+  const r = await rect(page, el);
+  const from = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  await page.mouse("move", from.x, from.y);
+  await page.mouse("down", from.x, from.y);
+  await page.mouse("move", from.x + dx / 2, from.y + dy / 2);
+  await page.mouse("move", from.x + dx, from.y + dy);
+  if (!hold) await page.mouse("up", from.x + dx, from.y + dy);
+  return { x: from.x + dx, y: from.y + dy };
+}
+
+const key = (page: Page, el: string, k: string, shift = false) =>
+  page.eval(
+    `${el}.dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", shiftKey: ${shift}, bubbles: true }))`,
+  );
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the picture", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  const open = async (o: { width: number; height: number; dark?: boolean }, hash: string) => {
+    const page = await chrome.open("about:blank");
+    await page.view(o);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${hash}`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    return page;
+  };
+
+  test("a text: selected in the picture, dragged up and down, and let go", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    const start = await loaded(page);
+    const title = mark("text", "x1");
+    // The title shows from 0:01 to 0:06, so there's nothing of it in the picture at the start.
+    expect(await page.eval<boolean>(`!${title}`)).toBe(true);
+    await seek(page, 3);
+    await page.until(title);
+    expect(await page.eval<string>(`${title}.getAttribute("aria-label")`)).toBe(
+      "Text in the picture: Ana Duarte, designer",
+    );
+    expect(await pressed(page, title)).toBe("false");
+    // The picture is 16:9 and so is the player here, so the layer is the player's own size.
+    const layer = await rect(page, q("[data-picture]"));
+    const player = await rect(page, q("video"));
+    expect(layer.w).toBeCloseTo(player.w, 0);
+    expect(layer.w / layer.h).toBeCloseTo(16 / 9, 1);
+    // A band about as wide as the words, in the middle.
+    const band = await placed(page, title);
+    expect([band.y, band.h]).toEqual([0.2, 0.1]);
+    expect(band.x).toBeCloseTo((1 - band.w) / 2, 2);
+    expect(band.w).toBeLessThan(0.5);
+
+    // A click selects it: the rows open, its bar is selected too and its controls show.
+    await click(page, title);
+    await page.until(q('section[aria-label="Text: Ana Duarte, designer"]'));
+    expect(await pressed(page, title)).toBe("true");
+    expect(await pressed(page, bar("Text", "Ana Duarte, designer"))).toBe("true");
+    expect(await panelText(page)).toContain("drag it up or down in the picture");
+    expect(await page.eval<boolean>(`document.activeElement === ${title}`)).toBe(true);
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(page, "pick-text-selected");
+
+    // Dragged down and to the side: it only goes down, and the change comes back as a version.
+    const by = Math.round(layer.h * 0.3);
+    await drag(page, title, 80, by);
+    await saved(page, start);
+    expect(await panelText(page)).toContain("Changed by hand");
+    const moved = await placed(page, title);
+    expect(moved.x).toBe(band.x); // dragged across too, and it only went down
+    expect(moved.y).toBeCloseTo(0.2 + by / layer.h, 2);
+    expect(await pressed(page, title)).toBe("true");
+
+    // A click that goes nowhere changes nothing, and lets go of the selection.
+    await click(page, title);
+    await page.until(`${title}.getAttribute("aria-pressed") === "false"`);
+    expect(await panelText(page)).toContain("Select something on the timeline to change it.");
+    expect(await versions(page)).toBe(start + 1);
+
+    // Selected on the timeline, it's selected in the picture, and Escape lets go of it there.
+    await page.eval(`${bar("Text", "Ana Duarte, designer")}.click()`);
+    await page.until(`${title}?.getAttribute("aria-pressed") === "true"`);
+    await page.eval(`${title}.focus()`);
+    await key(page, title, "Escape");
+    await page.until(`${title}.getAttribute("aria-pressed") === "false"`);
+    expect(await pressed(page, bar("Text", "Ana Duarte, designer"))).toBe("false");
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 60_000);
+
+  test("an overlay: moved, resized by its corner, and one that follows stays put", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    const start = await loaded(page);
+    const tram = mark("overlay", "i1");
+    await seek(page, 24);
+    await page.until(tram);
+    const layer = await rect(page, q("[data-picture]"));
+    expect(await placed(page, tram)).toEqual({ x: 0.55, y: 0.1, w: 0.35, h: 0.35 });
+
+    await click(page, tram);
+    await page.until(q('section[aria-label="Overlay: Tram on the hill"]'));
+    expect(await panelText(page)).toContain("Drag its corner to resize it.");
+    const dx = -Math.round(layer.w * 0.2);
+    const dy = Math.round(layer.h * 0.1);
+    await drag(page, tram, dx, dy);
+    await saved(page, start);
+    let at = await placed(page, tram);
+    expect(at.x).toBeCloseTo(0.55 + dx / layer.w, 2);
+    expect(at.y).toBeCloseTo(0.1 + dy / layer.h, 2);
+    expect([at.w, at.h]).toEqual([0.35, 0.35]);
+
+    // Its corner dragged in: the outline shows the new size, and letting go makes the change.
+    const corner = `${tram}.querySelector("[data-corner]")`;
+    const end = await drag(page, corner, -40, -30, true);
+    await page.until(`${tram}.firstElementChild.getBoundingClientRect().width < ${0.34 * layer.w}`);
+    expect(await versions(page)).toBe(start + 1);
+    await shot(page, "pick-overlay-resize");
+    await page.mouse("up", end.x, end.y);
+    await saved(page, start + 1);
+    const small = await placed(page, tram);
+    expect([small.x, small.y]).toEqual([at.x, at.y]);
+    expect(small.w).toBeCloseTo(0.35 - 40 / layer.w, 2);
+    expect(small.h).toBeCloseTo(0.35 - 30 / layer.h, 2);
+
+    // Dragged far past the corner, it stops inside the picture.
+    await drag(page, tram, 3000, 3000);
+    await saved(page, start + 2);
+    at = await placed(page, tram);
+    expect(at.x + at.w).toBeCloseTo(1, 2);
+    expect(at.y + at.h).toBeCloseTo(1, 2);
+    expect(at.x + at.w).toBeLessThanOrEqual(1.001);
+
+    // The name tag follows the speaker: it can be selected, and a drag does nothing.
+    const tag = mark("overlay", "i3");
+    await seek(page, 34);
+    await page.until(tag);
+    const was = await placed(page, tag);
+    await click(page, tag);
+    await page.until(q('section[aria-label="Overlay: Name tag"]'));
+    expect(await panelText(page)).toContain(
+      "It follows something in the picture, so it can't be moved by hand.",
+    );
+    expect(await page.eval<boolean>(`!${tag}.querySelector("[data-corner]")`)).toBe(true);
+    await drag(page, tag, 60, 40);
+    await Bun.sleep(300);
+    expect(await versions(page)).toBe(start + 3);
+    expect(await placed(page, tag)).toEqual(was);
+    expect(await pressed(page, tag)).toBe("true");
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 60_000);
+
+  test("the captions: out of the player's controls' way, dragged, and nudged by the keys", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    const start = await loaded(page);
+    const captions = mark("captions", "captions");
+    await page.until(captions);
+    expect(await page.eval<string>(`${captions}.getAttribute("aria-label")`)).toBe(
+      "Captions in the picture",
+    );
+    // They sit low, where the player's own controls are. Until they're selected, a click there is the player's.
+    const low = await page.eval<{ x: number; y: number }>(`(() => {
+      const v = ${q("video")}.getBoundingClientRect();
+      return { x: v.left + v.width / 2, y: v.bottom - 40 };
+    })()`);
+    const under = () =>
+      page.eval<string>(`document.elementFromPoint(${low.x}, ${low.y}).tagName.toLowerCase()`);
+    expect(await under()).toBe("video");
+    // The layer itself never takes a click: in the middle of the picture it's the player's too.
+    const video = await rect(page, q("video"));
+    expect(
+      await page.eval<string>(
+        `document.elementFromPoint(${video.x + video.w / 2}, ${video.y + video.h / 2}).tagName`,
+      ),
+    ).toBe("VIDEO");
+
+    // Their row on the timeline selects them, and then they're there to take hold of.
+    await page.click("All rows", '[aria-label="Video"] button');
+    await page.eval(`${bar("Captions", "Captions on")}.click()`);
+    await page.until(q('section[aria-label="Captions"]'));
+    expect(await panelText(page)).toContain("drag them up or down in the picture");
+    expect(await pressed(page, captions)).toBe("true");
+    expect(await under()).toBe("button");
+
+    const layer = await rect(page, q("[data-picture]"));
+    const up = -Math.round(layer.h * 0.3);
+    await drag(page, captions, 50, up);
+    await saved(page, start);
+    expect(await panelText(page)).toContain("Moved the captions.");
+    const moved = await placed(page, captions);
+    expect(moved.y).toBeCloseTo(0.82 + up / layer.h, 2);
+
+    // Three presses of the up arrow: the outline follows each, and one change is made once they stop.
+    await page.eval(`${captions}.focus()`);
+    for (let n = 0; n < 3; n++) await key(page, captions, "ArrowUp");
+    await key(page, captions, "ArrowLeft");
+    expect((await placed(page, captions)).y).toBeCloseTo(moved.y - 0.03, 3);
+    expect(await versions(page)).toBe(start + 1);
+    await saved(page, start + 1);
+    expect((await placed(page, captions)).y).toBeCloseTo(moved.y - 0.03, 3);
+    expect(await versions(page)).toBe(start + 2);
+
+    // Leaving it makes the change at once.
+    await key(page, captions, "ArrowDown");
+    await page.eval(`${captions}.blur()`);
+    await saved(page, start + 2);
+    expect((await placed(page, captions)).y).toBeCloseTo(moved.y - 0.02, 3);
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 60_000);
+
+  test("locked while the agent works, and the same in the dark", async () => {
+    // t1's agent is in the middle of a turn, with a question waiting.
+    const page = await open({ width: 1440, height: 900 }, "#t1");
+    const start = await loaded(page);
+    const title = mark("text", "x1");
+    await seek(page, 3);
+    await page.until(title);
+    const was = await placed(page, title);
+    // It can still be selected, as a bar on the timeline can, and nothing about it changes.
+    await click(page, title);
+    await page.until(q('section[aria-label="Text: Ana Duarte, designer"]'));
+    expect(await panelText(page)).toContain("The agent is working on the video.");
+    expect(await page.eval<string>(`getComputedStyle(${title}).cursor`)).toBe("not-allowed");
+    const end = await drag(page, title, 0, 80, true);
+    expect(await placed(page, title)).toEqual(was);
+    await page.mouse("up", end.x, end.y);
+    await page.eval(`${title}.focus()`);
+    await key(page, title, "ArrowDown");
+    await Bun.sleep(900);
+    expect(await versions(page)).toBe(start);
+    expect(await placed(page, title)).toEqual(was);
+    expect(await pressed(page, title)).toBe("true");
+
+    const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
+    await loaded(dark);
+    await seek(dark, 24);
+    await dark.until(mark("overlay", "i1"));
+    await click(dark, mark("overlay", "i1"));
+    await dark.until(q('section[aria-label="Overlay: Tram on the hill"]'));
+    await dark.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(dark, "pick-dark");
+  }, 30_000);
+
+  test("at phone width: a finger can take hold of each, and nothing scrolls sideways", async () => {
+    const page = await open({ width: 390, height: 844 }, "#t2");
+    await page.click("Video", "header button");
+    const start = await loaded(page);
+    const tram = mark("overlay", "i1");
+    await seek(page, 24);
+    await page.until(tram);
+    const wide = `document.documentElement.scrollWidth > window.innerWidth || ${PANEL}.scrollWidth > ${PANEL}.clientWidth`;
+    expect(await page.eval<boolean>(wide)).toBe(false);
+    // The picture is small here, and each mark is still at least a finger across and tall.
+    const sizes = await page.eval<number[]>(
+      `[...${PANEL}.querySelectorAll("[data-mark], [data-corner]")].flatMap((m) => { const r = m.getBoundingClientRect(); return [r.width, r.height]; })`,
+    );
+    expect(sizes).toHaveLength(6);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(40);
+
+    // A finger swiping over something that isn't selected moves nothing; a tap selects it.
+    const swipe = (type: string, y: number) =>
+      page.eval(
+        `${tram}.dispatchEvent(new PointerEvent("${type}", { pointerType: "touch", pointerId: 7, button: 0, clientX: 200, clientY: ${y}, bubbles: true }))`,
+      );
+    const was = await placed(page, tram);
+    await swipe("pointerdown", 100);
+    await swipe("pointermove", 160);
+    expect(await placed(page, tram)).toEqual(was);
+    await swipe("pointerup", 160);
+    expect(await pressed(page, tram)).toBe("false");
+    await click(page, tram);
+    await page.until(q('section[aria-label="Overlay: Tram on the hill"]'));
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(page, "pick-phone");
+
+    await drag(page, tram, -60, 20);
+    await saved(page, start);
+    expect((await placed(page, tram)).x).toBeLessThan(was.x);
+    expect(await page.eval<boolean>(wide)).toBe(false);
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 30_000);
+});

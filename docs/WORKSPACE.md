@@ -138,7 +138,15 @@ the edit tool's `set` of the captions with everything else about them kept.
 A place has to be inside the picture, and a box at least a hundredth of it
 each way. A box that follows something can't be moved by hand, and a video
 without captions has none to move. Each of those is refused with a
-sentence saying why. The operations are applied
+sentence saying why.
+
+The page marks each of these over the player at the moment the playhead
+is on, and a mark can be clicked, dragged or moved with the arrow keys. A
+text's and the captions' marks are estimates: a band a tenth of the picture
+tall, about as wide as the words, since the engine doesn't yet say what it
+measured. The player's own controls cover the bottom of the picture, so
+captions near it are selected from the timeline's Captions row first. The
+operations are applied
 all or none to the thread's project file and saved as one version, so a
 change by hand is gone back to like any other. The server then renders a
 draft for the page. It starts the thread's own engine the way an agent
