@@ -209,8 +209,8 @@ export type Bar = {
 
 /**
  * A change made by hand on the timeline (#384). `ops` are the edit tool's
- * own operations (MCP.md, "Projects"), applied all or none and saved as one
- * version. Only these shapes are let through: nothing else of `set`, and
+ * own operations (MCP.md, "Projects"), all but `captions`, which the server
+ * turns into one. They're applied all or none and saved as one version. Only these shapes are let through: nothing else of `set`, and
  * never the look's approval. A change made in the picture (#387) is one of
  * them too: a text's `y`, an overlay's `box`, or the captions' `y`. Refused with a 409 while the agent is working.
  */

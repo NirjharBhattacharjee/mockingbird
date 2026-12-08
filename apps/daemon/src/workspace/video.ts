@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { lengthOf, type Project, starts } from "@mockingbird/timeline";
+import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, differs, goBack, keep, versions } from "@mockingbird/versions";
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
@@ -174,6 +174,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         to: x.to,
         origin: origin(x.clip),
         text: x.text,
+        y: x.y ?? CAPTIONS_Y,
       })),
       inserts: p.inserts.map((x) => ({
         id: x.id,
@@ -185,6 +186,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         origin: origin(x.clip),
         // A page is drawn by the motion tool, not read by ffmpeg.
         still: /\.html?$/i.test(x.path) ? undefined : stillOf(t, base, x.path, 0),
+        // Where it sits in the picture, without the points a box that follows something has.
+        ...(x.box && { box: { x: x.box.x, y: x.box.y, w: x.box.w, h: x.box.h } }),
+        ...(x.box?.path && { follows: true as const }),
       })),
       sound: p.audio.map((s) => {
         const start = origin(s.clip) + s.at;
@@ -199,6 +203,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         };
       }),
       captions: !!p.captions,
+      ...(p.captions && { captionsY: p.captions.y ?? CAPTIONS_Y }),
     };
   }
 

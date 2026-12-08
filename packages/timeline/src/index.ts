@@ -107,6 +107,9 @@ export function framing(c: Clip, t: number): { focus: Point; zoom: number } {
   return now;
 }
 
+/** The `y` of a text or the captions unless told: a little below the middle, where Shorts and Reels leave room for text. */
+export const CAPTIONS_Y = 0.7;
+
 /**
  * Laid over the cut. With `clip`, its times are seconds from that clip's
  * start in the finished video, so it moves with the clip; without, from the

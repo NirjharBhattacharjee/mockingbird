@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { check, lengthOf, type Project, starts } from "./index.ts";
+import { CAPTIONS_Y, check, type Insert, lengthOf, type Project, starts } from "./index.ts";
 
 /**
  * What changed between two versions of a project, in plain words, with the
@@ -117,7 +117,7 @@ function clips(a: Project, b: Project, out: Change[]) {
   }
 }
 
-type Timed = { id: string; clip?: string; from?: number; at?: number };
+type Timed = { id: string; clip?: string; from?: number; at?: number; y?: number };
 const KINDS = {
   texts: "Text",
   inserts: "B-roll",
@@ -137,6 +137,24 @@ function label(x: Record<string, unknown>): string {
   return x.generator ? "music" : "";
 }
 
+/** "moved up" or "moved down" for a text's or the captions' `y`, or nothing when it's where it was. */
+function raised(a: { y?: number }, b: { y?: number }): string | undefined {
+  const [was, now] = [a.y ?? CAPTIONS_Y, b.y ?? CAPTIONS_Y];
+  return was === now ? undefined : `moved ${now < was ? "up" : "down"}`;
+}
+
+/** How an overlay's place in the picture changed. Without a box it fills the picture. */
+function placed(a: Insert["box"], b: Insert["box"]): string | undefined {
+  const A = a ?? { x: 0, y: 0, w: 1, h: 1 };
+  const B = b ?? { x: 0, y: 0, w: 1, h: 1 };
+  if (JSON.stringify(A.path) !== JSON.stringify(B.path))
+    return B.path ? "now follows something in the picture" : "no longer follows anything";
+  const size = B.w * B.h - A.w * A.h;
+  if (Math.abs(size) > 1e-9) return size > 0 ? "made bigger" : "made smaller";
+  if (A.w !== B.w || A.h !== B.h) return "given a new shape";
+  return A.x !== B.x || A.y !== B.y ? "moved" : undefined;
+}
+
 function items(a: Project, b: Project, out: Change[]) {
   for (const [key, kind] of Object.entries(KINDS) as [keyof typeof KINDS, string][]) {
     const old = byId(a[key] as Timed[]);
@@ -147,21 +165,29 @@ function items(a: Project, b: Project, out: Change[]) {
       const name = `${kind} ${label(x as Record<string, unknown>)}`.trim();
       if (!was) out.push({ text: `${name} added at ${at(t)}`, after: shotAt(b, t) });
       else {
-        // The clip it's tied to is said by place, and only when it's another clip.
+        // The clip it's tied to is said by place, and only when it's another clip. Where it
+        // is in the picture is said in words, never as numbers.
         const tied = (p: Project, id?: string) =>
           id === undefined ? undefined : p.clips.findIndex((c) => c.id === id) + 1;
-        const diff = fields(
-          { ...was, clip: tied(a, was.clip) },
-          { ...x, clip: tied(b, x.clip) },
-          was.clip === x.clip ? ["id", "clip"] : ["id"],
-        );
-        const tb = when(a, was);
-        if (diff)
+        const diff = fields({ ...was, clip: tied(a, was.clip) }, { ...x, clip: tied(b, x.clip) }, [
+          "id",
+          "y",
+          "box",
+          ...(was.clip === x.clip ? ["clip"] : []),
+        ]);
+        const said = [
+          key === "texts" && raised(was, x),
+          key === "inserts" && placed((was as Insert).box, (x as Insert).box),
+          diff && `changed: ${diff}`,
+        ];
+        for (const what of said) {
+          if (!what) continue;
           out.push({
-            text: `${name} at ${at(t)} changed: ${diff}`,
-            before: shotAt(a, tb),
+            text: `${name} at ${at(t)} ${what}`,
+            before: shotAt(a, when(a, was)),
             after: shotAt(b, t),
           });
+        }
       }
     }
     for (const [id, x] of old) {
@@ -197,9 +223,13 @@ export function describe(a: Project | undefined, b: Project | undefined): Change
     const y = B[key] as Record<string, unknown> | undefined;
     if (JSON.stringify(x) === JSON.stringify(y)) continue;
     if (key === "captions") {
-      out.push({
-        text: !x ? "captions turned on" : !y ? "captions turned off" : `captions: ${fields(x, y)}`,
-      });
+      if (!x || !y) out.push({ text: x ? "Captions turned off" : "Captions turned on" });
+      else {
+        const moved = raised(x, y);
+        const rest = fields(x, y, ["y"]);
+        if (moved) out.push({ text: `Captions ${moved}` });
+        if (rest) out.push({ text: `Captions changed: ${rest}` });
+      }
     } else if (key === "look") {
       out.push({
         text: y?.approved

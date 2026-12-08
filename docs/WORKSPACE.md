@@ -106,7 +106,13 @@ Beside the conversation the page shows the thread's video (#382), from
 `<project>-render-N.mp4` beside the project file, and a draft
 `<project>-draft-N.mp4`; a file still being written, or one the project
 plays, isn't listed), its last 30 versions with what each changed, and
-a timeline per project file. A still is one ffmpeg frame, cached by the
+a timeline per project file. A timeline also says where things sit in the
+picture (#387). A text has `y`, the height of its middle from 0 at the top
+to 1 at the bottom. An overlay has `box`, the part of the picture it sits
+in, when it has one, and `follows` when that box moves with something in
+the picture. The video has `captionsY` when its captions are on. A text or
+captions with no place of their own are at 0.7, the same default the
+render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most; with
 no ffmpeg the page shows none. Going back restores a version in the
 thread as a new version. Keeping saves the project folder's own work, then
@@ -124,8 +130,16 @@ The user can change the video by hand on its timeline too (#384).
 five through: `trim`, `split`, `move`, `remove`, and a `set` of a text's
 words and times, an overlay's times or a sound's start. A trim or a split
 past the end of a clip's footage is refused when ffprobe can measure it,
-since the edit tool would take it and only the render would fail. They're
-applied all or none to the thread's project file and saved as one version, so a
+since the edit tool would take it and only the render would fail. A change
+made in the picture (#387) goes the same way. A `set` may also carry a
+text's `y` or an overlay's `box`. One more operation, `captions`, is the
+page's own. It moves the captions up or down, and the server turns it into
+the edit tool's `set` of the captions with everything else about them kept.
+A place has to be inside the picture, and a box at least a hundredth of it
+each way. A box that follows something can't be moved by hand, and a video
+without captions has none to move. Each of those is refused with a
+sentence saying why. The operations are applied
+all or none to the thread's project file and saved as one version, so a
 change by hand is gone back to like any other. The server then renders a
 draft for the page. It starts the thread's own engine the way an agent
 gets it and calls its `render` tool with `draft: true`.
