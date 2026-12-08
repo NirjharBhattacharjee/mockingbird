@@ -56,11 +56,11 @@ const project = (name = "project.json") => {
 test("each save is a version in words, footage stays out, and going back keeps everything", () => {
   const { dir, file } = project();
   writeFileSync(join(dir, "a.mp4"), "not really a video");
-  expect(saveVersion(dir)).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s) (+1 more)");
+  expect(saveVersion(dir)).toBe("Clip 1 added at 0:00.0 (a.mp4, 0s to 4s) (+1 more)");
   expect(git(dir, ["ls-files"]).out.trim()).toBe("project.json");
 
   edit(file, [{ op: "trim", id: "c2", to: 4 }]);
-  expect(saveVersion(dir)).toBe("clip c2 trimmed 1s shorter: ends 1s earlier");
+  expect(saveVersion(dir)).toBe("Clip 2 trimmed 1s shorter: ends 1s earlier");
   expect(saveVersion(dir)).toBeUndefined(); // nothing changed
 
   writeFileSync(join(dir, "title.html"), "<p>hi</p>");
@@ -74,7 +74,7 @@ test("each save is a version in words, footage stays out, and going back keeps e
   expect(changes(dir, "root", first?.id ?? "").length).toBe(2);
 
   // Back to the first version: the trim is undone and the page, added since, is gone.
-  expect(goBack(dir, first?.id ?? "")).toStartWith("Went back to: clip c1 added");
+  expect(goBack(dir, first?.id ?? "")).toStartWith("Went back to: Clip 1 added");
   expect(load(file).project.clips[1]?.to).toBe(5);
   expect(existsSync(join(dir, "title.html"))).toBe(false);
   expect(readFileSync(join(dir, "a.mp4"), "utf8")).toBe("not really a video");
@@ -98,7 +98,7 @@ test("a project file with any name, anywhere under the project, is described", (
   writeFileSync(join(dirname(file), "short-1.mp4"), "a render beside its project");
   initProject(dir);
   // The tools pass the project file's own folder; the version is the whole project's.
-  expect(saveVersion(dirname(file))).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s)");
+  expect(saveVersion(dirname(file))).toBe("Clip 1 added at 0:00.0 (a.mp4, 0s to 4s)");
   expect(git(dir, ["ls-files"]).out.trim()).toBe("videos/intro/short.json");
   expect(projectOf(dirname(file))).toBe(dir);
   // The frame to show is named from the project folder, not the project file's.
@@ -155,7 +155,7 @@ test("going back changes nothing when the unsaved work can't be saved first", ()
   expect(readFileSync(file, "utf8")).toBe(unsaved);
   rmSync(join(dir, ".git", "index.lock"));
   expect(goBack(dir, first)).toStartWith("Went back to");
-  expect(versions(dir).map((v) => v.title)).toContain('text "unsaved" added at 0:00.0');
+  expect(versions(dir).map((v) => v.title)).toContain('Text "unsaved" added at 0:00.0');
 }, 15_000);
 
 test("a thread is its own copy outside .git, sharing the project's footage", () => {
@@ -187,7 +187,7 @@ test("a thread is its own copy outside .git, sharing the project's footage", () 
 
   // Editing the thread leaves the project as it was, and saves in the thread.
   edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
-  expect(saveVersion(idea)).toBe('text "Hi" added at 0:00.0');
+  expect(saveVersion(idea)).toBe('Text "Hi" added at 0:00.0');
   expect(git(idea, ["status", "--porcelain"]).out).toBe(""); // the links aren't versioned
   expect(load(file).project.texts).toEqual([]);
   expect(versions(idea).length).toBe(2);
@@ -243,7 +243,7 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   expect(differs(idea)).toBe(false);
   const [kept, trim] = versions(dir);
   expect(kept?.title).toBe("Kept: Add a title");
-  expect(trim?.title).toStartWith("clip c2 trimmed"); // the project's own work was saved first
+  expect(trim?.title).toStartWith("Clip 2 trimmed"); // the project's own work was saved first
   expect(goBack(dir, trim?.id ?? "")).toStartWith("Went back to");
   expect(load(file).project.texts).toEqual([]);
   expect(load(file).project.inserts).toEqual([]);

@@ -95,7 +95,7 @@ export function addVideo(dir: string, name: string): string {
   const file = join(dir, "videos", clean, "project.json");
   if (existsSync(file)) throw new Error(`There's already a video called ${clean}.`);
   edit(file, []);
-  saveNow(dir, `video ${clean} added`);
+  saveNow(dir, `Video ${clean} added`);
   return file;
 }
 

@@ -50,12 +50,14 @@ function clips(a: Project, b: Project, out: Change[]) {
   const sa = starts(a).at;
   const sb = starts(b).at;
   const old = byId(a.clips);
+  // A clip is named by its place in the video: its id is the project file's, not the user's.
+  const nth = (p: Project, id: string) => `Clip ${p.clips.findIndex((c) => c.id === id) + 1}`;
   for (const c of b.clips) {
     const was = old.get(c.id);
     const after = { path: c.path, t: c.from };
     if (!was) {
       out.push({
-        text: `clip ${c.id} added at ${at(sb.get(c.id) ?? 0)} (${basename(c.path)} ${secs(c.from)}–${secs(c.to)})`,
+        text: `${nth(b, c.id)} added at ${at(sb.get(c.id) ?? 0)} (${basename(c.path)}, ${secs(c.from)} to ${secs(c.to)})`,
         after,
       });
       continue;
@@ -70,19 +72,23 @@ function clips(a: Project, b: Project, out: Change[]) {
       const d = lengthOf(c) - lengthOf(was);
       const end = c.from === was.from; // only the end moved: show the end
       out.push({
-        text: `clip ${c.id} trimmed ${secs(d)} ${d < 0 ? "shorter" : "longer"}: ${trims.join(", ")}`,
+        text: `${nth(b, c.id)} trimmed ${secs(d)} ${d < 0 ? "shorter" : "longer"}: ${trims.join(", ")}`,
         before: end ? { path: was.path, t: Math.max(was.from, was.to - 0.1) } : before,
         after: end ? { path: c.path, t: Math.max(c.from, c.to - 0.1) } : after,
       });
     }
     const rest = fields(was, c, ["id", "from", "to"]);
     if (rest)
-      out.push({ text: `clip ${c.id} at ${at(sb.get(c.id) ?? 0)}: ${rest}`, before, after });
+      out.push({
+        text: `${nth(b, c.id)} at ${at(sb.get(c.id) ?? 0)} changed: ${rest}`,
+        before,
+        after,
+      });
   }
   for (const c of a.clips) {
     if (!sb.has(c.id)) {
       out.push({
-        text: `clip ${c.id} removed (was at ${at(sa.get(c.id) ?? 0)}, ${basename(c.path)})`,
+        text: `${nth(a, c.id)} removed (was at ${at(sa.get(c.id) ?? 0)}, ${basename(c.path)})`,
         before: { path: c.path, t: c.from },
       });
     }
@@ -90,16 +96,15 @@ function clips(a: Project, b: Project, out: Change[]) {
   const kept = (p: Project, other: Map<string, number>) =>
     p.clips.filter((c) => other.has(c.id)).map((c) => c.id);
   const order = kept(b, sa);
-  if (order.join() !== kept(a, sb).join())
-    out.push({ text: `clips reordered: ${order.join(", ")}` });
+  if (order.join() !== kept(a, sb).join()) out.push({ text: "Clips put in a new order" });
 }
 
 type Timed = { id: string; clip?: string; from?: number; at?: number };
 const KINDS = {
-  texts: "text",
-  inserts: "b-roll",
-  audio: "sound",
-  adjust: "adjustment layer",
+  texts: "Text",
+  inserts: "B-roll",
+  audio: "Sound",
+  adjust: "Adjustment layer",
 } as const;
 
 /** Where an item starts in the finished video. */

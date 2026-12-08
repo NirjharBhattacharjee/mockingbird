@@ -32,16 +32,16 @@ test("says each change in words, with the frames before and after", () => {
   ]);
   const changes = describe(a, load(file).project);
   expect(changes.map((c) => c.text)).toEqual([
-    "clip c1 trimmed 1.2s shorter: starts 1.2s later",
-    "clips reordered: c2, c1",
-    'text "Hello" added at 0:01.0',
+    "Clip 2 trimmed 1.2s shorter: starts 1.2s later",
+    "Clips put in a new order",
+    'Text "Hello" added at 0:01.0',
     "captions turned on",
   ]);
   expect(changes[0]?.before).toEqual({ path: "a.mp4", t: 0 });
   expect(changes[0]?.after).toEqual({ path: "a.mp4", t: 1.2 });
   // The text is 1 s into c2, which now opens the video: 3 s into b.mp4.
   expect(changes[2]?.after).toEqual({ path: "b.mp4", t: 3 });
-  expect(titleOf(changes)).toBe("clip c1 trimmed 1.2s shorter: starts 1.2s later (+3 more)");
+  expect(titleOf(changes)).toBe("Clip 2 trimmed 1.2s shorter: starts 1.2s later (+3 more)");
 });
 
 test("a removed clip and a first version", () => {
@@ -49,9 +49,9 @@ test("a removed clip and a first version", () => {
   const a = load(file).project;
   edit(file, [{ op: "remove", id: "c2" }]);
   expect(describe(a, load(file).project).map((c) => c.text)).toEqual([
-    "clip c2 removed (was at 0:04.0, b.mp4)",
+    "Clip 2 removed (was at 0:04.0, b.mp4)",
   ]);
-  expect(describe(undefined, a)[0]?.text).toBe("clip c1 added at 0:00.0 (a.mp4 0s–4s)");
+  expect(describe(undefined, a)[0]?.text).toBe("Clip 1 added at 0:00.0 (a.mp4, 0s to 4s)");
 });
 
 test("read takes a project and nothing else", () => {
