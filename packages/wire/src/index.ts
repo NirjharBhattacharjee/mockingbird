@@ -22,6 +22,8 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/threads/:id/output?name=  a render, with Range → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
  *   POST /api/threads/:id/keep          {}              → {}
+ *   POST /api/threads/:id/edit          HandEdit        → {}
+ *   POST /api/threads/:id/render        RenderDraft     → {}
  *   POST /api/uploads?name=<file name>  the file's bytes → { path }
  *   GET  /api/ws                        a WebSocket: ClientMessage up, ServerMessage down
  *   GET  anything else                  the page
@@ -133,7 +135,12 @@ export type ThreadVideo = {
   timelines: Timeline[];
   /** True when the thread's edit differs from the project's own, so keeping it would change something. */
   canKeep: boolean;
+  /** The draft being rendered for the page now (#384), if one is. */
+  rendering?: Rendering;
 };
+
+/** A draft on its way: which video, and how far along from 0 to 1 once that's known. */
+export type Rendering = { video: string; fraction?: number };
 
 /** A rendered file. `draft` is a quick preview at half the size. */
 export type Output = { name: string; url: string; at: number; bytes: number; draft: boolean };
@@ -161,8 +168,52 @@ export type Timeline = {
   captions: boolean;
 };
 
-/** Something on a timeline: where it starts, how long it lasts, what to call it, and a frame of it when it has one. */
-export type Bar = { id: string; start: number; length: number; label: string; still?: string };
+/**
+ * Something on a timeline: where it starts, how long it lasts, what to call
+ * it, and a frame of it when it has one.
+ *
+ * The rest is what a change by hand (#384) is counted in, as the project
+ * file holds it. A clip's `from` and `to` are seconds in its source, played
+ * at `speed` (1 when absent). A text's, an overlay's or a sound's `from` and
+ * `to` are seconds from `origin`: the start, in the finished video, of the
+ * clip it's tied to, or 0 when it's tied to none. A sound has `from` only,
+ * which the project file calls `at`. `text` is a text's words in full, where
+ * `label` may be cut short.
+ */
+export type Bar = {
+  id: string;
+  start: number;
+  length: number;
+  label: string;
+  still?: string;
+  from?: number;
+  to?: number;
+  speed?: number;
+  origin?: number;
+  text?: string;
+};
+
+/**
+ * A change made by hand on the timeline (#384). `ops` are the edit tool's
+ * own operations (MCP.md, "Projects"), applied all or none and saved as one
+ * version. Only these shapes are let through: nothing else of `set`, and
+ * never the look's approval. Refused with a 409 while the agent is working.
+ */
+export type HandEdit = { video: string; ops: HandOp[] };
+
+export type HandOp =
+  /** A clip's new source seconds. */
+  | { op: "trim"; id: string; from?: number; to?: number }
+  /** Cuts a clip in two at `at` seconds in its source. */
+  | { op: "split"; id: string; at: number }
+  /** Moves a clip to place `index` in the cut, counted from 0. */
+  | { op: "move"; id: string; index: number }
+  | { op: "remove"; id: string }
+  /** A text's words and when it shows; an overlay's `from` and `to`; a sound's `at`. */
+  | { op: "set"; id: string; text?: string; from?: number; to?: number; at?: number };
+
+/** Asks for a draft of `video` as the thread has it now. Refused with a 409 while the agent is working or a draft is already on its way. */
+export type RenderDraft = { video: string };
 
 export type GoBack = { version: string };
 
@@ -200,11 +251,27 @@ export type ServerMessage =
   /** A new item, or one that changed, by its id. */
   | { type: "item"; thread: string; item: Item }
   /** More text on the end of a `text` item. */
-  | { type: "delta"; thread: string; id: string; text: string };
+  | { type: "delta"; thread: string; id: string; text: string }
+  /**
+   * A draft being rendered for the page (#384). The first message has no
+   * `fraction`, the ones after say how far along it is from 0 to 1, and the
+   * last has `done`, with `error` (a sentence for the user) when it failed.
+   * A change by hand starts a draft itself, restarting one already on its
+   * way. On a message without `fraction` the page asks for the thread's
+   * video again, so every page showing the thread keeps up.
+   */
+  | {
+      type: "render";
+      thread: string;
+      video: string;
+      fraction?: number;
+      done?: true;
+      error?: string;
+    };
 
 /** A thread's conversation after one more message about it. Messages about other threads change nothing. */
 export function apply(items: Item[], thread: string, m: ServerMessage): Item[] {
-  if (m.type === "state" || m.thread !== thread) return items;
+  if (m.type === "state" || m.type === "render" || m.thread !== thread) return items;
   if (m.type === "thread") return m.items;
   if (m.type === "item") {
     const at = items.findIndex((i) => i.id === m.item.id);

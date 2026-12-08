@@ -139,13 +139,18 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
   const listeners = new Set<(m: ServerMessage) => void>();
   /** Each thread's reply that is still being said, by its item's id. Stop takes it out. */
   const replying = new Map<string, string>();
-  const video = fakeVideo();
   let ids = 0;
 
   const emit = (m: ServerMessage) =>
     setTimeout(() => {
       for (const fn of listeners) fn(m);
     }, delay);
+  const video = fakeVideo({
+    emit,
+    // Slow enough for a person, or a test, to see a draft's progress.
+    pause: () => new Promise((r) => setTimeout(r, delay * 5)),
+    hold: o.hold,
+  });
   const snapshot = (): State =>
     structuredClone({
       projects: projects.map((p) => ({
@@ -157,6 +162,11 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
   const find = (id: string) => {
     for (const p of projects) for (const t of p.threads) if (t.id === id) return t;
     throw new Error("That conversation is gone.");
+  };
+  /** As the server does, a change by hand or a draft is refused while the agent works. */
+  const idle = (id: string) => {
+    const t = find(id);
+    if (t.running || t.waiting) throw new Error("Wait for the agent to finish first.");
   };
   const change = (id: string, c: Partial<Thread>) => {
     Object.assign(find(id), c, { updatedAt: Date.now() });
@@ -227,7 +237,6 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
     send: async (id, s) => {
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });
-      if (/preview/i.test(s.text)) video.render(id);
       reply(
         id,
         `On it. Here's my plan for **${s.text}**:\n\n1. Watch the footage\n2. Make the edit\n3. Show you the result`,
@@ -248,6 +257,14 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
     video: (id) => video.video(id),
     back: (id, g) => video.back(id, g.version),
     keep: (id) => video.keep(id),
+    edit: async (id, e) => {
+      idle(id);
+      await video.edit(id, e);
+    },
+    render: async (id, r) => {
+      idle(id);
+      await video.render(id, r.video);
+    },
     upload: async (file) => `/uploads/${file.name}`,
     subscribe: (fn) => {
       listeners.add(fn);

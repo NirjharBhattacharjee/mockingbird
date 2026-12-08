@@ -16,6 +16,8 @@ import type {
   Thread,
   ThreadChange,
 } from "@mockingbird/wire";
+import type { Drafts } from "./draft.ts";
+import { hand } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { type Context, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { video } from "./video.ts";
@@ -45,9 +47,10 @@ export const describe = (a: Agent): AgentInfo => ({
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
-export function api(ctx: Context & { home: string }, turns: Runs) {
+export function api(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const { ws } = ctx;
-  const side = video(ctx, turns);
+  const side = video(ctx, turns, drafts);
+  const byHand = hand(ctx, turns, drafts);
 
   const thread = (t: WorkspaceThread): Thread => ({
     id: t.id,
@@ -107,7 +110,9 @@ export function api(ctx: Context & { home: string }, turns: Runs) {
     const b = (body ?? {}) as Record<string, unknown>;
     const projectPath = path.match(/^\/api\/projects\/([^/]+)$/);
     const threadsPath = path.match(/^\/api\/projects\/([^/]+)\/threads$/);
-    const m = path.match(/^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep))?$/);
+    const m = path.match(
+      /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render))?$/,
+    );
     if (path === "/api/projects") {
       const n = b as NewProject;
       const p =
@@ -155,11 +160,15 @@ export function api(ctx: Context & { home: string }, turns: Runs) {
         if (s.files !== undefined && !(Array.isArray(s.files) && s.files.every(str))) {
           throw new Refuse(400, "Those attached files couldn't be read. Attach them again.");
         }
+        // The agent renders in the same folder, so a draft made by hand goes first.
+        await drafts.stop(t.id);
         turns.send(t, { text: s.text, ...(s.files?.length && { files: s.files }) });
         return {};
       }
       if (m[2] === "back") return side.back(t, b);
       if (m[2] === "keep") return side.keep(t);
+      if (m[2] === "edit") return byHand.edit(t, b);
+      if (m[2] === "render") return byHand.render(t, b);
       if (m[2] === "stop") {
         turns.stop(t.id);
         return {};

@@ -1,7 +1,8 @@
-import type { Output, Thread } from "@mockingbird/wire";
+import type { Rendering, Thread, ThreadVideo } from "@mockingbird/wire";
 import { Check, ChevronDown, CircleAlert, Film, LoaderCircle, RotateCw } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { ago } from "@/lib/video";
@@ -15,19 +16,32 @@ import {
 import { TimelineView } from "./timeline";
 import { Versions } from "./versions";
 
-const PREVIEW = "Render a quick preview of the video.";
-
 /** The video beside the conversation: what it rendered, its timeline, and what each version changed. */
 export function VideoPanel(props: { thread: Thread; state: VideoState; className?: string }) {
   const { thread, state } = props;
   const { video, error } = state;
-  const w = useWorkspace();
   const player = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
+  const [name, setName] = useState<string>();
+  /** Where the timeline last sent the player, until the player goes somewhere of its own. */
+  const sent = useRef<number>(undefined);
+  // Without a render there's no player to move, and the timeline's own marker still does.
   const seek = (seconds: number) => {
+    sent.current = seconds;
     if (player.current) player.current.currentTime = seconds;
     setTime(seconds);
   };
+  const played = (seconds: number) => {
+    sent.current = undefined;
+    setTime(seconds);
+  };
+  // A render shorter than the timeline stops at its own end when it's sent past it. The
+  // marker stays where the timeline put it, so a clip past that end can still be split.
+  const seeked = (v: HTMLVideoElement) => {
+    if (v.ended && sent.current !== undefined && sent.current > v.currentTime) return;
+    played(v.currentTime);
+  };
+  const tl = video?.timelines.find((x) => x.name === name) ?? video?.timelines[0];
 
   return (
     <section
@@ -53,16 +67,24 @@ export function VideoPanel(props: { thread: Thread; state: VideoState; className
         ) : (
           <>
             <Player
-              outputs={video.outputs}
+              key={thread.id}
+              thread={thread}
+              state={state}
+              video={video}
+              render={tl?.clips.length ? tl.name : undefined}
               player={player}
-              onTime={setTime}
-              running={thread.running}
-              onRender={() => w.run(() => w.t.send(thread.id, { text: PREVIEW }))}
+              onTime={played}
+              onSeeked={seeked}
             />
             <TimelineView
-              timelines={video.timelines}
+              key={thread.id}
+              thread={thread}
+              video={video}
+              tl={tl}
+              onName={setName}
               time={time}
-              onSeek={video.outputs.length ? seek : undefined}
+              onSeek={seek}
+              reload={state.reload}
             />
             <Versions thread={thread} video={video} reload={state.reload} />
           </>
@@ -73,35 +95,68 @@ export function VideoPanel(props: { thread: Thread; state: VideoState; className
 }
 
 function Player(props: {
-  outputs: Output[];
+  thread: Thread;
+  state: VideoState;
+  video: ThreadVideo;
+  /** The video a preview would be of; none when its timeline is empty. */
+  render?: string;
   player: RefObject<HTMLVideoElement | null>;
   onTime: (seconds: number) => void;
-  running: boolean;
-  onRender: () => void;
+  onSeeked: (player: HTMLVideoElement) => void;
 }) {
-  const { outputs } = props;
+  const { thread, state, render } = props;
+  const { outputs } = props.video;
+  const w = useWorkspace();
+  const asked = useChange(props.video, state.reload);
   const newest = outputs[0]?.name;
   // A pick lasts until a newer render arrives, which then plays instead.
   const [pick, setPick] = useState<{ name: string; newest?: string }>();
   const shown =
     (pick?.newest === newest && outputs.find((o) => o.name === pick?.name)) || outputs[0];
+  const working = thread.running || thread.waiting;
+  // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
+  const making: Rendering | undefined =
+    state.rendering ?? (asked.busy && render ? { video: render } : undefined);
+  const failed = asked.error ?? state.failed;
+
+  const button = render && (
+    <Button
+      size="sm"
+      variant={shown ? "outline" : "secondary"}
+      className="max-lg:h-10 pointer-coarse:h-10"
+      disabled={working || !!making}
+      title={working ? "Wait for the agent to finish." : undefined}
+      onClick={() => asked.run(() => w.t.render(thread.id, { video: render }))}
+    >
+      Render a preview
+    </Button>
+  );
+  // The draft's progress takes the place of something already there, never a line of its
+  // own: a line that came and went would move the timeline under the pointer after each change.
+  const alert = failed && !making && (
+    <p role="alert" className="flex items-start gap-2 text-sm">
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+      {failed}
+    </p>
+  );
 
   if (!shown) {
     return (
-      <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg bg-neutral-900 px-6 text-center text-neutral-300">
-        <Film className="size-7 text-neutral-500" aria-hidden />
-        <p className="max-w-xs text-sm text-balance">
-          Your video will show here once the agent renders it.
-        </p>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={props.running}
-          title={props.running ? "Wait for the agent to finish." : undefined}
-          onClick={props.onRender}
-        >
-          Render a preview
-        </Button>
+      <div className="grid gap-2">
+        <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg bg-neutral-900 px-6 text-center text-neutral-300">
+          <Film className="size-7 text-neutral-500" aria-hidden />
+          <p className="max-w-xs text-sm text-balance">
+            Your video will show here once the agent renders it.
+          </p>
+          {making ? (
+            <span className="grid h-8 content-center gap-1.5 text-xs max-lg:h-10 pointer-coarse:h-10">
+              <Making fraction={making.fraction} bar="w-40 bg-neutral-700" />
+            </span>
+          ) : (
+            button
+          )}
+        </div>
+        {alert}
       </div>
     );
   }
@@ -126,31 +181,69 @@ function Player(props: {
           className="mx-auto block max-h-[min(50vh,28rem)] w-full object-contain"
           onLoadedMetadata={(e) => props.onTime(e.currentTarget.currentTime)}
           onPlay={(e) => follow(e.currentTarget)}
-          onSeeked={(e) => props.onTime(e.currentTarget.currentTime)}
+          onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
       </div>
-      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{shown.draft ? "Preview" : "Final"}</span>
-        <span aria-hidden>·</span>
-        <span className="truncate">{ago(shown.at)}</span>
-        {outputs.length > 1 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground">
-                Other renders <ChevronDown />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {outputs.map((o) => (
-                <DropdownMenuItem key={o.name} onSelect={() => setPick({ name: o.name, newest })}>
-                  <Check className={cn(o !== shown && "invisible")} aria-hidden />
-                  {o.draft ? "Preview" : "Final"}, {ago(o.at)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+      <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        {making ? (
+          // The bar sits in the gap between the player and this row.
+          <Making fraction={making.fraction} bar="absolute inset-x-0 -top-1.5 bg-muted" />
+        ) : (
+          <>
+            <span className="font-medium text-foreground">{shown.draft ? "Preview" : "Final"}</span>
+            <span aria-hidden>·</span>
+            <span className="truncate">{ago(shown.at)}</span>
+          </>
         )}
+        <span className="ml-auto flex items-center gap-1">
+          {outputs.length > 1 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="text-muted-foreground">
+                  Other renders <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {outputs.map((o) => (
+                  <DropdownMenuItem key={o.name} onSelect={() => setPick({ name: o.name, newest })}>
+                    <Check className={cn(o !== shown && "invisible")} aria-hidden />
+                    {o.draft ? "Preview" : "Final"}, {ago(o.at)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {button}
+        </span>
       </div>
+      {alert}
     </div>
+  );
+}
+
+/** A draft on its way: what it's doing, and a slim bar with the percent once the server knows it. */
+function Making({ fraction, bar }: { fraction?: number; bar: string }) {
+  const pct =
+    fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+  return (
+    <>
+      <span className="truncate">Making a preview{pct !== undefined && `, ${pct}%`}</span>
+      <span
+        role="progressbar"
+        aria-label="Making a preview"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        className={cn("block h-1 overflow-hidden rounded-full", bar)}
+      >
+        <span
+          className={cn(
+            "block h-full rounded-full bg-primary transition-[width]",
+            pct === undefined && "w-1/4 animate-pulse",
+          )}
+          style={pct === undefined ? undefined : { width: `${pct}%` }}
+        />
+      </span>
+    </>
   );
 }

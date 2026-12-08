@@ -2,9 +2,11 @@ import type {
   AnswerQuestion,
   ClientMessage,
   GoBack,
+  HandEdit,
   NewProject,
   NewThread,
   ProjectChange,
+  RenderDraft,
   Send,
   ServerMessage,
   State,
@@ -26,6 +28,10 @@ export type Transport = {
   video(thread: string): Promise<ThreadVideo>;
   back(thread: string, g: GoBack): Promise<void>;
   keep(thread: string): Promise<void>;
+  /** A change made by hand on the timeline, saved as one version. */
+  edit(thread: string, e: HandEdit): Promise<void>;
+  /** Starts a draft; its progress comes as `render` messages. */
+  render(thread: string, r: RenderDraft): Promise<void>;
   /** Puts a file from the browser on this computer and gives its path. */
   upload(file: File): Promise<string>;
   /** Every message from the server; returns the way to stop listening. */
@@ -97,6 +103,8 @@ export function http(): Transport {
     video: (t) => call<ThreadVideo>(`/api/threads/${id(t)}/video`),
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
     keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
+    edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
+    render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),
     upload: async (file) =>
       (
         await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {

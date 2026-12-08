@@ -1,0 +1,79 @@
+import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
+
+/** How long the fake takes every source file to be, so an end past it can be refused. */
+const SOURCE = 600;
+
+/**
+ * Makes a change by hand to a fake timeline, roughly as the edit tool would,
+ * and says what it did, a sentence per operation. It throws before the
+ * timeline is whole again if an operation can't be done, so the caller hands
+ * it a copy and keeps the copy only when it returns.
+ */
+export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
+  const laid = () => [...tl.texts, ...tl.inserts, ...tl.sound];
+  // What's tied to a clip is found by its origin, the clip's start, before any clip moves.
+  const tied = new Map<Bar, Bar>();
+  for (const b of laid()) {
+    const clip = b.origin === undefined ? undefined : tl.clips.find((c) => c.start === b.origin);
+    if (clip) tied.set(b, clip);
+  }
+  const drop = (b: Bar) => {
+    for (const row of [tl.texts, tl.inserts, tl.sound]) {
+      if (row.includes(b)) row.splice(row.indexOf(b), 1);
+    }
+  };
+
+  const said = ops.map((op) => {
+    const at = tl.clips.findIndex((c) => c.id === op.id);
+    const clip = tl.clips[at];
+    const item = laid().find((b) => b.id === op.id);
+    const name = `“${(clip ?? item)?.label}”`;
+    if (!clip && !item) throw new Error("That isn't on the timeline any more.");
+    if (op.op === "remove") {
+      if (clip) {
+        tl.clips.splice(at, 1);
+        for (const [b, c] of tied) if (c === clip) drop(b);
+      } else if (item) drop(item);
+      return `Took out ${name}.`;
+    }
+    if (op.op === "set" && item) {
+      if (op.text !== undefined) Object.assign(item, { text: op.text, label: op.text });
+      const from = op.from ?? op.at;
+      if (from !== undefined) item.from = from;
+      if (op.to !== undefined) item.to = op.to;
+      return `Changed ${name}.`;
+    }
+    if (!clip || op.op === "set") throw new Error("That can't be changed this way.");
+    if (op.op === "trim") {
+      if ((op.to ?? 0) > SOURCE) throw new Error("That's past the end of the footage.");
+      Object.assign(clip, { from: op.from ?? clip.from, to: op.to ?? clip.to });
+      return `Trimmed ${name}.`;
+    }
+    if (op.op === "split") {
+      let n = tl.clips.length + 1;
+      while (tl.clips.some((c) => c.id === `c${n}`)) n++;
+      tl.clips.splice(at + 1, 0, { ...clip, id: `c${n}`, from: op.at });
+      clip.to = op.at;
+      return `Split ${name} in two.`;
+    }
+    tl.clips.splice(op.index, 0, ...tl.clips.splice(at, 1));
+    return `Moved ${name}.`;
+  });
+
+  // Clips play end to end, and what's laid over them is timed from its clip's new start.
+  let end = 0;
+  for (const c of tl.clips) {
+    c.start = end;
+    c.length = ((c.to ?? 0) - (c.from ?? 0)) / (c.speed ?? 1);
+    end += c.length;
+  }
+  tl.length = end;
+  for (const b of laid()) {
+    const clip = tied.get(b);
+    if (clip) b.origin = clip.start;
+    b.start = (b.origin ?? 0) + (b.from ?? 0);
+    if (b.to !== undefined) b.length = b.to - (b.from ?? 0);
+    else b.length = Math.max(0, end - b.start);
+  }
+  return said;
+}

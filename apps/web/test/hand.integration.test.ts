@@ -1,0 +1,305 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+
+/**
+ * Changing the timeline by hand (#384), in the pinned headless Chrome on the
+ * in-page fake server (`?fake`). With MOCKINGBIRD_SHOTS set to a folder, it
+ * saves screenshots there: a clip selected (light and dark), a text
+ * selected, a preview being made, the timeline while the agent works, and
+ * phone width.
+ */
+
+const shots = process.env.MOCKINGBIRD_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
+
+const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
+const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
+const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
+/** The clips' names, in the order they play. */
+const clips = (page: Page) =>
+  page.eval<string[]>(
+    `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`,
+  );
+/** What a screen reader is told about a bar: its name and when it shows. */
+const said = (page: Page, row: string, label: string) =>
+  page.eval<string>(`${bar(row, label)}?.getAttribute("aria-label") ?? ""`);
+const bar = (row: string, label: string) => q(`[data-row="${row}"] button[aria-label^="${label}"]`);
+const hand = (name: string) => q(`[data-hand="${name}"]`);
+const focused = (page: Page) => page.eval<string>(`document.activeElement?.dataset.hand ?? ""`);
+
+/** Opens the rows and waits for them. */
+async function rows(page: Page) {
+  await page.until(q('[data-row="Clips"] button'));
+  await page.click("All rows", '[aria-label="Video"] button');
+  await page.until(q('[data-row="Sound"]'));
+}
+
+/** Selects a bar as the keyboard does, and waits for its controls. */
+async function pick(page: Page, row: string, label: string) {
+  await page.eval(`${bar(row, label)}.click()`);
+  await page.until(`${bar(row, label)}.getAttribute("aria-pressed") === "true"`);
+}
+
+/** Presses one of the selection's buttons once it can be pressed. */
+async function press(page: Page, name: string) {
+  await page.until(`${hand(name)} && !${hand(name)}.disabled`);
+  await page.eval(`${hand(name)}.focus(); ${hand(name)}.click()`);
+}
+
+/** Types over what a field holds and presses Enter. */
+async function fill(page: Page, name: string, value: string) {
+  await page.until(`${hand(name)} && !${hand(name)}.disabled`);
+  await page.eval(`${hand(name)}.select()`);
+  await page.type(`section[aria-label="Video"] [data-hand="${name}"]`, value);
+  await page.eval(
+    `${hand(name)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+  );
+}
+
+/** Waits for one more version than `before`, which is how a change that was made shows. */
+const saved = (page: Page, before: number) =>
+  page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by hand", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  const open = async (o: { width: number; height: number; dark?: boolean }, hash: string) => {
+    const page = await chrome.open("about:blank");
+    await page.view(o);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${hash}`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    return page;
+  };
+
+  test("a clip: trimmed by its fields and by dragging, split, moved and deleted", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    expect(await panelText(page)).toContain("Select something on the timeline to change it.");
+    const start = await versions(page);
+
+    await pick(page, "Clips", "Why Lisbon");
+    await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
+    expect(await page.eval<number>(`${PANEL}.querySelectorAll("[data-handle]").length`)).toBe(2);
+    // Selected from the keyboard, the player is at the clip's start, where there's nothing to split.
+    expect(await page.eval<boolean>(`${hand("Split here")}.disabled`)).toBe(true);
+    expect(await panelText(page)).toContain("move the player to a moment inside it");
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(page, "hand-clip-light");
+
+    // The clip is 31 s of footage, from 30 to 61. Ending it at 51 leaves 21 s.
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:43");
+    await fill(page, "Ends at", "51");
+    await saved(page, start);
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:33");
+    expect(await panelText(page)).toContain("Changed by hand");
+    // The keyboard is still where it was.
+    await page.until(`!${hand("Ends at")}.disabled`);
+    expect(await focused(page)).toBe("Ends at");
+
+    // What the server refuses is said, and nothing changes.
+    await fill(page, "Ends at", "9000");
+    await page.until(`${q('[role="alert"]')}?.innerText.includes("past the end of the footage")`);
+    expect(await versions(page)).toBe(start + 1);
+    expect(await page.eval<string>(`${hand("Ends at")}.value`)).toBe("51");
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:33");
+
+    // Dragging the clip's end 60 px to the left: an outline shows its new length, and letting go trims it.
+    const at = await page.eval<{ x: number; y: number; row: number }>(`(() => {
+      const h = ${q('[data-handle="end"]')}.getBoundingClientRect();
+      const row = ${q('[data-row="Clips"]')}.getBoundingClientRect().width;
+      return { x: h.left + h.width / 2, y: h.top + h.height / 2, row };
+    })()`);
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x - 30, at.y);
+    await page.mouse("move", at.x - 60, at.y);
+    // The video is 86 s long now, so 60 px is this many seconds.
+    const by = (60 / at.row) * 86;
+    await page.until(`/^\\d+\\.\\d s$/.test(${q("[data-outline]")}?.innerText.trim())`);
+    const outline = await page.eval<string>(`${q("[data-outline]")}.innerText`);
+    expect(Number.parseFloat(outline)).toBeCloseTo(21 - by, 0);
+    expect(await versions(page)).toBe(start + 1);
+    await page.mouse("up", at.x - 60, at.y);
+    await saved(page, start + 1);
+    await page.until(`!${hand("Ends at")}.disabled`);
+    const end = Number(await page.eval<string>(`${hand("Ends at")}.value`));
+    expect(end).toBeCloseTo(51 - by, 1);
+
+    // A click in the clip moves the player there, and then it can be split there.
+    const inside = await page.eval<{ x: number; y: number }>(`(() => {
+      const b = ${bar("Clips", "Why Lisbon")}.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    })()`);
+    await page.mouse("down", inside.x, inside.y);
+    await page.mouse("up", inside.x, inside.y);
+    // The fake's render is 2 s long and can't go there. The timeline's marker stays put all the same.
+    await Bun.sleep(300);
+    expect(await page.eval<boolean>(`${hand("Split here")}.disabled`)).toBe(false);
+    await press(page, "Split here");
+    await saved(page, start + 2);
+    expect(await clips(page)).toEqual([
+      "Opening line",
+      "Why Lisbon",
+      "Why Lisbon",
+      "The laugh",
+      "Moving here",
+      "Last word",
+    ]);
+
+    // The first half is still the one selected. It moves behind the laugh, then back.
+    await press(page, "Move later");
+    await saved(page, start + 3);
+    await press(page, "Move later");
+    await saved(page, start + 4);
+    expect((await clips(page)).slice(1, 4)).toEqual(["Why Lisbon", "The laugh", "Why Lisbon"]);
+    await page.until(`!${hand("Move later")}.disabled`);
+    expect(await focused(page)).toBe("Move later");
+    await press(page, "Move earlier");
+    await saved(page, start + 5);
+    expect((await clips(page)).slice(1, 4)).toEqual(["Why Lisbon", "Why Lisbon", "The laugh"]);
+
+    await press(page, "Delete");
+    await saved(page, start + 6);
+    expect(await clips(page)).toHaveLength(5);
+    expect(await page.eval<boolean>(`!${q('section[aria-label^="Clip:"]')}`)).toBe(true);
+    // With its control gone, the keyboard goes to the rows' button.
+    expect(await page.eval<string>(`document.activeElement?.innerText ?? ""`)).toContain(
+      "Fewer rows",
+    );
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 60_000);
+
+  test("a text, an overlay and a sound, and then a preview", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    const start = await versions(page);
+
+    await pick(page, "Text", "Ana Duarte, designer");
+    await page.until(q('section[aria-label="Text: Ana Duarte, designer"]'));
+    expect(await page.eval<string>(`${hand("Words")}.value`)).toBe("Ana Duarte, designer");
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(page, "hand-text");
+    await fill(page, "Words", "Ana Duarte");
+    await saved(page, start);
+    expect(await said(page, "Text", "Ana Duarte")).toBe("Ana Duarte, 0:01 to 0:06");
+    await fill(page, "Shows to", "4");
+    await saved(page, start + 1);
+    expect(await said(page, "Text", "Ana Duarte")).toBe("Ana Duarte, 0:01 to 0:04");
+
+    await pick(page, "Overlays", "Map of the city");
+    await fill(page, "Shows from", "62.5");
+    await saved(page, start + 2);
+    expect(await said(page, "Overlays", "Map of the city")).toBe("Map of the city, 1:03 to 1:07");
+    await press(page, "Delete");
+    await saved(page, start + 3);
+    expect(await said(page, "Overlays", "Map of the city")).toBe("");
+
+    await pick(page, "Sound", "Soft piano");
+    await fill(page, "Starts at", "5");
+    await saved(page, start + 4);
+    expect(await said(page, "Sound", "Soft piano")).toBe("Soft piano, 0:05 to 1:36");
+
+    // A change by hand starts a draft of its own. Once that's in, ask for another and hold it.
+    await page.until(`!${BAR}`);
+    const top = () => page.eval<number>(`${q('[data-row="Clips"]')}.getBoundingClientRect().top`);
+    const idle = await top();
+    await page.eval("window.holdFake = true");
+    await page.click("Render a preview", '[aria-label="Video"] button');
+    await page.until(`${BAR}?.getAttribute("aria-valuenow") === "80"`);
+    expect(await panelText(page)).toContain("Making a preview, 80%");
+    // The progress takes no line of its own, so the timeline doesn't move under the pointer.
+    expect(await top()).toBe(idle);
+    const button = `[...${PANEL}.querySelectorAll("button")].find((b) => b.innerText.includes("Render a preview"))`;
+    expect(await page.eval<boolean>(`${button}.disabled`)).toBe(true);
+    await shot(page, "hand-rendering");
+    await page.eval("delete window.holdFake");
+    await page.until(`!${BAR}`);
+    await page.until(`!${button}.disabled`);
+    expect(await panelText(page)).toContain("just now");
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 60_000);
+
+  test("locked while the agent works, and the same in the dark", async () => {
+    // t1's agent is in the middle of a turn, with a question waiting.
+    const page = await open({ width: 1440, height: 900 }, "#t1");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
+    expect(await panelText(page)).toContain("The agent is working on the video.");
+    const controls = `[...${q('section[aria-label^="Clip:"]')}.querySelectorAll("button, input")]`;
+    expect(await page.eval<number>(`${controls}.length`)).toBe(6);
+    expect(await page.eval<boolean>(`${controls}.every((c) => c.disabled)`)).toBe(true);
+    expect(
+      await page.eval<boolean>(
+        `[...${PANEL}.querySelectorAll("button")].find((b) => b.innerText.includes("Render a preview")).disabled`,
+      ),
+    ).toBe(true);
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(page, "hand-locked");
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+
+    const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
+    await rows(dark);
+    await pick(dark, "Clips", "Why Lisbon");
+    await dark.until(q('section[aria-label="Clip: Why Lisbon"]'));
+    await dark.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await shot(dark, "hand-clip-dark");
+  }, 30_000);
+
+  test("at phone width: nothing scrolls sideways and every control fits a finger", async () => {
+    const page = await open({ width: 390, height: 844 }, "#t2");
+    await page.click("Video", "header button");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    await page.until(q('section[aria-label="Clip: Why Lisbon"]'));
+    const wide = `document.documentElement.scrollWidth > window.innerWidth || ${PANEL}.scrollWidth > ${PANEL}.clientWidth`;
+    expect(await page.eval<boolean>(wide)).toBe(false);
+    const heights = await page.eval<number[]>(
+      `[...${PANEL}.querySelectorAll('section[aria-label^="Clip:"] :is(button, input), [data-row], [data-handle]')].map((c) => c.getBoundingClientRect().height)`,
+    );
+    expect(heights.length).toBeGreaterThan(10);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(40);
+    expect(
+      await page.eval<number>(`${q("[data-handle]")}.getBoundingClientRect().width`),
+    ).toBeGreaterThanOrEqual(40);
+    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.eval(`${q('section[aria-label^="Clip:"]')}.scrollIntoView({ block: "end" })`);
+    await shot(page, "hand-phone");
+
+    await press(page, "Move later");
+    await saved(page, start);
+    expect((await clips(page)).slice(1, 3)).toEqual(["The laugh", "Why Lisbon"]);
+    expect(await page.eval<boolean>(wide)).toBe(false);
+  }, 30_000);
+});

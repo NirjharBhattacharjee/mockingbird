@@ -13,6 +13,7 @@ import { lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, differs, goBack, keep, versions } from "@mockingbird/versions";
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
+import type { Drafts } from "./draft.ts";
 import { videos } from "./projects.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -135,7 +136,7 @@ function send(path: string, type: string, req: Request): Response {
 const cut = (text: string, max = 40) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const secs = (n: number) => String(Number(n.toFixed(3)));
 
-export function video(ctx: Context & { home: string }, turns: Runs) {
+export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   /** A still's address for `path` (from `base`) at `t`, when its file is in the thread's folder. */
   const stillOf = (t: WorkspaceThread, base: string, path: string, at: number) => {
     const full = resolve(base, path);
@@ -150,7 +151,7 @@ export function video(ctx: Context & { home: string }, turns: Runs) {
     const { at, length } = starts(p);
     const base = dirname(file);
     // Texts, inserts and sounds tied to a clip are timed from that clip's start.
-    const from = (clip?: string) => (clip === undefined ? 0 : (at.get(clip) ?? 0));
+    const origin = (clip?: string) => (clip === undefined ? 0 : (at.get(clip) ?? 0));
     return {
       name,
       length,
@@ -160,29 +161,41 @@ export function video(ctx: Context & { home: string }, turns: Runs) {
         length: lengthOf(c),
         label: basename(c.path, extname(c.path)),
         still: stillOf(t, base, c.path, c.from),
+        from: c.from,
+        to: c.to,
+        ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
       })),
       texts: p.texts.map((x) => ({
         id: x.id,
-        start: from(x.clip) + x.from,
+        start: origin(x.clip) + x.from,
         length: x.to - x.from,
         label: cut(x.text),
+        from: x.from,
+        to: x.to,
+        origin: origin(x.clip),
+        text: x.text,
       })),
       inserts: p.inserts.map((x) => ({
         id: x.id,
-        start: from(x.clip) + x.from,
+        start: origin(x.clip) + x.from,
         length: x.to - x.from,
         label: basename(x.path),
+        from: x.from,
+        to: x.to,
+        origin: origin(x.clip),
         // A page is drawn by the motion tool, not read by ffmpeg.
         still: /\.html?$/i.test(x.path) ? undefined : stillOf(t, base, x.path, 0),
       })),
       sound: p.audio.map((s) => {
-        const start = from(s.clip) + s.at;
+        const start = origin(s.clip) + s.at;
         return {
           id: s.id,
           start,
           // ponytail: a sound file's own length isn't read, so it's drawn to the video's end; probe it if the bars mislead.
           length: s.generator?.length ?? Math.max(0, length - start),
           label: s.path ? basename(s.path) : "music",
+          from: s.at,
+          origin: origin(s.clip),
         };
       }),
       captions: !!p.captions,
@@ -243,7 +256,8 @@ export function video(ctx: Context & { home: string }, turns: Runs) {
     } catch {
       // Without a project to compare with there's nothing to keep.
     }
-    return { outputs, versions: shown, timelines, canKeep };
+    const rendering = drafts.rendering(t.id);
+    return { outputs, versions: shown, timelines, canKeep, ...(rendering && { rendering }) };
   }
 
   const idle = (t: WorkspaceThread, what: string) => {

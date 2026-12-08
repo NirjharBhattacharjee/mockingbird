@@ -1,14 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, GIT_WORDS, launch } from "./browser.ts";
+import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 
 /**
  * The built page against the real workspace server and the scripted agent:
- * make a project, talk in a thread, answer the agent's question, reload, and
- * find the conversation still there.
+ * make a project, talk in a thread, answer the agent's question, change the
+ * timeline by hand, reload, and find the conversation still there.
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-server-"));
@@ -32,12 +32,129 @@ const script: Script = function* (turn, _n, answers) {
   yield { type: "text", id: "t1", delta: `Done: ${turn.text}` };
 };
 
-/** The real server, with the scripted agent, keeping everything it writes under `root`. */
+/** Finishes the draft the server is making. */
+let finishDraft = () => {};
+
+/**
+ * The real server, with the scripted agent, keeping everything it writes under `root`. A draft
+ * is a stand-in that gets halfway and waits there for `finishDraft`, so no test waits on ffmpeg
+ * or misses the progress.
+ */
 async function startServer(page: string) {
   process.env.MOCKINGBIRD_PROJECTS = join(root, "projects");
   const { startServer: start } = await import("../../daemon/src/workspace/server.ts");
   const { scripted } = await import("../../../packages/agents/src/index.ts");
-  return start({ home: join(root, "home"), agents: [scripted(script)], page });
+  return start({
+    home: join(root, "home"),
+    agents: [scripted(script)],
+    page,
+    draft: ({ progress }) => ({
+      done: new Promise<void>((done) => {
+        progress(0.5);
+        finishDraft = done;
+      }),
+      stop() {},
+    }),
+  });
+}
+
+/** Puts two clips on the timeline of the one thread there is, as an agent's edit would. */
+async function addClips() {
+  const { edit } = await import("../../../packages/timeline/src/index.ts");
+  const footage = join(root, "projects", "Holiday film", "footage");
+  mkdirSync(footage, { recursive: true });
+  writeFileSync(join(footage, "a.mp4"), "not really a video");
+  const threads = join(root, "home", "threads");
+  const [file] = new Bun.Glob("**/videos/*/project.json").scanSync(threads);
+  if (!file) throw new Error("the thread has no project file");
+  const clip = { op: "add", type: "clip", path: "../../footage/a.mp4" };
+  edit(join(threads, file), [
+    { ...clip, from: 0, to: 4 },
+    { ...clip, from: 5, to: 8 },
+    { op: "add", type: "text", text: "Hello", from: 0, to: 2 },
+  ]);
+}
+
+/**
+ * A change by hand (#384): the first clip, 4 s long, ends a second sooner. The server saves a
+ * version and makes a draft, whose progress the page shows.
+ */
+async function byHand(page: Page) {
+  const q = (selector: string) =>
+    `document.querySelector('section[aria-label="Video"] ${selector}')`;
+  const saved = `document.querySelectorAll('section[aria-label="Video"] ol > li').length`;
+  const clip = q('[data-row="Clips"] button');
+  await page.until(clip);
+  expect(await page.eval<string>(`${clip}.getAttribute("aria-label")`)).toEndWith("0:00 to 0:04");
+  const before = await page.eval<number>(saved);
+  await page.click("All rows", '[aria-label="Video"] button');
+  await page.eval(`${clip}.click()`);
+  await page.until(q('[data-hand="Ends at"]'));
+  await page.eval(`${q('[data-hand="Ends at"]')}.select()`);
+  await page.type('section[aria-label="Video"] [data-hand="Ends at"]', "3");
+  await page.eval(
+    `${q('[data-hand="Ends at"]')}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+  );
+  await page.until(`${clip}.getAttribute("aria-label").endsWith("0:00 to 0:03")`);
+  await page.until(`${saved} === ${before + 1}`);
+  const bar = q('[role="progressbar"]');
+  await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
+  finishDraft();
+  await page.until(`!${bar}`);
+  // Asking for a preview by hand goes the same way.
+  await page.click("Render a preview", '[aria-label="Video"] button');
+  await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
+  finishDraft();
+  await page.until(`!${bar}`);
+  expect(await page.eval<string>(`${q('[role="alert"]')}?.innerText ?? ""`)).toBe("");
+
+  // The other changes, each one a version and a draft on the real server.
+  const clips = `[...document.querySelectorAll('section[aria-label="Video"] [data-row="Clips"] button')]`;
+  const labels = () => page.eval<string[]>(`${clips}.map((b) => b.getAttribute("aria-label"))`);
+  let versions = before + 1;
+  const made = async () => {
+    versions++;
+    await page.until(`${saved} === ${versions}`);
+    await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
+    finishDraft();
+    await page.until(`!${bar}`);
+  };
+  // Split: a click a second into the first clip selects it and puts the playhead there.
+  const row = await page.eval<{ x: number; y: number; w: number; h: number }>(
+    `(() => { const r = ${q('[data-row="Clips"]')}.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`,
+  );
+  const at = { x: row.x + row.w / 6, y: row.y + row.h / 2 };
+  await page.mouse("down", at.x, at.y);
+  await page.mouse("up", at.x, at.y);
+  await page.click("Split here", '[aria-label="Video"] button:not(:disabled)');
+  await made();
+  expect((await labels()).map((l) => l.split(", ")[1])).toEqual([
+    "0:00 to 0:01",
+    "0:01 to 0:03",
+    "0:03 to 0:06",
+  ]);
+  // Moved later, the first clip is the second.
+  await page.eval(`${clip}.click()`);
+  await page.click("Move later", '[aria-label="Video"] button:not(:disabled)');
+  await made();
+  expect((await labels())[0]).toEndWith("0:00 to 0:02");
+  // Deleted, two are left.
+  await page.eval(`${clip}.click()`);
+  await page.click("Delete", '[aria-label="Video"] button:not(:disabled)');
+  await made();
+  expect((await labels()).length).toBe(2);
+  // A text's words.
+  const text = q('[data-row="Text"] button');
+  await page.eval(`${text}.click()`);
+  await page.until(q('[data-hand="Words"]'));
+  await page.eval(`${q('[data-hand="Words"]')}.select()`);
+  await page.type('section[aria-label="Video"] [data-hand="Words"]', "Hello there");
+  await page.eval(
+    `${q('[data-hand="Words"]')}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+  );
+  await made();
+  expect(await page.eval<string>(`${text}.getAttribute("aria-label")`)).toStartWith("Hello there");
+  expect(await page.eval<string>(`${q('[role="alert"]')}?.innerText ?? ""`)).toBe("");
 }
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
@@ -64,6 +181,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
             "Holiday film",
           );
 
+          await addClips();
           await page.type("#message", "Trim the start");
           await page.click("Send");
           await page.until(`document.body.innerText.includes("Done: Trim the start")`);
@@ -85,6 +203,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.click("Video", "header button");
           const panel = `document.querySelector('section[aria-label="Video"]')?.innerText ?? ""`;
           await page.until(`/Render a preview|What changed/.test(${panel})`);
+          expect(await page.eval<string>(panel)).not.toMatch(GIT_WORDS);
+
+          await byHand(page);
           expect(await page.eval<string>(panel)).not.toMatch(GIT_WORDS);
           await page.click("Chat", "header button");
 
