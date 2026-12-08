@@ -1,3 +1,4 @@
+export { acp, gemini, opencode } from "./acp.ts";
 export { claude, claudeEvents } from "./claude.ts";
 export { type Script, scripted } from "./scripted.ts";
 export {

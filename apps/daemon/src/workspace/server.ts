@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { type Agent, claude, scripted } from "@mockingbird/agents";
+import { type Agent, claude, gemini, opencode, scripted } from "@mockingbird/agents";
 import type { ClientMessage, ServerMessage } from "@mockingbird/wire";
 import { mockingbirdHome } from "../runtime.ts";
 import { api } from "./api.ts";
@@ -26,9 +26,11 @@ export type ServerOptions = {
 };
 export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
 
-/** The agents on offer: Claude, and the scripted one for trying the workspace without an agent. */
+/** The agents on offer: Claude, Gemini, OpenCode, and the scripted one for trying the workspace without an agent. */
 const defaultAgents = (): Agent[] => [
   claude(),
+  gemini(),
+  opencode(),
   ...(process.env.MOCKINGBIRD_SCRIPTED === "1" ? [scripted()] : []),
 ];
 

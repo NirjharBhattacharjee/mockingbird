@@ -58,6 +58,8 @@ export type Session = {
   answer(question: string, answer: Answer): void;
   /** Stops the turn that's running. It still ends with `done`. */
   stop(): void;
+  /** Ends a program the session keeps between turns, when it keeps one. The session isn't used again. */
+  close?(): void;
 };
 
 /** A program the agent may start for its tools, such as `mockingbird mcp`. */
@@ -92,3 +94,29 @@ export function promptOf(turn: Turn): string {
 /** Long tool output is cut for the conversation; the agent saw all of it. */
 export const clip = (text: string, max = 4000) =>
   text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters)` : text;
+
+/** Events from two places (what the agent says, and what it asks) as one stream. */
+export function channel<T>() {
+  const items: T[] = [];
+  let closed = false;
+  let wake = () => {};
+  return {
+    push(item: T) {
+      items.push(item);
+      wake();
+    },
+    close() {
+      closed = true;
+      wake();
+    },
+    async *[Symbol.asyncIterator]() {
+      for (;;) {
+        while (items.length) yield items.shift() as T;
+        if (closed) return;
+        await new Promise<void>((r) => {
+          wake = r;
+        });
+      }
+    },
+  };
+}

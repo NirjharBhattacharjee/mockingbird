@@ -290,6 +290,15 @@ flowchart LR
   the user and that provider, as it is today
   ([§1](#1-threat-model)). mockingbird keeps the conversation in
   `workspace.db` on this computer and sends it nowhere.
+- **An agent driven over the Agent Client Protocol** (Gemini CLI,
+  OpenCode) is handed the thread's folder, the command that starts
+  `mockingbird mcp`, and the user's messages, over its stdin. The driver
+  tells it mockingbird reads and writes no files for it and has no
+  terminal, and refuses every request but the one that asks the user for
+  permission, so the agent can do through mockingbird only what the user
+  answers yes to. Lines from the agent that aren't valid messages are
+  dropped. Its own file and shell tools run as the user, as they do from a
+  terminal.
 - **The engine asks the user through the agent's client, never the
   model.** A `mockingbird mcp` started for a thread asks its question
   (approving a look) over stdin and stdout, as it does in any MCP client.

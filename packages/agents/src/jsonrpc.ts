@@ -1,0 +1,148 @@
+/**
+ * JSON-RPC 2.0 with a program this one starts (#390): one message a line,
+ * out on its stdin and back on its stdout. Whatever the program writes that
+ * isn't a message for us is dropped, so a bad line can't end a turn.
+ */
+
+/** The other side answered a request with an error. */
+export class RpcError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The program ended, so nothing more will be answered. */
+export class Gone extends Error {}
+
+export type Handlers = {
+  /** A request from the program. What this resolves to is the answer; a rejection says we don't do that. */
+  request(method: string, params: unknown): Promise<unknown>;
+  /** A message from the program that wants no answer. */
+  notify(method: string, params: unknown): void;
+};
+
+export type Peer = {
+  /** Asks, and waits for the answer. Rejects with `RpcError`, or `Gone` if the program ends first. */
+  request(method: string, params: unknown): Promise<unknown>;
+  notify(method: string, params: unknown): void;
+  /** Ends the program: its input closes, and it's killed if that isn't enough. Safe to call twice. */
+  close(): void;
+  /** Settles once the program has ended and every request still waiting has been rejected. */
+  exited: Promise<void>;
+};
+
+/** A line longer than this is dropped, so a program that never ends its line can't fill memory. */
+const MAX_LINE = 64 * 1024 * 1024;
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Starts `cmd` in `cwd` and talks to it. Throws if it can't be started. */
+export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
+  // What the program logs goes nowhere: it isn't written for the user.
+  const proc = Bun.spawn(cmd, { cwd, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
+  let ids = 0;
+  let gone = false;
+
+  const write = (message: object) => {
+    if (gone) return;
+    try {
+      proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+      proc.stdin.flush();
+    } catch {
+      // Its input is closed. Its exit says so to whoever is waiting.
+    }
+  };
+
+  const line = (text: string) => {
+    let m: unknown;
+    try {
+      m = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!isObject(m)) return;
+    const id = m.id;
+    const hasId = typeof id === "number" || typeof id === "string";
+    if (typeof m.method === "string") {
+      if (!hasId) {
+        try {
+          on.notify(m.method, m.params);
+        } catch {
+          // A message we couldn't use is the same as one we don't know.
+        }
+        return;
+      }
+      Promise.resolve()
+        .then(() => on.request(m.method as string, m.params))
+        .then(
+          (result) => write({ id, result: result ?? null }),
+          () => write({ id, error: { code: -32601, message: "Method not found" } }),
+        );
+      return;
+    }
+    // An answer. One to a request nobody made is dropped.
+    const waiting = typeof id === "number" ? pending.get(id) : undefined;
+    if (!waiting) return;
+    pending.delete(id as number);
+    if (isObject(m.error)) {
+      const { code, message } = m.error;
+      waiting.reject(
+        new RpcError(
+          typeof code === "number" ? code : 0,
+          typeof message === "string" ? message : "",
+        ),
+      );
+    } else waiting.resolve(m.result);
+  };
+
+  const reading = (async () => {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for await (const chunk of proc.stdout) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let end = buffer.indexOf("\n");
+      while (end >= 0) {
+        const text = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end + 1);
+        if (text) line(text);
+        end = buffer.indexOf("\n");
+      }
+      if (buffer.length > MAX_LINE) buffer = "";
+    }
+  })().catch(() => {});
+
+  const exited = proc.exited.then(async () => {
+    // Its last lines may still be on their way. A program it started can hold the pipe open, so not for long.
+    await Promise.race([reading, Bun.sleep(200)]);
+    gone = true;
+    for (const waiting of pending.values()) waiting.reject(new Gone("The program ended."));
+    pending.clear();
+  });
+
+  return {
+    request(method, params) {
+      if (gone) return Promise.reject(new Gone("The program ended."));
+      const id = ++ids;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        write({ id, method, params });
+      });
+    },
+    notify: (method, params) => write({ method, params }),
+    exited,
+    close() {
+      try {
+        proc.stdin.end();
+      } catch {
+        // Already closed.
+      }
+      // Closing its input lets it save what it has and leave. One still there two seconds on is killed.
+      setTimeout(() => proc.kill(9), 2000).unref();
+    },
+  };
+}

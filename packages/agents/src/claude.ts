@@ -5,7 +5,15 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { type Agent, type AgentEvent, type Answer, clip, promptOf, type Session } from "./types.ts";
+import {
+  type Agent,
+  type AgentEvent,
+  type Answer,
+  channel,
+  clip,
+  promptOf,
+  type Session,
+} from "./types.ts";
 
 /**
  * Claude, through Anthropic's Agent SDK (#374). The SDK starts the `claude`
@@ -111,32 +119,6 @@ export function claudeEvents(m: SDKMessage, s: Seen): AgentEvent[] {
     );
   }
   return out;
-}
-
-/** Events from two places (the SDK's messages, and its questions) as one stream. */
-function channel<T>() {
-  const items: T[] = [];
-  let closed = false;
-  let wake = () => {};
-  return {
-    push(item: T) {
-      items.push(item);
-      wake();
-    },
-    close() {
-      closed = true;
-      wake();
-    },
-    async *[Symbol.asyncIterator]() {
-      for (;;) {
-        while (items.length) yield items.shift() as T;
-        if (closed) return;
-        await new Promise<void>((r) => {
-          wake = r;
-        });
-      }
-    },
-  };
 }
 
 type StartQuery = typeof import("@anthropic-ai/claude-agent-sdk").query;

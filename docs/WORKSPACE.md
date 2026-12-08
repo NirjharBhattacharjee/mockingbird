@@ -158,15 +158,54 @@ The Agent SDK is under Anthropic's commercial terms, not an open-source
 licence. It's loaded only when the user picks Claude, and nothing else in
 the workspace depends on it.
 
-Only the Claude driver is built so far. An agent that isn't installed is
-listed and can't be picked, with the reason.
+The Claude driver and the ACP driver are built. Codex isn't yet. An agent
+that isn't installed is listed and can't be picked, with the reason.
+
+The ACP driver (`packages/agents/src/acp.ts`) starts the user's own
+program, `gemini --acp` or `opencode acp`, in the thread's folder and
+exchanges JSON-RPC messages with it, one a line. Another agent that speaks
+the protocol is one more line there. This is what the driver does:
+
+- **What the agent is given.** The thread's folder, mockingbird's tools as
+  a program it starts itself (`mockingbird mcp`), and the user's message.
+  The driver tells the agent it can't read or write files for it and has no
+  terminal, so the agent uses its own tools under the permissions the user
+  gave it. Any other request from the agent gets a no.
+- **Instructions.** The protocol has no place for them, so they go in front
+  of the first message of a new conversation.
+- **What shows in the conversation.** The agent's text and its tools, as
+  with Claude. Its thoughts, its plans and any kind of update the driver
+  doesn't know are left out.
+- **Questions.** When the agent asks to run a tool, the question shows in
+  the conversation. A yes picks the agent's "allow once" option and a no
+  its "reject once", so one yes never becomes a standing permission. Every
+  tool the agent asks about is a question, mockingbird's own included.
+- **Stop.** The driver sends the protocol's cancel. An agent that hasn't
+  ended the turn two seconds later is closed, which ends it.
+- **Carrying a conversation on.** An agent that can load a session (Gemini
+  CLI and OpenCode both say they can) runs for one turn at a time: each
+  turn starts the program, loads the conversation and ends the program, so
+  nothing is left running between turns. An agent that can't load keeps
+  its program between turns, because the conversation lives nowhere else,
+  until the thread changes agent or the workspace closes. If the agent no
+  longer has the conversation, the turn starts a new one.
+- **When it goes wrong.** An agent that isn't installed, isn't signed in,
+  can't start or ends mid-turn fails the turn with a sentence that says
+  what to do, such as running it once in a terminal to sign in.
+
+Model and effort can't be chosen for these agents yet, and their usage
+isn't recorded.
 
 A question reaches the user two ways: the agent's own request (to run a
 tool, or to choose between options), and the engine's, when a tool needs
 the user's own answer (approving a look). The engine asks through the
 agent's client and never through the model, as it does in any MCP client,
 and the driver puts that question in the conversation. Both kinds wait
-there for the user, and a turn that ends first answers them no.
+there for the user, and a turn that ends first answers them no. With an
+ACP agent the engine's question goes to that agent's own client, and the
+protocol gives the driver no message that carries it. Whether it reaches
+the user then depends on the agent, and that hasn't been checked for
+Gemini CLI or OpenCode.
 
 Every agent is told where it is: the user may not be technical, versions
 are saved for them, and git is never mentioned or touched.
