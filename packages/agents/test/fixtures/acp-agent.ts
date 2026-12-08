@@ -39,6 +39,7 @@ const say = (sessionId: unknown, text: string, more: object = {}) => {
 let sessions = 0;
 let prompts = 0;
 let loaded = false;
+let shaken = 0;
 let started: unknown;
 let cancel = () => {};
 const cancelled = () =>
@@ -101,8 +102,12 @@ async function prompt(id: number, params: Record<string, unknown>) {
         },
         options: [
           { optionId: "always", kind: "allow_always", name: "Always allow" },
-          { optionId: "once", kind: "allow_once", name: "Allow once" },
-          { optionId: "reject", kind: "reject_once", name: "Reject" },
+          ...(flags.has("--always-only")
+            ? [{ optionId: "never", kind: "reject_always", name: "Never allow" }]
+            : [
+                { optionId: "once", kind: "allow_once", name: "Allow once" },
+                { optionId: "reject", kind: "reject_once", name: "Reject" },
+              ]),
         ],
       },
     });
@@ -172,7 +177,8 @@ for await (const line of console) {
       send({ id, error: { code: -32000, message: "Authentication required" } });
     } else send({ id, result: { sessionId: `ses_new${++sessions}` } });
   } else if (m.method === "session/load") {
-    if (params.sessionId === "ses_gone") {
+    // One load that fails and then works, as a passing fault would.
+    if (params.sessionId === "ses_gone" || (params.sessionId === "ses_shaky" && !shaken++)) {
       send({ id, error: { code: -32603, message: "Internal error: OpenCode service failure" } });
       continue;
     }

@@ -82,8 +82,9 @@ export function acpEvents(update: unknown, s: Seen): AgentEvent[] {
   ];
 }
 
-/** The protocol's code for "sign in first". */
+/** The protocol's codes for "sign in first" and "there's no such thing". */
 const AUTH = -32000;
+const NOT_FOUND = -32002;
 const CANCELLED = { outcome: { outcome: "cancelled" } };
 
 /**
@@ -124,6 +125,8 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
       let stopped = false;
       let prompting = false;
       let giveUp: ReturnType<typeof setTimeout> | undefined;
+      /** How the turn ends when the agent would only take an answer that lasts. */
+      let lasting: AgentEvent | undefined;
       const waiting = new Map<string, (a?: Answer) => void>();
       const cancelWaiting = () => {
         for (const answer of [...waiting.values()]) answer();
@@ -134,14 +137,9 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
         const t = turn;
         if (!t || stopped || p.sessionId !== session) return Promise.resolve(CANCELLED);
         const options = (Array.isArray(p.options) ? p.options : []).map(obj);
-        // Yes is "this once" when the agent offers it, so one yes doesn't become a standing one.
+        // Only ever "this once", so one yes or no never becomes a standing one.
         const pick = (kind: "allow" | "reject") =>
-          str(
-            (
-              options.find((x) => x.kind === `${kind}_once`) ??
-              options.find((x) => str(x.kind)?.startsWith(kind))
-            )?.optionId,
-          );
+          str(options.find((x) => x.kind === `${kind}_once`)?.optionId);
         const call = obj(p.toolCall);
         const tool =
           t.seen.tools.get(str(call.toolCallId) ?? "")?.name ?? str(call.title) ?? "a tool";
@@ -150,6 +148,15 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
           waiting.set(id, (a) => {
             waiting.delete(id);
             const optionId = a && pick(a.allow ? "allow" : "reject");
+            if (a && !optionId) {
+              // It offered no "this once". The turn ends here, and says why.
+              lasting = {
+                type: "done",
+                reason: "failed",
+                error: `${o.name} would only take an answer that counts from now on, and mockingbird answers for one time only. Nothing was done with it, and the turn was ended.`,
+              };
+              s.stop();
+            }
             resolve(optionId ? { outcome: { outcome: "selected", optionId } } : CANCELLED);
           });
           t.out.push({
@@ -204,11 +211,18 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
           if (session && canLoad) {
             replaying = true;
             try {
-              await p.request("session/load", { sessionId: session, ...place });
-              return p;
-            } catch (e) {
-              // It doesn't have that conversation any more, so a new one. Anything else is the turn's failure.
-              if (!(e instanceof RpcError) || e.code === AUTH) throw e;
+              // An agent that no longer has the conversation doesn't always say so: OpenCode
+              // answers "internal error", as it would for a passing fault. So a load that fails
+              // any other way than "not found" is asked once more before a new one is started.
+              for (let tries = 0; ; tries++) {
+                try {
+                  await p.request("session/load", { sessionId: session, ...place });
+                  return p;
+                } catch (e) {
+                  if (!(e instanceof RpcError) || e.code === AUTH) throw e;
+                  if (e.code === NOT_FOUND || tries === 1) break;
+                }
+              }
             } finally {
               replaying = false;
             }
@@ -248,8 +262,9 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
           });
           fresh = false;
           const cancelled = stopped || obj(answer).stopReason === "cancelled";
-          return { type: "done", reason: cancelled ? "stopped" : "finished" };
+          return lasting ?? { type: "done", reason: cancelled ? "stopped" : "finished" };
         } catch (e) {
+          if (lasting) return lasting;
           return stopped
             ? { type: "done", reason: "stopped" }
             : { type: "done", reason: "failed", error: why(e, started) };
@@ -259,12 +274,14 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
       const s: Session = {
         async *send(t) {
           stopped = false;
+          lasting = undefined;
           const out = channel<AgentEvent>();
           const mine = { out, seen: seen() };
           turn = mine;
           run(t, out).then((done) => {
             prompting = false;
             clearTimeout(giveUp);
+            giveUp = undefined;
             cancelWaiting();
             turn = undefined;
             // ponytail: an agent that can load gets a new process each turn and plays the whole
@@ -293,9 +310,9 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
           // Still starting: there's no turn to cancel yet, so the program goes.
           if (!prompting) return p.close();
           p.notify("session/cancel", { sessionId: session });
-          // An agent that doesn't end the turn within two seconds is ended, which ends it.
-          clearTimeout(giveUp);
-          giveUp = setTimeout(() => p.close(), 2000);
+          // An agent that doesn't end the turn within two seconds is ended, which ends it. A second
+          // stop doesn't start the two seconds again.
+          giveUp ??= setTimeout(() => p.close(), 2000);
         },
         close() {
           s.stop();

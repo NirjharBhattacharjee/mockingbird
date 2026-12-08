@@ -50,11 +50,14 @@ export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
 
   const write = (message: object) => {
     if (gone) return;
+    // Its input can be closed, which shows at once or when a full pipe drains. Either way its
+    // exit says so to whoever is waiting.
+    const quiet = (v: unknown) => void Promise.resolve(v).catch(() => {});
     try {
-      proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-      proc.stdin.flush();
+      quiet(proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`));
+      quiet(proc.stdin.flush());
     } catch {
-      // Its input is closed. Its exit says so to whoever is waiting.
+      // Closed already.
     }
   };
 

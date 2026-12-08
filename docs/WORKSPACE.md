@@ -178,7 +178,8 @@ the protocol is one more line there. This is what the driver does:
   doesn't know are left out.
 - **Questions.** When the agent asks to run a tool, the question shows in
   the conversation. A yes picks the agent's "allow once" option and a no
-  its "reject once", so one yes never becomes a standing permission. Every
+  its "reject once", so one yes never becomes a standing permission. An
+  agent that offers neither gets no answer and its turn ends, saying why. Every
   tool the agent asks about is a question, mockingbird's own included.
 - **Stop.** The driver sends the protocol's cancel. An agent that hasn't
   ended the turn two seconds later is closed, which ends it.
@@ -188,7 +189,9 @@ the protocol is one more line there. This is what the driver does:
   nothing is left running between turns. An agent that can't load keeps
   its program between turns, because the conversation lives nowhere else,
   until the thread changes agent or the workspace closes. If the agent no
-  longer has the conversation, the turn starts a new one.
+  longer has the conversation, the turn starts a new one. OpenCode says
+  that with the same error as a passing fault, so a load that fails is
+  tried once more first.
 - **When it goes wrong.** An agent that isn't installed, isn't signed in,
   can't start or ends mid-turn fails the turn with a sentence that says
   what to do, such as running it once in a terminal to sign in.

@@ -131,6 +131,21 @@ test("text streams in pieces of one run, and a question is answered yes or no wi
   session.close?.();
 });
 
+test("an agent that offers only a lasting yes or no gets neither, and the turn says why", async () => {
+  for (const allow of [true, false]) {
+    const session = start({}, "--no-load", "--always-only");
+    const events: AgentEvent[] = [];
+    for await (const e of session.send({ text: "ask first" })) {
+      events.push(e);
+      if (e.type === "question") session.answer(e.id, { allow });
+    }
+    expect(said(events)).not.toContain("Picked");
+    expect(events.at(-1)).toMatchObject({ type: "done", reason: "failed" });
+    expect((events.at(-1) as { error?: string }).error).toContain("for one time only");
+    session.close?.();
+  }
+});
+
 test("stopping ends the turn as stopped, even one waiting on a question", async () => {
   for (const text of ["wait here", "ask first"]) {
     const session = start();
@@ -170,6 +185,10 @@ test("a conversation the agent can't load starts again as a new one", async () =
   const lost = await echo(start({ resume: "ses_gone", instructions: "Hello." }));
   expect(lost.events[0]).toEqual({ type: "session", id: "ses_new1" });
   expect(lost).toMatchObject({ loaded: false, text: "Hello.\n\necho" });
+  // A load that fails once and then works is the same conversation, not a new one.
+  const shaky = await echo(start({ resume: "ses_shaky" }));
+  expect(shaky.events[0]).toEqual({ type: "session", id: "ses_shaky" });
+  expect(shaky.loaded).toBe(true);
   // It can't load at all.
   const session = start({ resume: "ses_old" }, "--no-load");
   const never = await echo(session);
