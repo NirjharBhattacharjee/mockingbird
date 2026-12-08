@@ -1,0 +1,174 @@
+import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { WorkspaceProject } from "@mockingbird/store";
+import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
+import { importFile, kindOf, library } from "./library.ts";
+import { type Context, Refuse } from "./runs.ts";
+import { still } from "./stills.ts";
+import { DRAFT, renders, send } from "./video.ts";
+
+/**
+ * A project's library for the page (#392): what's in it, its finished
+ * videos, each file and its picture, and bringing files in.
+ */
+
+const enc = encodeURIComponent;
+
+/**
+ * What a library file is served as. Only a picture, a sound, a video or a
+ * font keeps its type. Anything else is plain bytes, so a file put in the
+ * library can never be loaded by the page as a script or a page of its own.
+ */
+function typeOf(name: string): string {
+  const type = Bun.file(name).type;
+  return /^(video|audio|image|font)\//.test(type) ? type : "application/octet-stream";
+}
+
+/**
+ * Each file in the library with its real path and when it came in. A file
+ * may be a link to footage kept elsewhere. The folder it sits in has to be
+ * the library's own, so a link put where `assets/music` should be shows and
+ * serves nothing.
+ */
+function held(dir: string) {
+  const roots = ["footage", "assets"]
+    .map((r) => join(dir, r))
+    .filter((r) => existsSync(r))
+    .map((r) => realpathSync.native(r));
+  return library(dir).flatMap((i) => {
+    try {
+      const file = join(dir, i.path);
+      const folder = realpathSync.native(dirname(file));
+      if (!roots.some((r) => folder === r || folder.startsWith(r + sep))) return [];
+      // ponytail: when the file's entry last changed, which is when it came in unless it was touched since.
+      const at = lstatSync(file).ctimeMs;
+      return [{ ...i, path: i.path.split(sep).join("/"), real: realpathSync.native(file), at }];
+    } catch {
+      return []; // gone since it was listed
+    }
+  });
+}
+
+/** The project's full renders, newest first. A draft isn't a finished video. */
+const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
+
+export function files(ctx: Context & { home: string }) {
+  function list(p: WorkspaceProject): Library {
+    const at = (what: string, key: string, value: string) =>
+      `/api/projects/${enc(p.id)}/library/${what}?${key}=${enc(value)}`;
+    return {
+      items: held(p.dir).map((i) => {
+        const url = at("file", "path", i.path);
+        const seen = i.kind === "footage" || i.kind === "pictures";
+        return {
+          kind: i.kind,
+          name: i.name,
+          bytes: i.bytes,
+          at: i.at,
+          url,
+          // ffmpeg's still doesn't read a drawing, and the browser draws one at any size.
+          ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
+        };
+      }),
+      finished: finished(p.dir).map((o) => ({
+        name: o.name,
+        // A video's renders sit beside its project file, in the folder named after it.
+        title: o.name.match(/^videos\/([^/]+)\//)?.[1] ?? basename(o.name, extname(o.name)),
+        url: at("video", "name", o.name),
+        thumb: at("thumb", "video", o.name),
+        at: o.at,
+        bytes: o.bytes,
+      })),
+    };
+  }
+
+  /** The library file at `path`, as the listing gives it. Nothing the listing doesn't hold is served. */
+  function file(p: WorkspaceProject, path: string | null) {
+    const found = held(p.dir).find((i) => i.path === path);
+    if (!found) throw new Refuse(404, "That file isn't in this project's library.");
+    return found;
+  }
+
+  /** A finished video's file, by its name in the listing. */
+  function video(p: WorkspaceProject, name: string | null): string {
+    if (!name || !finished(p.dir).some((o) => o.name === name)) {
+      throw new Refuse(404, "That video isn't in this project any more.");
+    }
+    return join(p.dir, name);
+  }
+
+  return {
+    async get(p: WorkspaceProject, what: string, req: Request, url: URL): Promise<Response> {
+      const q = url.searchParams;
+      if (what === "") return Response.json(list(p));
+      if (what === "file") {
+        const found = file(p, q.get("path"));
+        return send(found.real, typeOf(found.name), req);
+      }
+      if (what === "video") {
+        const path = video(p, q.get("name"));
+        return send(path, typeOf(path), req);
+      }
+      const real = q.has("video")
+        ? realpathSync.native(video(p, q.get("video")))
+        : file(p, q.get("path")).real;
+      // ponytail: the first frame, which is black when a clip fades in. Pick a later one if that's common.
+      const jpg = await still(ctx.home, real, 0, 480);
+      if (!jpg) throw new Refuse(404, "There's no picture of that file.");
+      return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
+    },
+
+    /**
+     * Brings files in, each on its own, so one that can't come in doesn't
+     * lose the rest.
+     */
+    add(p: WorkspaceProject, body: unknown): { files: Imported[] } {
+      const given = (body as Partial<ImportFiles> | null)?.files;
+      const paths = Array.isArray(given) && given.every((f) => typeof f === "string" && f !== "");
+      if (!paths || given.length === 0) throw new Refuse(400, "Pick the files to add.");
+      const had = new Set(library(p.dir).map((i) => i.path));
+      const uploads = join(ctx.home, "uploads");
+      // ponytail: importFile copies in this process, so a big file from another disk holds every
+      // request until it's in (on one disk it's a clone, and instant). Copy in a worker if that's felt.
+      const one = (source: string): Imported => {
+        const name = basename(source);
+        if (!isAbsolute(source) || !statSync(source, { throwIfNoEntry: false })?.isFile()) {
+          return { file: source, error: `${name} isn't a file on this computer.` };
+        }
+        if (!kindOf(source)) {
+          return {
+            file: source,
+            error: `mockingbird can't use ${name}. It takes video, sound, pictures and fonts.`,
+          };
+        }
+        try {
+          const done = importFile(p.dir, source);
+          const already = had.has(done.path);
+          had.add(done.path);
+          return {
+            file: source,
+            kind: done.kind,
+            name: basename(done.path),
+            ...(already && { already: true as const }),
+          };
+        } catch (error) {
+          // A full disk or a folder that can't be written says so with a path, which the user isn't shown.
+          console.error(`mockingbird: ${(error as Error).stack}`);
+          return { file: source, error: `${name} couldn't be added to the library.` };
+        }
+      };
+      const out = (given as string[]).map((source) => {
+        const done = one(source);
+        // A file a browser sent was put on this computer only to be brought in. In or refused,
+        // the copy it was sent as isn't kept.
+        const sent = relative(uploads, resolve(source)).split(sep);
+        if (isAbsolute(source) && sent.length === 2 && sent[0] !== "..") {
+          rmSync(join(uploads, sent[0] as string), { recursive: true, force: true });
+        }
+        return done;
+      });
+      if (out.some((f) => "name" in f && !f.already)) ctx.tell({ type: "library", project: p.id });
+      return { files: out };
+    },
+  };
+}

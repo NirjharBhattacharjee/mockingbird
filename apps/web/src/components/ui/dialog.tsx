@@ -22,7 +22,8 @@ export function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute top-4 right-4 rounded-sm opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring">
+        {/* The cross is small. What takes the press reaches a finger's width round it. */}
+        <DialogPrimitive.Close className="absolute top-4 right-4 rounded-sm opacity-70 outline-none after:absolute after:-inset-3 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring">
           <X className="size-4" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>

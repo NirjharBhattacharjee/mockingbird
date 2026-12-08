@@ -1,0 +1,220 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+
+/**
+ * A project's library (#392) in the pinned headless Chrome, on the in-page
+ * fake server (`?fake`). With MOCKINGBIRD_SHOTS set to a folder, it saves
+ * screenshots there: light, dark and phone width, files on their way in, a
+ * refusal, a clip playing and an empty library.
+ */
+
+const shots = process.env.MOCKINGBIRD_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
+
+/** The library, and the file being watched or looked at over it. */
+const LIB = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+const VIEWER = `[...document.querySelectorAll('[role="dialog"]')].find((d) => !d.querySelector("[data-group]"))`;
+const text = (page: Page) => page.eval<string>(`${LIB}?.innerText ?? ""`);
+const counts = (page: Page) =>
+  page.eval<Record<string, number>>(
+    `Object.fromEntries([...${LIB}.querySelectorAll("[data-group]")].map((g) => [g.dataset.group, Number(g.querySelector("h3 span").textContent)]))`,
+  );
+const pictures = (page: Page) =>
+  page.until(`[...${LIB}.querySelectorAll("img")].every((i) => i.complete)`);
+const pressEscape = (page: Page) =>
+  page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+/** Hands the library files as the browser's own picker would, or as a drop on it. */
+const give = (page: Page, names: string[], how: "pick" | "drop" = "pick") =>
+  page.eval(`(() => {
+    const files = new DataTransfer();
+    for (const name of ${JSON.stringify(names)}) files.items.add(new File(["x"], name));
+    if (${how === "drop"}) {
+      return ${LIB}.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true }));
+    }
+    const input = ${LIB}.querySelector('input[type="file"]');
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    await chrome?.close();
+    server?.stop(true);
+  });
+
+  const open = async (o: { width: number; height: number; dark?: boolean }) => {
+    const page = await chrome.open("about:blank");
+    await page.view(o);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    return page;
+  };
+  /** Opens the library of the project called `name` from the list, which is a drawer on a phone. */
+  const library = async (page: Page, name: string, phone = false) => {
+    if (phone)
+      await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
+    // Focused first, as a click or the keyboard leaves it, so closing can put focus back.
+    const button = `document.querySelector('nav button[aria-label="Library of ${name}"]')`;
+    await page.eval(`${button}.focus(), ${button}.click()`);
+    await page.until(`${LIB}?.querySelector("[data-group]")`);
+    await pictures(page);
+  };
+
+  /**
+   * What a person does there: looks at what the project holds, adds files and
+   * watches them come in, reads why one was refused, and plays a clip.
+   */
+  const walk = async (o: { width: number; height: number; dark?: boolean }, name: string) => {
+    const phone = o.width < 600;
+    const page = await open(o);
+    await library(page, "Lisbon interview", phone);
+    expect(await counts(page)).toEqual({
+      Footage: 4,
+      Pictures: 2,
+      Music: 2,
+      Fonts: 2,
+      "Finished videos": 2,
+    });
+    const seen = await text(page);
+    for (const words of ["Library of Lisbon interview", "Add files", "interview.mov", "4.2 GB"]) {
+      expect(seen).toContain(words);
+    }
+    // The thread it was opened over is still the open one, with its conversation and its video.
+    expect(await page.eval<string>("location.hash")).toBe("#t2");
+    expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
+    expect(
+      await page.eval<boolean>(`!!document.querySelector('section[aria-label="Video"]')`),
+    ).toBe(true);
+    // Nothing is wider than the window, and what's pressed is big enough for a finger.
+    const wide = `document.documentElement.scrollWidth > window.innerWidth || ${LIB}.scrollWidth > ${LIB}.clientWidth`;
+    expect(await page.eval<boolean>(wide)).toBe(false);
+    const small = await page.eval<string[]>(
+      `[...${LIB}.querySelectorAll("header button, [data-group] button")].filter((b) => b.getBoundingClientRect().height < 36).map((b) => b.innerText)`,
+    );
+    expect(small).toEqual([]);
+    await shot(page, `library-${name}`);
+
+    // Two files, held on their way in so the progress can be looked at.
+    await page.eval("window.holdFake = true");
+    await give(page, ["beach.mp4", "notes.txt"]);
+    await page.until(`${LIB}.querySelector('[role="progressbar"]')`);
+    expect(await text(page)).toContain("Adding 1 of 2");
+    expect(
+      await page.eval<boolean>(`[...${LIB}.querySelectorAll("header button")][0].disabled`),
+    ).toBe(true);
+    if (!phone && !o.dark) await shot(page, "library-adding");
+    await page.eval("delete window.holdFake");
+    await page.until(`!${LIB}.querySelector('[role="progressbar"]')`);
+    await page.until(
+      `${LIB}.querySelector('[data-group="Footage"]').innerText.includes("beach.mp4")`,
+    );
+    expect((await counts(page)).Footage).toBe(5);
+    expect(await page.eval<string>(`${LIB}.querySelector('[role="alert"]').innerText`)).toBe(
+      "mockingbird can't use notes.txt. It takes video, sound, pictures and fonts.",
+    );
+    await pictures(page);
+    await shot(page, `library-${name}-refusal`);
+
+    // The same file again isn't a second copy, and says so. A drop goes the same way as the picker.
+    await give(page, ["beach.mp4", "evening.mp3"], "drop");
+    await page.until(`${LIB}.innerText.includes("beach.mp4 was already in the library.")`);
+    await page.until(
+      `${LIB}.querySelector('[data-group="Music"]').innerText.includes("evening.mp3")`,
+    );
+    expect(await counts(page)).toMatchObject({ Footage: 5, Music: 3 });
+    expect(await page.eval<boolean>(`!!${LIB}.querySelector('[role="alert"]')`)).toBe(false);
+    await page.eval(`${LIB}.querySelector('button[aria-label="Dismiss"]').click()`);
+    await page.until(`!${LIB}.innerText.includes("already in the library")`);
+
+    // A clip plays over the library, with the browser's own controls.
+    await page.eval(`${LIB}.querySelector('[data-group="Footage"] button').click()`);
+    await page.until(`${VIEWER}?.querySelector("video")?.readyState >= 1`);
+    expect(await page.eval<string>(`${VIEWER}.querySelector("h2").innerText`)).toBe(
+      "interview.mov",
+    );
+    expect(await page.eval<boolean>(`${VIEWER}.querySelector("video").controls`)).toBe(true);
+    await shot(page, `library-${name}-playing`);
+    await pressEscape(page);
+    await page.until(`!${VIEWER}`);
+    // A picture opens the same way, and a sound plays where it is.
+    await page.eval(`${LIB}.querySelector('[data-group="Pictures"] button').click()`);
+    await page.until(`${VIEWER}?.querySelector("img")?.complete`);
+    expect(await page.eval<string>(`${VIEWER}.querySelector("img").alt`)).toBe("logo.png");
+    await pressEscape(page);
+    await page.until(`!${VIEWER}`);
+    expect(await page.eval<number>(`${LIB}.querySelectorAll("audio[controls]").length`)).toBe(3);
+
+    // No version-control word and no path anywhere in it.
+    const all = await text(page);
+    expect(all).not.toMatch(GIT_WORDS);
+    expect(all).not.toMatch(/[/\\]/);
+    return page;
+  };
+
+  test("the library from the list: groups, adding files, a refusal, playing a clip", async () => {
+    const page = await walk({ width: 1440, height: 900 }, "light");
+    // Escape closes it, and the thread underneath was never left.
+    await pressEscape(page);
+    await page.until(`!${LIB}`);
+    expect(await page.eval<string>("document.activeElement?.getAttribute('aria-label')")).toBe(
+      "Library of Lisbon interview",
+    );
+    expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
+
+    // A project with nothing in it says what goes in each group.
+    await library(page, "Podcast episode 12");
+    expect(await counts(page)).toEqual({
+      Footage: 0,
+      Pictures: 0,
+      Music: 0,
+      Fonts: 0,
+      "Finished videos": 0,
+    });
+    const empty = await text(page);
+    for (const line of [
+      "Video you shot or recorded goes here.",
+      "Photos, logos and drawings to show in a video go here.",
+      "Songs and sounds to play under a video go here.",
+      "Fonts you want kept with this project go here.",
+      "Full renders of this project's videos show up here.",
+    ]) {
+      expect(empty).toContain(line);
+    }
+    await shot(page, "library-empty");
+  }, 60_000);
+
+  test("the same in dark", async () => {
+    await walk({ width: 1440, height: 900, dark: true }, "dark");
+  }, 60_000);
+
+  test("the same at phone width, from the drawer", async () => {
+    const page = await walk({ width: 390, height: 844 }, "phone");
+    // It fills the window, and the drawer it was opened from is out of the way.
+    const box = await page.eval<{ w: number; h: number }>(
+      `(() => { const r = ${LIB}.getBoundingClientRect(); return { w: r.width, h: r.height }; })()`,
+    );
+    expect(box).toEqual({ w: 390, h: 844 });
+  }, 60_000);
+});

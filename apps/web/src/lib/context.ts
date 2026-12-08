@@ -23,6 +23,8 @@ export type Workspace = {
   close: (thread: string) => void;
   /** Starts a thread in a project with the first agent that's ready, and opens it. */
   newThread: (project: string) => Promise<void>;
+  /** Shows a project's library over whatever is open. */
+  library: (project: string) => void;
   /** The thread that's open, if any. */
   current?: string;
 };

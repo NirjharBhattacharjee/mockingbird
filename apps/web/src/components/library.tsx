@@ -1,0 +1,209 @@
+import type { Imported, Library, Project } from "@mockingbird/wire";
+import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { desktop, useWorkspace } from "@/lib/context";
+import { outcome } from "@/lib/library";
+import { cn, fileName } from "@/lib/utils";
+import { LibraryGroups } from "./library-groups";
+import { Button } from "./ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+
+/**
+ * A project's library (#392), shown over the page so the thread underneath
+ * keeps its conversation and its video: what the project holds by kind, and
+ * the way to bring more files in.
+ */
+export function ProjectLibrary({ project, onClose }: { project: Project; onClose: () => void }) {
+  const w = useWorkspace();
+  const [library, setLibrary] = useState<Library>();
+  const [failed, setFailed] = useState<string>();
+  /** Files on their way in: how many are done, of how many. */
+  const [busy, setBusy] = useState<{ done: number; total: number }>();
+  const [results, setResults] = useState<Imported[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  // What the library was opened from, which gets the focus back when it closes.
+  const opener = useRef(document.activeElement);
+  const asked = useRef(0);
+
+  const load = useCallback(async () => {
+    // Only the newest answer is shown: an older one can come back after it.
+    const mine = ++asked.current;
+    try {
+      const l = await w.t.library(project.id);
+      if (mine !== asked.current) return;
+      setLibrary(l);
+      setFailed(undefined);
+    } catch (e) {
+      if (mine === asked.current) setFailed(e instanceof Error ? e.message : String(e));
+    }
+  }, [w.t, project.id]);
+
+  useEffect(() => {
+    load();
+    // Another window, or the agent's own tools one day, may add a file while this is open.
+    const off = w.t.subscribe((m) => {
+      if (m.type === "library" && m.project === project.id) load();
+    });
+    return () => void off();
+  }, [w.t, project.id, load]);
+
+  // ponytail: one file at a time and counted in files, so a big file shows no movement until
+  // it's in. fetch can't say how much of an upload has gone; XMLHttpRequest can, if that's missed.
+  const bring = async (things: (File | string)[]) => {
+    if (busy || things.length === 0) return;
+    const d = desktop();
+    setResults([]);
+    setBusy({ done: 0, total: things.length });
+    for (const [n, thing] of things.entries()) {
+      const name = typeof thing === "string" ? fileName(thing) : thing.name;
+      try {
+        // The desktop app knows where a file is; a browser has to hand the server its bytes.
+        const path =
+          typeof thing === "string" ? thing : (d?.pathOf(thing) ?? (await w.t.upload(thing)));
+        const got = await w.t.addFiles(project.id, [path]);
+        setResults((all) => [...all, ...got]);
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        setResults((all) => [...all, { file: name, error: `${name} couldn't be added. ${why}` }]);
+      }
+      setBusy({ done: n + 1, total: things.length });
+    }
+    setBusy(undefined);
+    load();
+  };
+
+  const pick = async () => {
+    const d = desktop();
+    if (d) bring(await d.pickFiles());
+    else picker.current?.click();
+  };
+
+  const said = outcome(results);
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className={cn(
+          "flex h-dvh max-w-none flex-col gap-0 rounded-none border-0 p-0 max-sm:w-full sm:h-[85vh] sm:max-w-4xl sm:rounded-lg sm:border",
+          dragging && "ring-2 ring-primary",
+        )}
+        onCloseAutoFocus={() => (opener.current as HTMLElement | null)?.focus()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          // Moving over something inside the library isn't leaving it.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          bring(Array.from(e.dataTransfer.files));
+        }}
+      >
+        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-12 pl-4 sm:pl-6">
+          <div className="min-w-0 flex-1 basis-48">
+            <DialogTitle className="break-words text-base">Library of {project.name}</DialogTitle>
+            <DialogDescription className="text-xs">
+              What this project's videos can use. Drop files here to add them.
+            </DialogDescription>
+          </div>
+          <Button onClick={pick} disabled={!!busy}>
+            <Plus /> Add files
+          </Button>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) bring(Array.from(e.target.files));
+              e.target.value = "";
+            }}
+          />
+        </header>
+        {busy && (
+          <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-sm sm:px-6">
+            <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
+            <span className="shrink-0">
+              Adding {Math.min(busy.done + 1, busy.total)} of {busy.total}
+            </span>
+            <span
+              role="progressbar"
+              aria-label="Adding files"
+              aria-valuemin={0}
+              aria-valuemax={busy.total}
+              aria-valuenow={busy.done}
+              className="block h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+            >
+              <span
+                className="block h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${(busy.done / busy.total) * 100}%` }}
+              />
+            </span>
+          </div>
+        )}
+        {results.length > 0 && said.refused.length + said.already.length > 0 && (
+          <div className="flex shrink-0 items-start gap-2 border-b px-4 py-2 text-sm sm:px-6">
+            <div className="grid min-w-0 flex-1 gap-1">
+              {said.refused.length > 0 && (
+                <ul role="alert" className="grid gap-1">
+                  {said.refused.map((sentence) => (
+                    <li key={sentence} className="flex items-start gap-2">
+                      <CircleAlert
+                        className="mt-0.5 size-4 shrink-0 text-destructive"
+                        aria-hidden
+                      />
+                      <span className="min-w-0 break-words">{sentence}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {said.already.map((sentence) => (
+                <p key={sentence} className="break-words text-muted-foreground">
+                  {sentence}
+                </p>
+              ))}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="max-sm:size-9"
+              onClick={() => setResults([])}
+              aria-label="Dismiss"
+            >
+              <X />
+            </Button>
+          </div>
+        )}
+        {/* Always there, so a screen reader hears it change. */}
+        <p role="status" className="sr-only">
+          {busy ? `Adding ${busy.total === 1 ? "1 file" : `${busy.total} files`}` : ""}
+        </p>
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+          {failed && (
+            <p role="alert" className="mb-4 text-sm">
+              {failed}{" "}
+              <Button variant="outline" size="sm" onClick={load}>
+                Try again
+              </Button>
+            </p>
+          )}
+          {!library && !failed && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the library
+            </p>
+          )}
+          {library && <LibraryGroups library={library} />}
+        </div>
+        {dragging && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/85 text-sm font-medium sm:rounded-lg">
+            Drop files to add them to the library
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

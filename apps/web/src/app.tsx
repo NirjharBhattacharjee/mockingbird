@@ -1,6 +1,7 @@
 import { apply, type Item, READY, type State } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ProjectLibrary } from "./components/library";
 import { Sidebar } from "./components/sidebar";
 import { ThreadView } from "./components/thread-view";
 import { Button } from "./components/ui/button";
@@ -23,6 +24,8 @@ export function App({ transport: t }: { transport: Transport }) {
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string>();
   const [drawer, setDrawer] = useState(false);
+  /** The project whose library is showing, over the thread, which stays as it is underneath. */
+  const [library, setLibrary] = useState<string>();
   const watched = useRef(current);
   // Goes up each time a thread is picked, so a slow "new thread" can tell it was overtaken.
   const picks = useRef(0);
@@ -108,6 +111,10 @@ export function App({ transport: t }: { transport: Transport }) {
         setCurrent(undefined);
         setDrawer(false);
       },
+      library: (project) => {
+        setLibrary(project);
+        setDrawer(false);
+      },
       newThread: async (project) => {
         const before = picks.current;
         const agent = state.agents.find((a) => a.ready)?.id;
@@ -149,6 +156,7 @@ export function App({ transport: t }: { transport: Transport }) {
   const thread = project?.threads.find((x) => x.id === current);
   // A settled thread, or one whose project was archived, is no longer open.
   const gone = thread?.archived || project?.archived;
+  const libraryOf = w.state.projects.find((p) => p.id === library && !p.archived);
 
   return (
     <WorkspaceContext value={w}>
@@ -201,6 +209,13 @@ export function App({ transport: t }: { transport: Transport }) {
             />
           </div>
         </main>
+        {libraryOf && (
+          <ProjectLibrary
+            key={libraryOf.id}
+            project={libraryOf}
+            onClose={() => setLibrary(undefined)}
+          />
+        )}
       </div>
     </WorkspaceContext>
   );

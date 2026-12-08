@@ -1,6 +1,7 @@
 import type { AgentInfo, Item, Project, ServerMessage, State, Thread } from "@mockingbird/wire";
 import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
+import { fakeLibrary } from "./fake-library";
 import { fakeVideo } from "./fake-video";
 
 /**
@@ -151,6 +152,12 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
     pause: () => new Promise((r) => setTimeout(r, delay * 5)),
     hold: o.hold,
   });
+  const library = fakeLibrary({
+    emit,
+    clip: video.clip,
+    pause: () => new Promise((r) => setTimeout(r, delay)),
+    hold: o.hold,
+  });
   const snapshot = (): State =>
     structuredClone({
       projects: projects.map((p) => ({
@@ -265,6 +272,8 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
       idle(id);
       await video.render(id, r.video);
     },
+    library: (project) => library.library(project),
+    addFiles: (project, files) => library.addFiles(project, files),
     upload: async (file) => `/uploads/${file.name}`,
     subscribe: (fn) => {
       listeners.add(fn);

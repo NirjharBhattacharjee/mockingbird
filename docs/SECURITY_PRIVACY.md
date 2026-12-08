@@ -1,7 +1,7 @@
 # mockingbird — security & privacy
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-08 (the workspace's rules, #368)
+> **Last updated:** 2026-12-08 (the workspace's library, #392)
 >
 > Where something is a guarantee enforced in code, this says so. Where it's
 > an open risk, it says that instead. This file is not marketing copy.
@@ -246,7 +246,35 @@ flowchart LR
 - **A file attached from a browser** is saved under
   `~/.mockingbird/uploads/`, by the last part of its name only, so a name
   can't lead out of that folder. There's no limit on its size: the token is
-  the gate.
+  the gate. A file sent to be added to the library is removed from there
+  once it's in or refused.
+- **The library's routes read the project's library and nothing else.** A
+  file is served only if the library's own listing holds it: a file
+  directly in the project's `footage/`, `assets/pictures/`, `assets/music/`
+  or `assets/fonts/`, matched by the whole of the path asked for, so a
+  path with `..`, an absolute one or one elsewhere in the project gets a
+  404. The folder a file sits in must really be inside the project's
+  `footage/` or `assets/`, so a link put where one of those folders should
+  be serves nothing. A file that is itself a link is read wherever it
+  leads: that's how footage left on another disk is in the library, and
+  only someone who can already write the project folder can make one. A
+  finished video is served only if it's one of the project's own full
+  renders, found by walking the folder without following links. A file
+  keeps its type only when that's a video, a sound, a picture or a font.
+  Anything else goes out as plain bytes with `nosniff`, so nothing in a
+  library can be loaded by the page as a script or opened as a page. The
+  page shows a picture in an `<img>`, where an SVG's scripts don't run.
+  Thumbnails are made by the same ffmpeg call as a thread's stills, with
+  the same protocol and format limits.
+- **Adding to the library copies a file the page names by its path.** The
+  path has to be absolute and a real file, and its name has to end as
+  video, sound, a picture or a font does, so `POST
+  /api/projects/:id/library` can't bring in a key, a document or a
+  database. It can bring in any media file or font this user can read,
+  which the library's routes then serve: with the token that's no more
+  than the agent can already read, and it's part of what a device given
+  remote access gets. Nothing is overwritten, and imported files are
+  read-only. A refusal names the file by its name alone, never its folder.
 - **Stills and renders are read from the thread's folder only.** A still's
   `file` and a render's `name` are paths in the thread's folder: one that
   is absolute or has a `..` in it is refused, and a render must be one the
