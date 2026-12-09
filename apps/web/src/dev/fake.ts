@@ -253,6 +253,10 @@ export function fake(
       change(id, to);
     },
     send: async (id, s) => {
+      // As the server does, a second message while the agent works is refused (#411).
+      if (find(id).running) {
+        throw new Error("The agent is still working in this thread. Wait for it, or stop it.");
+      }
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });
       reply(

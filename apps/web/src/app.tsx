@@ -36,6 +36,8 @@ export function App({ transport: t }: { transport: Transport }) {
   const watched = useRef(current);
   // Goes up each time a thread is picked, so a slow "new thread" can tell it was overtaken.
   const picks = useRef(0);
+  /** The projects a new thread is being made in: a second ask for one waits for the first (#411). */
+  const making = useRef(new Set<string>());
   const side = useRef<HTMLElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
 
@@ -137,9 +139,14 @@ export function App({ transport: t }: { transport: Transport }) {
         setDrawer(false);
       },
       newThread: async (project) => {
+        // A double click makes one conversation, not two.
+        if (making.current.has(project)) return;
+        making.current.add(project);
         const before = picks.current;
         const agent = state.agents.find((a) => a.ready)?.id;
-        const made = await run(() => t.newThread(project, agent ? { agent } : {}));
+        const made = await run(() => t.newThread(project, agent ? { agent } : {})).finally(() =>
+          making.current.delete(project),
+        );
         // If the user picked another thread while this one was being made, they stay there.
         if (made && picks.current === before) {
           picks.current++;

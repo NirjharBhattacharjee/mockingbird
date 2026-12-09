@@ -37,6 +37,8 @@ export function Composer(props: {
   useEffect(() => {
     if (!thread.running) setHeld(false);
   }, [thread.running]);
+  /** Set the moment a send starts, before the box can say so: a second click can come first (#411). */
+  const going = useRef(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -77,13 +79,15 @@ export function Composer(props: {
     const text = draft.text.trim();
     if (text && thread.running) setHeld(true);
     // While mockingbird can't be reached the message stays in the box, to send once it can (#414).
-    if (!text || thread.running || uploading || sending || w.link !== "up") return;
+    if (!text || thread.running || uploading || sending || going.current || w.link !== "up") return;
     const attached = files;
+    going.current = true;
     update((d) => ({ ...d, text: "", files: [], sending: true }));
     const sent = await w.run(async () => {
       await w.t.send(thread.id, { text, ...(attached.length ? { files: attached } : {}) });
       return true;
     });
+    going.current = false;
     // The box is locked while a message is on its way, so putting a failed one
     // back writes over nothing. Only the desktop's file dialog can still add a file.
     update((d) => {
