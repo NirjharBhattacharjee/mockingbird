@@ -231,8 +231,8 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     expect((await video()).outputs).toEqual([]);
     await render({ project: join(dir, "videos", "Film", "project.json") });
     const { outputs, timelines } = await video();
-    expect(outputs.map((o) => [o.name, o.video, o.draft])).toEqual([
-      ["videos/Film/project-render-1.mp4", "Film", false],
+    expect(outputs.map((o) => [o.name, o.video, o.draft, o.stale])).toEqual([
+      ["videos/Film/project-render-1.mp4", "Film", false, undefined],
     ]);
     expect(timelines[0]?.clips.length).toBe(1);
     expect(readdirSync(join(folder, "footage"))).toEqual(["a.mp4"]);

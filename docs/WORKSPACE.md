@@ -132,8 +132,13 @@ the picture. The video has `captionsY` when its captions are on. A text or
 captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most; with
-no ffmpeg the page shows none. Going back restores a version in the
-thread as a new version. Keeping saves the project folder's own work, then
+no ffmpeg the page shows none. A render made before its
+video's project file last changed says `stale`, and the page labels it
+"from before the last change" (#403); a video emptied of clips shows that
+there's nothing to preview in place of the old picture. Going back
+restores a version in the thread as a new version, and starts a draft of
+the video it restored, as a change by hand does, when that video has
+clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. While the agent is
 working both are refused with a 409 and a sentence saying to wait, and the

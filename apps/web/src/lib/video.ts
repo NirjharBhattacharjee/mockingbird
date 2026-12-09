@@ -81,3 +81,15 @@ export function timelineOf(
     v.timelines[0]
   );
 }
+
+/** When a render was made, or that it's of an earlier edit (#403), so an old picture never passes for the edit now. */
+export const madeWhen = (o: Output, now = Date.now()) =>
+  o.stale ? "from before the last change" : ago(o.at, now);
+
+/**
+ * Whether the timeline's video has been emptied under the render shown
+ * (#403): the picture is then of clips that are gone, and the player says
+ * there's nothing to preview in its place.
+ */
+export const emptied = (shown: Output | undefined, tl: Timeline | undefined) =>
+  !!shown && !!tl && tl.clips.length === 0 && (shown.video ?? tl.name) === tl.name;

@@ -102,6 +102,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     );
     await page.click("Go back", '[role="dialog"] button');
     await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+    // The picture is of the edit before going back, and says so (#403).
+    await page.until(`${PANEL}.innerText.includes("from before the last change")`);
 
     await page.click("Keep this version", '[aria-label="Video"] button');
     await page.until(

@@ -4,7 +4,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, differs, goBack, keep, versions } from "@mockingbird/versions";
-import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
+import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo, Video } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { videos } from "./projects.ts";
 import { DRAFT, renders, send, TYPES } from "./renders.ts";
@@ -29,6 +29,24 @@ function within(dir: string, file: string | null): string {
 
 /** Changes per version: a version never changes, so neither does what it changed. */
 const said = new Map<string, Change[]>();
+
+/** The thread's videos; none when its folder is gone. */
+function videosOf(t: WorkspaceThread): Video[] {
+  try {
+    return videos(t.dir);
+  } catch {
+    return [];
+  }
+}
+
+/** A project file's text, or "" when it can't be read. */
+function textOf(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
 
 const cut = (text: string, max = 40) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const secs = (n: number) => String(Number(n.toFixed(3)));
@@ -130,12 +148,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         })),
       };
     });
-    let listed: ReturnType<typeof videos> = [];
-    try {
-      listed = videos(t.dir);
-    } catch {
-      // A thread whose folder is gone shows no timelines.
-    }
+    const listed = videosOf(t);
     // A render is of the video whose project file's name its own starts with, the longest if
     // several do. One named some other way is of its folder's video, when the folder has one.
     const stems = listed
@@ -151,6 +164,10 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       const beside = stems.filter((s) => dirname(s.stem) === dirname(render));
       return mine?.name ?? (beside.length === 1 ? beside[0]?.name : undefined);
     };
+    // A project file changed after a render means the render is of an earlier edit (#403).
+    const edited = new Map(
+      listed.map((v) => [v.name, statSync(v.file, { throwIfNoEntry: false })?.mtimeMs ?? 0]),
+    );
     const outputs: Output[] = renders(t.dir).map((o) => {
       const video = of(o.name);
       return {
@@ -161,6 +178,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         bytes: o.bytes,
         draft: DRAFT.test(o.name),
         ...(video && { video }),
+        ...(video && o.at < (edited.get(video) ?? 0) && { stale: true }),
       };
     });
     const timelines = listed.flatMap(({ name, file }) => {
@@ -226,8 +244,16 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       if (typeof version !== "string" || !versions(t.dir).some((v) => v.id === version)) {
         throw new Refuse(400, "That version isn't one of this thread's. Reload the page.");
       }
+      const was = new Map(videosOf(t).map((v) => [v.file, textOf(v.file)]));
       goBack(t.dir, version);
       ctx.changed();
+      // The picture follows, as after a change by hand (#403): a preview of the video it
+      // restored. One with no clips has nothing to preview, and the page says so.
+      const restored = videosOf(t).find((v) => {
+        const now = textOf(v.file);
+        return now !== was.get(v.file) && !!read(now)?.clips.length;
+      });
+      if (restored) drafts.start(t.id, t.dir, restored);
       return {};
     },
 
