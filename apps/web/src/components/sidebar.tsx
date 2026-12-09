@@ -13,7 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { desktop, useWorkspace, type Workspace } from "@/lib/context";
+import { desktop, useWorkspace } from "@/lib/context";
+import { nameHint } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import { AgentsView } from "./agents";
 import { NameDialog } from "./name-dialog";
@@ -27,12 +28,14 @@ import {
 
 type Ask = "project" | "folder" | { rename: Thread } | undefined;
 
-/** Whether a call to the server worked. If it didn't, `run` has already shown why. */
-const worked = async (w: Workspace, call: () => Promise<unknown>) =>
-  (await w.run(async () => {
+/** Why a call to the server didn't work, for the dialog to show under its field, or nothing. */
+const failed = async (call: () => Promise<unknown>) => {
+  try {
     await call();
-    return true;
-  })) === true;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+};
 
 export function Sidebar({ onClose }: { onClose: () => void }) {
   const w = useWorkspace();
@@ -46,11 +49,11 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
     const folder = await d.pickFolder();
     if (folder) await w.run(() => w.t.newProject({ folder }));
   };
-  const makeProject = async (name: string) => {
-    const made = await w.run(() => w.t.newProject({ name }));
-    if (made) await w.newThread(made.project);
-    return made !== undefined;
-  };
+  const makeProject = (name: string) =>
+    failed(async () => {
+      const made = await w.t.newProject({ name });
+      await w.newThread(made.project);
+    });
 
   return (
     <div className="flex h-full flex-col">
@@ -102,6 +105,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         label="Name"
         placeholder="Summer trip"
         submit="Create"
+        hint={nameHint}
         onSubmit={makeProject}
       />
       <NameDialog
@@ -112,7 +116,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         label="Folder"
         placeholder="/Users/you/Movies/My edit"
         submit="Open"
-        onSubmit={(folder) => worked(w, () => w.t.newProject({ folder }))}
+        onSubmit={(folder) => failed(() => w.t.newProject({ folder }))}
       />
       <NameDialog
         open={typeof ask === "object"}
@@ -122,7 +126,9 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         initial={typeof ask === "object" ? ask.rename.title : ""}
         submit="Rename"
         onSubmit={async (title) =>
-          typeof ask === "object" && worked(w, () => w.t.changeThread(ask.rename.id, { title }))
+          typeof ask === "object"
+            ? failed(() => w.t.changeThread(ask.rename.id, { title }))
+            : undefined
         }
       />
     </div>
@@ -261,9 +267,10 @@ function ThreadRow({ thread, onRename }: { thread: Thread; onRename: () => void 
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={async () => {
-              const settled = await worked(w, () =>
-                w.t.changeThread(thread.id, { archived: true }),
-              );
+              const settled = await w.run(async () => {
+                await w.t.changeThread(thread.id, { archived: true });
+                return true;
+              });
               if (settled) w.close(thread.id);
             }}
           >

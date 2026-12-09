@@ -316,5 +316,58 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await server.stop();
       }
     }, 60_000);
+
+    test("a project's name that can't be used says why under the field, in words (#412)", async () => {
+      const server = await startServer(buildPage());
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open(server.url);
+          const dialog = `document.querySelector('[role="dialog"]')`;
+          const under = `(${dialog}?.querySelector('[role="alert"]')?.innerText ?? "")`;
+          const banner = `document.querySelector('main > [role="alert"]')`;
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          const create = async (name: string) => {
+            await page.click("New project");
+            await page.type('[role="dialog"] input', name);
+            await page.click("Create", '[role="dialog"] button');
+          };
+          await create("Summer trip");
+          await page.until(`!${dialog} && document.querySelector('[role="log"]')`);
+
+          // Taken: said under the field, without the folder's path, and gone once the name changes.
+          await create("Summer trip");
+          await page.until(`${under}`);
+          expect(await page.eval<string>(under)).toBe(
+            "There's already a folder called Summer trip. Pick another name, or open that folder.",
+          );
+          expect(await page.eval(`!!${banner}`)).toBe(false);
+          await page.text(" 2");
+          await page.until(`!${under}`);
+
+          // Too long: a sentence, not the system's message with the path in it.
+          await page.eval(`${dialog}.querySelector("input").select()`);
+          await page.text("Very long name ".repeat(20));
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(`${under}`);
+          expect(await page.eval<string>(under)).toBe("That name is too long. Use a shorter one.");
+
+          // What a folder's name can't have is said before the project is made.
+          await page.eval(`${dialog}.querySelector("input").select()`);
+          await page.text("a/b\\c:d*e?f Trip");
+          await page.until(`${dialog}.innerText.includes("It will be called a b c d e f Trip.")`);
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(`!${dialog}`);
+          expect(await page.eval<string>(`document.querySelector("nav").innerText`)).toContain(
+            "a b c d e f Trip",
+          );
+          expect(await page.eval<string>("document.body.innerText")).not.toContain(root);
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await server.stop();
+      }
+    }, 60_000);
   },
 );

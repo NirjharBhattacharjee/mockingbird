@@ -433,6 +433,12 @@ The desktop app (`apps/desktop`) is its own package, outside the engine's
 workspace, so installing the engine never downloads Electron. There is no
 installer yet: it runs from a checkout.
 
+A new project's folder takes the project's name. When the name has
+characters a folder can't (`/ \ : * ? " < > |`, or a dot at either end),
+the New project dialog says what it will be called before it's made. A
+name that's too long, or already a folder there, is refused with a
+sentence under the field, without the folder's path.
+
 `MOCKINGBIRD_PROJECTS` moves where a new project's folder is made, and
 `MOCKINGBIRD_SCRIPTED=1` adds a scripted agent that plays a fixed reply,
 for trying the workspace with no agent installed.

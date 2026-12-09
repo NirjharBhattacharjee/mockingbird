@@ -12,7 +12,9 @@ import {
   relinkThreads,
   saveNow,
 } from "@mockingbird/versions";
+import { folderName } from "@mockingbird/wire";
 import { mockingbirdHome } from "../runtime.ts";
+import { Refuse } from "./runs.ts";
 
 /**
  * The workspace's projects (#372). A project is one folder: its footage,
@@ -49,13 +51,9 @@ export const projectsHome = () =>
   process.env.MOCKINGBIRD_PROJECTS ??
   join(homedir(), process.platform === "darwin" ? "Movies" : "Videos", "mockingbird");
 
-/** `name` as a folder name: what the user typed, without what a file system refuses. */
-const folderName = (name: string) =>
-  name
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters can't be in a file name.
-    .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/^[.\s]+|[.\s]+$/g, "");
+/** The most bytes a file system takes in one folder's name. */
+const NAME_MAX = 255;
+const TOO_LONG = "That name is too long. Use a shorter one.";
 
 const isA = (path: string, what: "isFile" | "isDirectory") =>
   statSync(path, { throwIfNoEntry: false })?.[what]() ?? false;
@@ -107,9 +105,14 @@ export function createProject(
 ): WorkspaceProject {
   const clean = folderName(name);
   if (!clean) throw new Error("Give the project a name.");
+  // Said here, in words, before the file system says it with the whole path (#412).
+  if (Buffer.byteLength(clean) > NAME_MAX) throw new Refuse(400, TOO_LONG);
   const dir = join(parent, clean);
   if (existsSync(dir)) {
-    throw new Error(`${dir} is already there. Add it as a project, or pick another name.`);
+    throw new Refuse(
+      400,
+      `There's already a folder called ${clean}. Pick another name, or open that folder.`,
+    );
   }
   // A folder inside a project is part of that project, so a new one there would change it.
   let exists = parent;
@@ -120,7 +123,13 @@ export function createProject(
       `${parent} is inside the project ${basename(around)}. Pick a folder that isn't in a project.`,
     );
   }
-  for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
+  try {
+    for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
+  } catch (error) {
+    // A short name can still make a path longer than the system takes.
+    if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") throw new Refuse(400, TOO_LONG);
+    throw error;
+  }
   const top = initProject(dir);
   addVideo(top, clean);
   return ws.addProject({ id: projectId(top), name: clean, dir: top });

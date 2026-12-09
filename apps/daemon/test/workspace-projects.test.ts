@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -53,11 +54,34 @@ test("a new project has its folders, a first video and a version, and is listed"
   expect(versions(p.dir).map((v) => v.title)).toEqual(["Video My Launch Video added"]);
   expect(ws.projects().map((x) => x.id)).toEqual([p.id]);
   expect(findProject(ws, "my launch video").dir).toBe(p.dir);
-  expect(() => createProject(ws, "My Launch Video", join(p.dir, ".."))).toThrow("already there");
+  // Said without the folder's path (#412).
+  const taken = () => createProject(ws, "My Launch Video", join(p.dir, ".."));
+  expect(taken).toThrow(
+    new Error(
+      "There's already a folder called My Launch Video. Pick another name, or open that folder.",
+    ),
+  );
   // Inside a project, a new one would be a video of that project instead.
   expect(() => createProject(ws, "Child", join(p.dir, "footage"))).toThrow("inside the project");
   expect(existsSync(join(p.dir, "footage", "Child"))).toBe(false);
   expect(existsSync(join(home, "workspace.db"))).toBe(true);
+  ws.close();
+});
+
+test("a name too long for a folder is refused in words, and nothing is made (#412)", () => {
+  const ws = workspaceDb(temp());
+  const parent = temp();
+  const tooLong = new Error("That name is too long. Use a shorter one.");
+  expect(() => createProject(ws, "Very long name ".repeat(20), parent)).toThrow(tooLong);
+  // Each é is two bytes: 130 letters is 260 bytes, over what a folder's name takes.
+  expect(() => createProject(ws, "é".repeat(130), parent)).toThrow(tooLong);
+  expect(readdirSync(parent)).toEqual([]);
+  // A name a folder takes, in a place whose whole path is longer than the system takes.
+  if (process.platform !== "win32") {
+    const deep = join(parent, ...Array.from({ length: 30 }, () => "d".repeat(200)));
+    expect(() => createProject(ws, "Trip", deep)).toThrow(tooLong);
+  }
+  expect(ws.projects()).toEqual([]);
   ws.close();
 });
 

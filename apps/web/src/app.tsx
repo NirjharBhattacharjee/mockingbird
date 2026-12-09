@@ -64,6 +64,8 @@ export function App({ transport: t }: { transport: Transport }) {
 
   useEffect(() => {
     watched.current = current;
+    // What went wrong before is about what was open then, not what's open now (#412).
+    setError(undefined);
     const hash = current ? `#${encodeURIComponent(current)}` : "";
     history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
     setItems([]);
