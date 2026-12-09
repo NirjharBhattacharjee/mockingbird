@@ -48,9 +48,12 @@ const KNOWN: Record<string, Known> = {
   },
 };
 
+/** Where a program is on the PATH as it is now, not as it was when mockingbird started. */
+const find = (command: string) => Bun.which(command, { PATH: process.env.PATH });
+
 export function describe(a: Agent): AgentInfo {
   const k = KNOWN[a.id];
-  const ready = !k || Bun.which(k.command) !== null;
+  const ready = !k || find(k.command) !== null;
   return {
     id: a.id,
     name: a.name,
@@ -107,7 +110,7 @@ export function agentsView(ws: Workspace, agents: Agent[]) {
   const versions = new Map<string, Promise<string | undefined>>();
 
   const version = (command: string): Promise<string | undefined> => {
-    const program = Bun.which(command);
+    const program = find(command);
     if (!program) return Promise.resolve(undefined);
     // An update replaces the file, which is when it's asked again.
     const key = `${program}:${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;

@@ -212,7 +212,43 @@ test("an agent that dies, isn't signed in, can't start or isn't installed says s
     {
       type: "done",
       reason: "failed",
-      error: `Fake couldn't sign in. Run \`${process.execPath}\` in a terminal once to sign in, then try again.`,
+      error: `Fake couldn't sign in. Run ${process.execPath} in a terminal once to sign in, then try again.`,
+    },
+  ]);
+
+  // Its own words about signing in are shown beside the advice.
+  const logIn = await all(start({}, "--log-in").send({ text: "hi" }));
+  expect(logIn).toEqual([
+    {
+      type: "done",
+      reason: "failed",
+      error: `Fake couldn't sign in. Run ${process.execPath} in a terminal once to sign in, then try again. It said: Please log in with your Google account first.`,
+    },
+  ]);
+
+  for (const words of [
+    "You must be signed in to continue.",
+    "not signed in",
+    "Signing in failed.",
+    "Logging in failed.",
+  ]) {
+    expect(await all(start({}, `--refusal=${words}`).send({ text: "hi" }))).toEqual([
+      {
+        type: "done",
+        reason: "failed",
+        error: `Fake couldn't sign in. Run ${process.execPath} in a terminal once to sign in, then try again. It said: ${words}`,
+      },
+    ]);
+  }
+
+  // A refusal of the account or the client isn't about signing in: its words, and no advice (#417).
+  const refused = await all(start({}, "--refused").send({ text: "hi" }));
+  expect(refused).toEqual([
+    {
+      type: "done",
+      reason: "failed",
+      error:
+        "Fake couldn't go on. It said: This client is no longer supported for Fake Assist for individuals. Please move to the Other suite: https://other.example",
     },
   ]);
 
@@ -221,7 +257,7 @@ test("an agent that dies, isn't signed in, can't start or isn't installed says s
     {
       type: "done",
       reason: "failed",
-      error: `Broken couldn't start. Run \`${process.execPath}\` in a terminal once to check it works, then try again.`,
+      error: `Broken couldn't start. Run ${process.execPath} in a terminal once to check it works, then try again.`,
     },
   ]);
 

@@ -21,7 +21,7 @@ export type Workspace = {
   open: (thread: string | undefined) => void;
   /** Closes a thread, if it's the one that's open. */
   close: (thread: string) => void;
-  /** Starts a thread in a project with the first agent that's ready, and opens it. */
+  /** Starts a thread in a project with the agent, model and effort the last one used, and opens it. */
   newThread: (project: string) => Promise<void>;
   /** Shows a project's library over whatever is open. */
   library: (project: string) => void;

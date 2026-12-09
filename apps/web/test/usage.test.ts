@@ -4,6 +4,7 @@ import {
   count,
   dayName,
   dayNumber,
+  hasCost,
   limitSentence,
   money,
   parts,
@@ -92,4 +93,11 @@ test("the fake's agents and usage are what the page's test looks for", async () 
   expect(sum(usage.models)).toBe(sum(usage.projects));
   expect(sum(usage.projects)).toBe(sum(usage.projects.flatMap((p) => p.threads)));
   expect(sum(usage.models)).toBeGreaterThanOrEqual(sum(usage.days));
+});
+
+test("the cost column is there only when some row has a cost", () => {
+  const used = { inputTokens: 1, outputTokens: 1, cachedTokens: 0 };
+  expect(hasCost([])).toBe(false);
+  expect(hasCost([used, { ...used }])).toBe(false);
+  expect(hasCost([used, { ...used, costUsd: 0 }])).toBe(true);
 });

@@ -17,6 +17,9 @@ export function count(n: number): string {
   return Math.round(n).toLocaleString("en-US");
 }
 
+/** Whether any row has a cost to show. Without one, there's no cost column. */
+export const hasCost = (rows: Used[]) => rows.some((u) => u.costUsd !== undefined);
+
 export const tokens = (n: number) => `${count(n)} ${Math.round(n) === 1 ? "token" : "tokens"}`;
 
 /** A cost in dollars: "$3.40". One too small to show as cents says so, and isn't shown as nothing. */

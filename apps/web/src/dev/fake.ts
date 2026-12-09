@@ -241,9 +241,28 @@ export function fake(
     },
     newThread: async (project, t) => {
       const id = `thread-${++ids}`;
-      const { title = "", agent = "claude", model, effort } = t;
-      const row = thread(id, project, title, 0, { agent, model, effort });
-      projects.find((p) => p.id === project)?.threads.push(row);
+      // As the server does, with no agent named a conversation starts as the last one used
+      // did, in this project and else anywhere, while that agent is installed (#413).
+      const used = (ts: Thread[]) =>
+        ts
+          .filter((x) => AGENTS.some((a) => a.id === x.agent && a.ready))
+          .reduce<Thread | undefined>(
+            (a, b) => (a && a.updatedAt >= b.updatedAt ? a : b),
+            undefined,
+          );
+      const mine = projects.find((p) => p.id === project)?.threads;
+      const last =
+        t.agent === undefined
+          ? (used(mine ?? []) ?? used(projects.flatMap((p) => p.threads)))
+          : undefined;
+      const { title = "", agent = last?.agent ?? "claude", model = last?.model, effort } = t;
+      const row = thread(id, project, title, 0, {
+        agent,
+        model,
+        effort: effort ?? last?.effort,
+        updatedAt: Date.now(),
+      });
+      mine?.push(row);
       emit({ type: "state", state: snapshot() });
       return { thread: id };
     },

@@ -97,15 +97,21 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
     if (!(e instanceof RpcError)) {
       return started
         ? `${o.name} stopped before it finished. Send your message again.`
-        : `${o.name} couldn't start. Run \`${o.command}\` in a terminal once to check it works, then try again.`;
+        : `${o.name} couldn't start. Run ${o.command} in a terminal once to check it works, then try again.`;
     }
     // Its own words, first line only, unless they only say what ours already do.
     const line = e.message.split("\n")[0]?.trim() ?? "";
-    const said =
-      line && !/^authentication required\.?$/i.test(line) ? ` It said: ${clip(line, 300)}` : "";
-    return e.code === AUTH
-      ? `${o.name} couldn't sign in. Run \`${o.command}\` in a terminal once to sign in, then try again.${said}`
-      : `${o.name} ran into a problem and couldn't finish. Send your message again.${said}`;
+    const bare = !line || /^authentication required\.?$/i.test(line);
+    const said = bare ? "" : ` It said: ${clip(line, 300)}`;
+    if (e.code !== AUTH) {
+      return `${o.name} ran into a problem and couldn't finish. Send your message again.${said}`;
+    }
+    // Signing in again helps only when the agent's own words are about signing in. A
+    // refusal of the account or the client isn't fixed by it, so those words stand alone (#417).
+    return bare ||
+      /\b(sign(ed|ing)?|log(ged|ging)?)[ -]?in\b|\bauthenticat|\bcredential/i.test(line)
+      ? `${o.name} couldn't sign in. Run ${o.command} in a terminal once to sign in, then try again.${said}`
+      : `${o.name} couldn't go on.${said}`;
   };
 
   return {

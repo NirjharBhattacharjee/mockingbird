@@ -230,7 +230,7 @@ export function Composer(props: {
             onValueChange={(m) => change({ model: m === DEFAULT ? null : m })}
           >
             <SelectTrigger aria-label="Model" className="min-w-0 shrink">
-              <SelectValue>{thread.model ?? "Model"}</SelectValue>
+              <SelectValue>{thread.model ?? "Default model"}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={DEFAULT}>Default model</SelectItem>
@@ -250,7 +250,7 @@ export function Composer(props: {
             }
           >
             <SelectTrigger aria-label="Effort" className="min-w-0 shrink">
-              <SelectValue>{thread.effort ? EFFORT[thread.effort] : "Effort"}</SelectValue>
+              <SelectValue>{thread.effort ? EFFORT[thread.effort] : "Default effort"}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={DEFAULT}>Default effort</SelectItem>
