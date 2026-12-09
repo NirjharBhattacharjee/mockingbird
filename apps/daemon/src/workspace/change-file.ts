@@ -105,7 +105,7 @@ const taken = (dest: string) =>
  * at `dest` since it was last looked at is refused, not replaced. A link is
  * moved as a link; a hard link would be of the file it points at.
  */
-export function move(here: string, dest: string): void {
+export function move(here: string, dest: string, chmod = chmodSync): void {
   const s = lstatSync(here);
   try {
     if (s.isSymbolicLink()) symlinkSync(readlinkSync(here), dest);
@@ -121,9 +121,10 @@ export function move(here: string, dest: string): void {
     return;
   }
   try {
-    unlink(here, dest, s.isSymbolicLink() ? undefined : s.mode);
+    unlink(here, dest, s.isSymbolicLink() ? undefined : s.mode, chmod);
   } catch (error) {
-    unlinkSync(dest); // the file is still at its old name
+    // Only while the file is still at its old name: otherwise `dest` is its last one.
+    if (lstatSync(here, { throwIfNoEntry: false })) unlinkSync(dest);
     throw error;
   }
 }
@@ -132,15 +133,25 @@ export function move(here: string, dest: string): void {
  * Takes away the old name `here` of a file also at `dest`. Windows won't for
  * a read-only file, so there it's made writable first, then given back its mode.
  */
-function unlink(here: string, dest: string, mode?: number): void {
+function unlink(
+  here: string,
+  dest: string,
+  mode: number | undefined,
+  chmod: typeof chmodSync,
+): void {
   if (process.platform !== "win32" || mode === undefined) {
     unlinkSync(here);
     return;
   }
-  chmodSync(here, 0o644);
+  chmod(here, 0o644);
   try {
     unlinkSync(here);
   } finally {
-    chmodSync(dest, mode);
+    // The move is done by now, so a mode that won't come back is logged, not thrown.
+    try {
+      chmod(dest, mode);
+    } catch (error) {
+      console.error(`mockingbird: ${(error as Error).stack}`);
+    }
   }
 }

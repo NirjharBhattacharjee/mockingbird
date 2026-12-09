@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -217,4 +217,48 @@ test("a file sent from a browser to keep stays when the project's folder is gone
   const other = await upload("other.png");
   expect((await add([other])).status).toBe(404);
   expect(existsSync(dirname(other))).toBe(false);
+});
+
+/** Runs `fn` as if on Windows, where the old name of a moved read-only file is made writable to remove it. */
+function onWindows(fn: () => void): void {
+  const was = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    fn();
+  } finally {
+    if (was) Object.defineProperty(process, "platform", was);
+  }
+}
+
+test("a rename keeps the file's last name when only putting its mode back fails", async () => {
+  const { project } = await start();
+  const folder = join(project.dir, "assets", "pictures");
+  mkdirSync(folder, { recursive: true });
+  const [one, two] = [join(folder, "one.png"), join(folder, "two.png")];
+  writeFileSync(one, "one");
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  let calls = 0;
+  const chmod = (path: string) => {
+    // The first call frees the old name; the second, after it's gone, is the one that fails.
+    if (++calls === 2) throw new Error(`EPERM: ${path}`);
+  };
+  onWindows(() => move(one, two, chmod as typeof chmodSync));
+  quiet.mockRestore();
+  expect(calls).toBe(2);
+  expect(existsSync(one)).toBe(false);
+  expect(readFileSync(two, "utf8")).toBe("one");
+});
+
+test("a rename that can't free the old name drops the new one, so the file stays put", async () => {
+  const { project } = await start();
+  const folder = join(project.dir, "assets", "pictures");
+  mkdirSync(folder, { recursive: true });
+  const [one, two] = [join(folder, "one.png"), join(folder, "two.png")];
+  writeFileSync(one, "one");
+  const chmod = () => {
+    throw new Error("EPERM");
+  };
+  onWindows(() => expect(() => move(one, two, chmod as typeof chmodSync)).toThrow("EPERM"));
+  expect(readFileSync(one, "utf8")).toBe("one");
+  expect(existsSync(two)).toBe(false);
 });
