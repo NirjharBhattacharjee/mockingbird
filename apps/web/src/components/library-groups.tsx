@@ -1,15 +1,14 @@
-import type { Library, LibraryKind } from "@mockingbird/wire";
+import type { Library, LibraryItem, LibraryKind } from "@mockingbird/wire";
 import { Film, ImageIcon, Play } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
-import { GROUPS, size } from "@/lib/library";
+import { GROUPS, length, size } from "@/lib/library";
 import { cn } from "@/lib/utils";
+import { type ChangeFile, FileActions } from "./library-file";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 /** What's open to be watched or looked at. */
 type Viewing = { title: string; url: string; picture?: boolean; broken?: boolean };
 
-const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const minute = (at: number) =>
   new Date(at).toLocaleString(undefined, {
     day: "numeric",
@@ -23,10 +22,14 @@ const minute = (at: number) =>
  * press, sounds with a player each, fonts drawn in themselves, and the
  * finished videos. A clip or a picture opens over the library.
  */
-export function LibraryGroups({ library }: { library: Library }) {
+export function LibraryGroups({ library, change }: { library: Library; change: ChangeFile }) {
   const [viewing, setViewing] = useState<Viewing>();
   const broken = () => setViewing((v) => v && { ...v, broken: true });
-  const meta = (i: { bytes: number; at: number }) => `${size(i.bytes)} · ${day(i.at)}`;
+  const meta = (i: LibraryItem) =>
+    [i.seconds && length(i.seconds), size(i.bytes), minute(i.at)].filter(Boolean).join(" · ");
+  const menu = (i: LibraryItem, className?: string) => (
+    <FileActions item={i} change={change} className={className} />
+  );
   const of = (kind: LibraryKind) => library.items.filter((i) => i.kind === kind);
   const [footage, pictures, music, fonts] = [
     of("footage"),
@@ -46,6 +49,7 @@ export function LibraryGroups({ library }: { library: Library }) {
               thumb={i.thumb}
               video
               onOpen={() => setViewing({ title: i.name, url: i.url })}
+              menu={menu(i, TILE_MENU)}
             />
           ))}
         </ul>
@@ -59,6 +63,7 @@ export function LibraryGroups({ library }: { library: Library }) {
               meta={meta(i)}
               thumb={i.thumb}
               onOpen={() => setViewing({ title: i.name, url: i.url, picture: true })}
+              menu={menu(i, TILE_MENU)}
             />
           ))}
         </ul>
@@ -68,12 +73,14 @@ export function LibraryGroups({ library }: { library: Library }) {
           {music.map((i) => (
             <li
               key={i.name}
-              className="grid items-center gap-2 rounded-lg border bg-card px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto]"
+              className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 sm:flex-nowrap"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{i.name}</p>
                 <p className="text-xs text-muted-foreground">{meta(i)}</p>
               </div>
+              {/* On a phone the menu sits beside the name, and the player takes the next line. */}
+              {menu(i, "sm:order-last")}
               {/* biome-ignore lint/a11y/useMediaCaption: music and sounds have no words to caption. */}
               <audio
                 controls
@@ -89,7 +96,8 @@ export function LibraryGroups({ library }: { library: Library }) {
       <Group {...GROUPS.fonts} count={fonts.length}>
         <ul className="grid gap-2 sm:grid-cols-2">
           {fonts.map((i, n) => (
-            <li key={i.name} className="min-w-0 rounded-lg border bg-card px-3 py-2">
+            <li key={i.name} className="relative min-w-0 rounded-lg border bg-card py-2 pr-12 pl-3">
+              {menu(i, "absolute top-2 right-2")}
               {/* The font itself, drawn from its file. Until it loads, or if it can't, the page's own font shows. */}
               {i.url && (
                 <style>{`@font-face{font-family:"library-font-${n}";src:url("${i.url}")}`}</style>
@@ -179,19 +187,26 @@ function Group(props: { title: string; count: number; empty: string; children: R
   );
 }
 
-/** A picture of a file with its name under it. The whole of it is the button that opens the file. */
+/** Where a file's menu sits on its picture. */
+const TILE_MENU = "absolute top-1.5 right-1.5 bg-background/80";
+
+/**
+ * A picture of a file with its name under it. The whole of it is the button
+ * that opens the file; `menu` sits over the picture's corner, beside it.
+ */
 function Tile(props: {
   name: string;
   meta: string;
   thumb?: string;
   video?: boolean;
   onOpen: () => void;
+  menu?: ReactNode;
 }) {
   // A sound brought in as footage, or a kind of picture ffmpeg can't read, has no picture.
   const [broken, setBroken] = useState(false);
   const Icon = props.video ? Film : ImageIcon;
   return (
-    <li className="min-w-0">
+    <li className="relative min-w-0">
       <button
         type="button"
         onClick={props.onOpen}
@@ -221,6 +236,7 @@ function Tile(props: {
         </span>
         <span className="block truncate text-xs text-muted-foreground">{props.meta}</span>
       </button>
+      {props.menu}
     </li>
   );
 }

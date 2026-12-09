@@ -6,6 +6,7 @@ import type {
   HandEdit,
   Imported,
   Library,
+  LibraryFile,
   NewProject,
   NewThread,
   ProjectChange,
@@ -50,6 +51,8 @@ export type Transport = {
   library(project: string): Promise<Library>;
   /** Brings files on this computer into a project's library by their paths, and says what became of each. */
   addFiles(project: string, files: string[]): Promise<Imported[]>;
+  /** Removes a file from a project's library, or renames it with `to`. Refused while a video uses it. */
+  changeFile(project: string, what: "remove" | "rename", file: LibraryFile): Promise<void>;
   /** Puts a file from the browser on this computer and gives its path. */
   upload(file: File): Promise<string>;
   /** The user's agents and what they used. */
@@ -147,6 +150,8 @@ export function http(): Transport {
     library: (p) => call<Library>(`/api/projects/${id(p)}/library`),
     addFiles: async (p, files) =>
       (await post<{ files: Imported[] }>(`/api/projects/${id(p)}/library`, { files })).files,
+    changeFile: async (p, what, file) =>
+      void (await post(`/api/projects/${id(p)}/library/${what}`, file)),
     upload: async (file) =>
       (
         await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {

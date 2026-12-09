@@ -281,6 +281,13 @@ flowchart LR
   than the agent can already read, and it's part of what a device given
   remote access gets. Nothing is overwritten, and imported files are
   read-only. A refusal names the file by its name alone, never its folder.
+- **Removing and renaming a library file** (`.../library/remove`,
+  `.../library/rename`) find it by the same checks as serving it, so
+  nothing outside the library's own folders can be named. A link is
+  removed or renamed itself, never the file it leads to. A new name is one
+  plain file name: no separator, no first dot, no character Windows
+  refuses, keeping the file's ending. Neither is done while a video's
+  project file names the file.
 - **Stills and renders are read from the thread's folder only.** A still's
   `file` and a render's `name` are paths in the thread's folder: one that
   is absolute or has a `..` in it is refused, and a render must be one the

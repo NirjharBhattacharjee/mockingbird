@@ -133,7 +133,7 @@ export function api(
     const b = (body ?? {}) as Record<string, unknown>;
     const projectPath = path.match(/^\/api\/projects\/([^/]+)$/);
     const threadsPath = path.match(/^\/api\/projects\/([^/]+)\/threads$/);
-    const libraryPath = path.match(/^\/api\/projects\/([^/]+)\/library$/);
+    const libraryPath = path.match(/^\/api\/projects\/([^/]+)\/library(?:\/(remove|rename))?$/);
     const m = path.match(
       /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render))?$/,
     );
@@ -150,7 +150,10 @@ export function api(
       ctx.changed();
       return { project: p.id };
     }
-    if (libraryPath) return library.add(findProject(libraryPath[1] as string), b);
+    if (libraryPath) {
+      const p = findProject(libraryPath[1] as string);
+      return libraryPath[2] ? library.change(p, libraryPath[2], b) : library.add(p, b);
+    }
     if (projectPath) {
       const { id } = findProject(projectPath[1] as string);
       const c = b as ProjectChange;

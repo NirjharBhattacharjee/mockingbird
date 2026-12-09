@@ -26,6 +26,8 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/render        RenderDraft     → {}
  *   GET  /api/projects/:id/library      → Library
  *   POST /api/projects/:id/library      ImportFiles     → { files: Imported[] }
+ *   POST /api/projects/:id/library/remove        LibraryFile → {}
+ *   POST /api/projects/:id/library/rename        LibraryFile → {}
  *   GET  /api/projects/:id/library/file?path=    a library file, with Range
  *   GET  /api/projects/:id/library/video?name=   a finished video, with Range
  *   GET  /api/projects/:id/library/thumb?path= or ?video=   its picture → image/jpeg
@@ -37,6 +39,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
 
 export type * from "./agents.ts";
 export type * from "./library.ts";
+export { kindOf } from "./library.ts";
 export { folderName } from "./names.ts";
 export type { Answer, Effort };
 

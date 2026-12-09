@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { ServerMessage } from "@mockingbird/wire";
+import { kindOf } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
-import { GROUPS, outcome, size } from "../src/lib/library.ts";
+import { GROUPS, length, outcome, size } from "../src/lib/library.ts";
 
 test("a size reads as a person would say it", () => {
   expect(size(0)).toBe("1 KB");
@@ -26,6 +27,52 @@ test("only a file that didn't simply come in gets a sentence", () => {
     already: ["logo.png was already in the library."],
   });
   expect(outcome([])).toEqual({ refused: [], already: [] });
+});
+
+test("a file that came in under another name says so (#409)", () => {
+  expect(
+    outcome([
+      { file: "/a/talk.mp4", kind: "footage", name: "talk-2.mp4", asked: "talk.mp4" },
+      { file: "/u/hidden.mp4", kind: "footage", name: "hidden.mp4", asked: ".hidden.mp4" },
+      { file: "/a/logo.png", kind: "pictures", name: "logo.png", asked: "logo.png" },
+    ]),
+  ).toEqual({
+    refused: [],
+    already: ["talk.mp4 was added as talk-2.mp4.", ".hidden.mp4 was added as hidden.mp4."],
+  });
+});
+
+test("a length reads as a clock (#409)", () => {
+  expect(length(0.4)).toBe("0:00");
+  expect(length(7)).toBe("0:07");
+  expect(length(59.6)).toBe("1:00");
+  expect(length(750)).toBe("12:30");
+  expect(length(3723)).toBe("1:02:03");
+});
+
+test("a file's kind comes from its ending, as the server reads it", () => {
+  expect(kindOf("/a/Take.MOV")).toBe("footage");
+  expect(kindOf("C:\\clips\\song.mp3")).toBe("music");
+  expect(kindOf("logo.png")).toBe("pictures");
+  expect(kindOf("Inter.woff2")).toBe("fonts");
+  expect(kindOf(".mp4")).toBeUndefined(); // a hidden file with no ending
+  expect(kindOf("/a/.mp4")).toBeUndefined();
+  expect(kindOf("notes.txt")).toBeUndefined();
+  expect(kindOf("mp4")).toBeUndefined();
+});
+
+test("the fake library removes and renames, and keeps a file a video uses", async () => {
+  const t = fake({ delay: 1 });
+  await expect(
+    t.changeFile("p1", "remove", { kind: "footage", name: "interview.mov" }),
+  ).rejects.toThrow("interview.mov can't be removed while Interview uses it.");
+  await t.changeFile("p1", "rename", { kind: "pictures", name: "logo.png", to: "mark" });
+  await t.changeFile("p1", "remove", { kind: "music", name: "soft piano.mp3" });
+  const names = (await t.library("p1")).items.map((i) => i.name);
+  expect(names).toContain("mark.png");
+  expect(names).not.toContain("logo.png");
+  expect(names).not.toContain("soft piano.mp3");
+  expect(names).toContain("interview.mov");
 });
 
 test("the groups are footage, pictures, music and fonts, each with a line for when it's empty", () => {

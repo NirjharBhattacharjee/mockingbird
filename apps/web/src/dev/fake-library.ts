@@ -1,4 +1,11 @@
-import type { Imported, Library, LibraryItem, LibraryKind, ServerMessage } from "@mockingbird/wire";
+import type {
+  Imported,
+  Library,
+  LibraryFile,
+  LibraryItem,
+  LibraryKind,
+  ServerMessage,
+} from "@mockingbird/wire";
 import { fileName } from "@/lib/utils";
 import { still } from "./fake-video";
 
@@ -48,6 +55,8 @@ export function fakeLibrary(o: {
       at: now - days * DAY,
       url: kind === "music" ? SILENCE : kind === "pictures" ? thumb : "",
       ...(seen && { thumb }),
+      // ponytail: a made-up length, a second for each megabyte.
+      ...((kind === "footage" || kind === "music") && { seconds: Math.max(1, bytes / 1e6) }),
     };
   };
   const video = (name: string, days: number, bytes: number, hue: number) => ({
@@ -107,7 +116,8 @@ export function fakeLibrary(o: {
       while (o.hold?.());
       const l = of(project);
       const out = files.map((file): Imported => {
-        const name = fileName(file);
+        // As the server does, a name loses its first dot so the file isn't hidden.
+        const name = fileName(file).replace(/^\.+/, "");
         const kind = KINDS[name.split(".").pop()?.toLowerCase() ?? ""];
         if (!kind) {
           return {
@@ -123,6 +133,23 @@ export function fakeLibrary(o: {
       });
       if (out.some((f) => "name" in f && !f.already)) o.emit({ type: "library", project });
       return out;
+    },
+    /** As the server does, the interview's footage is used by a video, so it stays as it is. */
+    changeFile: async (project: string, what: "remove" | "rename", f: LibraryFile) => {
+      const l = of(project);
+      const i = l.items.find((x) => x.kind === f.kind && x.name === f.name);
+      if (!i) throw new Error("That file isn't in this project's library.");
+      if (i.name === "interview.mov") {
+        const done = what === "remove" ? "removed" : "renamed";
+        throw new Error(`interview.mov can't be ${done} while Interview uses it.`);
+      }
+      if (what === "remove") l.items.splice(l.items.indexOf(i), 1);
+      else {
+        const ending = i.name.match(/\.[^.]+$/)?.[0] ?? "";
+        const to = f.to?.trim() ?? "";
+        i.name = to.toLowerCase().endsWith(ending.toLowerCase()) ? to : to + ending;
+      }
+      o.emit({ type: "library", project });
     },
   };
 }

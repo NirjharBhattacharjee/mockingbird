@@ -276,7 +276,7 @@ Each project has a library (#392), opened from the project in the list
 and shown over the page, so the thread underneath keeps its conversation
 and its video. `GET /api/projects/:id/library` lists the files in
 `footage/` and `assets/{pictures,music,fonts}` by kind, each with its name,
-its size, when it came in and the address that serves it, and the
+size, length (footage and music), when it came in and its address, and the
 project's finished videos: the full renders in the project's own folder
 and in each of its threads', found the way a thread's are, newest first. A
 draft isn't one. One made in a thread says which thread, and is served by
@@ -287,8 +287,9 @@ import` uses: footage to `footage/`, the rest to its folder under
 `assets/`, a file the library already holds left alone, a different file
 of the same name numbered. It answers per file, so one that can't come in
 doesn't lose the others. A refusal is a sentence that names the file: one
-that isn't a file on this computer, or one that isn't video, sound, a
-picture or a font. The desktop app gives the page a file's path. A plain
+that isn't a file here, isn't video, sound, a picture or a font, is empty,
+or is footage ffprobe can't read. A name loses a first dot, and the page
+says when a file came in under another name. The desktop app gives the page a file's path. A plain
 browser uploads it first, and that copy is removed once the file is in or
 refused. The copy into the library is made in the server's own process. On
 one disk it's a clone and instant; from another disk a big file holds
@@ -310,8 +311,10 @@ and cached like a thread's. A drawing (SVG) is its own thumbnail. A file
 ffmpeg can't read, or no ffmpeg, gives no picture, and the page shows a
 plain tile. What these routes will and won't read is in
 [SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is
-drawn in itself on the page. Captions and text set in an imported font,
-and removing or renaming a library file, aren't built.
+drawn in itself on the page. `POST .../library/remove` and `.../rename`
+take `{ kind, name, to? }`, refused while a video's project file names the
+file, saying which. An attached file isn't in the library: the message box
+says so and can add it. Text in an imported font isn't built.
 
 ## 5. Agents
 

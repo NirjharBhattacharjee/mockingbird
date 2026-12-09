@@ -8,13 +8,16 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   realpathSync,
   statSync,
   symlinkSync,
 } from "node:fs";
-import { basename, extname, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { relinkThreads } from "@mockingbird/versions";
+import { kindOf, type LibraryKind } from "@mockingbird/wire";
+import { videos } from "./projects.ts";
 
 /**
  * A project's library (#372): its footage, and its assets (fonts, pictures,
@@ -22,23 +25,13 @@ import { relinkThreads } from "@mockingbird/versions";
  * written over and is read-only.
  */
 
-export type Kind = "footage" | "music" | "pictures" | "fonts";
+export type Kind = LibraryKind;
 
-const TYPES: Record<Kind, string[]> = {
-  footage: ["mp4", "mov", "m4v", "mkv", "webm", "avi", "mts"],
-  music: ["mp3", "wav", "m4a", "aac", "flac", "ogg", "aiff"],
-  pictures: ["png", "jpg", "jpeg", "webp", "gif", "svg", "heic", "tiff"],
-  fonts: ["ttf", "otf", "woff", "woff2"],
-};
-export const KINDS = Object.keys(TYPES) as Kind[];
+/** The kinds in the order the library lists them. */
+export const KINDS: Kind[] = ["footage", "music", "pictures", "fonts"];
+export { kindOf };
 
-/** What a file is, by its extension. A sound is music unless the import says it's footage (a voiceover). */
-export function kindOf(file: string): Kind | undefined {
-  const ext = extname(file).slice(1).toLowerCase();
-  return KINDS.find((k) => TYPES[k].includes(ext));
-}
-
-const folderOf = (kind: Kind) => (kind === "footage" ? "footage" : join("assets", kind));
+export const folderOf = (kind: Kind) => (kind === "footage" ? "footage" : join("assets", kind));
 
 /** Whether two files hold the same thing: one file, or the same size and the same first megabyte. */
 function same(a: string, b: string): boolean {
@@ -85,7 +78,8 @@ export function importFile(
   const fresh = !existsSync(join(dir, kind === "footage" ? "footage" : "assets"));
   mkdirSync(folder, { recursive: true });
   const ext = extname(from);
-  const name = basename(from, ext);
+  // A name starting with a dot is hidden, and the library lists no hidden file (#409).
+  const name = basename(from, ext).replace(/^\.+/, "") || "file";
   let to = join(folder, name + ext);
   // Not existsSync: a link whose file is gone still holds the name, and a copy would follow it out of the project.
   for (let n = 2; lstatSync(to, { throwIfNoEntry: false }); n++) {
@@ -129,4 +123,31 @@ export function library(dir: string): Item[] {
     }
   }
   return out;
+}
+
+/**
+ * The videos, in the project at `dir` or in any of `threads`' folders, whose
+ * project file names the library file at `path` (from the project folder).
+ * Each name once, in order.
+ */
+export function usersOf(dir: string, threads: string[], path: string): string[] {
+  const at = new Set([dir, ...threads].map((d) => join(d, path)));
+  const out = new Set<string>();
+  for (const d of [dir, ...threads]) {
+    if (!existsSync(d)) continue;
+    for (const v of videos(d)) {
+      const from = dirname(v.file);
+      // Every string in the file, so a clip, a sound under it and an overlay's picture all count.
+      const names = (x: unknown): boolean =>
+        typeof x === "string"
+          ? at.has(resolve(from, x))
+          : typeof x === "object" && x !== null && Object.values(x).some(names);
+      try {
+        if (names(JSON.parse(readFileSync(v.file, "utf8")))) out.add(v.name);
+      } catch {
+        // changed while being read: the next try sees it
+      }
+    }
+  }
+  return [...out].sort();
 }

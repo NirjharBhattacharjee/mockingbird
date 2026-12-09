@@ -1,8 +1,8 @@
-import type { Imported, Library, Project } from "@mockingbird/wire";
+import type { Library, Project } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { outcome } from "@/lib/library";
+import { type Brought, outcome } from "@/lib/library";
 import { cn, fileName } from "@/lib/utils";
 import { LibraryGroups } from "./library-groups";
 import { Button } from "./ui/button";
@@ -19,7 +19,7 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
   const [failed, setFailed] = useState<string>();
   /** Files on their way in: how many are done, of how many. */
   const [busy, setBusy] = useState<{ done: number; total: number }>();
-  const [results, setResults] = useState<Imported[]>([]);
+  const [results, setResults] = useState<Brought[]>([]);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   // What the library was opened from, which gets the focus back when it closes.
@@ -69,7 +69,7 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
         const path =
           typeof thing === "string" ? thing : (d?.pathOf(thing) ?? (await w.t.upload(thing)));
         const got = await w.t.addFiles(project.id, [path]);
-        setResults((all) => [...all, ...got]);
+        setResults((all) => [...all, ...got.map((r) => ({ ...r, asked: name }))]);
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         setResults((all) => [...all, { file: name, error: `${name} couldn't be added. ${why}` }]);
@@ -204,7 +204,19 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
               <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the library
             </p>
           )}
-          {library && <LibraryGroups library={library} />}
+          {library && (
+            <LibraryGroups
+              library={library}
+              change={async (what, file) => {
+                try {
+                  await w.t.changeFile(project.id, what, file);
+                } catch (e) {
+                  return e instanceof Error ? e.message : String(e);
+                }
+                load();
+              }}
+            />
+          )}
         </div>
         {dragging && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/85 text-sm font-medium sm:rounded-lg">
