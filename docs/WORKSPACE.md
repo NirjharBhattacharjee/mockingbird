@@ -252,6 +252,17 @@ the workspace depends on it.
 The Claude driver and the ACP driver are built. Codex isn't yet. An agent
 that isn't installed is listed and can't be picked, with the reason.
 
+The user's own agent may have mockingbird's tools set up too, such as
+mockingbird's plugin for Claude Code, which starts an engine of its own,
+whatever version is installed (#418). The instructions name the
+workspace's engine, the tool server called `mockingbird`. The Claude driver
+also leaves out every tool of a plugin's server with the name of one the
+workspace hands over (`mcp__plugin_mockingbird_mockingbird`) and refuses
+any that's still asked for. The protocol for Gemini CLI and OpenCode has no
+way to turn off a tool server the user set up, so there the instructions
+are all, and an up to date engine still finds the thread from the folder
+it was started in.
+
 The ACP driver (`packages/agents/src/acp.ts`) starts the user's own
 program, `gemini --acp` or `opencode acp`, in the thread's folder and
 exchanges JSON-RPC messages with it, one a line. Another agent that speaks

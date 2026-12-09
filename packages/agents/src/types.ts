@@ -90,6 +90,7 @@ export type StartOptions = {
   resume?: string;
   model?: string;
   effort?: Effort;
+  /** The tool servers the agent works with. A copy of one the user set up themselves is left out where the agent allows it. */
   servers?: Record<string, ToolServer>;
   /** Added to the agent's own instructions: where it is and who it's talking to. */
   instructions?: string;

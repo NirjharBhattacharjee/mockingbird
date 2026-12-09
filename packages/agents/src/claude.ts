@@ -132,6 +132,17 @@ export function claudeEvents(m: SDKMessage, s: Seen): AgentEvent[] {
   return out;
 }
 
+/**
+ * Whether `tool` comes from a plugin's copy of the server `name` (#418). The
+ * user's own Claude loads their plugins, and mockingbird's plugin carries an
+ * engine of its own, started outside the thread and whatever version is
+ * installed. A plugin's server is named `plugin_<plugin>_<server>`.
+ */
+export function copyOf(name: string, tool: string): boolean {
+  const server = tool.slice(5, tool.indexOf("__", 5));
+  return tool.startsWith("mcp__") && server.startsWith("plugin_") && server.endsWith(`_${name}`);
+}
+
 type StartQuery = typeof import("@anthropic-ai/claude-agent-sdk").query;
 
 /**
@@ -213,8 +224,16 @@ export function claude(
               out.push({ type: "question", id, ...q });
             });
           // The tools the workspace itself hands over need no question.
-          const own = Object.keys(start.servers ?? {}).map((name) => `mcp__${name}__`);
+          const names = Object.keys(start.servers ?? {});
+          const own = names.map((name) => `mcp__${name}__`);
           const canUseTool: CanUseTool = async (tool, input, { title, signal }) => {
+            const copy = names.find((name) => copyOf(name, tool));
+            if (copy) {
+              return {
+                behavior: "deny",
+                message: `That's another copy of ${copy}'s tools, which doesn't work in this conversation. Use the ones named mcp__${copy}__.`,
+              };
+            }
             if (own.some((prefix) => tool.startsWith(prefix))) {
               return { behavior: "allow", updatedInput: input };
             }
@@ -248,6 +267,9 @@ export function claude(
               canUseTool,
               onElicitation,
               mcpServers: start.servers,
+              // A whole server's tools are left out by its name alone. Leaving them out, not only
+              // refusing them, matters: the user's settings may allow them, and then nobody is asked.
+              disallowedTools: names.map((name) => `mcp__plugin_${name}_${name}`),
               ...(start.instructions && {
                 systemPrompt: {
                   type: "preset" as const,
