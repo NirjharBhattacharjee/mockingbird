@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import {
   apply,
   load,
@@ -8,6 +8,7 @@ import {
   type Project,
   type ProjectLook,
 } from "@mockingbird/timeline";
+import { threadOf } from "./thread.ts";
 
 /** Asks the user, through their app and not the agent, a yes-or-no question. */
 export type Ask = (question: string) => Promise<"accept" | "decline" | "cancel">;
@@ -29,12 +30,28 @@ const same = (a?: ProjectLook, b?: ProjectLook) =>
   !!a?.approved === !!b?.approved &&
   !!a?.skipped === !!b?.skipped;
 
+/**
+ * The question in a conversation of the workspace, whose user never needs to know where a file
+ * is (#405): the look by its mood and the video by its name, no path. Only the words change.
+ */
+function plainly(file: string, look: ProjectLook): string {
+  const video = `the video "${basename(dirname(file))}"`;
+  if (look.skipped)
+    return `Go without a look for ${video}? Its titles and graphics won't be drawn in a look made for it.`;
+  const mood = look.mood
+    ? `the ${look.mood.charAt(0).toUpperCase()}${look.mood.slice(1)} look`
+    : "this look";
+  return `Use ${mood} for ${video}? Every title and graphic is drawn in it. Say yes only if you've seen its look board and want it.`;
+}
+
 /** Who settles `look` for the project in `file`: the user if they accept, else the batch fails. */
 async function askUser(file: string, look: ProjectLook, ask?: Ask): Promise<"user" | "agent"> {
   if (!ask || process.env.MOCKINGBIRD_LOOK_CONFIRM === "off") return "agent";
-  const question = look.skipped
-    ? `Your AI assistant asked mockingbird to skip the look for ${file}: its titles and graphics won't be drawn in a look made for this video. Skip the look?`
-    : `Your AI assistant asked mockingbird to mark the look ${look.file}${look.mood ? ` (${look.mood})` : ""} as approved for ${file}. Every title and graphic is drawn in it. Approve it only if you've seen its look board and want it.`;
+  const question = threadOf()
+    ? plainly(file, look)
+    : look.skipped
+      ? `Your AI assistant asked mockingbird to skip the look for ${file}: its titles and graphics won't be drawn in a look made for this video. Skip the look?`
+      : `Your AI assistant asked mockingbird to mark the look ${look.file}${look.mood ? ` (${look.mood})` : ""} as approved for ${file}. Every title and graphic is drawn in it. Approve it only if you've seen its look board and want it.`;
   const answer = await ask(question);
   if (answer === "accept") return "user";
   throw new Error(

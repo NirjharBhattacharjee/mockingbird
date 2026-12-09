@@ -6,6 +6,7 @@ import {
   blocks,
   clock,
   damagedSaid,
+  echoes,
   emptied,
   madeWhen,
   refreshes,
@@ -158,4 +159,16 @@ test("a video emptied under its render has nothing to preview (#403)", () => {
 test("a damaged video is named only when there's more than one video", () => {
   expect(damagedSaid("Film", false)).toStartWith("This video's file is damaged");
   expect(damagedSaid("Film", true)).toStartWith("The file of the video Film is damaged");
+});
+
+test("a version whose one change is its heading says it once (#406)", () => {
+  const v = (title: string, ...texts: string[]) => ({
+    id: "a",
+    at: 0,
+    title,
+    changes: texts.map((text) => ({ text })),
+  });
+  expect(echoes(v("Video talk added", "Video talk added"))).toBe(true);
+  expect(echoes(v("2 clips added", "Clip 1 added", "Clip 2 added"))).toBe(false);
+  expect(echoes(v("Went back to: Captions turned on", "Captions turned on"))).toBe(false);
 });

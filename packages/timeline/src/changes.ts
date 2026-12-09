@@ -1,5 +1,8 @@
 import { basename } from "node:path";
-import { CAPTIONS_Y, check, type Insert, lengthOf, type Project, starts } from "./index.ts";
+import { check, type Insert, lengthOf, type Project, starts } from "./index.ts";
+import { captions, placed, raised, retimed, secs } from "./words.ts";
+
+export { titleOf } from "./words.ts";
 
 /**
  * What changed between two versions of a project, in plain words, with the
@@ -8,14 +11,22 @@ import { CAPTIONS_Y, check, type Insert, lengthOf, type Project, starts } from "
 
 /** A source frame: `t` seconds into the file at `path` (relative to the project). */
 export type Shot = { path: string; t: number };
-/** One change in plain words, with the frame it shows before and after. */
-export type Change = { text: string; before?: Shot; after?: Shot };
+/**
+ * One change in plain words, with the frame it shows before and after. `what` is the kind of
+ * change, as a version's heading counts them ("2 clips added"): what was changed, which one, and
+ * what was done to it.
+ */
+export type Change = {
+  text: string;
+  before?: Shot;
+  after?: Shot;
+  what?: { noun: string; id?: string; verb: string };
+};
 
 const EMPTY: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
 
 /** `m:ss.s` in the finished video. */
 export const at = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-const secs = (n: number) => `${Number(Math.abs(n).toFixed(2))}s`;
 const val = (v: unknown) =>
   v === undefined || v === null ? "none" : typeof v === "object" ? "…" : String(v);
 
@@ -56,29 +67,52 @@ function clips(a: Project, b: Project, out: Change[]) {
   const place = (p: Project, id: string) => p.clips.findIndex((c) => c.id === id) + 1;
   const nth = (p: Project, id: string) => `Clip ${place(p, id)}`;
   const named = (c: { id: string; path: string }) => `${nth(b, c.id)} (${basename(c.path)})`;
+  // A split leaves a clip ending where a new clip of the same file picks up, at its old end.
+  const halves = new Map<string, string>();
+  b.clips.forEach((c, i) => {
+    const was = old.get(c.id);
+    const next = b.clips[i + 1];
+    if (was && next && !old.has(next.id) && next.path === c.path)
+      if (c.to < was.to && next.from === c.to && next.to === was.to) halves.set(c.id, next.id);
+  });
+  const seconds = new Set(halves.values());
   for (const c of b.clips) {
     const was = old.get(c.id);
     const after = { path: c.path, t: c.from };
+    if (seconds.has(c.id)) continue;
     if (!was) {
       out.push({
         text: `${nth(b, c.id)} added at ${at(sb.get(c.id) ?? 0)} (${basename(c.path)}, ${secs(c.from)} to ${secs(c.to)})`,
         after,
+        what: { noun: "clip", id: c.id, verb: "added" },
       });
       continue;
+    }
+    const half = halves.get(c.id);
+    if (half) {
+      const cut = { path: c.path, t: c.to };
+      out.push({
+        text: `${named(c)} split in two at ${at(sb.get(half) ?? 0)}`,
+        before: cut,
+        after: cut,
+        what: { noun: "clip", id: c.id, verb: "split" },
+      });
     }
     const before = { path: was.path, t: was.from };
     const trims: string[] = [];
     if (c.from !== was.from)
       trims.push(`starts ${secs(c.from - was.from)} ${c.from > was.from ? "later" : "earlier"}`);
-    if (c.to !== was.to)
+    // A split shortens the first half by design; only a moved start is still news.
+    if (c.to !== was.to && !half)
       trims.push(`ends ${secs(c.to - was.to)} ${c.to > was.to ? "later" : "earlier"}`);
     if (trims.length) {
-      const d = lengthOf(c) - lengthOf(was);
+      const d = lengthOf(half ? { ...c, to: was.to } : c) - lengthOf(was);
       const end = c.from === was.from; // only the end moved: show the end
       out.push({
         text: `${named(c)} trimmed ${secs(d)} ${d < 0 ? "shorter" : "longer"}: ${trims.join(", ")}`,
         before: end ? { path: was.path, t: Math.max(was.from, was.to - 0.1) } : before,
         after: end ? { path: c.path, t: Math.max(c.from, c.to - 0.1) } : after,
+        what: { noun: "clip", id: c.id, verb: "trimmed" },
       });
     }
     const rest = fields(was, c, ["id", "from", "to"]);
@@ -87,6 +121,7 @@ function clips(a: Project, b: Project, out: Change[]) {
         text: `${named(c)} at ${at(sb.get(c.id) ?? 0)} changed: ${rest}`,
         before,
         after,
+        what: { noun: "clip", id: c.id, verb: "changed" },
       });
   }
   for (const c of a.clips) {
@@ -94,6 +129,7 @@ function clips(a: Project, b: Project, out: Change[]) {
       out.push({
         text: `Clip removed (was clip ${place(a, c.id)} at ${at(sa.get(c.id) ?? 0)}, ${basename(c.path)})`,
         before: { path: c.path, t: c.from },
+        what: { noun: "clip", id: c.id, verb: "removed" },
       });
     }
   }
@@ -110,20 +146,28 @@ function clips(a: Project, b: Project, out: Change[]) {
     out.push({
       text: `${named(moved)} moved ${way} (was clip ${place(a, moved.id)})`,
       after: { path: moved.path, t: moved.from },
+      what: { noun: "clip", id: moved.id, verb: "moved" },
     });
   } else {
     const were = order.map((id) => place(a, id)).join(", ");
-    out.push({ text: `Clips put in a new order (they were clips ${were})` });
+    out.push({
+      text: `Clips put in a new order (they were clips ${were})`,
+      what: { noun: "clips", verb: "put in a new order" },
+    });
   }
 }
 
-type Timed = { id: string; clip?: string; from?: number; at?: number; y?: number };
-const KINDS = {
-  texts: "Text",
-  inserts: "B-roll",
-  audio: "Sound",
-  adjust: "Adjustment layer",
-} as const;
+type Timed = { id: string; clip?: string; from?: number; to?: number; at?: number; y?: number };
+const KINDS = { texts: "text", inserts: "", audio: "sound", adjust: "adjustment layer" } as const;
+
+/** What a thing laid over the video is called: a picture, a motion graphic (`.html`), or a video on top of the edit. */
+const kindOf = (key: keyof typeof KINDS, x: Record<string, unknown>) =>
+  KINDS[key] ||
+  (/\.(png|jpe?g|gif|webp|avif|heic|svg|bmp|tiff?)$/i.test(String(x.path))
+    ? "picture"
+    : /\.html?$/i.test(String(x.path))
+      ? "graphic"
+      : "overlay");
 
 /** Where an item starts in the finished video. */
 const when = (p: Project, x: Timed) =>
@@ -137,65 +181,62 @@ function label(x: Record<string, unknown>): string {
   return x.generator ? "music" : "";
 }
 
-/** "moved up" or "moved down" for a text's or the captions' `y`, or nothing when it's where it was. */
-function raised(a: { y?: number }, b: { y?: number }): string | undefined {
-  const [was, now] = [a.y ?? CAPTIONS_Y, b.y ?? CAPTIONS_Y];
-  return was === now ? undefined : `moved ${now < was ? "up" : "down"}`;
-}
-
-/** How an overlay's place in the picture changed. Without a box it fills the picture. */
-function placed(a: Insert["box"], b: Insert["box"]): string | undefined {
-  const A = a ?? { x: 0, y: 0, w: 1, h: 1 };
-  const B = b ?? { x: 0, y: 0, w: 1, h: 1 };
-  if (JSON.stringify(A.path) !== JSON.stringify(B.path))
-    return B.path ? "now follows something in the picture" : "no longer follows anything";
-  const size = B.w * B.h - A.w * A.h;
-  if (Math.abs(size) > 1e-9) return size > 0 ? "made bigger" : "made smaller";
-  if (A.w !== B.w || A.h !== B.h) return "given a new shape";
-  return A.x !== B.x || A.y !== B.y ? "moved" : undefined;
-}
-
 function items(a: Project, b: Project, out: Change[]) {
-  for (const [key, kind] of Object.entries(KINDS) as [keyof typeof KINDS, string][]) {
+  for (const key of Object.keys(KINDS) as (keyof typeof KINDS)[]) {
     const old = byId(a[key] as Timed[]);
     const now = byId(b[key] as Timed[]);
+    const named = (x: Timed) => {
+      const kind = kindOf(key, x as Record<string, unknown>);
+      return { kind, name: `${kind} ${label(x as Record<string, unknown>)}`.trim() };
+    };
     for (const [id, x] of now) {
       const was = old.get(id);
       const t = when(b, x);
-      const name = `${kind} ${label(x as Record<string, unknown>)}`.trim();
-      if (!was) out.push({ text: `${name} added at ${at(t)}`, after: shotAt(b, t) });
-      else {
-        // The clip it's tied to is said by place, and only when it's another clip. Where it
-        // is in the picture is said in words, never as numbers.
-        const tied = (p: Project, id?: string) =>
-          id === undefined ? undefined : p.clips.findIndex((c) => c.id === id) + 1;
-        const diff = fields({ ...was, clip: tied(a, was.clip) }, { ...x, clip: tied(b, x.clip) }, [
-          "id",
-          "y",
-          "box",
-          ...(was.clip === x.clip ? ["clip"] : []),
-        ]);
-        const said = [
-          key === "texts" && raised(was, x),
-          key === "inserts" && placed((was as Insert).box, (x as Insert).box),
-          diff && `changed: ${diff}`,
-        ];
-        for (const what of said) {
-          if (!what) continue;
-          out.push({
-            text: `${name} at ${at(t)} ${what}`,
-            before: shotAt(a, when(a, was)),
-            after: shotAt(b, t),
-          });
-        }
+      const { kind, name } = named(x);
+      if (!was) {
+        out.push({
+          text: `${name} added at ${at(t)}`,
+          after: shotAt(b, t),
+          what: { noun: kind, id, verb: "added" },
+        });
+        continue;
+      }
+      // The clip it's tied to is said by place, and only when it's another clip. Where it
+      // is in the picture and when it starts and ends are said in words, never as numbers.
+      const tied = (p: Project, id?: string) =>
+        id === undefined ? undefined : p.clips.findIndex((c) => c.id === id) + 1;
+      const [was1, now1] = [tied(a, was.clip), tied(b, x.clip)];
+      const A = was as Record<string, unknown>;
+      const B = x as Record<string, unknown>;
+      const diff = fields(A, B, ["id", "y", "box", "from", "to", "at", "clip", "text"]);
+      const said = [
+        key === "texts" && raised(was, x),
+        key === "inserts" && placed((was as Insert).box, (x as Insert).box),
+        was.clip !== x.clip && (now1 ? `now goes with clip ${now1}` : "no longer goes with a clip"),
+        retimed(was, x),
+        A.text !== B.text && typeof B.text === "string" && `now reads "${B.text}"`,
+        diff && `changed: ${diff}`,
+      ];
+      for (const what of said) {
+        if (!what) continue;
+        // A text that now reads otherwise is named by what it read.
+        const shown = what.startsWith("now reads") ? named(was).name : name;
+        out.push({
+          text: `${shown} at ${at(t)} ${what}${was1 && what.startsWith("now goes") ? ` (was clip ${was1})` : ""}`,
+          before: shotAt(a, when(a, was)),
+          after: shotAt(b, t),
+          what: { noun: kind, id, verb: "changed" },
+        });
       }
     }
     for (const [id, x] of old) {
       if (!now.has(id)) {
         const t = when(a, x);
+        const { kind, name } = named(x);
         out.push({
-          text: `${`${kind} ${label(x as Record<string, unknown>)}`.trim()} removed (was at ${at(t)})`,
+          text: `${name} removed (was at ${at(t)})`,
           before: shotAt(a, t),
+          what: { noun: kind, id, verb: "removed" },
         });
       }
     }
@@ -223,20 +264,18 @@ export function describe(a: Project | undefined, b: Project | undefined): Change
     const y = B[key] as Record<string, unknown> | undefined;
     if (JSON.stringify(x) === JSON.stringify(y)) continue;
     if (key === "captions") {
-      if (!x || !y) out.push({ text: x ? "Captions turned off" : "Captions turned on" });
-      else {
-        const moved = raised(x, y);
-        const rest = fields(x, y, ["y"]);
-        if (moved) out.push({ text: `Captions ${moved}` });
-        if (rest) out.push({ text: `Captions changed: ${rest}` });
-      }
+      const what = { noun: "captions", verb: "changed" };
+      if (!x || !y)
+        out.push({
+          text: x ? "Captions turned off" : "Captions turned on",
+          what: { ...what, verb: x ? "turned off" : "turned on" },
+        });
+      else for (const text of captions(x, y)) out.push({ text, what });
     } else if (key === "look") {
+      const verb = y?.approved ? "approved" : y?.skipped ? "skipped" : "changed";
       out.push({
-        text: y?.approved
-          ? "look approved"
-          : y?.skipped
-            ? "look skipped"
-            : `look: ${fields(x ?? {}, y ?? {})}`,
+        text: verb === "changed" ? `look: ${fields(x ?? {}, y ?? {})}` : `look ${verb}`,
+        what: { noun: "look", verb },
       });
     } else if (typeof (x ?? y) === "object")
       out.push({ text: `${key}: ${fields(x ?? {}, y ?? {})}` });
@@ -255,11 +294,4 @@ export const read = (text: string | undefined): Project | undefined => {
   } catch {
     return;
   }
-};
-
-/** A one-line title for `changes`: the first, and how many more. */
-export const titleOf = (changes: Change[]) => {
-  const first = changes[0]?.text ?? "No changes";
-  const head = first.length > 72 ? `${first.slice(0, 71)}…` : first;
-  return changes.length > 1 ? `${head} (+${changes.length - 1} more)` : head;
 };

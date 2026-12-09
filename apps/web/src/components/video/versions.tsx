@@ -2,7 +2,7 @@ import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wir
 import { History } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { ago, UNSAVED } from "@/lib/video";
+import { ago, echoes, UNSAVED } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Compare } from "./compare";
@@ -119,7 +119,7 @@ function Card(props: {
           // biome-ignore lint/suspicious/noArrayIndexKey: as above.
           <li key={n} className="grid gap-1.5">
             <Pictures change={c} onCompare={() => props.onCompare(c)} />
-            <p className="text-sm">{c.text}</p>
+            {!echoes(v) && <p className="text-sm">{c.text}</p>}
           </li>
         ))}
       </ul>
