@@ -107,21 +107,25 @@ test("what the disk refuses, and a name Windows keeps, are said without a path",
     const res = await changing("rename", { kind: "pictures", name: "logo.png", to });
     expect([to, res.status]).toEqual([to, 400]);
   }
-  const folder = join(project.dir, "assets", "pictures");
-  chmodSync(folder, 0o555);
-  try {
-    for (const [what, done] of [
-      ["remove", "removed"],
-      ["rename", "renamed"],
-    ]) {
-      const res = await changing(what as string, { kind: "pictures", name: "logo.png", to: "x" });
-      expect([res.status, res.json.error]).toEqual([
-        409,
-        `logo.png couldn't be ${done}. It may be open in another app.`,
-      ]);
+  // A read-only folder only stops a delete or rename on POSIX. Windows ignores it, and Node
+  // opens files with delete sharing, so holding the file open doesn't force a refusal either.
+  if (process.platform !== "win32") {
+    const folder = join(project.dir, "assets", "pictures");
+    chmodSync(folder, 0o555);
+    try {
+      for (const [what, done] of [
+        ["remove", "removed"],
+        ["rename", "renamed"],
+      ]) {
+        const res = await changing(what as string, { kind: "pictures", name: "logo.png", to: "x" });
+        expect([res.status, res.json.error]).toEqual([
+          409,
+          `logo.png couldn't be ${done}. It may be open in another app.`,
+        ]);
+      }
+    } finally {
+      chmodSync(folder, 0o755);
     }
-  } finally {
-    chmodSync(folder, 0o755);
   }
   // Still mockingbird's read-only copy, so it can be removed once the disk lets it.
   expect((await changing("remove", { kind: "pictures", name: "logo.png" })).status).toBe(200);
