@@ -17,6 +17,18 @@ import type {
   ThreadVideo,
 } from "@mockingbird/wire";
 
+/**
+ * Whether the page can reach mockingbird (#414): `down` while nothing
+ * answers, `expired` once a newer start of it, with its new token, refuses
+ * this page. A new token comes only from a new link, never by itself.
+ */
+export type Link = "up" | "down" | "expired";
+
+export const DOWN =
+  "mockingbird isn't running. Run mockingbird workspace again, then open the link it prints.";
+export const EXPIRED =
+  "mockingbird has started again, with a new link. Open the workspace from the link it printed.";
+
 /** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
 export type Transport = {
   state(): Promise<State>;
@@ -42,6 +54,8 @@ export type Transport = {
   upload(file: File): Promise<string>;
   /** The user's agents and what they used. */
   agents(): Promise<AgentsReport>;
+  /** Each change in whether the page can reach mockingbird; returns the way to stop listening. */
+  link(fn: (l: Link) => void): () => void;
   /** Every message from the server; returns the way to stop listening. */
   subscribe(fn: (m: ServerMessage) => void): () => void;
   watch(thread: string): void;
@@ -49,10 +63,15 @@ export type Transport = {
 };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: "same-origin", ...init });
+  // A fetch that gets no answer fails with the browser's own words, such as "Failed to fetch".
+  const res = await fetch(path, { credentials: "same-origin", ...init }).catch(() => {
+    throw Object.assign(new Error(DOWN), { status: 0 });
+  });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const message = body?.error ?? `The workspace didn't answer (${res.status}).`;
+    const message =
+      body?.error ??
+      (res.status === 403 ? EXPIRED : `The workspace didn't answer (${res.status}).`);
     throw Object.assign(new Error(message), { status: res.status });
   }
   return body as T;
@@ -70,9 +89,16 @@ const id = encodeURIComponent;
 /** The server this page came from: HTTP for changes, one WebSocket for what happens. */
 export function http(): Transport {
   const listeners = new Set<(m: ServerMessage) => void>();
+  const linked = new Set<(l: Link) => void>();
   const watching = new Set<string>();
   let socket: WebSocket | undefined;
   let wait = 500;
+  let link: Link = "up";
+  const set = (l: Link) => {
+    if (l === link) return;
+    link = l;
+    for (const fn of linked) fn(l);
+  };
 
   const say = (m: ClientMessage) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m));
@@ -84,6 +110,7 @@ export function http(): Transport {
     socket = ws;
     ws.onopen = () => {
       wait = 500;
+      set("up");
       // The server forgets what a closed socket watched, so say it again.
       for (const thread of watching) say({ type: "watch", thread });
     };
@@ -91,8 +118,12 @@ export function http(): Transport {
       const m = JSON.parse(String(e.data)) as ServerMessage;
       for (const fn of listeners) fn(m);
     };
-    ws.onclose = () => {
+    ws.onclose = async () => {
       if (socket !== ws) return;
+      // A closed socket doesn't say why. Nothing answering is down; a refusal is a newer start.
+      const res = await fetch("/api/state", { credentials: "same-origin" }).catch(() => undefined);
+      if (res?.status === 403) return set("expired");
+      if (!res?.ok) set("down");
       setTimeout(connect, wait);
       wait = Math.min(wait * 2, 10_000);
     };
@@ -126,6 +157,10 @@ export function http(): Transport {
         })
       ).path,
     agents: () => call<AgentsReport>("/api/agents"),
+    link: (fn) => {
+      linked.add(fn);
+      return () => linked.delete(fn);
+    },
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);

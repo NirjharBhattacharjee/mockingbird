@@ -71,10 +71,19 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         </Button>
       </div>
       <div className="grid gap-1 px-3 pb-3">
-        <Button className="justify-start" onClick={() => setAsk("project")}>
+        <Button
+          className="justify-start"
+          disabled={w.link !== "up"}
+          onClick={() => setAsk("project")}
+        >
           <Plus /> New project
         </Button>
-        <Button variant="ghost" className="justify-start" onClick={addFolder}>
+        <Button
+          variant="ghost"
+          className="justify-start"
+          disabled={w.link !== "up"}
+          onClick={addFolder}
+        >
           <FolderOpen /> Open a folder
         </Button>
       </div>
@@ -155,6 +164,7 @@ function ProjectSection({
           variant="ghost"
           size="icon-sm"
           aria-label={`New thread in ${project.name}`}
+          disabled={w.link !== "up"}
           onClick={() => w.newThread(project.id)}
         >
           <Plus />

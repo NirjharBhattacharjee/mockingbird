@@ -288,6 +288,8 @@ export function fake(
     addFiles: (project, files) => library.addFiles(project, files),
     upload: async (file) => `/uploads/${file.name}`,
     agents: async () => fakeAgents(AGENTS),
+    // The fake is in the page itself, so it can't be out of reach.
+    link: () => () => {},
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);

@@ -1,5 +1,5 @@
 import { apply, type Item, READY, type State } from "@mockingbird/wire";
-import { CircleAlert, LoaderCircle, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, Unplug, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectLibrary } from "./components/library";
 import { Sidebar } from "./components/sidebar";
@@ -7,7 +7,7 @@ import { ThreadView } from "./components/thread-view";
 import { Button } from "./components/ui/button";
 import { type Workspace, WorkspaceContext } from "./lib/context";
 import { pageTitle } from "./lib/questions";
-import type { Transport } from "./lib/transport";
+import { DOWN, EXPIRED, type Link, type Transport } from "./lib/transport";
 import { cn } from "./lib/utils";
 
 /** The open thread lives in the address's #, so a reload opens it again. */
@@ -24,6 +24,7 @@ export function App({ transport: t }: { transport: Transport }) {
   const [current, setCurrent] = useState(fromHash);
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string>();
+  const [link, setLink] = useState<Link>("up");
   const [drawer, setDrawer] = useState(false);
   /** The project whose library is showing, over the thread, which stays as it is underneath. */
   const [library, setLibrary] = useState<string>();
@@ -58,8 +59,16 @@ export function App({ transport: t }: { transport: Transport }) {
       const thread = watched.current;
       if (thread) setItems((now) => apply(now, thread, m));
     });
+    // What failed while mockingbird couldn't be reached isn't left over once it can be.
+    const unlink = t.link((l) => {
+      setLink(l);
+      if (l === "up") setError(undefined);
+    });
     load();
-    return off;
+    return () => {
+      off();
+      unlink();
+    };
   }, [t, load]);
 
   useEffect(() => {
@@ -112,6 +121,7 @@ export function App({ transport: t }: { transport: Transport }) {
       state,
       run,
       current,
+      link,
       open: (thread) => {
         picks.current++;
         setCurrent(thread);
@@ -138,7 +148,7 @@ export function App({ transport: t }: { transport: Transport }) {
         }
       },
     };
-  }, [t, state, run, current]);
+  }, [t, state, run, current, link]);
 
   if (!w && error) {
     return (
@@ -190,7 +200,16 @@ export function App({ transport: t }: { transport: Transport }) {
           <Sidebar onClose={() => setDrawer(false)} />
         </aside>
         <main className="relative flex min-w-0 flex-1 flex-col">
-          {error && (
+          {link !== "up" && (
+            <p
+              role="status"
+              className="flex shrink-0 items-start gap-2 border-b bg-destructive/10 px-4 py-2 text-sm"
+            >
+              <Unplug className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+              {link === "down" ? DOWN : EXPIRED}
+            </p>
+          )}
+          {error && link === "up" && (
             <div
               role="alert"
               // Above the drawer and a dialog: what went wrong in one of them has to be readable.

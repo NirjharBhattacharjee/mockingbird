@@ -131,7 +131,7 @@ export function ThreadView(props: {
           title="Pick a thread"
           text="Each thread is one conversation with an agent about your video. Choose one from the list, or start a new one."
         >
-          <Button onClick={() => w.newThread(firstProject.id)}>
+          <Button disabled={w.link !== "up"} onClick={() => w.newThread(firstProject.id)}>
             <Plus /> New thread in {firstProject.name}
           </Button>
         </Empty>

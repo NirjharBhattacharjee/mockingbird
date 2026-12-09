@@ -237,7 +237,9 @@ flowchart LR
   it to the desktop window in the link. Opening the link trades the token
   for an `HttpOnly`, `SameSite=Strict` cookie and takes it out of the
   address. Tokens are compared in constant time, and a request without one
-  gets a 403.
+  gets a 403. The token is never kept, so a page opened before a restart
+  can't get back in by itself: it says mockingbird started again, and the
+  403 says to open the link `mockingbird workspace` printed.
 - **A page on another site can't drive it.** The server refuses a request
   whose `Host` isn't `127.0.0.1` or `localhost` on its own port (DNS
   rebinding), refuses one whose `Origin` isn't its own page, WebSockets

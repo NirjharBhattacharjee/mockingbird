@@ -81,7 +81,7 @@ test("every request needs the token, from this computer's own address", async ()
   const { r, base } = await start({ page });
   const none = await fetch(`${base}/api/state`);
   expect(none.status).toBe(403);
-  expect(await none.text()).toBe("Open the workspace from the link mockingbird gave you.");
+  expect(await none.text()).toEndWith("If it isn't running, run mockingbird workspace again.");
   expect(none.headers.get("cache-control")).toBe("no-store");
 
   const rebound = await fetch(`${base}/api/state`, {
@@ -97,8 +97,10 @@ test("every request needs the token, from this computer's own address", async ()
   expect(cookie).toContain("HttpOnly");
   expect(cookie).toContain("SameSite=Strict");
   expect(cookie).toContain("Path=/");
+  // A link from an earlier start says how to open the workspace again (#414).
   const wrong = await fetch(`${base}/?token=nope`, { redirect: "manual" });
   expect(wrong.status).toBe(403);
+  expect(await wrong.text()).toEndWith("If it isn't running, run mockingbird workspace again.");
 
   const withCookie = await fetch(`${base}/videos`, {
     headers: { cookie: cookie.split(";")[0] ?? "" },

@@ -76,7 +76,8 @@ export function Composer(props: {
   const send = async () => {
     const text = draft.text.trim();
     if (text && thread.running) setHeld(true);
-    if (!text || thread.running || uploading || sending) return;
+    // While mockingbird can't be reached the message stays in the box, to send once it can (#414).
+    if (!text || thread.running || uploading || sending || w.link !== "up") return;
     const attached = files;
     update((d) => ({ ...d, text: "", files: [], sending: true }));
     const sent = await w.run(async () => {
@@ -259,14 +260,19 @@ export function Composer(props: {
         )}
         <div className="ml-auto shrink-0 pl-1">
           {thread.running ? (
-            <Button variant="secondary" size="sm" onClick={() => w.run(() => w.t.stop(thread.id))}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={w.link !== "up"}
+              onClick={() => w.run(() => w.t.stop(thread.id))}
+            >
               <Square className="fill-current" /> <span className="max-sm:sr-only">Stop</span>
             </Button>
           ) : (
             <Button
               type="submit"
               size="sm"
-              disabled={!draft.text.trim() || uploading > 0 || sending}
+              disabled={!draft.text.trim() || uploading > 0 || sending || w.link !== "up"}
             >
               <ArrowUp /> <span className="max-sm:sr-only">Send</span>
             </Button>
