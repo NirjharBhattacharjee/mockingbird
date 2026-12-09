@@ -4,6 +4,7 @@ import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import { importFile, kindOf, library, linkThreads } from "./library.ts";
+import { FOLDER_GONE } from "./projects.ts";
 import { renders, send } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -138,6 +139,7 @@ export function files(ctx: Context & { home: string }) {
   return {
     async get(p: WorkspaceProject, what: string, req: Request, url: URL): Promise<Response> {
       const q = url.searchParams;
+      if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
       if (what === "") return Response.json(list(p));
       if (what === "file") {
         const found = file(p, q.get("path"));
@@ -161,6 +163,7 @@ export function files(ctx: Context & { home: string }) {
      * lose the rest.
      */
     add(p: WorkspaceProject, body: unknown): { files: Imported[] } {
+      if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
       const given = (body as Partial<ImportFiles> | null)?.files;
       const paths = Array.isArray(given) && given.every((f) => typeof f === "string" && f !== "");
       if (!paths || given.length === 0) throw new Refuse(400, "Pick the files to add.");

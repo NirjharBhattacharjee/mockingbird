@@ -1,11 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { scripted } from "@mockingbird/agents";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
 import { workspaceDb } from "../src/workspace/projects.ts";
-import { cleanup, setup } from "./workspace-setup.ts";
+import { cleanup, NOT_PLAIN, setup } from "./workspace-setup.ts";
 
-/** What the server takes that the page never sends (#428). */
+/** What the server takes that the page never sends (#428), and folders that went away (#415). */
 
 afterEach(cleanup);
 
@@ -78,4 +80,62 @@ test("a change by hand whose version couldn't be saved says so on the page", asy
   config(dir, "user.name", "mockingbird");
   await hand([{ op: "trim", id: "c1", to: 2 }]);
   expect((await video()).unsaved).toBeUndefined();
+});
+
+test("a project whose folder is gone is marked, and opening it where it went brings it back", async () => {
+  const { base, r, call } = await setup();
+  const headers = { authorization: `Bearer ${r.token}` };
+  const [p] = (await state(base, headers)).projects;
+  expect(p?.missing).toBeUndefined();
+  const moved = join(dirname(p?.dir ?? ""), "Film moved");
+  renameSync(p?.dir ?? "", moved);
+  expect((await state(base, headers)).projects[0]?.missing).toBe(true);
+  const lib = await fetch(`${base}/api/projects/${p?.id}/library`, { headers });
+  expect(lib.status).toBe(404);
+  expect(((await lib.json()) as { error: string }).error).toBe(
+    "This project's folder can't be found. If it was moved, open it from where it is now with Open a folder.",
+  );
+  expect((await call("/api/projects", { folder: moved })).json.project).toBe(p?.id);
+  const back = (await state(base, headers)).projects[0];
+  expect(back?.missing).toBeUndefined();
+  expect(back?.dir).toBe(moved);
+});
+
+test("a video whose project file is damaged is named, and its last good version can be gone back to", async () => {
+  const { file, video, call, thread } = await setup();
+  const good = readFileSync(file, "utf8");
+  writeFileSync(file, "{ not json");
+  const v = await video();
+  expect(v.damaged).toEqual(["Film"]);
+  expect(v.unsaved).toBe(true);
+  const last = v.versions[0]?.id;
+  expect((await call(`/api/threads/${thread}/back`, { version: last })).status).toBe(200);
+  expect(readFileSync(file, "utf8")).toBe(good);
+  expect((await video()).damaged).toBeUndefined();
+});
+
+test("keeping or going back in a thread whose folder is gone says so in words", async () => {
+  const { call, thread, dir, video } = await setup();
+  const last = (await video()).versions[0]?.id;
+  rmSync(dir, { recursive: true, force: true });
+  const kept = await call(`/api/threads/${thread}/keep`, {});
+  const back = await call(`/api/threads/${thread}/back`, { version: last });
+  for (const r of [kept, back]) {
+    expect(r.status).toBe(409);
+    expect(String(r.json.error)).toStartWith("This thread's files can't be found");
+    expect(String(r.json.error)).not.toMatch(NOT_PLAIN);
+  }
+});
+
+test("keeping or going back when the project's folder is gone says so in words", async () => {
+  const { call, thread, video, base, r } = await setup();
+  const last = (await video()).versions[0]?.id;
+  const [p] = (await state(base, { authorization: `Bearer ${r.token}` })).projects;
+  renameSync(p?.dir ?? "", `${p?.dir}-moved`);
+  const kept = await call(`/api/threads/${thread}/keep`, {});
+  const back = await call(`/api/threads/${thread}/back`, { version: last });
+  for (const x of [kept, back]) {
+    expect(x.status).toBe(409);
+    expect(String(x.json.error)).toStartWith("This project's folder can't be found");
+  }
 });

@@ -94,6 +94,10 @@ export const madeWhen = (o: Output, now = Date.now()) =>
 export const emptied = (shown: Output | undefined, tl: Timeline | undefined) =>
   !!shown && !!tl && tl.clips.length === 0 && (shown.video ?? tl.name) === tl.name;
 
+/** What the timeline says about a video whose project file can't be read (#415). */
+export const damagedSaid = (name: string, several: boolean) =>
+  `${several ? `The file of the video ${name}` : "This video's file"} is damaged, so its timeline can't be shown. Go back to a version from before it broke, under What changed.`;
+
 /** What the versions say when the thread holds changes no version has (#428, #415). */
 export const UNSAVED =
   "The latest changes to this video aren't saved as a version, so going back won't bring them back. Going back to the newest version undoes them.";

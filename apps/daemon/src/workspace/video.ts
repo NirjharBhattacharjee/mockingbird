@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
@@ -7,7 +7,7 @@ import { changes, differs, goBack, keep, unsaved, versions } from "@mockingbird/
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo, Video } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import type { Drafts } from "./draft.ts";
-import { videos } from "./projects.ts";
+import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { older, remove, renders, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -201,6 +201,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return []; // a project file that can't be read is left out
       }
     });
+    let damaged: string[] = [];
+    try {
+      damaged = damagedVideos(t.dir);
+    } catch {
+      // A thread whose folder is gone has no videos to be damaged.
+    }
     let canKeep = false;
     try {
       canKeep = differs(t.dir);
@@ -216,12 +222,22 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       timelines,
       canKeep,
       ...(rendering && { rendering }),
+      ...(damaged.length > 0 && { damaged }),
       ...(behind && { unsaved: true as const }),
     };
   }
 
   const idle = (t: WorkspaceThread, what: string) => {
     if (turns.running(t.id)) throw new Refuse(409, `Wait for the agent to finish before ${what}.`);
+  };
+
+  /** Refuses in words when the thread's folder or its project's is gone (#415), before git says it with a path. */
+  const there = (t: WorkspaceThread, what: string) => {
+    const project = ctx.ws.project(t.projectId);
+    if (project && !existsSync(project.dir)) throw new Refuse(409, FOLDER_GONE);
+    if (!existsSync(t.dir)) {
+      throw new Refuse(409, `This thread's files can't be found, so ${what}.`);
+    }
   };
 
   return {
@@ -261,6 +277,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
     back(t: WorkspaceThread, body: unknown): object {
       idle(t, "going back");
+      there(t, "it can't go back");
       const version = (body as Partial<GoBack> | null)?.version;
       if (typeof version !== "string" || !versions(t.dir).some((v) => v.id === version)) {
         throw new Refuse(400, "That version isn't one of this thread's. Reload the page.");
@@ -280,6 +297,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
     keep(t: WorkspaceThread): object {
       idle(t, "keeping this edit");
+      there(t, "there's nothing to keep");
       keep(t.dir, t.title);
       ctx.changed();
       return {};

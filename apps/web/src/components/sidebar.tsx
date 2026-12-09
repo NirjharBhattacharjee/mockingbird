@@ -89,7 +89,12 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
       </div>
       <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {projects.map((p) => (
-          <ProjectSection key={p.id} project={p} onRename={(t) => setAsk({ rename: t })} />
+          <ProjectSection
+            key={p.id}
+            project={p}
+            onRename={(t) => setAsk({ rename: t })}
+            onFind={addFolder}
+          />
         ))}
       </nav>
       <div className="border-t p-3">
@@ -147,9 +152,12 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
 function ProjectSection({
   project,
   onRename,
+  onFind,
 }: {
   project: Project;
   onRename: (t: Thread) => void;
+  /** Opens a folder: the moved project's, once the user points at where it went (#415). */
+  onFind: () => void;
 }) {
   const w = useWorkspace();
   const [settled, setSettled] = useState(false);
@@ -190,6 +198,20 @@ function ProjectSection({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {project.missing && (
+        <div role="alert" className="mx-2 my-1 grid gap-2 rounded-md border px-2.5 py-2 text-sm">
+          <p>This project's folder can't be found. If it was moved, point at where it went.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            disabled={w.link !== "up"}
+            onClick={onFind}
+          >
+            <FolderOpen /> Find its folder
+          </Button>
+        </div>
+      )}
       <button
         type="button"
         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"

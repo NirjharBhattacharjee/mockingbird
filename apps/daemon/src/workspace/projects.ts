@@ -38,6 +38,10 @@ export function workspaceDb(home = mockingbirdHome()): Workspace {
   return openWorkspace(join(home, "workspace.db"));
 }
 
+/** What a project whose folder is gone answers (#415). */
+export const FOLDER_GONE =
+  "This project's folder can't be found. If it was moved, open it from where it is now with Open a folder.";
+
 /** Where threads are kept: outside every project folder, and outside `.git`. */
 export const threadsHome = (home = mockingbirdHome()) => join(home, "threads");
 
@@ -84,6 +88,22 @@ export function videos(dir: string): Video[] {
   }
   look(dir);
   return out;
+}
+
+/**
+ * The videos in `videos/<name>/` whose project file can't be read (#415).
+ * `videos` leaves them out: elsewhere a JSON file that isn't a project file
+ * is some other file, but there it's a damaged video.
+ */
+export function damagedVideos(dir: string): string[] {
+  const inVideos = join(dir, "videos");
+  if (!existsSync(inVideos)) return [];
+  return readdirSync(inVideos)
+    .sort()
+    .filter((d) => {
+      const file = join(inVideos, d, "project.json");
+      return isA(file, "isFile") && !read(readFileSync(file, "utf8"));
+    });
 }
 
 /** A new, empty video in the project, saved as a version. Returns its project file. */

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { newThread } from "@mockingbird/versions";
@@ -67,6 +67,7 @@ export function api(
         dir: p.dir,
         videos: list,
         archived: p.archivedAt !== undefined,
+        ...(!existsSync(p.dir) && { missing: true as const }),
         threads: ws.threads(p.id).map(thread),
       };
     }),

@@ -18,7 +18,9 @@ are and stay usable without it.
 
 - **Projects.** A project is a folder holding one video or several, with the
   footage, assets and renders they use. An archived project leaves the list,
-  and opening its folder again brings it back.
+  and opening its folder again brings it back. A project whose folder was
+  moved or deleted says so in the list, and Find its folder opens it from
+  where it is now; nothing is moved or deleted for the user.
 - **Threads.** A thread is a conversation with an agent about a video. Each
   thread works on its own copy of the edit, so two threads never overwrite
   each other. A finished thread is settled, which archives it.
@@ -239,6 +241,19 @@ so a thread taken out of the archive shows no preview until a new one is
 made. Only files `render` named as drafts, finished and in the thread's
 folder, are ever removed; `render`, `motion` and `screen_normalize` refuse
 to give anything else such a name.
+
+When something is missing or damaged (#415, #428). `State` marks a project
+whose folder can't be found as `missing`, and its library, keeping and
+going back answer with a sentence that says so rather than git's words.
+A thread whose own folder is gone says that too. `ThreadVideo` names the
+videos whose project file can't be read (`damaged`), and the timeline says
+the file is damaged and that a version from before can be gone back to.
+It says `unsaved` when the thread holds changes no version has, such as a
+version that couldn't be saved, and the newest version can then be gone
+back to as well. The server takes control characters out of a title's
+words and a thread's or project's name, and a version's note can't hold
+them either. A model has to be one the agent lists, when it lists any, and
+a request whose body isn't a JSON object is refused in words.
 
 Each project has a library (#392), opened from the project in the list
 and shown over the page, so the thread underneath keeps its conversation
