@@ -1,5 +1,7 @@
+import { relative, sep } from "node:path";
 import type { Effort, StartOptions, ToolServer } from "@mockingbird/agents";
 import type { WorkspaceThread } from "@mockingbird/store";
+import { videos } from "./projects.ts";
 
 /**
  * What every agent is told about where it is. The people it talks to edit
@@ -33,5 +35,19 @@ export const startOptions = (
   model: row.model,
   effort: row.effort as Effort | undefined,
   servers: inThread(servers, row.dir),
-  instructions: INSTRUCTIONS,
+  instructions: `${INSTRUCTIONS}\n${already(row.dir)}`,
 });
+
+/**
+ * The videos already in the conversation, so the agent edits the project's
+ * own (empty at first) and doesn't make a second, which the user then
+ * finds beside an empty first one (#401).
+ */
+function already(dir: string): string {
+  const list = videos(dir).map(
+    (v) => `"${v.name}" (${relative(dir, v.file).split(sep).join("/")})`,
+  );
+  return list.length
+    ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, and make another video only when the user asks for one.`
+    : "- This project has no video yet: make one, videos/<name>/project.json, named after the project.";
+}

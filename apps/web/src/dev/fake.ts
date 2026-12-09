@@ -134,7 +134,10 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
       dir: "/Users/me/Movies/Podcast 12",
       videos: [],
       archived: false,
-      threads: [thread("t4", "p2", "Trim the intro", 7_200_000)],
+      threads: [
+        thread("t4", "p2", "Trim the intro", 7_200_000),
+        thread("t5", "p2", "A short from the middle", 10_800_000),
+      ],
     },
   ];
   const items = new Map<string, Item[]>([["t1", conversation(now - 600_000)]]);

@@ -118,7 +118,13 @@ Beside the conversation the page shows the thread's video (#382), from
 `<project>-draft-N.mp4`; a file still being written, or one the project
 plays, isn't listed), its last 30 versions with what each changed, and
 a timeline per project file. A render says which video it's of when its
-name starts with a project file's name, or when its folder holds only one. A timeline also says where things sit in the
+name starts with a project file's name, or when its folder holds only one.
+The timeline shows the video the picture is of (#401): the one the user
+picked, until a newer render arrives; then the one the shown render is of;
+then the first video with clips, so an empty first video never hides a cut.
+The agent is told which videos the conversation already has, and to put
+the edit in one of them, even an empty one, unless the user asks for
+another video. A timeline also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in

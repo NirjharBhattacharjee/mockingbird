@@ -244,6 +244,14 @@ export function fakeVideo(o: {
     if (!v) {
       v = thread === "t1" || thread === "t2" ? rich(now) : empty();
       if (thread === "t4") v.timelines = [rough()];
+      if (thread === "t5") {
+        // The agent made a second video and rendered that one (#401).
+        const short = { ...rough(), name: "Episode 12 short", clips: rough().clips.slice(1) };
+        v.timelines = [rough(), short];
+        v.outputs = [
+          { name: "s.webm", url: "", at: now, bytes: 1, draft: true, video: short.name },
+        ];
+      }
       videos.set(thread, v);
     }
     return v;

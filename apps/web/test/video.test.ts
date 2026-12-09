@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Item } from "@mockingbird/wire";
+import type { Item, Output, Timeline } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
-import { ago, blocks, clock, refreshes, wait } from "../src/lib/video.ts";
+import { ago, blocks, clock, refreshes, shownOf, timelineOf, wait } from "../src/lib/video.ts";
 
 const NOW = Date.UTC(2026, 11, 8, 12);
 
@@ -71,4 +71,57 @@ test("the fake's video: going back adds a version, keeping clears the banner", a
   await t.keep("t1");
   expect((await t.video("t1")).canKeep).toBe(false);
   expect((await t.video("t4")).outputs).toEqual([]);
+});
+
+const empty = (name: string): Timeline => ({
+  name,
+  length: 0,
+  clips: [],
+  texts: [],
+  inserts: [],
+  sound: [],
+  captions: false,
+});
+const cut = (name: string): Timeline => ({
+  ...empty(name),
+  length: 4,
+  clips: [{ id: "c1", start: 0, length: 4, label: "Take" }],
+});
+const render = (name: string, video?: string): Output => ({
+  name,
+  url: "",
+  at: 0,
+  bytes: 1,
+  draft: true,
+  ...(video && { video }),
+});
+
+test("the timeline is of the video the picture is of (#401)", () => {
+  // The project's empty video first, and the agent's second video rendered.
+  const one = {
+    timelines: [empty("Talk"), cut("talk-short")],
+    outputs: [render("b", "talk-short")],
+  };
+  expect(timelineOf(one, shownOf(one.outputs))?.name).toBe("talk-short");
+  // Two videos with clips: it follows the render, not the first in the list.
+  const two = { timelines: [cut("Talk"), cut("Talk 60s")], outputs: [render("b", "Talk 60s")] };
+  expect(timelineOf(two, shownOf(two.outputs))?.name).toBe("Talk 60s");
+  // An older render picked by the user is of the first video, and the timeline goes with it.
+  const old = { ...two, outputs: [...two.outputs, render("a", "Talk")] };
+  expect(timelineOf(old, shownOf(old.outputs, { name: "a", newest: "b" }))?.name).toBe("Talk");
+  // No render says which video: the first with clips, so an empty one never hides a cut.
+  expect(timelineOf({ ...one, outputs: [render("x")] }, render("x"))?.name).toBe("talk-short");
+  expect(timelineOf({ timelines: [], outputs: [] }, undefined)).toBeUndefined();
+});
+
+test("a video or render the user picked holds until a newer render arrives", () => {
+  const v = { timelines: [cut("Talk"), cut("Talk 60s")], outputs: [render("b", "Talk 60s")] };
+  const picked = { name: "Talk", newest: "b" };
+  expect(timelineOf(v, shownOf(v.outputs), picked)?.name).toBe("Talk");
+  const newer = { ...v, outputs: [render("c", "Talk 60s"), ...v.outputs] };
+  expect(timelineOf(newer, shownOf(newer.outputs), picked)?.name).toBe("Talk 60s");
+  expect(shownOf(newer.outputs, { name: "b", newest: "b" })?.name).toBe("c");
+  expect(shownOf(newer.outputs, { name: "b", newest: "c" })?.name).toBe("b");
+  // Before anything is rendered, a pick holds too.
+  expect(timelineOf({ ...v, outputs: [] }, undefined, { name: "Talk 60s" })?.name).toBe("Talk 60s");
 });
