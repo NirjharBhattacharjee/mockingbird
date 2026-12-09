@@ -101,7 +101,9 @@ function conversation(start: number): Item[] {
 }
 
 /** `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
-export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transport {
+export function fake(
+  o: { delay?: number; hold?: () => boolean; save?: () => number } = {},
+): Transport {
   const delay = o.delay ?? 40;
   const now = Date.now();
   const thread = (id: string, project: string, title: string, ago: number, more = {}): Thread => ({
@@ -270,6 +272,7 @@ export function fake(o: { delay?: number; hold?: () => boolean } = {}): Transpor
     keep: (id) => video.keep(id),
     edit: async (id, e) => {
       idle(id);
+      await new Promise((r) => setTimeout(r, o.save?.() ?? 0));
       await video.edit(id, e);
     },
     render: async (id, r) => {

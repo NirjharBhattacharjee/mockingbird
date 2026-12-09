@@ -49,7 +49,7 @@ export function TimelineView(props: {
   const row = { time: props.time, onSeek: props.onSeek };
 
   const edit = (ops: HandOp[]) => {
-    if (!tl || off || ops.length === 0) return;
+    if (!tl || working || ops.length === 0) return;
     // A field that commits as focus leaves it isn't the active element any more.
     from.current = (document.activeElement as HTMLElement | null)?.dataset.hand ?? left.current;
     hand.edit(tl.name, ops);
@@ -184,6 +184,7 @@ export function TimelineView(props: {
               tl={tl}
               time={props.time}
               disabled={off}
+              locked={working}
               onOps={edit}
             />
           ) : picked?.kind === CAPTIONS && captions ? (

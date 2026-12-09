@@ -30,10 +30,17 @@ export function Inspector(props: {
   tl: Timeline;
   /** Where the player is, in seconds. */
   time: number;
+  /** The buttons are off: the agent is working, or a change is being made. */
   disabled: boolean;
+  /**
+   * The fields are off: the agent is working. While a change is made they
+   * stay on (#424), so the one a person moved to keeps the keyboard and
+   * what's typed in it, and its change waits for the one before.
+   */
+  locked: boolean;
   onOps: (ops: HandOp[]) => void;
 }) {
-  const { kind, bar, tl, disabled, onOps } = props;
+  const { kind, bar, tl, disabled, locked, onOps } = props;
   const hint = useId();
   const cut = kind === "clip" ? split(bar, props.time) : [];
 
@@ -58,7 +65,7 @@ export function Inspector(props: {
       label={label}
       name={name}
       value={String(Number(value.toFixed(2)))}
-      disabled={disabled}
+      disabled={locked}
       onCommit={(typed) => onOps(ops(typed.trim() === "" ? Number.NaN : Number(typed)))}
     />
   );
@@ -78,7 +85,7 @@ export function Inspector(props: {
         <Field
           label="Words"
           value={bar.text ?? bar.label}
-          disabled={disabled}
+          disabled={locked}
           onCommit={(text) => onOps(show(bar, { text }))}
         />
       )}

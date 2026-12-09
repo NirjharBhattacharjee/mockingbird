@@ -199,6 +199,56 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
   }, 60_000);
 
+  test("a field left for the next one saves while focus stays where the person put it (#424)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    // Each change takes 300 ms to save, as it did on the server where this was seen.
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const value = (name: string) => page.eval<string>(`${hand(name)}.value`);
+
+    // The clip is 30 to 61 of its footage. A new start, Tab, a new end typed once the start has
+    // saved, Enter: the end goes into "Ends at".
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("32");
+    await page.key("Tab");
+    await Bun.sleep(450);
+    expect(await focused(page)).toBe("Ends at");
+    await page.eval(`${hand("Ends at")}.select()`);
+    await page.text("50");
+    await page.key("Enter");
+    await saved(page, start + 1);
+    expect([await value("Starts at"), await value("Ends at")]).toEqual(["32", "50"]);
+    expect(await focused(page)).toBe("Ends at");
+
+    // The same with a click on "Ends at": focus is still there once the start has saved.
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("33");
+    const end = await page.eval<{ x: number; y: number }>(`(() => {
+      const b = ${hand("Ends at")}.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    })()`);
+    await page.mouse("down", end.x, end.y);
+    await page.mouse("up", end.x, end.y);
+    await saved(page, start + 2);
+    await Bun.sleep(100);
+    expect(await focused(page)).toBe("Ends at");
+    expect(await value("Starts at")).toBe("33");
+
+    // Two changes 30 ms apart both land: the second waits for the first.
+    await page.eval(`${hand("Ends at")}.select()`);
+    await page.text("45");
+    await page.key("Enter");
+    await Bun.sleep(30);
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("31");
+    await page.key("Enter");
+    await saved(page, start + 4);
+    expect([await value("Starts at"), await value("Ends at")]).toEqual(["31", "45"]);
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:26");
+  }, 30_000);
+
   test("a text, an overlay and a sound, and then a preview", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

@@ -177,7 +177,9 @@ the edit tool's `set` of the captions with everything else about them kept.
 A place has to be inside the picture, and a box at least a hundredth of it
 each way. A box that follows something can't be moved by hand, and a video
 without captions has none to move. Each of those is refused with a
-sentence saying why.
+sentence saying why. The page sends one change at a time: a change made
+while another is saved waits for it, and the timeline's fields stay on
+meanwhile, so the one a person moved to keeps the keyboard (#424).
 
 The page marks each of these over the player at the moment the playhead
 is on, and a mark can be clicked, dragged or moved with the arrow keys. An
