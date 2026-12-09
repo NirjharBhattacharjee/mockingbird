@@ -202,6 +202,10 @@ without captions has none to move. Each of those is refused with a
 sentence saying why. The page sends one change at a time: a change made
 while another is saved waits for it, and the timeline's fields stay on
 meanwhile, so the one a person moved to keeps the keyboard (#424).
+A refusal's sentence goes when something else is
+selected or the rows are shut, and a selection whose bar has gone from the
+timeline is let go of, so it isn't selected again when the bar comes back
+by going back to an earlier version (#416).
 
 The page marks each of these over the player at the moment the playhead
 is on, and a mark can be clicked, dragged or moved with the arrow keys. An
@@ -455,6 +459,16 @@ itself when the same engine answers again. An engine started again has a
 new token, which the old page can't have, so the line then says to open the
 link `mockingbird workspace` printed, and the page stops trying. A link
 without the token, or with an old one, says the same.
+
+The open conversation is in the address's `#`. Opening one adds a step that
+Back and Forward return to, and another conversation's address put over this
+window's opens that one. The token is never in the address: the server takes
+it out with a redirect and keeps it in a cookie. A link in an agent's reply
+opens in a tab of its own that has no hold on the workspace and isn't told
+where it came from. A dialog closed any way gives focus back to the button
+that opened it. A message the person sends comes into view, even from far up
+the conversation. A double click on a project's New thread makes one
+conversation, and on Send, one message (#411, #416).
 
 A new project's folder takes the project's name. When the name has
 characters a folder can't (`/ \ : * ? " < > |`, or a dot at either end),

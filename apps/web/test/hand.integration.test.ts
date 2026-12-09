@@ -336,6 +336,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:31");
   }, 30_000);
 
+  test("a refusal clears when something else is selected or the rows are shut (#416)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const refused = `document.body.innerText.includes("past the end of the footage")`;
+    await fill(page, "Ends at", "9000");
+    await page.until(refused);
+    await pick(page, "Clips", "The laugh");
+    expect(await page.eval<boolean>(refused)).toBe(false);
+
+    await fill(page, "Ends at", "9000");
+    await page.until(refused);
+    await page.eval(`${q("[data-rows]")}.click()`);
+    await page.eval(`${q("[data-rows]")}.click()`);
+    await page.until(q('[data-row="Sound"]'));
+    expect(await page.eval<boolean>(refused)).toBe(false);
+  }, 30_000);
+
+  test("a clip selected and then deleted isn't selected again by going back (#416)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Last word");
+    await press(page, "Delete");
+    await saved(page, start);
+    expect(await clips(page)).not.toContain("Last word");
+    await page.click("Go back to this", 'section[aria-label="Video"] button');
+    await page.click("Go back", '[role="dialog"] button');
+    await saved(page, start + 1);
+    await page.until(
+      `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].some((b) => b.title === "Last word")`,
+    );
+    // The clip is back and nothing is selected, its fields shut.
+    expect(
+      await page.eval<number>(`${q('[data-row="Clips"] [aria-pressed="true"]')} ? 1 : 0`),
+    ).toBe(0);
+    expect(await page.eval<boolean>(`!${q('section[aria-label^="Clip:"]')}`)).toBe(true);
+  }, 30_000);
+
   test("a decimal comma, a number that can't be used, and a drag past the other end (#423)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

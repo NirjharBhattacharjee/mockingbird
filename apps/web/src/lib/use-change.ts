@@ -68,5 +68,7 @@ export function useChange(video: ThreadVideo, reload: () => void) {
     if (busy || out.current) waiting.current.push(call);
     else go(call);
   };
-  return { busy, error, run };
+  /** Forgets the last no, as when the person moves on to something else. */
+  const clear = () => setError(undefined);
+  return { busy, error, run, clear };
 }

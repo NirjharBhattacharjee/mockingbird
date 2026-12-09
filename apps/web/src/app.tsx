@@ -77,13 +77,28 @@ export function App({ transport: t }: { transport: Transport }) {
     watched.current = current;
     // What went wrong before is about what was open then, not what's open now (#412).
     setError(undefined);
-    const hash = current ? `#${encodeURIComponent(current)}` : "";
-    history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+    // A thread the person opened is a step back and forward can take. A change made by one of them
+    // already shows in the address, so it adds none (#416). The address never holds the token.
+    if (fromHash() !== current) {
+      const hash = current ? `#${encodeURIComponent(current)}` : "";
+      history.pushState(null, "", `${location.pathname}${location.search}${hash}`);
+    }
     setItems([]);
     if (!current) return;
     t.watch(current);
     return () => t.unwatch(current);
   }, [t, current]);
+
+  // Back and forward, and another conversation's address pasted over this one, open that conversation.
+  useEffect(() => {
+    const moved = () => {
+      picks.current++;
+      setCurrent(fromHash());
+      setDrawer(false);
+    };
+    addEventListener("hashchange", moved);
+    return () => removeEventListener("hashchange", moved);
+  }, []);
 
   useEffect(() => {
     if (!state) return;

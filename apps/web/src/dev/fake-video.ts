@@ -300,23 +300,11 @@ export function fakeVideo(o: {
 
   return {
     clip,
+    made,
     video: async (thread: string): Promise<ThreadVideo> => {
       const url = (await clip) ?? "";
       const v = made(thread);
       return structuredClone({ ...v, outputs: v.outputs.map((o) => ({ ...o, url })) });
-    },
-    back: async (thread: string, version: string) => {
-      const v = made(thread);
-      const to = v.versions.find((x) => x.id === version);
-      if (!to) throw new Error("That version isn't there any more.");
-      v.versions.unshift({
-        id: `v${v.versions.length + 1}`,
-        at: Date.now(),
-        title: `Went back to “${to.title}”`,
-        changes: [{ text: `The video is back to how it was at “${to.title}”.` }],
-      });
-      v.canKeep = true;
-      for (const x of v.outputs) x.stale = true;
     },
     keep: async (thread: string) => {
       made(thread).canKeep = false;

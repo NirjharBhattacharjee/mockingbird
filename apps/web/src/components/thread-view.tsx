@@ -196,12 +196,18 @@ export function ThreadView(props: {
 function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  /** The person's latest message as of the last look, so a new one can be told from one that was there. */
+  const sent = useRef<string>(undefined);
   const last = props.items.length - 1;
   const rows = useMemo(() => steps(props.items), [props.items]);
   const ticking = props.thread.running && !props.thread.waiting;
-  // Keep the newest words in view, unless the user has scrolled up to read.
+  // Keep the newest words in view, unless the user has scrolled up to read. What they've just
+  // sent comes into view whatever they were reading (#416).
   useLayoutEffect(() => {
     const el = box.current;
+    const mine = props.items.findLast((i) => i.kind === "user")?.id;
+    if (mine && mine !== sent.current) following.current = true;
+    sent.current = mine;
     if (el && following.current) el.scrollTop = el.scrollHeight;
   });
 
