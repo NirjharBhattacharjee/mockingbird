@@ -136,9 +136,17 @@ any file the thread made that its edit plays and no version holds, such as
 a motion clip. The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it. Agents didn't
-always listen (#397), so the engine holds `render` to the thread.
-`screen_render`, `motion` and `look` aren't held to it yet, and their
-renders can still land beside their source, outside the thread. The
+always listen (#397), so the engine holds `render` and `edit` to the
+thread. An agent that lists the thread's folder sees where its `footage`
+link leads, and took the project folder's own `videos/` for the place to
+edit, once deleting a file there (#400). So in a thread `edit` refuses any
+project file but the thread's own, reading included, with a sentence that
+says the outside file is the project's own copy, to leave it as it is, and
+which file to edit instead. The agent is also told to use paths through
+the thread's folder. `screen_render`, `motion` and `look` aren't held to
+it yet, and their renders can still land beside their source, outside the
+thread: holding them needs the check moved below the project domain,
+which they may not import. The
 workspace starts its agents' engine with `MOCKINGBIRD_THREAD` set to the
 thread's folder, and an engine started inside a thread's folder (the
 user's own plugin, started by the same agent) finds the thread from

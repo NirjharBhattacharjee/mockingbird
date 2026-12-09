@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { threadDir } from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -72,20 +73,27 @@ function within(dir: string, path: string): string[] | undefined {
 }
 
 /**
+ * Whether `project` is one of the thread's project files: one the page lists,
+ * by its own name, at the top of the thread or in videos/<name>/. A link
+ * there is fine while it leads inside the thread. The page lists .json
+ * files only, and never shows a render from a folder it skips.
+ */
+function threadsOwn(thread: string, project: string): boolean {
+  const at = within(thread, join(real(dirname(project)), basename(project)));
+  const listed =
+    at?.at(-1)?.endsWith(".json") &&
+    (at.length === 1 || (at.length === 3 && at[0] === "videos" && !SKIP.has(at[1] as string)));
+  return !!listed && !!within(thread, real(project));
+}
+
+/**
  * Refuses a render in a thread that the user wouldn't see: anything but one
  * of the thread's project files, or a file put where the page doesn't look.
  */
 export function renderInThread(project: string | undefined, out: string | undefined): void {
   const thread = threadOf();
   if (!thread) return;
-  // The page lists a project file by its own name, at the top of the thread
-  // or in videos/<name>/. A link there is fine while it leads inside the thread.
-  const at = project && within(thread, join(real(dirname(project)), basename(project)));
-  // It lists .json files only, and never shows a render from a folder it skips.
-  const listed =
-    at?.at(-1)?.endsWith(".json") &&
-    (at.length === 1 || (at.length === 3 && at[0] === "videos" && !SKIP.has(at[1] as string)));
-  if (!project || !listed || !within(thread, real(project))) {
+  if (!project || !threadsOwn(thread, project)) {
     throw new Error(
       `This folder is a conversation in mockingbird's workspace, and the user only sees renders of its project files. Put the cut in this folder's project file, ${join(thread, "videos", "<name>", "project.json")}, with \`edit\`, then render that file with \`project\`.`,
     );
@@ -95,5 +103,34 @@ export function renderInThread(project: string | undefined, out: string | undefi
     throw new Error(
       "In mockingbird's workspace a render stays in the conversation's folder, where the user sees it. Leave out `out`, and the render goes beside its project file.",
     );
+  }
+}
+
+/**
+ * Refuses an edit in a thread of anything but one of its project files
+ * (#400). The project folder's own project file changes only when the user
+ * keeps a version, and an agent that reached it through the thread's
+ * footage link took it for the place to edit, and once deleted it.
+ */
+export function editInThread(project: string): void {
+  const thread = threadOf();
+  if (!thread || threadsOwn(thread, project)) return;
+  const parts = resolve(project).split(sep);
+  const name = parts.at(-3) === "videos" ? (parts.at(-2) as string) : "<name>";
+  const mine = join(thread, "videos", name, "project.json");
+  const whose = projectsOwn(thread, project)
+    ? "It's the project's own copy of the video, which changes only when the user keeps a version: leave it as it is, and never delete it."
+    : "It's outside this conversation's folder.";
+  throw new Error(
+    `This folder is a conversation in mockingbird's workspace, and ${project} isn't one of its project files. ${whose} Make the change in this conversation's copy, ${mine}, with \`edit\`.`,
+  );
+}
+
+/** Whether `file` is in the project folder the thread was made from. */
+function projectsOwn(thread: string, file: string): boolean {
+  try {
+    return !!within(threadDir(thread, ""), real(file));
+  } catch {
+    return false; // a thread made some other way, or no git: the plainer sentence
   }
 }

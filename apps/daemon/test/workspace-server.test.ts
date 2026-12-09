@@ -346,6 +346,7 @@ test("after a restart the conversation is there and the next turn resumes its se
   });
   // The workspace's engine by its name, not "any tool with mockingbird in its name" (#418).
   expect(starts[0]?.instructions).toContain('the tool server named exactly "mockingbird"');
+  expect(starts[0]?.instructions).toContain("never edit, move or delete anything there"); // #400
   expect(t.items(thread).map((i) => i.id)).toContain("2/user");
   // Two servers and two saved turns take over the default 5 s on a Windows runner.
 }, 20_000);
