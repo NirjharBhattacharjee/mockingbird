@@ -1,4 +1,4 @@
-import type { Bar, Item } from "@mockingbird/wire";
+import type { Bar, Item, Output, ThreadVideo, Timeline } from "@mockingbird/wire";
 
 /** The pure parts of the video panel, kept apart so they're tested without a browser. */
 
@@ -48,3 +48,36 @@ export const refreshes = (item: Item) =>
 
 /** How long to wait before the next fetch so there's at most one every `gap` ms. */
 export const wait = (last: number, now: number, gap = 1000) => Math.max(0, last + gap - now);
+
+/** Something the user chose (a render, a video), and the newest render when they chose it. */
+export type Choice = { name: string; newest?: string };
+
+/** What the user chose, while no render newer than what they saw has arrived. */
+const holding = (choice: Choice | undefined, outputs: Output[]) =>
+  choice && choice.newest === outputs[0]?.name ? choice.name : undefined;
+
+/** The render the player shows: the one the user picked, until a newer render arrives and plays instead. */
+export function shownOf(outputs: Output[], picked?: Choice): Output | undefined {
+  const name = holding(picked, outputs);
+  return outputs.find((o) => o.name === name) ?? outputs[0];
+}
+
+/**
+ * The video whose timeline shows (#401): the one the user picked, until a
+ * newer render arrives; then the one the picture is of; then the first
+ * with something on its timeline.
+ */
+export function timelineOf(
+  v: Pick<ThreadVideo, "timelines" | "outputs">,
+  shown: Output | undefined,
+  picked?: Choice,
+): Timeline | undefined {
+  const named = (name?: string) =>
+    name === undefined ? undefined : v.timelines.find((t) => t.name === name);
+  return (
+    named(holding(picked, v.outputs)) ??
+    named(shown?.video) ??
+    v.timelines.find((t) => t.clips.length > 0) ??
+    v.timelines[0]
+  );
+}

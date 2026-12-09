@@ -4,6 +4,7 @@ import type { Tool } from "../mcp/types.ts";
 import { editProject } from "./edit.ts";
 import { exportProject } from "./export.ts";
 import { confirmLook } from "./look.ts";
+import { editInThread } from "./thread.ts";
 
 export { projectTranscript } from "./edit.ts";
 
@@ -39,6 +40,8 @@ export function projectTools(log: (m: string) => void): Tool[] {
         }
         if (!Array.isArray(a.ops ?? [])) throw new Error("ops must be a list");
         const file = resolve(a.project);
+        // Before anything else: even reading makes a missing file.
+        editInThread(file);
         const ops = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
         const out = await editProject(file, ops, log);
         // In a versioned project folder, every saved edit is a version (#370).

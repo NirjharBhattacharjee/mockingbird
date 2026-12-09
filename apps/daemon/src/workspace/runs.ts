@@ -1,8 +1,8 @@
-import type { Agent, AgentEvent, Effort, Session, ToolServer } from "@mockingbird/agents";
+import type { Agent, AgentEvent, Session, ToolServer } from "@mockingbird/agents";
 import type { Workspace, WorkspaceThread } from "@mockingbird/store";
 import { saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
-import { INSTRUCTIONS, inThread } from "./instructions.ts";
+import { startOptions } from "./instructions.ts";
 import { recordUsage } from "./usage.ts";
 
 /**
@@ -194,14 +194,7 @@ export function runs(ctx: Context) {
   async function play(row: WorkspaceThread, l: Live, t: Turn, turn: Send): Promise<void> {
     let end: Item | undefined;
     try {
-      l.session ??= agent(row).start({
-        dir: row.dir,
-        resume: row.session,
-        model: row.model,
-        effort: row.effort as Effort | undefined,
-        servers: inThread(ctx.servers, row.dir),
-        instructions: INSTRUCTIONS,
-      });
+      l.session ??= agent(row).start(startOptions(row, ctx.servers));
       for await (const e of l.session.send(turn)) end = event(row, t, e) ?? end;
     } catch (error) {
       l.session?.close?.();

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
-import { renderInThread, threadOf } from "../src/project/thread.ts";
+import { editInThread, renderInThread, threadOf } from "../src/project/thread.ts";
 
 // Windows paths are checked with path.win32 so every OS runs them (#399).
 const win = { MOCKINGBIRD_HOME: "C:\\Users\\me\\AppData\\Local\\Temp\\mb\\home" };
@@ -140,4 +140,32 @@ test("only a project file the page lists, and an out where the page looks", () =
       expect(() => renderInThread(project, join(film, skipped, "cut.mp4"))).toThrow(/Leave out/);
     }
   });
+});
+
+test("in a thread, edit takes only the thread's own project files (#400)", () => {
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-thread-")));
+  try {
+    const thread = join(tmp, "thread");
+    const film = join(thread, "videos", "Film");
+    const own = join(tmp, "project", "videos", "Film", "project.json");
+    mkdirSync(film, { recursive: true });
+    mkdirSync(join(tmp, "project", "videos", "Film"), { recursive: true });
+    writeFileSync(own, "{}");
+    withThread(thread, () => {
+      // Its own, and a new one it makes; the edit tool makes a missing file.
+      expect(() => editInThread(join(film, "project.json"))).not.toThrow();
+      expect(() => editInThread(join(thread, "videos", "Short", "project.json"))).not.toThrow();
+      // The project folder's file, named with the thread's copy to edit instead.
+      expect(() => editInThread(own)).toThrow(join(film, "project.json"));
+      // Deeper than videos/<name>/, where the page doesn't list it.
+      expect(() => editInThread(join(film, "sub", "project.json"))).toThrow(/isn't one of its/);
+      // The same outside file through a link in the thread.
+      if (!linked(own, join(film, "linked.json"), "file")) return;
+      expect(() => editInThread(join(film, "linked.json"))).toThrow(/isn't one of its/);
+    });
+    // Outside a conversation there's nothing to hold it to.
+    withThread(undefined, () => expect(() => editInThread(own)).not.toThrow());
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

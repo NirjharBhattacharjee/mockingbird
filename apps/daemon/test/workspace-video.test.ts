@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent, type Script, scripted } from "@mockingbird/agents";
 import { edit, load } from "@mockingbird/timeline";
-import { saveVersion } from "@mockingbird/versions";
+import { saveVersion, versions } from "@mockingbird/versions";
 import type { State, ThreadVideo } from "@mockingbird/wire";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
@@ -170,6 +170,41 @@ test("in a thread, render refuses what the page wouldn't show, before any work",
     /Leave out `out`/,
   );
   expect(readdirSync(join(folder, "footage"))).toEqual(["a.mp4"]);
+});
+
+test("in a thread, edit refuses the project's own file and saves no version (#400)", async () => {
+  const { dir, folder, file } = await setup();
+  process.env.MOCKINGBIRD_THREAD = dir;
+  const edit = mcpTools(
+    async () => ({}),
+    () => {},
+  ).find((t) => t.name === "edit");
+  const was = readFileSync(file, "utf8");
+  const saved = versions(folder).length;
+  const ops = [{ op: "add", type: "clip", path: join(folder, "footage", "a.mp4"), from: 0, to: 1 }];
+  // With ops or without: reading would make the file if it weren't there.
+  for (const a of [{ project: file, ops }, { project: file }]) {
+    await expect(edit?.run(a)).rejects.toThrow(/the project's own copy.*leave it as it is/);
+  }
+  expect(readFileSync(file, "utf8")).toBe(was);
+  expect(versions(folder).length).toBe(saved);
+  // The thread's copy, named in the refusal, takes the same edit.
+  await edit?.run({ project: join(dir, "videos", "Film", "project.json"), ops });
+  expect(readFileSync(file, "utf8")).toBe(was);
+});
+
+test("in a thread, transcribe won't keep a language on the project's own file (#400)", async () => {
+  const { dir, file } = await setup();
+  process.env.MOCKINGBIRD_THREAD = dir;
+  const transcribe = mcpTools(
+    async () => ({}),
+    () => {},
+  ).find((t) => t.name === "transcribe");
+  const was = readFileSync(file, "utf8");
+  await expect(transcribe?.run({ project: file, language: "de" })).rejects.toThrow(
+    /the project's own copy.*leave it as it is/,
+  );
+  expect(readFileSync(file, "utf8")).toBe(was);
 });
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(

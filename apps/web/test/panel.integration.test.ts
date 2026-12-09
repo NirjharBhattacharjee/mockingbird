@@ -144,6 +144,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await panelText(page)).not.toContain("Render a preview");
   }, 30_000);
 
+  test("the timeline shows the video the picture is of, and a pick holds (#401)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t5");
+    await page.until(`${PANEL}?.querySelector("video")`);
+    await page.until(`${PANEL}.querySelector('[data-row="Clips"] button')`);
+    const which = `${PANEL}.querySelector('[aria-label="Which video"]').innerText`;
+    // The first video has two clips; the one rendered, and shown, has one.
+    expect(await page.eval<string>(which)).toBe("Episode 12 short");
+    expect(await count(page, '[data-row="Clips"] button')).toBe(1);
+    // The person picks the other video, and it stays picked while no newer render comes.
+    await page.eval(`${PANEL}.querySelector('[aria-label="Which video"]').click()`);
+    await page.until(`document.querySelector('[role="option"]')`);
+    await page.eval(
+      `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Episode 12").click()`,
+    );
+    await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 2`);
+    await Bun.sleep(300);
+    expect(await page.eval<string>(which)).toBe("Episode 12");
+    // Picking a render then shows that render's video on the timeline, not the one picked before.
+    // The menu opens on a real press, not a scripted click.
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = [...${PANEL}.querySelectorAll("button")].find((b) => b.innerText.startsWith("Other renders")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    await page.until(`document.querySelectorAll('[role="menuitem"]').length === 2`);
+    await page.eval(`document.querySelectorAll('[role="menuitem"]')[1].click()`);
+    await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 1`);
+    expect(await page.eval<string>(which)).toBe("Episode 12 short");
+  }, 30_000);
+
   test("narrow windows switch between the conversation and the video", async () => {
     const page = await open({ width: 800, height: 900 }, "#t2");
     await page.until(`document.querySelector('[role="log"]')`);

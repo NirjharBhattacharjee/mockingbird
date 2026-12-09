@@ -118,7 +118,13 @@ Beside the conversation the page shows the thread's video (#382), from
 `<project>-draft-N.mp4`; a file still being written, or one the project
 plays, isn't listed), its last 30 versions with what each changed, and
 a timeline per project file. A render says which video it's of when its
-name starts with a project file's name, or when its folder holds only one. A timeline also says where things sit in the
+name starts with a project file's name, or when its folder holds only one.
+The timeline shows the video the picture is of (#401): the one the user
+picked, until a newer render arrives; then the one the shown render is of;
+then the first video with clips, so an empty first video never hides a cut.
+The agent is told which videos the conversation already has, and to put
+the edit in one of them, even an empty one, unless the user asks for
+another video. A timeline also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in
@@ -136,9 +142,17 @@ any file the thread made that its edit plays and no version holds, such as
 a motion clip. The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it. Agents didn't
-always listen (#397), so the engine holds `render` to the thread.
-`screen_render`, `motion` and `look` aren't held to it yet, and their
-renders can still land beside their source, outside the thread. The
+always listen (#397), so the engine holds `render` and `edit` to the
+thread. An agent that lists the thread's folder sees where its `footage`
+link leads, and took the project folder's own `videos/` for the place to
+edit, once deleting a file there (#400). So in a thread `edit` refuses any
+project file but the thread's own, reading included, with a sentence that
+says the outside file is the project's own copy, to leave it as it is, and
+which file to edit instead. The agent is also told to use paths through
+the thread's folder. `screen_render`, `motion` and `look` aren't held to
+it yet, and their renders can still land beside their source, outside the
+thread: holding them needs the check moved below the project domain,
+which they may not import. The
 workspace starts its agents' engine with `MOCKINGBIRD_THREAD` set to the
 thread's folder, and an engine started inside a thread's folder (the
 user's own plugin, started by the same agent) finds the thread from
@@ -251,6 +265,22 @@ the workspace depends on it.
 
 The Claude driver and the ACP driver are built. Codex isn't yet. An agent
 that isn't installed is listed and can't be picked, with the reason.
+
+The user's own agent may have mockingbird's tools set up too, such as
+mockingbird's plugin for Claude Code, which starts an engine of its own,
+whatever version is installed (#418). The instructions name the
+workspace's engine, the tool server called `mockingbird`. A server of the
+user's own named `mockingbird` is replaced by the workspace's, but one they
+set up under another name isn't caught: only the instructions cover it. The
+Claude driver leaves out the tools of mockingbird's plugin
+(`mcp__plugin_mockingbird_mockingbird`). A copy under another plugin's name
+can't be left out, since Claude Code's permission rules match a server by
+its whole name, so the driver refuses its tools only when the agent asks
+permission for them. The user's settings may already allow them, or the
+agent may run with permissions bypassed, and then nobody is asked. The protocol for Gemini CLI and OpenCode has no
+way to turn off a tool server the user set up, so there the instructions
+are all, and an up to date engine still finds the thread from the folder
+it was started in.
 
 The ACP driver (`packages/agents/src/acp.ts`) starts the user's own
 program, `gemini --acp` or `opencode acp`, in the thread's folder and

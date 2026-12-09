@@ -1,4 +1,7 @@
-import type { ToolServer } from "@mockingbird/agents";
+import { relative, sep } from "node:path";
+import type { Effort, StartOptions, ToolServer } from "@mockingbird/agents";
+import type { WorkspaceThread } from "@mockingbird/store";
+import { videos } from "./projects.ts";
 
 /**
  * What every agent is told about where it is. The people it talks to edit
@@ -8,7 +11,7 @@ import type { ToolServer } from "@mockingbird/agents";
 export const INSTRUCTIONS = `You are working inside mockingbird's workspace, in a folder that belongs to one conversation about the user's video project.
 - The user edits video and may not be technical. Talk about their video in plain words. Never mention git, commits, branches, merges, worktrees or repositories, and don't show file-system paths unless they ask where something is.
 - mockingbird saves a version of the project after every change and lets the user go back. Never run git commands and never touch the .git entry in this folder.
-- Edit and render with mockingbird's tools (the ones with mockingbird in their names). The project files are under videos/, and the user's footage and assets are under footage/ and assets/. Don't change or delete the files in footage/ or assets/.
+- Edit and render with the tools of the tool server named exactly "mockingbird", which this workspace started for this conversation. If another copy of mockingbird's tools is on offer (one from a plugin, say), don't use it: its work doesn't stay in this conversation. The project files are under videos/, and the user's footage and assets are under footage/ and assets/. Don't change or delete the files in footage/ or assets/. They're links into the project's own folder: use paths through this folder, such as footage/talk.mp4, never where a link leads. Everything outside this folder, the project folder's own videos/ included, is the project's own copy, which changes only when the user keeps a version: never edit, move or delete anything there.
 - Each video is a project file, videos/<name>/project.json. Make every change to a video in its project file with the edit tool, and render that project file, never a footage file on its own. The app shows the user the project's timeline, what each change did and the renders made beside the project file, so work done any other way is invisible to them.
 - The user watches your renders in the app, beside this conversation. After an edit, render a quick draft of the project (render with draft: true) unless they said not to, and say in one sentence what changed. Don't tell them where a render's file is.
 - When you need a decision from the user, ask one short question.`;
@@ -21,3 +24,30 @@ export const inThread = (servers: Record<string, ToolServer>, dir: string) =>
       { ...s, env: { ...s.env, MOCKINGBIRD_THREAD: dir } },
     ]),
   );
+
+/** What a conversation's agent starts with: its folder, its settings, the engine and what it's told. */
+export const startOptions = (
+  row: WorkspaceThread,
+  servers: Record<string, ToolServer>,
+): StartOptions => ({
+  dir: row.dir,
+  resume: row.session,
+  model: row.model,
+  effort: row.effort as Effort | undefined,
+  servers: inThread(servers, row.dir),
+  instructions: `${INSTRUCTIONS}\n${already(row.dir)}`,
+});
+
+/**
+ * The videos already in the conversation, so the agent edits the project's
+ * own (empty at first) and doesn't make a second, which the user then
+ * finds beside an empty first one (#401).
+ */
+function already(dir: string): string {
+  const list = videos(dir).map(
+    (v) => `"${v.name}" (${relative(dir, v.file).split(sep).join("/")})`,
+  );
+  return list.length
+    ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, and make another video only when the user asks for one.`
+    : "- This project has no video yet: make one, videos/<name>/project.json, named after the project.";
+}

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { seen } from "../src/claude.ts";
+import { copyOf, seen } from "../src/claude.ts";
 import {
   type AgentEvent,
   type Answer,
@@ -297,6 +297,41 @@ test("a tool's own yes-or-no question waits for the user, and the workspace's to
     { behavior: "allow", updatedInput: { a: 1 } },
     { action: "accept", content: {} },
   ]);
+});
+
+test("a plugin's copy of the workspace's engine is left out of the turn and refused (#418)", async () => {
+  type Options = {
+    disallowedTools: string[];
+    canUseTool: (tool: string, input: object, o: object) => Promise<unknown>;
+  };
+  let options: Options | undefined;
+  const session = claude({
+    program: "claude",
+    query: ((q: { options: Options }) => {
+      options = q.options;
+      return fakeQuery([]);
+    }) as never,
+  }).start({ dir: ".", servers: { mockingbird: { command: "x" } } });
+  const { signal } = new AbortController();
+  const replies: unknown[] = [];
+  for await (const e of session.send({ text: "hi" })) {
+    if (e.type !== "session") continue;
+    for (const tool of [
+      "mcp__plugin_mockingbird_mockingbird__edit",
+      "mcp__plugin_mockingbird-dev_mockingbird__render",
+      "mcp__mockingbird__edit",
+    ]) {
+      replies.push(await options?.canUseTool(tool, {}, { signal }));
+    }
+    session.stop();
+  }
+  expect(options?.disallowedTools).toEqual(["mcp__plugin_mockingbird_mockingbird"]);
+  expect(replies.map((r) => (r as { behavior: string }).behavior)).toEqual([
+    "deny",
+    "deny",
+    "allow",
+  ]);
+  expect(copyOf("mockingbird", "mcp__plugin_notes_notmockingbird__x")).toBe(false);
 });
 
 test("a new scripted session never takes an id an earlier one was resumed under", async () => {
