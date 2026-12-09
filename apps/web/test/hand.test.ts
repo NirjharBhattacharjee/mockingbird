@@ -5,12 +5,16 @@ import {
   dragged,
   MIN,
   move,
+  moveTo,
   remove,
   secondsOf,
   show,
+  slot,
   spanOf,
   split,
   startSound,
+  stretchBy,
+  stretched,
   trimBy,
   trimTo,
 } from "../src/lib/hand.ts";
@@ -108,6 +112,56 @@ test("the outline while dragging shows the clip's new place and length, held to 
   expect(dragged(clip, "end", -30).length).toBeCloseTo(MIN);
   // 20 s of source is all there is before the clip's start.
   expect(dragged(clip, "start", -50)).toEqual({ start: -10, length: 28 });
+});
+
+test("a text's ends dragged on the timeline become its new times, held to its clip, the video and the minimum (#407)", () => {
+  // The video is 20 s long. The text is tied to the clip at 10 s, so its times count from there.
+  expect(stretchBy(text, "start", -0.5, 20)).toEqual([{ op: "set", id: "t1", from: 0.5 }]);
+  expect(stretchBy(text, "end", 2, 20)).toEqual([{ op: "set", id: "t1", to: 6 }]);
+  expect(stretchBy(text, "start", 0, 20)).toEqual([]);
+  expect(stretchBy(text, "end", Number.NaN, 20)).toEqual([]);
+  // Before its clip, it stops at the clip's start; past the video's end, at the end.
+  expect(stretchBy(text, "start", -5, 20)).toEqual([{ op: "set", id: "t1", from: 0 }]);
+  expect(stretchBy(text, "end", 50, 20)).toEqual([{ op: "set", id: "t1", to: 10 }]);
+  // Past its other end, it stops at the minimum, or at a length that can still be grabbed.
+  expect(stretchBy(text, "start", 10, 20)).toEqual([{ op: "set", id: "t1", from: 3.8 }]);
+  expect(stretchBy(text, "end", -10, 20)).toEqual([{ op: "set", id: "t1", to: 1.2 }]);
+  expect(stretchBy(text, "start", 10, 20, 1)).toEqual([{ op: "set", id: "t1", from: 3 }]);
+  // An overlay tied to no clip stops at the start of the video.
+  const overlay: Bar = { id: "b1", start: 4, length: 2, label: "pic.png", from: 4, to: 6 };
+  expect(stretchBy(overlay, "start", -10, 20)).toEqual([{ op: "set", id: "b1", from: 0 }]);
+  expect(stretchBy(overlay, "end", 1, 20)).toEqual([{ op: "set", id: "b1", to: 7 }]);
+});
+
+test("the outline while a text's end is dragged shows where it would show (#407)", () => {
+  expect(stretched(text, "end", 2, 20)).toEqual({ start: 11, length: 5 });
+  expect(stretched(text, "start", -0.5, 20)).toEqual({ start: 10.5, length: 3.5 });
+  expect(stretched(text, "start", -5, 20)).toEqual({ start: 10, length: 4 });
+  expect(stretched(text, "end", 50, 20)).toEqual({ start: 11, length: 9 });
+  expect(stretched(text, "start", 10, 20).length).toBeCloseTo(MIN);
+});
+
+test("a clip dragged along the timeline goes before the first clip whose middle is past it (#407)", () => {
+  const clips: Bar[] = [
+    { id: "c1", start: 0, length: 4, label: "a" },
+    { id: "c2", start: 4, length: 4, label: "b" },
+    { id: "c3", start: 8, length: 6, label: "c" },
+  ];
+  expect(moveTo(clips, "c3", 1)).toEqual([{ op: "move", id: "c3", index: 0 }]);
+  expect(moveTo(clips, "c1", 7)).toEqual([{ op: "move", id: "c1", index: 1 }]);
+  expect(moveTo(clips, "c1", 13)).toEqual([{ op: "move", id: "c1", index: 2 }]);
+  expect(moveTo(clips, "c2", 12)).toEqual([{ op: "move", id: "c2", index: 2 }]);
+  // Dropped where it already is: nothing to ask for.
+  expect(moveTo(clips, "c1", 5)).toEqual([]);
+  expect(moveTo(clips, "c2", 6)).toEqual([]);
+  expect(moveTo(clips, "c2", 9)).toEqual([]);
+  expect(moveTo(clips, "gone", 1)).toEqual([]);
+  expect(moveTo(clips, "c1", Number.NaN)).toEqual([]);
+  // Where the line showing the gap is drawn, on the timeline as it is before the move.
+  expect(slot(clips, "c3", 1)).toEqual({ index: 0, at: 0 });
+  expect(slot(clips, "c1", 7)).toEqual({ index: 1, at: 8 });
+  expect(slot(clips, "c1", 13)).toEqual({ index: 2, at: 14 });
+  expect(slot(clips, "c3", 5)).toEqual({ index: 1, at: 4 });
 });
 
 test("a split is where the player is, in the clip's source seconds", () => {

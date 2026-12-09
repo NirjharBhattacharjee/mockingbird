@@ -203,11 +203,11 @@ use with a sentence too, and takes a comma as a decimal point. Two
 operations are the page's own. `add` puts the library's footage called
 `name` at the end, whole (#407). The server looks the name up in the
 library's own list, so no path from the page is used, and refuses footage
-ffprobe can't read. A thread with no video gets one, named for the project.
-The library's footage has "Add to the timeline" for the open thread, and an
-empty timeline opens the library. `captions` moves the captions up or down,
-and the server turns it into the edit tool's `set` of them with the rest
-kept. A change made in the picture (#387) is a `set` of a text's `y` or an
+ffprobe can't read or that was renamed while measured. A thread with no
+video gets one, named for the project. The library's footage has "Add to
+the timeline" for the open thread, and an empty timeline opens the library.
+`captions` moves the captions up or down, and the server turns it into
+the edit tool's `set` of them with the rest kept. A change made in the picture (#387) is a `set` of a text's `y` or an
 overlay's `box`. A place has to be inside the picture, and a box at least a
 hundredth of it each way. A box that follows something can't be moved by
 hand, and a video without captions has none to move. Each of those is
@@ -218,10 +218,10 @@ Changes still waiting when the person opens another conversation are sent
 anyway, in order. A refusal of one of those is said when that conversation
 is opened again, and a change made there waits for the ones still going
 before it's sent (#429). A clip clicked on the short timeline is selected
-and opens the rows (#407). A refusal's sentence goes when something else is
-selected or the rows are shut, and a selection whose bar has gone from the
-timeline is let go of, so it isn't selected again when the bar comes back by
-going back to an earlier version (#416).
+and opens the rows; one dragged along it moves there, and a selected clip,
+text or overlay has ends to drag (#407). A refusal's sentence goes when
+something else is selected or the rows are shut, and a selection whose bar
+is gone is let go of, so going back a version doesn't select it again (#416).
 
 The page marks each of these over the player at the moment the playhead is
 on, and a mark can be clicked, dragged or moved with the arrow keys. An

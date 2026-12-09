@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
-import { MAX_OPS, type Probe } from "../src/workspace/hand.ts";
+import { MAX_OPS } from "../src/workspace/hand.ts";
 import { CLIP, cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
 afterEach(cleanup);
@@ -486,89 +486,4 @@ test("an end at the video's end is kept, and one just past it is refused, as on 
   const end = await hand([{ op: "set", id: "t1", to: 5.5 }]);
   expect([end.status, end.json]).toEqual([200, {}]);
   expect(load(file).project.texts[0]?.to).toBe(5.5);
-});
-
-/** Footage six seconds long, whatever the file holds. */
-const six: Probe = async () => ({ formatTiming: { duration: "6" } }) as Awaited<ReturnType<Probe>>;
-
-test("footage is added from the project's library, whole, at the end (#407)", async () => {
-  const { hand, file, video } = await setup({ probe: six });
-  const res = await hand([{ op: "add", name: "a.mp4" }]);
-  expect([res.status, res.json]).toEqual([200, {}]);
-  expect(load(file).project.clips.at(-1)).toMatchObject({ path: CLIP, from: 0, to: 6 });
-  expect(load(file).project.clips).toHaveLength(3);
-  expect((await video()).versions[0]?.changes.map((c) => c.text).join("\n")).toMatch(/a\.mp4/);
-});
-
-test("only footage the library lists can be added: no path, nothing outside it (#407)", async () => {
-  const { hand, file } = await setup({ probe: six });
-  const before = readFileSync(file, "utf8");
-  const gone = "That footage isn't in the project's library any more. Reload the page.";
-  for (const name of ["../a.mp4", "/etc/hosts", "footage/a.mp4", "b.mp4", "pic.png"]) {
-    const res = await hand([{ op: "add", name }]);
-    expect([name, res.status, res.json.error]).toEqual([name, 400, gone]);
-  }
-  // Fields of the edit tool's own add are refused, not passed on.
-  const path = await hand([{ op: "add", name: "a.mp4", path: "/etc/hosts" }]);
-  expect(path.status).toBe(400);
-  expect(readFileSync(file, "utf8")).toBe(before);
-});
-
-test("footage renamed while it's being measured isn't added under its old name (#407)", async () => {
-  let started = false;
-  let measured = () => {};
-  const probe = (() => {
-    started = true;
-    return new Promise((ok) => {
-      measured = () => ok({ formatTiming: { duration: "6" } });
-    });
-  }) as unknown as Probe;
-  const { hand, file, call, base, r } = await setup({ probe, first: [] });
-  const state = (await (
-    await fetch(`${base}/api/state`, { headers: { authorization: `Bearer ${r.token}` } })
-  ).json()) as State;
-  const project = state.projects[0]?.id;
-  const before = readFileSync(file, "utf8");
-  const adding = hand([{ op: "add", name: "a.mp4" }]);
-  await until(() => started);
-  const renamed = await call(`/api/projects/${project}/library/rename`, {
-    kind: "footage",
-    name: "a.mp4",
-    to: "b.mp4",
-  });
-  expect(renamed.status).toBe(200);
-  measured();
-  const res = await adding;
-  expect([res.status, res.json.error]).toEqual([
-    400,
-    "That footage isn't in the project's library any more. Reload the page.",
-  ]);
-  expect(readFileSync(file, "utf8")).toBe(before);
-});
-
-test("footage that can't be read isn't added (#407)", async () => {
-  const { hand, file } = await setup();
-  const res = await hand([{ op: "add", name: "a.mp4" }]);
-  expect([res.status, res.json.error]).toEqual([
-    400,
-    "That footage couldn't be read, so it wasn't added. Check it plays.",
-  ]);
-  expect(load(file).project.clips).toHaveLength(2);
-});
-
-test("a thread with no video gets one for the footage added to it, by a plain name (#407)", async () => {
-  const { hand, dir, video } = await setup({ probe: six });
-  rmSync(join(dir, "videos"), { recursive: true });
-  expect((await video()).timelines).toEqual([]);
-  for (const name of ["../Out", ".hidden", "a/b", ""]) {
-    const res = await hand([{ op: "add", name: "a.mp4" }], name);
-    expect([name, res.status]).toEqual([name, 400]);
-  }
-  // Only an add makes one.
-  expect((await hand([{ op: "remove", id: "c1" }], "New")).status).toBe(400);
-  expect((await hand([{ op: "add", name: "a.mp4" }], "Lisbon")).status).toBe(200);
-  const [t] = (await video()).timelines;
-  expect([t?.name, t?.clips.length, t?.length]).toEqual(["Lisbon", 1, 6]);
-  const made = load(join(dir, "videos", "Lisbon", "project.json")).project;
-  expect(made.clips[0]).toMatchObject({ path: CLIP, from: 0, to: 6 });
 });

@@ -1,9 +1,12 @@
-import type { Bar, Timeline } from "@mockingbird/wire";
-import type { MouseEvent, ReactNode } from "react";
+import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
+import { type MouseEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { moveTo, slot } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 import { blocks, clock } from "@/lib/video";
 
 const LABEL = "grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2";
+/** How far, in px, a pointer goes along a clip before it's a drag and not a click. */
+const SLOP = 5;
 
 /** One row of a timeline: its bars as buttons, and the marker of where the player is. */
 export function Row(props: {
@@ -18,10 +21,22 @@ export function Row(props: {
   picked?: string;
   /** Selects a bar; missing where nothing can be selected. */
   onPick?: (id: string) => void;
-  /** Drawn over the bars: the selected clip's ends. */
+  /** Moves a dragged bar to a new place in the cut (#407); missing where bars can't be moved. */
+  onMove?: (ops: HandOp[]) => void;
+  /** Drawn over the bars: the selected bar's ends. */
   children?: ReactNode;
 }) {
-  const { tl, onSeek, onPick } = props;
+  const { tl, onSeek, onPick, onMove } = props;
+  // A bar being dragged: where the pointer went down, and where it is now, in seconds of the video.
+  const [drag, setDrag] = useState<{ id: string; x: number; time?: number }>();
+  /** The click that ends a drag, which isn't a click on the bar or the row. */
+  const dropped = useRef(false);
+  const timeOf = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.parentElement?.getBoundingClientRect();
+    return box?.width ? ((e.clientX - box.left) / box.width) * tl.length : undefined;
+  };
+  const gap = drag?.time === undefined ? undefined : slot(props.bars, drag.id, drag.time);
+  const moves = drag?.time !== undefined && moveTo(props.bars, drag.id, drag.time).length > 0;
   const placed = blocks(props.bars, tl.length);
   const at = Math.min(100, Math.max(0, (props.time / tl.length) * 100));
   const seekTo = (e: MouseEvent<HTMLDivElement>) => {
@@ -55,18 +70,47 @@ export function Row(props: {
             aria-label={`${bar.label}, ${clock(bar.start)} to ${clock(bar.start + bar.length)}`}
             aria-pressed={onPick ? bar.id === props.picked : undefined}
             title={bar.label}
+            data-bar={bar.id}
             className={cn(
               "group absolute inset-y-0 min-w-1 overflow-hidden border-r-2 border-background bg-cover bg-center text-left outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
               !bar.still && (props.tone ?? "bg-primary/25"),
               !props.tall && "rounded-sm",
               bar.id === props.picked && "z-10 ring-2 ring-primary ring-inset",
+              // Up and down still scroll the page on a touch screen; along the row is a drag.
+              onMove && "cursor-grab touch-pan-y",
+              drag?.id === bar.id && drag.time !== undefined && "cursor-grabbing opacity-50",
             )}
             style={{
               left: `${left}%`,
               width: `${width}%`,
               ...(bar.still ? { backgroundImage: `url("${bar.still}")` } : {}),
             }}
+            onPointerDown={(e) => {
+              dropped.current = false;
+              if (!onMove || e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDrag({ id: bar.id, x: e.clientX });
+            }}
+            onPointerMove={(e) => {
+              if (drag?.id !== bar.id) return;
+              if (drag.time === undefined && Math.abs(e.clientX - drag.x) < SLOP) return;
+              setDrag({ ...drag, time: timeOf(e) });
+            }}
+            onPointerUp={(e) => {
+              if (drag?.id !== bar.id) return;
+              setDrag(undefined);
+              const time = drag.time === undefined ? undefined : timeOf(e);
+              if (time === undefined) return;
+              dropped.current = true;
+              onMove?.(moveTo(props.bars, bar.id, time));
+            }}
+            onPointerCancel={() => setDrag(undefined)}
             onClick={(e) => {
+              if (dropped.current) {
+                dropped.current = false;
+                e.stopPropagation();
+                return;
+              }
               onPick?.(bar.id);
               // A keyboard press has no pointer position, so it goes to the block's start.
               if (e.detail !== 0) return;
@@ -87,6 +131,14 @@ export function Row(props: {
             </span>
           </button>
         ))}
+        {gap && moves && (
+          <span
+            aria-hidden
+            data-slot
+            className="pointer-events-none absolute inset-y-0 z-30 w-1 -translate-x-1/2 rounded-full bg-primary"
+            style={{ left: `${Math.min(100, Math.max(0, (gap.at / tl.length) * 100))}%` }}
+          />
+        )}
         {props.children}
         <span
           aria-hidden
