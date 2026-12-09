@@ -41,7 +41,7 @@ test("says each change in words, with the frames before and after", () => {
   expect(changes[0]?.after).toEqual({ path: "a.mp4", t: 1.2 });
   // The text is 1 s into c2, which now opens the video: 3 s into b.mp4.
   expect(changes[2]?.after).toEqual({ path: "b.mp4", t: 3 });
-  expect(titleOf(changes)).toBe("Clip 2 (a.mp4) trimmed 1.2s shorter: starts 1.2s later (+3 more)");
+  expect(titleOf(changes)).toBe("Clip trimmed, clip moved, text added, captions turned on");
 });
 
 test("a removed clip and a first version", () => {
@@ -89,14 +89,14 @@ test("clips counted in one cut, a reorder that says what moved, and no ids", () 
   ).toEqual(["Clips put in a new order (they were clips 3, 2, 1)"]);
   // A text tied to another clip says so by place, and a sound with no file has a name.
   expect(said([{ op: "set", id: a.texts[0]?.id, clip: "c2" }])).toEqual([
-    'Text "Hi" at 0:04.0 changed: clip 1 → 2',
+    'Text "Hi" at 0:04.0 now goes with clip 2 (was clip 1)',
   ]);
   expect(said([{ op: "remove", id: a.audio[0]?.id }])).toEqual([
     "Sound music removed (was at 0:00.0)",
   ]);
 });
 
-test("a move in the picture is said in words, never in numbers", () => {
+test("a move in the picture is said in words, never in the file's numbers", () => {
   const file = base();
   const box = { x: 0.1, y: 0.1, w: 0.3, h: 0.3 };
   edit(file, [
@@ -120,33 +120,35 @@ test("a move in the picture is said in words, never in numbers", () => {
     { op: "set", captions: { perCue: 3, y: 0.5 } },
   ]);
   expect(all).toEqual([
-    'Text "Hello" at 0:01.0 moved up',
-    'Text "Lower" at 0:01.0 moved down',
-    'Text "Lower" at 0:01.0 changed: text Low → Lower',
-    "B-roll pic.png at 0:00.0 made smaller",
-    "B-roll logo.png at 0:00.0 moved",
-    "Captions moved up",
-    "Captions changed: perCue 2 → 3",
+    'Text "Hello" at 0:01.0 moved up 50% of the picture',
+    'Text "Lower" at 0:01.0 moved down 5% of the picture',
+    'Text "Low" at 0:01.0 now reads "Lower"',
+    "Picture pic.png at 0:00.0 made smaller and moved down and right",
+    "Picture logo.png at 0:00.0 moved right",
+    "Captions moved up 20% of the picture",
+    "Captions now show 3 words at a time",
   ]);
   expect(all.join()).not.toMatch(/\by\b|box/);
 
   expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.6, h: 0.6 } }])).toEqual([
-    "B-roll logo.png at 0:00.0 made bigger",
+    "Picture logo.png at 0:00.0 made bigger and moved down and left",
   ]);
   expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.9, h: 0.4 } }])).toEqual([
-    "B-roll logo.png at 0:00.0 given a new shape",
+    "Picture logo.png at 0:00.0 given a new shape and moved up and right",
   ]);
   const path = [{ at: 0, x: 0.1, y: 0.1 }];
   expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.9, h: 0.4, path } }])).toEqual([
-    "B-roll logo.png at 0:00.0 now follows something in the picture",
+    "Picture logo.png at 0:00.0 now follows something in the picture",
   ]);
   expect(said([{ op: "set", id: "b2", box: { x: 0.1, y: 0.1, w: 0.9, h: 0.4 } }])).toEqual([
-    "B-roll logo.png at 0:00.0 no longer follows anything",
+    "Picture logo.png at 0:00.0 no longer follows anything",
   ]);
   expect(said([{ op: "set", id: "b1", box: null }])).toEqual([
-    "B-roll pic.png at 0:00.0 made bigger",
+    "Picture pic.png at 0:00.0 made bigger and moved up and left",
   ]);
-  expect(said([{ op: "set", captions: { perCue: 3, y: 0.8 } }])).toEqual(["Captions moved down"]);
+  expect(said([{ op: "set", captions: { perCue: 3, y: 0.8 } }])).toEqual([
+    "Captions moved down 30% of the picture",
+  ]);
   // The place it already had, written out, is no change to say.
   expect(said([{ op: "set", id: "t1", y: 0.2 }])).toEqual([]);
   expect(said([{ op: "set", captions: null }])).toEqual(["Captions turned off"]);
@@ -157,4 +159,104 @@ test("read takes a project and nothing else", () => {
   expect(read('{"name":"a look"}')).toBeUndefined();
   expect(read("<p>a page</p>")).toBeUndefined();
   expect(read(undefined)).toBeUndefined();
+});
+
+/** What `ops` read as, made on a copy of `file`'s project. */
+const after = (file: string, ops: object[]) => {
+  const a = load(file).project;
+  edit(file, ops);
+  const said = describe(a, load(file).project);
+  writeFileSync(file, JSON.stringify(a));
+  return said;
+};
+
+test("captions are said in words, never as the project file's fields (#406)", () => {
+  const file = base();
+  edit(file, [{ op: "set", captions: { upper: false } }]);
+  // upper false → none, style changed: the style has no capitals either, so only the style is news.
+  expect(after(file, [{ op: "set", captions: { style: "subtitle" } }]).map((c) => c.text)).toEqual([
+    "Captions now in the subtitle style",
+  ]);
+  edit(file, [{ op: "set", captions: { perCue: 4 } }]);
+  // perCue 4 → 2, upper none → false.
+  expect(
+    after(file, [{ op: "set", captions: { perCue: 2, upper: false } }]).map((c) => c.text),
+  ).toEqual(["Captions now show 2 words at a time"]);
+  expect(
+    after(file, [{ op: "set", captions: { perCue: 1, upper: true } }]).map((c) => c.text),
+  ).toEqual(["Captions now show 1 word at a time", "Captions now in capitals"]);
+  edit(file, [{ op: "set", captions: { upper: true } }]);
+  expect(after(file, [{ op: "set", captions: { lit: false } }]).map((c) => c.text)).toEqual([
+    "Captions no longer in capitals",
+    "Captions no longer light up each word",
+  ]);
+});
+
+test("captions moved say how far, so one move reads apart from another (#406)", () => {
+  const file = base();
+  edit(file, [{ op: "set", captions: {} }]);
+  expect(after(file, [{ op: "set", captions: { y: 0.6 } }])[0]?.text).toBe(
+    "Captions moved up 10% of the picture",
+  );
+  expect(after(file, [{ op: "set", captions: { y: 0.95 } }])[0]?.text).toBe(
+    "Captions moved down 25% of the picture",
+  );
+});
+
+test("a split reads as a split, not a trim and a new clip (#406)", () => {
+  const file = base();
+  const said = after(file, [{ op: "split", id: "c2", at: 4 }]);
+  expect(said.map((c) => c.text)).toEqual(["Clip 2 (b.mp4) split in two at 0:06.0"]);
+  expect(said[0]?.after).toEqual({ path: "b.mp4", t: 4 });
+});
+
+test("a picture moved and made bigger says both, and its end in words (#406)", () => {
+  const file = base();
+  const box = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 };
+  edit(file, [{ op: "add", type: "insert", path: "picture.png", from: 2, to: 5, box }]);
+  const id = load(file).project.inserts[0]?.id;
+  expect(
+    after(file, [{ op: "set", id, box: { x: 0.5, y: 0.1, w: 0.4, h: 0.4 } }]).map((c) => c.text),
+  ).toEqual(["Picture picture.png at 0:02.0 made bigger and moved down and right"]);
+  // Grown around its middle, it hasn't moved.
+  expect(
+    after(file, [{ op: "set", id, box: { x: 0, y: 0, w: 0.4, h: 0.4 } }]).map((c) => c.text),
+  ).toEqual(["Picture picture.png at 0:02.0 made bigger"]);
+  // changed: to 5 → 6.
+  expect(after(file, [{ op: "set", id, to: 6 }]).map((c) => c.text)).toEqual([
+    "Picture picture.png at 0:02.0 now ends 1s later",
+  ]);
+});
+
+test("a video laid over the edit is an overlay, and nothing is called B-roll (#406)", () => {
+  const file = base();
+  const said = after(file, [
+    { op: "add", type: "insert", path: "picture.png", from: 0, to: 1 },
+    { op: "add", type: "insert", path: "title-motion-1.mp4", from: 1, to: 2 },
+  ]).map((c) => c.text);
+  expect(said).toEqual([
+    "Picture picture.png added at 0:00.0",
+    "Overlay title-motion-1.mp4 added at 0:01.0",
+  ]);
+});
+
+test("a version's heading sums its changes up, never a copy of the first (#406)", () => {
+  const first = describe(undefined, {
+    ...load(base()).project,
+    captions: {},
+  });
+  // Was "Clip 1 added at 0:00.0 (a.mp4, 0s to 4s) (+2 more)".
+  expect(titleOf(first)).toBe("2 clips added, captions turned on");
+  const file = base();
+  edit(file, [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+  // One text moved and retimed is one text changed, with the clip trimmed beside it.
+  const two = after(file, [
+    { op: "set", id: "t1", y: 0.2, to: 2 },
+    { op: "trim", id: "c1", to: 3 },
+  ]);
+  expect(titleOf(two)).toBe("Clip trimmed, text changed");
+  // One change is its own heading.
+  expect(titleOf(after(file, [{ op: "trim", id: "c1", to: 3 }]))).toBe(
+    "Clip 1 (a.mp4) trimmed 1s shorter: ends 1s earlier",
+  );
 });

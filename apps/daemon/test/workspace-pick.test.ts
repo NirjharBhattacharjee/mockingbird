@@ -58,64 +58,64 @@ test("each change in the picture changes the project file, as one version, and s
   const steps: [op: object, said: RegExp, check: () => void][] = [
     [
       { op: "set", id: "t1", y: 0.25 },
-      /^Text "A title" at 0:00\.5 moved up$/,
+      /^Text "A title" at 0:00\.5 moved up \d+% of the picture$/,
       () => expect(p().texts[0]).toMatchObject({ text: "A title", clip: "c1", from: 0.5, y: 0.25 }),
     ],
     [
       { op: "set", id: "t2", y: 1 },
-      /^Text "Low" at 0:02\.0 moved down$/,
+      /^Text "Low" at 0:02\.0 moved down \d+% of the picture$/,
       () => expect(p().texts[1]?.y).toBe(1),
     ],
     [
       { op: "set", id: "t2", y: 0 },
-      /^Text "Low" at 0:02\.0 moved up$/,
+      /^Text "Low" at 0:02\.0 moved up \d+% of the picture$/,
       () => expect(p().texts[1]?.y).toBe(0),
     ],
     [
       { op: "set", id: "t1", text: "New words", y: 0.5 },
-      /^Text "New words" at 0:00\.5 moved down\nText "New words" at 0:00\.5 changed: /,
+      /^Text "New words" at 0:00\.5 moved down \d+% of the picture\nText "A title" at 0:00\.5 now reads "New words"$/,
       () => expect(p().texts[0]).toMatchObject({ text: "New words", y: 0.5 }),
     ],
     [
       { op: "set", id: "b1", box: { x: 0.5, y: 0.5, w: 0.4, h: 0.4 } },
-      /^B-roll pic\.png at 0:04\.\d made smaller$/,
+      /^Picture pic\.png at 0:04\.\d made smaller( and moved [a-z ]+)?$/,
       () => expect(p().inserts[0]?.box).toEqual({ x: 0.5, y: 0.5, w: 0.4, h: 0.4 }),
     ],
     [
       { op: "set", id: "b2", box: { ...BOX, x: 0.6 } },
-      /^B-roll logo\.png at 0:00\.0 moved$/,
+      /^Picture logo\.png at 0:00\.0 moved [a-z ]+$/,
       () => expect(p().inserts[1]).toMatchObject({ from: 0, to: 1, box: { ...BOX, x: 0.6 } }),
     ],
     [
       { op: "set", id: "b2", box: { x: 0.6, y: 0.1, w: 0.4, h: 0.4 } },
-      /^B-roll logo\.png at 0:00\.0 made bigger$/,
+      /^Picture logo\.png at 0:00\.0 made bigger( and moved [a-z ]+)?$/,
       () => expect(p().inserts[1]?.box).toEqual({ x: 0.6, y: 0.1, w: 0.4, h: 0.4 }),
     ],
     [
       // The whole picture, and a side a hair past it, as the project file allows.
       { op: "set", id: "b2", box: { x: 0, y: 0, w: 1, h: 1 } },
-      /^B-roll logo\.png at 0:00\.0 made bigger$/,
+      /^Picture logo\.png at 0:00\.0 made bigger( and moved [a-z ]+)?$/,
       () => expect(p().inserts[1]?.box).toEqual({ x: 0, y: 0, w: 1, h: 1 }),
     ],
     [
       { op: "set", id: "b2", box: { x: 0.5, y: 0, w: 0.5005, h: 1 } },
-      /^B-roll logo\.png at 0:00\.0 made smaller$/,
+      /^Picture logo\.png at 0:00\.0 made smaller( and moved [a-z ]+)?$/,
       () => expect(p().inserts[1]?.box?.w).toBe(0.5005),
     ],
     [
       // One that follows something keeps what it follows when its times change.
       { op: "set", id: "b3", from: 0.25 },
-      /^B-roll tag\.png at 0:00\.3 changed: /,
+      /^Picture tag\.png at 0:00\.3 now starts 0\.25s later$/,
       () => expect(p().inserts[2]).toMatchObject({ from: 0.25, box: { ...BOX, path: PATH } }),
     ],
     [
       { op: "captions", y: 0.5 },
-      /^Captions moved up$/,
+      /^Captions moved up \d+% of the picture$/,
       () => expect(p().captions).toEqual({ ...CAPTIONS, y: 0.5 }),
     ],
     [
       { op: "captions", y: 0.85 },
-      /^Captions moved down$/,
+      /^Captions moved down \d+% of the picture$/,
       () => expect(p().captions).toEqual({ ...CAPTIONS, y: 0.85 }),
     ],
   ];
@@ -150,9 +150,9 @@ test("each change in the picture changes the project file, as one version, and s
   const v = await video();
   expect(v.versions.length).toBe(versions + 1);
   expect(v.versions[0]?.changes.map((c) => c.text)).toEqual([
-    'Text "New words" at 0:00.5 moved up',
-    expect.stringMatching(/^B-roll pic\.png at 0:04\.\d made smaller$/),
-    "Captions moved up",
+    'Text "New words" at 0:00.5 moved up 40% of the picture',
+    expect.stringMatching(/^Picture pic\.png at 0:04\.\d made smaller( and moved [a-z ]+)?$/),
+    "Captions moved up 55% of the picture",
   ]);
   expect(p().captions).toEqual({ ...CAPTIONS, y: 0.3 });
 });

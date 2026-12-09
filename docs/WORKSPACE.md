@@ -124,7 +124,8 @@ Beside the conversation the page shows the thread's video (#382), from
 `<project>-render-N.mp4` beside the project file, and a draft
 `<project>-draft-N.mp4`; a file still being written, or one the project
 plays, isn't listed, and of each video's drafts only the newest is), its
-last 30 versions with what each changed, and
+last 30 versions with what each changed in plain words, under a heading
+that sums them up and with no file's path or name (#405, #406), and
 a timeline per project file. A render says which video it's of when its
 name starts with a project file's name, or when its folder holds only one.
 The timeline shows the video the picture is of (#401): the one the user

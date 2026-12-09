@@ -32,7 +32,7 @@ test("each kind of change by hand changes the project file, as one version, and 
     ],
     [
       { op: "split", id: "c1", at: 2 },
-      /Clip 2 added at 0:02/,
+      /^Clip 1 \(a\.mp4\) split in two at 0:02\.0$/,
       () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c1", "c3", "c2"]),
     ],
     [

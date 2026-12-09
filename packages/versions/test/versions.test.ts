@@ -56,7 +56,7 @@ const project = (name = "project.json") => {
 test("each save is a version in words, footage stays out, and going back keeps everything", () => {
   const { dir, file } = project();
   writeFileSync(join(dir, "a.mp4"), "not really a video");
-  expect(saveVersion(dir)).toBe("Clip 1 added at 0:00.0 (a.mp4, 0s to 4s) (+1 more)");
+  expect(saveVersion(dir)).toBe("2 clips added");
   expect(git(dir, ["ls-files"]).out.trim()).toBe("project.json");
 
   edit(file, [{ op: "trim", id: "c2", to: 4 }]);
@@ -72,7 +72,7 @@ test("each save is a version in words, footage stays out, and going back keeps e
   expect(changes(dir, "root", first?.id ?? "").length).toBe(2);
 
   // Back to the first version: the trim is undone and the page, added since, is gone.
-  expect(goBack(dir, first?.id ?? "")).toStartWith("Went back to: Clip 1 added");
+  expect(goBack(dir, first?.id ?? "")).toBe("Went back to: 2 clips added");
   expect(load(file).project.clips[1]?.to).toBe(5);
   expect(existsSync(join(dir, "title.html"))).toBe(false);
   expect(readFileSync(join(dir, "a.mp4"), "utf8")).toBe("not really a video");
@@ -97,6 +97,21 @@ test("what changed names no file: a look, a graphic, a style, by what it is (#40
     "The look of video QA5 Captions added",
   ]);
   expect(said.join()).not.toMatch(/videos\/|\.js|\.html|\.css|\.json/);
+});
+
+test("going back to a going back says what it went back to once (#406)", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  edit(file, [{ op: "set", captions: {} }]);
+  saveVersion(dir);
+  edit(file, [{ op: "trim", id: "c2", to: 4 }]);
+  saveVersion(dir);
+  const [, captions] = versions(dir);
+  expect(goBack(dir, captions?.id ?? "")).toBe("Went back to: Captions turned on");
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  saveVersion(dir);
+  const [, back] = versions(dir);
+  expect(goBack(dir, back?.id ?? "")).toBe("Went back to: Captions turned on");
 });
 
 test("a change with no wording is still a version", () => {

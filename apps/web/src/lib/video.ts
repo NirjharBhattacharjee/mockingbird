@@ -1,4 +1,4 @@
-import type { Bar, Item, Output, ThreadVideo, Timeline } from "@mockingbird/wire";
+import type { Bar, Item, Output, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
 
 /** The pure parts of the video panel, kept apart so they're tested without a browser. */
 
@@ -101,3 +101,6 @@ export const damagedSaid = (name: string, several: boolean) =>
 /** What the versions say when the thread holds changes no version has (#428, #415). */
 export const UNSAVED =
   "The latest changes to this video aren't a version yet. Going back saves them as one first, so they can be brought back.";
+
+/** Whether a version's change says only what its heading already does: its one change, said once (#406). */
+export const echoes = (v: VersionInfo) => v.changes.length === 1 && v.changes[0]?.text === v.title;

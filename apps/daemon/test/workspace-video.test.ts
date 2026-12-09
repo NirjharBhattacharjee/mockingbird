@@ -89,7 +89,7 @@ test("the video side lists versions with what changed, the timeline, and whether
   const v = await video();
   expect(v.canKeep).toBe(true);
   expect(v.versions.map((x) => x.title)).toEqual([
-    expect.stringContaining("Clip 2 added"),
+    "Clip added, text added",
     "Added to mockingbird",
   ]);
   const added = v.versions[0]?.changes[0];

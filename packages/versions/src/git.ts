@@ -260,7 +260,10 @@ export function goBack(dir: string, id: string): string {
   checkId(id);
   const top = projectOf(dir);
   if (!top) throw new Error(`${dir} isn't a project.`);
-  const title = must(top, ["log", "-1", "--format=%s", id]).trim();
+  // Going back to a version that was itself a going back names what it went back to once.
+  const title = must(top, ["log", "-1", "--format=%s", id])
+    .trim()
+    .replace(/^(Went back to: )+/, "");
   try {
     saveNow(top);
   } catch (error) {
