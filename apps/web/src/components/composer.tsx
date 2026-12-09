@@ -2,7 +2,7 @@ import type { Thread } from "@mockingbird/wire";
 import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { cn, fileName } from "@/lib/utils";
+import { cn, composing, fileName } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -173,9 +173,7 @@ export function Composer(props: {
           update((d) => ({ ...d, text }));
         }}
         onKeyDown={(e) => {
-          // 229: Safari says the Enter that picks a composed word isn't composing.
-          const composing = e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
-          if (e.key === "Enter" && !e.shiftKey && !composing) {
+          if (e.key === "Enter" && !e.shiftKey && !composing(e.nativeEvent)) {
             e.preventDefault();
             send();
           }

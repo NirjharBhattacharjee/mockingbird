@@ -123,7 +123,7 @@ export function steps(items: Item[]): Map<string, Step> {
     if (item.kind === "end" && item.reason === "stopped") {
       const tools = turn.filter((i) => i.kind === "tool");
       for (const tool of tools) {
-        if (tool.state === "failed" && !tool.output) {
+        if (tool.state === "failed" && !tool.output && out.get(tool.id)?.state !== "retried") {
           out.set(tool.id, { state: "stopped" });
         }
       }

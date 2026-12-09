@@ -13,7 +13,7 @@ import {
   toolLabel,
   withOther,
 } from "../src/lib/questions.ts";
-import { fileName } from "../src/lib/utils.ts";
+import { composing, fileName } from "../src/lib/utils.ts";
 
 const input = {
   questions: [
@@ -188,6 +188,27 @@ describe("a conversation's steps", () => {
       item({ kind: "end", reason: "stopped" }),
     ]);
     expect(s.get(last.id)).toEqual({ state: "failed", why: "unit is 5 characters" });
+  });
+
+  test("in a stopped turn, a step that was retried stays retried; only the cut-off one stops", () => {
+    const failed = tool("mcp__mockingbird__render", "failed");
+    const worked = tool("mcp__mockingbird__render", "done");
+    const cut = tool("Bash", "failed");
+    const s = steps([
+      item({ kind: "user", text: "go" }),
+      failed,
+      worked,
+      cut,
+      item({ kind: "end", reason: "stopped" }),
+    ]);
+    expect(s.get(failed.id)).toEqual({ state: "retried" });
+    expect(s.get(cut.id)).toEqual({ state: "stopped" });
+  });
+
+  test("an input method's confirming Enter is composing, including Safari's keyCode 229", () => {
+    expect(composing({ isComposing: true, keyCode: 13 })).toBe(true);
+    expect(composing({ isComposing: false, keyCode: 229 })).toBe(true);
+    expect(composing({ isComposing: false, keyCode: 13 })).toBe(false);
   });
 
   test("a turn's time counts from the user's message", () => {

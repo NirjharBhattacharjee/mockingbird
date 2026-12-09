@@ -7,3 +7,10 @@ export function cn(...inputs: ClassValue[]) {
 
 /** The last part of a path, so the page never shows where a file sits on disk. */
 export const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
+
+/**
+ * Whether a key event is an input method confirming a word, not the user pressing a key.
+ * 229: Safari says the Enter that picks a composed word isn't composing.
+ */
+export const composing = (e: { isComposing: boolean; keyCode: number }) =>
+  e.isComposing || e.keyCode === 229;

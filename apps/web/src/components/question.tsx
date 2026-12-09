@@ -11,7 +11,7 @@ import {
   summarize,
   withOther,
 } from "@/lib/questions";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { Button } from "./ui/button";
 
 type Question = Extract<Item, { kind: "question" }>;
@@ -128,7 +128,7 @@ function Choices(props: {
                     if (!c.multiSelect) setPicked({ ...picked, [c.question]: [] });
                   }}
                   onKeyDown={(e) => {
-                    if (e.key !== "Enter" || !complete || e.nativeEvent.isComposing) return;
+                    if (e.key !== "Enter" || !complete || composing(e.nativeEvent)) return;
                     e.preventDefault();
                     props.onAnswer(answerChoices(props.input, answers));
                   }}
