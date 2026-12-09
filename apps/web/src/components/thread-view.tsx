@@ -1,4 +1,4 @@
-import type { Item, Project, Thread } from "@mockingbird/wire";
+import type { Item, Output, Project, Thread } from "@mockingbird/wire";
 import {
   Clapperboard,
   Film,
@@ -23,6 +23,7 @@ import { storeDraft, storedDraft } from "@/lib/drafts";
 import { doing, elapsed, steps } from "@/lib/questions";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
+import { boardFor } from "@/lib/video";
 import { Composer, type Draft, EMPTY } from "./composer";
 import { ItemView } from "./items";
 import { Button } from "./ui/button";
@@ -143,7 +144,7 @@ export function ThreadView(props: {
               panel && view === "video" && "max-lg:hidden",
             )}
           >
-            <Conversation thread={thread} items={props.items}>
+            <Conversation thread={thread} items={props.items} outputs={video.video?.outputs}>
               {props.items.length === 0 && (
                 <Empty
                   icon={<Film />}
@@ -193,7 +194,13 @@ export function ThreadView(props: {
   );
 }
 
-function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNode }) {
+function Conversation(props: {
+  thread: Thread;
+  items: Item[];
+  /** The thread's renders, newest first: a look board goes on the question about it. */
+  outputs?: Output[];
+  children?: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
@@ -233,6 +240,7 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
             thread={props.thread.id}
             streaming={props.thread.running && n === last && item.kind === "text"}
             step={rows.get(item.id)}
+            board={boardFor(item, props.outputs)}
           />
         ))}
         {ticking && (

@@ -54,8 +54,13 @@
         }
       }
 
+      // Said once by name, not as "l.store is not a function" from the middle of the board (#420).
+      const PIECES = ["surface", "title", "label", "node", "box", "link", "store", "stat", "mark", "finish"];
       page((ctx, t, m) => {
         const l = look.make(ctx, t, m);
+        const missing = PIECES.filter((p) => typeof l?.[p] !== "function");
+        if (missing.length)
+          throw new Error(`The look's make() returns no ${missing.join(", ")}. A look returns all ten pieces the board draws: ${PIECES.join(", ")}.`);
         l.surface();
         SCENE(l);
         l.finish();

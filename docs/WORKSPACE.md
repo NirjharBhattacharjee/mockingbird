@@ -159,7 +159,9 @@ restores a version in the thread as a new version, and starts a draft of
 the video it restored, as a change by hand does, when that video has
 clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
-so the project's edit before it can be gone back to. While the agent is
+so the project's edit before it can be gone back to. A thread with nothing of its own can't keep; `replaces`
+names a version kept from another thread since, with what keeping changes, and `current` says the thread's
+edit is the project's (#421). A render is `board` (a look board) or `final` (a full render) (#420). While the agent is
 working both are refused with a 409 and a sentence saying to wait, and the
 user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as

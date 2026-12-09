@@ -5,7 +5,7 @@ import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { emptied, madeWhen } from "@/lib/video";
+import { emptied, kindSaid, madeWhen } from "@/lib/video";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -43,7 +43,10 @@ export function Player(props: {
   // The last render's shape holds the player's size while the next one loads, so a new
   // preview doesn't make everything under the player jump.
   const [shape, setShape] = useState("16 / 9");
-  const of = props.video.timelines.find((t) => t.name === shown?.video) ?? props.tl;
+  // A look board is of no video: nothing on it can be picked (#420).
+  const of = shown?.board
+    ? undefined
+    : (props.video.timelines.find((t) => t.name === shown?.video) ?? props.tl);
   /** The video the render before this one was of. */
   const last = useRef<string>(undefined);
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
@@ -112,7 +115,7 @@ export function Player(props: {
           src={shown.url || undefined}
           controls
           preload="metadata"
-          aria-label={shown.draft ? "Preview" : "Final video"}
+          aria-label={kindSaid(shown) === "Final" ? "Final video" : kindSaid(shown)}
           className="mx-auto block max-h-[min(50vh,28rem)] w-full object-contain"
           style={{ aspectRatio: shape }}
           onLoadedMetadata={(e) => {
@@ -143,7 +146,7 @@ export function Player(props: {
           <Making fraction={making.fraction} bar="absolute inset-x-0 -top-1.5 bg-muted" />
         ) : (
           <>
-            <span className="font-medium text-foreground">{shown.draft ? "Preview" : "Final"}</span>
+            <span className="font-medium text-foreground">{kindSaid(shown)}</span>
             <span aria-hidden>·</span>
             <span className="truncate">{madeWhen(shown)}</span>
           </>
@@ -160,7 +163,7 @@ export function Player(props: {
                 {outputs.map((o) => (
                   <DropdownMenuItem key={o.name} onSelect={() => props.onPick(o.name)}>
                     <Check className={cn(o !== shown && "invisible")} aria-hidden />
-                    {o.draft ? "Preview" : "Final"}, {madeWhen(o)}
+                    {kindSaid(o)}, {madeWhen(o)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

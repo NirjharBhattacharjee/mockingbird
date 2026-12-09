@@ -13,8 +13,9 @@ export {
   versions,
 } from "./git.ts";
 export {
-  differs,
+  type Keeping,
   keep,
+  keeping,
   libraryFolders,
   linkLibrary,
   newThread,

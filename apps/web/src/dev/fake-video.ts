@@ -242,6 +242,12 @@ export function fakeVideo(o: {
     if (!v) {
       v = thread === "t1" || thread === "t2" ? rich(now) : empty();
       if (thread === "t4") v.timelines = [rough()];
+      if (thread === "t6") {
+        // A look board is the newest render, and of no video's timeline (#420).
+        const board = { name: "videos/Episode 12/look-board-1.mp4", url: "", bytes: 1 };
+        v.outputs = [{ ...board, at: now - 200_000, draft: false, board: true }];
+        v.timelines = [rough()];
+      }
       if (thread === "t5") {
         // The agent made a second video and rendered that one (#401).
         const short = { ...rough(), name: "Episode 12 short", clips: rough().clips.slice(1) };
@@ -259,13 +265,18 @@ export function fakeVideo(o: {
     outputs: [
       { name: "interview-preview.webm", url: "", at: at - 90_000, bytes: 8e5, draft: true },
       { name: "interview.webm", url: "", at: at - 3_500_000, bytes: 2e6, draft: false },
-    ].map((o) => ({ ...o, video: "Interview" })),
+    ].map((o) => ({ ...o, video: "Interview", ...(!o.draft && { final: true as const }) })),
     versions: versions(at),
     timelines: [
       timeline(),
       { name: "Short", length: 30, clips: [], texts: [], inserts: [], sound: [], captions: false },
     ],
-    canKeep: true,
+    canKeep: true, // and the video was kept from another thread since (#421)
+    replaces: {
+      title: "Kept: Tighter intro",
+      at: at - 6e5,
+      changes: versions(at)[1]?.changes ?? [],
+    },
   });
 
   /** Plays a draft's messages: started, a few steps, done. A newer draft of the thread takes over. */
@@ -307,7 +318,7 @@ export function fakeVideo(o: {
       return structuredClone({ ...v, outputs: v.outputs.map((o) => ({ ...o, url })) });
     },
     keep: async (thread: string) => {
-      made(thread).canKeep = false;
+      Object.assign(made(thread), { canKeep: false, current: true, replaces: undefined });
     },
     /** A change by hand: all of it or none, saved as one version, and a new draft started. */
     edit: async (thread: string, e: HandEdit) => {
@@ -324,6 +335,7 @@ export function fakeVideo(o: {
         changes: said.map((text) => ({ text })),
       });
       v.canKeep = true;
+      delete v.current;
       draft(thread, e.video);
     },
     render: async (thread: string, video: string) => {

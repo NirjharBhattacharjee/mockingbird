@@ -49,6 +49,23 @@ const ASK = {
   ],
 };
 
+/** A look drawn and the engine asking the user about it (#420): its board is the newest render. */
+function looking(at: number): Item[] {
+  return [
+    { id: "l1", at, kind: "user", text: "Add a title over the intro" },
+    { id: "l2", at: at + 5_000, kind: "tool", name: "mcp__mockingbird__look", state: "done" },
+    {
+      id: "l3",
+      at: at + 9_000,
+      kind: "question",
+      title:
+        'Use the Warm studio look for the video "Episode 12"? Every title and graphic is drawn in it. Say yes only if you\'ve seen its look board and want it.',
+      tool: "",
+      input: {},
+    },
+  ];
+}
+
 function conversation(start: number): Item[] {
   let n = 0;
   const at = () => start + n++ * 20_000;
@@ -145,10 +162,14 @@ export function fake(
       threads: [
         thread("t4", "p2", "Trim the intro", 7_200_000),
         thread("t5", "p2", "A short from the middle", 10_800_000),
+        thread("t6", "p2", "Titles for the episode", 14_400_000),
       ],
     },
   ];
-  const items = new Map<string, Item[]>([["t1", conversation(now - 600_000)]]);
+  const items = new Map<string, Item[]>([
+    ["t1", conversation(now - 600_000)],
+    ["t6", looking(now - 300_000)],
+  ]);
   const listeners = new Set<(m: ServerMessage) => void>();
   /** Each thread's reply that is still being said, by its item's id. Stop takes it out. */
   const replying = new Map<string, string>();

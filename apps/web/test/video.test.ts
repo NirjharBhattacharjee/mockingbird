@@ -8,6 +8,7 @@ import {
   damagedSaid,
   echoes,
   emptied,
+  kindSaid,
   madeWhen,
   refreshes,
   shownOf,
@@ -80,8 +81,10 @@ test("the fake's video: going back adds a version, keeping clears the banner", a
   expect(back.versions[0]?.title).toContain("First cut");
   await expect(t.back("t1", { version: "nope" })).rejects.toThrow();
 
+  expect(back.replaces?.title).toBe("Kept: Tighter intro");
   await t.keep("t1");
-  expect((await t.video("t1")).canKeep).toBe(false);
+  const kept = await t.video("t1");
+  expect([kept.canKeep, kept.current, kept.replaces]).toEqual([false, true, undefined]);
   expect((await t.video("t4")).outputs).toEqual([]);
 });
 
@@ -142,6 +145,15 @@ test("a render of an earlier edit says so, in place of when it was made (#403)",
   const o: Output = { name: "a.mp4", url: "", at: NOW - 120_000, bytes: 1, draft: true };
   expect(madeWhen(o, NOW)).toBe("2 minutes ago");
   expect(madeWhen({ ...o, stale: true }, NOW)).toBe("from before the last change");
+});
+
+test("only a full render is called Final; a look board is a look board (#420)", () => {
+  const o: Output = { name: "a.mp4", url: "", at: NOW, bytes: 1, draft: false };
+  expect(kindSaid({ ...o, final: true })).toBe("Final");
+  expect(kindSaid({ ...o, board: true })).toBe("Look board");
+  expect(kindSaid({ ...o, draft: true })).toBe("Preview");
+  // A clip the agent named itself, or a motion clip, is neither a preview nor the final video.
+  expect(kindSaid(o)).toBe("Video");
 });
 
 test("a video emptied under its render has nothing to preview (#403)", () => {

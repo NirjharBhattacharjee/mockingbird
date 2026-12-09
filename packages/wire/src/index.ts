@@ -144,17 +144,16 @@ export type ThreadVideo = {
   versions: VersionInfo[];
   /** Each video in the project, as the thread has it now. */
   timelines: Timeline[];
-  /** True when the thread's edit differs from the project's own, so keeping it would change something. */
+  /** True when the thread has an edit of its own that differs from the project's, so keeping it would change something. */
   canKeep: boolean;
+  /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
+  current?: true;
+  replaces?: { title: string; at: number; changes: Changed[] };
   /** The draft being rendered for the page now (#384), if one is. */
   rendering?: Rendering;
   /** Videos whose project file can't be read (#415). Their timeline isn't in `timelines`. */
   damaged?: string[];
-  /**
-   * The thread holds changes no version has (#428, #415): a version that
-   * couldn't be saved, or a file changed by something else. The latest
-   * version can be gone back to.
-   */
+  /** Changes no version has (#428, #415): a save that failed, or a file changed elsewhere. The latest version can be gone back to. */
   unsaved?: true;
 };
 
@@ -174,6 +173,9 @@ export type Output = {
   video?: string;
   /** True when its video's project file changed after it was made (#403): it's of an earlier edit. */
   stale?: boolean;
+  /** A look board from `look` (#420), or a full render of a video; a draft is neither. */
+  board?: true;
+  final?: true;
 };
 
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */

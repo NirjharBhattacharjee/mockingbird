@@ -127,6 +127,40 @@ test("the video side lists versions with what changed, the timeline, and whether
   expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`)).status).toBe(404);
 });
 
+test("keeping over another thread's kept edit says what it replaces, and how (#421)", async () => {
+  const { call, file, folder, home, thread: a, dir, video } = await setup();
+  const edited = (d: string, ops: Parameters<typeof edit>[1]) => {
+    edit(join(d, "videos", "Film", "project.json"), ops);
+    saveVersion(d);
+  };
+  // A builds an edit and keeps it.
+  edited(dir, [{ op: "add", type: "text", text: "A", from: 0, to: 1 }]);
+  expect((await video()).replaces).toBeUndefined();
+  expect((await call(`/api/threads/${a}/keep`, {})).status).toBe(200);
+  expect((await video()).current).toBe(true);
+  // C starts from A's kept edit, changes the title, and keeps it.
+  const project = (await call("/api/projects", { folder })).json.project as string;
+  const c = (await call(`/api/projects/${project}/threads`, {})).json.thread as string;
+  const store = workspaceDb(home);
+  const cDir = store.thread(c)?.dir ?? "";
+  store.close();
+  const refused = await call(`/api/threads/${c}/keep`, {});
+  expect(refused.json.error).toBe("This thread has no edit of its own to keep.");
+  edited(cDir, [{ op: "set", id: "t1", text: "C" }]);
+  expect((await call(`/api/threads/${c}/keep`, {})).status).toBe(200);
+  expect(load(file).project.texts[0]?.text).toBe("C");
+  // Back in A: the video is C's now, and A says so before keeping over it.
+  edited(dir, [{ op: "set", id: "t1", text: "A2" }]);
+  const v = await video();
+  expect(v.canKeep).toBe(true);
+  expect(v.current).toBeUndefined();
+  expect(v.replaces?.title).toStartWith("Kept: ");
+  expect(v.replaces?.changes.map((x) => x.text)).toEqual(['Text "C" at 0:00.0 now reads "A2"']);
+  expect((await call(`/api/threads/${a}/keep`, {})).status).toBe(200);
+  expect(load(file).project.texts[0]?.text).toBe("A2");
+  expect((await video()).current).toBe(true);
+});
+
 test("each render says which video it's of", async () => {
   const { dir, video } = await setup();
   const at = join(dir, "videos", "Film");
@@ -142,6 +176,21 @@ test("each render says which video it's of", async () => {
     "videos/Film/final.mp4": undefined,
     "loose.mp4": undefined,
   });
+});
+
+test("a look board is called one, and only a full render is final (#420)", async () => {
+  const { dir, video } = await setup();
+  const at = join(dir, "videos", "Film");
+  const names = ["look-board-1.mp4", "project-render-1.mp4", "project-draft-1.mp4", "cut.mp4"];
+  for (const n of names) writeFileSync(join(at, n), "\0\0\0\x0cftypdraf\0\0\0\x08moov");
+  const said = (await video()).outputs.map((o) => [o.name, o.video, o.draft, o.board, o.final]);
+  expect(said.sort()).toEqual([
+    ["videos/Film/cut.mp4", "Film", false, undefined, undefined],
+    // A board is of no video's timeline, so nothing on it can be picked.
+    ["videos/Film/look-board-1.mp4", undefined, false, true, undefined],
+    ["videos/Film/project-draft-1.mp4", "Film", true, undefined, undefined],
+    ["videos/Film/project-render-1.mp4", "Film", false, undefined, true],
+  ]);
 });
 
 /** The engine's render tool, as the agent in the thread at `dir` calls it (#397). */
