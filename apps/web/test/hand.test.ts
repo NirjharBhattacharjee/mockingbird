@@ -91,6 +91,11 @@ test("a seconds field takes a comma for the decimal point, and says when it isn'
   for (const typed of ["abc", "4,5,6", "4.5s", "1e3", "0x10"]) {
     expect(secondsOf(typed)).toBe("That isn't a number of seconds. Type one such as 4.5.");
   }
+  expect(secondsOf("4.")).toBe(4);
+  // A long run of digits that turns out not to be a number is refused at once, not after seconds.
+  const t = performance.now();
+  expect(typeof secondsOf(`${"1".repeat(50_000)}x`)).toBe("string");
+  expect(performance.now() - t).toBeLessThan(50);
 });
 
 test("the outline while dragging shows the clip's new place and length, held to the same limits", () => {
@@ -186,6 +191,22 @@ test("with every clip gone, the rows still reach as far as what's left on them (
   expect(spanOf(tl)).toBe(14);
   expect(spanOf({ ...tl, texts: [] })).toBe(0);
   expect(spanOf({ ...tl, length: 40, clips: [clip] })).toBe(40);
+  // With captions on and nothing else, a second, so their row still shows.
+  expect(spanOf({ ...tl, texts: [], captions: true })).toBe(1);
+});
+
+test("while a change saves, a value that matches the bar before it is still sent (#429)", () => {
+  // Saving 27 as the end, then typing 28 again: without `again` it'd look like no change.
+  expect(trimTo(clip, "end", 28)).toEqual([]);
+  expect(trimTo(clip, "end", 28, true)).toEqual([{ op: "trim", id: "c2", to: 28 }]);
+  expect(show(text, { text: "Hello there" })).toEqual([]);
+  expect(show(text, { text: "Hello there" }, undefined, true)).toEqual([
+    { op: "set", id: "t1", text: "Hello there" },
+  ]);
+  expect(show(text, { end: 14 }, 20, true)).toEqual([{ op: "set", id: "t1", to: 4 }]);
+  const music: Bar = { id: "a2", start: 0.5, length: 96, label: "Piano", from: 0.5 };
+  expect(startSound(music, 0.5)).toEqual([]);
+  expect(startSound(music, 0.5, true)).toEqual([{ op: "set", id: "a2", at: 0.5 }]);
 });
 
 /** The fake's first timeline of thread t2, and its transport. */

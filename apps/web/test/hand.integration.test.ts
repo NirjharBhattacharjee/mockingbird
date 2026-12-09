@@ -281,6 +281,61 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     ).toBe("That isn't a number of seconds. Type one such as 4.5.");
   }, 30_000);
 
+  test("a value typed back while a change saves is the one kept (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    const value = (name: string) => page.eval<string>(`${hand(name)}.value`);
+    // A key at a time: typed whole, a value the field already shows wouldn't count as typed.
+    const retype = async (name: string, typed: string) => {
+      await page.eval(`${hand(name)}.focus(); ${hand(name)}.select()`);
+      for (const c of typed) await page.text(c);
+      await page.key("Enter");
+    };
+
+    // The clip ends at 61. 50, then 61 again before 50 has saved: it ends at 61.
+    await pick(page, "Clips", "Why Lisbon");
+    await fill(page, "Ends at", "50");
+    await Bun.sleep(30);
+    await retype("Ends at", "61");
+    await saved(page, start + 1);
+    await Bun.sleep(400);
+    expect(await value("Ends at")).toBe("61");
+
+    // A text's words, changed and changed back the same way.
+    await pick(page, "Text", "Ana Duarte, designer");
+    await fill(page, "Words", "Ana");
+    await Bun.sleep(30);
+    await retype("Words", "Ana Duarte, designer");
+    await saved(page, start + 3);
+    await Bun.sleep(400);
+    expect(await value("Words")).toBe("Ana Duarte, designer");
+  }, 30_000);
+
+  test("a change still waiting when another conversation is opened is made (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+
+    // The clip is 30 to 61. An end, then a start queued behind it, then straight to another thread.
+    await fill(page, "Ends at", "50");
+    await Bun.sleep(30);
+    await fill(page, "Starts at", "31");
+    const go = (title: string) =>
+      page.eval(
+        `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+      );
+    await go("Short for Instagram");
+    await Bun.sleep(1000);
+    await go("Colour pass");
+    await rows(page);
+    expect(await versions(page)).toBe(start + 2);
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:31");
+  }, 30_000);
+
   test("a decimal comma, a number that can't be used, and a drag past the other end (#423)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

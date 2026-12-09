@@ -4,7 +4,10 @@ import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
  * A change made by hand on the timeline (#384), as the edit tool's
  * operations. Pure, so each gesture's arithmetic is tested without a
  * browser. A gesture that would change nothing, or can't be worked out,
- * gives no operations, and the page then asks the server for nothing. A
+ * gives no operations, and the page then asks the server for nothing.
+ * While a change is saving the bar is the one from before it, so a field
+ * passes `again`: its value is sent even when it matches that bar, and the
+ * last value typed is the one kept (#429). A
  * number typed that can't be used gives a sentence saying why (#423),
  * never a different number in its place.
  */
@@ -33,7 +36,7 @@ const ENDS_BEFORE = (n: number) => `That's before it starts. Make the end ${say(
 export function secondsOf(typed: string): number | string | undefined {
   const s = typed.trim().replace(",", ".");
   if (s === "") return;
-  return /^-?(\d+\.?\d*|\.\d+)$/.test(s)
+  return /^-?(\d+(?:\.\d*)?|\.\d+)$/.test(s)
     ? Number(s)
     : "That isn't a number of seconds. Type one such as 4.5.";
 }
@@ -53,8 +56,8 @@ function held(clip: Bar, edge: Edge, seconds: number, least = MIN): number | und
   );
 }
 
-const trim = (clip: Bar, edge: Edge, to: number | undefined): HandOp[] =>
-  to === undefined || to === (edge === "start" ? clip.from : clip.to)
+const trim = (clip: Bar, edge: Edge, to: number | undefined, again = false): HandOp[] =>
+  to === undefined || (!again && to === (edge === "start" ? clip.from : clip.to))
     ? []
     : [edge === "start" ? { op: "trim", id: clip.id, from: to } : { op: "trim", id: clip.id, to }];
 
@@ -64,13 +67,13 @@ const trim = (clip: Bar, edge: Edge, to: number | undefined): HandOp[] =>
  * The source's own length isn't known here, so an end past it is the
  * server's to refuse.
  */
-export function trimTo(clip: Bar, edge: Edge, seconds: number): HandOp[] | string {
+export function trimTo(clip: Bar, edge: Edge, seconds: number, again = false): HandOp[] | string {
   if (clip.from === undefined || clip.to === undefined || !Number.isFinite(seconds)) return [];
   const keep = MIN * speedOf(clip);
   if (edge === "start" && seconds < 0) return "A clip can't start before its footage does.";
   if (edge === "start" && seconds > clip.to - keep) return STARTS_AFTER(clip.to - keep);
   if (edge === "end" && seconds < clip.from + keep) return ENDS_BEFORE(clip.from + keep);
-  return trim(clip, edge, round(seconds));
+  return trim(clip, edge, round(seconds), again);
 }
 
 /**
@@ -132,6 +135,7 @@ export function show(
   bar: Bar,
   to: { text?: string; start?: number; end?: number },
   length = Number.POSITIVE_INFINITY,
+  again = false,
 ): HandOp[] | string {
   const origin = originOf(bar);
   const was = { from: fromOf(bar), to: round(bar.to ?? fromOf(bar) + bar.length) };
@@ -151,33 +155,32 @@ export function show(
     }
     end = round(to.end - origin);
   }
-  const text = to.text !== undefined && to.text !== (bar.text ?? bar.label) ? to.text : undefined;
-  if (text === undefined && from === was.from && end === was.to) return [];
-  return [
-    {
-      op: "set",
-      id: bar.id,
-      ...(text === undefined ? {} : { text }),
-      ...(from === was.from ? {} : { from }),
-      ...(end === was.to ? {} : { to: end }),
-    },
-  ];
+  const text =
+    to.text !== undefined && (again || to.text !== (bar.text ?? bar.label)) ? to.text : undefined;
+  const sets = {
+    ...(text === undefined ? {} : { text }),
+    ...(from !== was.from || (again && to.start !== undefined) ? { from } : {}),
+    ...(end !== was.to || (again && to.end !== undefined) ? { to: end } : {}),
+  };
+  return Object.keys(sets).length === 0 ? [] : [{ op: "set", id: bar.id, ...sets }];
 }
 
 /** Starts a sound at `start` seconds in the finished video, or says why not. */
-export function startSound(bar: Bar, start: number): HandOp[] | string {
+export function startSound(bar: Bar, start: number, again = false): HandOp[] | string {
   if (!Number.isFinite(start)) return [];
   if (start < originOf(bar)) return early(originOf(bar));
   const at = round(start - originOf(bar));
-  return at === fromOf(bar) ? [] : [{ op: "set", id: bar.id, at }];
+  return !again && at === fromOf(bar) ? [] : [{ op: "set", id: bar.id, at }];
 }
 
 /**
  * How long a timeline's rows are drawn: the video's length, or with every
  * clip gone, as far as anything left on the rows reaches, so a text or an
- * overlay can still be selected (#423).
+ * overlay can still be selected (#423). With nothing left but captions
+ * that are on, a second, so their row can still be reached.
  */
 export const spanOf = (tl: Timeline) =>
   tl.clips.length > 0
     ? tl.length
-    : Math.max(0, ...[...tl.texts, ...tl.inserts, ...tl.sound].map((b) => b.start + b.length));
+    : Math.max(0, ...[...tl.texts, ...tl.inserts, ...tl.sound].map((b) => b.start + b.length)) ||
+      (tl.captions ? 1 : 0);

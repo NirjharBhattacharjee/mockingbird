@@ -50,13 +50,13 @@ export function Inspector(props: {
    * reload of the bar, which isn't a new change.
    */
   const [why, setWhy] = useState<{ on: string; text: string; id: string; saving: boolean }>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new bar is a change made, or another selection.
   useEffect(
     () => setWhy((w) => (w?.saving && w.id === bar.id ? { ...w, saving: false } : undefined)),
     [bar],
   );
   // What's typed during a save is checked against the bar as it was before that save lands, a
-  // known limit: the server still refuses a change that turns out bad once it does.
+  // known limit: the server still refuses a change that turns out bad once it does. It's sent
+  // even when it matches that bar (`again`), since the save may be what it changes back.
   const ask = (on: string, asked: HandOp[] | string) => {
     setWhy(
       typeof asked === "string" ? { on, text: asked, id: bar.id, saving: disabled } : undefined,
@@ -120,23 +120,28 @@ export function Inspector(props: {
           value={bar.text ?? bar.label}
           disabled={locked}
           {...flag("Words")}
-          onCommit={(text) => ask("Words", show(bar, { text }))}
+          onCommit={(text) => ask("Words", show(bar, { text }, undefined, disabled))}
         />
       )}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
         {kind === "clip" && bar.from !== undefined && bar.to !== undefined && (
           <>
-            {seconds("Starts at", bar.from, (n) => trimTo(bar, "start", n))}
-            {seconds("Ends at", bar.to, (n) => trimTo(bar, "end", n))}
+            {seconds("Starts at", bar.from, (n) => trimTo(bar, "start", n, disabled))}
+            {seconds("Ends at", bar.to, (n) => trimTo(bar, "end", n, disabled))}
           </>
         )}
         {(kind === "text" || kind === "overlay") && (
           <>
-            {seconds("Shows from", bar.start, (start) => show(bar, { start }, length))}
-            {seconds("to", bar.start + bar.length, (end) => show(bar, { end }, length), "Shows to")}
+            {seconds("Shows from", bar.start, (start) => show(bar, { start }, length, disabled))}
+            {seconds(
+              "to",
+              bar.start + bar.length,
+              (end) => show(bar, { end }, length, disabled),
+              "Shows to",
+            )}
           </>
         )}
-        {kind === "sound" && seconds("Starts at", bar.start, (n) => startSound(bar, n))}
+        {kind === "sound" && seconds("Starts at", bar.start, (n) => startSound(bar, n, disabled))}
         <p className="basis-full text-xs text-muted-foreground">
           {kind === "clip" ? "In seconds of the footage." : "In seconds of the video."}
         </p>

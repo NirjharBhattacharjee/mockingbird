@@ -170,7 +170,8 @@ five through: `trim`, `split`, `move`, `remove`, and a `set` of a text's
 words and times, an overlay's times or a sound's start. A trim or a split
 past the end of a clip's footage is refused when ffprobe can measure it,
 since the edit tool would take it and only the render would fail, and so
-is a text or an overlay that would end past the end of the video (#423).
+is a text or an overlay that would end past the end of the video (#423),
+measured against the video the whole change leaves.
 The page refuses a number it can't use with a sentence too, rather than
 changing it to one nobody typed, and takes a comma as a decimal point. A
 change made in the picture (#387) goes the same way. A `set` may also carry a

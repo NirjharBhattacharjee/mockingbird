@@ -7,7 +7,9 @@ import { useEffect, useRef, useState } from "react";
  * never sent before the timeline is up to date. A change asked for while
  * busy waits and goes next (#424), never dropped. A no leaves its sentence
  * in `error` and nothing else changed, and drops the changes waiting: they
- * were asked for on the understanding that it would be made.
+ * were asked for on the understanding that it would be made. Changes still
+ * waiting when the editor goes (another conversation opened mid-save) are
+ * sent anyway, in order, after the one out (#429).
  */
 export function useChange(video: ThreadVideo, reload: () => void) {
   const latest = useRef(video);
@@ -20,13 +22,16 @@ export function useChange(video: ThreadVideo, reload: () => void) {
   const waiting = useRef<(() => Promise<unknown>)[]>([]);
   /** Set the moment a change goes out, before `busy` can say so. */
   const out = useRef(false);
+  /** The change out now, which the ones waiting follow once the editor is gone. */
+  const sending = useRef<Promise<unknown>>(undefined);
 
   const go = async (call: () => Promise<unknown>) => {
     out.current = true;
     setHeld(true);
     setError(undefined);
     try {
-      await call();
+      sending.current = call();
+      await sending.current;
       setHeld(latest.current);
       reload();
     } catch (e) {
@@ -45,6 +50,19 @@ export function useChange(video: ThreadVideo, reload: () => void) {
     const next = waiting.current.shift();
     if (next) go(next);
   }, [busy]);
+
+  useEffect(
+    () => () => {
+      const rest = waiting.current.splice(0);
+      if (rest.length === 0) return;
+      // A no stops the rest, as it does while the editor is open; with no editor, unsaid.
+      (async () => {
+        await sending.current;
+        for (const call of rest) await call();
+      })().catch(() => {});
+    },
+    [],
+  );
 
   const run = (call: () => Promise<unknown>) => {
     if (busy || out.current) waiting.current.push(call);
