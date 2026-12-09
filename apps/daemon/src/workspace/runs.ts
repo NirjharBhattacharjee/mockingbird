@@ -72,6 +72,9 @@ type Live = { session?: Session; turn?: Turn };
 
 export { plainText };
 
+/** A thread's title until its first message names it. */
+export const UNNAMED = /^New thread( \d+)?$/;
+
 /** A thread's title from what the user wrote: the first line, cut at a word when it's long. */
 export function titleOf(text: string, max = 60): string {
   const line = plainText(text).trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
@@ -268,7 +271,7 @@ export function runs(ctx: Context) {
         text: turn.text,
         ...(turn.files?.length && { files: turn.files }),
       });
-      if (n === 1 && row.title === "New thread") {
+      if (n === 1 && UNNAMED.test(row.title)) {
         ws.changeThread(row.id, { title: titleOf(turn.text) || row.title });
       }
       ws.touchThread(row.id);

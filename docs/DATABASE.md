@@ -1,7 +1,7 @@
 # mockingbird — database schema
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-08 (`usage` in `workspace.db`, #394)
+> **Last updated:** 2026-12-10 (`thread.opened_at` and deleting a thread, #410)
 
 `~/.mockingbird/data.db` is one SQLite file opened with `bun:sqlite`
 (`packages/store`). It holds the user's dictionary and the choices they made
@@ -109,6 +109,7 @@ files in its folder, so deleting `workspace.db` loses only the list, and
 `mockingbird projects add <folder>` puts a project back. The folder keeps
 the project's `id`, so adding a folder that was moved or renamed updates
 its row's `dir`, and a copy of a folder that's still there gets a new `id`.
+Adding the project's folder again, or a folder inside it, is that project.
 
 Threads and their conversations are rows too, written by the workspace's
 server (`mockingbird workspace`, `apps/daemon/src/workspace/server.ts`).
@@ -121,7 +122,7 @@ CREATE TABLE thread (
   project_id   TEXT NOT NULL,         -- project.id
   name         TEXT NOT NULL,         -- the thread's name among the project's, which names its folder
   dir          TEXT NOT NULL,         -- its copy of the edit, ~/.mockingbird/threads/<project>/<name>
-  title        TEXT NOT NULL,         -- "New thread", then the first message's first 60 characters
+  title        TEXT NOT NULL,         -- "New thread <n>", then the first message's first 60 characters
   agent        TEXT NOT NULL,         -- the agent's id: claude, scripted
   model        TEXT,                  -- unset: the agent's own default
   effort       TEXT,                  -- low, medium, high, xhigh or max; unset: the agent's default
@@ -129,7 +130,8 @@ CREATE TABLE thread (
   usage        TEXT NOT NULL DEFAULT '{}', -- JSON: the totals the agent's session last reported, by model
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,      -- a message sent or a turn over; the list puts the latest first
-  archived_at  INTEGER                -- settled; its folder stays
+  archived_at  INTEGER,               -- settled; its folder stays
+  opened_at    INTEGER                -- the user opened it in a window (not a page reconnecting); a new window opens the latest
 );
 CREATE INDEX thread_project ON thread (project_id);
 
@@ -141,6 +143,14 @@ CREATE TABLE item (
   PRIMARY KEY (thread_id, id)
 );
 ```
+
+Deleting a thread removes its row and its items, after its folder and its
+versions are gone. When the project's folder can't be found, the thread's
+own folder under `~/.mockingbird/threads` still goes, and the moved
+project keeps that thread's versions. A thread with nothing left on
+disk is deleted all the same, and a delete cut short (a locked branch)
+finishes on the next try. Its rows in `usage` stay: what the agent used still
+counts, under "A deleted thread".
 
 An item is replaced where it stands when it changes (a tool finishing, a
 question answered). Text the agent is still writing is saved at most twice
@@ -181,3 +191,4 @@ to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 | 1 | `project` (#372) |
 | 2 | `thread` and `item` (#376) |
 | 3 | `usage` (#394). Each thread's totals so far become rows on the local day the thread was last updated, under the agent it has now, since the day and agent they were used on were never stored. `thread.usage` stays, so the next totals count on from it. A thread whose `usage` can't be read is skipped. |
+| 4 | `thread.opened_at` (#410), empty for every thread until it's next opened. |

@@ -20,6 +20,8 @@ export {
   linkLibrary,
   newThread,
   relinkThreads,
+  removeThread,
+  removeThreadFolder,
   type Thread,
   threadDir,
   threads,

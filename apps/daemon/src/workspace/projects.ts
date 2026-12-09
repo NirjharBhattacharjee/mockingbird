@@ -208,9 +208,10 @@ function adopt(ws: Workspace, folder: string): WorkspaceProject {
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     throw new Error(`${folder} isn't a folder.`);
   }
-  const known = ws.project(realpathSync.native(folder));
-  if (known) return known;
   const top = initProject(folder);
+  // The project's own folder, or one inside it, is that project: never a copy of it (#410).
+  const known = ws.project(top);
+  if (known) return known;
   let id = projectId(top);
   const twin = ws.project(id);
   if (twin && !existsSync(twin.dir)) {

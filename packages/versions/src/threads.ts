@@ -1,14 +1,11 @@
 import {
   copyFileSync,
   existsSync,
-  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
-  symlinkSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
@@ -22,6 +19,7 @@ import {
   type Version,
   versions,
 } from "./git.ts";
+import { link, unlinkLibrary } from "./links.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -41,15 +39,27 @@ function checkName(name: string): string {
   return name;
 }
 
-/** The project's threads. The first is the project folder itself. */
+/**
+ * The project's threads. The first is the project folder itself. Each path
+ * is the system's own form: git gives `C:/a/b` on Windows, `resolve` makes it
+ * `C:\a\b` like every other path the engine hands out.
+ */
 export function threads(dir: string): Thread[] {
+  return listed(dir).filter((t) => t.name);
+}
+
+/** Every folder git lists for the project, one with no branch too (its name is ""). */
+function listed(dir: string): Thread[] {
   return must(dir, ["worktree", "list", "--porcelain"])
     .split("\n\n")
-    .map((block) => ({
-      dir: /^worktree (.+)$/m.exec(block)?.[1] ?? "",
-      name: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? "",
-    }))
-    .filter((t) => t.dir && t.name);
+    .map((block) => {
+      const dir = /^worktree (.+)$/m.exec(block)?.[1];
+      return {
+        dir: dir ? resolve(dir) : "",
+        name: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? "",
+      };
+    })
+    .filter((t) => t.dir);
 }
 
 /** The folder of the thread called `name`; "" is the project folder itself. */
@@ -62,20 +72,6 @@ export function threadDir(dir: string, name: string): string {
 
 /** Each thread keeps its own renders; everything else that isn't versioned is the project's. */
 const OWN = new Set(["renders", ".DS_Store"]);
-
-function link(from: string, to: string): void {
-  rmSync(to, { force: true }); // a link left pointing at where the project used to be
-  try {
-    // A junction needs no rights on Windows, where a symlink does.
-    symlinkSync(from, to, statSync(from).isDirectory() ? "junction" : "file");
-  } catch {
-    try {
-      linkSync(from, to); // Windows without the right to symlink a file
-    } catch {
-      // The thread still opens; a clip that needs this file says it's missing.
-    }
-  }
-}
 
 /**
  * Links what the project folder holds but doesn't version (footage, assets,
@@ -153,6 +149,56 @@ export function newThread(dir: string, name: string, home: string, from?: string
   must(from ?? main, ["worktree", "add", "-q", "-b", name, path]);
   linkLibrary(main, path);
   return path;
+}
+
+/**
+ * Deletes the thread called `name` from the project at `dir`: its folder and
+ * its versions. Only what git lists as one of the project's threads is
+ * removed, never the project folder or another branch, and a link in the
+ * thread goes, not the library file it points at. A name with nothing left
+ * is already deleted. A delete cut short after the folder went (a locked
+ * branch) finishes on the next try: the branch is marked before anything goes.
+ * `folder` is the thread's folder, for one whose branch is already gone.
+ */
+export function removeThread(dir: string, name: string, folder?: string): void {
+  const [main, ...rest] = threads(dir);
+  const real = (p: string) => (existsSync(p) ? realpathSync.native(p) : resolve(p));
+  // Its branch deleted some other way: git still lists `folder`, with none, so it goes by its path.
+  const lost =
+    folder &&
+    listed(dir)
+      .slice(1)
+      .find((x) => !x.name && real(x.dir) === real(folder));
+  const t = rest.find((x) => x.name === name) ?? (lost ? { name, dir: lost.dir } : undefined);
+  const mark = `branch.${name}.mockingbirdDeleting`;
+  const branch = git(dir, ["rev-parse", "-q", "--verify", `refs/heads/${name}`]).ok;
+  if (
+    !t &&
+    (main?.name === name || (branch && git(dir, ["config", "--get", mark]).out.trim() !== "true"))
+  ) {
+    throw new Error(`No thread called ${JSON.stringify(name)}.`);
+  }
+  if (t) {
+    must(dir, ["config", mark, "true"]);
+    if (existsSync(t.dir)) unlinkLibrary(t.dir);
+    // Only this thread's entry: a prune would forget every other thread whose folder is gone too.
+    must(dir, ["worktree", "remove", "--force", t.dir]);
+    // Whatever git left behind (Windows can hold a file a moment longer).
+    rmSync(t.dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+  if (branch)
+    must(dir, ["branch", "-D", name]); // takes the mark with it
+  else git(dir, ["config", "--unset", mark]);
+}
+
+/**
+ * Deletes a thread's folder when its project's is gone, so there's no git to
+ * ask: its links first, never what they point at.
+ */
+export function removeThreadFolder(thread: string): void {
+  if (!existsSync(thread)) return;
+  unlinkLibrary(thread);
+  rmSync(thread, { recursive: true, force: true, maxRetries: 5 });
 }
 
 /** The tree a folder's latest version holds, or "" before its first. */

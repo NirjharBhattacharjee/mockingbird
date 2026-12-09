@@ -113,7 +113,7 @@ function handOp(raw: unknown, p: Project): unknown {
  * video unable to render. Footage that can't be measured (no ffprobe, a
  * file that's gone) is let through, and the render says what's wrong.
  */
-async function inFootage(file: string, p: Project, ops: unknown[]): Promise<void> {
+async function inFootage(file: string, p: Project, ops: unknown[], probe: Probe): Promise<void> {
   for (const op of ops as { op?: string; id?: string; to?: number; at?: number }[]) {
     const end = op.op === "trim" ? op.to : op.op === "split" ? op.at : undefined;
     const clip = end === undefined ? undefined : p.clips.find((c) => c.id === op.id);
@@ -121,9 +121,7 @@ async function inFootage(file: string, p: Project, ops: unknown[]): Promise<void
     let length: number;
     try {
       const path = resolve(dirname(file), clip.path);
-      length = Number(
-        (await probeVideoMetadata(path, Date.now() + PROBE_MS)).formatTiming.duration,
-      );
+      length = Number((await probe(path, Date.now() + PROBE_MS)).formatTiming.duration);
     } catch {
       continue;
     }
@@ -171,7 +169,16 @@ function plain(error: unknown): string {
   );
 }
 
-export function hand(ctx: Context, turns: Runs, drafts: Drafts) {
+export type Probe = typeof probeVideoMetadata;
+
+/** `still` refuses a thread that's being deleted, or is gone, by the end of a wait. */
+export function hand(
+  ctx: Context,
+  turns: Runs,
+  drafts: Drafts,
+  still: (id: string) => void,
+  probe: Probe = probeVideoMetadata,
+) {
   const idle = (t: WorkspaceThread, what: string) => {
     if (turns.running(t.id)) throw new Refuse(409, `Wait for the agent to finish before ${what}.`);
   };
@@ -203,9 +210,10 @@ export function hand(ctx: Context, turns: Runs, drafts: Drafts) {
         const { project } = load(v.file);
         const ops = raw.map((op) => handOp(op, project));
         inVideo(apply(project, ops).project, ops);
-        await inFootage(v.file, project, ops);
-        // The wait was long enough for a turn to start.
+        await inFootage(v.file, project, ops, probe);
+        // The wait was long enough for a turn to start, or for a delete.
         idle(t, "changing the video by hand");
+        still(t.id);
         edit(v.file, ops);
       } catch (error) {
         throw error instanceof Refuse ? error : new Refuse(400, plain(error));

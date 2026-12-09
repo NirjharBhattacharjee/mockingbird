@@ -1,7 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type Agent, acp, type Script, type StartOptions, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import { apply, type Item, type ServerMessage, type State } from "@mockingbird/wire";
@@ -164,6 +172,87 @@ test("opening an archived project's folder again brings it back", async () => {
   expect(await archived()).toBe(true);
   expect((await call("/api/projects", { folder })).json.project).toBe(id);
   expect(await archived()).toBe(false);
+});
+
+test("a folder that's already open says so, and a copy of one is a project of its own (#410)", async () => {
+  const { call } = await start();
+  const folder = join(temp(), "Film");
+  edit(join(folder, "videos", "Film", "project.json"), []);
+  const first = await call("/api/projects", { folder });
+  expect(first.json).toEqual({ project: first.json.project });
+  const id = first.json.project as string;
+  expect((await call("/api/projects", { folder })).json).toEqual({ project: id, already: true });
+  expect((await call("/api/projects", { folder: join(folder, "videos") })).json).toEqual({
+    project: id,
+    already: true,
+  });
+  const copy = join(dirname(folder), "Film copy");
+  cpSync(folder, copy, { recursive: true });
+  const other = (await call("/api/projects", { folder: copy })).json;
+  expect(other.project).not.toBe(id);
+  expect(other.already).toBeUndefined();
+  const state = (await call("/api/state")).json as unknown as State;
+  expect(state.projects.map((p) => p.name)).toEqual(["Film copy", "Film"]);
+});
+
+test("new threads are numbered until their first message names them (#410)", async () => {
+  const { r, call } = await start();
+  const projectId = await project(call);
+  const one = (await call(`/api/projects/${projectId}/threads`, {})).json.thread as string;
+  await call(`/api/projects/${projectId}/threads`, {});
+  const titles = async () =>
+    ((await call("/api/state")).json as unknown as State).projects[0]?.threads.map((t) => t.title);
+  expect(await titles()).toEqual(["New thread 2", "New thread 1"]);
+  const s = await socket(r);
+  s.watch(one);
+  await call(`/api/threads/${one}/send`, { text: "tighten the intro" });
+  await until(() => ended(s.items(one)));
+  expect(await titles()).toEqual(["tighten the intro", "New thread 2"]);
+});
+
+test("a page watching again after reconnecting opens nothing (#442)", async () => {
+  const { r, call } = await start();
+  const projectId = await project(call);
+  const a = (await call(`/api/projects/${projectId}/threads`, {})).json.thread as string;
+  const b = (await call(`/api/projects/${projectId}/threads`, {})).json.thread as string;
+  const s = await socket(r);
+  const opened = (id: string) => s.state().projects[0]?.threads.find((t) => t.id === id)?.openedAt;
+  s.watch(a);
+  s.watch(b);
+  await until(() => s.got.filter((m) => m.type === "thread").length === 2);
+  s.ws.send(JSON.stringify({ type: "watch", thread: a, again: true }));
+  await until(() => s.got.filter((m) => m.type === "thread").length === 3);
+  await call(`/api/threads/${b}`, { title: "B" }); // a change, so the state is sent again
+  await until(() => opened(b) !== undefined);
+  expect(opened(b) ?? 0).toBeGreaterThan(opened(a) ?? 0);
+});
+
+test("deleting a thread is refused while it works, then takes its folder and conversation (#410)", async () => {
+  const long: Script = () =>
+    Array.from({ length: 200 }, () => ({ type: "text" as const, id: "t", delta: "." }));
+  const { r, call, home } = await start({ agents: [scripted(long, { delay: 10 })] });
+  const projectId = await project(call);
+  const thread = (await call(`/api/projects/${projectId}/threads`, {})).json.thread as string;
+  const s = await socket(r);
+  s.watch(thread);
+  await call(`/api/threads/${thread}/send`, { text: "go" });
+  const busy = await call(`/api/threads/${thread}/delete`, {});
+  expect(busy).toEqual({
+    status: 409,
+    json: { error: "Stop the agent before deleting this thread." },
+  });
+  await call(`/api/threads/${thread}/stop`, {});
+  await until(() => ended(s.items(thread)));
+  const ws = workspaceDb(home);
+  const { dir } = ws.thread(thread) ?? { dir: "" };
+  ws.close();
+  expect(existsSync(dir)).toBe(true);
+  expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(200);
+  expect(existsSync(dir)).toBe(false);
+  const state = (await call("/api/state")).json as unknown as State;
+  expect(state.projects[0]?.threads).toEqual([]);
+  expect(existsSync(state.projects[0]?.videos[0]?.file ?? "")).toBe(true);
+  expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(404);
 });
 
 test("a WebSocket from another site is refused", async () => {

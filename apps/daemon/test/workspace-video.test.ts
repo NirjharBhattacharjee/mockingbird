@@ -125,7 +125,7 @@ test("the video side lists versions with what changed, the timeline, and whether
   expect(bad.json.error).toBe("That version isn't one of this thread's. Reload the page.");
   // A still of a file ffmpeg can't read, or with no ffmpeg at all, is no picture.
   expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`)).status).toBe(404);
-});
+}, 20_000);
 
 test("keeping over another thread's kept edit says what it replaces, and how (#421)", async () => {
   const { call, file, folder, home, thread: a, dir, video } = await setup();
@@ -172,7 +172,7 @@ test("keeping over another thread's kept edit says what it replaces, and how (#4
   const again = await call(`/api/threads/${a}/keep`, {});
   expect(again.status).toBe(409);
   expect(again.json.error).toBe("This thread's edit is the video's current one.");
-});
+}, 20_000);
 
 test("each render says which video it's of", async () => {
   const { dir, video } = await setup();

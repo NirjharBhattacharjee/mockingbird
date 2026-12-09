@@ -17,18 +17,18 @@ are and stay usable without it.
 ## 1. What a user sees
 
 - **Projects.** A project is a folder holding one video or several, with the
-  footage, assets and renders they use. An archived project leaves the list,
-  and opening its folder again brings it back. A project whose folder was
-  moved or deleted says so in the list, and Find its folder opens it from
-  where it is now; nothing is moved or deleted for the user.
-- **Threads.** A thread is a conversation with an agent about a video. Each
-  thread works on its own copy of the edit, so two threads never overwrite
-  each other. A finished thread is settled, which archives it. A new thread
-  starts with the agent, model and effort the last one used, in that
-  project and else anywhere, when that agent is still installed. The page
-  names none. With none used yet, it's the first installed one in the
-  agents list, and the pickers say "Default model" and "Default effort"
-  until one is chosen.
+  footage, assets and renders they use, and its versions in a hidden folder.
+  Opening a folder that's already open goes to it. Archiving, asked first,
+  takes a project off the list until Archived projects brings it back. One
+  whose folder moved says so, and Find its folder opens it where it is now.
+- **Threads.** A conversation with an agent about a video, on its own copy of
+  the edit, so two never overwrite each other. A new one is numbered until
+  its first message names it, and starts with the agent, model and effort the
+  last one used (in that project, else anywhere) while that agent is
+  installed. The page names none. With none used yet, it's the first
+  installed one, with "Default model" and "Default effort". A new window
+  opens the one opened last. A finished one is settled, listed under Settled
+  threads, and Delete, after a confirm, removes its folder and versions.
 - **Versions.** Every save is a version. The user sees before and after as
   stills, can go back to any version, and can keep a thread's version as the
   video's current one.

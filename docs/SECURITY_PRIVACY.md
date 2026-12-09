@@ -288,6 +288,10 @@ flowchart LR
   plain file name: no separator, no first dot, no character Windows
   refuses, keeping the file's ending. Neither is done while a video's
   project file names the file.
+- **Deleting a thread** (`POST /api/threads/:id/delete`) removes only
+  what git lists as that project's thread of that name, never the project
+  folder. A link in it is removed itself, never the library file it leads
+  to. It's refused while the thread's agent works.
 - **Stills and renders are read from the thread's folder only.** A still's
   `file` and a render's `name` are paths in the thread's folder: one that
   is absolute or has a `..` in it is refused, and a render must be one the

@@ -160,7 +160,7 @@ export function agentsView(ws: Workspace, agents: Agent[]) {
           {
             agent: (id) => agents.find((a) => a.id === id)?.name ?? id,
             project: (id) => projects.get(id) ?? "A project that's gone",
-            thread: (id) => threads.get(id) || "New thread",
+            thread: (id) => threads.get(id) ?? "A deleted thread",
           },
           at,
         ),

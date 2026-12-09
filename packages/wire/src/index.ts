@@ -10,12 +10,12 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  * Every request carries the token (WORKSPACE.md §2).
  *
  *   GET  /api/state                     → State
- *   POST /api/projects                  NewProject      → { project: id }
+ *   POST /api/projects                  NewProject      → { project: id, already?: true }
  *   POST /api/projects/:id              ProjectChange   → {}
  *   POST /api/projects/:id/threads      NewThread       → { thread: id }
  *   POST /api/threads/:id               ThreadChange    → {}
  *   POST /api/threads/:id/send          Send            → {}
- *   POST /api/threads/:id/stop          {}              → {}
+ *   POST /api/threads/:id/stop or /delete   {}          → {}
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
  *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
@@ -69,6 +69,8 @@ export type Thread = {
   /** Settled: out of the list, kept on disk. */
   archived: boolean;
   updatedAt: number;
+  /** When it was last opened in a window: a new window opens the latest (#410). */
+  openedAt?: number;
 };
 
 export type Project = {
@@ -162,10 +164,7 @@ export type ThreadVideo = {
 /** A draft on its way: which video, and how far along from 0 to 1 once that's known. */
 export type Rendering = { video: string; fraction?: number };
 
-/**
- * A rendered file. `draft` is a quick preview at half the size. `video` is
- * the name of the video it's of, when the server can tell (#387).
- */
+/** A rendered file: `draft` is a half-size preview, `video` the video it's of if known (#387). */
 export type Output = {
   name: string;
   url: string;
@@ -303,8 +302,8 @@ export type Desktop = {
  */
 export const READY = "ready";
 
-/** Page to server, over the WebSocket. Watching a thread gets its `thread` snapshot, then its changes. */
-export type ClientMessage = { type: "watch"; thread: string } | { type: "unwatch"; thread: string };
+/** Page to server, over the WebSocket. A watch gets a `thread` snapshot, then changes; `again`: a reconnect. */
+export type ClientMessage = { type: "watch" | "unwatch"; thread: string; again?: true };
 
 /** Server to page, over the WebSocket. */
 export type ServerMessage =
