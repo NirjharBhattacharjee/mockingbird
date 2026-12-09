@@ -36,6 +36,8 @@ export function App({ transport: t }: { transport: Transport }) {
   const watched = useRef(current);
   // Goes up each time a thread is picked, so a slow "new thread" can tell it was overtaken.
   const picks = useRef(0);
+  /** The projects a new thread is being made in: a second ask for one waits for the first (#411). */
+  const making = useRef(new Set<string>());
   const side = useRef<HTMLElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
 
@@ -75,13 +77,28 @@ export function App({ transport: t }: { transport: Transport }) {
     watched.current = current;
     // What went wrong before is about what was open then, not what's open now (#412).
     setError(undefined);
-    const hash = current ? `#${encodeURIComponent(current)}` : "";
-    history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+    // A thread the person opened is a step back and forward can take. A change made by one of them
+    // already shows in the address, so it adds none (#416). The address never holds the token.
+    if (fromHash() !== current) {
+      const hash = current ? `#${encodeURIComponent(current)}` : "";
+      history.pushState(null, "", `${location.pathname}${location.search}${hash}`);
+    }
     setItems([]);
     if (!current) return;
     t.watch(current);
     return () => t.unwatch(current);
   }, [t, current]);
+
+  // Back and forward, and another conversation's address pasted over this one, open that conversation.
+  useEffect(() => {
+    const moved = () => {
+      picks.current++;
+      setCurrent(fromHash());
+      setDrawer(false);
+    };
+    addEventListener("hashchange", moved);
+    return () => removeEventListener("hashchange", moved);
+  }, []);
 
   useEffect(() => {
     if (!state) return;
@@ -137,9 +154,14 @@ export function App({ transport: t }: { transport: Transport }) {
         setDrawer(false);
       },
       newThread: async (project) => {
+        // A double click makes one conversation, not two.
+        if (making.current.has(project)) return;
+        making.current.add(project);
         const before = picks.current;
         const agent = state.agents.find((a) => a.ready)?.id;
-        const made = await run(() => t.newThread(project, agent ? { agent } : {}));
+        const made = await run(() => t.newThread(project, agent ? { agent } : {})).finally(() =>
+          making.current.delete(project),
+        );
         // If the user picked another thread while this one was being made, they stay there.
         if (made && picks.current === before) {
           picks.current++;

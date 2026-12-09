@@ -2,6 +2,7 @@ import type { AgentInfo, Item, Project, ServerMessage, State, Thread } from "@mo
 import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
 import { fakeAgents } from "./fake-agents";
+import { fakeHistory } from "./fake-history";
 import { fakeLibrary } from "./fake-library";
 import { fakeVideo } from "./fake-video";
 
@@ -163,6 +164,7 @@ export function fake(
     pause: () => new Promise((r) => setTimeout(r, delay * 5)),
     hold: o.hold,
   });
+  const history = fakeHistory(video.made);
   const library = fakeLibrary({
     emit,
     clip: video.clip,
@@ -253,6 +255,10 @@ export function fake(
       change(id, to);
     },
     send: async (id, s) => {
+      // As the server does, a second message while the agent works is refused (#411).
+      if (find(id).running) {
+        throw new Error("The agent is still working in this thread. Wait for it, or stop it.");
+      }
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });
       reply(
@@ -273,11 +279,12 @@ export function fake(
       reply(id, a.answer.allow ? "Thanks, carrying on with that." : "All right, I won't.");
     },
     video: (id) => video.video(id),
-    back: (id, g) => video.back(id, g.version),
+    back: async (id, g) => history.back(id, g.version),
     keep: (id) => video.keep(id),
     edit: async (id, e) => {
       idle(id);
       await new Promise((r) => setTimeout(r, o.save?.() ?? 0));
+      history.note(id);
       await video.edit(id, e);
     },
     render: async (id, r) => {

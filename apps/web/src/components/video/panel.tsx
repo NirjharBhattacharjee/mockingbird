@@ -1,7 +1,8 @@
 import type { Thread, ThreadVideo } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, RotateCw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { stillThere } from "@/lib/pick";
 import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
   const shown = shownOf(video.outputs, render);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Picked>();
-  const change = useChange(video, state.reload);
+  const change = useChange(video, state.reload, thread.id);
   const working = thread.running || thread.waiting;
   const off = working || change.busy;
   /** Where the timeline last sent the player, until the player goes somewhere of its own. */
@@ -89,14 +90,27 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
     played(v.currentTime);
   };
   const tl = timelineOf(video, shown, chosen);
+  // What was selected and is no longer there is let go of, so it isn't back when the bar is (#416).
+  useEffect(() => {
+    if (picked && tl && !stillThere(tl, picked.kind, picked.id)) setPicked(undefined);
+  }, [tl, picked]);
+  // A no said while the rows are shut, such as one left from before the person moved away, opens them.
+  useEffect(() => {
+    if (change.error) setOpen(true);
+  }, [change.error]);
   const hand: Hand = {
     open,
-    setOpen,
+    // What a refusal said is about what was open then, not what's open now (#416).
+    setOpen: (to) => {
+      change.clear();
+      setOpen(to);
+    },
     picked,
     busy: change.busy,
     off,
     error: change.error,
     pick: (of, to) => {
+      change.clear();
       setChosen({ name: of, newest });
       setPicked(to);
       // A selection's controls are under the rows, so the rows open for it.

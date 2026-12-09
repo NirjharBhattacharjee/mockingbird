@@ -25,6 +25,21 @@ export type Grip = "move" | "size";
 /** The captions have no bar of their own, so this stands for their id. */
 export const CAPTIONS = "captions";
 
+/**
+ * Whether what was selected is still on the timeline (#416): its bar, or the
+ * captions while they can be moved. A selection that isn't is let go of, so it
+ * doesn't come back, fields and all, when the bar does.
+ */
+export function stillThere(
+  tl: Timeline,
+  kind: "clip" | "text" | "overlay" | "sound" | typeof CAPTIONS,
+  id: string,
+): boolean {
+  if (kind === CAPTIONS) return tl.captions && tl.captionsY !== undefined;
+  const bars = { clip: tl.clips, text: tl.texts, overlay: tl.inserts, sound: tl.sound }[kind];
+  return bars.some((b) => b.id === id);
+}
+
 // ponytail: a text's height isn't in the contract, so a text and the captions are drawn as a
 // band a tenth of the picture tall. Use the measured height once the engine sends one.
 export const BAND = 0.1;

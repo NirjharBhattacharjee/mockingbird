@@ -11,6 +11,7 @@ import {
   place,
   SMALLEST,
   showing,
+  stillThere,
 } from "../src/lib/pick.ts";
 
 const bar = (id: string, start: number, length: number) => ({ id, start, length, label: id });
@@ -211,4 +212,17 @@ test("the fake moves a text, an overlay and the captions, and refuses what the s
     t.edit("t4", { video: "Episode 12", ops: [{ op: "captions", y: 0.5 }] }),
   ).rejects.toThrow("no captions to move");
   expect(await now()).toEqual(after);
+});
+
+test("a selection is still there while its bar is, and not once the bar is gone (#416)", () => {
+  expect(stillThere(tl, "clip", "c1")).toBe(true);
+  expect(stillThere(tl, "text", "third")).toBe(true);
+  expect(stillThere(tl, "overlay", "broll")).toBe(true);
+  expect(stillThere(tl, "sound", "s1")).toBe(true);
+  expect(stillThere(tl, CAPTIONS, CAPTIONS)).toBe(true);
+  // An id on another row isn't it.
+  expect(stillThere(tl, "clip", "title")).toBe(false);
+  expect(stillThere({ ...tl, clips: [] }, "clip", "c1")).toBe(false);
+  expect(stillThere({ ...tl, captions: false }, CAPTIONS, CAPTIONS)).toBe(false);
+  expect(stillThere({ ...tl, captionsY: undefined }, CAPTIONS, CAPTIONS)).toBe(false);
 });

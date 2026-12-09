@@ -336,6 +336,89 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:31");
   }, 30_000);
 
+  const go = (page: Page, title: string) =>
+    page.eval(
+      `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+    );
+
+  test("a change refused after its editor closed is said when the conversation is opened again (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 1500");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    // The end is past the footage's, and the conversation is left before the server says no.
+    await fill(page, "Ends at", "700");
+    await go(page, "Short for Instagram");
+    await go(page, "Colour pass");
+    await page.until(q('[data-row="Clips"] button'));
+    await page.until(`document.body.innerText.includes("past the end of the footage")`, 15_000);
+    const text = await page.eval<string>("document.body.innerText");
+    expect(text).toContain(
+      "Something you asked for before you left this conversation wasn't done.",
+    );
+    expect(await versions(page)).toBe(start);
+  }, 30_000);
+
+  test("a change from a reopened conversation waits for the last editor's, which is still saving (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    // The first change takes 1.5 s to save. The second, made once the conversation is open again, is instant.
+    await page.eval("window.slowFake = 1500");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    await fill(page, "Ends at", "50");
+    await go(page, "Short for Instagram");
+    await go(page, "Colour pass");
+    await page.eval("window.slowFake = 0");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    await fill(page, "Ends at", "45");
+    await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${start + 2}`, 15_000);
+    await Bun.sleep(300);
+    // Sent at once, the first would have landed last, and the clip would end at 50.
+    expect(await page.eval<string>(`${hand("Ends at")}.value`)).toBe("45");
+  }, 30_000);
+
+  test("a refusal clears when something else is selected or the rows are shut (#416)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const refused = `document.body.innerText.includes("past the end of the footage")`;
+    await fill(page, "Ends at", "9000");
+    await page.until(refused);
+    await pick(page, "Clips", "The laugh");
+    expect(await page.eval<boolean>(refused)).toBe(false);
+
+    await fill(page, "Ends at", "9000");
+    await page.until(refused);
+    await page.eval(`${q("[data-rows]")}.click()`);
+    await page.eval(`${q("[data-rows]")}.click()`);
+    await page.until(q('[data-row="Sound"]'));
+    expect(await page.eval<boolean>(refused)).toBe(false);
+  }, 30_000);
+
+  test("a clip selected and then deleted isn't selected again by going back (#416)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Last word");
+    await press(page, "Delete");
+    await saved(page, start);
+    expect(await clips(page)).not.toContain("Last word");
+    await page.click("Go back to this", 'section[aria-label="Video"] button');
+    await page.click("Go back", '[role="dialog"] button');
+    await saved(page, start + 1);
+    await page.until(
+      `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].some((b) => b.title === "Last word")`,
+    );
+    // The clip is back and nothing is selected, its fields shut.
+    expect(
+      await page.eval<number>(`${q('[data-row="Clips"] [aria-pressed="true"]')} ? 1 : 0`),
+    ).toBe(0);
+    expect(await page.eval<boolean>(`!${q('section[aria-label^="Clip:"]')}`)).toBe(true);
+  }, 30_000);
+
   test("a decimal comma, a number that can't be used, and a drag past the other end (#423)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

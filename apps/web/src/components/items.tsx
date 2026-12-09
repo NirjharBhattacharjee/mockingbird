@@ -9,7 +9,7 @@ import {
   Paperclip,
   RotateCcw,
 } from "lucide-react";
-import { memo, useState } from "react";
+import { type ComponentProps, memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { type Step, toolLabel } from "@/lib/questions";
@@ -66,6 +66,14 @@ function UserMessage({ item }: { item: Of<"user"> }) {
   );
 }
 
+/**
+ * A link in a reply opens in a tab of its own, so the workspace stays where it was (#416). The
+ * page it opens gets no hold on this one, and isn't told where it came from.
+ */
+function Link({ node: _, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  return <a {...props} target="_blank" rel="noopener noreferrer" />;
+}
+
 // Markdown parsing is the costly part of a long conversation, so a reply that didn't change isn't parsed again.
 const AgentText = memo(function AgentText({
   text,
@@ -76,7 +84,9 @@ const AgentText = memo(function AgentText({
 }) {
   return (
     <div className="md text-[15px]">
-      <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      <Markdown remarkPlugins={[remarkGfm]} components={{ a: Link }}>
+        {text}
+      </Markdown>
       {streaming && (
         <span
           className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-primary align-text-bottom"
