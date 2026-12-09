@@ -154,3 +154,26 @@ test("a thread whose saved totals can't be read doesn't stop the upgrade", () =>
   expect(ws.usage()).toEqual([]);
   ws.close();
 });
+
+test("deleting a thread takes its row and its conversation, and leaves the rest (#410)", () => {
+  const ws = withThread();
+  ws.addThread({
+    id: "t2",
+    projectId: "p1",
+    name: "t2",
+    dir: "/threads/t2",
+    title: "Other",
+    agent: "claude",
+  });
+  ws.putItem("t1", { id: "a" });
+  ws.putItem("t2", { id: "b" });
+  ws.addUsage(row, {});
+  ws.deleteThread("t1");
+  expect(ws.thread("t1")).toBeUndefined();
+  expect(ws.items("t1")).toEqual([]);
+  expect(ws.threads().map((t) => t.id)).toEqual(["t2"]);
+  expect(ws.items("t2")).toEqual([{ id: "b" }]);
+  // What the agent used is still counted.
+  expect(ws.usage()).toHaveLength(1);
+  ws.close();
+});

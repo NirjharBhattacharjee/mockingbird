@@ -235,6 +235,101 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     );
   }, 30_000);
 
+  /** Picks `item` from the menu behind the button labelled `label`, opened with a real press. */
+  const menu = async (page: Page, label: string, item: string) => {
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = document.querySelector('button[aria-label=${JSON.stringify(label)}]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    const found = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes(${JSON.stringify(item)}))`;
+    await page.until(found);
+    await page.eval(`${found}.click()`);
+    await page.until(`document.querySelector('[role="dialog"]')`);
+  };
+  const dialog = (page: Page) =>
+    page.eval<string>(`document.querySelector('[role="dialog"]').innerText`);
+  const nav = (page: Page) => page.eval<string>(`document.querySelector("nav").innerText`);
+
+  test("a new window opens the conversation used last, and a folder that's open is gone to (#410)", async () => {
+    const page = await open({ width: 1280, height: 820 });
+    await page.until(`document.querySelector("h1").innerText === "Short for Instagram"`);
+    expect(await page.eval<string>("location.hash")).toBe("#t1");
+
+    await page.click("Colour pass");
+    await page.click("Open a folder");
+    await page.until(`document.querySelector('[role="dialog"]')`);
+    expect(await dialog(page)).toContain("Its versions are kept in a hidden folder inside it.");
+    await page.type('[role="dialog"] input', "/Users/me/Movies/Podcast 12");
+    await page.click("Open", '[role="dialog"] button');
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+    await page.until(`document.querySelector("h1").innerText === "Trim the intro"`);
+    expect(
+      await page.eval<string>(`document.querySelector('main [role="status"]').innerText`),
+    ).toBe("Podcast episode 12 is already open. It's in the list.");
+    expect(await text(page)).not.toMatch(GIT_WORDS);
+  }, 30_000);
+
+  test("a project is renamed, archived after saying what that does, and brought back (#410)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t4");
+    await menu(page, "More for Podcast episode 12", "Rename project");
+    await page.eval(`document.querySelector('[role="dialog"] input').select()`);
+    await page.text("Episode 12");
+    await page.click("Rename", '[role="dialog"] button');
+    await page.until(`document.querySelector('section[aria-label="Episode 12"]')`);
+
+    await menu(page, "More for Episode 12", "Archive project");
+    const said = await dialog(page);
+    expect(said).toContain("Archive Episode 12?");
+    expect(said).toContain("Its folder and everything in it stay on this computer.");
+    expect(said).toContain("Bring it back from Archived projects");
+    await shot(page, "archive-confirm");
+    await page.click("Archive", '[role="dialog"] button');
+    await page.until(`!document.querySelector('section[aria-label="Episode 12"]')`);
+    // Its open thread closed with it.
+    await page.until(`document.querySelector("h1").innerText === "mockingbird"`);
+
+    await page.click("Archived projects (1)");
+    await page.click("", 'button[aria-label="Bring back Episode 12"]');
+    await page.until(`document.querySelector('section[aria-label="Episode 12"]')`);
+    expect(await nav(page)).not.toContain("Archived projects");
+  }, 30_000);
+
+  test("settled threads have a row of their own, and a thread is deleted after a confirm (#410)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t2");
+    // There before anything in the project is settled.
+    expect(await nav(page)).toContain("Settled threads (0)");
+    expect(await nav(page)).toContain("Settled threads (1)");
+
+    // One the agent is working in can't be.
+    await menu(page, "More for Short for Instagram", "Delete");
+    expect(await dialog(page)).toContain("Its messages, its versions and its renders are deleted");
+    await page.click("Delete", '[role="dialog"] button');
+    await page.until(`document.querySelector('[role="dialog"] [role="alert"]')`);
+    expect(
+      await page.eval<string>(`document.querySelector('[role="dialog"] [role="alert"]').innerText`),
+    ).toBe("Stop the agent before deleting this thread.");
+    await page.click("Cancel", '[role="dialog"] button');
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+
+    await menu(page, "More for Colour pass", "Delete");
+    await shot(page, "delete-confirm");
+    await page.click("Delete", '[role="dialog"] button');
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+    await page.until(`document.querySelector("h1").innerText === "mockingbird"`);
+    await page.until(`!document.querySelector("nav").innerText.includes("Colour pass")`);
+
+    // A settled one is found under its row, and can be deleted from there too.
+    await page.click("Settled threads (1)");
+    await page.until(`document.querySelector('[aria-label="Settled threads"]')`);
+    expect(await nav(page)).toContain("First rough cut");
+    await page.click("", 'button[aria-label="Delete First rough cut"]');
+    await page.until(`document.querySelector('[role="dialog"]')`);
+    await page.click("Delete", '[role="dialog"] button');
+    await page.until(`!document.body.innerText.includes("First rough cut")`);
+    expect(await nav(page)).toContain("None yet.");
+  }, 30_000);
+
   test("a page that can't reach its server says so, and trying again opens it", async () => {
     const page = await chrome.open(`http://127.0.0.1:${server.port}/`);
     await page.until(`document.body.innerText.includes("The workspace isn't running.")`);

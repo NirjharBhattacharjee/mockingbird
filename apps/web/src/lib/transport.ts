@@ -33,10 +33,13 @@ export const EXPIRED =
 /** Everything the page asks of the server, so the fake in src/dev can stand in for it. */
 export type Transport = {
   state(): Promise<State>;
-  newProject(p: NewProject): Promise<{ project: string }>;
+  /** `already` when the folder was open in the list before (#410). */
+  newProject(p: NewProject): Promise<{ project: string; already?: true }>;
   changeProject(id: string, c: ProjectChange): Promise<void>;
   newThread(project: string, t: NewThread): Promise<{ thread: string }>;
   changeThread(id: string, c: ThreadChange): Promise<void>;
+  /** Deletes a thread with its folder and conversation. Refused while its agent works. */
+  deleteThread(id: string): Promise<void>;
   send(thread: string, s: Send): Promise<void>;
   stop(thread: string): Promise<void>;
   answer(thread: string, a: AnswerQuestion): Promise<void>;
@@ -139,6 +142,7 @@ export function http(): Transport {
     changeProject: async (p, c) => void (await post(`/api/projects/${id(p)}`, c)),
     newThread: (p, t) => post(`/api/projects/${id(p)}/threads`, t),
     changeThread: async (t, c) => void (await post(`/api/threads/${id(t)}`, c)),
+    deleteThread: async (t) => void (await post(`/api/threads/${id(t)}/delete`, {})),
     send: async (t, s) => void (await post(`/api/threads/${id(t)}/send`, s)),
     stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),

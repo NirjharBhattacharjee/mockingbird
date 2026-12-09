@@ -1,0 +1,73 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { Button } from "./ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+
+/** Why a call to the server didn't work, for a dialog to show, or nothing. */
+export const failed = async (call: () => Promise<unknown>) => {
+  try {
+    await call();
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+};
+
+/** Asks before something is done, says what it does, and shows why it wasn't if it fails. */
+export function Confirm({
+  open,
+  onOpenChange,
+  title,
+  children,
+  action,
+  danger,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  children: ReactNode;
+  action: string;
+  danger?: boolean;
+  /** Does it, and returns why it couldn't, if it couldn't. */
+  onConfirm: () => Promise<string | undefined>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState<string>();
+  useEffect(() => {
+    if (open) setWhy(undefined);
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <div className="grid gap-1.5 pr-6">
+          <DialogTitle className="break-words">{title}</DialogTitle>
+          <DialogDescription>{children}</DialogDescription>
+        </div>
+        {why && (
+          <p role="alert" className="text-sm text-destructive">
+            {why}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="ghost" disabled={busy}>
+              Cancel
+            </Button>
+          </DialogClose>
+          <Button
+            variant={danger ? "destructive" : "default"}
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              const no = await onConfirm();
+              setBusy(false);
+              if (no) setWhy(no);
+              else onOpenChange(false);
+            }}
+          >
+            {action}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

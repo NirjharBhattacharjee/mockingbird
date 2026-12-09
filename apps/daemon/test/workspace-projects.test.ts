@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
-import { newThread, versions } from "@mockingbird/versions";
+import { newThread, projectId, threads, versions } from "@mockingbird/versions";
 import { importFile, kindOf, library } from "../src/workspace/library.ts";
 import {
   addVideo,
@@ -256,5 +256,18 @@ test("a folder named like a project file, or a link to nothing, is skipped and n
     path: join("assets", "music", "hello-2.wav"),
   });
   expect(existsSync(outside)).toBe(false);
+  ws.close();
+});
+
+test("opening a folder inside a project is that project, and its threads stay (#410)", () => {
+  const ws = workspaceDb(temp());
+  const p = createProject(ws, "Trip", temp());
+  const idea = newThread(p.dir, "idea", threadsHome(temp()));
+  const again = adoptProject(ws, join(p.dir, "footage"));
+  expect(again.id).toBe(p.id);
+  expect(ws.projects().length).toBe(1);
+  // The project keeps its id and its thread: nothing was taken for a copy.
+  expect(projectId(p.dir)).toBe(p.id);
+  expect(threads(p.dir).map((t) => t.dir)).toEqual([p.dir, idea]);
   ws.close();
 });

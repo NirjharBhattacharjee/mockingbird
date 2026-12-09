@@ -81,11 +81,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     })()`);
     await page.until(`document.querySelector("#message")`);
     await Bun.sleep(300);
-    expect(await rows(page, "New thread")).toBe(1);
-    // Once the first is made, another can be.
+    // Numbered after the project's three (#410).
+    expect(await rows(page, "New thread 4")).toBe(1);
+    expect(await rows(page, "New thread 5")).toBe(0);
+    // Once the first is made, another can be, with the next number.
     await press(page, "New thread in Podcast episode 12");
     await page.until(
-      `${NAV}.filter((b) => b.querySelector("span")?.innerText === "New thread").length === 2`,
+      `${NAV}.filter((b) => b.querySelector("span")?.innerText === "New thread 5").length === 1`,
     );
   }, 30_000);
 
@@ -180,9 +182,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     await page.until(`document.querySelector("h1").innerText === "A short from the middle"`);
     await page.eval("history.back()");
     await page.eval("history.back()");
-    // Back to where no conversation was open.
-    await page.until(`document.querySelector("h1").innerText === "mockingbird"`);
-    expect(await hash()).toBe("");
+    // Back to the conversation the window opened on: the one used last (#410).
+    await page.until(`document.querySelector("h1").innerText === "Short for Instagram"`);
+    expect(await hash()).toBe("#t1");
 
     // Another conversation's address, typed or pasted into the same window.
     await page.eval(`location.hash = "#t2"`);

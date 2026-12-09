@@ -1,11 +1,12 @@
 import { apply, type Item, READY, type State } from "@mockingbird/wire";
-import { CircleAlert, LoaderCircle, Unplug, X } from "lucide-react";
+import { CircleAlert, Info, LoaderCircle, Unplug, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectLibrary } from "./components/library";
 import { Sidebar } from "./components/sidebar";
 import { ThreadView } from "./components/thread-view";
 import { Button } from "./components/ui/button";
 import { type Workspace, WorkspaceContext } from "./lib/context";
+import { lastUsed } from "./lib/last";
 import { pageTitle } from "./lib/questions";
 import { DOWN, EXPIRED, type Link, type Transport } from "./lib/transport";
 import { cn } from "./lib/utils";
@@ -24,6 +25,7 @@ export function App({ transport: t }: { transport: Transport }) {
   const [current, setCurrent] = useState(fromHash);
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string>();
+  const [note, setNote] = useState<string>();
   const [link, setLink] = useState<Link>("up");
   const [drawer, setDrawer] = useState(false);
   /** The project whose library is showing, over the thread, which stays as it is underneath. */
@@ -100,6 +102,22 @@ export function App({ transport: t }: { transport: Transport }) {
     return () => removeEventListener("hashchange", moved);
   }, []);
 
+  // A new window opens the conversation used last, unless its address names one (#410).
+  const first = useRef(true);
+  useEffect(() => {
+    if (!state || !first.current) return;
+    first.current = false;
+    const last = current ? undefined : lastUsed(state.projects);
+    if (!last) return;
+    // In place, so Back doesn't lead to an empty page first.
+    history.replaceState(
+      null,
+      "",
+      `${location.pathname}${location.search}#${encodeURIComponent(last)}`,
+    );
+    setCurrent(last);
+  }, [state, current]);
+
   useEffect(() => {
     if (!state) return;
     document.documentElement.dataset[READY] = "true";
@@ -139,12 +157,15 @@ export function App({ transport: t }: { transport: Transport }) {
       run,
       current,
       link,
+      say: setNote,
       open: (thread) => {
+        setNote(undefined);
         picks.current++;
         setCurrent(thread);
         setDrawer(false);
       },
       close: (thread) => {
+        setNote(undefined);
         if (watched.current !== thread) return;
         setCurrent(undefined);
         setDrawer(false);
@@ -244,6 +265,24 @@ export function App({ transport: t }: { transport: Transport }) {
                 size="icon-sm"
                 className="-my-1"
                 onClick={() => setError(undefined)}
+                aria-label="Dismiss"
+              >
+                <X />
+              </Button>
+            </div>
+          )}
+          {note && (
+            <div
+              role="status"
+              className="absolute top-16 left-1/2 z-60 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
+            >
+              <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              <p className="min-w-0 flex-1">{note}</p>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="-my-1"
+                onClick={() => setNote(undefined)}
                 aria-label="Dismiss"
               >
                 <X />

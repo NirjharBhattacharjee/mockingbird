@@ -155,6 +155,22 @@ export function newThread(dir: string, name: string, home: string, from?: string
   return path;
 }
 
+/**
+ * Deletes the thread called `name` from the project at `dir`: its folder and
+ * its versions. Only what git lists as one of the project's threads is
+ * removed, never the project folder, and a link in the thread goes, not the
+ * library file it points at.
+ */
+export function removeThread(dir: string, name: string): void {
+  const t = threads(dir)
+    .slice(1)
+    .find((x) => x.name === name);
+  if (!t) throw new Error(`No thread called ${JSON.stringify(name)}.`);
+  // A folder already gone only needs git to forget it.
+  must(dir, existsSync(t.dir) ? ["worktree", "remove", "--force", t.dir] : ["worktree", "prune"]);
+  must(dir, ["branch", "-D", t.name]);
+}
+
 /** The tree a folder's latest version holds, or "" before its first. */
 const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
 const headOf = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD"]).out.trim();

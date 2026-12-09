@@ -113,6 +113,8 @@ export type Workspace = UsageStore & {
     effort?: string;
   }): WorkspaceThread;
   changeThread(id: string, c: ThreadChange): void;
+  /** Deletes a thread and its conversation. What its agent used stays in the usage totals. */
+  deleteThread(id: string): void;
   /** Marks the conversation as just moved, so the thread lists first. */
   touchThread(id: string): void;
   /** A thread's items, in the order they were first added. */
@@ -270,6 +272,12 @@ export function openWorkspace(path: string): Workspace {
         ...Object.values(set),
         id,
       ]);
+    },
+    deleteThread: (id) => {
+      db.transaction(() => {
+        db.run("DELETE FROM item WHERE thread_id = ?", [id]);
+        db.run("DELETE FROM thread WHERE id = ?", [id]);
+      })();
     },
     touchThread: (id) => {
       db.run(

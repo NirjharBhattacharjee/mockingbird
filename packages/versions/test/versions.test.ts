@@ -23,6 +23,7 @@ import {
   linkLibrary,
   newThread,
   projectOf,
+  removeThread,
   saveNow,
   saveVersion,
   threads,
@@ -226,6 +227,39 @@ test("a thread is its own copy outside .git, sharing the project's footage", () 
   expect(versions(idea).length).toBe(2);
   expect(versions(dir).length).toBe(1);
   expect(() => newThread(dir, "idea", home)).toThrow("already a thread");
+});
+
+test("deleting a thread takes its folder and versions, never the project's or a library file (#410)", () => {
+  const { dir, file } = project();
+  const home = join(temp(), "threads");
+  mkdirSync(join(dir, "footage"));
+  writeFileSync(join(dir, "footage", "a.mp4"), "footage");
+  writeFileSync(join(dir, "b.mp4"), "beside the project");
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", home);
+  const other = newThread(dir, "other", home);
+  edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+  saveVersion(idea);
+
+  // The project folder itself isn't a thread, and a name git doesn't list is refused.
+  expect(() => removeThread(dir, "main")).toThrow('No thread called "main".');
+  expect(() => removeThread(dir, "nope")).toThrow('No thread called "nope".');
+  expect(existsSync(file)).toBe(true);
+
+  removeThread(dir, "idea");
+  expect(existsSync(idea)).toBe(false);
+  expect(threads(dir).map((t) => t.name)).toEqual(["main", "other"]);
+  expect(git(dir, ["branch", "--list", "idea"]).out).toBe("");
+  // The links went, and what they pointed at stayed.
+  expect(readFileSync(join(dir, "footage", "a.mp4"), "utf8")).toBe("footage");
+  expect(readFileSync(join(dir, "b.mp4"), "utf8")).toBe("beside the project");
+  expect(versions(dir).length).toBe(1);
+  expect(existsSync(join(other, "project.json"))).toBe(true);
+
+  // A thread whose folder is already gone is still deleted.
+  rmSync(other, { recursive: true, force: true });
+  removeThread(dir, "other");
+  expect(threads(dir).map((t) => t.name)).toEqual(["main"]);
 });
 
 test("never a project: someone's own repository, the temp folder, a folder with no project", () => {

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { newThread } from "@mockingbird/versions";
+import { newThread, removeThread } from "@mockingbird/versions";
 import type {
   AnswerQuestion,
   Effort,
@@ -135,10 +135,11 @@ export function api(
     const threadsPath = path.match(/^\/api\/projects\/([^/]+)\/threads$/);
     const libraryPath = path.match(/^\/api\/projects\/([^/]+)\/library(?:\/(remove|rename))?$/);
     const m = path.match(
-      /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render))?$/,
+      /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render|delete))?$/,
     );
     if (path === "/api/projects") {
       const n = b as NewProject;
+      const was = ws.projects(true);
       const p =
         "folder" in n && str(n.folder)
           ? adoptProject(ws, n.folder)
@@ -146,9 +147,11 @@ export function api(
             ? createProject(ws, n.name)
             : undefined;
       if (!p) throw new Refuse(400, "Give the project a name, or pick its folder.");
+      // A folder that's already open in the list is gone to, and the page says so (#410).
+      const already = was.some((x) => x.id === p.id && x.dir === p.dir && !x.archivedAt);
       ws.openProject(p.id);
       ctx.changed();
-      return { project: p.id };
+      return { project: p.id, ...(already && { already }) };
     }
     if (libraryPath) {
       const p = findProject(libraryPath[1] as string);
@@ -172,7 +175,11 @@ export function api(
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;
       const dir = newThread(project.dir, name, threadsHome(ctx.home));
-      const title = str(n.title) ? titleOf(n.title) : "New thread";
+      // Numbered, so two started in a row can be told apart (#410).
+      const taken = new Set(ws.threads(project.id).map((x) => x.title));
+      let k = taken.size + 1;
+      while (taken.has(`New thread ${k}`)) k++;
+      const title = str(n.title) ? titleOf(n.title) : `New thread ${k}`;
       ws.addThread({ id: name, projectId: project.id, name, dir, title, ...s });
       ws.touchThread(name);
       ctx.changed();
@@ -195,6 +202,25 @@ export function api(
       if (m[2] === "keep") return side.keep(t);
       if (m[2] === "edit") return byHand.edit(t, b);
       if (m[2] === "render") return byHand.render(t, b);
+      if (m[2] === "delete") {
+        if (turns.running(t.id) || turns.waiting(t.id)) {
+          throw new Refuse(409, "Stop the agent before deleting this thread.");
+        }
+        await drafts.stop(t.id);
+        turns.forget(t.id);
+        const project = ws.project(t.projectId);
+        if (project && existsSync(project.dir)) {
+          try {
+            removeThread(project.dir, t.name);
+          } catch (error) {
+            console.error(`mockingbird: deleting a thread: ${(error as Error).message}`);
+            throw new Refuse(409, "This thread's folder couldn't be deleted, so nothing was.");
+          }
+        }
+        ws.deleteThread(t.id);
+        ctx.changed();
+        return {};
+      }
       if (m[2] === "stop") {
         turns.stop(t.id);
         return {};

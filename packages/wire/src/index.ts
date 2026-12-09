@@ -10,12 +10,12 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  * Every request carries the token (WORKSPACE.md §2).
  *
  *   GET  /api/state                     → State
- *   POST /api/projects                  NewProject      → { project: id }
+ *   POST /api/projects                  NewProject      → { project: id, already?: true }
  *   POST /api/projects/:id              ProjectChange   → {}
  *   POST /api/projects/:id/threads      NewThread       → { thread: id }
  *   POST /api/threads/:id               ThreadChange    → {}
  *   POST /api/threads/:id/send          Send            → {}
- *   POST /api/threads/:id/stop          {}              → {}
+ *   POST /api/threads/:id/stop or /delete   {}          → {}
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
  *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg

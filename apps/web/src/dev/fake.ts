@@ -2,6 +2,7 @@ import type { AgentInfo, Item, Project, ServerMessage, State, Thread } from "@mo
 import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
 import { fakeAgents } from "./fake-agents";
+import { conversation, type Draft, looking } from "./fake-conversation";
 import { fakeHistory } from "./fake-history";
 import { fakeLibrary } from "./fake-library";
 import { fakeVideo } from "./fake-video";
@@ -11,9 +12,6 @@ import { fakeVideo } from "./fake-video";
  * can be built and screenshotted without the engine. It holds a few projects
  * and one conversation with every kind of item, and a send streams a reply.
  */
-
-/** An item before it has an id and a time. */
-type Draft = Item extends infer I ? (I extends Item ? Omit<I, "id" | "at"> : never) : never;
 
 const AGENTS: AgentInfo[] = [
   {
@@ -33,96 +31,6 @@ const AGENTS: AgentInfo[] = [
     why: "Codex isn't installed on this computer.",
   },
 ];
-
-const ASK = {
-  questions: [
-    {
-      question: "Which look should the short have?",
-      header: "Look",
-      multiSelect: false,
-      options: [
-        { label: "Bright and clean", description: "White captions, soft daylight grade" },
-        { label: "Warm film", description: "Grain, warm highlights, serif titles" },
-        { label: "Bold and punchy", description: "Big yellow captions, quick zooms" },
-      ],
-    },
-  ],
-};
-
-/** A look drawn and the engine asking the user about it (#420): its board is the newest render. */
-function looking(at: number): Item[] {
-  return [
-    { id: "l1", at, kind: "user", text: "Add a title over the intro" },
-    { id: "l2", at: at + 5_000, kind: "tool", name: "mcp__mockingbird__look", state: "done" },
-    {
-      id: "l3",
-      at: at + 9_000,
-      kind: "question",
-      title:
-        'Use the Warm studio look for the video "Episode 12"? Every title and graphic is drawn in it. Say yes only if you\'ve seen its look board and want it.',
-      tool: "",
-      // The engine names the look's file stem so the card shows that look's board.
-      input: { look: "look" },
-    },
-  ];
-}
-
-function conversation(start: number): Item[] {
-  let n = 0;
-  const at = () => start + n++ * 20_000;
-  const i = (item: Draft) => ({ ...item, id: `c${n}`, at: at() }) as Item;
-  return [
-    i({
-      kind: "user",
-      text: "Cut the pauses and add captions",
-      files: ["/Users/me/Movies/interview.mov"],
-    }),
-    i({
-      kind: "text",
-      text: "I'll start by **finding the pauses** in `interview.mov`.\n\nWhat I found:\n\n- 14 pauses longer than 0.6 s\n- 23 seconds of silence in all\n- two false starts near the beginning",
-    }),
-    i({
-      kind: "tool",
-      name: "mcp__mockingbird__pauses",
-      state: "done",
-      input: { video: "interview.mov", min: 0.6 },
-      output: "14 pauses, 23.4 s in all",
-    }),
-    i({
-      kind: "tool",
-      name: "mcp__mockingbird__captions",
-      state: "failed",
-      input: { video: "interview.mov" },
-      output: "There's no transcript yet. Transcribe the video first.",
-    }),
-    i({
-      kind: "question",
-      title: "Write the cut version to renders/interview-cut.mp4?",
-      tool: "mcp__mockingbird__render",
-      input: { out: "renders/interview-cut.mp4", width: 1920, height: 1080 },
-      answer: { allow: true },
-    }),
-    i({ kind: "text", text: "The cut version is ready. It's 4 min 12 s, down from 4 min 35 s." }),
-    i({ kind: "end", reason: "finished" }),
-    i({ kind: "user", text: "Make it punchier" }),
-    i({ kind: "text", text: "I'll tighten the cuts around" }),
-    i({ kind: "tool", name: "mcp__mockingbird__pauses", state: "done", input: { min: 0.4 } }),
-    // Cut off by Stop: the server ends a tool still running as failed, with nothing back.
-    i({ kind: "tool", name: "mcp__mockingbird__render", state: "failed", input: { draft: true } }),
-    i({ kind: "end", reason: "stopped" }),
-    i({ kind: "user", text: "Try a vertical version for Instagram" }),
-    i({ kind: "end", reason: "failed", error: "The agent stopped answering. Try sending again." }),
-    i({ kind: "user", text: "Try again, vertical for Instagram" }),
-    i({
-      kind: "text",
-      text: "Before I frame it, pick a look. Here are three that suit an interview:",
-    }),
-    i({ kind: "tool", name: "mcp__mockingbird__frames", state: "done", input: { every: 2 } }),
-    // As Claude asks: the question's tool runs until it's answered.
-    i({ kind: "tool", name: "AskUserQuestion", state: "running", input: ASK }),
-    i({ kind: "question", title: "Which look?", tool: "AskUserQuestion", input: ASK }),
-  ];
-}
 
 /** `hold` keeps a reply from saying its last word for as long as it's true, so a test can look at half of one. */
 export function fake(
@@ -251,9 +159,13 @@ export function fake(
     state: async () => snapshot(),
     newProject: async (p) => {
       // Not p1 or t1: the projects and threads above have those.
+      // As the server does, a folder that's already open is gone to, and said so (#410).
+      const open = "folder" in p && projects.find((x) => x.dir === p.folder && !x.archived);
+      if (open) return { project: open.id, already: true };
       const id = `project-${++ids}`;
       const name = "name" in p ? p.name : fileName(p.folder);
-      projects.unshift({ id, name, dir: "", videos: [], archived: false, threads: [] });
+      const dir = "folder" in p ? p.folder : "";
+      projects.unshift({ id, name, dir, videos: [], archived: false, threads: [] });
       emit({ type: "state", state: snapshot() });
       return { project: id };
     },
@@ -277,7 +189,16 @@ export function fake(
         t.agent === undefined
           ? (used(mine ?? []) ?? used(projects.flatMap((p) => p.threads)))
           : undefined;
-      const { title = "", agent = last?.agent ?? "claude", model = last?.model, effort } = t;
+      // Numbered, as the server does, until the first message names it (#410).
+      const taken = new Set(mine?.map((x) => x.title));
+      let k = taken.size + 1;
+      while (taken.has(`New thread ${k}`)) k++;
+      const {
+        title = `New thread ${k}`,
+        agent = last?.agent ?? "claude",
+        model = last?.model,
+        effort,
+      } = t;
       const row = thread(id, project, title, 0, {
         agent,
         model,
@@ -295,13 +216,23 @@ export function fake(
       if (effort !== undefined) to.effort = effort ?? undefined;
       change(id, to);
     },
+    deleteThread: async (id) => {
+      const t = find(id);
+      if (t.running || t.waiting) throw new Error("Stop the agent before deleting this thread.");
+      for (const p of projects) p.threads = p.threads.filter((t) => t.id !== id);
+      items.delete(id);
+      emit({ type: "state", state: snapshot() });
+    },
     send: async (id, s) => {
       // As the server does, a second message while the agent works is refused (#411).
       if (find(id).running) {
         throw new Error("The agent is still working in this thread. Wait for it, or stop it.");
       }
       add(id, { kind: "user", text: s.text, files: s.files });
-      change(id, { running: true, title: find(id).title || s.text.slice(0, 48) });
+      change(id, {
+        running: true,
+        title: /^New thread \d+$/.test(find(id).title) ? s.text.slice(0, 48) : find(id).title,
+      });
       reply(
         id,
         `On it. Here's my plan for **${s.text}**:\n\n1. Watch the footage\n2. Make the edit\n3. Show you the result`,

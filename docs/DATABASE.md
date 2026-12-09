@@ -109,6 +109,7 @@ files in its folder, so deleting `workspace.db` loses only the list, and
 `mockingbird projects add <folder>` puts a project back. The folder keeps
 the project's `id`, so adding a folder that was moved or renamed updates
 its row's `dir`, and a copy of a folder that's still there gets a new `id`.
+Adding the project's folder again, or a folder inside it, is that project.
 
 Threads and their conversations are rows too, written by the workspace's
 server (`mockingbird workspace`, `apps/daemon/src/workspace/server.ts`).
@@ -121,7 +122,7 @@ CREATE TABLE thread (
   project_id   TEXT NOT NULL,         -- project.id
   name         TEXT NOT NULL,         -- the thread's name among the project's, which names its folder
   dir          TEXT NOT NULL,         -- its copy of the edit, ~/.mockingbird/threads/<project>/<name>
-  title        TEXT NOT NULL,         -- "New thread", then the first message's first 60 characters
+  title        TEXT NOT NULL,         -- "New thread <n>", then the first message's first 60 characters
   agent        TEXT NOT NULL,         -- the agent's id: claude, scripted
   model        TEXT,                  -- unset: the agent's own default
   effort       TEXT,                  -- low, medium, high, xhigh or max; unset: the agent's default
@@ -141,6 +142,10 @@ CREATE TABLE item (
   PRIMARY KEY (thread_id, id)
 );
 ```
+
+Deleting a thread removes its row and its items, after its folder and its
+versions are gone. Its rows in `usage` stay: what the agent used still
+counts, under "A deleted thread".
 
 An item is replaced where it stands when it changes (a tool finishing, a
 question answered). Text the agent is still writing is saved at most twice

@@ -17,6 +17,8 @@ export type Workspace = {
   state: State;
   /** Runs a call to the server and shows its error, if it fails, instead of throwing. */
   run: <T>(call: () => Promise<T>) => Promise<T | undefined>;
+  /** Shows a line that isn't an error, such as a folder being open already. */
+  say: (note: string) => void;
   /** Opens a thread, or none. */
   open: (thread: string | undefined) => void;
   /** Closes a thread, if it's the one that's open. */

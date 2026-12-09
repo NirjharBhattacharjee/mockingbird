@@ -388,7 +388,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.click("New project");
           await page.type('[role="dialog"] input', "Engine stops");
           await page.click("Create", '[role="dialog"] button');
-          await page.until(`document.querySelector("#message")`);
+          // The conversation used last opens first, so wait for the new project's own (#410).
+          await page.until(
+            `document.querySelector('section[aria-label="Engine stops"] [aria-current="page"]') && document.querySelector("#message")`,
+          );
           await page.type("#message", "Trim the start");
           expect(await page.eval(status)).toBe("");
 
