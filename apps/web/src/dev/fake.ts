@@ -261,7 +261,7 @@ export function fake(
     },
     render: async (id, r) => {
       idle(id);
-      await video.render(id, r.video);
+      await video.render(id, r.video, r.full || undefined);
     },
     library: (project) => library.library(project),
     addFiles: (project, files) => library.addFiles(project, files),

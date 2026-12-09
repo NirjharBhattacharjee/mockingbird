@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
-import { older, remove, renders } from "./renders.ts";
+import { older, publish, remove, renders } from "./renders.ts";
 
 /**
  * Drafts made for the page (#384): after a change by hand, or when the user
@@ -15,18 +15,22 @@ import { older, remove, renders } from "./renders.ts";
 /** A draft on its way. `done` rejects when it failed; `stop` ends it and everything it started. */
 export type Draft = { done: Promise<void>; stop(): void | Promise<void> };
 
-/** Starts a draft of the project in `file`, in the thread's folder `dir`. `progress` hears how far along it is, 0 to 1. */
+/**
+ * Starts a draft of the project in `file`, in the thread's folder `dir`, or
+ * with `full` the full video (#427). `progress` hears how far along it is, 0 to 1.
+ */
 export type StartDraft = (o: {
   engine: ToolServer;
   dir: string;
   file: string;
+  full?: boolean;
   progress(fraction: number): void;
 }) => Draft;
 
 const DIED = "The preview stopped before it was finished. Try it again.";
 const TOKEN = "draft";
 /** What a killed render leaves beside the project file: the name it claimed, and its captions'. */
-const LEFT = /-draft-\d+\.(mp4|srt)$/i;
+const LEFT = (full?: boolean) => (full ? /-render-\d+\.(mp4|srt)$/i : /-draft-\d+\.(mp4|srt)$/i);
 
 type Reply = {
   id?: number;
@@ -36,8 +40,8 @@ type Reply = {
   error?: { message?: string };
 };
 
-/** The engine's `render` tool with `draft: true`, over MCP on a process of its own. */
-export const engineDraft: StartDraft = ({ engine, dir, file, progress }) => {
+/** The engine's `render` tool, with `draft: true` unless it's `full`, over MCP on a process of its own. */
+export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) => {
   const folder = dirname(file);
   const before = new Set(readdirSync(folder));
   // A temp folder of its own, so what a killed render was working on goes with it.
@@ -79,7 +83,7 @@ export const engineDraft: StartDraft = ({ engine, dir, file, progress }) => {
       if (finished) return;
       // Only this draft can have made them: a thread's draft is ended before an agent's turn starts there.
       for (const f of readdirSync(folder)) {
-        if (LEFT.test(f) && !before.has(f)) rmSync(join(folder, f), { force: true });
+        if (LEFT(full).test(f) && !before.has(f)) rmSync(join(folder, f), { force: true });
       }
     })().catch(() => {});
     return ended;
@@ -98,7 +102,8 @@ export const engineDraft: StartDraft = ({ engine, dir, file, progress }) => {
           method: "tools/call",
           params: {
             name: "render",
-            arguments: { project: file, draft: true },
+            // The engine's own look gate holds for both: a full render is refused as a draft is.
+            arguments: { project: file, ...(!full && { draft: true }) },
             _meta: { progressToken: TOKEN },
           },
         });
@@ -150,17 +155,20 @@ export const engineDraft: StartDraft = ({ engine, dir, file, progress }) => {
 };
 
 /** Why a draft failed, for the user: the engine's own words are written for an agent. */
-function why(error: unknown): string {
+function why(error: unknown, full?: boolean): string {
   const message = error instanceof Error ? error.message : String(error);
-  if (message === DIED) return DIED;
+  const said = (s: string) => (full ? s.replace(/the preview/gi, "The full video") : s);
+  if (message === DIED) return said(DIED);
   if (/hasn't approved a look/.test(message)) {
-    return "This video has titles or graphics, and their look needs your yes first. Ask the agent to show you the look in the conversation, say yes there, then make the preview again.";
+    return `This video has titles or graphics, and their look needs your yes first. Ask the agent to show you the look in the conversation, say yes there, then make the ${full ? "video" : "preview"} again.`;
   }
   if (/has no clips yet/.test(message)) {
-    return "This video has no clips yet, so there's nothing to preview.";
+    return `This video has no clips yet, so there's nothing to ${full ? "render" : "preview"}.`;
   }
   console.error(`mockingbird: a draft failed: ${message}`);
-  return "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.";
+  return said(
+    "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.",
+  );
 }
 
 /** The least time between two messages saying how far along a draft is, in ms. */
@@ -172,6 +180,10 @@ export function drafts(
   ctx: {
     servers: Record<string, ToolServer>;
     publish(thread: string, m: ServerMessage): void;
+    /** Tells every page a project's library has a new file. */
+    tell(m: ServerMessage): void;
+    /** Where a project's folder is now: it can be moved while a video is made. */
+    projectDir(project: string): string | undefined;
     /** Whether an agent's turn runs in the thread now. */
     running(thread: string): boolean;
   },
@@ -184,17 +196,33 @@ export function drafts(
   return {
     rendering(thread: string): Rendering | undefined {
       const r = running.get(thread);
-      return r && { video: r.video, ...(r.fraction !== undefined && { fraction: r.fraction }) };
+      return (
+        r && {
+          video: r.video,
+          ...(r.fraction !== undefined && { fraction: r.fraction }),
+          ...(r.full && { full: true as const }),
+        }
+      );
     },
 
-    /** Starts a draft of `video` in the thread at `dir`, in place of one already on its way there. */
-    start(thread: string, dir: string, video: { name: string; file: string }): void {
+    /**
+     * Starts a draft of `video` in the thread at `dir`, in place of one already on its way there.
+     * `full`: the full video instead (#427), copied once done to the folder the project `full.project`
+     * is in then, not when it started.
+     */
+    start(
+      thread: string,
+      dir: string,
+      video: { name: string; file: string },
+      full?: { project: string },
+    ): void {
       if (closing) return; // the server is stopping, and nothing would be left to end this one
+      const whole = full && { full: true as const };
       const say = (m: { fraction?: number; done?: true; error?: string }) =>
-        ctx.publish(thread, { type: "render", thread, video: video.name, ...m });
+        ctx.publish(thread, { type: "render", thread, video: video.name, ...whole, ...m });
       // The one before is gone, with what it left, before this one's engine starts.
       const gone = Promise.resolve(running.get(thread)?.stop()).catch(() => {});
-      const mine: Running = { video: video.name, stop: () => gone };
+      const mine: Running = { video: video.name, ...whole, stop: () => gone };
       const current = () => running.get(thread) === mine;
       running.set(thread, mine);
       say({});
@@ -212,7 +240,7 @@ export function drafts(
           if (!current()) return; // another took its place, or the server is closing
           const engine = ctx.servers.mockingbird;
           if (!engine) throw new Error("no engine to render with");
-          const draft = startDraft({ engine, dir, file: video.file, progress });
+          const draft = startDraft({ engine, dir, file: video.file, full: !!full, progress });
           mine.stop = draft.stop;
           return draft.done;
         })
@@ -226,7 +254,8 @@ export function drafts(
           // The newest preview of each video is all that's kept (#426). Not while the agent
           // works there: its own preview may be on its way. Opening the thread clears them later.
           if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
-          say({ done: true, ...(failed && { error: why(failed.error) }) });
+          if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell);
+          say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
         });
     },
 

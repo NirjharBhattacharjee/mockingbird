@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { type Agent, type Script, scripted } from "@mockingbird/agents";
 import { edit, load } from "@mockingbird/timeline";
 import { saveVersion, versions } from "@mockingbird/versions";
-import type { State, ThreadVideo } from "@mockingbird/wire";
+import type { Library, State, ThreadVideo } from "@mockingbird/wire";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
@@ -408,6 +408,44 @@ test("going back and keeping wait for the agent to finish", async () => {
   };
   for (let i = 0; i < 200 && (await running()); i++) await Bun.sleep(10);
   expect((await call(`/api/threads/${thread}/back`, { version: version?.id })).status).toBe(200);
+});
+
+test("a full render goes to the project's renders once, listed once, and saves under its video's name (#427)", async () => {
+  const { get, call, folder, thread, dir, video } = await setup();
+  const mp4 = "\0\0\0\x0cftyprend\0\0\0\x08moov";
+  writeFileSync(join(dir, "videos", "Film", "project-render-1.mp4"), mp4);
+  // A preview is never copied out.
+  writeFileSync(join(dir, "videos", "Film", "project-draft-1.mp4"), mp4);
+  const turn = async () => {
+    await call(`/api/threads/${thread}/send`, { text: "render it" });
+    const running = async () => {
+      const s = (await (await get("/api/state")).json()) as State;
+      return s.projects.flatMap((p) => p.threads).some((t) => t.running);
+    };
+    for (let i = 0; i < 200 && (await running()); i++) await Bun.sleep(10);
+  };
+  await turn();
+  await turn(); // a second turn doesn't copy it again
+  expect(readdirSync(join(folder, "renders"))).toEqual(["Film.mp4"]);
+  expect(readFileSync(join(folder, "renders", "Film.mp4"), "utf8")).toBe(mp4);
+
+  const state = (await (await get("/api/state")).json()) as State;
+  const project = state.projects[0]?.id ?? "";
+  const lib = (await (await get(`/api/projects/${project}/library`)).json()) as Library;
+  expect(lib.finished.map((f) => [f.name, f.title, f.from])).toEqual([
+    ["renders/Film.mp4", "Film", undefined],
+  ]);
+  const disposition = async (url: string) =>
+    (await get(`${url}&download`)).headers.get("content-disposition");
+  const saved = `attachment; filename="Film.mp4"; filename*=UTF-8''Film.mp4`;
+  expect(await disposition(lib.finished[0]?.url ?? "")).toBe(saved);
+  const final = (await video()).outputs.find((o) => o.final);
+  expect(await disposition(final?.url ?? "")).toBe(saved);
+  // Played, not saved, without it.
+  expect((await get(final?.url ?? "")).headers.get("content-disposition")).toBeNull();
+  // `full` is a yes or no.
+  const odd = await call(`/api/threads/${thread}/render`, { video: "Film", full: "yes" });
+  expect(odd.status).toBe(400);
 });
 
 /** A JPEG's width, from its first frame header. */

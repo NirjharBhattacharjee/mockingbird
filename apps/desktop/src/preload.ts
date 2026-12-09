@@ -6,6 +6,7 @@ const desktop: Desktop = {
   pickFolder: () => ipcRenderer.invoke("pickFolder"),
   pickFiles: () => ipcRenderer.invoke("pickFiles"),
   pathOf: (file) => webUtils.getPathForFile(file) || undefined,
+  showInFolder: (dir) => ipcRenderer.invoke("showInFolder", dir),
 };
 
 contextBridge.exposeInMainWorld("mockingbirdDesktop", desktop);

@@ -4,6 +4,7 @@ import { type ReactNode, useId, useState } from "react";
 import { GROUPS, length, size } from "@/lib/library";
 import { cn } from "@/lib/utils";
 import { type ChangeFile, FileActions } from "./library-file";
+import { SaveCopy } from "./save-copy";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
@@ -25,11 +26,14 @@ const minute = (at: number) =>
  */
 export function LibraryGroups({
   library,
+  dir,
   change,
   add,
   working,
 }: {
   library: Library;
+  /** The project's folder, for the desktop app's "Show in folder". */
+  dir: string;
   change: ChangeFile;
   /** Puts footage on the open thread's timeline; there's none without an open thread. */
   add?: (name: string) => Promise<void>;
@@ -166,7 +170,9 @@ export function LibraryGroups({
               thumb={v.thumb}
               video
               onOpen={() => setViewing({ title: v.title, url: v.url })}
-            />
+            >
+              <SaveCopy url={v.url} dir={dir} title={v.title} />
+            </Tile>
           ))}
         </ul>
       </Group>

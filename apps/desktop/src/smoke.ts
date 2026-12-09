@@ -39,10 +39,19 @@ export async function smoke(
   while (Date.now() < deadline) {
     if ((await peek('document.documentElement.dataset.ready === "true"')) === true) {
       const bridge = await peek('Object.keys(window.mockingbirdDesktop ?? {}).sort().join(",")');
-      if (bridge !== "pathOf,pickFiles,pickFolder") {
+      if (bridge !== "pathOf,pickFiles,pickFolder,showInFolder") {
         process.stderr.write(`the desktop bridge is wrong: ${bridge}\n`);
         return finish(engine, 1);
       }
+      // A folder that isn't one of the engine's projects never opens (#427).
+      const opened = await peek(
+        `Promise.all(["/", "relative", ${JSON.stringify(engine.url)}].map((d) => window.mockingbirdDesktop.showInFolder(d)))`,
+      );
+      if (JSON.stringify(opened) !== "[false,false,false]") {
+        process.stderr.write(`showInFolder opened a folder that isn't a project's: ${opened}\n`);
+        return finish(engine, 1);
+      }
+      console.log("SHOW IN FOLDER REFUSED");
       console.log("READY");
       console.log(`BRIDGE ${bridge}`);
       if (screenshot) {

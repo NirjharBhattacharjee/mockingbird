@@ -235,29 +235,29 @@ operations are applied all or none to the thread's project file and saved as
 one version, so a change by hand is gone back to like any other. The server
 then renders a draft for the page. It starts the thread's own engine the way
 an agent gets it and calls its `render` tool with `draft: true`. `POST
-/api/threads/:id/render` asks for a draft with no change. A thread has one
-draft on its way at a time. A new change by hand stops the one running and
-starts again. A message to the agent stops it too, before the turn starts,
-because the agent renders in the same folder and a stopped draft's leftovers
-are told from the agent's renders only by which came first. Closing the
-workspace stops them all, the engine's ffmpeg included, and none starts
-after. The page hears `render` messages on the socket when a draft starts,
-how far along it is whenever the engine says, and when it's done or why it
-failed. The `render` tool reports no progress yet, so today the page hears
-the start and the end. Both routes wait while the agent is working. A video
-with titles or graphics still needs its look approved in the conversation
-before a draft of it is made, and the page can't approve one.
+/api/threads/:id/render` asks for a draft with no change, or with `full` the
+full video (#427): `render` without `draft`, behind the same look gate. A
+thread has one on its way at a time. A new change by hand stops the one
+running and starts again. A message to the agent stops it too, before the
+turn starts, since both render in one folder and leftovers are told apart
+only by age. Closing the workspace stops them all, ffmpeg included. The page
+hears `render` messages on the socket: started, how far along, done or why
+it failed. Both routes wait while the agent is working. A video with titles
+or graphics needs its look approved in the conversation before either is
+made, and the page can't approve one. A finished full render, the page's or
+the agent's, is copied once to the project's `renders/` (where the project
+is when it finishes) under its video's name, and the library is told. A
+finished video offers Save a copy (`?download`), or in the desktop app Show
+in folder (`renders/`), which says when there's no copy yet and offers the save.
 
-What's kept and what's cleared (#426). Full renders are the user's and
-are never removed. Drafts are previews: when one finishes, the older
-drafts of its video go, with their captions, unless the agent's turn is
-running there. The agent's own drafts go the same way the next time the
-page lists the thread's video while nothing is running there. Settling a
-thread (archiving it) removes all its drafts and keeps its full renders,
-so a thread taken out of the archive shows no preview until a new one is
-made. Only files `render` named as drafts, finished and in the thread's
-folder, are ever removed; `render`, `motion` and `screen_normalize` refuse
-to give anything else such a name.
+What's kept and what's cleared (#426). Full renders are the user's and are
+never removed. When a draft finishes, the older drafts of its video go with
+their captions, unless the agent's turn runs there; the agent's own go the
+next time the page lists the video while nothing runs there. Settling a
+thread removes its drafts and keeps its full renders, so it shows no preview
+until a new one is made. Only files `render` named as drafts, finished and
+in the thread's folder, are ever removed; `render`, `motion` and
+`screen_normalize` refuse to give anything else such a name.
 
 When something is missing or damaged (#415, #428). `State` marks a project
 whose folder can't be found as `missing`, and its library, keeping and
@@ -278,9 +278,9 @@ and its video. `GET /api/projects/:id/library` lists the files in
 `footage/` and `assets/{pictures,music,fonts}` by kind, each with its name,
 size, length (footage and music), when it came in and its address, and the
 project's finished videos: the full renders in the project's own folder
-and in each of its threads', found the way a thread's are, newest first. A
-draft isn't one. One made in a thread says which thread, and is served by
-that thread's own routes.
+and in each of its threads', newest first. A draft isn't one. One made in
+a thread says which, and is served by its routes; once copied to `renders/`
+it's listed once, as the project's (a copy is its source's by size, time and ends).
 `POST /api/projects/:id/library` takes `{ files }`, full paths on this
 computer, and brings each in with the same import `mockingbird projects
 import` uses: footage to `footage/`, the rest to its folder under

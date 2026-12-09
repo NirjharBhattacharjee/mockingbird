@@ -120,3 +120,6 @@ export const UNSAVED =
 
 /** Whether a version's change says only what its heading already does: its one change, said once (#406). */
 export const echoes = (v: VersionInfo) => v.changes.length === 1 && v.changes[0]?.text === v.title;
+
+/** A render's address that saves it under its video's name rather than playing it (#427). */
+export const saveUrl = (url: string) => `${url}${url.includes("?") ? "&" : "?"}download`;

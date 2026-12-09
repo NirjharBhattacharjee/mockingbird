@@ -1,4 +1,5 @@
-import { dirname, join } from "node:path";
+import { realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import {
   app,
   BrowserWindow,
@@ -109,9 +110,36 @@ function openWindow(url: string): BrowserWindow {
   };
   ipcMain.handle("pickFolder", (e) => (own(e) ? pick.pickFolder() : undefined));
   ipcMain.handle("pickFiles", (e) => (own(e) ? pick.pickFiles() : []));
+  ipcMain.handle("showInFolder", async (e, dir: unknown) =>
+    own(e) && typeof dir === "string" ? showInFolder(url, dir) : false,
+  );
 
   void w.loadURL(url);
   return w;
+}
+
+/**
+ * Opens a project's `renders/` folder in the file manager (#427). The page is
+ * trusted with nothing here: `dir` must be a project the engine lists, and
+ * only its own `renders/` folder opens, never one a link leads out of it to.
+ */
+export async function showInFolder(engineUrl: string, dir: string): Promise<boolean> {
+  try {
+    if (!isAbsolute(dir)) return false;
+    const u = new URL(engineUrl);
+    const res = await fetch(`${u.origin}/api/state`, {
+      headers: { authorization: `Bearer ${u.searchParams.get("token")}` },
+    });
+    const state = (await res.json()) as { projects?: { dir?: unknown }[] };
+    if (!state.projects?.some((p) => p.dir === dir)) return false;
+    const renders = realpathSync.native(join(dir, "renders"));
+    if (renders !== join(realpathSync.native(dir), "renders") || !statSync(renders).isDirectory()) {
+      return false;
+    }
+    return (await shell.openPath(renders)) === "";
+  } catch {
+    return false; // not a project, or its folder is gone
+  }
 }
 
 async function run() {

@@ -6,6 +6,7 @@ import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { emptied, kindSaid, madeWhen } from "@/lib/video";
+import { SaveCopy } from "../save-copy";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -49,22 +50,39 @@ export function Player(props: {
     : (props.video.timelines.find((t) => t.name === shown?.video) ?? props.tl);
   /** The video the render before this one was of. */
   const last = useRef<string>(undefined);
+  // Which button was pressed: until the server says, that's the one on its way.
+  const [full, setFull] = useState(false);
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
   const making: Rendering | undefined =
-    state.rendering ?? (asked.busy && render ? { video: render } : undefined);
+    state.rendering ??
+    (asked.busy && render ? { video: render, ...(full && { full: true }) } : undefined);
   const failed = asked.error ?? state.failed;
+  const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
 
-  const button = render && (
-    <Button
-      size="sm"
-      variant={shown ? "outline" : "secondary"}
-      className="max-lg:h-10 pointer-coarse:h-10"
-      disabled={working || !!making}
-      title={working ? "Wait for the agent to finish." : undefined}
-      onClick={() => asked.run(() => w.t.render(thread.id, { video: render }))}
-    >
-      Render a preview
-    </Button>
+  const start = (whole: boolean) => {
+    setFull(whole);
+    asked.run(() =>
+      w.t.render(thread.id, { video: render as string, ...(whole && { full: true }) }),
+    );
+  };
+  const button = (whole: boolean) =>
+    render && (
+      <Button
+        size="sm"
+        variant={shown ? "outline" : "secondary"}
+        className="max-lg:h-10 pointer-coarse:h-10"
+        disabled={working || !!making}
+        title={working ? "Wait for the agent to finish." : undefined}
+        onClick={() => start(whole)}
+      >
+        {whole ? "Render the full video" : "Render a preview"}
+      </Button>
+    );
+  const buttons = (
+    <>
+      {button(false)}
+      {button(true)}
+    </>
   );
   // The draft's progress takes the place of something already there, never a line of its
   // own: a line that came and went would move the timeline under the pointer after each change.
@@ -88,10 +106,10 @@ export function Player(props: {
           </p>
           {making ? (
             <span className="grid h-8 content-center gap-1.5 text-xs max-lg:h-10 pointer-coarse:h-10">
-              <Making fraction={making.fraction} bar="w-40 bg-neutral-700" />
+              <Making {...making} bar="w-40 bg-neutral-700" />
             </span>
           ) : (
-            button
+            render && <span className="flex flex-wrap justify-center gap-2">{buttons}</span>
           )}
         </div>
         {alert}
@@ -143,7 +161,7 @@ export function Player(props: {
       <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {making ? (
           // The bar sits in the gap between the player and this row.
-          <Making fraction={making.fraction} bar="absolute inset-x-0 -top-1.5 bg-muted" />
+          <Making {...making} bar="absolute inset-x-0 -top-1.5 bg-muted" />
         ) : (
           <>
             <span className="font-medium text-foreground">{kindSaid(shown)}</span>
@@ -151,7 +169,7 @@ export function Player(props: {
             <span className="truncate">{madeWhen(shown)}</span>
           </>
         )}
-        <span className="ml-auto flex items-center gap-1">
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {outputs.length > 1 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -169,7 +187,10 @@ export function Player(props: {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {button}
+          {shown.final && dir && (
+            <SaveCopy url={shown.url} dir={dir} title={shown.video ?? "the video"} />
+          )}
+          {buttons}
         </span>
       </div>
       {alert}
@@ -177,16 +198,20 @@ export function Player(props: {
   );
 }
 
-/** A draft on its way: what it's doing, and a slim bar with the percent once the server knows it. */
-function Making({ fraction, bar }: { fraction?: number; bar: string }) {
+/** A draft or the full video on its way: what it's doing, and a slim bar with the percent once the server knows it. */
+function Making({ fraction, full, bar }: Rendering & { bar: string }) {
   const pct =
     fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+  const what = full ? "Making the full video" : "Making a preview";
   return (
     <>
-      <span className="truncate">Making a preview{pct !== undefined && `, ${pct}%`}</span>
+      <span className="truncate">
+        {what}
+        {pct !== undefined && `, ${pct}%`}
+      </span>
       <span
         role="progressbar"
-        aria-label="Making a preview"
+        aria-label={what}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}

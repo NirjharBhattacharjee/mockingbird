@@ -72,7 +72,10 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     tell: (m) => send(STATE, m),
   };
   const turns = runs(ctx);
-  const making = drafts({ ...ctx, running: turns.running }, o.draft);
+  const making = drafts(
+    { ...ctx, running: turns.running, projectDir: (id) => ws.project(id)?.dir },
+    o.draft,
+  );
   const routes = api(ctx, turns, making, about);
   turns.recover();
 

@@ -323,7 +323,7 @@ test("a draft says it started, how far along it is, and that it's done", async (
   const again = await draft();
   expect([again.status, again.json.error]).toEqual([
     409,
-    "A preview is already being made. It'll show here when it's done.",
+    "A video is already being made. It'll show here when it's done.",
   ]);
 
   // Two at once are one message, and never one that goes back.

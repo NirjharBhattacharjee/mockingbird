@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -13,7 +14,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage } from "@mockingbird/wire";
-import { drafts, engineDraft } from "../src/workspace/draft.ts";
+import { drafts, engineDraft, type StartDraft } from "../src/workspace/draft.ts";
+import { copyOut, same } from "../src/workspace/renders.ts";
 
 /**
  * The real way a draft is made (#384), on a stand-in for the engine: what
@@ -68,7 +70,8 @@ for await (const chunk of Bun.stdin.stream()) {
     }
     if (m.method !== "tools/call") continue;
     const child = spawn("sleep", ["60"], { stdio: "ignore" });
-    const out = m.params.arguments.project.replace(/\\.json$/, "-draft-1.mp4");
+    const full = !m.params.arguments.draft;
+    const out = m.params.arguments.project.replace(/\\.json$/, full ? "-render-1.mp4" : "-draft-1.mp4");
     writeFileSync(out, "");
     const { MOCKINGBIRD_HOME: home, TMPDIR: temp } = process.env;
     const seen = { pid: process.pid, child: child.pid, init, call: m.params, home, temp };
@@ -79,7 +82,8 @@ for await (const chunk of Bun.stdin.stream()) {
     }
     const text = "This project has graphics, but the user hasn't approved a look for them yet.";
     if (mode === "ok") {
-      writeFileSync(out, "a video");
+      // A full render is finished, with its moov box, so it's found and copied out.
+      writeFileSync(out, full ? Buffer.from([0, 0, 0, 8, ...Buffer.from("moov")]) : "a video");
       send({ id: m.id, result: { content: [{ type: "text", text: out }] } });
     }
     if (mode === "look") {
@@ -92,7 +96,7 @@ for await (const chunk of Bun.stdin.stream()) {
 `;
 
 /** The real way a draft is made, on the stand-in program: what it was asked, and what's left of it after. */
-async function faked(mode: string, busy = false) {
+async function faked(mode: string, busy = false, project?: string) {
   const dir = temp();
   const file = join(dir, "videos", "Film", "project.json");
   edit(file, []);
@@ -110,6 +114,8 @@ async function faked(mode: string, busy = false) {
         },
       },
       publish: (_, m) => got.push(m),
+      tell: () => {},
+      projectDir: () => project,
       running: () => busy,
     },
     engineDraft,
@@ -120,7 +126,12 @@ async function faked(mode: string, busy = false) {
     writeFileSync(old, Buffer.from([0, 0, 0, 8, ...Buffer.from("moov")]));
     utimesSync(old, n, n);
   }
-  making.start("t1", dir, { name: "Film", file });
+  making.start(
+    "t1",
+    dir,
+    { name: "Film", file },
+    project === undefined ? undefined : { project: "p1" },
+  );
   await until(() => existsSync(log) && readFileSync(log, "utf8").endsWith("}"));
   const seen = JSON.parse(readFileSync(log, "utf8"));
   const left = () => readdirSync(dirname(file)).sort();
@@ -222,3 +233,108 @@ test.skipIf(process.platform === "win32")(
     expect(busy.left()).toContain("project-draft-5.mp4");
   },
 );
+
+test.skipIf(process.platform === "win32")(
+  "the full video is the render tool without draft, and a copy goes to the project's renders (#427)",
+  async () => {
+    const project = temp();
+    const { file, got, making, seen, left, gone } = await faked("ok", false, project);
+    await until(() => got.some((m) => m.done));
+    expect(seen.call.arguments).toEqual({ project: file });
+    const about = { type: "render", thread: "t1", video: "Film", full: true } as const;
+    expect(got).toEqual([about, { ...about, fraction: 0.25 }, { ...about, done: true }]);
+    await gone();
+    expect(left()).toContain("project-render-1.mp4");
+    expect(readdirSync(join(project, "renders"))).toEqual(["Film.mp4"]);
+    expect(making.rendering("t1")).toBeUndefined();
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a full video the look gate refuses says so, leaves nothing, and copies nothing (#427)",
+  async () => {
+    const project = temp();
+    const refused = await faked("look", false, project);
+    await until(() => refused.got.some((m) => m.done));
+    expect(refused.got.at(-1)?.error).toMatch(/look needs your yes first.*make the video again/);
+    await refused.gone();
+    expect(refused.left()).not.toContain("project-render-1.mp4");
+    expect(existsSync(join(project, "renders"))).toBe(false);
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a stopped full video clears the render it claimed",
+  async () => {
+    const { making, left, gone } = await faked("hang", false, temp());
+    await until(() => making.rendering("t1")?.fraction === 0.5);
+    expect(making.rendering("t1")).toEqual({ video: "Film", fraction: 0.5, full: true });
+    expect(left()).toContain("project-render-1.mp4");
+    await making.stop("t1");
+    await gone();
+    expect(left()).not.toContain("project-render-1.mp4");
+  },
+);
+
+/** A finished MP4: its moov box, then `tail`, so two of the same length can differ. */
+const mp4 = (tail: string) =>
+  Buffer.from([0, 0, 0, 8, ...Buffer.from("moov"), ...Buffer.from(tail)]);
+
+test("a full video is copied to the folder the project is in when it finishes, and the library is told (#427)", async () => {
+  const dir = temp();
+  const was = join(temp(), "gone");
+  const now = temp();
+  const file = join(dir, "videos", "Film", "project.json");
+  const told: ServerMessage[] = [];
+  let home = was;
+  let finish: (() => void) | undefined;
+  const start: StartDraft = () => ({
+    done: new Promise<void>((r) => {
+      finish = r;
+    }),
+    stop() {},
+  });
+  const making = drafts(
+    {
+      servers: { mockingbird: { command: "x" } },
+      publish: () => {},
+      tell: (m) => told.push(m),
+      projectDir: () => home,
+      running: () => false,
+    },
+    start,
+  );
+  edit(file, []);
+  making.start("t1", dir, { name: "Film", file }, { project: "p1" });
+  await until(() => finish !== undefined);
+  writeFileSync(join(dirname(file), "project-render-1.mp4"), mp4("a"));
+  // The project's folder moved while the video was made.
+  home = now;
+  finish?.();
+  await until(() => making.rendering("t1") === undefined);
+  expect(readdirSync(join(now, "renders"))).toEqual(["Film.mp4"]);
+  expect(told).toEqual([{ type: "library", project: "p1" }]);
+});
+
+test("two renders of one size and time are both copied, and a copy is still its own source's (#427)", () => {
+  const dir = temp();
+  const project = temp();
+  const at = new Date(1_700_000_000_000);
+  for (const [name, tail] of [
+    ["a/project-render-1.mp4", "aa"],
+    ["b/project-render-1.mp4", "bb"],
+  ] as const) {
+    const path = join(dir, "videos", name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, mp4(tail));
+    utimesSync(path, at, at);
+  }
+  expect(copyOut(dir, project)).toBe(true);
+  expect(readdirSync(join(project, "renders")).sort()).toEqual(["a.mp4", "b.mp4"]);
+  // Nothing new the second time: each copy matches its own source.
+  expect(copyOut(dir, project)).toBe(false);
+  const found = (name: string, path: string) => ({ name, path, at: at.getTime(), bytes: 14 });
+  const own = found("a", join(project, "renders", "a.mp4"));
+  expect(same(own, found("x", join(dir, "videos", "a", "project-render-1.mp4")))).toBe(true);
+  expect(same(own, found("x", join(dir, "videos", "b", "project-render-1.mp4")))).toBe(false);
+});
