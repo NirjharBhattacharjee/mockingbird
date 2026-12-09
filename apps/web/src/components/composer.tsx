@@ -2,7 +2,7 @@ import { kindOf, type Thread } from "@mockingbird/wire";
 import { ArrowUp, FolderPlus, LoaderCircle, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { cn, composing, fileName } from "@/lib/utils";
+import { cn, composing, fileName, within } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -102,12 +102,12 @@ export function Composer(props: {
   const project = w.state.projects.find((p) => p.id === thread.project);
   const loose = (f: string) => {
     const kind = kindOf(fileName(f));
-    return !!project && !!kind && kind !== "fonts" && !f.startsWith(project.dir);
+    return !!project && !!kind && kind !== "fonts" && !within(project.dir, f);
   };
   const keep = async (f: string) => {
     if (!project) return;
     const got = await w.run(async () => {
-      const [r] = await w.t.addFiles(project.id, [f]);
+      const [r] = await w.t.addFiles(project.id, [f], true);
       if (!r || "error" in r) throw new Error(r?.error ?? `${fileName(f)} couldn't be added.`);
       return r;
     });

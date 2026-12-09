@@ -115,7 +115,7 @@ in a rendered video.
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/`; one whose sending stops part way is removed |
-| A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it |
+| A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first |
 
 Threads live outside `.git` because an agent refuses to edit files under it
@@ -290,10 +290,10 @@ doesn't lose the others. A refusal is a sentence that names the file: one
 that isn't a file here, isn't video, sound, a picture or a font, is empty,
 or is footage ffprobe can't read. A name loses a first dot, and the page
 says when a file came in under another name. The desktop app gives the page a file's path. A plain
-browser uploads it first, and that copy is removed once the file is in or
-refused. The copy into the library is made in the server's own process. On
-one disk it's a clone and instant; from another disk a big file holds
-every request until it's in.
+browser uploads it first, and that copy is removed once the file is in or refused (`keep: true`
+keeps a refused one for the message it's attached to). The copy into the library is made in the
+server's own process: on one disk a clone and instant, from another disk a big file holds every
+request until it's in.
 
 Every thread reads the project's `footage/` and `assets/` through links,
 so a file is in each of them as soon as it's in. A project opened from a
@@ -304,17 +304,16 @@ didn't have, and one showing that library asks for it again. A finished
 video is announced by nothing, so it shows the next time the library is
 opened.
 
-`GET /api/projects/:id/library/file?path=` serves a library file and
-`.../video?name=` a finished video, both with `Range`, and
-`.../thumb?path=` or `?video=` a 480-pixel still of its first frame, made
-and cached like a thread's. A drawing (SVG) is its own thumbnail. A file
-ffmpeg can't read, or no ffmpeg, gives no picture, and the page shows a
-plain tile. What these routes will and won't read is in
-[SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is
-drawn in itself on the page. `POST .../library/remove` and `.../rename`
-take `{ kind, name, to? }`, refused while a video's project file names the
-file, saying which. An attached file isn't in the library: the message box
-says so and can add it. Text in an imported font isn't built.
+`GET /api/projects/:id/library/file?path=` serves a library file and `.../video?name=` a finished
+video, both with `Range`, and `.../thumb?path=` or `?video=` a 480-pixel still of its first frame,
+made and cached like a thread's. A drawing (SVG) is its own thumbnail. A file ffmpeg can't read, or
+no ffmpeg, gives no picture, and the page shows a plain tile. What these routes will and won't read
+is in [SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is drawn in itself on
+the page. `POST .../library/remove` and `.../rename` take `{ kind, name, to? }`, refused while a
+video's project file names the file, saying which, or when its folder is a link. Remove takes only
+mockingbird's read-only copy or a link, never a file that may be the user's only copy. An attached
+file isn't in the library: the message box says so and can add it. Text in an imported font isn't
+built.
 
 ## 5. Agents
 

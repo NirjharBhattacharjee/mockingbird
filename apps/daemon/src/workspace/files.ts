@@ -1,20 +1,13 @@
-import {
-  chmodSync,
-  existsSync,
-  lstatSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
-import type { Imported, ImportFiles, Library, LibraryFile } from "@mockingbird/wire";
+import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
+import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } from "./library.ts";
 import { FOLDER_GONE } from "./projects.ts";
 import { renders, send } from "./renders.ts";
-import { type Context, plainText, Refuse } from "./runs.ts";
+import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 
 /**
@@ -200,6 +193,7 @@ export function files(ctx: Context & { home: string }) {
     const name = typeof b.name === "string" ? b.name : "";
     const path = kind ? `${folderOf(kind).split(sep).join("/")}/${name}` : null;
     file(p, path); // refuses anything the listing wouldn't hold
+    ownFolder(p.dir, kind as LibraryKind, name);
     const here = join(p.dir, path as string);
     const threads = ctx.ws.threads(p.id).map((t) => t.dir);
     const users = usersOf(p.dir, threads, path as string);
@@ -208,26 +202,8 @@ export function files(ctx: Context & { home: string }) {
       const use = users.length === 1 ? "uses" : "use";
       throw new Refuse(409, `${name} can't be ${doing} while ${and(users)} ${use} it.`);
     }
-    if (what === "remove") {
-      // Read-only, which Windows won't delete. A link is left as it is: chmod would change its file.
-      if (!lstatSync(here).isSymbolicLink()) chmodSync(here, 0o644);
-      rmSync(here);
-    } else {
-      let to = typeof b.to === "string" ? plainText(b.to).trim() : "";
-      const ending = extname(name);
-      if (to && extname(to).toLowerCase() !== ending.toLowerCase()) to += ending;
-      // A name from the user: one plain file name, never a path or a hidden file.
-      if (!to || to.length > 200 || to.startsWith(".") || /[/\\:*?"<>|]/.test(to)) {
-        throw new Refuse(400, "That name can't be used. Pick another one.");
-      }
-      if (to === name) return {};
-      const there = lstatSync(join(dirname(here), to), { throwIfNoEntry: false });
-      // On a disk that ignores case, "Take.mp4" is this same file.
-      if (there && there.ino !== lstatSync(here).ino) {
-        throw new Refuse(409, `There's already a file called ${to}. Pick another name.`);
-      }
-      renameSync(here, join(dirname(here), to));
-    }
+    if (what === "remove") remove(here, name);
+    else if (!rename(here, name, b.to)) return {};
     ctx.tell({ type: "library", project: p.id });
     return {};
   }
@@ -261,7 +237,7 @@ export function files(ctx: Context & { home: string }) {
      * lose the rest.
      */
     async add(p: WorkspaceProject, body: unknown): Promise<{ files: Imported[] }> {
-      const given = (body as Partial<ImportFiles> | null)?.files;
+      const { files: given, keep } = (body as Partial<ImportFiles> | null) ?? {};
       const paths = Array.isArray(given) && given.every((f) => typeof f === "string" && f !== "");
       if (!paths || given.length === 0) throw new Refuse(400, "Pick the files to add.");
       const uploads = join(ctx.home, "uploads");
@@ -328,8 +304,10 @@ export function files(ctx: Context & { home: string }) {
       };
       const out: Imported[] = [];
       for (const source of given as string[]) {
-        out.push(await one(source));
-        drop(source);
+        const got = await one(source);
+        out.push(got);
+        // A refused file a message still carries is kept for it.
+        if (!(keep && "error" in got)) drop(source);
       }
       // A thread that has no link to a library folder yet gets one: it was started before the
       // folder was there, and an earlier try at linking it didn't work.

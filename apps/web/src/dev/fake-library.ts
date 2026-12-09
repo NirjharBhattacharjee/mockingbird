@@ -1,10 +1,11 @@
-import type {
-  Imported,
-  Library,
-  LibraryFile,
-  LibraryItem,
-  LibraryKind,
-  ServerMessage,
+import {
+  type Imported,
+  kindOf,
+  type Library,
+  type LibraryFile,
+  type LibraryItem,
+  type LibraryKind,
+  type ServerMessage,
 } from "@mockingbird/wire";
 import { fileName } from "@/lib/utils";
 import { still } from "./fake-video";
@@ -14,17 +15,6 @@ import { still } from "./fake-video";
  * rest empty. Pictures are drawn in the page and the clip is the one the
  * video side recorded, so nothing comes from the network or the engine.
  */
-
-const KINDS: Record<string, LibraryKind> = {
-  mov: "footage",
-  mp4: "footage",
-  png: "pictures",
-  jpg: "pictures",
-  mp3: "music",
-  wav: "music",
-  ttf: "fonts",
-  otf: "fonts",
-};
 
 /** A sound file with no sound in it, so a player has something to load. */
 const SILENCE =
@@ -118,7 +108,7 @@ export function fakeLibrary(o: {
       const out = files.map((file): Imported => {
         // As the server does, a name loses its first dot so the file isn't hidden.
         const name = fileName(file).replace(/^\.+/, "");
-        const kind = KINDS[name.split(".").pop()?.toLowerCase() ?? ""];
+        const kind = kindOf(name);
         if (!kind) {
           return {
             file,

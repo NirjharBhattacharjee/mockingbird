@@ -57,8 +57,11 @@ export type FinishedVideo = {
  */
 export type LibraryFile = { kind: LibraryKind; name: string; to?: string };
 
-/** Files to bring into the library, each by its full path on this computer. */
-export type ImportFiles = { files: string[] };
+/**
+ * Files to bring into the library, each by its full path on this computer.
+ * `keep`: a file sent from a browser that's refused stays, for the message it's attached to.
+ */
+export type ImportFiles = { files: string[]; keep?: boolean };
 
 /**
  * What became of each file, in the order asked. One that can't come in has

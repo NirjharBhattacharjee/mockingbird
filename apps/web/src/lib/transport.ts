@@ -50,7 +50,7 @@ export type Transport = {
   render(thread: string, r: RenderDraft): Promise<void>;
   library(project: string): Promise<Library>;
   /** Brings files on this computer into a project's library by their paths, and says what became of each. */
-  addFiles(project: string, files: string[]): Promise<Imported[]>;
+  addFiles(project: string, files: string[], keep?: boolean): Promise<Imported[]>;
   /** Removes a file from a project's library, or renames it with `to`. Refused while a video uses it. */
   changeFile(project: string, what: "remove" | "rename", file: LibraryFile): Promise<void>;
   /** Puts a file from the browser on this computer and gives its path. */
@@ -148,8 +148,8 @@ export function http(): Transport {
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
     render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),
     library: (p) => call<Library>(`/api/projects/${id(p)}/library`),
-    addFiles: async (p, files) =>
-      (await post<{ files: Imported[] }>(`/api/projects/${id(p)}/library`, { files })).files,
+    addFiles: async (p, files, keep) =>
+      (await post<{ files: Imported[] }>(`/api/projects/${id(p)}/library`, { files, keep })).files,
     changeFile: async (p, what, file) =>
       void (await post(`/api/projects/${id(p)}/library/${what}`, file)),
     upload: async (file) =>
