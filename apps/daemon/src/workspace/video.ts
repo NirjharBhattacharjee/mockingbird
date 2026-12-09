@@ -5,9 +5,10 @@ import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timelin
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, differs, goBack, keep, versions } from "@mockingbird/versions";
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo, Video } from "@mockingbird/wire";
+import { DRAFT } from "../runtime.ts";
 import type { Drafts } from "./draft.ts";
 import { videos } from "./projects.ts";
-import { DRAFT, older, remove, renders, send, TYPES } from "./renders.ts";
+import { older, remove, renders, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
 

@@ -172,6 +172,8 @@ export function drafts(
   ctx: {
     servers: Record<string, ToolServer>;
     publish(thread: string, m: ServerMessage): void;
+    /** Whether an agent's turn runs in the thread now. */
+    running(thread: string): boolean;
   },
   startDraft: StartDraft = engineDraft,
 ) {
@@ -221,8 +223,9 @@ export function drafts(
         .then((failed) => {
           if (!current()) return; // stopped: it says nothing more
           running.delete(thread);
-          // The newest preview of each video is all that's kept (#426).
-          if (!failed) remove(dir, older(renders(dir)));
+          // The newest preview of each video is all that's kept (#426). Not while the agent
+          // works there: its own preview may be on its way. Opening the thread clears them later.
+          if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
           say({ done: true, ...(failed && { error: why(failed.error) }) });
         });
     },

@@ -11,6 +11,18 @@ export function requireFile(path: string, what: string, hint = ""): string {
   return path;
 }
 
+/** render names a draft `<project>-draft-N.mp4` and a full render `<project>-render-N.mp4`. */
+export const DRAFT = /-draft-\d+\.[^./]+$/i;
+
+/** Refuses an `out` named like a draft: the workspace keeps only a video's newest draft and deletes the rest (#426). */
+export function notDraft(out: string): void {
+  if (DRAFT.test(out)) {
+    throw new Error(
+      `${out} is named like a preview (-draft-N), and the workspace deletes older previews. Give \`out\` another name.`,
+    );
+  }
+}
+
 /**
  * Whisper `large-v3` on an Apple Silicon Mac, where it runs on the GPU.
  * Measured against the distilled `large-v3-turbo`: turbo

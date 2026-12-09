@@ -47,7 +47,12 @@ export function trim(folder: string, max = LIMIT): void {
   let total = 0;
   for (const s of all) {
     total += s.size;
-    if (total > max) rmSync(join(folder, s.f), { force: true });
+    if (total <= max) continue;
+    try {
+      rmSync(join(folder, s.f), { force: true });
+    } catch {
+      // Open elsewhere, as Windows refuses: it goes on a later trim.
+    }
   }
 }
 

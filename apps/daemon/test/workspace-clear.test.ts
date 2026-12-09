@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -106,3 +106,20 @@ test("the stills folder is held to its size, the oldest going first", () => {
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+// Windows refuses to remove a file that's open (EBUSY, EPERM); a folder that can't be written to refuses the same way.
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a still that can't be removed is left, and trimming goes on",
+  () => {
+    const folder = mkdtempSync(join(tmpdir(), "mb-stills-"));
+    try {
+      writeFileSync(join(folder, "old.jpg"), new Uint8Array(1000));
+      chmodSync(folder, 0o555);
+      expect(() => trim(folder, 0)).not.toThrow();
+      expect(readdirSync(folder)).toEqual(["old.jpg"]);
+    } finally {
+      chmodSync(folder, 0o755);
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);

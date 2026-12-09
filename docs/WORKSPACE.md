@@ -226,11 +226,14 @@ can't approve one.
 
 What's kept and what's cleared (#426). Full renders are the user's and
 are never removed. Drafts are previews: when one finishes, the older
-drafts of its video go, with their captions. The agent's own drafts go the
-same way the next time the page lists the thread's video while nothing is
-running there. Settling a thread (archiving it) removes all its drafts and
-keeps its full renders. Only files `render` named as drafts, finished and
-in the thread's folder, are ever removed.
+drafts of its video go, with their captions, unless the agent's turn is
+running there. The agent's own drafts go the same way the next time the
+page lists the thread's video while nothing is running there. Settling a
+thread (archiving it) removes all its drafts and keeps its full renders,
+so a thread taken out of the archive shows no preview until a new one is
+made. Only files `render` named as drafts, finished and in the thread's
+folder, are ever removed; `render`, `motion` and `screen_normalize` refuse
+to give anything else such a name.
 
 Each project has a library (#392), opened from the project in the list
 and shown over the page, so the thread underneath keeps its conversation

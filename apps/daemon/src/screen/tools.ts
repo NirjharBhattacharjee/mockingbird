@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { screenOptions } from "@mockingbird/motion";
 import type { Tool } from "../mcp/types.ts";
+import { notDraft } from "../runtime.ts";
 import { MAX_SAMPLES, MAX_SECONDS } from "./inspection/common.ts";
 import { screenChanges, screenFrames } from "./inspection/frames.ts";
 import { screenPrivacy } from "./inspection/privacy.ts";
@@ -43,6 +44,7 @@ async function render(motion: Motion, a: Record<string, unknown>) {
 async function normalize(a: Record<string, unknown>) {
   if (typeof a.path !== "string" || typeof a.out !== "string")
     throw new Error("Give path and new out.mp4");
+  notDraft(a.out);
   for (const key of ["from", "to", "fps", "speed"])
     if (a[key] !== undefined && typeof a[key] !== "number")
       throw new Error(`${key} must be a number`);

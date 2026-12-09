@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
+import { DRAFT } from "../runtime.ts";
 import { videos } from "./projects.ts";
 
 /** The renders in a thread's folder (#382): which files they are, and sending one to the page. */
@@ -20,8 +21,6 @@ export const TYPES: Record<string, string> = {
   ".mov": "video/quicktime",
   ".webm": "video/webm",
 };
-/** render names a draft `<project>-draft-N.mp4` and a full render `<project>-render-N.mp4`. */
-export const DRAFT = /-draft-\d+\.[^./]+$/i;
 type Found = { name: string; at: number; bytes: number };
 
 /**

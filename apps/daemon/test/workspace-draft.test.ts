@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,7 +92,7 @@ for await (const chunk of Bun.stdin.stream()) {
 `;
 
 /** The real way a draft is made, on the stand-in program: what it was asked, and what's left of it after. */
-async function faked(mode: string) {
+async function faked(mode: string, busy = false) {
   const dir = temp();
   const file = join(dir, "videos", "Film", "project.json");
   edit(file, []);
@@ -109,9 +110,16 @@ async function faked(mode: string) {
         },
       },
       publish: (_, m) => got.push(m),
+      running: () => busy,
     },
     engineDraft,
   );
+  // Two finished drafts from before: an MP4 is finished once it has its moov box.
+  for (const n of [5, 6]) {
+    const old = join(dirname(file), `project-draft-${n}.mp4`);
+    writeFileSync(old, Buffer.from([0, 0, 0, 8, ...Buffer.from("moov")]));
+    utimesSync(old, n, n);
+  }
   making.start("t1", dir, { name: "Film", file });
   await until(() => existsSync(log) && readFileSync(log, "utf8").endsWith("}"));
   const seen = JSON.parse(readFileSync(log, "utf8"));
@@ -136,7 +144,7 @@ test.skipIf(process.platform === "win32")(
     expect(seen.init.capabilities).toEqual({});
     expect([seen.argv, seen.cwd, seen.home]).toEqual([["mcp"], dir, "/the/home"]);
     await gone();
-    expect(left()).toEqual(["project-draft-1.mp4", "project.json"]);
+    expect(left()).toEqual(["project-draft-1.mp4", "project-draft-6.mp4", "project.json"]);
     expect(making.rendering("t1")).toBeUndefined();
   },
 );
@@ -146,11 +154,11 @@ test.skipIf(process.platform === "win32")(
   async () => {
     const { dir, file, got, making, seen, left, gone } = await faked("hang");
     await until(() => making.rendering("t1")?.fraction === 0.5);
-    expect([alive(seen.pid), alive(seen.child), left().length]).toEqual([true, true, 2]);
+    expect([alive(seen.pid), alive(seen.child), left().length]).toEqual([true, true, 4]);
     await making.close();
     expect(alive(seen.pid)).toBe(false);
     await gone();
-    expect(left()).toEqual(["project.json"]);
+    expect(left()).toEqual(["project-draft-5.mp4", "project-draft-6.mp4", "project.json"]);
     expect(got.some((m) => m.done)).toBe(false);
     // Nothing starts once it's closing: there'd be nobody left to end it.
     const said = got.length;
@@ -165,13 +173,23 @@ test.skipIf(process.platform === "win32")(
     const { got, making, file, seen, left, gone } = await faked("hang");
     await until(() => making.rendering("t1")?.fraction === 0.5);
     // What an agent rendered earlier isn't this draft's to clear. Its own claimed name is.
-    expect(left()).toEqual(["project-draft-1.mp4", "project.json"]);
+    expect(left()).toEqual([
+      "project-draft-1.mp4",
+      "project-draft-5.mp4",
+      "project-draft-6.mp4",
+      "project.json",
+    ]);
     writeFileSync(join(dirname(file), "project-render-1.mp4"), "the agent's");
     await making.stop("t1");
     expect(got.at(-1)).toEqual({ type: "render", thread: "t1", video: "Film", done: true });
     expect(making.rendering("t1")).toBeUndefined();
     await gone();
-    expect(left()).toEqual(["project-render-1.mp4", "project.json"]);
+    expect(left()).toEqual([
+      "project-draft-5.mp4",
+      "project-draft-6.mp4",
+      "project-render-1.mp4",
+      "project.json",
+    ]);
     expect(alive(seen.pid)).toBe(false);
     await making.stop("t1"); // nothing to stop is fine
   },
@@ -190,7 +208,17 @@ test.skipIf(process.platform === "win32")(
     );
     for (const one of [refused, died]) {
       await one.gone();
-      expect(one.left()).toEqual(["project.json"]);
+      expect(one.left()).toEqual(["project-draft-5.mp4", "project-draft-6.mp4", "project.json"]);
     }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a finished draft leaves older previews alone while the agent's turn runs there",
+  async () => {
+    const busy = await faked("ok", true);
+    await until(() => busy.got.some((m) => m.done));
+    await busy.gone();
+    expect(busy.left()).toContain("project-draft-5.mp4");
   },
 );

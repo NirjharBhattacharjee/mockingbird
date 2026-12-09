@@ -2,8 +2,9 @@ import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
+import { DRAFT } from "../runtime.ts";
 import { importFile, kindOf, library, linkThreads } from "./library.ts";
-import { DRAFT, renders, send } from "./renders.ts";
+import { renders, send } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 
