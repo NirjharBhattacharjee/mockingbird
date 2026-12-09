@@ -154,7 +154,9 @@ export function Composer(props: {
       </p>
       {held && thread.running && (
         <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">
-          The agent is still working. Wait for it to finish, or stop it, then send.
+          {thread.waiting
+            ? "The agent is waiting for your answer. Answer the question above, then send."
+            : "The agent is still working. Wait for it to finish, or stop it, then send."}
         </p>
       )}
       <label htmlFor="message" className="sr-only">

@@ -199,15 +199,6 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
   const last = props.items.length - 1;
   const rows = useMemo(() => steps(props.items), [props.items]);
   const ticking = props.thread.running && !props.thread.waiting;
-  // A quiet stretch still shows the turn is alive: the line counts the time it has run (#422).
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!ticking) return;
-    setNow(Date.now());
-    const every = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(every);
-  }, [ticking]);
-
   // Keep the newest words in view, unless the user has scrolled up to read.
   useLayoutEffect(() => {
     const el = box.current;
@@ -244,8 +235,7 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
           <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
             <span>
-              {doing(props.items)}…{" "}
-              <span className="tabular-nums">{elapsed(props.items, now)}</span>
+              {doing(props.items)}… <Elapsed items={props.items} />
             </span>
           </p>
         )}
@@ -253,6 +243,16 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
       </div>
     </div>
   );
+}
+
+/** The turn's time so far. It ticks here, so the conversation doesn't re-render every second (#422). */
+function Elapsed(props: { items: Item[] }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const every = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(every);
+  }, []);
+  return <span className="tabular-nums">{elapsed(props.items, now)}</span>;
 }
 
 function Empty(props: { icon: ReactNode; title: string; text: string; children?: ReactNode }) {

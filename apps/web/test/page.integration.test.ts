@@ -113,6 +113,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     expect(await text(page)).not.toContain("Waiting for you");
   }, 30_000);
 
+  test("a question put aside answers no, and Enter in the box points to the question (#419)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t1");
+    await page.until(`document.body.innerText.includes("Which look should the short have?")`);
+    // The thread is held on a question: Enter says to answer it, not to wait.
+    await page.type("#message", "Hurry up");
+    await page.eval(
+      `document.querySelector("#message").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+    );
+    await page.until(`document.body.innerText.includes("Answer the question above")`);
+    expect(await text(page)).not.toContain("The agent is still working");
+    await page.click("Put aside", "section button");
+    // The fake answers "All right, I won't." to a no.
+    await page.until(`document.body.innerText.includes("All right, I won't.")`);
+    expect(await text(page)).not.toContain("Thanks, carrying on");
+    expect(await text(page)).toContain("Not answered");
+  }, 30_000);
+
   test("sending a message streams the reply", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t4");
     await page.until(`document.body.innerText.includes("What should we do with your video?")`);

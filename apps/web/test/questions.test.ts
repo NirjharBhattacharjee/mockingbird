@@ -165,6 +165,31 @@ describe("a conversation's steps", () => {
     );
   });
 
+  test("a failure counts as retried only when the next call of that tool worked", () => {
+    const render = (state: string, output?: string) =>
+      tool("mcp__mockingbird__render", state, output);
+    const first = render("failed", "no captions\nmore");
+    const second = render("failed", "still no captions");
+    const works = render("done");
+    const s = steps([item({ kind: "user", text: "go" }), first, second, works]);
+    // The second try worked; the first one's next call failed too, so its reason stays.
+    expect(s.get(second.id)).toEqual({ state: "retried" });
+    expect(s.get(first.id)).toEqual({ state: "failed", why: "no captions" });
+    // A success of some other tool is no retry.
+    const bash = tool("Bash", "done");
+    expect(steps([first, bash]).get(first.id)?.state).toBe("failed");
+  });
+
+  test("in a stopped turn, a last tool that failed with output keeps its reason (#422)", () => {
+    const last = tool("mcp__mockingbird__look", "failed", "unit is 5 characters");
+    const s = steps([
+      item({ kind: "user", text: "go" }),
+      last,
+      item({ kind: "end", reason: "stopped" }),
+    ]);
+    expect(s.get(last.id)).toEqual({ state: "failed", why: "unit is 5 characters" });
+  });
+
   test("a turn's time counts from the user's message", () => {
     const list = [item({ kind: "user", text: "go", at: 1_000 })];
     expect(elapsed(list, 43_500)).toBe("42 s");
@@ -216,6 +241,8 @@ describe("words for people", () => {
     expect(toolLabel("Bash")).toBe("Run a command");
     expect(toolLabel("ToolSearch")).toBe("Look up its tools");
     expect(toolLabel("mcp__mockingbird__status")).toBe("Check the setup");
+    // Another program's own `status` isn't the engine's.
+    expect(toolLabel("mcp__other__status")).toBe("Status");
     expect(toolLabel("SomethingNew")).toBe("Something new");
   });
 

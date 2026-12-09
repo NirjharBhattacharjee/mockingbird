@@ -90,9 +90,9 @@ export type Step = {
  * Each tool row's state by its id. A tool still running when a question after
  * it waits is waiting for the user (#419): the question is what it's held on.
  * In a turn the user stopped (#422), a step cut off reads as stopped: one that
- * never said what went wrong, or the turn's last. The turn's end lists the
- * steps that were done. A step that failed and then worked when the agent
- * ran the same tool again in that turn was a retry, not a failure (#404).
+ * failed with nothing said. The turn's end lists the steps that were done. A
+ * step that failed and whose next call of the same tool worked in that turn
+ * was a retry, not a failure (#404).
  */
 export function steps(items: Item[]): Map<string, Step> {
   const out = new Map<string, Step>();
@@ -108,11 +108,11 @@ export function steps(items: Item[]): Map<string, Step> {
           ? { state: "failed", why: clip(why, 160) }
           : { state: item.state },
       );
+      // The next call of the same tool that worked makes the failure before it a retry.
       if (item.state === "done") {
-        for (const t of turn) {
-          if (t.kind === "tool" && t.name === item.name && t.state === "failed") {
-            out.set(t.id, { state: "retried" });
-          }
+        const before = turn.slice(0, -1).findLast((t) => t.kind === "tool" && t.name === item.name);
+        if (before?.kind === "tool" && before.state === "failed") {
+          out.set(before.id, { state: "retried" });
         }
       }
     }
@@ -123,7 +123,7 @@ export function steps(items: Item[]): Map<string, Step> {
     if (item.kind === "end" && item.reason === "stopped") {
       const tools = turn.filter((i) => i.kind === "tool");
       for (const tool of tools) {
-        if (tool.state === "failed" && (!tool.output || tool === tools.at(-1))) {
+        if (tool.state === "failed" && !tool.output) {
           out.set(tool.id, { state: "stopped" });
         }
       }
@@ -165,7 +165,6 @@ const PLAIN: Record<string, string> = {
   Task: "Hand off to a helper",
   Agent: "Hand off to a helper",
   TodoWrite: "Plan the steps",
-  status: "Check the setup",
 };
 
 /**
@@ -174,6 +173,7 @@ const PLAIN: Record<string, string> = {
  * (`mcp__mockingbird__render` is "Render").
  */
 export const toolLabel = (name: string) => {
+  if (name === "mcp__mockingbird__status") return "Check the setup";
   const bare = name.replace(/^mcp__.*?__/, "");
   return PLAIN[bare] ?? words(bare);
 };
@@ -196,7 +196,7 @@ export function doing(items: Item[]): string {
   if (/\breview/i.test(`${name} ${input.subagent_type ?? ""}`)) {
     return "Reviewing the video";
   }
-  return `Working: ${toolLabel(name)}`;
+  return `Working: ${toolLabel(tool.name)}`;
 }
 
 const words = (key: string) => {
