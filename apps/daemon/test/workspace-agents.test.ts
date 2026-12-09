@@ -135,10 +135,15 @@ test("a saved model or effort the agent no longer offers is left to its default"
   const first = await open(p);
   await set(first.id, { agent: "claude", model: "opus", effort: "high" });
   // The API refuses a model Claude doesn't offer, so it's saved as an older version would have.
-  workspaceDb(home).changeThread(first.id, { model: "retired" });
+  const old = (id: string, c: { model?: string; effort?: string }) => {
+    const db = workspaceDb(home); // closed again: Windows can't delete a folder with an open database in it
+    db.changeThread(id, c);
+    db.close();
+  };
+  old(first.id, { model: "retired" });
   expect(await open(p)).toMatchObject({ agent: "claude", model: undefined, effort: "high" });
   const second = await open(p);
   await set(second.id, { model: "opus" });
-  workspaceDb(home).changeThread(second.id, { effort: "ultra" });
+  old(second.id, { effort: "ultra" });
   expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: undefined });
 });
