@@ -157,7 +157,9 @@ link leads, and took the project folder's own `videos/` for the place to
 edit, once deleting a file there (#400). So in a thread `edit` refuses any
 project file but the thread's own, reading included, with a sentence that
 says the outside file is the project's own copy, to leave it as it is, and
-which file to edit instead. The agent is also told to use paths through
+which file to edit instead. `transcribe` of a project is held the same
+way only when it saves a `model` or `language` on it; reading the words of
+any project file is allowed. The agent is also told to use paths through
 the thread's folder. `screen_render`, `motion` and `look` aren't held to
 it yet, and their renders can still land beside their source, outside the
 thread: holding them needs the check moved below the project domain,

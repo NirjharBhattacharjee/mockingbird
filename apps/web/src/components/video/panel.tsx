@@ -118,6 +118,8 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
         onPick={(name) => {
           setRender({ name, newest });
           setChosen(undefined);
+          // Something picked on the other video could share an id with something on this one.
+          setPicked(undefined);
         }}
         render={tl?.clips.length ? tl.name : undefined}
         player={player}
