@@ -102,10 +102,11 @@ function clips(a: Project, b: Project, out: Change[]) {
     const trims: string[] = [];
     if (c.from !== was.from)
       trims.push(`starts ${secs(c.from - was.from)} ${c.from > was.from ? "later" : "earlier"}`);
-    if (c.to !== was.to)
+    // A split shortens the first half by design; only a moved start is still news.
+    if (c.to !== was.to && !half)
       trims.push(`ends ${secs(c.to - was.to)} ${c.to > was.to ? "later" : "earlier"}`);
-    if (trims.length && !half) {
-      const d = lengthOf(c) - lengthOf(was);
+    if (trims.length) {
+      const d = lengthOf(half ? { ...c, to: was.to } : c) - lengthOf(was);
       const end = c.from === was.from; // only the end moved: show the end
       out.push({
         text: `${named(c)} trimmed ${secs(d)} ${d < 0 ? "shorter" : "longer"}: ${trims.join(", ")}`,
@@ -159,10 +160,14 @@ function clips(a: Project, b: Project, out: Change[]) {
 type Timed = { id: string; clip?: string; from?: number; to?: number; at?: number; y?: number };
 const KINDS = { texts: "text", inserts: "", audio: "sound", adjust: "adjustment layer" } as const;
 
-/** What a thing laid over the video is called: a picture, or a video on top of the edit. */
+/** What a thing laid over the video is called: a picture, a motion graphic (`.html`), or a video on top of the edit. */
 const kindOf = (key: keyof typeof KINDS, x: Record<string, unknown>) =>
   KINDS[key] ||
-  (/\.(png|jpe?g|gif|webp|avif|heic|svg|bmp|tiff?)$/i.test(String(x.path)) ? "picture" : "overlay");
+  (/\.(png|jpe?g|gif|webp|avif|heic|svg|bmp|tiff?)$/i.test(String(x.path))
+    ? "picture"
+    : /\.html?$/i.test(String(x.path))
+      ? "graphic"
+      : "overlay");
 
 /** Where an item starts in the finished video. */
 const when = (p: Project, x: Timed) =>

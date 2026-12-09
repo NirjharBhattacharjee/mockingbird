@@ -125,9 +125,10 @@ Beside the conversation the page shows the thread's video (#382), from
 `<project>-draft-N.mp4`; a file still being written, or one the project
 plays, isn't listed, and of each video's drafts only the newest is), its
 last 30 versions with what each changed in plain words, under a heading
-that sums them up and with no file's path or name (#405, #406), and
-a timeline per project file. A render says which video it's of when its
-name starts with a project file's name, or when its folder holds only one.
+that sums them up, with no path and no name of a file mockingbird made
+(the user's own files keep their name, never their folder; #405, #406),
+and a timeline per project file. A render says which video it's of when
+its name starts with a project file's name, or when its folder holds only one.
 The timeline shows the video the picture is of (#401): the one the user
 picked, until a newer render arrives; then the one the shown render is of;
 then the first video with clips, so an empty first video never hides a cut.

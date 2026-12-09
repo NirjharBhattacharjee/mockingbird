@@ -260,3 +260,41 @@ test("a version's heading sums its changes up, never a copy of the first (#406)"
     "Clip 1 (a.mp4) trimmed 1s shorter: ends 1s earlier",
   );
 });
+
+test("a split keeps a moved start, and says the clip is shorter by that alone (#406)", () => {
+  const file = base();
+  edit(file, [{ op: "add", type: "clip", path: "c.mp4", from: 0, to: 10 }]);
+  const a = load(file).project;
+  const [c1, c2, c3] = a.clips;
+  if (!c1 || !c2 || !c3) throw new Error("setup");
+  const b = {
+    ...a,
+    clips: [c1, c2, { ...c3, from: 2, to: 5 }, { ...c3, id: "c9", from: 5, to: 10 }],
+  };
+  expect(describe(a, b).map((c) => c.text)).toEqual([
+    "Clip 3 (c.mp4) split in two at 0:10.0",
+    "Clip 3 (c.mp4) trimmed 2s shorter: starts 2s later",
+  ]);
+});
+
+test("a motion graphic (.html) is a graphic, not an overlay (#406)", () => {
+  const file = base();
+  expect(
+    after(file, [{ op: "add", type: "insert", path: "title.html", from: 0, to: 1 }]).map(
+      (c) => c.text,
+    ),
+  ).toEqual(["Graphic title.html added at 0:00.0"]);
+});
+
+test("a nested path shows only its file name (#405)", () => {
+  const file = base();
+  const said = after(file, [
+    { op: "add", type: "clip", path: "footage/day 1/take.mp4", from: 0, to: 2 },
+    { op: "add", type: "insert", path: "assets/pics/logo.png", from: 0, to: 1 },
+    { op: "add", type: "insert", path: "assets/gfx/title.html", from: 0, to: 1 },
+    { op: "add", type: "audio", path: "assets/sfx/pop.wav", at: 0 },
+  ]).map((c) => c.text);
+  expect(said.length).toBe(4);
+  for (const text of said) expect(text).not.toContain("/");
+  expect(said.join("\n")).toContain("take.mp4");
+});
