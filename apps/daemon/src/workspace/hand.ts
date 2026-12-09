@@ -1,4 +1,5 @@
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { apply, edit, load, type Project, starts } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
@@ -219,9 +220,9 @@ export function hand(
    */
   const clipOf = async (t: WorkspaceThread, file: string, name: string) => {
     const dir = ctx.ws.project(t.projectId)?.dir;
-    const item = dir
-      ? library(dir).find((i) => i.kind === "footage" && i.name === name)
-      : undefined;
+    const listed = () =>
+      dir ? library(dir).find((i) => i.kind === "footage" && i.name === name) : undefined;
+    const item = listed();
     if (!dir || !item) throw new Refuse(400, NOT_IN_LIBRARY);
     let length = Number.NaN;
     try {
@@ -231,8 +232,13 @@ export function hand(
       // Said below.
     }
     if (!(length > 0)) throw new Refuse(400, UNMEASURED);
-    // The thread reaches the library through its own `footage/` link.
-    const path = relative(dirname(file), join(t.dir, item.path));
+    // The wait was long enough for the footage to be renamed or removed.
+    const now = listed();
+    if (now?.path !== item.path || !existsSync(join(dir, item.path))) {
+      throw new Refuse(400, NOT_IN_LIBRARY);
+    }
+    // The thread reaches the library through its own `footage/` link. A project file holds `/`.
+    const path = relative(dirname(file), join(t.dir, item.path)).split(sep).join("/");
     return { op: "add", type: "clip", path, from: 0, to: length };
   };
 

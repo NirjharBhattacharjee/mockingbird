@@ -514,6 +514,38 @@ test("only footage the library lists can be added: no path, nothing outside it (
   expect(readFileSync(file, "utf8")).toBe(before);
 });
 
+test("footage renamed while it's being measured isn't added under its old name (#407)", async () => {
+  let started = false;
+  let measured = () => {};
+  const probe = (() => {
+    started = true;
+    return new Promise((ok) => {
+      measured = () => ok({ formatTiming: { duration: "6" } });
+    });
+  }) as unknown as Probe;
+  const { hand, file, call, base, r } = await setup({ probe, first: [] });
+  const state = (await (
+    await fetch(`${base}/api/state`, { headers: { authorization: `Bearer ${r.token}` } })
+  ).json()) as State;
+  const project = state.projects[0]?.id;
+  const before = readFileSync(file, "utf8");
+  const adding = hand([{ op: "add", name: "a.mp4" }]);
+  await until(() => started);
+  const renamed = await call(`/api/projects/${project}/library/rename`, {
+    kind: "footage",
+    name: "a.mp4",
+    to: "b.mp4",
+  });
+  expect(renamed.status).toBe(200);
+  measured();
+  const res = await adding;
+  expect([res.status, res.json.error]).toEqual([
+    400,
+    "That footage isn't in the project's library any more. Reload the page.",
+  ]);
+  expect(readFileSync(file, "utf8")).toBe(before);
+});
+
 test("footage that can't be read isn't added (#407)", async () => {
   const { hand, file } = await setup();
   const res = await hand([{ op: "add", name: "a.mp4" }]);
