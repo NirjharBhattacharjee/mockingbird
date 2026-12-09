@@ -1,7 +1,7 @@
 import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
-import { ArrowLeft, ArrowRight, Scissors, Trash2 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
-import { move, remove, show, split, startSound, trimTo } from "@/lib/hand";
+import { ArrowLeft, ArrowRight, CircleAlert, Scissors, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { move, remove, secondsOf, show, split, startSound, trimTo } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input, Label } from "../ui/input";
@@ -43,6 +43,16 @@ export function Inspector(props: {
   const { kind, bar, tl, disabled, locked, onOps } = props;
   const hint = useId();
   const cut = kind === "clip" ? split(bar, props.time) : [];
+  /** Why the last thing typed wasn't used (#423), until what's selected changes. */
+  const [why, setWhy] = useState<string>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new bar is a change made, or another selection.
+  useEffect(() => setWhy(undefined), [bar]);
+  const ask = (asked: HandOp[] | string) => {
+    setWhy(typeof asked === "string" ? asked : undefined);
+    if (typeof asked !== "string") onOps(asked);
+  };
+  // A text or an overlay ends by the end of the video, when there's a clip to make one.
+  const length = tl.clips.length > 0 ? tl.length : undefined;
 
   const act = (name: string, icon: ReactNode, ops: HandOp[], more?: { describedBy?: string }) => (
     <Button
@@ -58,15 +68,23 @@ export function Inspector(props: {
     </Button>
   );
 
-  /** A field of seconds; an empty one is no number, so it changes nothing. */
-  const seconds = (label: string, value: number, ops: (n: number) => HandOp[], name?: string) => (
+  /** A field of seconds; an empty one changes nothing. */
+  const seconds = (
+    label: string,
+    value: number,
+    ops: (n: number) => HandOp[] | string,
+    name?: string,
+  ) => (
     <Field
       seconds
       label={label}
       name={name}
       value={String(Number(value.toFixed(2)))}
       disabled={locked}
-      onCommit={(typed) => onOps(ops(typed.trim() === "" ? Number.NaN : Number(typed)))}
+      onCommit={(typed) => {
+        const n = secondsOf(typed);
+        if (n !== undefined) ask(typeof n === "string" ? n : ops(n));
+      }}
     />
   );
 
@@ -86,7 +104,7 @@ export function Inspector(props: {
           label="Words"
           value={bar.text ?? bar.label}
           disabled={locked}
-          onCommit={(text) => onOps(show(bar, { text }))}
+          onCommit={(text) => ask(show(bar, { text }))}
         />
       )}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
@@ -98,14 +116,20 @@ export function Inspector(props: {
         )}
         {(kind === "text" || kind === "overlay") && (
           <>
-            {seconds("Shows from", bar.start, (start) => show(bar, { start }))}
-            {seconds("to", bar.start + bar.length, (end) => show(bar, { end }), "Shows to")}
+            {seconds("Shows from", bar.start, (start) => show(bar, { start }, length))}
+            {seconds("to", bar.start + bar.length, (end) => show(bar, { end }, length), "Shows to")}
           </>
         )}
         {kind === "sound" && seconds("Starts at", bar.start, (n) => startSound(bar, n))}
         <p className="basis-full text-xs text-muted-foreground">
           {kind === "clip" ? "In seconds of the footage." : "In seconds of the video."}
         </p>
+        {why && (
+          <p role="alert" className="flex basis-full items-start gap-2 text-sm">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            {why}
+          </p>
+        )}
       </div>
       {kind === "text" && bar.y !== undefined && (
         <p className="text-xs text-muted-foreground">
@@ -164,7 +188,8 @@ function Field(props: {
       </Label>
       <Input
         id={id}
-        {...(props.seconds ? { type: "number", inputMode: "decimal", step: 0.1, min: 0 } : {})}
+        // Text, not a number field: that drops a decimal comma as it's typed (#423).
+        inputMode={props.seconds ? "decimal" : undefined}
         aria-label={props.name}
         data-hand={props.name ?? props.label}
         className={cn(props.seconds && "w-24 tabular-nums", TOUCH)}
@@ -172,7 +197,15 @@ function Field(props: {
         value={typed ?? props.value}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          // The arrows step a tenth, as a number field's do.
+          const by = props.seconds && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
+          const n = by && secondsOf(typed ?? props.value);
+          if (!by || typeof n !== "number") return;
+          e.preventDefault();
+          setTyped(String(Math.max(0, Math.round((n + by) * 10) / 10)));
+        }}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { edit, load, type Project } from "@mockingbird/timeline";
+import { edit, load, type Project, starts } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
@@ -133,6 +133,25 @@ async function inFootage(file: string, p: Project, ops: unknown[]): Promise<void
   }
 }
 
+/**
+ * Refuses a text or an overlay that would end past the end of the video
+ * (#423). The edit tool takes one, and it would show over nothing. A start
+ * after the end is the edit tool's to refuse.
+ */
+function inVideo(p: Project, ops: unknown[]): void {
+  // ponytail: measured against the video before this change, which is one operation from the page.
+  const { at, length } = starts(p);
+  for (const op of ops as { op?: string; id?: string; to?: number }[]) {
+    const x = op.op === "set" ? [...p.texts, ...p.inserts].find((y) => y.id === op.id) : undefined;
+    if (!x || op.to === undefined || p.clips.length === 0) continue;
+    // A frame's worth of slack, as for the footage.
+    if ((x.clip === undefined ? 0 : (at.get(x.clip) ?? 0)) + op.to > length + 0.05) {
+      const s = Math.floor(length * 10) / 10;
+      throw new Refuse(400, `That's past the end of the video, which is ${s} seconds long.`);
+    }
+  }
+}
+
 /** The edit tool's errors a hand can cause, in the user's words. They're written for an agent. */
 const SAID: [RegExp, string][] = [
   [/No item has the id|isn't a clip/, GONE],
@@ -180,6 +199,7 @@ export function hand(ctx: Context, turns: Runs, drafts: Drafts) {
       try {
         const { project } = load(v.file);
         const ops = raw.map((op) => handOp(op, project));
+        inVideo(project, ops);
         await inFootage(v.file, project, ops);
         // The wait was long enough for a turn to start.
         idle(t, "changing the video by hand");

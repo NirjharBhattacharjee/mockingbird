@@ -6,7 +6,9 @@ import {
   MIN,
   move,
   remove,
+  secondsOf,
   show,
+  spanOf,
   split,
   startSound,
   trimBy,
@@ -36,12 +38,17 @@ test("a number field puts a clip's edge at a second of its source", () => {
   expect(trimTo(clip, "start", 20 + 0.1 + 0.2)).toEqual([{ op: "trim", id: "c2", from: 20.3 }]);
 });
 
-test("a trim keeps the clip's minimum length and never starts before the source does", () => {
-  expect(trimTo(clip, "start", -3)).toEqual([{ op: "trim", id: "c2", from: 0 }]);
-  expect(trimTo(clip, "start", 99)).toEqual([{ op: "trim", id: "c2", from: 28 - MIN }]);
-  expect(trimTo(clip, "end", 1)).toEqual([{ op: "trim", id: "c2", to: 20 + MIN }]);
+test("a trim that would start before the source, or leave less than the minimum, says why (#423)", () => {
+  // Said, not quietly changed to a number that wasn't typed.
+  expect(trimTo(clip, "start", -3)).toBe("A clip can't start before its footage does.");
+  expect(trimTo(clip, "start", 99)).toBe("That's after it ends. Make the start 27.8 or earlier.");
+  expect(trimTo(clip, "end", 0)).toBe("That's before it starts. Make the end 20.2 or later.");
+  expect(trimTo(clip, "end", 1)).toBe("That's before it starts. Make the end 20.2 or later.");
   // The minimum is in finished-video seconds, so a fast clip keeps more of its source.
-  expect(trimTo(fast, "start", 99)).toEqual([{ op: "trim", id: "c2", from: 36 - MIN * 2 }]);
+  expect(trimTo(fast, "start", 99)).toBe("That's after it ends. Make the start 35.6 or earlier.");
+  // Right at the limits is fine.
+  expect(trimTo(clip, "start", 0)).toEqual([{ op: "trim", id: "c2", from: 0 }]);
+  expect(trimTo(clip, "end", 20 + MIN)).toEqual([{ op: "trim", id: "c2", to: 20.2 }]);
   // The source's length isn't known to the page: a long end is the server's to refuse.
   expect(trimTo(clip, "end", 5000)).toEqual([{ op: "trim", id: "c2", to: 5000 }]);
 });
@@ -67,6 +74,23 @@ test("a drag is in finished-video seconds and becomes source seconds by the clip
   expect(trimBy(clip, "start", 30)).toEqual([{ op: "trim", id: "c2", from: 28 - MIN }]);
   expect(trimBy(clip, "end", -30)).toEqual([{ op: "trim", id: "c2", to: 20 + MIN }]);
   expect(trimBy(clip, "start", -50)).toEqual([{ op: "trim", id: "c2", from: 0 }]);
+  // The handles keep a length that can still be grabbed: here 2 s of the finished video.
+  expect(trimBy(clip, "start", 30, 2)).toEqual([{ op: "trim", id: "c2", from: 26 }]);
+  expect(trimBy(fast, "end", -30, 2)).toEqual([{ op: "trim", id: "c2", to: 24 }]);
+  expect(dragged(clip, "end", -30, 2)).toEqual({ start: 10, length: 2 });
+});
+
+test("a seconds field takes a comma for the decimal point, and says when it isn't a number (#423)", () => {
+  expect(secondsOf("4,5")).toBe(4.5);
+  expect(secondsOf(" 4.5 ")).toBe(4.5);
+  expect(secondsOf("12")).toBe(12);
+  expect(secondsOf(".5")).toBe(0.5);
+  expect(secondsOf("-3")).toBe(-3);
+  expect(secondsOf("")).toBeUndefined();
+  expect(secondsOf("  ")).toBeUndefined();
+  for (const typed of ["abc", "4,5,6", "4.5s", "1e3", "0x10"]) {
+    expect(secondsOf(typed)).toBe("That isn't a number of seconds. Type one such as 4.5.");
+  }
 });
 
 test("the outline while dragging shows the clip's new place and length, held to the same limits", () => {
@@ -123,11 +147,16 @@ test("a text's words and times, counted from the clip it's tied to", () => {
   ]);
 });
 
-test("a text can't start before its clip, lose its length, or lose its words", () => {
-  expect(show(text, { start: 4 })).toEqual([{ op: "set", id: "t1", from: 0 }]);
-  expect(show(text, { start: 99 })).toEqual([{ op: "set", id: "t1", from: 4 - MIN }]);
-  expect(show(text, { end: 2 })).toEqual([{ op: "set", id: "t1", to: 1 + MIN }]);
-  expect(show(text, { text: "   " })).toEqual([]);
+test("a text that would start before its clip, lose its length, end past the video or lose its words says why (#423)", () => {
+  expect(show(text, { start: 4 })).toBe("That's before the clip it's on starts, at 10.");
+  expect(show(text, { start: 99 })).toBe("That's after it ends. Make the start 13.8 or earlier.");
+  expect(show(text, { end: 2 })).toBe("That's before it starts. Make the end 11.2 or later.");
+  expect(show(text, { end: 99 }, 20)).toBe(
+    "That's past the end of the video, which is 20 seconds long.",
+  );
+  expect(show(text, { end: 20 }, 20)).toEqual([{ op: "set", id: "t1", to: 10 }]);
+  expect(show(text, { text: "   " })).toBe("A text needs words. To take it out, use Delete.");
+  expect(show(text, { text: "" })).toBe("A text needs words. To take it out, use Delete.");
   // The same words, the same times and no number change nothing. The label may be cut short.
   expect(show(text, { text: "Hello there" })).toEqual([]);
   expect(show(text, { start: 11, end: 14 })).toEqual([]);
@@ -138,7 +167,7 @@ test("an overlay tied to no clip is counted from the start of the video", () => 
   const overlay: Bar = { id: "b1", start: 60, length: 7, label: "Map" };
   expect(show(overlay, { start: 58 })).toEqual([{ op: "set", id: "b1", from: 58 }]);
   expect(show(overlay, { end: 70 })).toEqual([{ op: "set", id: "b1", to: 70 }]);
-  expect(show(overlay, { start: -5 })).toEqual([{ op: "set", id: "b1", from: 0 }]);
+  expect(show(overlay, { start: -5 })).toBe("That's before the video starts.");
 });
 
 test("a sound's start is sent as `at`, from its clip or the start of the video", () => {
@@ -146,10 +175,17 @@ test("a sound's start is sent as `at`, from its clip or the start of the video",
   const whoosh: Bar = { id: "a1", start: 12, length: 84, label: "Whoosh", origin: 10, from: 2 };
   expect(startSound(music, 3)).toEqual([{ op: "set", id: "a2", at: 3 }]);
   expect(startSound(whoosh, 15)).toEqual([{ op: "set", id: "a1", at: 5 }]);
-  expect(startSound(whoosh, 4)).toEqual([{ op: "set", id: "a1", at: 0 }]);
+  expect(startSound(whoosh, 4)).toBe("That's before the clip it's on starts, at 10.");
   expect(startSound(music, 0)).toEqual([]);
-  expect(startSound(music, -2)).toEqual([]);
+  expect(startSound(music, -2)).toBe("That's before the video starts.");
   expect(startSound(music, Number.NaN)).toEqual([]);
+});
+
+test("with every clip gone, the rows still reach as far as what's left on them (#423)", () => {
+  const tl = { name: "Film", length: 0, clips: [], texts: [text], inserts: [], sound: [] };
+  expect(spanOf(tl)).toBe(14);
+  expect(spanOf({ ...tl, texts: [] })).toBe(0);
+  expect(spanOf({ ...tl, length: 40, clips: [clip] })).toBe(40);
 });
 
 /** The fake's first timeline of thread t2, and its transport. */

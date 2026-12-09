@@ -169,8 +169,11 @@ The user can change the video by hand on its timeline too (#384).
 five through: `trim`, `split`, `move`, `remove`, and a `set` of a text's
 words and times, an overlay's times or a sound's start. A trim or a split
 past the end of a clip's footage is refused when ffprobe can measure it,
-since the edit tool would take it and only the render would fail. A change
-made in the picture (#387) goes the same way. A `set` may also carry a
+since the edit tool would take it and only the render would fail, and so
+is a text or an overlay that would end past the end of the video (#423).
+The page refuses a number it can't use with a sentence too, rather than
+changing it to one nobody typed, and takes a comma as a decimal point. A
+change made in the picture (#387) goes the same way. A `set` may also carry a
 text's `y` or an overlay's `box`. One more operation, `captions`, is the
 page's own. It moves the captions up or down, and the server turns it into
 the edit tool's `set` of the captions with everything else about them kept.

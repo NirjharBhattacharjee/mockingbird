@@ -1,10 +1,12 @@
-import type { Bar, HandOp } from "@mockingbird/wire";
+import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
 
 /**
  * A change made by hand on the timeline (#384), as the edit tool's
  * operations. Pure, so each gesture's arithmetic is tested without a
- * browser. A gesture that can't be done, or would change nothing, gives no
- * operations, and the page then asks the server for nothing.
+ * browser. A gesture that would change nothing, or can't be worked out,
+ * gives no operations, and the page then asks the server for nothing. A
+ * number typed that can't be used gives a sentence saying why (#423),
+ * never a different number in its place.
  */
 
 /** The shortest a clip, a text or an overlay may get, in seconds of the finished video. */
@@ -18,40 +20,80 @@ const originOf = (bar: Bar) => bar.origin ?? 0;
 /** Where a text, an overlay or a sound starts, in seconds from its origin. */
 const fromOf = (bar: Bar) => round(bar.from ?? bar.start - originOf(bar));
 
+/** A number for a sentence: at most two decimals. */
+const say = (n: number) => String(Number(n.toFixed(2)));
+const STARTS_AFTER = (n: number) => `That's after it ends. Make the start ${say(n)} or earlier.`;
+const ENDS_BEFORE = (n: number) => `That's before it starts. Make the end ${say(n)} or later.`;
+
 /**
- * A clip's edge at `seconds` in its source, held so the clip keeps MIN and
- * never starts before its source does. The source's own length isn't known
- * here, so an end past it is the server's to refuse.
+ * What's typed in a seconds field: a number, nothing when it's empty, or a
+ * sentence when it isn't a number. A comma works as the decimal point, so
+ * `4,5` is 4.5 (#423).
  */
-function held(clip: Bar, edge: Edge, seconds: number): number | undefined {
+export function secondsOf(typed: string): number | string | undefined {
+  const s = typed.trim().replace(",", ".");
+  if (s === "") return;
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(s)
+    ? Number(s)
+    : "That isn't a number of seconds. Type one such as 4.5.";
+}
+
+/**
+ * A clip's edge at `seconds` in its source, held so the clip keeps `least`
+ * seconds of the finished video and never starts before its source does.
+ * For a drag, which stops at the limit.
+ */
+function held(clip: Bar, edge: Edge, seconds: number, least = MIN): number | undefined {
   if (clip.from === undefined || clip.to === undefined || !Number.isFinite(seconds)) return;
-  const least = MIN * speedOf(clip);
+  const keep = least * speedOf(clip);
   return round(
     edge === "start"
-      ? Math.max(0, Math.min(seconds, clip.to - least))
-      : Math.max(seconds, clip.from + least),
+      ? Math.max(0, Math.min(seconds, clip.to - keep))
+      : Math.max(seconds, clip.from + keep),
   );
 }
 
-/** Puts a clip's start or end at `seconds` in its source. */
-export function trimTo(clip: Bar, edge: Edge, seconds: number): HandOp[] {
-  const to = held(clip, edge, seconds);
-  if (to === undefined || to === (edge === "start" ? clip.from : clip.to)) return [];
-  return [
-    edge === "start" ? { op: "trim", id: clip.id, from: to } : { op: "trim", id: clip.id, to },
-  ];
+const trim = (clip: Bar, edge: Edge, to: number | undefined): HandOp[] =>
+  to === undefined || to === (edge === "start" ? clip.from : clip.to)
+    ? []
+    : [edge === "start" ? { op: "trim", id: clip.id, from: to } : { op: "trim", id: clip.id, to }];
+
+/**
+ * Puts a clip's start or end at `seconds` in its source, or says why it
+ * can't: before the footage starts, or leaving the clip shorter than MIN.
+ * The source's own length isn't known here, so an end past it is the
+ * server's to refuse.
+ */
+export function trimTo(clip: Bar, edge: Edge, seconds: number): HandOp[] | string {
+  if (clip.from === undefined || clip.to === undefined || !Number.isFinite(seconds)) return [];
+  const keep = MIN * speedOf(clip);
+  if (edge === "start" && seconds < 0) return "A clip can't start before its footage does.";
+  if (edge === "start" && seconds > clip.to - keep) return STARTS_AFTER(clip.to - keep);
+  if (edge === "end" && seconds < clip.from + keep) return ENDS_BEFORE(clip.from + keep);
+  return trim(clip, edge, round(seconds));
 }
 
-/** Moves a clip's start or end by a drag of `by` seconds of the finished video. */
-export function trimBy(clip: Bar, edge: Edge, by: number): HandOp[] {
+/**
+ * Moves a clip's start or end by a drag of `by` seconds of the finished
+ * video. It stops where the clip would be `least` seconds long, so what's
+ * left can still be seen and grabbed (#423).
+ */
+export function trimBy(clip: Bar, edge: Edge, by: number, least = MIN): HandOp[] {
   const was = edge === "start" ? clip.from : clip.to;
-  return was === undefined ? [] : trimTo(clip, edge, was + by * speedOf(clip));
+  return was === undefined
+    ? []
+    : trim(clip, edge, held(clip, edge, was + by * speedOf(clip), least));
 }
 
 /** Where a clip would sit, in the finished video, while its edge is dragged by `by` seconds. */
-export function dragged(clip: Bar, edge: Edge, by: number): { start: number; length: number } {
+export function dragged(
+  clip: Bar,
+  edge: Edge,
+  by: number,
+  least = MIN,
+): { start: number; length: number } {
   const was = edge === "start" ? clip.from : clip.to;
-  const to = was === undefined ? undefined : held(clip, edge, was + by * speedOf(clip));
+  const to = was === undefined ? undefined : held(clip, edge, was + by * speedOf(clip), least);
   const moved = was === undefined || to === undefined ? 0 : (to - was) / speedOf(clip);
   return edge === "start"
     ? { start: clip.start + moved, length: clip.length - moved }
@@ -74,22 +116,42 @@ export function move(clips: Bar[], id: string, by: -1 | 1): HandOp[] {
 
 export const remove = (id: string): HandOp[] => [{ op: "remove", id }];
 
+/** Before a bar's origin: its clip's start, or the start of the video. */
+const early = (origin: number) =>
+  origin > 0
+    ? `That's before the clip it's on starts, at ${say(origin)}.`
+    : "That's before the video starts.";
+
 /**
- * A text's words and when it shows, or an overlay's times. `start` and
- * `end` are seconds in the finished video, sent as seconds from the bar's
- * origin. It can't start before its origin and keeps MIN.
+ * A text's words and when it shows, or an overlay's times, or why not.
+ * `start` and `end` are seconds in the finished video, sent as seconds from
+ * the bar's origin. It can't start before its origin, end past `length`
+ * (the video's), or be shorter than MIN. A text can't lose its words.
  */
-export function show(bar: Bar, to: { text?: string; start?: number; end?: number }): HandOp[] {
+export function show(
+  bar: Bar,
+  to: { text?: string; start?: number; end?: number },
+  length = Number.POSITIVE_INFINITY,
+): HandOp[] | string {
   const origin = originOf(bar);
   const was = { from: fromOf(bar), to: round(bar.to ?? fromOf(bar) + bar.length) };
   let { from, to: end } = was;
+  if (to.text !== undefined && !to.text.trim()) {
+    return "A text needs words. To take it out, use Delete.";
+  }
   if (to.start !== undefined && Number.isFinite(to.start)) {
-    from = round(Math.max(0, Math.min(to.start - origin, end - MIN)));
+    if (to.start < origin) return early(origin);
+    if (to.start - origin > end - MIN) return STARTS_AFTER(origin + end - MIN);
+    from = round(to.start - origin);
   }
   if (to.end !== undefined && Number.isFinite(to.end)) {
-    end = round(Math.max(to.end - origin, from + MIN));
+    if (to.end - origin < from + MIN) return ENDS_BEFORE(origin + from + MIN);
+    if (to.end > length + 0.001) {
+      return `That's past the end of the video, which is ${say(length)} seconds long.`;
+    }
+    end = round(to.end - origin);
   }
-  const text = to.text?.trim() && to.text !== (bar.text ?? bar.label) ? to.text : undefined;
+  const text = to.text !== undefined && to.text !== (bar.text ?? bar.label) ? to.text : undefined;
   if (text === undefined && from === was.from && end === was.to) return [];
   return [
     {
@@ -102,9 +164,20 @@ export function show(bar: Bar, to: { text?: string; start?: number; end?: number
   ];
 }
 
-/** Starts a sound at `start` seconds in the finished video. */
-export function startSound(bar: Bar, start: number): HandOp[] {
+/** Starts a sound at `start` seconds in the finished video, or says why not. */
+export function startSound(bar: Bar, start: number): HandOp[] | string {
   if (!Number.isFinite(start)) return [];
-  const at = round(Math.max(0, start - originOf(bar)));
+  if (start < originOf(bar)) return early(originOf(bar));
+  const at = round(start - originOf(bar));
   return at === fromOf(bar) ? [] : [{ op: "set", id: bar.id, at }];
 }
+
+/**
+ * How long a timeline's rows are drawn: the video's length, or with every
+ * clip gone, as far as anything left on the rows reaches, so a text or an
+ * overlay can still be selected (#423).
+ */
+export const spanOf = (tl: Timeline) =>
+  tl.clips.length > 0
+    ? tl.length
+    : Math.max(0, ...[...tl.texts, ...tl.inserts, ...tl.sound].map((b) => b.start + b.length));

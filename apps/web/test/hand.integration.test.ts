@@ -249,6 +249,44 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:26");
   }, 30_000);
 
+  test("a decimal comma, a number that can't be used, and a drag past the other end (#423)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const alert = () =>
+      page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText ?? ""`);
+
+    // The clip is 30 to 61 of its footage. `40,5` is 40.5, not 405.
+    await fill(page, "Ends at", "40,5");
+    await saved(page, start);
+    expect(await page.eval<string>(`${hand("Ends at")}.value`)).toBe("40.5");
+
+    // An end of 0 and letters are said, and nothing changes.
+    await fill(page, "Ends at", "0");
+    await page.until(`${q('section[aria-label^="Clip:"] [role="alert"]')}`);
+    expect(await alert()).toBe("That's before it starts. Make the end 30.2 or later.");
+    await fill(page, "Starts at", "abc");
+    expect(await alert()).toBe("That isn't a number of seconds. Type one such as 4.5.");
+    expect(await versions(page)).toBe(start + 1);
+
+    // The end dragged far past the start: the clip stops where it can still be seen and grabbed.
+    const at = await page.eval<{ x: number; y: number }>(`(() => {
+      const h = ${q('[data-handle="end"]')}.getBoundingClientRect();
+      return { x: h.left + h.width / 2, y: h.top + h.height / 2 };
+    })()`);
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x - 400, at.y);
+    await page.mouse("up", at.x - 400, at.y);
+    await saved(page, start + 1);
+    const wide = await page.eval<number>(
+      `${bar("Clips", "Why Lisbon")}.getBoundingClientRect().width`,
+    );
+    expect(wide).toBeGreaterThanOrEqual(23);
+    expect(await alert()).toBe("");
+  }, 30_000);
+
   test("a text, an overlay and a sound, and then a preview", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

@@ -114,6 +114,19 @@ test("a change by hand is made whole or not at all", async () => {
       "That would leave it with no length. Its start has to come before its end.",
     ],
     [[{ op: "move", id: "c1", index: 7 }], "A clip can't be moved past the ends of the timeline."],
+    // The video is 5.5 s long: a title can't run to 99 s, nor an overlay on the second clip to 6 s (#423).
+    [
+      [{ op: "set", id: "t1", to: 99 }],
+      "That's past the end of the video, which is 5.5 seconds long.",
+    ],
+    [
+      [{ op: "set", id: "b1", from: 0, to: 2 }],
+      "That's past the end of the video, which is 5.5 seconds long.",
+    ],
+    [
+      [{ op: "set", id: "t1", to: 0.25 }],
+      "That would leave it with no length. Its start has to come before its end.",
+    ],
     [
       [{ op: "trim", id: "c9", to: 3 }],
       "That part of the timeline isn't there any more. Reload the page.",
