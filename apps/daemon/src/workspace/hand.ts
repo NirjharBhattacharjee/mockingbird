@@ -144,9 +144,9 @@ function inVideo(p: Project, ops: unknown[]): void {
   for (const op of ops as { op?: string; id?: string; to?: number }[]) {
     const x = op.op === "set" ? [...p.texts, ...p.inserts].find((y) => y.id === op.id) : undefined;
     if (!x || op.to === undefined || p.clips.length === 0) continue;
-    // A frame's worth of slack, as for the footage.
-    if ((x.clip === undefined ? 0 : (at.get(x.clip) ?? 0)) + op.to > length + 0.05) {
-      const s = Math.floor(length * 10) / 10;
+    // The page's slack and rounding (apps/web/src/lib/hand.ts), so the two agree.
+    if ((x.clip === undefined ? 0 : (at.get(x.clip) ?? 0)) + op.to > length + 0.001) {
+      const s = String(Number(length.toFixed(2)));
       throw new Refuse(400, `That's past the end of the video, which is ${s} seconds long.`);
     }
   }

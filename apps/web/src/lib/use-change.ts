@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
  * server's yes until the video has been fetched again, so the next change is
  * never sent before the timeline is up to date. A change asked for while
  * busy waits and goes next (#424), never dropped. A no leaves its sentence
- * in `error` and nothing else changed.
+ * in `error` and nothing else changed, and drops the changes waiting: they
+ * were asked for on the understanding that it would be made.
  */
 export function useChange(video: ThreadVideo, reload: () => void) {
   const latest = useRef(video);
@@ -29,6 +30,9 @@ export function useChange(video: ThreadVideo, reload: () => void) {
       setHeld(latest.current);
       reload();
     } catch (e) {
+      // Here, not in the effect: `held` may never have shown as busy, so the effect wouldn't run.
+      waiting.current = [];
+      out.current = false;
       setHeld(undefined);
       setError(e instanceof Error ? e.message : String(e));
     }

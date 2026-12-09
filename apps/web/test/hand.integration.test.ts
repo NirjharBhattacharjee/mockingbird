@@ -249,6 +249,38 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:26");
   }, 30_000);
 
+  test("a refused change keeps its sentence and drops the one queued behind it (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+
+    // The clip is 30 to 61 of footage the fake makes 600 s long. An end past it, then a start
+    // typed while that saves: the server refuses the end, and the start, asked for on top of it,
+    // isn't sent.
+    await fill(page, "Ends at", "700");
+    await Bun.sleep(30);
+    await fill(page, "Starts at", "31");
+    await page.until(`document.body.innerText.includes("past the end of the footage")`);
+    await Bun.sleep(600);
+    expect(await page.eval<string>("document.body.innerText")).toContain(
+      "That's past the end of the footage.",
+    );
+    expect(await versions(page)).toBe(start);
+    expect(await page.eval<string>(`${hand("Starts at")}.value`)).toBe("30");
+
+    // A sentence said while a change saves is still there once that change has saved.
+    await fill(page, "Ends at", "45");
+    await Bun.sleep(30);
+    await fill(page, "Starts at", "abc");
+    await saved(page, start);
+    await Bun.sleep(300);
+    expect(
+      await page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText`),
+    ).toBe("That isn't a number of seconds. Type one such as 4.5.");
+  }, 30_000);
+
   test("a decimal comma, a number that can't be used, and a drag past the other end (#423)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);
@@ -266,6 +298,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await fill(page, "Ends at", "0");
     await page.until(`${q('section[aria-label^="Clip:"] [role="alert"]')}`);
     expect(await alert()).toBe("That's before it starts. Make the end 30.2 or later.");
+    // The field it's about says so, and points at the sentence.
+    expect(
+      await page.eval<boolean>(`${hand("Ends at")}.getAttribute("aria-invalid") === "true" &&
+        document.getElementById(${hand("Ends at")}.getAttribute("aria-describedby"))?.role === "alert"`),
+    ).toBe(true);
     await fill(page, "Starts at", "abc");
     expect(await alert()).toBe("That isn't a number of seconds. Type one such as 4.5.");
     expect(await versions(page)).toBe(start + 1);

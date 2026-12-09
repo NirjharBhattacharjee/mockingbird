@@ -455,3 +455,16 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   },
   120_000,
 );
+
+test("an end at the video's end is kept, and one just past it is refused, as on the page", async () => {
+  const { hand, file } = await setup();
+  // The video is 5.5 s long.
+  const past = await hand([{ op: "set", id: "t1", to: 5.502 }]);
+  expect([past.status, past.json.error]).toEqual([
+    400,
+    "That's past the end of the video, which is 5.5 seconds long.",
+  ]);
+  const end = await hand([{ op: "set", id: "t1", to: 5.5 }]);
+  expect([end.status, end.json]).toEqual([200, {}]);
+  expect(load(file).project.texts[0]?.to).toBe(5.5);
+});
