@@ -80,7 +80,9 @@ export function summarize(input: unknown, max = 160): string[] {
  * stopped or not. A stopped turn's end carries the steps done before it.
  */
 export type Step = {
-  state: "running" | "waiting" | "done" | "stopped" | "failed";
+  state: "running" | "waiting" | "done" | "retried" | "stopped" | "failed";
+  /** For a step that failed: the first line of what came back, as its sentence (#404). */
+  why?: string;
   done?: string[];
 };
 
@@ -89,7 +91,8 @@ export type Step = {
  * it waits is waiting for the user (#419): the question is what it's held on.
  * In a turn the user stopped (#422), a step cut off reads as stopped: one that
  * never said what went wrong, or the turn's last. The turn's end lists the
- * steps that were done.
+ * steps that were done. A step that failed and then worked when the agent
+ * ran the same tool again in that turn was a retry, not a failure (#404).
  */
 export function steps(items: Item[]): Map<string, Step> {
   const out = new Map<string, Step>();
@@ -97,7 +100,22 @@ export function steps(items: Item[]): Map<string, Step> {
   for (const item of items) {
     if (item.kind === "user") turn = [];
     turn.push(item);
-    if (item.kind === "tool") out.set(item.id, { state: item.state });
+    if (item.kind === "tool") {
+      const why = item.output?.trim().split("\n")[0];
+      out.set(
+        item.id,
+        item.state === "failed" && why
+          ? { state: "failed", why: clip(why, 160) }
+          : { state: item.state },
+      );
+      if (item.state === "done") {
+        for (const t of turn) {
+          if (t.kind === "tool" && t.name === item.name && t.state === "failed") {
+            out.set(t.id, { state: "retried" });
+          }
+        }
+      }
+    }
     if (item.kind === "question" && !item.answer) {
       const held = turn.findLast((i) => i.kind === "tool" && i.state === "running");
       if (held) out.set(held.id, { state: "waiting" });
@@ -131,8 +149,34 @@ export function pageTitle(projects: Project[]): string {
   return waiting ? "Needs you · mockingbird" : "mockingbird";
 }
 
-/** A tool's name without the prefix an agent adds for tools from another program: `mcp__mockingbird__render` is `render`. */
-export const toolLabel = (name: string) => words(name.replace(/^mcp__.*?__/, ""));
+/** Plain names for the tools an agent brings with it, and the engine's one whose name says little (#404). */
+const PLAIN: Record<string, string> = {
+  AskUserQuestion: "Question for you",
+  Bash: "Run a command",
+  Read: "Read a file",
+  Write: "Write a file",
+  Edit: "Change a file",
+  MultiEdit: "Change a file",
+  Glob: "Find files",
+  Grep: "Search in files",
+  ToolSearch: "Look up its tools",
+  WebFetch: "Open a web page",
+  WebSearch: "Search the web",
+  Task: "Hand off to a helper",
+  Agent: "Hand off to a helper",
+  TodoWrite: "Plan the steps",
+  status: "Check the setup",
+};
+
+/**
+ * A tool's name for a person: a plain one where there is one, else its name
+ * without the prefix an agent adds for tools from another program
+ * (`mcp__mockingbird__render` is "Render").
+ */
+export const toolLabel = (name: string) => {
+  const bare = name.replace(/^mcp__.*?__/, "");
+  return PLAIN[bare] ?? words(bare);
+};
 
 /**
  * What the agent is doing while its turn runs (#398), from the newest tool

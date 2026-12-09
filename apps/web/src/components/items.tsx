@@ -7,6 +7,7 @@ import {
   CircleStop,
   LoaderCircle,
   Paperclip,
+  RotateCcw,
 } from "lucide-react";
 import { memo, useState } from "react";
 import Markdown from "react-markdown";
@@ -90,6 +91,7 @@ const STEP: Record<Step["state"], string> = {
   running: "Working",
   waiting: "Waiting for you",
   done: "Done",
+  retried: "Tried again",
   stopped: "Stopped",
   failed: "Didn't work",
 };
@@ -103,6 +105,7 @@ function ToolRow({ item, step }: { item: Of<"tool">; step: Step }) {
     ),
     waiting: <CircleHelp className="size-4 text-warning" aria-label="Waiting" />,
     done: <Check className="size-4 text-success" aria-label="Done" />,
+    retried: <RotateCcw className="size-4 text-muted-foreground" aria-label="Tried again" />,
     stopped: <CircleStop className="size-4 text-muted-foreground" aria-label="Stopped" />,
     failed: <CircleAlert className="size-4 text-destructive" aria-label="Failed" />,
   }[step.state];
@@ -133,6 +136,11 @@ function ToolRow({ item, step }: { item: Of<"tool">; step: Step }) {
           />
         )}
       </button>
+      {step.why && !open && (
+        <p className="-mt-1 px-3 pb-2 pl-9 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {step.why}
+        </p>
+      )}
       {open && (
         <div className="grid gap-2 border-t px-3 py-2">
           {item.input !== undefined && (

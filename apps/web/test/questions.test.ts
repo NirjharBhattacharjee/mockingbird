@@ -131,6 +131,40 @@ describe("a conversation's steps", () => {
     expect(own.get(cut.id)?.state).toBe("failed");
   });
 
+  test("a step that worked when tried again was a retry; one that stays failed says why (#404)", () => {
+    const first = tool(
+      "mcp__mockingbird__render",
+      "failed",
+      "drop `captionStyle`\nmore for the agent",
+    );
+    const again = tool("mcp__mockingbird__render", "done");
+    const look = tool(
+      "mcp__mockingbird__look",
+      "failed",
+      "  board.stat.unit is 5 characters; keep it to 4 ",
+    );
+    const list = [item({ kind: "user", text: "go" }), first, look, again];
+    const s = steps(list);
+    expect(s.get(first.id)).toEqual({ state: "retried" });
+    expect(s.get(again.id)).toEqual({ state: "done" });
+    expect(s.get(look.id)).toEqual({
+      state: "failed",
+      why: "board.stat.unit is 5 characters; keep it to 4",
+    });
+    // Only a success in the same turn makes it a retry.
+    const later = steps([
+      item({ kind: "user", text: "go" }),
+      first,
+      item({ kind: "user", text: "again" }),
+      again,
+    ]);
+    expect(later.get(first.id)).toEqual({ state: "failed", why: "drop `captionStyle`" });
+    // A tool still running hasn't made it a retry yet.
+    expect(steps([first, tool("mcp__mockingbird__render", "running")]).get(first.id)?.state).toBe(
+      "failed",
+    );
+  });
+
   test("a turn's time counts from the user's message", () => {
     const list = [item({ kind: "user", text: "go", at: 1_000 })];
     expect(elapsed(list, 43_500)).toBe("42 s");
@@ -178,7 +212,11 @@ describe("words for people", () => {
   test("a tool from another program loses its prefix", () => {
     expect(toolLabel("mcp__mockingbird__render")).toBe("Render");
     expect(toolLabel("mcp__plugin_mockingbird_mockingbird__audio_stats")).toBe("Audio stats");
-    expect(toolLabel("Bash")).toBe("Bash");
+    // The agent's own tools, and a name that says little, get plain names (#404).
+    expect(toolLabel("Bash")).toBe("Run a command");
+    expect(toolLabel("ToolSearch")).toBe("Look up its tools");
+    expect(toolLabel("mcp__mockingbird__status")).toBe("Check the setup");
+    expect(toolLabel("SomethingNew")).toBe("Something new");
   });
 
   test("what the agent is doing: a render, a review, another tool, or working it out", () => {
@@ -191,7 +229,9 @@ describe("words for people", () => {
       "Reviewing the video",
     );
     // "preview" has "review" in it, and a description is free text: neither is a review.
-    expect(doing([tool("Bash", { description: "Render a preview frame" })])).toBe("Working: Bash");
+    expect(doing([tool("Bash", { description: "Render a preview frame" })])).toBe(
+      "Working: Run a command",
+    );
     expect(doing([tool("mcp__t3-code__preview_snapshot", {})])).toBe("Working: Preview snapshot");
     expect(doing([tool("mcp__mockingbird__transcribe", {})])).toBe("Working: Transcribe");
     // A tool that finished isn't what it's doing now.

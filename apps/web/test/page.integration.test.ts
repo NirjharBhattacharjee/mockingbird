@@ -73,6 +73,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
       "Cut the pauses and add captions",
       "finding the pauses",
       "Didn't work",
+      // What went wrong is on the failed step's row, not only inside it (#404).
+      "There's no transcript yet. Transcribe the video first.",
       "Stopped.",
       "The agent stopped answering",
       "Allowed",
