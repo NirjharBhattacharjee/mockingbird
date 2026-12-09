@@ -1,6 +1,6 @@
 import type { Thread } from "@mockingbird/wire";
 import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { cn, fileName } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -32,6 +32,11 @@ export function Composer(props: {
   const { files, uploading, sending } = draft;
   const w = useWorkspace();
   const [dragging, setDragging] = useState(false);
+  /** A send tried while the agent works, so the box says why nothing went (#422). */
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!thread.running) setHeld(false);
+  }, [thread.running]);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -70,6 +75,7 @@ export function Composer(props: {
 
   const send = async () => {
     const text = draft.text.trim();
+    if (text && thread.running) setHeld(true);
     if (!text || thread.running || uploading || sending) return;
     const attached = files;
     update((d) => ({ ...d, text: "", files: [], sending: true }));
@@ -146,6 +152,11 @@ export function Composer(props: {
             ? "1 file attached"
             : files.length > 1 && `${files.length} files attached`}
       </p>
+      {held && thread.running && (
+        <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">
+          The agent is still working. Wait for it to finish, or stop it, then send.
+        </p>
+      )}
       <label htmlFor="message" className="sr-only">
         Message
       </label>

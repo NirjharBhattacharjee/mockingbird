@@ -86,7 +86,12 @@ so reloading the page or switching threads loses nothing. While a turn
 runs, the conversation ends in a line saying what the agent is doing
 (#398): rendering the video or making a preview while its `render` runs,
 reviewing the video while a reviewer works, the name of any other tool it's
-running, and "Working" while it thinks or writes.
+running, and "Working" while it thinks or writes, with how long the turn
+has run. A message sent while the agent works stays in the box with a line
+saying to wait or stop it, and what's typed in the box is kept in the tab's
+session storage (text only, never files), so a reload doesn't lose it. A
+step cut off by Stop reads "Stopped", and the turn's end names the steps
+done before it.
 
 Tailwind and shadcn/ui are for `apps/web` only. Motion pages, the kit and
 the styles stay canvas and hand-written CSS, because they are what ends up

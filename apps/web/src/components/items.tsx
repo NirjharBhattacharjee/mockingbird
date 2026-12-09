@@ -39,7 +39,7 @@ export function ItemView({
     case "question":
       return <QuestionCard item={item} thread={thread} />;
     case "end":
-      return <TurnEnd item={item} />;
+      return <TurnEnd item={item} done={step?.done ?? []} />;
   }
 }
 
@@ -90,6 +90,7 @@ const STEP: Record<Step["state"], string> = {
   running: "Working",
   waiting: "Waiting for you",
   done: "Done",
+  stopped: "Stopped",
   failed: "Didn't work",
 };
 
@@ -102,6 +103,7 @@ function ToolRow({ item, step }: { item: Of<"tool">; step: Step }) {
     ),
     waiting: <CircleHelp className="size-4 text-warning" aria-label="Waiting" />,
     done: <Check className="size-4 text-success" aria-label="Done" />,
+    stopped: <CircleStop className="size-4 text-muted-foreground" aria-label="Stopped" />,
     failed: <CircleAlert className="size-4 text-destructive" aria-label="Failed" />,
   }[step.state];
   return (
@@ -156,12 +158,16 @@ function Detail({ label, text }: { label: string; text: string }) {
 
 const pretty = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
 
-function TurnEnd({ item }: { item: Of<"end"> }) {
+function TurnEnd({ item, done }: { item: Of<"end">; done: string[] }) {
   if (item.reason === "finished") return null;
   if (item.reason === "stopped") {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <CircleStop className="size-4" aria-hidden /> Stopped. Send a message to carry on.
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <CircleStop className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          Stopped.{done.length > 0 && ` Done before the stop: ${done.join(", ")}.`} Send a message
+          to carry on.
+        </span>
       </p>
     );
   }

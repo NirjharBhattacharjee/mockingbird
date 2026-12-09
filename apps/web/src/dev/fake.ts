@@ -87,6 +87,9 @@ function conversation(start: number): Item[] {
     i({ kind: "end", reason: "finished" }),
     i({ kind: "user", text: "Make it punchier" }),
     i({ kind: "text", text: "I'll tighten the cuts around" }),
+    i({ kind: "tool", name: "mcp__mockingbird__pauses", state: "done", input: { min: 0.4 } }),
+    // Cut off by Stop: the server ends a tool still running as failed, with nothing back.
+    i({ kind: "tool", name: "mcp__mockingbird__render", state: "failed", input: { draft: true } }),
     i({ kind: "end", reason: "stopped" }),
     i({ kind: "user", text: "Try a vertical version for Instagram" }),
     i({ kind: "end", reason: "failed", error: "The agent stopped answering. Try sending again." }),

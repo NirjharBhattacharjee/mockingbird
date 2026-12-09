@@ -6,6 +6,7 @@ import {
   answeredText,
   choicesOf,
   doing,
+  elapsed,
   pageTitle,
   steps,
   summarize,
@@ -112,6 +113,29 @@ describe("a conversation's steps", () => {
     // Once answered it's working again.
     const answered = list.with(3, { ...(list[3] as object), answer: { allow: true } } as Item);
     expect(steps(answered).get(asking.id)).toEqual({ state: "running" });
+  });
+
+  test("in a stopped turn, the step cut off reads as stopped, and the end lists what was done (#422)", () => {
+    const done = tool("mcp__mockingbird__transcribe", "done");
+    const failed = tool("mcp__mockingbird__look", "failed", "unit is 5 characters");
+    const cut = tool("mcp__mockingbird__render", "failed");
+    const end = item({ kind: "end", reason: "stopped" });
+    const list = [item({ kind: "user", text: "go" }), done, failed, cut, end];
+    const s = steps(list);
+    expect(s.get(cut.id)).toEqual({ state: "stopped" });
+    // One that said what went wrong before the stop still failed.
+    expect(s.get(failed.id)?.state).toBe("failed");
+    expect(s.get(end.id)).toEqual({ state: "stopped", done: ["Transcribe"] });
+    // The same rows in a turn that failed on its own are failures.
+    const own = steps([...list.slice(0, 4), item({ kind: "end", reason: "failed" })]);
+    expect(own.get(cut.id)?.state).toBe("failed");
+  });
+
+  test("a turn's time counts from the user's message", () => {
+    const list = [item({ kind: "user", text: "go", at: 1_000 })];
+    expect(elapsed(list, 43_500)).toBe("42 s");
+    expect(elapsed(list, 1_000 + 65_000)).toBe("1 min 5 s");
+    expect(elapsed([], 5)).toBe("0 s");
   });
 
   test("the page's title says when a conversation waits", () => {

@@ -75,12 +75,21 @@ export function summarize(input: unknown, max = 160): string[] {
   });
 }
 
-/** How a tool's row reads: still working, waiting on the user's answer, done or not. */
-export type Step = { state: "running" | "waiting" | "done" | "failed" };
+/**
+ * How a tool's row reads: still working, waiting on the user's answer, done,
+ * stopped or not. A stopped turn's end carries the steps done before it.
+ */
+export type Step = {
+  state: "running" | "waiting" | "done" | "stopped" | "failed";
+  done?: string[];
+};
 
 /**
  * Each tool row's state by its id. A tool still running when a question after
  * it waits is waiting for the user (#419): the question is what it's held on.
+ * In a turn the user stopped (#422), a step cut off reads as stopped: one that
+ * never said what went wrong, or the turn's last. The turn's end lists the
+ * steps that were done.
  */
 export function steps(items: Item[]): Map<string, Step> {
   const out = new Map<string, Step>();
@@ -93,8 +102,25 @@ export function steps(items: Item[]): Map<string, Step> {
       const held = turn.findLast((i) => i.kind === "tool" && i.state === "running");
       if (held) out.set(held.id, { state: "waiting" });
     }
+    if (item.kind === "end" && item.reason === "stopped") {
+      const tools = turn.filter((i) => i.kind === "tool");
+      for (const tool of tools) {
+        if (tool.state === "failed" && (!tool.output || tool === tools.at(-1))) {
+          out.set(tool.id, { state: "stopped" });
+        }
+      }
+      const done = tools.filter((t) => t.state === "done").map((t) => toolLabel(t.name));
+      out.set(item.id, { state: "stopped", done: [...new Set(done)] });
+    }
   }
   return out;
+}
+
+/** How long the running turn has gone on, in words (#422): from the user's message to `now`. */
+export function elapsed(items: Item[], now: number): string {
+  const from = items.findLast((i) => i.kind === "user")?.at ?? now;
+  const s = Math.max(0, Math.floor((now - from) / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
 /** The page's title: says so while any conversation waits on the user (#419). */
