@@ -202,4 +202,52 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await phone.eval<boolean>(wide)).toBe(false);
     await shot(phone, "panel-phone");
   }, 30_000);
+
+  test("a new thread's panel fits its column at every width, and a finger can press (#402)", async () => {
+    const wide = `document.documentElement.scrollWidth > innerWidth || ${PANEL}.scrollWidth > ${PANEL}.clientWidth`;
+    for (const width of [1280, 430, 412, 375]) {
+      const page = await open({ width, height: 900 }, "");
+      // A new thread has nothing rendered: the empty player is what used to push the panel wide.
+      await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
+      if (width < 1024) await page.click("Video", "header button");
+      await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
+      expect({ width, wide: await page.eval<boolean>(wide) }).toEqual({ width, wide: false });
+    }
+
+    const size = (page: Page, selector: string) =>
+      page.eval<number[]>(
+        `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`,
+      );
+    const phone = await open({ width: 375, height: 800 }, "#t2");
+    for (const label of ["Show projects", "Attach files"]) {
+      expect(await size(phone, `[aria-label="${label}"]`)).toEqual([44, 44]);
+    }
+    for (const tab of [0, 1]) {
+      const r = await phone.eval<number>(
+        `document.querySelectorAll("header fieldset button")[${tab}].getBoundingClientRect().height`,
+      );
+      expect(r).toBe(44);
+    }
+    await phone.eval(`document.querySelector('[aria-label="Show projects"]').click()`);
+    for (const label of [
+      "Close the list",
+      "New thread in Lisbon interview",
+      "More for Lisbon interview",
+    ]) {
+      expect(await size(phone, `aside [aria-label="${label}"]`)).toEqual([44, 44]);
+    }
+    await phone.eval(
+      `document.querySelector('[aria-label="Library of Lisbon interview"]').click()`,
+    );
+    await phone.until(`document.querySelector('[role="dialog"]')`);
+    expect(await size(phone, '[role="dialog"] > button:last-child')).toEqual([44, 44]);
+
+    // On the narrowest phone the model and the effort go on their own line, whole.
+    const small = await open({ width: 320, height: 700 }, "#t2");
+    await small.until(`document.querySelector('form [aria-label="Effort"]')`);
+    const cut = await small.eval<string[]>(
+      `[...document.querySelectorAll('form [aria-label="Model"], form [aria-label="Effort"]')].filter((e) => { const s = e.querySelector("span"); return s.scrollWidth > s.clientWidth || e.getBoundingClientRect().width < 48; }).map((e) => e.getAttribute("aria-label"))`,
+    );
+    expect(cut).toEqual([]);
+  }, 60_000);
 });

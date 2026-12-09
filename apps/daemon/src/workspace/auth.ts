@@ -12,6 +12,14 @@ import { timingSafeEqual } from "node:crypto";
 export const plain = (status: number, text: string) =>
   new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
+/**
+ * What a page with an old link, or none, is told (#414). A token is made new
+ * each start and never kept, so a page from before a restart can't be let in:
+ * the user opens the link this start printed.
+ */
+export const REOPEN =
+  "Open the workspace from the link mockingbird workspace printed when it last started. If it isn't running, run mockingbird workspace again.";
+
 /** The names this server answers to. Anything else is a page on another site that pointed its own name here. */
 export const hostsFor = (port: number) => new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
@@ -46,7 +54,7 @@ function given(req: Request, port: number): string {
 export function admit(req: Request, url: URL, token: string, port: number): Response | undefined {
   const inLink = url.searchParams.get("token");
   if (inLink !== null && req.method === "GET" && !url.pathname.startsWith("/api/")) {
-    if (!same(inLink, token)) return plain(403, "This link has expired. Open the workspace again.");
+    if (!same(inLink, token)) return plain(403, REOPEN);
     url.searchParams.delete("token");
     return new Response(null, {
       status: 302,
@@ -57,7 +65,7 @@ export function admit(req: Request, url: URL, token: string, port: number): Resp
     });
   }
   if (same(given(req, port), token)) return;
-  return plain(403, "Open the workspace from the link mockingbird gave you.");
+  return plain(403, REOPEN);
 }
 
 /**

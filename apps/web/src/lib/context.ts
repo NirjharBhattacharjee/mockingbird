@@ -1,6 +1,6 @@
 import type { Desktop, State } from "@mockingbird/wire";
 import { createContext, useContext } from "react";
-import type { Transport } from "./transport";
+import type { Link, Transport } from "./transport";
 
 declare global {
   interface Window {
@@ -27,6 +27,8 @@ export type Workspace = {
   library: (project: string) => void;
   /** The thread that's open, if any. */
   current?: string;
+  /** Whether mockingbird can be reached. Anything that asks it for a change waits while it can't (#414). */
+  link: Link;
 };
 
 export const WorkspaceContext = createContext<Workspace | undefined>(undefined);

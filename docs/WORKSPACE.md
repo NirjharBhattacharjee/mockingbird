@@ -433,6 +433,20 @@ The desktop app (`apps/desktop`) is its own package, outside the engine's
 workspace, so installing the engine never downloads Electron. There is no
 installer yet: it runs from a checkout.
 
+If the page loses the engine (it stopped, or the computer slept), a line
+across the top says mockingbird isn't running, and New project, New thread
+and Send wait, with a typed message kept in its box. The page reconnects by
+itself when the same engine answers again. An engine started again has a
+new token, which the old page can't have, so the line then says to open the
+link `mockingbird workspace` printed, and the page stops trying. A link
+without the token, or with an old one, says the same.
+
+A new project's folder takes the project's name. When the name has
+characters a folder can't (`/ \ : * ? " < > |`, or a dot at either end),
+the New project dialog says what it will be called before it's made. A
+name that's too long, or already a folder there, is refused with a
+sentence under the field, without the folder's path.
+
 `MOCKINGBIRD_PROJECTS` moves where a new project's folder is made, and
 `MOCKINGBIRD_SCRIPTED=1` adds a scripted agent that plays a fixed reply,
 for trying the workspace with no agent installed.

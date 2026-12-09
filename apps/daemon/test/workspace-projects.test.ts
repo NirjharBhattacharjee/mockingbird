@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -13,11 +14,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
 import { newThread, versions } from "@mockingbird/versions";
 import { importFile, kindOf, library } from "../src/workspace/library.ts";
 import {
+  addVideo,
   adoptProject,
   createProject,
   findProject,
@@ -25,6 +27,7 @@ import {
   videos,
   workspaceDb,
 } from "../src/workspace/projects.ts";
+import { Refuse } from "../src/workspace/runs.ts";
 
 const FIXTURE = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "hello.wav");
 
@@ -53,11 +56,50 @@ test("a new project has its folders, a first video and a version, and is listed"
   expect(versions(p.dir).map((v) => v.title)).toEqual(["Video My Launch Video added"]);
   expect(ws.projects().map((x) => x.id)).toEqual([p.id]);
   expect(findProject(ws, "my launch video").dir).toBe(p.dir);
-  expect(() => createProject(ws, "My Launch Video", join(p.dir, ".."))).toThrow("already there");
+  // Said without the folder's path (#412).
+  const taken = () => createProject(ws, "My Launch Video", join(p.dir, ".."));
+  expect(taken).toThrow(
+    new Error(
+      "There's already a folder called My Launch Video. Pick another name, or open that folder.",
+    ),
+  );
   // Inside a project, a new one would be a video of that project instead.
-  expect(() => createProject(ws, "Child", join(p.dir, "footage"))).toThrow("inside the project");
+  const inside = () => createProject(ws, "Child", join(p.dir, "footage"));
+  expect(inside).toThrow(Refuse);
+  expect(inside).toThrow(`That folder is inside the project ${basename(p.dir)}.`);
+  expect(inside).not.toThrow(p.dir);
   expect(existsSync(join(p.dir, "footage", "Child"))).toBe(false);
   expect(existsSync(join(home, "workspace.db"))).toBe(true);
+  ws.close();
+});
+
+test("a name or a video that can't be made is a refusal in words, not an error to log", () => {
+  const ws = workspaceDb(temp());
+  const p = createProject(ws, "Names", temp());
+  const refused = (run: () => unknown, message: string) => {
+    expect(run).toThrow(Refuse);
+    expect(run).toThrow(message);
+  };
+  refused(() => createProject(ws, "///", temp()), "Give the project a name.");
+  refused(() => addVideo(p.dir, ":::"), "Give the video a name.");
+  refused(() => addVideo(p.dir, "Names"), "There's already a video called Names.");
+  ws.close();
+});
+
+test("a name too long for a folder is refused in words, and nothing is made (#412)", () => {
+  const ws = workspaceDb(temp());
+  const parent = temp();
+  const tooLong = new Error("That name is too long. Use a shorter one.");
+  expect(() => createProject(ws, "Very long name ".repeat(20), parent)).toThrow(tooLong);
+  // Each é is two bytes: 130 letters is 260 bytes, over what a folder's name takes.
+  expect(() => createProject(ws, "é".repeat(130), parent)).toThrow(tooLong);
+  expect(readdirSync(parent)).toEqual([]);
+  // A name a folder takes, in a place whose whole path is longer than the system takes.
+  if (process.platform !== "win32") {
+    const deep = join(parent, ...Array.from({ length: 30 }, () => "d".repeat(200)));
+    expect(() => createProject(ws, "Trip", deep)).toThrow(tooLong);
+  }
+  expect(ws.projects()).toEqual([]);
   ws.close();
 });
 

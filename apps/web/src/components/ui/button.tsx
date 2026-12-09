@@ -19,7 +19,8 @@ const buttonVariants = cva(
         sm: "h-8 rounded-md px-3 text-xs",
         lg: "h-10 rounded-md px-6",
         icon: "size-9",
-        "icon-sm": "size-7",
+        // A finger needs about 44 px, on a phone or anything touched (#402).
+        "icon-sm": "size-7 max-md:size-11 pointer-coarse:size-11",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

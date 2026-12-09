@@ -37,6 +37,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
 
 export type * from "./agents.ts";
 export type * from "./library.ts";
+export { folderName } from "./names.ts";
 export type { Answer, Effort };
 
 /** An agent the user can pick. `ready` is false when its program isn't installed, with `why`. */

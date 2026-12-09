@@ -179,7 +179,6 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
             <Button
               variant="ghost"
               size="icon-sm"
-              className="max-sm:size-9"
               onClick={() => setResults([])}
               aria-label="Dismiss"
             >

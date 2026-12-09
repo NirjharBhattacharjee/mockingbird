@@ -316,5 +316,126 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await server.stop();
       }
     }, 60_000);
+
+    test("a project's name that can't be used says why under the field, in words (#412)", async () => {
+      const server = await startServer(buildPage());
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open(server.url);
+          const dialog = `document.querySelector('[role="dialog"]')`;
+          const under = `(${dialog}?.querySelector('[role="alert"]')?.innerText ?? "")`;
+          const banner = `document.querySelector('main > [role="alert"]')`;
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          const create = async (name: string) => {
+            await page.click("New project");
+            await page.type('[role="dialog"] input', name);
+            await page.click("Create", '[role="dialog"] button');
+          };
+          await create("Summer trip");
+          await page.until(`!${dialog} && document.querySelector('[role="log"]')`);
+
+          // Taken: said under the field, without the folder's path, and gone once the name changes.
+          await create("Summer trip");
+          await page.until(`${under}`);
+          expect(await page.eval<string>(under)).toBe(
+            "There's already a folder called Summer trip. Pick another name, or open that folder.",
+          );
+          expect(await page.eval(`!!${banner}`)).toBe(false);
+          await page.text(" 2");
+          await page.until(`!${under}`);
+
+          // Too long: a sentence, not the system's message with the path in it.
+          await page.eval(`${dialog}.querySelector("input").select()`);
+          await page.text("Very long name ".repeat(20));
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(`${under}`);
+          expect(await page.eval<string>(under)).toBe("That name is too long. Use a shorter one.");
+
+          // What a folder's name can't have is said before the project is made.
+          await page.eval(`${dialog}.querySelector("input").select()`);
+          await page.text("a/b\\c:d*e?f Trip");
+          await page.until(`${dialog}.innerText.includes("It will be called a b c d e f Trip.")`);
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(`!${dialog}`);
+          expect(await page.eval<string>(`document.querySelector("nav").innerText`)).toContain(
+            "a b c d e f Trip",
+          );
+          expect(await page.eval<string>("document.body.innerText")).not.toContain(root);
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await server.stop();
+      }
+    }, 60_000);
+
+    test("losing mockingbird says so and holds the controls, and a new start says how to open it (#414)", async () => {
+      const dist = buildPage();
+      const first = await startServer(dist);
+      const { port } = first;
+      let again: Awaited<ReturnType<typeof startServer>> | undefined;
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open(first.url);
+          const status = `(document.querySelector('main > [role="status"]')?.innerText ?? "")`;
+          const off = (label: string) =>
+            page.eval<boolean>(
+              `[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === ${JSON.stringify(label)} || b.getAttribute("aria-label")?.startsWith(${JSON.stringify(label)})).disabled`,
+            );
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          await page.click("New project");
+          await page.type('[role="dialog"] input', "Engine stops");
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(`document.querySelector("#message")`);
+          await page.type("#message", "Trim the start");
+          expect(await page.eval(status)).toBe("");
+
+          await first.stop();
+          await page.until(`${status}.startsWith("mockingbird isn't running.")`);
+          for (const label of ["Send", "New project", "New thread in"]) {
+            expect({ label, off: await off(label) }).toEqual({ label, off: true });
+          }
+          // What was typed stays, and Enter doesn't try to send it.
+          await page.key("Enter");
+          expect(await page.eval<string>(`document.querySelector("#message").value`)).toBe(
+            "Trim the start",
+          );
+          expect(await page.eval<string>("document.body.innerText")).not.toContain(
+            "Failed to fetch",
+          );
+
+          // Started again on the same port, with a new token: the page can't get in by itself.
+          const { startServer: start } = await import("../../daemon/src/workspace/server.ts");
+          const { scripted } = await import("../../../packages/agents/src/index.ts");
+          again = await start({
+            home: join(root, "home"),
+            agents: [scripted(script)],
+            page: dist,
+            port,
+          });
+          await page.until(
+            `${status}.startsWith("mockingbird has started again, with a new link.")`,
+          );
+          expect(await off("Send")).toBe(true);
+          await page.eval("window.old = true; location.reload()");
+          await page.until(
+            `!window.old && document.body?.innerText.includes("mockingbird workspace")`,
+          );
+          expect(await page.eval<string>("document.body.innerText")).toContain(
+            "run mockingbird workspace again.",
+          );
+          // The link this start printed opens it, with the thread still there.
+          await page.goto(again.url);
+          await page.until(`document.querySelector("nav")?.innerText.includes("Engine stops")`);
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await first.stop().catch(() => {});
+        await again?.stop();
+      }
+    }, 60_000);
   },
 );
