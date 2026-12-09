@@ -5,7 +5,7 @@ import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@
 import { DRAFT } from "../runtime.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } from "./library.ts";
-import { FOLDER_GONE } from "./projects.ts";
+import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, send } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -196,9 +196,20 @@ export function files(ctx: Context & { home: string }) {
     ownFolder(p.dir, kind as LibraryKind, name);
     const here = join(p.dir, path as string);
     const threads = ctx.ws.threads(p.id).map((t) => t.dir);
+    const doing = what === "remove" ? "removed" : "renamed";
+    // A damaged video's clips can't be read, so any of them may be this file.
+    const damaged = [p.dir, ...threads].filter((d) => existsSync(d)).flatMap(damagedVideos);
+    if (damaged.length > 0) {
+      const v = damaged.length === 1 ? "video" : "videos";
+      throw new Refuse(
+        409,
+        `${name} can't be ${doing} while the ${v} ${and([...new Set(damaged)])} can't be read.`,
+      );
+    }
+    // ponytail: no lock with an edit in another process, so one saved between this check and the
+    // change below can still name the file. The two run with no wait between; lock if that's seen.
     const users = usersOf(p.dir, threads, path as string);
     if (users.length > 0) {
-      const doing = what === "remove" ? "removed" : "renamed";
       const use = users.length === 1 ? "uses" : "use";
       throw new Refuse(409, `${name} can't be ${doing} while ${and(users)} ${use} it.`);
     }
@@ -255,7 +266,8 @@ export function files(ctx: Context & { home: string }) {
         }
       };
       if (!existsSync(p.dir)) {
-        for (const source of given as string[]) drop(source);
+        // A message still carries what it was asked to keep.
+        if (!keep) for (const source of given as string[]) drop(source);
         throw new Refuse(404, FOLDER_GONE);
       }
       const had = new Set(library(p.dir).map((i) => i.path));

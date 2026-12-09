@@ -1,5 +1,14 @@
-import { chmodSync, lstatSync, renameSync, rmSync } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import {
+  chmodSync,
+  linkSync,
+  lstatSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
 import type { LibraryKind } from "@mockingbird/wire";
 import { folderOf } from "./library.ts";
 import { plainText, Refuse } from "./runs.ts";
@@ -30,15 +39,16 @@ function tried(name: string, doing: string, fs: () => void): void {
   try {
     fs();
   } catch (error) {
+    if (error instanceof Refuse) throw error;
     console.error(`mockingbird: ${(error as Error).stack}`);
     throw new Refuse(409, `${name} couldn't be ${doing}. It may be open in another app.`);
   }
 }
 
 /**
- * Removes the library file at `here`: only a copy mockingbird made, which it
- * left read-only, or a link, never the file it points at. Any other file is
- * the user's own, and may be their only copy.
+ * Removes the library file at `here`: only a read-only file, as every copy
+ * mockingbird makes is, or a link, never the file it points at. A file left
+ * writable was put there some other way, and may be the user's only copy.
  */
 export function remove(here: string, name: string): void {
   const s = lstatSync(here);
@@ -75,13 +85,62 @@ export function rename(here: string, name: string, given: unknown): boolean {
     throw new Refuse(400, "That name can't be used. Pick another one.");
   }
   if (to === name) return false;
-  const there = lstatSync(join(dirname(here), to), { throwIfNoEntry: false });
-  // On a disk that ignores case, "Take.mp4" is this same file.
-  if (there && there.ino !== lstatSync(here).ino) {
-    throw new Refuse(409, `There's already a file called ${to}. Pick another name.`);
+  const dest = join(dirname(here), to);
+  const there = lstatSync(dest, { throwIfNoEntry: false });
+  // On a disk that ignores case, "Take.mp4" is this same file: only its spelling changes.
+  if (there?.ino === lstatSync(here).ino) {
+    tried(name, "renamed", () => renameSync(here, dest));
+    return true;
   }
-  // ponytail: a file made at `to` between the check and the rename is replaced. Only this
-  // person's own processes write here; use link-then-unlink if that ever matters.
-  tried(name, "renamed", () => renameSync(here, join(dirname(here), to)));
+  if (there) throw taken(dest);
+  tried(name, "renamed", () => move(here, dest));
   return true;
+}
+
+const taken = (dest: string) =>
+  new Refuse(409, `There's already a file called ${basename(dest)}. Pick another name.`);
+
+/**
+ * Moves the file at `here` to `dest`, never over anything there: a file made
+ * at `dest` since it was last looked at is refused, not replaced. A link is
+ * moved as a link; a hard link would be of the file it points at.
+ */
+export function move(here: string, dest: string): void {
+  const s = lstatSync(here);
+  try {
+    if (s.isSymbolicLink()) symlinkSync(readlinkSync(here), dest);
+    else linkSync(here, dest);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (code === "EEXIST") throw taken(dest);
+    // A disk with no hard links (FAT, exFAT), or Windows without the right to make a link.
+    if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"].includes(code)) throw error;
+    // ponytail: here a file made at `dest` between this look and the rename is replaced.
+    if (lstatSync(dest, { throwIfNoEntry: false })) throw taken(dest);
+    renameSync(here, dest);
+    return;
+  }
+  try {
+    unlink(here, dest, s.isSymbolicLink() ? undefined : s.mode);
+  } catch (error) {
+    unlinkSync(dest); // the file is still at its old name
+    throw error;
+  }
+}
+
+/**
+ * Takes away the old name `here` of a file also at `dest`. Windows won't for
+ * a read-only file, so there it's made writable first, then given back its mode.
+ */
+function unlink(here: string, dest: string, mode?: number): void {
+  if (process.platform !== "win32" || mode === undefined) {
+    unlinkSync(here);
+    return;
+  }
+  chmodSync(here, 0o644);
+  try {
+    unlinkSync(here);
+  } finally {
+    chmodSync(dest, mode);
+  }
 }

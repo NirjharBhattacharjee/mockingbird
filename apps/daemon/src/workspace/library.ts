@@ -128,10 +128,23 @@ export function library(dir: string): Item[] {
 /**
  * The videos, in the project at `dir` or in any of `threads`' folders, whose
  * project file names the library file at `path` (from the project folder).
+ * A name is matched by the file it reaches, not its spelling, so
+ * `../../FOOTAGE/Take.MOV` on a disk that ignores case is a use. A project
+ * file that can't be read counts as a use: what it names can't be known.
  * Each name once, in order.
  */
 export function usersOf(dir: string, threads: string[], path: string): string[] {
-  const at = new Set([dir, ...threads].map((d) => join(d, path)));
+  // lstat, not stat: a link in the library is its own entry, and a clip naming the file it points at doesn't use it.
+  const want = lstatSync(join(dir, path), { bigint: true });
+  const base = basename(path).toLowerCase();
+  const reaches = (p: string) => {
+    try {
+      const s = lstatSync(p, { bigint: true, throwIfNoEntry: false });
+      return s?.ino === want.ino && s.dev === want.dev;
+    } catch {
+      return false; // a string that isn't a path the disk can look up
+    }
+  };
   const out = new Set<string>();
   for (const d of [dir, ...threads]) {
     if (!existsSync(d)) continue;
@@ -140,12 +153,12 @@ export function usersOf(dir: string, threads: string[], path: string): string[] 
       // Every string in the file, so a clip, a sound under it and an overlay's picture all count.
       const names = (x: unknown): boolean =>
         typeof x === "string"
-          ? at.has(resolve(from, x))
+          ? basename(x).toLowerCase() === base && reaches(resolve(from, x))
           : typeof x === "object" && x !== null && Object.values(x).some(names);
       try {
         if (names(JSON.parse(readFileSync(v.file, "utf8")))) out.add(v.name);
       } catch {
-        // changed while being read: the next try sees it
+        out.add(v.name); // changed while being read
       }
     }
   }

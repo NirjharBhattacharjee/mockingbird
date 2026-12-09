@@ -70,8 +70,8 @@ export function FileActions(props: { item: LibraryItem; change: ChangeFile; clas
           <div className="grid gap-1.5 pr-6">
             <DialogTitle className="break-words">Remove {item.name}?</DialogTitle>
             <DialogDescription>
-              The library's copy is deleted, so no video in this project can use it. The file you
-              added it from stays where it is.
+              It's deleted from this project, so no video in it can use it. If you put it in the
+              project's folder yourself, this may be your only copy.
             </DialogDescription>
           </div>
           {why && (

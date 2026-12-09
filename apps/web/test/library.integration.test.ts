@@ -239,12 +239,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     );
     expect(await text(page)).not.toContain("logo.png");
 
-    // Removing asks first, and says the file it came from isn't touched.
+    // Removing asks first, and says it may be the only copy of a file put there by hand.
     await menu(page, "soft piano.mp3", "Remove");
     await page.until(ASKING);
     const asked = await page.eval<string>(`${ASKING}.innerText`);
     expect(asked).toContain("Remove soft piano.mp3?");
-    expect(asked).toContain("The file you added it from stays where it is.");
+    expect(asked).toContain("If you put it in the project's folder yourself");
     await shot(page, "library-remove");
     await page.eval(
       `[...${ASKING}.querySelectorAll("button")].find((b) => b.innerText === "Remove").click()`,
@@ -289,10 +289,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const buttons = `[...${form}.querySelectorAll('button[aria-label$="to the library"]')].map((b) => b.getAttribute("aria-label"))`;
     expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to the library"]);
     await shot(page, "composer-attached");
+    await page.type("form textarea", "Use the beach");
+    const send = `${form}.querySelector('button[type="submit"]')`;
+    expect(await page.eval<boolean>(`${send}.disabled`)).toBe(false);
+    // Send waits while it goes in: the copy the browser sent is removed once it's in.
+    await page.eval("window.holdFake = true");
     await page.eval(
       `${form}.querySelector('button[aria-label="Add beach.mp4 to the library"]').click()`,
     );
+    await page.until(`${send}.disabled`);
+    await page.eval("delete window.holdFake");
     await page.until(`!${form}.innerText.includes("with this message only")`);
+    await page.until(`!${send}.disabled`);
     expect(await page.eval<string[]>(buttons)).toEqual([]);
     // Still attached, now as the library's copy.
     expect(

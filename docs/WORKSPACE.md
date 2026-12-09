@@ -310,10 +310,10 @@ made and cached like a thread's. A drawing (SVG) is its own thumbnail. A file ff
 no ffmpeg, gives no picture, and the page shows a plain tile. What these routes will and won't read
 is in [SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is drawn in itself on
 the page. `POST .../library/remove` and `.../rename` take `{ kind, name, to? }`, refused while a
-video's project file names the file, saying which, or when its folder is a link. Remove takes only
-mockingbird's read-only copy or a link, never a file that may be the user's only copy. An attached
-file isn't in the library: the message box says so and can add it. Text in an imported font isn't
-built.
+video's project file names the file or can't be read, or when its folder is a link. Remove takes a
+read-only file (mockingbird's copies are) or a link; a writable one may be the user's only copy.
+An attached file isn't in the library: the message box says so and can add it. Text in an
+imported font isn't built.
 
 ## 5. Agents
 

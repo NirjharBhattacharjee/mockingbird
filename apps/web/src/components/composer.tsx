@@ -104,18 +104,24 @@ export function Composer(props: {
     const kind = kindOf(fileName(f));
     return !!project && !!kind && kind !== "fonts" && !within(project.dir, f);
   };
+  // Until the message points at the library's copy it counts as a file on its way in, so Send
+  // waits: the copy it was sent as is removed once it's in.
   const keep = async (f: string) => {
     if (!project) return;
+    update((d) => ({ ...d, uploading: d.uploading + 1 }));
     const got = await w.run(async () => {
       const [r] = await w.t.addFiles(project.id, [f], true);
       if (!r || "error" in r) throw new Error(r?.error ?? `${fileName(f)} couldn't be added.`);
       return r;
     });
-    if (!got) return;
     const sep = project.dir.includes("\\") ? "\\" : "/";
-    const folder = got.kind === "footage" ? ["footage"] : ["assets", got.kind];
-    const kept = [project.dir, ...folder, got.name].join(sep);
-    update((d) => ({ ...d, files: d.files.map((x) => (x === f ? kept : x)) }));
+    const folder = got && (got.kind === "footage" ? ["footage"] : ["assets", got.kind]);
+    const kept = got && folder ? [project.dir, ...folder, got.name].join(sep) : f;
+    update((d) => ({
+      ...d,
+      uploading: d.uploading - 1,
+      files: d.files.map((x) => (x === f ? kept : x)),
+    }));
   };
 
   const agent = w.state.agents.find((a) => a.id === thread.agent);
