@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
 import { renderInThread, threadOf } from "../src/project/thread.ts";
@@ -41,7 +42,7 @@ test("a folder whose name starts with .. is inside the thread, the folder above 
   const before = process.env.MOCKINGBIRD_THREAD;
   process.env.MOCKINGBIRD_THREAD = thread;
   try {
-    const project = join(thread, "..drafts", "project.json");
+    const project = join(thread, "..draft.json");
     expect(() => renderInThread(project, join(thread, "..cut.mp4"))).not.toThrow();
     expect(() => renderInThread(join(thread, "..", "project.json"), undefined)).toThrow();
     expect(() => renderInThread(project, join(thread, ".."))).toThrow();
@@ -49,4 +50,82 @@ test("a folder whose name starts with .. is inside the thread, the folder above 
     if (before === undefined) delete process.env.MOCKINGBIRD_THREAD;
     else process.env.MOCKINGBIRD_THREAD = before;
   }
+});
+
+/** A link at `link` to `to`, or false where this system won't make one (Windows without the right). */
+function linked(to: string, link: string, type?: "dir" | "file"): boolean {
+  try {
+    symlinkSync(to, link, type === "dir" && process.platform === "win32" ? "junction" : type);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Runs `f` with MOCKINGBIRD_THREAD set to `thread`, or unset. */
+function withThread(thread: string | undefined, f: () => void) {
+  const before = process.env.MOCKINGBIRD_THREAD;
+  if (thread === undefined) delete process.env.MOCKINGBIRD_THREAD;
+  else process.env.MOCKINGBIRD_THREAD = thread;
+  try {
+    f();
+  } finally {
+    if (before === undefined) delete process.env.MOCKINGBIRD_THREAD;
+    else process.env.MOCKINGBIRD_THREAD = before;
+  }
+}
+
+test("a home reached through a link still finds the thread it was started in", () => {
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-thread-")));
+  try {
+    const home = join(tmp, "home");
+    const thread = join(home, "threads", "show", "one");
+    mkdirSync(join(thread, "videos"), { recursive: true });
+    if (!linked(home, join(tmp, "link"), "dir")) return;
+    withThread(undefined, () => {
+      const env = { MOCKINGBIRD_HOME: join(tmp, "link") };
+      expect(threadOf(env, join(thread, "videos"))).toBe(thread);
+    });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a project file that links outside the thread is refused, a new folder for out isn't", () => {
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-thread-")));
+  try {
+    const thread = join(tmp, "thread");
+    const film = join(thread, "videos", "Film");
+    mkdirSync(film, { recursive: true });
+    writeFileSync(join(tmp, "elsewhere.json"), "{}");
+    writeFileSync(join(film, "project.json"), "{}");
+    withThread(thread, () => {
+      const out = join(film, "new", "folder", "cut.mp4");
+      expect(() => renderInThread(join(film, "project.json"), out)).not.toThrow();
+      if (!linked(join(tmp, "elsewhere.json"), join(film, "linked.json"), "file")) return;
+      expect(() => renderInThread(join(film, "linked.json"), undefined)).toThrow();
+    });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("only a project file the page lists, and an out where the page looks", () => {
+  const thread = join(tmpdir(), "mb-no-such-folder", "thread");
+  const film = join(thread, "videos", "Film");
+  withThread(thread, () => {
+    for (const listed of [
+      join(film, "project.json"),
+      join(film, "alt.json"),
+      join(thread, "a.json"),
+    ])
+      expect(() => renderInThread(listed, undefined)).not.toThrow();
+    for (const unlisted of [join(film, "sub", "alt.json"), join(thread, "videos", "a.json")])
+      expect(() => renderInThread(unlisted, undefined)).toThrow(/project files/);
+    const project = join(film, "project.json");
+    expect(() => renderInThread(project, join(film, "cuts", "one.mp4"))).not.toThrow();
+    for (const skipped of ["assets", "footage", "node_modules", ".git"]) {
+      expect(() => renderInThread(project, join(film, skipped, "cut.mp4"))).toThrow(/Leave out/);
+    }
+  });
 });

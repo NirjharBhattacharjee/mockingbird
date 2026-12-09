@@ -160,7 +160,7 @@ test("in a thread, render refuses what the page wouldn't show, before any work",
   const clips = [{ from: 0, to: 1 }];
   // Footage on its own, through the thread's link or where it really is: the timeline never has it.
   for (const path of [join(dir, "footage", "a.mp4"), join(folder, "footage", "a.mp4")]) {
-    await expect(render({ path, clips })).rejects.toThrow(/videos\/<name>\/project\.json/);
+    await expect(render({ path, clips })).rejects.toThrow(/videos[\\/]<name>[\\/]project\.json/);
   }
   // The project folder's own project file isn't this conversation's.
   await expect(render({ project: file })).rejects.toThrow(/only sees renders of its project/);

@@ -215,7 +215,8 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
         ))}
         {props.thread.running && !props.thread.waiting && (
           // Until the turn ends: a model thinking or a render running can be quiet for minutes.
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          // The log around it already reads changes aloud, so no role="status" of its own.
+          <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
             {doing(props.items)}…
           </p>

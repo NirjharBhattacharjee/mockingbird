@@ -21,10 +21,11 @@ export function threadOf(
   p: path.PlatformPath = path,
 ): string | undefined {
   if (env.MOCKINGBIRD_THREAD) return env.MOCKINGBIRD_THREAD;
-  const threads = p.join(mockingbirdHome(env), "threads");
+  // A home reached through a link (macOS's /tmp, say) is compared where it really is.
+  const threads = realDir(p.join(mockingbirdHome(env), "threads"), p);
   // On Windows a folder on another drive has no relative path: `relative`
   // gives it back absolute (`D:\a\b`), so check the whole result.
-  const rel = p.relative(threads, p.resolve(cwd));
+  const rel = p.relative(threads, realDir(cwd, p));
   if (rel === "" || rel === ".." || rel.startsWith(`..${p.sep}`) || p.isAbsolute(rel))
     return undefined;
   const [project, thread] = rel.split(p.sep);
@@ -32,34 +33,60 @@ export function threadOf(
   return p.join(threads, project, thread);
 }
 
-/** Where `path` really is: through a link in its folder, such as a thread's `footage/`. */
-function real(path: string): string {
+function realDir(dir: string, p: path.PlatformPath): string {
   try {
-    return join(realpathSync.native(dirname(path)), basename(path));
+    return realpathSync.native(dir);
   } catch {
-    return resolve(path); // a folder that isn't there yet links nowhere
+    return p.resolve(dir);
   }
 }
 
-const inside = (dir: string, path: string) => {
+/**
+ * Where `path` really is, through any link on the way, the file's own too:
+ * the nearest part that exists, resolved, with the rest added back on.
+ */
+function real(path: string): string {
+  let at = resolve(path);
+  let rest = "";
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), rest);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return resolve(path);
+      rest = join(basename(at), rest);
+      at = up;
+    }
+  }
+}
+
+/** The folders the page never looks in for renders: the same ones as workspace/video.ts, which can't be imported here. */
+const SKIP = new Set(["footage", "assets", ".git", "node_modules"]);
+
+/** `path` from the folder `dir`, folder by folder, or nothing when it isn't inside it. */
+function within(dir: string, path: string): string[] | undefined {
   const rel = relative(real(dir), real(path));
   // A folder may be named "..drafts", so only ".." itself leads out.
-  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-};
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
+  return rel.split(sep);
+}
 
 /**
  * Refuses a render in a thread that the user wouldn't see: anything but one
- * of the thread's project files, or a file put outside the thread.
+ * of the thread's project files, or a file put where the page doesn't look.
  */
 export function renderInThread(project: string | undefined, out: string | undefined): void {
   const thread = threadOf();
   if (!thread) return;
-  if (project === undefined || !inside(thread, project)) {
+  const at = project === undefined ? undefined : within(thread, project);
+  // The page lists the project files at the top of the thread and in videos/<name>/.
+  if (!at || !(at.length === 1 || (at.length === 3 && at[0] === "videos"))) {
     throw new Error(
       `This folder is a conversation in mockingbird's workspace, and the user only sees renders of its project files. Put the cut in this folder's project file, ${join(thread, "videos", "<name>", "project.json")}, with \`edit\`, then render that file with \`project\`.`,
     );
   }
-  if (out !== undefined && !inside(thread, out)) {
+  const to = out === undefined ? [] : within(thread, out);
+  if (!to || to.slice(0, -1).some((folder) => SKIP.has(folder))) {
     throw new Error(
       "In mockingbird's workspace a render stays in the conversation's folder, where the user sees it. Leave out `out`, and the render goes beside its project file.",
     );
