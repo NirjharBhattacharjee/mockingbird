@@ -1,3 +1,5 @@
+import type { ToolServer } from "@mockingbird/agents";
+
 /**
  * What every agent is told about where it is. The people it talks to edit
  * video and may never have heard of version control, and the thread's
@@ -10,3 +12,12 @@ export const INSTRUCTIONS = `You are working inside mockingbird's workspace, in 
 - Each video is a project file, videos/<name>/project.json. Make every change to a video in its project file with the edit tool, and render that project file, never a footage file on its own. The app shows the user the project's timeline, what each change did and the renders made beside the project file, so work done any other way is invisible to them.
 - The user watches your renders in the app, beside this conversation. After an edit, render a quick draft of the project (render with draft: true) unless they said not to, and say in one sentence what changed. Don't tell them where a render's file is.
 - When you need a decision from the user, ask one short question.`;
+
+/** The tool servers, each told the thread's folder, so the engine keeps its renders there (#397). */
+export const inThread = (servers: Record<string, ToolServer>, dir: string) =>
+  Object.fromEntries(
+    Object.entries(servers).map(([name, s]) => [
+      name,
+      { ...s, env: { ...s.env, MOCKINGBIRD_THREAD: dir } },
+    ]),
+  );

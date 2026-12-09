@@ -2,6 +2,7 @@ import type { Item, Project, Thread } from "@mockingbird/wire";
 import {
   Clapperboard,
   Film,
+  LoaderCircle,
   Menu,
   MessageSquare,
   PanelRightClose,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { doing } from "@/lib/questions";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Composer, type Draft, EMPTY } from "./composer";
@@ -211,6 +213,14 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
             streaming={props.thread.running && n === last && item.kind === "text"}
           />
         ))}
+        {props.thread.running && !props.thread.waiting && (
+          // Until the turn ends: a model thinking or a render running can be quiet for minutes.
+          // The log around it already reads changes aloud, so no role="status" of its own.
+          <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            {doing(props.items)}…
+          </p>
+        )}
         {props.children}
       </div>
     </div>

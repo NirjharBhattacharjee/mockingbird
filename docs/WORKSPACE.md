@@ -82,7 +82,11 @@ packages/store               workspace.db, beside data.db
 
 The window loads the page from the engine's server over loopback, and they
 talk over HTTP and one WebSocket. The server keeps each agent run's events,
-so reloading the page or switching threads loses nothing.
+so reloading the page or switching threads loses nothing. While a turn
+runs, the conversation ends in a line saying what the agent is doing
+(#398): rendering the video or making a preview while its `render` runs,
+reviewing the video while a reviewer works, the name of any other tool it's
+running, and "Working" while it thinks or writes.
 
 Tailwind and shadcn/ui are for `apps/web` only. Motion pages, the kit and
 the styles stay canvas and hand-written CSS, because they are what ends up
@@ -131,7 +135,20 @@ user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as
 a motion clip. The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
-own lands in the library and the page shows none of it.
+own lands in the library and the page shows none of it. Agents didn't
+always listen (#397), so the engine holds `render` to the thread.
+`screen_render`, `motion` and `look` aren't held to it yet, and their
+renders can still land beside their source, outside the thread. The
+workspace starts its agents' engine with `MOCKINGBIRD_THREAD` set to the
+thread's folder, and an engine started inside a thread's folder (the
+user's own plugin, started by the same agent) finds the thread from
+there. In a thread, `render` refuses footage on its own, a project file
+the page doesn't list (one outside the thread, through a link too, or
+deeper than `videos/<name>/`) and an `out` outside the thread or in a
+folder the page skips (`footage`, `assets`), each with a sentence telling
+the agent to render the thread's project file. That render lands beside
+the project file, where the page shows it with its timeline and what
+changed.
 
 The user can change the video by hand on its timeline too (#384).
 `POST /api/threads/:id/edit` takes the edit tool's own operations and lets

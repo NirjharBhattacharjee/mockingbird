@@ -1,0 +1,99 @@
+import { realpathSync } from "node:fs";
+import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { mockingbirdHome } from "../runtime.ts";
+
+/**
+ * Renders made in a workspace thread (#397). The page beside the
+ * conversation shows the renders made beside the thread's project files, so
+ * a render of footage on its own, or of a project file somewhere else, is
+ * one the user never sees.
+ */
+
+/**
+ * The thread folder this engine works in: MOCKINGBIRD_THREAD, which the
+ * workspace gives the engine it hands its agents, or the thread folder the
+ * engine was started in (`<home>/threads/<project>/<thread>`), which is how
+ * the engine of the user's own plugin, started by the same agent, finds it.
+ */
+export function threadOf(
+  env = process.env,
+  cwd = process.cwd(),
+  p: path.PlatformPath = path,
+): string | undefined {
+  if (env.MOCKINGBIRD_THREAD) return env.MOCKINGBIRD_THREAD;
+  // A home reached through a link (macOS's /tmp, say) is compared where it really is.
+  const threads = realDir(p.join(mockingbirdHome(env), "threads"), p);
+  // On Windows a folder on another drive has no relative path: `relative`
+  // gives it back absolute (`D:\a\b`), so check the whole result.
+  const rel = p.relative(threads, realDir(cwd, p));
+  if (rel === "" || rel === ".." || rel.startsWith(`..${p.sep}`) || p.isAbsolute(rel))
+    return undefined;
+  const [project, thread] = rel.split(p.sep);
+  if (!project || !thread) return undefined;
+  return p.join(threads, project, thread);
+}
+
+function realDir(dir: string, p: path.PlatformPath): string {
+  try {
+    return realpathSync.native(dir);
+  } catch {
+    return p.resolve(dir);
+  }
+}
+
+/**
+ * Where `path` really is, through any link on the way, the file's own too:
+ * the nearest part that exists, resolved, with the rest added back on.
+ */
+function real(path: string): string {
+  let at = resolve(path);
+  let rest = "";
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), rest);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return resolve(path);
+      rest = join(basename(at), rest);
+      at = up;
+    }
+  }
+}
+
+/** The folders the page never looks in for renders: the same ones as workspace/video.ts, which can't be imported here. */
+const SKIP = new Set(["footage", "assets", ".git", "node_modules"]);
+
+/** `path`, already resolved, from the folder `dir`, folder by folder, or nothing when it isn't inside it. */
+function within(dir: string, path: string): string[] | undefined {
+  const rel = relative(real(dir), path);
+  // A folder may be named "..drafts", so only ".." itself leads out.
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
+  return rel.split(sep);
+}
+
+/**
+ * Refuses a render in a thread that the user wouldn't see: anything but one
+ * of the thread's project files, or a file put where the page doesn't look.
+ */
+export function renderInThread(project: string | undefined, out: string | undefined): void {
+  const thread = threadOf();
+  if (!thread) return;
+  // The page lists a project file by its own name, at the top of the thread
+  // or in videos/<name>/. A link there is fine while it leads inside the thread.
+  const at = project && within(thread, join(real(dirname(project)), basename(project)));
+  // It lists .json files only, and never shows a render from a folder it skips.
+  const listed =
+    at?.at(-1)?.endsWith(".json") &&
+    (at.length === 1 || (at.length === 3 && at[0] === "videos" && !SKIP.has(at[1] as string)));
+  if (!project || !listed || !within(thread, real(project))) {
+    throw new Error(
+      `This folder is a conversation in mockingbird's workspace, and the user only sees renders of its project files. Put the cut in this folder's project file, ${join(thread, "videos", "<name>", "project.json")}, with \`edit\`, then render that file with \`project\`.`,
+    );
+  }
+  const to = out === undefined ? [] : within(thread, real(out));
+  if (!to || to.slice(0, -1).some((folder) => SKIP.has(folder))) {
+    throw new Error(
+      "In mockingbird's workspace a render stays in the conversation's folder, where the user sees it. Leave out `out`, and the render goes beside its project file.",
+    );
+  }
+}

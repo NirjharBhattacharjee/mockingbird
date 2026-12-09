@@ -340,7 +340,10 @@ test("after a restart the conversation is there and the next turn resumes its se
   await until(() => t.items(thread).filter((i) => i.kind === "end").length === 2);
   expect(starts.map((o) => o.resume)).toEqual([undefined, "scripted-1"]);
   expect(starts[0]?.servers?.mockingbird?.args?.at(-1)).toBe("mcp");
-  expect(starts[0]?.servers?.mockingbird?.env).toEqual({ MOCKINGBIRD_HOME: first.home });
+  expect(starts[0]?.servers?.mockingbird?.env).toEqual({
+    MOCKINGBIRD_HOME: first.home,
+    MOCKINGBIRD_THREAD: String(starts[0]?.dir),
+  });
   expect(t.items(thread).map((i) => i.id)).toContain("2/user");
   // Two servers and two saved turns take over the default 5 s on a Windows runner.
 }, 20_000);

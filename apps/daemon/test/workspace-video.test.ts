@@ -16,6 +16,7 @@ import { type Agent, type Script, scripted } from "@mockingbird/agents";
 import { edit, load } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import type { State, ThreadVideo } from "@mockingbird/wire";
+import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
@@ -27,6 +28,7 @@ const temp = () => {
   return d;
 };
 afterEach(async () => {
+  delete process.env.MOCKINGBIRD_THREAD;
   for (const s of servers.splice(0)) await s.stop();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
@@ -141,6 +143,67 @@ test("each render says which video it's of", async () => {
     "loose.mp4": undefined,
   });
 });
+
+/** The engine's render tool, as the agent in the thread at `dir` calls it (#397). */
+function agentRender(dir: string) {
+  process.env.MOCKINGBIRD_THREAD = dir;
+  const render = mcpTools(
+    async () => ({}),
+    () => {},
+  ).find((t) => t.name === "render");
+  return async (a: Record<string, unknown>) => render?.run(a);
+}
+
+test("in a thread, render refuses what the page wouldn't show, before any work", async () => {
+  const { dir, folder, file } = await setup();
+  const render = agentRender(dir);
+  const clips = [{ from: 0, to: 1 }];
+  // Footage on its own, through the thread's link or where it really is: the timeline never has it.
+  for (const path of [join(dir, "footage", "a.mp4"), join(folder, "footage", "a.mp4")]) {
+    await expect(render({ path, clips })).rejects.toThrow(/videos[\\/]<name>[\\/]project\.json/);
+  }
+  // The project folder's own project file isn't this conversation's.
+  await expect(render({ project: file })).rejects.toThrow(/only sees renders of its project/);
+  // Nor is a render put in the library through the thread's link.
+  const mine = join(dir, "videos", "Film", "project.json");
+  await expect(render({ project: mine, out: join(dir, "footage", "cut.mp4") })).rejects.toThrow(
+    /Leave out `out`/,
+  );
+  expect(readdirSync(join(folder, "footage"))).toEqual(["a.mp4"]);
+});
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "the agent's render of the thread's project is the video the page shows",
+  async () => {
+    const { dir, folder, video } = await setup({
+      footage: (f) => {
+        const made = Bun.spawnSync(
+          [
+            ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+            ...["-i", "testsrc=duration=3:size=320x240:rate=25", "-f", "lavfi"],
+            ...["-i", "sine=frequency=440:duration=3", "-shortest", "-pix_fmt", "yuv420p", f],
+          ],
+          { stdin: "ignore" },
+        );
+        expect(made.exitCode).toBe(0);
+      },
+    });
+    const render = agentRender(dir);
+    // What a real agent did (#397): the footage on its own, which landed in the library.
+    await expect(
+      render({ path: join(dir, "footage", "a.mp4"), clips: [{ from: 0, to: 2 }] }),
+    ).rejects.toThrow(/project/);
+    expect((await video()).outputs).toEqual([]);
+    await render({ project: join(dir, "videos", "Film", "project.json") });
+    const { outputs, timelines } = await video();
+    expect(outputs.map((o) => [o.name, o.video, o.draft])).toEqual([
+      ["videos/Film/project-render-1.mp4", "Film", false],
+    ]);
+    expect(timelines[0]?.clips.length).toBe(1);
+    expect(readdirSync(join(folder, "footage"))).toEqual(["a.mp4"]);
+  },
+  60_000,
+);
 
 test("renders are served whole or in part, and nothing else is", async () => {
   const { r, base, get, thread, dir, video } = await setup();

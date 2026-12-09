@@ -1,4 +1,4 @@
-import type { Answer } from "@mockingbird/wire";
+import type { Answer, Item } from "@mockingbird/wire";
 
 /** One question of an `AskUserQuestion` item, the way the agent asks it. */
 export type Choice = {
@@ -51,6 +51,27 @@ export function summarize(input: unknown, max = 160): string[] {
 
 /** A tool's name without the prefix an agent adds for tools from another program: `mcp__mockingbird__render` is `render`. */
 export const toolLabel = (name: string) => words(name.replace(/^mcp__.*?__/, ""));
+
+/**
+ * What the agent is doing while its turn runs (#398), from the newest tool
+ * still running: a render or a review in words of its own, any other tool by
+ * name, and with none running, working it out.
+ */
+export function doing(items: Item[]): string {
+  const tool = items.findLast((i) => i.kind === "tool" && i.state === "running");
+  if (tool?.kind !== "tool") return "Working";
+  const name = tool.name.replace(/^mcp__.*?__/, "");
+  const input = (tool.input ?? {}) as Record<string, unknown>;
+  if (name === "render" || name === "screen_render") {
+    return input.draft ? "Making a preview" : "Rendering the video";
+  }
+  // A subagent: Claude names the kind it starts, such as mockingbird's reviewer.
+  // Whole word starts only, so "preview" isn't a review, and never the free-text description.
+  if (/\breview/i.test(`${name} ${input.subagent_type ?? ""}`)) {
+    return "Reviewing the video";
+  }
+  return `Working: ${toolLabel(name)}`;
+}
 
 const words = (key: string) => {
   const spaced = key

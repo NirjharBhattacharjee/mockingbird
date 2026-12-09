@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import type { Item } from "@mockingbird/wire";
 import {
   answerChoices,
   answeredText,
   choicesOf,
+  doing,
   summarize,
   toolLabel,
 } from "../src/lib/questions.ts";
@@ -74,6 +76,23 @@ describe("words for people", () => {
     expect(toolLabel("mcp__mockingbird__render")).toBe("Render");
     expect(toolLabel("mcp__plugin_mockingbird_mockingbird__audio_stats")).toBe("Audio stats");
     expect(toolLabel("Bash")).toBe("Bash");
+  });
+
+  test("what the agent is doing: a render, a review, another tool, or working it out", () => {
+    const tool = (name: string, input: object, state = "running") =>
+      ({ id: name, at: 0, kind: "tool", name, state, input }) as Item;
+    expect(doing([])).toBe("Working");
+    expect(doing([tool("mcp__mockingbird__render", { project: "p" })])).toBe("Rendering the video");
+    expect(doing([tool("mcp__mockingbird__render", { draft: true })])).toBe("Making a preview");
+    expect(doing([tool("Task", { subagent_type: "mockingbird:reviewer" })])).toBe(
+      "Reviewing the video",
+    );
+    // "preview" has "review" in it, and a description is free text: neither is a review.
+    expect(doing([tool("Bash", { description: "Render a preview frame" })])).toBe("Working: Bash");
+    expect(doing([tool("mcp__t3-code__preview_snapshot", {})])).toBe("Working: Preview snapshot");
+    expect(doing([tool("mcp__mockingbird__transcribe", {})])).toBe("Working: Transcribe");
+    // A tool that finished isn't what it's doing now.
+    expect(doing([tool("mcp__mockingbird__render", {}, "done")])).toBe("Working");
   });
 
   test("a file shows by its name, never its folder", () => {
