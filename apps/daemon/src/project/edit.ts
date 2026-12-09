@@ -35,19 +35,34 @@ function wantedFrom(
   return out;
 }
 
+/** A set of the project's own fields, the only op that changes its transcription. */
+const setsProject = (o: unknown) => {
+  const { op, id } = (o ?? {}) as { op?: unknown; id?: unknown };
+  return op === "set" && id === undefined;
+};
+
 /**
- * The transcription in effect when the batch's first cut_words or fix_word runs: a set
- * before it changes which words the cut is made on. Ops that fail here fail
- * the real batch too, so the saved one stands then.
+ * The transcription in effect when the batch's cut_words and fix_word run: a set
+ * before them changes which words they're made on. One set between two of them is
+ * refused, as the batch is heard once. A set that fails here fails the real batch
+ * too, so the saved one stands then.
  */
 export function transcriptionAt(p: Project, ops: unknown[]): ModelChoice | undefined {
-  const first = ops.findIndex(hears);
-  if (first < 0) return p.transcription;
-  try {
-    return apply(p, ops.slice(0, first)).project.transcription;
-  } catch {
-    return p.transcription;
+  const choices = ops.flatMap((o, i) => {
+    if (!hears(o)) return [];
+    try {
+      return [apply(p, ops.slice(0, i).filter(setsProject)).project.transcription];
+    } catch {
+      return [p.transcription];
+    }
+  });
+  if (!choices.length) return p.transcription;
+  if (new Set(choices.map((c) => JSON.stringify(c))).size > 1) {
+    throw new Error(
+      "The transcription changes between two cut_words or fix_word ops, which would hear their words differently. Make them in two calls.",
+    );
   }
+  return choices[0];
 }
 
 /**

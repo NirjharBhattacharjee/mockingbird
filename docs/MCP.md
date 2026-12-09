@@ -145,7 +145,7 @@ call and changing the cut doesn't break the timing of what's laid over it
   "de" }`, is the model and language the project's words are heard with,
   when not the user's settings. `transcribe` with the project and a `model`
   or `language` sets it. With the language on `auto`, the language is
-  detected from the first stretch heard (its start, middle and end), as `transcribe` does. **`words`**, `[{ "path", "at", "word" }]`, are words heard wrong and fixed by hand (#408): the word said `at` seconds into the source `path` (its start as heard) reads `word` in `transcribe`, `captions`, `render` and `cut_words`. `fix_word` sets them.
+  detected from the first stretch heard (its start, middle and end), as `transcribe` does. **`words`**, `[{ "path", "at", "word" }]`, are words heard wrong and fixed by hand (#408): the word said `at` seconds into the source `path` (its start as heard) reads `word` in `transcribe`, `captions`, `render` and `cut_words`. `fix_word` sets them. A batch that changes `transcription` between two `cut_words` or `fix_word` ops is refused.
 - **`level`** evens out loudness between sources (#265): `true` for −16
   LUFS, or `{ "target": -18 }`. `render` measures each source's sound once
   (ffmpeg's `ebur128`) and puts a `gain` on all its clips, up to 30 dB either

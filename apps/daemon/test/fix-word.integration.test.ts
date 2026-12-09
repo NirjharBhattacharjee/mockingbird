@@ -14,7 +14,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("fix_word (integration)", 
       const home = join(dir, "home");
       mkdirSync(home);
       const real = saved.home ?? join(homedir(), ".mockingbird");
-      symlinkSync(join(real, "models"), join(home, "models"));
+      // bin too: on Linux and Windows `models pull` puts whisper-server there.
+      for (const d of ["models", "bin"]) symlinkSync(join(real, d), join(home, d));
       process.env.MOCKINGBIRD_HOME = home;
       process.env.MOCKINGBIRD_ASR_MODEL = "ggml-base.en.bin";
       const hello = join(import.meta.dir, "../../../bench/fixtures/hello.wav");

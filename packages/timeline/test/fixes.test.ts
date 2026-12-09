@@ -78,6 +78,25 @@ describe("fix_word", () => {
     expect(fixed(said, fixes, "b.mp4")).toBe(said);
   });
 
+  test("heard again a little later, a fix is still replaced or put back, not doubled", () => {
+    const once = fix(talk(), { text: "jemini", clip: "c1", word: "Gemni" });
+    const later = said.map((w) => ({ ...w, start: w.start + 0.1, end: w.end + 0.1 }));
+    const op = (p: Project, o: Record<string, unknown>) =>
+      apply(p, [{ op: "fix_word", clip: "c1", ...o }], () => later).project;
+    const twice = op(once, { text: "gemni", word: "Gemini" });
+    expect(twice.words).toEqual([{ path: "a.mp4", at: 0.5, word: "Gemini" }]);
+    expect(op(twice, { text: "gemini", word: "Jemini" }).words).toBeUndefined();
+  });
+
+  test("a fixed word keeps the heard one's opening punctuation, unless it brings its own", () => {
+    const read = (heard: string, word: string) =>
+      fixed([{ word: heard, start: 0, end: 1 }], [{ path: "a", at: 0, word }], "a")[0]?.word;
+    expect(read(" (Jemini),", "Gemini")).toBe(" (Gemini),");
+    expect(read(" 'Jemini'", "Gemini")).toBe(" 'Gemini'");
+    expect(read(' "Jemini', "[Gemini]")).toBe(" [Gemini]");
+    expect(read(" 'cause", "because")).toBe(" because");
+  });
+
   test("a fix reaches every spelling of its source, and is replaced or dropped through any", () => {
     // As the engine hears: a path from the project's folder, one list a file.
     const at = (path: string) => resolve("/p", path);

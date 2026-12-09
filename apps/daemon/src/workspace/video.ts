@@ -141,9 +141,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
   /** Changes with the stills of each before and after that the thread's folder has. */
   const pictured = (t: WorkspaceThread, c: Change[]): Changed[] =>
     c.map((x) => {
-      // The same frame of the same file twice is a change drawn over the footage (a title,
-      // an overlay), which a frame of the source can't show (#425): words alone, no pictures.
-      const same = x.before?.path === x.after?.path && x.before?.t === x.after?.t;
+      // The same frame twice is a title or overlay (#425), no pictures; a fixed word's is shown.
+      const same =
+        x.what?.noun !== "word" && x.before?.path === x.after?.path && x.before?.t === x.after?.t;
       return {
         // A shot's path is from the thread's top folder; one without a file here gets no address.
         before: !same && x.before ? stillOf(t, t.dir, x.before.path, x.before.t) : undefined,

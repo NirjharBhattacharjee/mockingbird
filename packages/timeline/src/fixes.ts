@@ -31,11 +31,15 @@ export type Fix = { path: string; at: number; word: string };
  */
 const NEAR = 0.25;
 
-/** `word` with the heard one's leading space and closing punctuation, unless it brings its own. */
+/** Opening brackets and quotes; an apostrophe only when one closes it, so 'cause keeps its own. */
+const OPENING = /^(?:[\p{Ps}\p{Pi}"¿¡]|'(?=.*'\p{P}*$))*/u;
+
+/** `word` with the heard one's leading space and punctuation around it, unless it brings its own. */
 const dress = (heard: string, word: string) => {
   const lead = /^\s*/.exec(heard)?.[0] ?? "";
+  const open = OPENING.exec(heard.trim())?.[0] ?? "";
   const end = /\p{P}*$/u.exec(heard.trim())?.[0] ?? "";
-  return lead + word + (/\p{P}$/u.test(word) ? "" : end);
+  return lead + (OPENING.exec(word)?.[0] ? "" : open) + word + (/\p{P}$/u.test(word) ? "" : end);
 };
 
 /** Index of the word in `words` that starts nearest `at`, within NEAR, or -1. */
@@ -153,13 +157,17 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
     targets.push({ path: c.path, heard: w as Word });
   }
   for (const { path, heard: w } of targets) {
+    const said = words(path);
+    const i = nearest(said, w.start);
     // The word as Whisper heard it, before any fix: a fix back to it is no fix.
-    const raw = words(path)[nearest(words(path), w.start)] ?? w;
-    const at = Math.round(raw.start * 1000) / 1000;
-    const was = p.words?.find((f) => Math.abs(f.at - at) < 1e-3 && sameSource(words, f.path, path));
-    const rest = (p.words ?? []).filter((f) => f !== was);
+    const raw = said[i] ?? w;
+    // The fixes that land on this word, as `put` finds it: heard again, it can have moved.
+    const on = (f: Fix) => sameSource(words, f.path, path) && nearest(said, f.at) === i;
+    const was = p.words?.find(on);
+    const rest = (p.words ?? []).filter((f) => !on(f));
     const same = dress(raw.word, word).trim() === raw.word.trim();
-    // A fix made again keeps its path as first written, so versions see one fix.
+    // A fix made again keeps its path and time as first written, so versions see one fix.
+    const at = was?.at ?? Math.round(raw.start * 1000) / 1000;
     p.words = same ? rest : [...rest, { path: was?.path ?? path, at, word }];
   }
   if (!p.words?.length) delete p.words;
