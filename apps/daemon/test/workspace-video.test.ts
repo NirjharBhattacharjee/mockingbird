@@ -193,6 +193,20 @@ test("in a thread, edit refuses the project's own file and saves no version (#40
   expect(readFileSync(file, "utf8")).toBe(was);
 });
 
+test("in a thread, transcribe won't keep a language on the project's own file (#400)", async () => {
+  const { dir, file } = await setup();
+  process.env.MOCKINGBIRD_THREAD = dir;
+  const transcribe = mcpTools(
+    async () => ({}),
+    () => {},
+  ).find((t) => t.name === "transcribe");
+  const was = readFileSync(file, "utf8");
+  await expect(transcribe?.run({ project: file, language: "de" })).rejects.toThrow(
+    /the project's own copy.*leave it as it is/,
+  );
+  expect(readFileSync(file, "utf8")).toBe(was);
+});
+
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "the agent's render of the thread's project is the video the page shows",
   async () => {

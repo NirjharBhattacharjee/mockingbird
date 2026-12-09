@@ -112,7 +112,11 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
         state={state}
         video={video}
         shown={shown}
-        onPick={(name) => setRender({ name, newest })}
+        // A render picked is of its own video, so the timeline follows it, not a video picked before.
+        onPick={(name) => {
+          setRender({ name, newest });
+          setChosen(undefined);
+        }}
         render={tl?.clips.length ? tl.name : undefined}
         player={player}
         // A new render of the same video opens where the last one was, so a change made there is

@@ -12,6 +12,7 @@ import {
 import { checkChoice, type ModelChoice, mockingbirdHome } from "../runtime.ts";
 import type { Progress } from "../transcript/transcribe.ts";
 import { type Span, sourceWords } from "../transcript/words.ts";
+import { editInThread } from "./thread.ts";
 
 /** What `wanted` asks of a project in `dir`, by absolute path. */
 function wantedFrom(
@@ -88,6 +89,9 @@ export async function projectTranscript(
   choice: ModelChoice,
   progress?: Progress,
 ) {
+  // A model or language given here is saved on the project, so in a thread
+  // it's held to the thread's own project files, as `edit` is (#400).
+  editInThread(file);
   if (load(file).created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
   checkChoice(choice);
   const models = join(mockingbirdHome(), "models");

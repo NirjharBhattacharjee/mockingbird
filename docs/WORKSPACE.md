@@ -269,10 +269,15 @@ that isn't installed is listed and can't be picked, with the reason.
 The user's own agent may have mockingbird's tools set up too, such as
 mockingbird's plugin for Claude Code, which starts an engine of its own,
 whatever version is installed (#418). The instructions name the
-workspace's engine, the tool server called `mockingbird`. The Claude driver
-also leaves out every tool of a plugin's server with the name of one the
-workspace hands over (`mcp__plugin_mockingbird_mockingbird`) and refuses
-any that's still asked for. The protocol for Gemini CLI and OpenCode has no
+workspace's engine, the tool server called `mockingbird`. A server of the
+user's own named `mockingbird` is replaced by the workspace's, but one they
+set up under another name isn't caught: only the instructions cover it. The
+Claude driver leaves out the tools of mockingbird's plugin
+(`mcp__plugin_mockingbird_mockingbird`). A copy under another plugin's name
+can't be left out, since Claude Code's permission rules match a server by
+its whole name, so the driver refuses its tools only when the agent asks
+permission for them. The user's settings may already allow them, or the
+agent may run with permissions bypassed, and then nobody is asked. The protocol for Gemini CLI and OpenCode has no
 way to turn off a tool server the user set up, so there the instructions
 are all, and an up to date engine still finds the thread from the folder
 it was started in.

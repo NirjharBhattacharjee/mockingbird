@@ -182,11 +182,9 @@ function rough(): Timeline {
 }
 
 const change = (text: string, before?: Parameters<typeof still>[0], after?: typeof before) => {
-  const c: Changed = { text };
   const b = before && still(before);
   const a = after && still(after);
-  if (b) c.before = b;
-  if (a) c.after = a;
+  const c: Changed = { text, ...(b && { before: b }), ...(a && { after: a }) };
   return c;
 };
 
@@ -249,8 +247,9 @@ export function fakeVideo(o: {
         const short = { ...rough(), name: "Episode 12 short", clips: rough().clips.slice(1) };
         v.timelines = [rough(), short];
         v.outputs = [
-          { name: "s.webm", url: "", at: now, bytes: 1, draft: true, video: short.name },
-        ];
+          { name: "s.webm", url: "", at: now, bytes: 1, draft: true },
+          { name: "s0.webm", url: "", at: now - 60_000, bytes: 1, draft: true },
+        ].map((o) => ({ ...o, video: short.name }));
       }
       videos.set(thread, v);
     }
