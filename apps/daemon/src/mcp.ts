@@ -48,7 +48,7 @@ import { withKit } from "./motion/kit.ts";
 import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
-import { mockingbirdHome, requireFile, spokenLanguage } from "./runtime.ts";
+import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
 const CAPTIONS = "captions.srt";
@@ -2365,6 +2365,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
       // Absolute paths, since ffmpeg runs in a temp folder.
       run: (a) => {
         const out = a.out === undefined ? undefined : resolve(String(a.out));
+        if (out && !a.draft) notDraft(out);
         renderInThread(a.project === undefined ? undefined : resolve(String(a.project)), out);
         if (a.project !== undefined) {
           projectOnly(a);

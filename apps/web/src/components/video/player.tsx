@@ -5,7 +5,7 @@ import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { ago } from "@/lib/video";
+import { emptied, madeWhen } from "@/lib/video";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -72,13 +72,16 @@ export function Player(props: {
     </p>
   );
 
-  if (!shown) {
+  const none = emptied(shown, props.tl);
+  if (!shown || none) {
     return (
       <div className="grid gap-2">
         <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg bg-neutral-900 px-6 text-center text-neutral-300">
           <Film className="size-7 text-neutral-500" aria-hidden />
           <p className="max-w-xs text-sm text-balance">
-            Your video will show here once the agent renders it.
+            {none
+              ? "This video has no clips yet, so there's nothing to preview."
+              : "Your video will show here once the agent renders it."}
           </p>
           {making ? (
             <span className="grid h-8 content-center gap-1.5 text-xs max-lg:h-10 pointer-coarse:h-10">
@@ -142,7 +145,7 @@ export function Player(props: {
           <>
             <span className="font-medium text-foreground">{shown.draft ? "Preview" : "Final"}</span>
             <span aria-hidden>·</span>
-            <span className="truncate">{ago(shown.at)}</span>
+            <span className="truncate">{madeWhen(shown)}</span>
           </>
         )}
         <span className="ml-auto flex items-center gap-1">
@@ -157,7 +160,7 @@ export function Player(props: {
                 {outputs.map((o) => (
                   <DropdownMenuItem key={o.name} onSelect={() => props.onPick(o.name)}>
                     <Check className={cn(o !== shown && "invisible")} aria-hidden />
-                    {o.draft ? "Preview" : "Final"}, {ago(o.at)}
+                    {o.draft ? "Preview" : "Final"}, {madeWhen(o)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

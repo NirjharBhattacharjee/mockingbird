@@ -1,7 +1,17 @@
 import { expect, test } from "bun:test";
 import type { Item, Output, Timeline } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
-import { ago, blocks, clock, refreshes, shownOf, timelineOf, wait } from "../src/lib/video.ts";
+import {
+  ago,
+  blocks,
+  clock,
+  emptied,
+  madeWhen,
+  refreshes,
+  shownOf,
+  timelineOf,
+  wait,
+} from "../src/lib/video.ts";
 
 const NOW = Date.UTC(2026, 11, 8, 12);
 
@@ -124,4 +134,22 @@ test("a video or render the user picked holds until a newer render arrives", () 
   expect(shownOf(newer.outputs, { name: "b", newest: "c" })?.name).toBe("b");
   // Before anything is rendered, a pick holds too.
   expect(timelineOf({ ...v, outputs: [] }, undefined, { name: "Talk 60s" })?.name).toBe("Talk 60s");
+});
+
+test("a render of an earlier edit says so, in place of when it was made (#403)", () => {
+  const o: Output = { name: "a.mp4", url: "", at: NOW - 120_000, bytes: 1, draft: true };
+  expect(madeWhen(o, NOW)).toBe("2 minutes ago");
+  expect(madeWhen({ ...o, stale: true }, NOW)).toBe("from before the last change");
+});
+
+test("a video emptied under its render has nothing to preview (#403)", () => {
+  const tl = (name: string, clips: number) =>
+    ({ name, clips: Array.from({ length: clips }, () => ({})) }) as unknown as Timeline;
+  const o: Output = { name: "a.mp4", url: "", at: NOW, bytes: 1, draft: true, video: "Film" };
+  expect(emptied(o, tl("Film", 0))).toBe(true);
+  expect(emptied({ ...o, video: undefined }, tl("Film", 0))).toBe(true);
+  expect(emptied(o, tl("Film", 1))).toBe(false);
+  // A render of another video is still that video's picture.
+  expect(emptied(o, tl("Short", 0))).toBe(false);
+  expect(emptied(undefined, tl("Film", 0))).toBe(false);
 });

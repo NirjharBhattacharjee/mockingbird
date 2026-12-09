@@ -161,6 +161,8 @@ export type Output = {
   bytes: number;
   draft: boolean;
   video?: string;
+  /** True when its video's project file changed after it was made (#403): it's of an earlier edit. */
+  stale?: boolean;
 };
 
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */

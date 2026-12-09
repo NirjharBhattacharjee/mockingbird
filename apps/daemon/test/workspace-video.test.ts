@@ -207,6 +207,23 @@ test("in a thread, transcribe won't keep a language on the project's own file (#
   expect(readFileSync(file, "utf8")).toBe(was);
 });
 
+test("in a thread, transcribe still reads the project's own file when it saves nothing", async () => {
+  const { dir, file } = await setup();
+  process.env.MOCKINGBIRD_THREAD = dir;
+  const transcribe = mcpTools(
+    async () => ({}),
+    () => {},
+  ).find((t) => t.name === "transcribe");
+  const was = readFileSync(file, "utf8");
+  // The fake footage can't be heard, so it fails, but not because the file is the project's.
+  const said = await Promise.resolve(transcribe?.run({ project: file })).then(
+    () => "",
+    (e: Error) => e.message,
+  );
+  expect(said).not.toMatch(/the project's own copy/);
+  expect(readFileSync(file, "utf8")).toBe(was);
+});
+
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "the agent's render of the thread's project is the video the page shows",
   async () => {
@@ -231,8 +248,8 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     expect((await video()).outputs).toEqual([]);
     await render({ project: join(dir, "videos", "Film", "project.json") });
     const { outputs, timelines } = await video();
-    expect(outputs.map((o) => [o.name, o.video, o.draft])).toEqual([
-      ["videos/Film/project-render-1.mp4", "Film", false],
+    expect(outputs.map((o) => [o.name, o.video, o.draft, o.stale])).toEqual([
+      ["videos/Film/project-render-1.mp4", "Film", false, undefined],
     ]);
     expect(timelines[0]?.clips.length).toBe(1);
     expect(readdirSync(join(folder, "footage"))).toEqual(["a.mp4"]);

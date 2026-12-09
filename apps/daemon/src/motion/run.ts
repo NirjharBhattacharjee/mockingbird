@@ -6,7 +6,7 @@ import { clock } from "../clock.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { probe } from "../inspect/probe.ts";
 import { findChrome, fontFaces } from "../models.ts";
-import { requireFile } from "../runtime.ts";
+import { notDraft, requireFile } from "../runtime.ts";
 import { withKit } from "./kit.ts";
 
 const MOTION_RUNNER = join(import.meta.dir, "runner.ts");
@@ -91,6 +91,7 @@ export function makeMotion(host: Host): Motion {
   ): Promise<string> {
     requireFile(script, "Script");
     if (path) requireFile(path, "File");
+    if (out) notDraft(out);
     if (!/\.html?$/i.test(script)) {
       throw new Error(
         `motion renders an HTML page; ${script} isn't one. Canvas scripts went with the Canvas engine (#169): draw on a <canvas> in a page, with the kit's page() (guide("motion-graphics")).`,

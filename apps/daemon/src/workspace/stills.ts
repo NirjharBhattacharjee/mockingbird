@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -27,6 +27,34 @@ async function turn<T>(work: () => Promise<T>): Promise<T> {
 /** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
 const FORMATS =
   "mov,matroska,avi,mpegts,mpeg,flv,asf,mxf,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,gif,apng";
+
+/** The most the stills folder holds, in bytes (#426). */
+const LIMIT = 100 * 1024 * 1024;
+
+/**
+ * Removes the oldest stills in `folder` until the rest fit in `max` bytes.
+ * ponytail: oldest made goes first, not least used; a still removed while
+ * a page shows it is made again when it's asked for.
+ */
+export function trim(folder: string, max = LIMIT): void {
+  const all = readdirSync(folder)
+    .filter((f) => f.endsWith(".jpg") && !f.includes(".part."))
+    .flatMap((f) => {
+      const s = statSync(join(folder, f), { throwIfNoEntry: false });
+      return s ? [{ f, at: s.mtimeMs, size: s.size }] : [];
+    })
+    .sort((a, b) => b.at - a.at);
+  let total = 0;
+  for (const s of all) {
+    total += s.size;
+    if (total <= max) continue;
+    try {
+      rmSync(join(folder, s.f), { force: true });
+    } catch {
+      // Open elsewhere, as Windows refuses: it goes on a later trim.
+    }
+  }
+}
 
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
 const making = new Map<string, Promise<string | undefined>>();
@@ -74,6 +102,7 @@ export function still(
       return;
     }
     renameSync(part, file);
+    trim(folder);
     return file;
   }).finally(() => making.delete(key));
   making.set(key, made);

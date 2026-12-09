@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { newThread } from "@mockingbird/versions";
@@ -19,6 +19,7 @@ import type { Drafts } from "./draft.ts";
 import { files } from "./files.ts";
 import { hand } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
+import { remove, renders } from "./renders.ts";
 import { type Context, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { video } from "./video.ts";
 
@@ -198,6 +199,11 @@ export function api(
         ws.changeThread(t.id, { title: titleOf(c.title) });
       }
       if (c.archived !== undefined) ws.changeThread(t.id, { archived: c.archived === true });
+      // A settled thread's previews go, and its full renders stay (#426).
+      if (c.archived === true) {
+        await drafts.stop(t.id);
+        if (!turns.running(t.id)) remove(t.dir, renders(t.dir));
+      }
       ctx.changed();
       return {};
     }
@@ -218,9 +224,16 @@ export function api(
     if (inside !== name) throw new Refuse(400, "That file name can't be used. Rename the file.");
     mkdirSync(folder, { recursive: true });
     const out = Bun.file(path).writer();
-    // Streamed to disk: a video can be bigger than memory.
-    for await (const chunk of req.body ?? []) out.write(chunk);
-    await out.end();
+    try {
+      // Streamed to disk: a video can be bigger than memory.
+      for await (const chunk of req.body ?? []) out.write(chunk);
+      await out.end();
+    } catch (error) {
+      // A send cut off part way leaves nothing behind (#426).
+      await Promise.resolve(out.end()).catch(() => {});
+      rmSync(folder, { recursive: true, force: true });
+      throw error;
+    }
     return { path };
   }
 

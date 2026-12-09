@@ -316,6 +316,7 @@ export function fakeVideo(o: {
         changes: [{ text: `The video is back to how it was at “${to.title}”.` }],
       });
       v.canKeep = true;
+      for (const x of v.outputs) x.stale = true;
     },
     keep: async (thread: string) => {
       made(thread).canKeep = false;

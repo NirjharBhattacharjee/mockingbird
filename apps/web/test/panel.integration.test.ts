@@ -102,6 +102,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     );
     await page.click("Go back", '[role="dialog"] button');
     await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+    // The picture is of the edit before going back, and says so (#403).
+    await page.until(`${PANEL}.innerText.includes("from before the last change")`);
 
     await page.click("Keep this version", '[aria-label="Video"] button');
     await page.until(
@@ -161,6 +163,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 2`);
     await Bun.sleep(300);
     expect(await page.eval<string>(which)).toBe("Episode 12");
+    // A clip picked there, whose id the other video's clip has too.
+    await page.click("All rows", '[aria-label="Video"] button');
+    await page.until(`${PANEL}.querySelector('[data-row="Sound"]')`);
+    await page.eval(`${PANEL}.querySelector('[data-row="Clips"] button[title="Intro"]').click()`);
+    await page.until(`${PANEL}.querySelector('[aria-pressed="true"]')`);
     // Picking a render then shows that render's video on the timeline, not the one picked before.
     // The menu opens on a real press, not a scripted click.
     const at = await page.eval<{ x: number; y: number }>(
@@ -172,6 +179,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.eval(`document.querySelectorAll('[role="menuitem"]')[1].click()`);
     await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 1`);
     expect(await page.eval<string>(which)).toBe("Episode 12 short");
+    // The pick was of the other video, so nothing here is picked.
+    expect(await count(page, '[aria-pressed="true"]')).toBe(0);
   }, 30_000);
 
   test("narrow windows switch between the conversation and the video", async () => {

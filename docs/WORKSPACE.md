@@ -101,9 +101,9 @@ in a rendered video.
 | Versions | a git repository inside the project folder |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
-| Files attached to a message from a browser | `~/.mockingbird/uploads/` |
+| Files attached to a message from a browser | `~/.mockingbird/uploads/`; one whose sending stops part way is removed |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it |
-| Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/` |
+| Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first |
 
 Threads live outside `.git` because an agent refuses to edit files under it
 (measured on #364). Footage and assets are never copied per thread. A
@@ -116,7 +116,8 @@ Beside the conversation the page shows the thread's video (#382), from
 `GET /api/threads/:id/video`: its renders (the `render` tool writes
 `<project>-render-N.mp4` beside the project file, and a draft
 `<project>-draft-N.mp4`; a file still being written, or one the project
-plays, isn't listed), its last 30 versions with what each changed, and
+plays, isn't listed, and of each video's drafts only the newest is), its
+last 30 versions with what each changed, and
 a timeline per project file. A render says which video it's of when its
 name starts with a project file's name, or when its folder holds only one.
 The timeline shows the video the picture is of (#401): the one the user
@@ -132,8 +133,16 @@ the picture. The video has `captionsY` when its captions are on. A text or
 captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most; with
-no ffmpeg the page shows none. Going back restores a version in the
-thread as a new version. Keeping saves the project folder's own work, then
+no ffmpeg the page shows none. A change whose before and after are the
+same frame of the same file, such as a title's words or an overlay's
+place, has its sentence and no pictures (#425): a frame of the source
+can't show what the render draws over it. A render made before its
+video's project file last changed says `stale`, and the page labels it
+"from before the last change" (#403); a video emptied of clips shows that
+there's nothing to preview in place of the old picture. Going back
+restores a version in the thread as a new version, and starts a draft of
+the video it restored, as a change by hand does, when that video has
+clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. While the agent is
 working both are refused with a 409 and a sentence saying to wait, and the
@@ -148,7 +157,9 @@ link leads, and took the project folder's own `videos/` for the place to
 edit, once deleting a file there (#400). So in a thread `edit` refuses any
 project file but the thread's own, reading included, with a sentence that
 says the outside file is the project's own copy, to leave it as it is, and
-which file to edit instead. The agent is also told to use paths through
+which file to edit instead. `transcribe` of a project is held the same
+way only when it saves a `model` or `language` on it; reading the words of
+any project file is allowed. The agent is also told to use paths through
 the thread's folder. `screen_render`, `motion` and `look` aren't held to
 it yet, and their renders can still land beside their source, outside the
 thread: holding them needs the check moved below the project domain,
@@ -212,6 +223,17 @@ yet, so today the page hears the start and the end. Both routes wait while
 the agent is working. A video with titles or graphics still needs its look
 approved in the conversation before a draft of it is made, and the page
 can't approve one.
+
+What's kept and what's cleared (#426). Full renders are the user's and
+are never removed. Drafts are previews: when one finishes, the older
+drafts of its video go, with their captions, unless the agent's turn is
+running there. The agent's own drafts go the same way the next time the
+page lists the thread's video while nothing is running there. Settling a
+thread (archiving it) removes all its drafts and keeps its full renders,
+so a thread taken out of the archive shows no preview until a new one is
+made. Only files `render` named as drafts, finished and in the thread's
+folder, are ever removed; `render`, `motion` and `screen_normalize` refuse
+to give anything else such a name.
 
 Each project has a library (#392), opened from the project in the list
 and shown over the page, so the thread underneath keeps its conversation

@@ -89,9 +89,6 @@ export async function projectTranscript(
   choice: ModelChoice,
   progress?: Progress,
 ) {
-  // A model or language given here is saved on the project, so in a thread
-  // it's held to the thread's own project files, as `edit` is (#400).
-  editInThread(file);
   if (load(file).created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
   checkChoice(choice);
   const models = join(mockingbirdHome(), "models");
@@ -101,6 +98,9 @@ export async function projectTranscript(
   // A model or language given here is kept on the project, over what it had,
   // so cut_words, captions and render hear the words this transcript shows.
   if (choice.model || choice.language) {
+    // Saved on the project, so in a thread it's held to the thread's own
+    // project files, as `edit` is (#400). Only reading them never is.
+    editInThread(file);
     const transcription = { ...load(file).project.transcription, ...choice };
     edit(file, [{ op: "set", transcription }]);
   }
