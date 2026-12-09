@@ -276,8 +276,8 @@ export function api(
         } catch {
           throw new Refuse(400, UNREAD);
         }
-        // Every change is an object; JSON that's a string, a number or a list isn't one (#428).
-        if (body !== null && (typeof body !== "object" || Array.isArray(body))) {
+        // Every change is an object; JSON that's null, a string, a number or a list isn't one (#428).
+        if (body === null || typeof body !== "object" || Array.isArray(body)) {
           throw new Refuse(400, UNREAD);
         }
         return Response.json(await change(url.pathname, body));

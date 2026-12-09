@@ -51,7 +51,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
             `!window.old && document.body.innerText.includes("This video's file is damaged")`,
           );
           expect(await body()).not.toContain("Nothing is on the timeline yet.");
-          expect(await body()).toContain("aren't saved as a version");
+          expect(await body()).toContain("aren't a version yet");
           await page.click("Go back to this", '[aria-label="Video"] button');
           await page.click("Go back", '[role="dialog"] button:not([aria-label])');
           await page.until(`!document.body.innerText.includes("This video's file is damaged")`);

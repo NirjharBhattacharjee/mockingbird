@@ -53,7 +53,7 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
       <ol className="grid gap-3">
         {video.versions.map((v, n) => (
           <Card key={v.id} version={v} now={n === 0} onCompare={setComparing}>
-            {/* The newest too, when there are changes since that it would undo. */}
+            {/* The newest too, when there are changes since: going back to it saves them first. */}
             {(n > 0 || video.unsaved) && (
               <Button
                 variant="outline"

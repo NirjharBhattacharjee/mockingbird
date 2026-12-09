@@ -207,15 +207,16 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     } catch {
       // A thread whose folder is gone has no videos to be damaged.
     }
+    const dirty = unsaved(t.dir);
     let canKeep = false;
     try {
-      canKeep = differs(t.dir);
+      canKeep = differs(t.dir, dirty);
     } catch {
       // Without a project to compare with there's nothing to keep.
     }
     const rendering = drafts.rendering(t.id);
     // While a turn runs, the agent's changes are on their way to a version.
-    const behind = !turns.running(t.id) && unsaved(t.dir);
+    const behind = !turns.running(t.id) && dirty;
     return {
       outputs,
       versions: shown,

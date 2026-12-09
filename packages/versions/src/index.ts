@@ -3,6 +3,7 @@ export {
   goBack,
   initProject,
   ownCopy,
+  plainText,
   projectId,
   projectOf,
   saveNow,

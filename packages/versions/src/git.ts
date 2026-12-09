@@ -27,6 +27,10 @@ const EXCLUDE = `# Written by mockingbird: version the edit (project files, page
 /renders/
 `;
 
+/** Text without control characters, which a paste can carry and a version's note can't (#428). */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
+export const plainText = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+
 export type Run = { ok: boolean; out: string; err: string };
 
 /**
@@ -37,9 +41,12 @@ export type Run = { ok: boolean; out: string; err: string };
  */
 export function git(dir: string, args: string[]): Run {
   for (let tries = 0; ; tries++) {
-    const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.quotePath=false", ...args], {
-      stdin: "ignore",
-    });
+    // autocrlf off: Windows' git turns it on for everyone, and a project file
+    // put back from a version would come back with CRLF line ends.
+    const r = Bun.spawnSync(
+      ["git", "-C", dir, "-c", "core.quotePath=false", "-c", "core.autocrlf=false", ...args],
+      { stdin: "ignore" },
+    );
     const run = { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString().trim() };
     if (run.ok || !run.err.includes("index.lock") || tries >= 20) return run;
     Bun.sleepSync(100);
@@ -188,10 +195,8 @@ export function saveNow(dir: string, note?: string): string | undefined {
   if (git(top, ["diff", "--cached", "--quiet"]).ok) return; // nothing to save
   const list = changes(top, head(top) ?? "root", "");
   // A title's words can hold a control character, and a version's note can't (#428).
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
-  const plain = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
-  const title = plain(note ?? titleOf(list));
-  const body = plain(list.map((c) => `- ${c.text}`).join("\n"));
+  const title = plainText(note ?? titleOf(list));
+  const body = plainText(list.map((c) => `- ${c.text}`).join("\n"));
   must(top, ["commit", "-q", "--no-verify", "-m", title, "-m", body]);
   return title;
 }

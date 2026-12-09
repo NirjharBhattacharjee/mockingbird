@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scripted } from "@mockingbird/agents";
 import { load } from "@mockingbird/timeline";
@@ -48,7 +48,7 @@ test("keeping a thread whose name has a control character in it works", async ()
 
 test("a body that isn't an object is refused in words", async () => {
   const { call } = await setup();
-  for (const body of ['"abc"', "5", "[]", "true"]) {
+  for (const body of ['"abc"', "5", "[]", "true", "null"]) {
     const r = await call("/api/projects", body);
     expect(r.status).toBe(400);
     expect(String(r.json.error)).toBe(
@@ -113,6 +113,23 @@ test("a video whose project file is damaged is named, and its last good version 
   expect(readFileSync(file, "utf8")).toBe(good);
   expect((await video()).damaged).toBeUndefined();
 });
+
+// chmod can't make a file unreadable on Windows, or to root.
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a video file that can't be read is named with the other damaged ones",
+  async () => {
+    const { file, video } = await setup();
+    const other = join(dirname(dirname(file)), "Other", "project.json");
+    mkdirSync(dirname(other));
+    writeFileSync(other, "{ not json");
+    chmodSync(file, 0);
+    try {
+      expect((await video()).damaged).toEqual(["Film", "Other"]);
+    } finally {
+      chmodSync(file, 0o644);
+    }
+  },
+);
 
 test("keeping or going back in a thread whose folder is gone says so in words", async () => {
   const { call, thread, dir, video } = await setup();

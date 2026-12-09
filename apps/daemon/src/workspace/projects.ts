@@ -102,7 +102,12 @@ export function damagedVideos(dir: string): string[] {
     .sort()
     .filter((d) => {
       const file = join(inVideos, d, "project.json");
-      return isA(file, "isFile") && !read(readFileSync(file, "utf8"));
+      if (!isA(file, "isFile")) return false;
+      try {
+        return !read(readFileSync(file, "utf8"));
+      } catch {
+        return true; // a file that can't be read is as damaged as one that isn't a project file
+      }
     });
 }
 

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -188,6 +189,23 @@ test("a file sent from a browser comes in, and the copy it was sent as is remove
   ]);
   expect(existsSync(dirname(sheet))).toBe(false);
   expect(existsSync(mine) && existsSync(refused)).toBe(true);
+});
+
+test("a file sent from a browser isn't kept when the project's folder is gone", async () => {
+  const { r, base, make, add, project } = await start();
+  const res = await fetch(`${base}/api/uploads?name=drop.png`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${r.token}`, "content-type": "application/octet-stream" },
+    body: "a picture",
+  });
+  const sent = ((await res.json()) as { path: string }).path;
+  const mine = make("mine.png");
+  renameSync(project.dir, `${project.dir}-moved`);
+  const refused = await add([sent, mine]);
+  expect(refused.status).toBe(404);
+  expect(refused.error).toStartWith("This project's folder can't be found");
+  expect(existsSync(dirname(sent))).toBe(false);
+  expect(existsSync(mine)).toBe(true); // a file from anywhere else on this computer is left alone
 });
 
 test("a library file is served whole or in part, and nothing outside the library is", async () => {

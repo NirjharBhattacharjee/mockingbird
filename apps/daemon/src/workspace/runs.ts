@@ -1,6 +1,6 @@
 import type { Agent, AgentEvent, Session, ToolServer } from "@mockingbird/agents";
 import type { Workspace, WorkspaceThread } from "@mockingbird/store";
-import { saveVersion } from "@mockingbird/versions";
+import { plainText, saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
 import { startOptions } from "./instructions.ts";
 import { recordUsage } from "./usage.ts";
@@ -70,9 +70,7 @@ type Turn = {
 };
 type Live = { session?: Session; turn?: Turn };
 
-/** Text without control characters, which a paste can carry and a version's note can't (#428). */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
-export const plainText = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+export { plainText };
 
 /** A thread's title from what the user wrote: the first line, cut at a word when it's long. */
 export function titleOf(text: string, max = 60): string {

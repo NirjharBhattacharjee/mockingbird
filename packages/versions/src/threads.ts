@@ -153,17 +153,18 @@ const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tr
  * Whether the thread at `dir` holds an edit the project folder doesn't have
  * as its latest. Work a failed save left unsaved counts: keeping saves it first.
  */
-export function differs(dir: string): boolean {
-  return tree(dir) !== tree(threadDir(dir, "")) || unsaved(dir);
+export function differs(dir: string, dirty = unsaved(dir)): boolean {
+  return dirty || tree(dir) !== tree(threadDir(dir, ""));
 }
 
 /**
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
  * thread and laid over the video. Without them the kept edit would name
- * files that only the thread has.
+ * files that only the thread has. Adds each file it makes to `made`, so a
+ * keep that fails can take them away again.
  */
-function carry(dir: string, main: string): void {
+function carry(dir: string, main: string, made: string[]): void {
   for (const name of must(dir, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean)) {
     const file = join(dir, name);
     const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
@@ -178,6 +179,7 @@ function carry(dir: string, main: string): void {
       // A link is the project's own file already. Only what the thread made is copied.
       if (existsSync(to) || !lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
       mkdirSync(dirname(to), { recursive: true });
+      made.push(to); // before the copy: one cut short by a full disk is taken away too
       copyFileSync(from, to);
     }
   }
@@ -195,21 +197,36 @@ export function keep(dir: string, title: string): string {
     saveNow(dir);
     saveNow(main);
   } catch (error) {
-    throw new Error(
-      `Your latest changes couldn't be saved, so nothing was changed: ${(error as Error).message}`,
-    );
+    console.error(`mockingbird: keeping: ${(error as Error).message}`);
+    throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
-  // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
-  must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+  const made: string[] = [];
   try {
-    carry(dir, main);
+    // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
+    must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+    carry(dir, main, made);
     return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
   } catch (error) {
+    // The full reason can name a path or be git's own words: it goes to the log, not the user.
+    console.error(`mockingbird: keeping: ${(error as Error).message}`);
     // The project's edit was saved just above, so putting it back loses nothing (#428).
-    git(main, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
-    throw new Error(
-      `This edit couldn't be kept, so nothing was changed: ${(error as Error).message}`,
-    );
+    // Only files this keep copied in are taken away; none of them was there before.
+    for (const file of made) {
+      try {
+        rmSync(file, { force: true });
+      } catch {
+        // A media file left over is harmless: versions never hold one.
+      }
+    }
+    try {
+      must(main, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
+    } catch (undo) {
+      console.error(`mockingbird: keeping, putting the project back: ${(undo as Error).message}`);
+      throw new Error(
+        "This edit couldn't be kept, and the project couldn't be put back as it was. Its latest version is still there to go back to.",
+      );
+    }
+    throw new Error("This edit couldn't be kept, so nothing was changed.");
   }
 }

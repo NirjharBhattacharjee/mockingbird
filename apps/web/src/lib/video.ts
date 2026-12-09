@@ -100,4 +100,4 @@ export const damagedSaid = (name: string, several: boolean) =>
 
 /** What the versions say when the thread holds changes no version has (#428, #415). */
 export const UNSAVED =
-  "The latest changes to this video aren't saved as a version, so going back won't bring them back. Going back to the newest version undoes them.";
+  "The latest changes to this video aren't a version yet. Going back saves them as one first, so they can be brought back.";
