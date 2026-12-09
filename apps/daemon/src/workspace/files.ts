@@ -3,9 +3,9 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
 import { importFile, kindOf, library, linkThreads } from "./library.ts";
+import { DRAFT, renders, send } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
-import { DRAFT, renders, send } from "./video.ts";
 
 /**
  * A project's library for the page (#392): what's in it, its finished
