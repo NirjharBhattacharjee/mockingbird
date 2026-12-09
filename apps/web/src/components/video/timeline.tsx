@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { damagedSaid } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { CaptionWords } from "./caption-words";
 import { Inspector, type Kind } from "./inspector";
 import type { Hand } from "./picture";
 import { Row, Ruler } from "./row";
@@ -220,20 +221,15 @@ export function TimelineView(props: {
               onOps={edit}
             />
           ) : picked?.kind === CAPTIONS && captions ? (
-            <section
-              aria-label="Captions"
-              className="grid gap-2 rounded-lg border bg-card p-3 text-card-foreground"
-            >
-              <h3 className="flex text-sm font-medium">
-                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
-                  Captions
-                </span>
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                The words on screen as they're spoken. To move them, drag them up or down in the
-                picture.
-              </p>
-            </section>
+            <CaptionWords
+              thread={thread}
+              video={tl.name}
+              version={video.versions[0]?.id}
+              disabled={off}
+              locked={working}
+              onSeek={props.onSeek}
+              onOps={edit}
+            />
           ) : (
             !working && (
               <p className="text-xs text-muted-foreground">

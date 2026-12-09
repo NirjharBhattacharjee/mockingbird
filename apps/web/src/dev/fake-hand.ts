@@ -43,6 +43,10 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
       tl.clips.push({ id: `c${n}`, start: 0, length: 0, label: op.name, from: 0, to: 10 });
       return `Added “${op.name}”.`;
     }
+    if (op.op === "fix_word") {
+      if (!tl.captions) throw new Error("This video has no captions.");
+      return `Fixed a word in the captions to read “${op.word}”.`;
+    }
     if (op.op === "captions") {
       if (!tl.captions) throw new Error("This video has no captions to move.");
       if (!inside(op.y)) throw new Error(OUTSIDE);

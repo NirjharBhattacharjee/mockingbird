@@ -9,6 +9,8 @@ import {
   places,
   plainWords,
   spoken,
+  stamp,
+  starts,
   str,
   type Word,
   type Words,
@@ -191,4 +193,22 @@ export function fixChanges(a: Fix[] = [], b: Fix[] = []) {
       .filter(([k]) => !now.has(k))
       .map(([, f]) => said(f, `"${f.word}" reads as heard again`, "put back")),
   ];
+}
+
+/**
+ * Every word in the cut, a line each, tab between the fields: its time in the
+ * finished video, its clip, the seconds into that clip it's said at (its
+ * middle, so fix_word's `clip` and `at` name it and no word beside it) and the
+ * word, fixes put in. The workspace reads it to fix a word by hand (#408).
+ */
+export function wordList(p: Project, file: string, words: Words): string {
+  const { at } = starts(p);
+  const lines = [`${file}: every word in the cut: time, clip, at (seconds into the clip), word`];
+  for (const c of p.clips) {
+    for (const w of wordsIn(c, heard(p, words)(c.path))) {
+      const into = Math.round((((w.start + w.end) / 2 - c.from) / (c.speed ?? 1)) * 1000) / 1000;
+      lines.push([stamp((at.get(c.id) ?? 0) + into), c.id, into, w.word.trim()].join("\t"));
+    }
+  }
+  return lines.join("\n");
 }

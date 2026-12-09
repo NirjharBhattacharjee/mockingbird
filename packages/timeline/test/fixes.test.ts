@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { describe as changes } from "../src/changes.ts";
-import { apply, check, compile, fixed, outline, type Project, transcript } from "../src/index.ts";
+import {
+  apply,
+  check,
+  compile,
+  fixed,
+  outline,
+  type Project,
+  transcript,
+  wordList,
+} from "../src/index.ts";
 
 /** Words caption fixes are made on (#408): "Gemini" misheard twice, once as "Jemmy nigh". */
 const said = (
@@ -162,4 +171,27 @@ describe("fix_word", () => {
     ]);
     expect(changes(p, talk())[0]?.text).toBe('"Gemini" reads as heard again');
   });
+});
+
+test("the word list gives each word's clip and at, which fix_word takes back (#408)", () => {
+  // c2 at double speed: its words are half as far into it in the finished video.
+  const p = check({ ...talk(), clips: [talk().clips[0], { ...talk().clips[1], speed: 2 }] });
+  const lines = wordList(p, "p.json", words).split("\n").slice(1);
+  expect(lines).toEqual([
+    "0:00.20\tc1\t0.2\tToday",
+    "0:00.70\tc1\t0.7\tJemini",
+    "0:01.13\tc1\t1.125\tships,",
+    "0:01.40\tc2\t0.05\tand",
+    "0:01.78\tc2\t0.425\tJemini",
+    "0:01.99\tc2\t0.638\twins.",
+  ]);
+  // Each line's clip and at name that word and no other, the fix shows in the list.
+  for (const line of lines) {
+    const [, clip, at] = line.split("\t");
+    const q = fix(p, { clip, at: Number(at), word: "X" });
+    const now = wordList(q, "p.json", words).split("\n").slice(1);
+    const changed = now.filter((l, i) => l !== lines[i]);
+    expect(changed).toEqual([now[lines.indexOf(line)] as string]);
+    expect(changed[0]).toMatch(/\tX[,.]?$/);
+  }
 });

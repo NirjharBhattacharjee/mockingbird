@@ -17,12 +17,14 @@ import type {
 import { type AgentsView, describe } from "./agents.ts";
 import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
+import { type AskEngine, askEngine } from "./engine.ts";
 import { files } from "./files.ts";
 import { hand, type Probe } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { video } from "./video.ts";
+import { captionWords } from "./words.ts";
 
 /** The routes in `packages/wire`, each answering JSON. */
 
@@ -31,7 +33,7 @@ const str = (v: unknown): v is string => typeof v === "string" && plainText(v).t
 const UNREAD = "That request couldn't be read. Reload the page and try again.";
 
 export function api(
-  ctx: Context & { home: string; probe?: Probe },
+  ctx: Context & { home: string; probe?: Probe; ask?: AskEngine },
   turns: Runs,
   drafts: Drafts,
   about: AgentsView,
@@ -43,7 +45,8 @@ export function api(
     gone.check(id);
     findThread(id);
   };
-  const byHand = hand(ctx, turns, drafts, still, ctx.probe);
+  const byHand = hand(ctx, turns, drafts, still, ctx.probe, ctx.ask);
+  const words = captionWords(ctx, ctx.ask ?? askEngine);
   const library = files(ctx);
 
   const thread = (t: WorkspaceThread): Thread => ({
@@ -301,14 +304,11 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
-        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output)$/);
+        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output|captions)$/);
         if (req.method === "GET" && seen) {
-          return await side.get(
-            findThread(decodeURIComponent(seen[1] as string)),
-            seen[2] as string,
-            req,
-            url,
-          );
+          const t = findThread(decodeURIComponent(seen[1] as string));
+          if (seen[2] === "captions") return Response.json(await words(t, url));
+          return await side.get(t, seen[2] as string, req, url);
         }
         const held = url.pathname.match(
           /^\/api\/projects\/([^/]+)\/library(?:\/(file|video|thumb))?$/,

@@ -5,6 +5,7 @@ import { type Agent, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage, ThreadVideo } from "@mockingbird/wire";
 import type { StartDraft } from "../src/workspace/draft.ts";
+import type { AskEngine } from "../src/workspace/engine.ts";
 import type { Probe } from "../src/workspace/hand.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
@@ -86,6 +87,7 @@ export async function setup(
     real?: boolean;
     footage?: (f: string) => void;
     probe?: Probe;
+    ask?: AskEngine;
   } = {},
 ) {
   const home = temp();
@@ -97,6 +99,7 @@ export async function setup(
     agents: o.agents ?? [scripted()],
     ...(!o.real && { draft: engine.start }),
     ...(o.probe && { probe: o.probe }),
+    ...(o.ask && { ask: o.ask }),
   });
   servers.push(r);
   const base = `http://127.0.0.1:${r.port}`;

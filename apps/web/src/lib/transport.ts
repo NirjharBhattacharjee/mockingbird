@@ -1,6 +1,7 @@
 import type {
   AgentsReport,
   AnswerQuestion,
+  CaptionWords,
   ClientMessage,
   GoBack,
   HandEdit,
@@ -45,6 +46,8 @@ export type Transport = {
   answer(thread: string, a: AnswerQuestion): Promise<void>;
   /** The video beside a thread. An error with `status` 404 means this server has no such side. */
   video(thread: string): Promise<ThreadVideo>;
+  /** A video's caption words, as the engine hears them, with any fixes in (#408). */
+  captions(thread: string, video: string): Promise<CaptionWords>;
   back(thread: string, g: GoBack): Promise<void>;
   keep(thread: string): Promise<void>;
   /** A change made by hand on the timeline, saved as one version. */
@@ -147,6 +150,7 @@ export function http(): Transport {
     stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),
     video: (t) => call<ThreadVideo>(`/api/threads/${id(t)}/video`),
+    captions: (t, v) => call<CaptionWords>(`/api/threads/${id(t)}/captions?video=${id(v)}`),
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
     keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),

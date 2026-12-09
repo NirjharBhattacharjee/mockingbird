@@ -1449,4 +1449,4 @@ export function wanted(
 }
 
 export { edit, load, save } from "./file.ts";
-export { type Fix, fixed } from "./fixes.ts";
+export { type Fix, fixed, wordList } from "./fixes.ts";

@@ -1,4 +1,5 @@
 import type { Answer, Effort } from "@mockingbird/agents/types";
+import type { FixWord } from "./captions.ts";
 
 /**
  * What the workspace's server and its page say to each other (#376). Types
@@ -17,7 +18,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/send          Send            → {}
  *   POST /api/threads/:id/stop or /delete   {}          → {}
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
- *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo
+ *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo; /captions: captions.ts
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
  *   GET  /api/threads/:id/output?name=  a render, with Range; &download: to save → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
@@ -37,6 +38,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  */
 
 export type * from "./agents.ts";
+export type * from "./captions.ts";
 export type * from "./library.ts";
 export { kindOf } from "./library.ts";
 export { folderName } from "./names.ts";
@@ -274,7 +276,8 @@ export type HandOp =
   /** Moves the captions up or down. Refused when the video has none. */
   | { op: "captions"; y: number }
   /** The library's footage called `name`, whole, at the end; a thread with no video gets one called `video` (#407). */
-  | { op: "add"; name: string };
+  | { op: "add"; name: string }
+  | FixWord;
 
 /** Asks for a draft of `video` as the thread has it now, or with `full` the full video, copied to the project's `renders/` (#427). Refused with a 409 while the agent is working or one is already on its way. */
 export type RenderDraft = { video: string; full?: boolean };

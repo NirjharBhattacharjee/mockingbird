@@ -1,0 +1,142 @@
+import { spawn } from "node:child_process";
+import type { ToolServer } from "@mockingbird/agents";
+
+/**
+ * One call of an engine tool, made the way an agent makes it: over MCP on a
+ * process of its own, started in the thread's folder (#384, #408). Drafts,
+ * a video's words and a fixed word all go through here.
+ */
+
+/** Why a call failed when the engine ended without answering. */
+export const ENDED = "The engine stopped before it answered.";
+
+type Reply = {
+  id?: number;
+  method?: string;
+  params?: { progressToken?: unknown; progress?: unknown; total?: unknown };
+  result?: { content?: { text?: string }[]; isError?: boolean };
+  error?: { message?: string };
+};
+
+/** A call on its way. `done` has the tool's text, or rejects with it; `stop` kills it and waits. */
+export type Call = { done: Promise<string>; stop(): Promise<void> };
+
+export function callTool(o: {
+  engine: ToolServer;
+  /** The thread's folder, which the engine is started in. */
+  dir: string;
+  name: string;
+  args: Record<string, unknown>;
+  env?: Record<string, string>;
+  /** Hears how far along it is, 0 to 1, under its own token. */
+  progress?: { token: string; on(fraction: number): void };
+}): Call {
+  const posix = process.platform !== "win32";
+  const child = spawn(o.engine.command, o.engine.args ?? [], {
+    cwd: o.dir,
+    env: { ...process.env, ...o.engine.env, ...o.env },
+    stdio: ["pipe", "pipe", "ignore"],
+    // A process group of its own, so its ffmpeg can be killed with it.
+    detached: posix,
+  });
+  const exited = new Promise<void>((r) => {
+    child.once("exit", () => r());
+    child.once("error", () => r()); // it never started
+  });
+
+  const kill = () => {
+    if (child.pid === undefined) return;
+    try {
+      if (posix) process.kill(-child.pid, "SIGKILL");
+      else {
+        // ponytail: not run on Windows yet. If taskkill can't start, the engine alone is killed.
+        const tree = ["/pid", String(child.pid), "/T", "/F"];
+        spawn("taskkill", tree, { stdio: "ignore" }).on("error", () => child.kill());
+      }
+    } catch {
+      // Nothing of it is left to kill.
+    }
+  };
+
+  const done = new Promise<string>((resolve, reject) => {
+    const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+    const read = (m: Reply) => {
+      const text = () => m.result?.content?.map((c) => c.text ?? "").join("\n") ?? "";
+      if (m.method === "notifications/progress") {
+        if (!o.progress || m.params?.progressToken !== o.progress.token) return;
+        const { progress: at, total } = m.params;
+        if (typeof at === "number" && typeof total === "number" && total > 0) {
+          o.progress.on(at / total);
+        }
+      } else if (m.id === 1 && m.result) {
+        send({ method: "notifications/initialized" });
+        send({
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: o.name,
+            arguments: o.args,
+            ...(o.progress && { _meta: { progressToken: o.progress.token } }),
+          },
+        });
+      } else if (m.id === 2 && m.result && !m.result.isError) resolve(text());
+      else if (m.id === 1 || m.id === 2) reject(new Error(text() || m.error?.message || ENDED));
+    };
+    let buffer = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      const lines = (buffer + chunk).split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        let m: Reply | null;
+        try {
+          m = JSON.parse(line);
+        } catch {
+          continue; // not the protocol's
+        }
+        if (typeof m === "object" && m !== null) read(m);
+      }
+    });
+    child.once("error", () => reject(new Error(ENDED)));
+    child.once("close", () => reject(new Error(ENDED)));
+    child.stdin.on("error", () => {}); // it died mid-write; `close` says so
+    // No elicitation capability: this client can't show the engine's questions, so it's never asked one.
+    send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "mockingbird-workspace", version: "1" },
+      },
+    });
+  });
+
+  let stopped: Promise<void> | undefined;
+  return {
+    done,
+    stop: () => {
+      stopped ??= (async () => {
+        kill();
+        await exited;
+      })();
+      return stopped;
+    },
+  };
+}
+
+/** Asks the engine one thing and gives its answer: the tool's text, or an error with it. */
+export type AskEngine = (o: {
+  engine: ToolServer;
+  dir: string;
+  name: string;
+  args: Record<string, unknown>;
+}) => Promise<string>;
+
+export const askEngine: AskEngine = async (o) => {
+  const call = callTool(o);
+  try {
+    return await call.done;
+  } finally {
+    await call.stop();
+  }
+};
