@@ -1,6 +1,7 @@
 import type { Bar, HandOp, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
-import { ChevronDown, CircleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, Images } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useWorkspace } from "@/lib/context";
 import { spanOf } from "@/lib/hand";
 import { CAPTIONS } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ export function TimelineView(props: {
   hand: Hand;
 }) {
   const { thread, video, hand } = props;
+  const w = useWorkspace();
   // With every clip gone, the rows are drawn as long as what's left on them reaches (#423).
   const tl = props.tl && { ...props.tl, length: spanOf(props.tl) };
   const { open, picked, off } = hand;
@@ -126,9 +128,12 @@ export function TimelineView(props: {
       {empty || !tl ? (
         // A damaged video isn't empty: what's wrong with it is said above.
         !(video.damaged?.length && video.timelines.length === 0) && (
-          <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-            Nothing is on the timeline yet.
-          </p>
+          <div className="grid justify-items-center gap-2 rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+            <p>Nothing is on the timeline yet. Ask the agent, or add footage yourself.</p>
+            <Button variant="outline" size="sm" onClick={() => w.library(thread.project)}>
+              <Images /> Add from the library
+            </Button>
+          </div>
         )
       ) : (
         <div className="grid gap-1.5">
@@ -139,7 +144,8 @@ export function TimelineView(props: {
             {...row}
             tall
             picked={picked?.kind === "clip" ? bar?.id : undefined}
-            onPick={open ? (id) => pick("clip", id) : undefined}
+            // Selecting a clip opens the rows, where its controls are (#407).
+            onPick={(id) => pick("clip", id)}
           >
             {picked?.kind === "clip" && bar && (
               <TrimHandles clip={bar} length={tl.length} disabled={off} onTrim={edit} />

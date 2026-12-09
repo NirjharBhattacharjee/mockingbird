@@ -1,9 +1,10 @@
 import type { Library, LibraryItem, LibraryKind } from "@mockingbird/wire";
-import { Film, ImageIcon, Play } from "lucide-react";
+import { Film, ImageIcon, Play, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { GROUPS, length, size } from "@/lib/library";
 import { cn } from "@/lib/utils";
 import { type ChangeFile, FileActions } from "./library-file";
+import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 /** What's open to be watched or looked at. */
@@ -22,8 +23,21 @@ const minute = (at: number) =>
  * press, sounds with a player each, fonts drawn in themselves, and the
  * finished videos. A clip or a picture opens over the library.
  */
-export function LibraryGroups({ library, change }: { library: Library; change: ChangeFile }) {
+export function LibraryGroups({
+  library,
+  change,
+  add,
+  working,
+}: {
+  library: Library;
+  change: ChangeFile;
+  /** Puts footage on the open thread's timeline; there's none without an open thread. */
+  add?: (name: string) => Promise<void>;
+  /** The open thread's agent is working, so its timeline can't be changed by hand. */
+  working?: boolean;
+}) {
   const [viewing, setViewing] = useState<Viewing>();
+  const [adding, setAdding] = useState<string>();
   const broken = () => setViewing((v) => v && { ...v, broken: true });
   const meta = (i: LibraryItem) =>
     [i.seconds && length(i.seconds), size(i.bytes), minute(i.at)].filter(Boolean).join(" · ");
@@ -50,9 +64,30 @@ export function LibraryGroups({ library, change }: { library: Library; change: C
               video
               onOpen={() => setViewing({ title: i.name, url: i.url })}
               menu={menu(i, TILE_MENU)}
-            />
+            >
+              {add && (
+                <Button
+                  variant="outline"
+                  className="mt-1.5 w-full"
+                  aria-label={`Add ${i.name} to the timeline`}
+                  disabled={working || adding !== undefined}
+                  onClick={async () => {
+                    setAdding(i.name);
+                    await add(i.name);
+                    setAdding(undefined);
+                  }}
+                >
+                  <Plus /> Add to the timeline
+                </Button>
+              )}
+            </Tile>
           ))}
         </ul>
+        {add && working && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            The agent is working on the video. You can add footage once it has finished.
+          </p>
+        )}
       </Group>
       <Group {...GROUPS.pictures} count={pictures.length}>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
@@ -201,6 +236,8 @@ function Tile(props: {
   video?: boolean;
   onOpen: () => void;
   menu?: ReactNode;
+  /** Under the name, such as footage's button that puts it on the timeline. */
+  children?: ReactNode;
 }) {
   // A sound brought in as footage, or a kind of picture ffmpeg can't read, has no picture.
   const [broken, setBroken] = useState(false);
@@ -236,6 +273,7 @@ function Tile(props: {
         </span>
         <span className="block truncate text-xs text-muted-foreground">{props.meta}</span>
       </button>
+      {props.children}
       {props.menu}
     </li>
   );
