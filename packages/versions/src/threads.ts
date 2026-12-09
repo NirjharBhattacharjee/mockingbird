@@ -174,7 +174,7 @@ function own(dir: string, main: string, dirty: boolean): boolean {
 export type Keeping = {
   /** Keeping would change the project's edit. */
   canKeep: boolean;
-  /** The thread's own edit is the project's current one. */
+  /** The thread's own edit is the project's current one, with no unsaved work in the project. */
   current: boolean;
   /**
    * The project's latest version, when the thread never had that edit: it
@@ -189,7 +189,8 @@ export function keeping(dir: string, dirty = unsaved(dir)): Keeping {
   const main = threadDir(dir, "");
   if (!own(dir, main, dirty)) return { canKeep: false, current: false };
   const top = tree(main);
-  if (!dirty && tree(dir) === top) return { canKeep: false, current: true };
+  // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.
+  if (!dirty && tree(dir) === top && !unsaved(main)) return { canKeep: false, current: true };
   // Every edit the thread had: where it started from, its own, and what it kept.
   const had = new Set(git(dir, ["log", "--format=%T"]).out.split("\n"));
   const replaces = top && !had.has(top) ? versions(main, 1)[0] : undefined;

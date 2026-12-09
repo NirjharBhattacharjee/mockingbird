@@ -100,19 +100,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(
       `document.querySelector('[role="dialog"]')?.innerText.includes("Nothing is lost")`,
     );
+    // It's this thread's copy that goes back, not the video everyone sees (#421).
+    expect(
+      await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`),
+    ).toContain("This thread's copy of the video goes back to how it was then.");
     await page.click("Go back", '[role="dialog"] button');
     await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
     // The picture is of the edit before going back, and says so (#403).
     await page.until(`${PANEL}.innerText.includes("from before the last change")`);
 
     // The video was kept from another thread since: keeping says what it replaces, and how (#421).
-    expect(await panelText(page)).toContain("Another thread's edit became the video's current one");
+    expect(await panelText(page)).toContain(
+      "The video's current version is newer than this thread's start.",
+    );
     await page.click("Keep this version", '[aria-label="Video"] button');
     await page.until(
       `document.querySelector('[role="dialog"]')?.innerText.includes('"Kept: Tighter intro"')`,
     );
     const dialog = await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`);
     expect(dialog).toContain("stays in the video's versions");
+    // True whoever saved it: another thread, or the project folder itself.
+    expect(dialog).toContain("is newer than this thread's start");
+    expect(dialog).not.toContain("another thread");
     expect(dialog).toContain("Dropped the two false starts at the beginning.");
     expect(
       await page.eval<string[]>(

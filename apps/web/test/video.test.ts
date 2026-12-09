@@ -4,6 +4,7 @@ import { fake } from "../src/dev/fake.ts";
 import {
   ago,
   blocks,
+  boardFor,
   clock,
   damagedSaid,
   echoes,
@@ -183,4 +184,39 @@ test("a version whose one change is its heading says it once (#406)", () => {
   expect(echoes(v("Video talk added", "Video talk added"))).toBe(true);
   expect(echoes(v("2 clips added", "Clip 1 added", "Clip 2 added"))).toBe(false);
   expect(echoes(v("Went back to: Captions turned on", "Captions turned on"))).toBe(false);
+});
+
+test("the look question shows its own look's board, and none when it has none (#420)", () => {
+  const board = (name: string, at: number): Output => ({
+    name,
+    url: "",
+    at,
+    bytes: 1,
+    draft: false,
+    board: true,
+  });
+  const q = (input: Record<string, unknown>): Item => ({
+    id: "q",
+    at: 0,
+    kind: "question",
+    title: "Use the B look?",
+    tool: "",
+    input,
+  });
+  // B's board drawn first, then A's: the question about B still shows B's.
+  const outputs = [board("videos/Film/a-board-1.mp4", 2), board("videos/Film/b-board-1.mp4", 1)];
+  expect(boardFor(q({ look: "b" }), outputs)?.name).toBe("videos/Film/b-board-1.mp4");
+  expect(boardFor(q({ look: "c" }), outputs)).toBeUndefined();
+  expect(boardFor(q({}), outputs)).toBeUndefined();
+  // An agent's own question never gets one.
+  expect(
+    boardFor({ ...q({ look: "b" }), tool: "AskUserQuestion" } as Item, outputs),
+  ).toBeUndefined();
+});
+
+test("the fake's thread asking about a look is running and waiting, as the engine's are", async () => {
+  const t6 = (await fake({ delay: 1 }).state()).projects
+    .flatMap((p) => p.threads)
+    .find((x) => x.id === "t6");
+  expect(t6).toMatchObject({ running: true, waiting: true });
 });

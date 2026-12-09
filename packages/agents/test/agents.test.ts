@@ -280,7 +280,11 @@ test("a tool's own yes-or-no question waits for the user, and the workspace's to
       replies.push(await options?.canUseTool("mcp__mockingbird__render", { a: 1 }, { signal }));
       options
         ?.onElicitation(
-          { serverName: "mockingbird", message: "Is this look approved?" },
+          {
+            serverName: "mockingbird",
+            message: "Is this look approved?",
+            requestedSchema: { type: "object", properties: {}, "x-mockingbird-look": "warm" },
+          },
           { signal },
         )
         .then((r) => {
@@ -289,7 +293,12 @@ test("a tool's own yes-or-no question waits for the user, and the workspace's to
         });
     }
     if (e.type === "question") {
-      expect(e).toMatchObject({ title: "Is this look approved?", tool: "", input: {} });
+      // The look's stem, never shown, tells the page which board to show (#420).
+      expect(e).toMatchObject({
+        title: "Is this look approved?",
+        tool: "",
+        input: { look: "warm" },
+      });
       session.answer(e.id, { allow: true });
     }
   }

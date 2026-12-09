@@ -249,7 +249,10 @@ export function claude(
           // A tool's own yes-or-no question for the user, such as mockingbird's "is this look approved?".
           const onElicitation: OnElicitation = async (request, { signal }) => {
             if (request.mode === "url") return { action: "decline" };
-            const a = await ask(signal, { title: request.message, tool: "", input: {} });
+            // mockingbird's look question names its look's file stem, never shown, so the page can show its board.
+            const look = request.requestedSchema?.["x-mockingbird-look"];
+            const input = typeof look === "string" ? { look } : {};
+            const a = await ask(signal, { title: request.message, tool: "", input });
             return a.allow ? { action: "accept", content: {} } : { action: "decline" };
           };
 

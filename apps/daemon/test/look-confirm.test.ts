@@ -31,11 +31,15 @@ const ELICITS = { protocolVersion: "2025-06-18", capabilities: { elicitation: {}
  */
 async function session(answer: string, init: object = ELICITS) {
   const asked: string[] = [];
+  const schemas: Record<string, unknown>[] = [];
   const replies: unknown[] = [];
   const send = (m: object) => {
-    const { id, method, params } = m as Message & { params: { message: string } };
+    const { id, method, params } = m as Message & {
+      params: { message: string; requestedSchema: Record<string, unknown> };
+    };
     if (method !== "elicitation/create") return;
     asked.push(params.message);
+    schemas.push(params.requestedSchema);
     const back =
       answer === "error"
         ? { jsonrpc: "2.0", id, error: { code: -32601, message: "can't" } }
@@ -66,7 +70,7 @@ async function session(answer: string, init: object = ELICITS) {
       send,
       client,
     )) as Reply;
-  return { asked, replies, edit };
+  return { asked, schemas, replies, edit };
 }
 
 const text = (r: Reply) => r.result.content[0]?.text ?? "";
@@ -84,6 +88,8 @@ test("approving a look asks the user, and their yes is saved as theirs", async (
   expect(s.asked).toHaveLength(1);
   expect(s.asked[0]).toContain("look.ts (calm)");
   expect(s.asked[0]).toContain(project);
+  // The look's file stem rides along unshown, so the workspace shows its board (#420).
+  expect(s.schemas[0]).toEqual({ type: "object", properties: {}, "x-mockingbird-look": "look" });
   expect(saved().look).toEqual({ file: "look.ts", mood: "calm", approved: true, by: "user" });
   expect(text(r)).toContain("look look.ts (calm), approved by the user");
   // The client's answer is a reply, not a request: it gets nothing back.
@@ -131,6 +137,7 @@ test("skipping the look asks too", async () => {
   const s = await session("accept");
   await s.edit([{ op: "set", look: { skipped: true } }]);
   expect(s.asked[0]).toContain("Skip the look?");
+  expect(s.schemas[0]).toEqual({ type: "object", properties: {} });
   expect(saved().look).toEqual({ skipped: true, by: "user" });
 });
 

@@ -8,7 +8,11 @@ export type Answer = "accept" | "decline" | "cancel";
  * What a running tool can do besides return: report progress to the client,
  * and, when the client can show the user a question, `ask` them (#321).
  */
-export type Call = { progress: Progress; ask?: (question: string) => Promise<Answer> };
+/** `look` is the file stem of a look the question is about, so a page can show its board; never shown as text. */
+export type Call = {
+  progress: Progress;
+  ask?: (question: string, look?: string) => Promise<Answer>;
+};
 
 export type Tool = {
   name: string;

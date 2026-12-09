@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -144,13 +144,23 @@ test("keeping over another thread's kept edit says what it replaces, and how (#4
   const store = workspaceDb(home);
   const cDir = store.thread(c)?.dir ?? "";
   store.close();
+  // Refused in words, not logged as a crash.
+  const logged = spyOn(console, "error");
   const refused = await call(`/api/threads/${c}/keep`, {});
+  expect(refused.status).toBe(409);
   expect(refused.json.error).toBe("This thread has no edit of its own to keep.");
+  expect(logged).not.toHaveBeenCalled();
+  logged.mockRestore();
   edited(cDir, [{ op: "set", id: "t1", text: "C" }]);
   expect((await call(`/api/threads/${c}/keep`, {})).status).toBe(200);
   expect(load(file).project.texts[0]?.text).toBe("C");
   // Back in A: the video is C's now, and A says so before keeping over it.
-  edited(dir, [{ op: "set", id: "t1", text: "A2" }]);
+  edit(join(dir, "videos", "Film", "project.json"), [{ op: "set", id: "t1", text: "A2" }]);
+  // Unsaved, A's last version isn't what keeping saves: the version is named, with no changes.
+  const dirty = await video();
+  expect(dirty.replaces?.title).toStartWith("Kept: ");
+  expect(dirty.replaces?.changes).toEqual([]);
+  saveVersion(dir);
   const v = await video();
   expect(v.canKeep).toBe(true);
   expect(v.current).toBeUndefined();
@@ -159,6 +169,9 @@ test("keeping over another thread's kept edit says what it replaces, and how (#4
   expect((await call(`/api/threads/${a}/keep`, {})).status).toBe(200);
   expect(load(file).project.texts[0]?.text).toBe("A2");
   expect((await video()).current).toBe(true);
+  const again = await call(`/api/threads/${a}/keep`, {});
+  expect(again.status).toBe(409);
+  expect(again.json.error).toBe("This thread's edit is the video's current one.");
 });
 
 test("each render says which video it's of", async () => {

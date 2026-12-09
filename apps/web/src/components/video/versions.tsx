@@ -36,7 +36,7 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary/60 px-3 py-2.5 text-sm">
           <p className="min-w-0 flex-1">
             {video.replaces
-              ? "Another thread's edit became the video's current one after this thread started. Keeping this one replaces it."
+              ? "The video's current version is newer than this thread's start. Keeping this one replaces it."
               : "This thread's edit isn't the video's current one yet."}
           </p>
           <Button size="sm" disabled={busy} onClick={() => setAsking({ kind: "keep" })}>
@@ -89,7 +89,7 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
               {asking?.kind !== "keep"
                 ? "This thread's copy of the video goes back to how it was then. Nothing is lost: going back is saved as a new version."
                 : replaces
-                  ? `The video's current version, "${replaces.title}", came from another thread ${ago(replaces.at)}. This thread's edit takes its place. That version stays in the video's versions.`
+                  ? `The video's current version, "${replaces.title}", saved ${ago(replaces.at)}, is newer than this thread's start. This thread's edit takes its place. That version stays in the video's versions.`
                   : "This thread's edit becomes the video's current one. The one it replaces stays in its versions."}
             </DialogDescription>
           </div>

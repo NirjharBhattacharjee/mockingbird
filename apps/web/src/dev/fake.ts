@@ -61,7 +61,8 @@ function looking(at: number): Item[] {
       title:
         'Use the Warm studio look for the video "Episode 12"? Every title and graphic is drawn in it. Say yes only if you\'ve seen its look board and want it.',
       tool: "",
-      input: {},
+      // The engine names the look's file stem so the card shows that look's board.
+      input: { look: "look" },
     },
   ];
 }
@@ -162,7 +163,7 @@ export function fake(
       threads: [
         thread("t4", "p2", "Trim the intro", 7_200_000),
         thread("t5", "p2", "A short from the middle", 10_800_000),
-        thread("t6", "p2", "Titles for the episode", 14_400_000),
+        thread("t6", "p2", "Titles for the episode", 14_400_000, { running: true, waiting: true }),
       ],
     },
   ];

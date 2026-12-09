@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import {
   apply,
   load,
@@ -11,7 +11,7 @@ import {
 import { threadOf } from "./thread.ts";
 
 /** Asks the user, through their app and not the agent, a yes-or-no question. */
-export type Ask = (question: string) => Promise<"accept" | "decline" | "cancel">;
+export type Ask = (question: string, look?: string) => Promise<"accept" | "decline" | "cancel">;
 
 type SetLook = { op: "set"; look: ProjectLook | null };
 
@@ -52,7 +52,9 @@ async function askUser(file: string, look: ProjectLook, ask?: Ask): Promise<"use
     : look.skipped
       ? `Your AI assistant asked mockingbird to skip the look for ${file}: its titles and graphics won't be drawn in a look made for this video. Skip the look?`
       : `Your AI assistant asked mockingbird to mark the look ${look.file}${look.mood ? ` (${look.mood})` : ""} as approved for ${file}. Every title and graphic is drawn in it. Approve it only if you've seen its look board and want it.`;
-  const answer = await ask(question);
+  // The look's file stem only tells the page which board to show beside the question.
+  const stem = !look.skipped && look.file ? basename(look.file, extname(look.file)) : undefined;
+  const answer = await ask(question, stem);
   if (answer === "accept") return "user";
   throw new Error(
     answer === "decline"

@@ -88,13 +88,14 @@ export const kindSaid = (o: Output) =>
 
 /**
  * The look board to show on the engine's question about a look (#420),
- * while it waits: the newest render, when that's a board. The engine's
- * question is the one asking about a look board.
+ * while it waits: the newest board of the look it asks about, which the
+ * engine names by its file stem. None when there's no such board.
  */
 export function boardFor(item: Item, outputs: Output[] | undefined): Output | undefined {
-  const newest = outputs?.[0];
-  const asks = item.kind === "question" && !item.tool && !item.answer;
-  return asks && /look board/i.test(item.title) && newest?.board ? newest : undefined;
+  if (item.kind !== "question" || item.tool || item.answer) return undefined;
+  const look = item.input.look;
+  if (typeof look !== "string" || !look) return undefined;
+  return outputs?.find((o) => o.board && o.name.split("/").pop()?.startsWith(`${look}-board-`));
 }
 
 /** When a render was made, or that it's of an earlier edit (#403), so an old picture never passes for the edit now. */

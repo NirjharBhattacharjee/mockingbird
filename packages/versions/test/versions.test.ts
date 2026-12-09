@@ -317,6 +317,9 @@ test("keeping over another thread's kept edit says which version it replaces (#4
   expect(load(file).project.texts[0]?.text).toBe("A2");
   expect(keeping(a)).toEqual({ canKeep: false, current: true });
   expect(keeping(c).replaces?.title).toBe("Kept: A");
+  // Unsaved work in the project isn't A's edit: keeping A would save it and replace it.
+  edit(file, [{ op: "trim", id: "c1", to: 1 }]);
+  expect(keeping(a)).toEqual({ canKeep: true, current: false });
 });
 
 test("a thread with nothing of its own never offers to keep, even once the video moved on (#421)", () => {
