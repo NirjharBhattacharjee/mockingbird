@@ -216,7 +216,8 @@ export function hand(
   /**
    * `{ op: "add", name }` as the edit tool's clip: the footage of that name,
    * looked up in the project's own library list, so no path from the page is
-   * ever used. It's added whole, at the end.
+   * ever used. It's added whole, at the end. `check` refuses it if the
+   * footage was renamed or removed since: run it after the last wait.
    */
   const clipOf = async (t: WorkspaceThread, file: string, name: string) => {
     const dir = ctx.ws.project(t.projectId)?.dir;
@@ -232,14 +233,14 @@ export function hand(
       // Said below.
     }
     if (!(length > 0)) throw new Refuse(400, UNMEASURED);
-    // The wait was long enough for the footage to be renamed or removed.
-    const now = listed();
-    if (now?.path !== item.path || !existsSync(join(dir, item.path))) {
-      throw new Refuse(400, NOT_IN_LIBRARY);
-    }
+    const check = () => {
+      if (listed()?.path !== item.path || !existsSync(join(dir, item.path))) {
+        throw new Refuse(400, NOT_IN_LIBRARY);
+      }
+    };
     // The thread reaches the library through its own `footage/` link. A project file holds `/`.
     const path = relative(dirname(file), join(t.dir, item.path)).split(sep).join("/");
-    return { op: "add", type: "clip", path, from: 0, to: length };
+    return { clip: { op: "add", type: "clip", path, from: 0, to: length }, check };
   };
 
   return {
@@ -260,15 +261,24 @@ export function hand(
       try {
         const { project } = load(v.file);
         const ops: unknown[] = [];
+        const checks: (() => void)[] = [];
         for (const op of raw.map((x) => handOp(x, project))) {
           const { op: kind, name } = op as { op: string; name: string };
-          ops.push(kind === "add" ? await clipOf(t, v.file, name) : op);
+          if (kind !== "add") {
+            ops.push(op);
+            continue;
+          }
+          const { clip, check } = await clipOf(t, v.file, name);
+          ops.push(clip);
+          checks.push(check);
         }
         inVideo(apply(project, ops).project, ops);
         await inFootage(v.file, project, ops, probe);
         // The wait was long enough for a turn to start, or for a delete.
         idle(t, "changing the video by hand");
         still(t.id);
+        // The waits were long enough for any added footage to be renamed or removed.
+        for (const check of checks) check();
         edit(v.file, ops);
       } catch (error) {
         throw error instanceof Refuse ? error : new Refuse(400, plain(error));

@@ -103,6 +103,66 @@ export function dragged(
     : { start: clip.start, length: clip.length + moved };
 }
 
+/**
+ * Where a text or an overlay would show, in the finished video, while its
+ * edge is dragged by `by` seconds (#407). It stops at its origin, at the
+ * end of the video (`length`), and where it would be `least` seconds long.
+ */
+export function stretched(
+  bar: Bar,
+  edge: Edge,
+  by: number,
+  length: number,
+  least = MIN,
+): { start: number; length: number } {
+  const end = bar.start + bar.length;
+  if (!Number.isFinite(by)) return { start: bar.start, length: bar.length };
+  if (edge === "start") {
+    const start = round(Math.max(originOf(bar), Math.min(bar.start + by, end - least)));
+    return { start, length: end - start };
+  }
+  return {
+    start: bar.start,
+    length: round(Math.max(bar.start + least, Math.min(end + by, length))) - bar.start,
+  };
+}
+
+/** A drag of a text's or an overlay's edge by `by` seconds, as operations (#407). */
+export function stretchBy(bar: Bar, edge: Edge, by: number, length: number, least = MIN): HandOp[] {
+  const to = stretched(bar, edge, by, length, least);
+  const ops = show(
+    bar,
+    edge === "start" ? { start: to.start } : { end: to.start + to.length },
+    length,
+  );
+  return typeof ops === "string" ? [] : ops;
+}
+
+/**
+ * Where a clip dragged to `time` in the finished video would go (#407): its
+ * place in the cut, and where that gap is on the timeline as it is now.
+ * A clip goes before every other clip whose middle is after `time`.
+ */
+export function slot(
+  clips: Bar[],
+  id: string,
+  time: number,
+): { index: number; at: number } | undefined {
+  const others = clips.filter((c) => c.id !== id);
+  if (others.length === clips.length || !Number.isFinite(time)) return;
+  const index = others.filter((c) => c.start + c.length / 2 < time).length;
+  const before = others[index - 1];
+  return { index, at: before ? before.start + before.length : (clips[0]?.start ?? 0) };
+}
+
+/** A clip dropped at `time` in the finished video, as operations: none when its place is the same. */
+export function moveTo(clips: Bar[], id: string, time: number): HandOp[] {
+  const to = slot(clips, id, time);
+  return !to || to.index === clips.findIndex((c) => c.id === id)
+    ? []
+    : [{ op: "move", id, index: to.index }];
+}
+
 /** Cuts a clip in two at `time` in the finished video, when that's inside it and clear of both ends. */
 export function split(clip: Bar, time: number): HandOp[] {
   const into = time - clip.start;
@@ -145,11 +205,12 @@ export function show(
   }
   if (to.start !== undefined && Number.isFinite(to.start)) {
     if (to.start < origin) return early(origin);
-    if (to.start - origin > end - MIN) return STARTS_AFTER(origin + end - MIN);
+    // Compared rounded, as sent, so a drag held at the limit isn't refused by a float's last digit.
+    if (round(to.start - origin) > round(end - MIN)) return STARTS_AFTER(origin + end - MIN);
     from = round(to.start - origin);
   }
   if (to.end !== undefined && Number.isFinite(to.end)) {
-    if (to.end - origin < from + MIN) return ENDS_BEFORE(origin + from + MIN);
+    if (round(to.end - origin) < round(from + MIN)) return ENDS_BEFORE(origin + from + MIN);
     if (to.end > length + 0.001) {
       return `That's past the end of the video, which is ${say(length)} seconds long.`;
     }

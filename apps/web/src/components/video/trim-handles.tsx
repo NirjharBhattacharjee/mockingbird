@@ -1,30 +1,37 @@
 import type { Bar, HandOp } from "@mockingbird/wire";
 import { type PointerEvent, useState } from "react";
-import { dragged, type Edge, MIN, trimBy } from "@/lib/hand";
+import { dragged, type Edge, MIN, stretchBy, stretched, trimBy } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 
 /** The narrowest, in px, a drag leaves a clip (a handle's width), so it can still be grabbed (#423). */
 const GRAB = 24;
 
 /**
- * The two ends of the selected clip, to drag. They go inside the clips' row,
- * over its bars. While an end is dragged an outline shows where the clip
- * would sit and how long it would be; letting go makes the change. Dragging
- * is for a pointer only: the fields under the timeline do the same from the
- * keyboard.
+ * The two ends of the selected clip, text or overlay, to drag (#407). They
+ * go inside its row, over the bars. While an end is dragged an outline shows
+ * where it would sit and how long it would be; letting go makes the change.
+ * A clip's ends trim its footage; a text's or an overlay's set when it
+ * shows. Dragging is for a pointer only: the fields under the timeline do
+ * the same from the keyboard.
  */
 export function TrimHandles(props: {
-  clip: Bar;
+  /** What's selected; a clip's ends trim, anything else's set its times. */
+  bar: Bar;
+  clip: boolean;
   /** The whole video's length, which the row is as wide as. */
   length: number;
   disabled: boolean;
   onTrim: (ops: HandOp[]) => void;
 }) {
-  const { clip, length } = props;
+  const { bar, length } = props;
+  const place = (edge: Edge, by: number, least: number) =>
+    props.clip ? dragged(bar, edge, by, least) : stretched(bar, edge, by, length, least);
+  const opsOf = (edge: Edge, by: number, least: number) =>
+    props.clip ? trimBy(bar, edge, by, least) : stretchBy(bar, edge, by, length, least);
   // `x` is where the pointer went down; `by` is how far it has gone, in seconds of the video;
-  // `least` is GRAB in seconds, or the clip's length when it's narrower than that already.
+  // `least` is GRAB in seconds, or the bar's length when it's narrower than that already.
   const [drag, setDrag] = useState<{ edge: Edge; x: number; by: number; least: number }>();
-  const shown = drag ? dragged(clip, drag.edge, drag.by, drag.least) : clip;
+  const shown = drag ? place(drag.edge, drag.by, drag.least) : bar;
   const pct = (seconds: number) => `${Math.min(100, Math.max(0, (seconds / length) * 100))}%`;
 
   const handle = (edge: Edge) => {
@@ -50,7 +57,7 @@ export function TrimHandles(props: {
           e.currentTarget.setPointerCapture(e.pointerId);
           const row = e.currentTarget.parentElement?.getBoundingClientRect().width;
           const grab = row ? (GRAB / row) * length : MIN;
-          setDrag({ edge, x: e.clientX, by: 0, least: Math.max(MIN, Math.min(clip.length, grab)) });
+          setDrag({ edge, x: e.clientX, by: 0, least: Math.max(MIN, Math.min(bar.length, grab)) });
         }}
         onPointerMove={(e) => {
           if (drag?.edge === edge) setDrag({ ...drag, by: gone(e, drag.x) });
@@ -58,7 +65,7 @@ export function TrimHandles(props: {
         onPointerUp={(e) => {
           if (drag?.edge !== edge) return;
           setDrag(undefined);
-          props.onTrim(trimBy(clip, edge, gone(e, drag.x), drag.least));
+          props.onTrim(opsOf(edge, gone(e, drag.x), drag.least));
         }}
         onPointerCancel={() => setDrag(undefined)}
         // The click that ends a drag isn't one on the row, which would move the player.

@@ -146,9 +146,11 @@ export function TimelineView(props: {
             picked={picked?.kind === "clip" ? bar?.id : undefined}
             // Selecting a clip opens the rows, where its controls are (#407).
             onPick={(id) => pick("clip", id)}
+            // Dragged along the row, a clip moves to a new place in the cut (#407).
+            onMove={off ? undefined : edit}
           >
             {picked?.kind === "clip" && bar && (
-              <TrimHandles clip={bar} length={tl.length} disabled={off} onTrim={edit} />
+              <TrimHandles bar={bar} clip length={tl.length} disabled={off} onTrim={edit} />
             )}
           </Row>
           {open && (
@@ -163,7 +165,18 @@ export function TimelineView(props: {
                   tone={r.tone}
                   picked={picked?.kind === r.kind ? bar?.id : undefined}
                   onPick={(id) => pick(r.kind, id)}
-                />
+                >
+                  {/* A text's and an overlay's ends set when they show (#407). */}
+                  {r.kind !== "sound" && picked?.kind === r.kind && bar && (
+                    <TrimHandles
+                      bar={bar}
+                      clip={false}
+                      length={tl.length}
+                      disabled={off}
+                      onTrim={edit}
+                    />
+                  )}
+                </Row>
               ))}
               <Row
                 name="Captions"
