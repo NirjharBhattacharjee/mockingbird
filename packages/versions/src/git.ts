@@ -147,9 +147,23 @@ function checkId(id: string): string {
   return id;
 }
 
-/** A file as the user knows it: a video's project file by its folder's name, anything else by its path. */
-const called = (name: string, isProject: boolean) =>
-  isProject && dirname(name) !== "." ? `Video ${basename(dirname(name))}` : name;
+/**
+ * A file as the user knows it, never by its path or name (#405): a video's project file by its
+ * folder's name, its look, a graphic's page or a style by what it is, with the video it's in.
+ */
+function called(name: string, isProject: boolean): string {
+  const folder = dirname(name) === "." ? "" : basename(dirname(name));
+  if (isProject) return folder ? `Video ${folder}` : "The video";
+  const file = basename(name);
+  const what = /(^|\.)look\.[cm]?[jt]s$/.test(file)
+    ? "The look"
+    : file.endsWith(".html")
+      ? "A graphic"
+      : file.endsWith(".css")
+        ? "A style"
+        : "A file";
+  return folder ? `${what} of video ${folder}` : what;
+}
 
 /**
  * What changed in the project from version `from` to `to` ("root" is before

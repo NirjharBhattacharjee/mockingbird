@@ -349,6 +349,7 @@ test("after a restart the conversation is there and the next turn resumes its se
   // The workspace's engine by its name, not "any tool with mockingbird in its name" (#418).
   expect(starts[0]?.instructions).toContain('the tool server named exactly "mockingbird"');
   expect(starts[0]?.instructions).toContain("never edit, move or delete anything there"); // #400
+  expect(starts[0]?.instructions).toContain("Never write a path or a file's name in a reply"); // #405
   // The video already there, so the agent edits it and doesn't make a second (#401).
   expect(starts[0]?.instructions).toContain('already here: "Film" (videos/Film/project.json)');
   expect(t.items(thread).map((i) => i.id)).toContain("2/user");

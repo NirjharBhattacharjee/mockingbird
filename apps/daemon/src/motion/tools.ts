@@ -1,4 +1,4 @@
-import { basename, dirname, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { libraryFolders, saveVersion } from "@mockingbird/versions";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
@@ -48,7 +48,7 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
           folders: libraryFolders(dirname(script)),
         });
         // A page in a versioned project folder is part of the edit (#370).
-        saveVersion(dirname(script), `Motion page ${basename(script)} rendered`);
+        saveVersion(dirname(script), "A graphic made");
         return out;
       },
     },

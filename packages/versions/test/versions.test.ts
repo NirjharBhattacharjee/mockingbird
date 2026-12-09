@@ -64,12 +64,10 @@ test("each save is a version in words, footage stays out, and going back keeps e
   expect(saveVersion(dir)).toBeUndefined(); // nothing changed
 
   writeFileSync(join(dir, "title.html"), "<p>hi</p>");
-  expect(saveVersion(dir, "motion page title.html rendered")).toBe(
-    "motion page title.html rendered",
-  );
+  expect(saveVersion(dir, "A graphic made")).toBe("A graphic made");
   const [page, trim, first] = versions(dir);
   expect(changes(dir, trim?.id ?? "", page?.id ?? "").map((c) => c.text)).toEqual([
-    "title.html added",
+    "A graphic added",
   ]);
   expect(changes(dir, "root", first?.id ?? "").length).toBe(2);
 
@@ -81,11 +79,31 @@ test("each save is a version in words, footage stays out, and going back keeps e
   expect(versions(dir).length).toBe(4); // nothing in between was dropped
 });
 
+test("what changed names no file: a look, a graphic, a style, by what it is (#405)", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  const video = join(dir, "videos", "QA5 Captions");
+  mkdirSync(video, { recursive: true });
+  for (const f of ["look.look.js", "title.html", "page.css", "notes.json"]) {
+    writeFileSync(join(video, f), "{}");
+  }
+  saveVersion(dir);
+  const [now, was] = versions(dir);
+  const said = changes(dir, was?.id ?? "", now?.id ?? "").map((c) => c.text);
+  expect(said.sort()).toEqual([
+    "A file of video QA5 Captions added",
+    "A graphic of video QA5 Captions added",
+    "A style of video QA5 Captions added",
+    "The look of video QA5 Captions added",
+  ]);
+  expect(said.join()).not.toMatch(/videos\/|\.js|\.html|\.css|\.json/);
+});
+
 test("a change with no wording is still a version", () => {
   const { dir, file } = project();
   saveVersion(dir);
   writeFileSync(file, JSON.stringify(load(file).project)); // the same project on one line
-  expect(saveVersion(dir)).toBe("project.json changed");
+  expect(saveVersion(dir)).toBe("The video changed");
   expect(versions(dir).length).toBe(2);
 });
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { check } from "@mockingbird/timeline";
 import { Client } from "../src/mcp/client.ts";
 import { handle } from "../src/mcp/server.ts";
@@ -19,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   delete process.env.MOCKINGBIRD_LOOK_CONFIRM;
+  delete process.env.MOCKINGBIRD_THREAD;
 });
 
 type Reply = { result: { content: { text: string }[]; isError?: boolean } };
@@ -87,6 +88,27 @@ test("approving a look asks the user, and their yes is saved as theirs", async (
   expect(text(r)).toContain("look look.ts (calm), approved by the user");
   // The client's answer is a reply, not a request: it gets nothing back.
   expect(s.replies).toEqual([undefined]);
+});
+
+test("in a conversation the question names the mood and the video, no path, and still asks (#405)", async () => {
+  process.env.MOCKINGBIRD_THREAD = dir;
+  project = join(dir, "videos", "talk-short", "project.json");
+  mkdirSync(dirname(project), { recursive: true });
+  const s = await session("accept");
+  await s.edit([clip]);
+  await s.edit([approve("bold poster")]);
+  expect(s.asked).toEqual([
+    `Use the Bold poster look for the video "talk-short"? Every title and graphic is drawn in it. Say yes only if you've seen its look board and want it.`,
+  ]);
+  expect(saved().look.by).toBe("user");
+  const no = await session("decline");
+  const r = await no.edit([{ op: "set", look: { skipped: true } }]);
+  expect(no.asked[0]).toBe(
+    `Go without a look for the video "talk-short"? Its titles and graphics won't be drawn in a look made for it.`,
+  );
+  expect(r.result.isError).toBe(true);
+  expect(saved().look.approved).toBe(true);
+  expect([...s.asked, ...no.asked].join()).not.toContain(dir);
 });
 
 test("a no, or no answer, fails the whole batch and leaves the file as it was", async () => {
