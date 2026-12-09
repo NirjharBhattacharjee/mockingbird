@@ -139,13 +139,18 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         id: v.id,
         at: v.time * 1000,
         title: v.title,
-        changes: c.map((x) => ({
-          // A shot's path is from the thread's top folder, as `changes` gives it.
-          // A shot without a file here gets no address, and JSON leaves it out.
-          before: x.before && stillOf(t, t.dir, x.before.path, x.before.t),
-          after: x.after && stillOf(t, t.dir, x.after.path, x.after.t),
-          text: x.text,
-        })),
+        changes: c.map((x) => {
+          // The same frame of the same file twice is a change drawn over the footage (a title,
+          // an overlay), which a frame of the source can't show (#425): words alone, no pictures.
+          const same = x.before?.path === x.after?.path && x.before?.t === x.after?.t;
+          return {
+            // A shot's path is from the thread's top folder, as `changes` gives it.
+            // A shot without a file here gets no address, and JSON leaves it out.
+            before: !same && x.before ? stillOf(t, t.dir, x.before.path, x.before.t) : undefined,
+            after: !same && x.after ? stillOf(t, t.dir, x.after.path, x.after.t) : undefined,
+            text: x.text,
+          };
+        }),
       };
     });
     const listed = videosOf(t);

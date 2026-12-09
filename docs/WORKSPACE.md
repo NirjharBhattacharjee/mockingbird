@@ -132,7 +132,10 @@ the picture. The video has `captionsY` when its captions are on. A text or
 captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most; with
-no ffmpeg the page shows none. A render made before its
+no ffmpeg the page shows none. A change whose before and after are the
+same frame of the same file, such as a title's words or an overlay's
+place, has its sentence and no pictures (#425): a frame of the source
+can't show what the render draws over it. A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back

@@ -5,7 +5,7 @@ import { edit } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { CLIP, cleanup, setup, until } from "./workspace-setup.ts";
 
-/** Whether the picture beside the conversation is the edit as it is now (#403). */
+/** Whether the picture beside the conversation is the edit as it is now (#403, #425). */
 
 afterEach(cleanup);
 
@@ -52,4 +52,17 @@ test("going back makes a preview of what it restored, and none of an empty video
   await Bun.sleep(50);
   expect(engine.asked.length).toBe(1);
   expect((await video()).rendering).toBeUndefined();
+});
+
+test("a change to something drawn over the footage has no pictures, a trim has both (#425)", async () => {
+  const { dir, file, video } = await setup();
+  edit(file, [{ op: "set", id: "t1", text: "Another title" }]);
+  saveVersion(dir);
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  saveVersion(dir);
+  const [trimmed, titled] = (await video()).versions;
+  const pictures = (c?: { before?: string; after?: string }) => [!!c?.before, !!c?.after];
+  expect(titled?.changes.map(pictures)).toEqual([[false, false]]);
+  expect(trimmed?.changes.map(pictures)).toEqual([[true, true]]);
+  expect(trimmed?.changes[0]?.before).not.toBe(trimmed?.changes[0]?.after);
 });
