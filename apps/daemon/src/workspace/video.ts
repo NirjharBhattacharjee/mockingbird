@@ -7,7 +7,7 @@ import { changes, differs, goBack, keep, versions } from "@mockingbird/versions"
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo, Video } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { videos } from "./projects.ts";
-import { DRAFT, renders, send, TYPES } from "./renders.ts";
+import { DRAFT, older, remove, renders, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
 
@@ -173,19 +173,25 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     const edited = new Map(
       listed.map((v) => [v.name, statSync(v.file, { throwIfNoEntry: false })?.mtimeMs ?? 0]),
     );
-    const outputs: Output[] = renders(t.dir).map((o) => {
-      const video = of(o.name);
-      return {
-        // From the thread's folder, so two videos' renders of one file name stay apart.
-        name: o.name,
-        url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
-        at: o.at,
-        bytes: o.bytes,
-        draft: DRAFT.test(o.name),
-        ...(video && { video }),
-        ...(video && o.at < (edited.get(video) ?? 0) && { stale: true }),
-      };
-    });
+    const found = renders(t.dir);
+    const old = new Set(older(found));
+    // The agent's drafts are cleared too, once nothing is rendering here (#426).
+    if (!turns.running(t.id) && !drafts.rendering(t.id)) remove(t.dir, [...old]);
+    const outputs: Output[] = found
+      .filter((o) => !old.has(o))
+      .map((o) => {
+        const video = of(o.name);
+        return {
+          // From the thread's folder, so two videos' renders of one file name stay apart.
+          name: o.name,
+          url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
+          at: o.at,
+          bytes: o.bytes,
+          draft: DRAFT.test(o.name),
+          ...(video && { video }),
+          ...(video && o.at < (edited.get(video) ?? 0) && { stale: true }),
+        };
+      });
     const timelines = listed.flatMap(({ name, file }) => {
       try {
         const p = read(readFileSync(file, "utf8"));

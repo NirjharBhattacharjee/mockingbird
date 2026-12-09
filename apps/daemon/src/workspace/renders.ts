@@ -1,4 +1,12 @@
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { videos } from "./projects.ts";
@@ -80,6 +88,32 @@ export function renders(dir: string): Found[] {
     // A thread whose folder is gone, or a folder that can't be read, shows what was found so far.
   }
   return out.sort((a, b) => b.at - a.at);
+}
+
+/** Every video's drafts in `found` (newest first) but its newest (#426). A draft is of the project file its name starts with. */
+export function older(found: Found[]): Found[] {
+  const seen = new Set<string>();
+  return found.filter((o) => {
+    if (!DRAFT.test(o.name)) return false;
+    const of = o.name.replace(DRAFT, "");
+    if (seen.has(of)) return true;
+    seen.add(of);
+    return false;
+  });
+}
+
+/**
+ * Removes drafts from the thread's folder `dir`, with their captions. Only
+ * drafts: a full render is the user's, and stays. `found` is from `renders`,
+ * so a draft still being written, or one a project plays, is never in it.
+ */
+export function remove(dir: string, found: Found[]): void {
+  for (const { name } of found) {
+    if (!DRAFT.test(name)) continue;
+    const path = join(dir, name);
+    rmSync(path, { force: true });
+    rmSync(path.replace(/\.[^./]+$/, ".srt"), { force: true });
+  }
 }
 
 /** The body of a GET: a file, sent whole or the part a `Range` asks for. */

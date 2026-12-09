@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
+import { older, remove, renders } from "./renders.ts";
 
 /**
  * Drafts made for the page (#384): after a change by hand, or when the user
@@ -220,6 +221,8 @@ export function drafts(
         .then((failed) => {
           if (!current()) return; // stopped: it says nothing more
           running.delete(thread);
+          // The newest preview of each video is all that's kept (#426).
+          if (!failed) remove(dir, older(renders(dir)));
           say({ done: true, ...(failed && { error: why(failed.error) }) });
         });
     },

@@ -101,9 +101,9 @@ in a rendered video.
 | Versions | a git repository inside the project folder |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
-| Files attached to a message from a browser | `~/.mockingbird/uploads/` |
+| Files attached to a message from a browser | `~/.mockingbird/uploads/`; one whose sending stops part way is removed |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it |
-| Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/` |
+| Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first |
 
 Threads live outside `.git` because an agent refuses to edit files under it
 (measured on #364). Footage and assets are never copied per thread. A
@@ -116,7 +116,8 @@ Beside the conversation the page shows the thread's video (#382), from
 `GET /api/threads/:id/video`: its renders (the `render` tool writes
 `<project>-render-N.mp4` beside the project file, and a draft
 `<project>-draft-N.mp4`; a file still being written, or one the project
-plays, isn't listed), its last 30 versions with what each changed, and
+plays, isn't listed, and of each video's drafts only the newest is), its
+last 30 versions with what each changed, and
 a timeline per project file. A render says which video it's of when its
 name starts with a project file's name, or when its folder holds only one.
 The timeline shows the video the picture is of (#401): the one the user
@@ -220,6 +221,14 @@ yet, so today the page hears the start and the end. Both routes wait while
 the agent is working. A video with titles or graphics still needs its look
 approved in the conversation before a draft of it is made, and the page
 can't approve one.
+
+What's kept and what's cleared (#426). Full renders are the user's and
+are never removed. Drafts are previews: when one finishes, the older
+drafts of its video go, with their captions. The agent's own drafts go the
+same way the next time the page lists the thread's video while nothing is
+running there. Settling a thread (archiving it) removes all its drafts and
+keeps its full renders. Only files `render` named as drafts, finished and
+in the thread's folder, are ever removed.
 
 Each project has a library (#392), opened from the project in the list
 and shown over the page, so the thread underneath keeps its conversation

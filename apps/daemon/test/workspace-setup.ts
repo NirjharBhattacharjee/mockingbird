@@ -123,7 +123,7 @@ export async function setup(
   const hand = (ops: unknown, name = "Film") =>
     call(`/api/threads/${thread}/edit`, { video: name, ops });
   const draft = (name = "Film") => call(`/api/threads/${thread}/render`, { video: name });
-  return { r, base, call, thread, dir, file, video, got, renders, hand, draft, engine };
+  return { r, home, base, call, thread, dir, file, video, got, renders, hand, draft, engine };
 }
 
 /** What a sentence for the user never has in it: a path, the edit tool's own words, or a git word. */
