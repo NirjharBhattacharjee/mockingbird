@@ -14,6 +14,10 @@ import type { Progress } from "../transcript/transcribe.ts";
 import { type Span, sourceWords } from "../transcript/words.ts";
 import { editInThread } from "./thread.ts";
 
+/** The ops that read the words heard: they need the clips' words first. */
+const hears = (o: unknown) =>
+  ["cut_words", "fix_word"].includes((o as { op?: unknown })?.op as string);
+
 /** What `wanted` asks of a project in `dir`, by absolute path. */
 function wantedFrom(
   p: Project,
@@ -32,12 +36,12 @@ function wantedFrom(
 }
 
 /**
- * The transcription in effect when the batch's first cut_words runs: a set
+ * The transcription in effect when the batch's first cut_words or fix_word runs: a set
  * before it changes which words the cut is made on. Ops that fail here fail
  * the real batch too, so the saved one stands then.
  */
 export function transcriptionAt(p: Project, ops: unknown[]): ModelChoice | undefined {
-  const first = ops.findIndex((o) => (o as { op?: unknown })?.op === "cut_words");
+  const first = ops.findIndex(hears);
   if (first < 0) return p.transcription;
   try {
     return apply(p, ops.slice(0, first)).project.transcription;
@@ -48,10 +52,10 @@ export function transcriptionAt(p: Project, ops: unknown[]): ModelChoice | undef
 
 /**
  * `ops` applied to the project in `file`, hearing first whatever cut_words
- * needs: the words of every clip there is or will be.
+ * and fix_word need: the words of every clip there is or will be.
  */
 export async function editProject(file: string, ops: unknown[], log: (m: string) => void) {
-  if (!ops.some((o) => (o as { op?: unknown })?.op === "cut_words")) return edit(file, ops);
+  if (!ops.some(hears)) return edit(file, ops);
   const dir = dirname(file);
   // Hearing takes a while: if what the project asks to be heard changed
   // meanwhile (another edit added a clip), hear that too, so no clip is

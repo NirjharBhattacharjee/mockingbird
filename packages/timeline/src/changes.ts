@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { fixChanges } from "./fixes.ts";
 import { check, type Insert, lengthOf, type Project, starts } from "./index.ts";
 import { captions, placed, raised, retimed, secs } from "./words.ts";
 
@@ -250,6 +251,8 @@ export function describe(a: Project | undefined, b: Project | undefined): Change
   const out: Change[] = [];
   clips(A, B, out);
   items(A, B, out);
+  for (const { text, shot, what } of fixChanges(A.words, B.words))
+    out.push({ text, before: shot, after: shot, what });
   for (const key of [
     "size",
     "fps",

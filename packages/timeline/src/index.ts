@@ -1,5 +1,6 @@
 import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
+import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
 
 /**
  * An edit kept in a file, `project.json` (#148): the clips that make the cut
@@ -208,6 +209,8 @@ export type Project = {
    * so cut_words, captions and render hear what the transcript showed (#235).
    */
   transcription?: { model?: string; language?: string };
+  /** Heard words corrected by hand, by source and when each is said in it (#408). */
+  words?: Fix[];
   clips: Clip[];
   texts: Text[];
   inserts: Insert[];
@@ -217,29 +220,29 @@ export type Project = {
 
 type Obj = Record<string, unknown>;
 
-const fail = (message: string): never => {
+export const fail = (message: string): never => {
   throw new Error(message);
 };
 
 /** `v` as an object with only `keys`, so a misspelt field is an error, not ignored. */
-function obj(v: unknown, what: string, keys: string[]): Obj {
+export function obj(v: unknown, what: string, keys: string[]): Obj {
   if (typeof v !== "object" || v === null || Array.isArray(v)) fail(`${what} must be an object`);
   const extra = Object.keys(v as Obj).filter((k) => !keys.includes(k));
   if (extra.length) fail(`${what} has no ${extra.join(", ")}; it takes ${keys.join(", ")}`);
   return v as Obj;
 }
 
-function num(v: unknown, what: string, min: number, max: number): number {
+export function num(v: unknown, what: string, min: number, max: number): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) {
     fail(`${what} must be a number from ${min} to ${max}; got ${JSON.stringify(v)}`);
   }
   return v as number;
 }
 
-const maybe = <T>(v: unknown, read: (v: unknown) => T): T | undefined =>
+export const maybe = <T>(v: unknown, read: (v: unknown) => T): T | undefined =>
   v === undefined ? undefined : read(v);
 
-function str(v: unknown, what: string): string {
+export function str(v: unknown, what: string): string {
   if (typeof v !== "string" || !v) fail(`${what} must be a string`);
   return v as string;
 }
@@ -577,6 +580,7 @@ export function check(v: unknown): Project {
     "level",
     "look",
     "transcription",
+    "words",
     "clips",
     "texts",
     "inserts",
@@ -601,6 +605,7 @@ export function check(v: unknown): Project {
     level: maybe(o.level, (v) => level(v)),
     look: maybe(o.look, (l) => look(l, "look")),
     transcription: maybe(o.transcription, transcription),
+    words: maybe(o.words, fixList),
     clips: list("clips").map((c, i) => clip(c, `clips[${i}]`)),
     texts: list("texts").map((t, i) => text(t, `texts[${i}]`)),
     inserts: list("inserts").map((t, i) => insert(t, `inserts[${i}]`)),
@@ -687,7 +692,7 @@ function find(p: Project, id: unknown) {
   return fail(`No item has the id ${JSON.stringify(id)}`);
 }
 
-function findClip(p: Project, id: unknown): Clip {
+export function findClip(p: Project, id: unknown): Clip {
   const { key, index } = find(p, id);
   if (key !== "clips") fail(`${id} isn't a clip`);
   return p.clips[index] as Clip;
@@ -837,10 +842,10 @@ const plain = (w: string) =>
     .toLocaleLowerCase()
     .replace(/’/g, "'")
     .replace(/[^\p{L}\p{N}']/gu, "");
-const plainWords = (text: string) => text.split(/\s+/).map(plain).filter(Boolean);
+export const plainWords = (text: string) => text.split(/\s+/).map(plain).filter(Boolean);
 
 /** Every word said in the cut, in order, with its clip. */
-function spoken(p: Project, words: Words) {
+export function spoken(p: Project, words: Words) {
   return p.clips.flatMap((clip) =>
     wordsIn(clip, words(clip.path)).map((word, i, all) => ({ clip, word, i, all })),
   );
@@ -853,7 +858,7 @@ type Spoken = ReturnType<typeof spoken>;
  * in the clips `scope` names if given. A word can hold more than one: a
  * dictionary correction makes "geminipro" "Gemini Pro" (#235).
  */
-function places(said: Spoken, query: string[], scope?: Set<string>) {
+export function places(said: Spoken, query: string[], scope?: Set<string>) {
   const tokens = said.flatMap((s, i) => plainWords(s.word.word).map((t, k) => ({ t, i, k })));
   const found: { first: number; last: number }[] = [];
   for (let at = 0; at + query.length <= tokens.length; at++) {
@@ -1007,7 +1012,7 @@ function cutWords(p: Project, a: Obj, what: string, notes: string[], words?: Wor
   cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps);
 }
 
-const OPS = ["add", "remove", "split", "trim", "move", "set", "cut_words"];
+const OPS = ["add", "remove", "split", "trim", "move", "set", "cut_words", "fix_word"];
 const READ = { clip, text, insert, audio: sound, adjust } as const;
 const LIST = {
   clip: "clips",
@@ -1151,8 +1156,10 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
       return;
     }
     case "cut_words":
-      cutWords(p, a, what, notes, words, gaps);
+      cutWords(p, a, what, notes, words && heard(p, words), gaps);
       return;
+    case "fix_word":
+      return fixWord(p, a, what, words);
     default:
       fail(`${what}: op must be one of ${OPS.join(", ")}; got ${JSON.stringify(op)}`);
   }
@@ -1219,6 +1226,7 @@ export function outline(p: Project, file: string): string {
       ? `captions on${p.captions.perCue ? ` (${p.captions.perCue} a cue)` : ""}`
       : undefined,
     p.level ? `sources levelled to ${p.level.target} LUFS` : undefined,
+    p.words && `words fixed by hand: ${p.words.length}`,
     p.look
       ? p.look.skipped
         ? `look skipped ${lookBy(p.look)}`
@@ -1312,6 +1320,8 @@ export type Compiled = {
   fps?: number;
   split?: { top: Area; bottom: Area };
   captions?: Captions;
+  /** The project's fixed words, by absolute path. */
+  words?: Fix[];
 };
 
 /** `p` as render's inputs, its relative paths taken from `dir`, the project file's folder. */
@@ -1366,6 +1376,7 @@ export function compile(p: Project, dir: string): Compiled {
     fps: p.fps,
     split: p.split,
     captions: p.captions ?? undefined,
+    words: p.words?.map((f) => ({ ...f, path: path(f.path) })),
   });
 }
 
@@ -1380,7 +1391,7 @@ export function transcript(p: Project, file: string, words: Words): string {
   for (const c of p.clips) {
     const start = at.get(c.id) ?? 0;
     lines.push(`${c.id}  ${stamp(start)}  ${basename(c.path)} ${short(c.from)}-${short(c.to)}`);
-    const said = wordsIn(c, words(c.path));
+    const said = wordsIn(c, heard(p, words)(c.path));
     if (!said.length) lines.push("    (no speech)");
     let line: string[] = [];
     let when = 0;
@@ -1438,3 +1449,4 @@ export function wanted(
 }
 
 export { edit, load, save } from "./file.ts";
+export { type Fix, fixed } from "./fixes.ts";
