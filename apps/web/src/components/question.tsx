@@ -2,8 +2,16 @@ import type { Answer, Item } from "@mockingbird/wire";
 import { CircleHelp } from "lucide-react";
 import { useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { answerChoices, answeredText, type Choice, choicesOf, summarize } from "@/lib/questions";
-import { cn } from "@/lib/utils";
+import {
+  ASIDE,
+  answerChoices,
+  answeredText,
+  type Choice,
+  choicesOf,
+  summarize,
+  withOther,
+} from "@/lib/questions";
+import { cn, composing } from "@/lib/utils";
 import { Button } from "./ui/button";
 
 type Question = Extract<Item, { kind: "question" }>;
@@ -54,6 +62,8 @@ function Choices(props: {
   onAnswer: (a: Answer) => void;
 }) {
   const [picked, setPicked] = useState<Record<string, string[]>>({});
+  /** What's typed under each question's Other (#419). */
+  const [typed, setTyped] = useState<Record<string, string>>({});
   // One question with one answer goes the moment it's picked; anything more waits for "Send answers".
   const instant = props.choices.length === 1 && !props.choices[0]?.multiSelect;
   const pick = (c: Choice, label: string) => {
@@ -65,8 +75,12 @@ function Choices(props: {
         : [...now, label]
       : [label];
     setPicked({ ...picked, [c.question]: next });
+    // A single choice picked replaces what was typed for it.
+    if (!c.multiSelect) setTyped({ ...typed, [c.question]: "" });
   };
-  const complete = props.choices.every((c) => picked[c.question]?.length);
+  const answers = withOther(props.choices, picked, typed);
+  const complete = props.choices.every((c) => answers[c.question]?.length);
+  const anyTyped = Object.values(typed).some((t) => t.trim());
 
   return (
     <div className="grid gap-4">
@@ -102,18 +116,42 @@ function Choices(props: {
                   </button>
                 );
               })}
+              <label className="grid gap-1 text-sm sm:col-span-2">
+                <span className="text-xs font-medium text-muted-foreground">Other</span>
+                <input
+                  type="text"
+                  disabled={props.disabled}
+                  value={typed[c.question] ?? ""}
+                  placeholder="Type your own answer"
+                  onChange={(e) => {
+                    setTyped({ ...typed, [c.question]: e.target.value });
+                    if (!c.multiSelect) setPicked({ ...picked, [c.question]: [] });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || !complete || composing(e.nativeEvent)) return;
+                    e.preventDefault();
+                    props.onAnswer(answerChoices(props.input, answers));
+                  }}
+                  className="rounded-lg border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </label>
             </div>
           )}
         </fieldset>
       ))}
-      {!props.answer && !instant && (
-        <div className="flex justify-end">
-          <Button
-            disabled={!complete || props.disabled}
-            onClick={() => props.onAnswer(answerChoices(props.input, picked))}
-          >
-            Send answers
+      {!props.answer && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={props.disabled} onClick={() => props.onAnswer(ASIDE)}>
+            Put aside
           </Button>
+          {(!instant || anyTyped) && (
+            <Button
+              disabled={!complete || props.disabled}
+              onClick={() => props.onAnswer(answerChoices(props.input, answers))}
+            >
+              Send answers
+            </Button>
+          )}
         </div>
       )}
     </div>

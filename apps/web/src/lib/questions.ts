@@ -1,4 +1,4 @@
-import type { Answer, Item } from "@mockingbird/wire";
+import type { Answer, Item, Project } from "@mockingbird/wire";
 
 /** One question of an `AskUserQuestion` item, the way the agent asks it. */
 export type Choice = {
@@ -31,9 +31,35 @@ export function answerChoices(
   return { allow: true, input: { ...input, answers } };
 }
 
+/**
+ * Each question's answer (#419): the labels picked, or the words typed under
+ * Other. Typed words take a single choice's place and join a multiple one.
+ */
+export function withOther(
+  choices: Choice[],
+  picked: Record<string, string[]>,
+  typed: Record<string, string>,
+): Record<string, string[]> {
+  return Object.fromEntries(
+    choices.map((c) => {
+      const labels = picked[c.question] ?? [];
+      const words = typed[c.question]?.trim();
+      if (!words) return [c.question, labels];
+      return [c.question, c.multiSelect ? [...labels, words] : [words]];
+    }),
+  );
+}
+
+/** The answer to a question the user put aside: a no, with words the agent can act on. */
+export const ASIDE: Answer = {
+  allow: false,
+  message:
+    "The user put the question aside without answering. Carry on without it, or ask in your reply.",
+};
+
 /** What the user answered, in words: the label they picked for `question`, or whether they allowed it. */
 export function answeredText(answer: Answer, question?: string): string {
-  if (!answer.allow) return "Not allowed";
+  if (!answer.allow) return question === undefined ? "Not allowed" : "Not answered";
   const answers = answer.input?.answers as Record<string, unknown> | undefined;
   const picked = question === undefined ? undefined : answers?.[question];
   return picked === undefined ? "Allowed" : String(picked);
@@ -49,8 +75,108 @@ export function summarize(input: unknown, max = 160): string[] {
   });
 }
 
-/** A tool's name without the prefix an agent adds for tools from another program: `mcp__mockingbird__render` is `render`. */
-export const toolLabel = (name: string) => words(name.replace(/^mcp__.*?__/, ""));
+/**
+ * How a tool's row reads: still working, waiting on the user's answer, done,
+ * stopped or not. A stopped turn's end carries the steps done before it.
+ */
+export type Step = {
+  state: "running" | "waiting" | "done" | "retried" | "stopped" | "failed";
+  /** For a step that failed: the first line of what came back, as its sentence (#404). */
+  why?: string;
+  done?: string[];
+};
+
+/**
+ * Each tool row's state by its id. A tool still running when a question after
+ * it waits is waiting for the user (#419): the question is what it's held on.
+ * In a turn the user stopped (#422), a step cut off reads as stopped: one that
+ * failed with nothing said. The turn's end lists the steps that were done. A
+ * step that failed and whose next call of the same tool worked in that turn
+ * was a retry, not a failure (#404).
+ */
+export function steps(items: Item[]): Map<string, Step> {
+  const out = new Map<string, Step>();
+  let turn: Item[] = [];
+  for (const item of items) {
+    if (item.kind === "user") turn = [];
+    turn.push(item);
+    if (item.kind === "tool") {
+      const why = item.output?.trim().split("\n")[0];
+      out.set(
+        item.id,
+        item.state === "failed" && why
+          ? { state: "failed", why: clip(why, 160) }
+          : { state: item.state },
+      );
+      // The next call of the same tool that worked makes the failure before it a retry.
+      if (item.state === "done") {
+        const before = turn.slice(0, -1).findLast((t) => t.kind === "tool" && t.name === item.name);
+        if (before?.kind === "tool" && before.state === "failed") {
+          out.set(before.id, { state: "retried" });
+        }
+      }
+    }
+    if (item.kind === "question" && !item.answer) {
+      const held = turn.findLast((i) => i.kind === "tool" && i.state === "running");
+      if (held) out.set(held.id, { state: "waiting" });
+    }
+    if (item.kind === "end" && item.reason === "stopped") {
+      const tools = turn.filter((i) => i.kind === "tool");
+      for (const tool of tools) {
+        if (tool.state === "failed" && !tool.output && out.get(tool.id)?.state !== "retried") {
+          out.set(tool.id, { state: "stopped" });
+        }
+      }
+      const done = tools.filter((t) => t.state === "done").map((t) => toolLabel(t.name));
+      out.set(item.id, { state: "stopped", done: [...new Set(done)] });
+    }
+  }
+  return out;
+}
+
+/** How long the running turn has gone on, in words (#422): from the user's message to `now`. */
+export function elapsed(items: Item[], now: number): string {
+  const from = items.findLast((i) => i.kind === "user")?.at ?? now;
+  const s = Math.max(0, Math.floor((now - from) / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
+/** The page's title: says so while any conversation waits on the user (#419). */
+export function pageTitle(projects: Project[]): string {
+  const waiting = projects.some(
+    (p) => !p.archived && p.threads.some((t) => t.waiting && !t.archived),
+  );
+  return waiting ? "Needs you · mockingbird" : "mockingbird";
+}
+
+/** Plain names for the tools an agent brings with it, and the engine's one whose name says little (#404). */
+const PLAIN: Record<string, string> = {
+  AskUserQuestion: "Question for you",
+  Bash: "Run a command",
+  Read: "Read a file",
+  Write: "Write a file",
+  Edit: "Change a file",
+  MultiEdit: "Change a file",
+  Glob: "Find files",
+  Grep: "Search in files",
+  ToolSearch: "Look up its tools",
+  WebFetch: "Open a web page",
+  WebSearch: "Search the web",
+  Task: "Hand off to a helper",
+  Agent: "Hand off to a helper",
+  TodoWrite: "Plan the steps",
+};
+
+/**
+ * A tool's name for a person: a plain one where there is one, else its name
+ * without the prefix an agent adds for tools from another program
+ * (`mcp__mockingbird__render` is "Render").
+ */
+export const toolLabel = (name: string) => {
+  if (name === "mcp__mockingbird__status") return "Check the setup";
+  const bare = name.replace(/^mcp__.*?__/, "");
+  return PLAIN[bare] ?? words(bare);
+};
 
 /**
  * What the agent is doing while its turn runs (#398), from the newest tool
@@ -70,7 +196,7 @@ export function doing(items: Item[]): string {
   if (/\breview/i.test(`${name} ${input.subagent_type ?? ""}`)) {
     return "Reviewing the video";
   }
-  return `Working: ${toolLabel(name)}`;
+  return `Working: ${toolLabel(tool.name)}`;
 }
 
 const words = (key: string) => {

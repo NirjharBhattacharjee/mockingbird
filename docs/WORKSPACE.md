@@ -86,7 +86,12 @@ so reloading the page or switching threads loses nothing. While a turn
 runs, the conversation ends in a line saying what the agent is doing
 (#398): rendering the video or making a preview while its `render` runs,
 reviewing the video while a reviewer works, the name of any other tool it's
-running, and "Working" while it thinks or writes.
+running, and "Working" while it thinks or writes, with how long the turn
+has run. A message sent while the agent works stays in the box with a line
+saying to wait or stop it, and what's typed in the box is kept in the tab's
+session storage (text only, never files), so a reload doesn't lose it. A
+step cut off by Stop reads "Stopped", and the turn's end names the steps
+done before it.
 
 Tailwind and shadcn/ui are for `apps/web` only. Motion pages, the kit and
 the styles stay canvas and hand-written CSS, because they are what ends up
@@ -398,7 +403,10 @@ tool, or to choose between options), and the engine's, when a tool needs
 the user's own answer (approving a look). The engine asks through the
 agent's client and never through the model, as it does in any MCP client,
 and the driver puts that question in the conversation. Both kinds wait
-there for the user, and a turn that ends first answers them no. With an
+there for the user, and a turn that ends first answers them no. A question
+with choices also takes a typed answer under Other, and the user can put it
+aside, which answers it no. While any question waits, the page's title and
+the step held on it say so. With an
 ACP agent the engine's question goes to that agent's own client, and the
 protocol gives the driver no message that carries it. Whether it reaches
 the user then depends on the agent, and that hasn't been checked for

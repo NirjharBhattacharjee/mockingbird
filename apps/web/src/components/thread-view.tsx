@@ -9,9 +9,18 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react";
-import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useWorkspace } from "@/lib/context";
-import { doing } from "@/lib/questions";
+import { storeDraft, storedDraft } from "@/lib/drafts";
+import { doing, elapsed, steps } from "@/lib/questions";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Composer, type Draft, EMPTY } from "./composer";
@@ -36,8 +45,13 @@ export function ThreadView(props: {
   const { project, thread } = props;
   const w = useWorkspace();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // What was being written before a reload comes back (#422).
+  const draftOf = (id: string) => drafts[id] ?? { ...EMPTY, text: storedDraft(id) };
   const change = (id: string, to: (d: Draft) => Draft) =>
-    setDrafts((all) => ({ ...all, [id]: to(all[id] ?? EMPTY) }));
+    setDrafts((all) => ({ ...all, [id]: to(all[id] ?? { ...EMPTY, text: storedDraft(id) }) }));
+  useEffect(() => {
+    for (const [id, d] of Object.entries(drafts)) storeDraft(id, d.text);
+  }, [drafts]);
   const firstProject = w.state.projects.find((p) => !p.archived);
   const video = useVideo(w.t, thread?.id);
   // On a wide window the panel sits beside the conversation and can be hidden; on a narrow
@@ -157,7 +171,7 @@ export function ThreadView(props: {
               <Composer
                 key={thread.id}
                 thread={thread}
-                draft={drafts[thread.id] ?? EMPTY}
+                draft={draftOf(thread.id)}
                 update={(to) => change(thread.id, to)}
               />
             </div>
@@ -183,7 +197,8 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const last = props.items.length - 1;
-
+  const rows = useMemo(() => steps(props.items), [props.items]);
+  const ticking = props.thread.running && !props.thread.waiting;
   // Keep the newest words in view, unless the user has scrolled up to read.
   useLayoutEffect(() => {
     const el = box.current;
@@ -211,20 +226,33 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
             item={item}
             thread={props.thread.id}
             streaming={props.thread.running && n === last && item.kind === "text"}
+            step={rows.get(item.id)}
           />
         ))}
-        {props.thread.running && !props.thread.waiting && (
+        {ticking && (
           // Until the turn ends: a model thinking or a render running can be quiet for minutes.
           // The log around it already reads changes aloud, so no role="status" of its own.
           <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            {doing(props.items)}…
+            <span>
+              {doing(props.items)}… <Elapsed items={props.items} />
+            </span>
           </p>
         )}
         {props.children}
       </div>
     </div>
   );
+}
+
+/** The turn's time so far. It ticks here, so the conversation doesn't re-render every second (#422). */
+function Elapsed(props: { items: Item[] }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const every = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(every);
+  }, []);
+  return <span className="tabular-nums">{elapsed(props.items, now)}</span>;
 }
 
 function Empty(props: { icon: ReactNode; title: string; text: string; children?: ReactNode }) {

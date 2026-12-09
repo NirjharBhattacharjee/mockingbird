@@ -197,7 +197,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const chrome = await launch();
         try {
           const page = await chrome.open(server.url);
-          const status = `(document.querySelector('[role="log"] [data-progress]')?.innerText ?? "")`;
+          // The line without the time it counts.
+          const status = `(document.querySelector('[role="log"] [data-progress]')?.innerText ?? "").replace(/ [\\d a-z]+ s$/, "")`;
           await page.until(`document.documentElement.dataset.ready === "true"`);
           await page.click("New project");
           await page.type('[role="dialog"] input', "Long turn");

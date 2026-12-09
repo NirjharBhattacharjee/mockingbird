@@ -73,6 +73,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
       "Cut the pauses and add captions",
       "finding the pauses",
       "Didn't work",
+      // What went wrong is on the failed step's row, not only inside it (#404).
+      "There's no transcript yet. Transcribe the video first.",
       "Stopped.",
       "The agent stopped answering",
       "Allowed",
@@ -94,6 +96,40 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     ).toContain("Warm film");
   }, 30_000);
 
+  test("a question takes a typed answer, and the title and its step say it waits (#419)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t1");
+    await page.until(`document.body.innerText.includes("Which look should the short have?")`);
+    expect(await page.eval<string>("document.title")).toBe("Needs you · mockingbird");
+    expect(await text(page)).toContain("Waiting for you");
+    await page.type('section input[type="text"]', "Sam Rivera");
+    await page.click("Send answers", "section button");
+    await page.until(`document.body.innerText.includes("Thanks, carrying on")`);
+    expect(
+      await page.eval<string>(
+        `[...document.querySelectorAll('[role="log"] section')].at(-1).innerText`,
+      ),
+    ).toContain("Sam Rivera");
+    expect(await page.eval<string>("document.title")).toBe("mockingbird");
+    expect(await text(page)).not.toContain("Waiting for you");
+  }, 30_000);
+
+  test("a question put aside answers no, and Enter in the box points to the question (#419)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t1");
+    await page.until(`document.body.innerText.includes("Which look should the short have?")`);
+    // The thread is held on a question: Enter says to answer it, not to wait.
+    await page.type("#message", "Hurry up");
+    await page.eval(
+      `document.querySelector("#message").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+    );
+    await page.until(`document.body.innerText.includes("Answer the question above")`);
+    expect(await text(page)).not.toContain("The agent is still working");
+    await page.click("Put aside", "section button");
+    // The fake answers "All right, I won't." to a no.
+    await page.until(`document.body.innerText.includes("All right, I won't.")`);
+    expect(await text(page)).not.toContain("Thanks, carrying on");
+    expect(await text(page)).toContain("Not answered");
+  }, 30_000);
+
   test("sending a message streams the reply", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t4");
     await page.until(`document.body.innerText.includes("What should we do with your video?")`);
@@ -109,6 +145,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     await page.until(`document.body.innerText.includes("Show you the result")`);
     expect(await text(page)).toContain("Cut the pauses");
     expect(await page.eval<string>(`document.querySelector("textarea").value`)).toBe("");
+  }, 30_000);
+
+  test("while the agent works: Enter says why, the line counts the time, a draft survives a reload (#422)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t4");
+    await page.eval("window.holdFake = true");
+    await page.type("#message", "Cut the pauses");
+    await page.click("Send");
+    await page.until(`document.querySelector("[data-progress]")?.innerText.match(/\\d+ s/)`);
+    await page.type("#message", "Then add captions");
+    await page.eval(
+      `document.querySelector("#message").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+    );
+    await page.until(`document.body.innerText.includes("The agent is still working")`);
+    expect(await page.eval<string>(`document.querySelector("#message").value`)).toBe(
+      "Then add captions",
+    );
+    // A real reload: a page that's still the old one would keep the text without trying.
+    await page.eval("window.before = true; location.reload()");
+    await page.until(`!window.before && document.documentElement.dataset.ready === "true"`);
+    await page.until(`document.querySelector("#message")?.value === "Then add captions"`);
+  }, 30_000);
+
+  test("a step the user stopped reads as stopped, with what was done before it (#422)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t1");
+    await page.until(`document.body.innerText.includes("Done before the stop: Pauses.")`);
+    const row = await page.eval<string>(
+      `[...document.querySelectorAll('[role="log"] button')].find((b) => b.innerText.startsWith("Render")).innerText`,
+    );
+    expect(row).toContain("Stopped");
   }, 30_000);
 
   test("dark, and phone width with the list as a drawer, without sideways scrolling", async () => {

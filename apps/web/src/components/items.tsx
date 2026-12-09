@@ -3,28 +3,32 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
+  CircleHelp,
   CircleStop,
   LoaderCircle,
   Paperclip,
+  RotateCcw,
 } from "lucide-react";
 import { memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { toolLabel } from "@/lib/questions";
+import { type Step, toolLabel } from "@/lib/questions";
 import { cn, fileName } from "@/lib/utils";
 import { QuestionCard } from "./question";
 
 type Of<K extends Item["kind"]> = Extract<Item, { kind: K }>;
 
-/** One item of a conversation. `streaming` marks the reply that's still arriving. */
+/** One item of a conversation. `streaming` marks the reply that's still arriving, `step` how a tool's row reads. */
 export function ItemView({
   item,
   thread,
   streaming,
+  step,
 }: {
   item: Item;
   thread: string;
   streaming: boolean;
+  step?: Step;
 }) {
   switch (item.kind) {
     case "user":
@@ -32,11 +36,11 @@ export function ItemView({
     case "text":
       return <AgentText text={item.text} streaming={streaming} />;
     case "tool":
-      return <ToolRow item={item} />;
+      return <ToolRow item={item} step={step ?? { state: item.state }} />;
     case "question":
       return <QuestionCard item={item} thread={thread} />;
     case "end":
-      return <TurnEnd item={item} />;
+      return <TurnEnd item={item} done={step?.done ?? []} />;
   }
 }
 
@@ -83,21 +87,33 @@ const AgentText = memo(function AgentText({
   );
 });
 
-function ToolRow({ item }: { item: Of<"tool"> }) {
+const STEP: Record<Step["state"], string> = {
+  running: "Working",
+  waiting: "Waiting for you",
+  done: "Done",
+  retried: "Tried again",
+  stopped: "Stopped",
+  failed: "Didn't work",
+};
+
+function ToolRow({ item, step }: { item: Of<"tool">; step: Step }) {
   const [open, setOpen] = useState(false);
   const detail = item.input !== undefined || item.output;
   const status = {
     running: (
       <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-label="Running" />
     ),
+    waiting: <CircleHelp className="size-4 text-warning" aria-label="Waiting" />,
     done: <Check className="size-4 text-success" aria-label="Done" />,
+    retried: <RotateCcw className="size-4 text-muted-foreground" aria-label="Tried again" />,
+    stopped: <CircleStop className="size-4 text-muted-foreground" aria-label="Stopped" />,
     failed: <CircleAlert className="size-4 text-destructive" aria-label="Failed" />,
-  }[item.state];
+  }[step.state];
   return (
     <div
       className={cn(
         "rounded-lg border bg-card text-sm",
-        item.state === "failed" && "border-destructive/40",
+        step.state === "failed" && "border-destructive/40",
       )}
     >
       <button
@@ -109,9 +125,7 @@ function ToolRow({ item }: { item: Of<"tool"> }) {
       >
         {status}
         <span className="min-w-0 flex-1 truncate font-medium">{toolLabel(item.name)}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {{ running: "Working", done: "Done", failed: "Didn't work" }[item.state]}
-        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">{STEP[step.state]}</span>
         {detail && (
           <ChevronRight
             className={cn(
@@ -122,6 +136,11 @@ function ToolRow({ item }: { item: Of<"tool"> }) {
           />
         )}
       </button>
+      {step.why && !open && (
+        <p className="-mt-1 px-3 pb-2 pl-9 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {step.why}
+        </p>
+      )}
       {open && (
         <div className="grid gap-2 border-t px-3 py-2">
           {item.input !== undefined && (
@@ -147,12 +166,16 @@ function Detail({ label, text }: { label: string; text: string }) {
 
 const pretty = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
 
-function TurnEnd({ item }: { item: Of<"end"> }) {
+function TurnEnd({ item, done }: { item: Of<"end">; done: string[] }) {
   if (item.reason === "finished") return null;
   if (item.reason === "stopped") {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <CircleStop className="size-4" aria-hidden /> Stopped. Send a message to carry on.
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <CircleStop className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          Stopped.{done.length > 0 && ` Done before the stop: ${done.join(", ")}.`} Send a message
+          to carry on.
+        </span>
       </p>
     );
   }
