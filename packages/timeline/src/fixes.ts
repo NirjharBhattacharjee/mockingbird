@@ -1,0 +1,194 @@
+import {
+  fail,
+  findClip,
+  lengthOf,
+  maybe,
+  num,
+  obj,
+  type Project,
+  places,
+  plainWords,
+  spoken,
+  str,
+  type Word,
+  type Words,
+  wordsIn,
+} from "./index.ts";
+
+/**
+ * Words corrected by hand (#408). A transcription can mishear a word, and
+ * the words come from the engine's cache, not the project. A fix in the
+ * project says what the word said `at` seconds into the source `path` (its
+ * start as heard) really is; captions, render, `transcribe` and cut_words
+ * then read it so.
+ */
+export type Fix = { path: string; at: number; word: string };
+
+/**
+ * How far a fix's `at` may be from its word's start. A word is fixed at its
+ * start exactly, but heard again with another model it can start a little
+ * off; the nearest word within this is the one.
+ */
+const NEAR = 0.25;
+
+/** Opening brackets and quotes; an apostrophe only when one closes it, so 'cause keeps its own. */
+const OPENING = /^(?:[\p{Ps}\p{Pi}"¿¡]|'(?=.*'\p{P}*$))*/u;
+
+/** `word` with the heard one's leading space and punctuation around it, unless it brings its own. */
+const dress = (heard: string, word: string) => {
+  const lead = /^\s*/.exec(heard)?.[0] ?? "";
+  const open = OPENING.exec(heard.trim())?.[0] ?? "";
+  const end = /\p{P}*$/u.exec(heard.trim())?.[0] ?? "";
+  return lead + (OPENING.exec(word)?.[0] ? "" : open) + word + (/\p{P}$/u.test(word) ? "" : end);
+};
+
+/** Index of the word in `words` that starts nearest `at`, within NEAR, or -1. */
+function nearest(words: Word[], at: number): number {
+  let best = -1;
+  words.forEach((w, i) => {
+    const d = Math.abs(w.start - at);
+    const was = words[best];
+    if (d < NEAR && (!was || d < Math.abs(was.start - at))) best = i;
+  });
+  return best;
+}
+
+/** `words` with the fixes of their source put in. */
+function put(words: Word[], fixes: Fix[] = []): Word[] {
+  if (!fixes.length) return words;
+  const out = [...words];
+  for (const f of fixes) {
+    const i = nearest(words, f.at);
+    const w = words[i];
+    if (w) out[i] = { ...w, word: dress(w.word, f.word) };
+  }
+  return out;
+}
+
+/** The words of source `path` with `fixes` put in, both paths absolute, as `compile` gives them. */
+export const fixed = (words: Word[], fixes: Fix[] | undefined, path: string) =>
+  put(
+    words,
+    fixes?.filter((f) => f.path === path),
+  );
+
+/**
+ * Whether two paths in a project are one source. The engine's `words` resolves
+ * a path from the project's folder and gives one list for every spelling of a
+ * file (`a.mp4`, `./a.mp4`, absolute), so the same list is the same source.
+ */
+const sameSource = (words: Words, a: string, b: string) => a === b || words(a) === words(b);
+
+/** The words a project hears: each source's, with its fixes put in. */
+export const heard =
+  (p: Project, words: Words): Words =>
+  (path) =>
+    put(
+      words(path),
+      p.words?.filter((f) => sameSource(words, f.path, path)),
+    );
+
+/** A fixed word as it may be written: some text, on one line. */
+function written(v: unknown, what: string): string {
+  const w = str(v, what).trim();
+  if (!w || /[\r\n\u2028\u2029]/.test(w) || w.length > 100)
+    fail(`${what} must be the word as it should read, on one line; got ${JSON.stringify(v)}`);
+  if (/[{}<>*\p{Cc}]/u.test(w))
+    fail(
+      `${what} can't have { } < > * or a control character such as a tab, which captions can't show as written; got ${JSON.stringify(v)}`,
+    );
+  return w;
+}
+
+/** The project's `words`, checked. */
+export const fixList = (v: unknown): Fix[] => {
+  if (!Array.isArray(v)) return fail("words must be a list");
+  return v.map((f, i) => {
+    const o = obj(f, `words[${i}]`, ["path", "at", "word"]);
+    return {
+      path: str(o.path, `words[${i}].path`),
+      at: num(o.at, `words[${i}].at`, 0, Number.MAX_VALUE),
+      word: written(o.word, `words[${i}].word`),
+    };
+  });
+};
+
+/**
+ * fix_word: one heard word, quoted as `text` (one word, said once, or in
+ * `clip`, or `all` the times it's said) or said `at` seconds into `clip` in
+ * the finished video, reads `word` from now on. Fixing it back to what was
+ * heard drops the fix.
+ */
+export function fixWord(p: Project, a: Record<string, unknown>, what: string, words?: Words) {
+  obj(a, what, ["text", "clip", "at", "all", "word"]);
+  if (!words) return fail(`${what}: fix_word needs the transcript, which only the engine has`);
+  const word = written(a.word, `${what}.word`);
+  const targets: { path: string; heard: Word }[] = [];
+  if (a.text !== undefined) {
+    if (a.at !== undefined) fail(`${what}: give text, or clip and at, not both`);
+    const q = plainWords(str(a.text, `${what}.text`));
+    if (!q.length) fail(`${what}.text has no words`);
+    const scope = maybe(a.clip, (c) => new Set([findClip(p, c).id]));
+    const said = spoken(p, heard(p, words));
+    const found = places(said, q, scope);
+    if (!found.length)
+      fail(
+        `${what}: "${a.text}" isn't said in ${a.clip ?? "the cut"}; \`transcribe\` with the project shows the cut's words.`,
+      );
+    if (found.some((f) => f.first !== f.last))
+      fail(`${what}: "${a.text}" is more than one word as heard; fix each on its own`);
+    if (found.length > 1 && a.all !== true)
+      fail(
+        `${what}: "${a.text}" is said ${found.length} times; give its clip, or at, or all: true`,
+      );
+    for (const { first } of found) {
+      const s = said[first] as (typeof said)[number];
+      targets.push({ path: s.clip.path, heard: s.word });
+    }
+  } else {
+    if (a.clip === undefined || a.at === undefined) fail(`${what}: give text, or clip and at`);
+    if (a.all === true) fail(`${what}: all goes with text; clip and at name one word`);
+    const c = findClip(p, a.clip);
+    const t = c.from + num(a.at, `${what}.at`, 0, lengthOf(c)) * (c.speed ?? 1);
+    // The word said at that moment, or the nearest one within half a second.
+    const off = (w: Word) => Math.max(0, w.start - t, t - w.end);
+    const w = wordsIn(c, words(c.path)).sort((x, y) => off(x) - off(y))[0];
+    if (!w || off(w) > 0.5) fail(`${what}: no word is said ${a.at}s into ${c.id}`);
+    targets.push({ path: c.path, heard: w as Word });
+  }
+  for (const { path, heard: w } of targets) {
+    const said = words(path);
+    const i = nearest(said, w.start);
+    // The word as Whisper heard it, before any fix: a fix back to it is no fix.
+    const raw = said[i] ?? w;
+    // The fixes that land on this word, as `put` finds it: heard again, it can have moved.
+    const on = (f: Fix) => sameSource(words, f.path, path) && nearest(said, f.at) === i;
+    const was = p.words?.find(on);
+    const rest = (p.words ?? []).filter((f) => !on(f));
+    const same = dress(raw.word, word).trim() === raw.word.trim();
+    // A fix made again keeps its path and time as first written, so versions see one fix.
+    const at = was?.at ?? Math.round(raw.start * 1000) / 1000;
+    p.words = same ? rest : [...rest, { path: was?.path ?? path, at, word }];
+  }
+  if (!p.words?.length) delete p.words;
+}
+
+/** What changed in the fixed words between two versions, with where each word is said. */
+export function fixChanges(a: Fix[] = [], b: Fix[] = []) {
+  const key = (f: Fix) => `${f.path}\n${f.at}`;
+  const was = new Map(a.map((f) => [key(f), f]));
+  const now = new Map(b.map((f) => [key(f), f]));
+  const said = (f: Fix, text: string, verb: string) => ({
+    text,
+    shot: { path: f.path, t: f.at },
+    what: { noun: "word", id: key(f), verb },
+  });
+  return [
+    ...[...now]
+      .filter(([k, f]) => was.get(k)?.word !== f.word)
+      .map(([, f]) => said(f, `A word in the captions now reads "${f.word}"`, "fixed")),
+    ...[...was]
+      .filter(([k]) => !now.has(k))
+      .map(([, f]) => said(f, `"${f.word}" reads as heard again`, "put back")),
+  ];
+}

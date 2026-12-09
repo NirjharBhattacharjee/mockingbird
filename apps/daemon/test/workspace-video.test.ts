@@ -127,6 +127,18 @@ test("the video side lists versions with what changed, the timeline, and whether
   expect((await get(`/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0`)).status).toBe(404);
 }, 20_000);
 
+test("a fixed word's version shows the frame it's said on, before and after (#408)", async () => {
+  const { thread, dir, video } = await setup();
+  const heard = () => [{ word: " hi", start: 0.5, end: 0.9 }];
+  const mine = join(dir, "videos", "Film", "project.json");
+  edit(mine, [{ op: "fix_word", text: "hi", word: "high" }], heard);
+  saveVersion(dir);
+  const still = `/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0.5`;
+  expect((await video()).versions[0]?.changes).toEqual([
+    { text: 'A word in the captions now reads "high"', before: still, after: still },
+  ]);
+}, 20_000);
+
 test("keeping over another thread's kept edit says what it replaces, and how (#421)", async () => {
   const { call, file, folder, home, thread: a, dir, video } = await setup();
   const edited = (d: string, ops: Parameters<typeof edit>[1]) => {

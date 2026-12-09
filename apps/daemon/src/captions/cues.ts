@@ -1,5 +1,5 @@
 import type { AsrWord } from "@mockingbird/asr";
-import { type compile, lengthOf } from "@mockingbird/timeline";
+import { type compile, fixed, lengthOf } from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
 import { sourceWords } from "../transcript/words.ts";
@@ -148,7 +148,7 @@ export async function clipCaptions(
 /**
  * Word-by-word captions for a compiled project's cut, as SRT timed to the
  * finished video: speed, transitions and J and L cuts included. Each
- * source's words come from the word cache.
+ * source's words come from the word cache, with the project's fixed words put in (#408).
  */
 export async function cutCaptions(
   cut: ReturnType<typeof compile>,
@@ -169,7 +169,7 @@ export async function cutCaptions(
   );
   // Every word of the clip's source: wordCaptions keeps the ones inside each clip.
   const asr = (path: string): AsrWord[] =>
-    (heard.get(path)?.words ?? []).map((w) => ({
+    fixed(heard.get(path)?.words ?? [], cut.words, path).map((w) => ({
       word: w.word,
       startMs: w.start * 1000,
       endMs: w.end * 1000,
