@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
-import { copyOut, older, remove, renders } from "./renders.ts";
+import { older, publish, remove, renders } from "./renders.ts";
 
 /**
  * Drafts made for the page (#384): after a change by hand, or when the user
@@ -180,6 +180,10 @@ export function drafts(
   ctx: {
     servers: Record<string, ToolServer>;
     publish(thread: string, m: ServerMessage): void;
+    /** Tells every page a project's library has a new file. */
+    tell(m: ServerMessage): void;
+    /** Where a project's folder is now: it can be moved while a video is made. */
+    projectDir(project: string): string | undefined;
     /** Whether an agent's turn runs in the thread now. */
     running(thread: string): boolean;
   },
@@ -203,13 +207,14 @@ export function drafts(
 
     /**
      * Starts a draft of `video` in the thread at `dir`, in place of one already on its way there.
-     * `full`: the full video instead (#427), copied to the project's folder `full.project` once done.
+     * `full`: the full video instead (#427), copied once done to the folder the project `full.project`
+     * is in then, not when it started.
      */
     start(
       thread: string,
       dir: string,
       video: { name: string; file: string },
-      full?: { project?: string },
+      full?: { project: string },
     ): void {
       if (closing) return; // the server is stopping, and nothing would be left to end this one
       const whole = full && { full: true as const };
@@ -249,7 +254,7 @@ export function drafts(
           // The newest preview of each video is all that's kept (#426). Not while the agent
           // works there: its own preview may be on its way. Opening the thread clears them later.
           if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
-          if (!failed && full) copyOut(dir, full.project);
+          if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell);
           say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
         });
     },

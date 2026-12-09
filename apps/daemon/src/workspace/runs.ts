@@ -3,7 +3,7 @@ import type { Workspace, WorkspaceThread } from "@mockingbird/store";
 import { plainText, saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
 import { startOptions } from "./instructions.ts";
-import { copyOut } from "./renders.ts";
+import { publish } from "./renders.ts";
 import { recordUsage } from "./usage.ts";
 
 /**
@@ -233,7 +233,7 @@ export function runs(ctx: Context) {
       console.error(`mockingbird: this turn's version wasn't saved: ${(error as Error).message}`);
     }
     // A full render the agent made goes where the user looks for it too (#427).
-    copyOut(row.dir, ws.project(row.projectId)?.dir);
+    publish(row.dir, row.projectId, (id) => ws.project(id)?.dir, ctx.tell);
     put(row.id, end ?? { id: `${t.n}/end`, at: Date.now(), kind: "end", reason: "finished" });
     ws.touchThread(row.id);
   }

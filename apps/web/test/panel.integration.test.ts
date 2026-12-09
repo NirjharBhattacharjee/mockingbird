@@ -191,6 +191,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await shot(page, "panel-full-video");
   }, 30_000);
 
+  test("a folder the desktop app can't open says so and offers the save instead (#427)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t4");
+    await page.until(`${PANEL}?.innerText.includes("Render the full video")`);
+    // The desktop app is there, and the video has no copy in the project's folder.
+    await page.eval(`window.mockingbirdDesktop = { showInFolder: () => Promise.resolve(false) }`);
+    await page.eval("window.holdFake = true");
+    await page.click("Render the full video", '[aria-label="Video"] button');
+    await page.until(`${PANEL}.innerText.includes("Making the full video, 80%")`);
+    await page.eval("delete window.holdFake");
+    await page.until(`${PANEL}.innerText.includes("Show in folder")`);
+    await page.click("Show in folder", '[aria-label="Video"] button');
+    await page.until(
+      `${PANEL}.querySelector('a[aria-label="Save a copy of Episode 12"][download]')`,
+    );
+    expect(
+      await page.eval<string>(`document.querySelector('main [role="status"]').innerText`),
+    ).toBe("Episode 12 isn't in the project's folder yet. Save a copy of it instead.");
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 30_000);
+
   test("a look board is called one, and the question about it shows it (#420)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t6");
     const CARD = `document.querySelector('section[aria-label="A question for you"]')`;

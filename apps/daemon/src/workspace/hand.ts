@@ -299,12 +299,7 @@ export function hand(
         throw new Refuse(409, "A video is already being made. It'll show here when it's done.");
       }
       const v = videoOf(t, b?.video);
-      drafts.start(
-        t.id,
-        t.dir,
-        v,
-        full ? { project: ctx.ws.project(t.projectId)?.dir } : undefined,
-      );
+      drafts.start(t.id, t.dir, v, full ? { project: t.projectId } : undefined);
       return {};
     },
   };

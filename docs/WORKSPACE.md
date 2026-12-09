@@ -245,10 +245,10 @@ hears `render` messages on the socket: started, how far along, done or why
 it failed. Both routes wait while the agent is working. A video with titles
 or graphics needs its look approved in the conversation before either is
 made, and the page can't approve one. A finished full render, the page's or
-the agent's, is copied once to the project's `renders/` under its video's
-name. A finished video offers Save a copy (its address with `?download`,
-saved under that name), or in the desktop app Show in folder, which opens
-`renders/`.
+the agent's, is copied once to the project's `renders/` (where the project
+is when it finishes) under its video's name, and the library is told. A
+finished video offers Save a copy (`?download`), or in the desktop app Show
+in folder (`renders/`), which says when there's no copy yet and offers the save.
 
 What's kept and what's cleared (#426). Full renders are the user's and are
 never removed. When a draft finishes, the older drafts of its video go with
@@ -280,7 +280,7 @@ size, length (footage and music), when it came in and its address, and the
 project's finished videos: the full renders in the project's own folder
 and in each of its threads', newest first. A draft isn't one. One made in
 a thread says which, and is served by its routes; once copied to `renders/`
-it's listed once, as the project's.
+it's listed once, as the project's (a copy is its source's by size, time and ends).
 `POST /api/projects/:id/library` takes `{ files }`, full paths on this
 computer, and brings each in with the same import `mockingbird projects
 import` uses: footage to `footage/`, the rest to its folder under

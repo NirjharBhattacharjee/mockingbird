@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
+import type { ServerMessage } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import { videos } from "./projects.ts";
 
@@ -26,7 +27,7 @@ export const TYPES: Record<string, string> = {
   ".mov": "video/quicktime",
   ".webm": "video/webm",
 };
-type Found = { name: string; at: number; bytes: number };
+type Found = { name: string; at: number; bytes: number; path: string };
 
 /**
  * Whether an MP4 or MOV is finished. ffmpeg writes its `moov` box last, and
@@ -81,7 +82,7 @@ export function renders(dir: string): Found[] {
       else if (e.isFile() && type && !played.has(join(dir, name))) {
         const s = statSync(join(dir, name));
         if (type === "video/webm" ? s.size > 0 : finished(join(dir, name), s.size)) {
-          out.push({ name, at: s.mtimeMs, bytes: s.size });
+          out.push({ name, at: s.mtimeMs, bytes: s.size, path: join(dir, name) });
         }
       }
     }
@@ -143,19 +144,46 @@ export const titleOf = (name: string) =>
 export const saving = (url: URL, name: string) =>
   url.searchParams.has("download") ? `${titleOf(name)}${extname(name)}` : undefined;
 
-/** Whether two renders are one file: a copy keeps its size and when it was made. */
-export const same = (a: Found, b: Found) =>
-  a.bytes === b.bytes && Math.floor(a.at / 1000) === Math.floor(b.at / 1000);
+/** The first and last 64 KB of a file: where an MP4 has its header and its `moov` box. */
+function ends(path: string, size: number): Buffer {
+  const n = Math.min(size, 65536);
+  const out = Buffer.alloc(n * 2);
+  const fd = openSync(path, "r");
+  try {
+    readSync(fd, out, 0, n, 0);
+    readSync(fd, out, n, n, size - n);
+  } finally {
+    closeSync(fd);
+  }
+  return out;
+}
+
+/**
+ * Whether two renders are one file: a copy keeps its size and when it was
+ * made, and two renders that agree on both are told apart by their ends. A
+ * file that can't be read is not the same.
+ * ponytail: the middle isn't read, so two renders that differ only there look the same.
+ */
+export function same(a: Found, b: Found): boolean {
+  if (a.bytes !== b.bytes || Math.floor(a.at / 1000) !== Math.floor(b.at / 1000)) return false;
+  try {
+    return ends(a.path, a.bytes).equals(ends(b.path, b.bytes));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Copies the full renders in a thread's folder `dir` to its project's
  * `renders/` folder (#427), where a person looks for them, under their
  * video's name. One copied before isn't copied again. Nothing is copied into
  * a project folder that's gone (#415), and a copy that fails is only logged.
+ * Whether a copy was made, for the library to be told.
  */
-export function copyOut(dir: string, project: string | undefined): void {
-  if (!project || !existsSync(project)) return;
+export function copyOut(dir: string, project: string | undefined): boolean {
+  if (!project || !existsSync(project)) return false;
   const to = join(project, "renders");
+  let copied = false;
   try {
     const have = existsSync(to) ? renders(to) : [];
     for (const o of renders(dir)) {
@@ -176,12 +204,24 @@ export function copyOut(dir: string, project: string | undefined): void {
           throw error;
         }
         utimesSync(copy, new Date(), new Date(o.at));
+        copied = true;
         break;
       }
     }
   } catch (error) {
     console.error(`mockingbird: a finished video wasn't copied to the project: ${error}`);
   }
+  return copied;
+}
+
+/** `copyOut` for a project by its id, and the library is told when a copy was made. */
+export function publish(
+  dir: string,
+  project: string,
+  folderOf: (project: string) => string | undefined,
+  tell: (m: ServerMessage) => void,
+): void {
+  if (copyOut(dir, folderOf(project))) tell({ type: "library", project });
 }
 
 /**
