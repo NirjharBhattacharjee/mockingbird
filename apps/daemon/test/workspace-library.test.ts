@@ -18,7 +18,10 @@ import { cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
 /** A project's library over the server's routes (#392). */
 
-const FIXTURE = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "hello.wav");
+const FIXTURES = join(import.meta.dir, "..", "..", "..", "bench", "fixtures");
+const FIXTURE = join(FIXTURES, "hello.wav");
+/** Two seconds of a real video, so ffprobe reads it when it's there. */
+const CLIP = readFileSync(join(FIXTURES, "clip.mp4"));
 const dirs: string[] = [];
 afterEach(async () => {
   await cleanup();
@@ -37,7 +40,7 @@ async function start() {
   const at = `/api/projects/${project.id}/library`;
   const from = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-library-")));
   dirs.push(from);
-  const make = (name: string, bytes = name) => {
+  const make = (name: string, bytes: string | Buffer = name) => {
     writeFileSync(join(from, name), bytes);
     return join(from, name);
   };
@@ -47,16 +50,18 @@ async function start() {
   };
   const list = async () => (await (await get(at)).json()) as Library;
   const told = () => s.got.filter((m) => m.type === "library");
-  return { ...s, get, project, at, from, make, add, list, told };
+  /** A real video called `name`; `more` makes it a different file of the same length. */
+  const video = (name: string, more = "") => make(name, Buffer.concat([CLIP, Buffer.from(more)]));
+  return { ...s, get, project, at, from, make, video, add, list, told };
 }
 
 const names = (l: Library) => l.items.map((i) => `${i.kind} ${i.name}`);
 
 test("one of each kind comes in, is listed with its addresses, and every page is told", async () => {
-  const { project, at, make, add, list, told, dir } = await start();
+  const { project, at, make, video, add, list, told, dir } = await start();
   expect(names(await list())).toEqual(["footage a.mp4"]);
   const before = Date.now();
-  const [take, logo, font] = [make("take.mov"), make("logo.png"), make("Inter.ttf")];
+  const [take, logo, font] = [video("take.mov"), make("logo.png"), make("Inter.ttf")];
   // The project had no `assets` folder when its thread started.
   expect(existsSync(join(project.dir, "assets"))).toBe(false);
   const { status, files } = await add([take, logo, FIXTURE, font]);
@@ -77,7 +82,7 @@ test("one of each kind comes in, is listed with its addresses, and every page is
   ]);
   const listed = library.items[1];
   expect(listed).toMatchObject({
-    bytes: 8,
+    bytes: CLIP.length,
     url: `${at}/file?path=footage%2Ftake.mov`,
     thumb: `${at}/thumb?path=footage%2Ftake.mov`,
   });
@@ -87,9 +92,9 @@ test("one of each kind comes in, is listed with its addresses, and every page is
   expect(library.items[2]?.thumb).toBeUndefined();
   expect(library.items[4]?.thumb).toBeUndefined();
   // In the project's own folder, read-only, and in the thread that was started before it came in.
-  expect(readFileSync(join(project.dir, "footage", "take.mov"), "utf8")).toBe("take.mov");
+  expect(readFileSync(join(project.dir, "footage", "take.mov"))).toEqual(CLIP);
   expect(() => writeFileSync(join(project.dir, "footage", "take.mov"), "x")).toThrow();
-  expect(readFileSync(join(dir, "footage", "take.mov"), "utf8")).toBe("take.mov");
+  expect(readFileSync(join(dir, "footage", "take.mov"))).toEqual(CLIP);
   expect(existsSync(join(dir, "assets", "fonts", "Inter.ttf"))).toBe(true);
   // The socket setup opened is another page: it hears that this project's library changed.
   await until(() => told().length === 1);
@@ -108,8 +113,8 @@ test("a thread that lost its link to the library gets it back with the next file
 });
 
 test("a file that's already there isn't copied twice", async () => {
-  const { project, make, add, list, told } = await start();
-  const take = make("take.mov");
+  const { project, video, add, list, told } = await start();
+  const take = video("take.mov");
   expect((await add([take])).files).toEqual([{ file: take, kind: "footage", name: "take.mov" }]);
   await until(() => told().length === 1);
   expect((await add([take, take])).files).toEqual([
@@ -118,10 +123,10 @@ test("a file that's already there isn't copied twice", async () => {
   ]);
   expect(readdirSync(join(project.dir, "footage")).sort()).toEqual(["a.mp4", "take.mov"]);
   // A different file of the same name is kept beside it, and said to be new.
-  const other = make("other.mov", "a second take");
+  const other = video("other.mov", "a second take");
   const again = join(dirname(other), "again", "take.mov");
   mkdirSync(dirname(again));
-  writeFileSync(again, "a second take");
+  writeFileSync(again, readFileSync(other));
   expect((await add([again])).files).toEqual([
     { file: again, kind: "footage", name: "take-2.mov" },
   ]);
@@ -132,8 +137,8 @@ test("a file that's already there isn't copied twice", async () => {
 });
 
 test("a file mockingbird can't use is refused by name, and the others still come in", async () => {
-  const { from, make, add, list, told } = await start();
-  const [notes, clip, song] = [make("notes.xyz"), make("clip.mp4"), make("song.mp3")];
+  const { from, make, video, add, list, told } = await start();
+  const [notes, clip, song] = [make("notes.xyz"), video("clip.mp4"), make("song.mp3")];
   const missing = join(from, "missing.mp4");
   const { status, files } = await add([notes, clip, missing, from, "relative.mp4", song]);
   expect(status).toBe(200);
@@ -348,6 +353,143 @@ test("a full render made in a thread is a finished video too, with the thread it
   expect(whole.status).toBe(200);
   expect(await whole.text()).toContain("ftypmine");
 });
+
+/** Asks for a library file to be removed or renamed. */
+const changing = (s: Awaited<ReturnType<typeof start>>, what: string, file: unknown) =>
+  s.call(`${s.at}/${what}`, file);
+
+test("a file can be removed and renamed, and one a video uses can't be", async () => {
+  const s = await start();
+  const { project, make, add, list, told, dir } = s;
+  await add([make("logo.png"), make("old.png")]);
+  await until(() => told().length === 1);
+
+  // The project's video and the thread's copy of it both use a.mp4: each is named once.
+  for (const [what, done] of [
+    ["remove", "removed"],
+    ["rename", "renamed"],
+  ]) {
+    const res = await changing(s, what as string, { kind: "footage", name: "a.mp4", to: "b" });
+    expect(res.status).toBe(409);
+    expect(res.json.error).toBe(`a.mp4 can't be ${done} while Film uses it.`);
+  }
+  expect(names(await list())).toContain("footage a.mp4");
+
+  // Renamed: the ending stays when it isn't typed, and every page is told.
+  expect(
+    (await changing(s, "rename", { kind: "pictures", name: "logo.png", to: " mark " })).status,
+  ).toBe(200);
+  expect(
+    (await changing(s, "rename", { kind: "pictures", name: "mark.png", to: "Mark.PNG" })).status,
+  ).toBe(200);
+  expect(names(await list())).toEqual(["footage a.mp4", "pictures Mark.PNG", "pictures old.png"]);
+  await until(() => told().length === 3);
+  // Seen in the thread too, which reads the same folder.
+  expect(existsSync(join(dir, "assets", "pictures", "Mark.PNG"))).toBe(true);
+  const taken = await changing(s, "rename", { kind: "pictures", name: "old.png", to: "Mark.PNG" });
+  expect([taken.status, taken.json.error]).toEqual([
+    409,
+    "There's already a file called Mark.PNG. Pick another name.",
+  ]);
+
+  // Removed: the library's read-only copy goes, the file it came from stays.
+  expect((await changing(s, "remove", { kind: "pictures", name: "old.png" })).status).toBe(200);
+  expect(existsSync(join(project.dir, "assets", "pictures", "old.png"))).toBe(false);
+  expect(existsSync(join(s.from, "old.png"))).toBe(true);
+  expect(names(await list())).toEqual(["footage a.mp4", "pictures Mark.PNG"]);
+});
+
+test("removing and renaming never reach outside the library's own folders", async () => {
+  const s = await start();
+  const { project, from, make, add, list } = s;
+  await add([make("logo.png")]);
+  // Footage kept on another disk is a link in the library: removing it takes the link, not the file.
+  const kept = make("kept.mov", "footage kept on another disk");
+  symlinkSync(kept, join(project.dir, "footage", "kept.mov"));
+  writeFileSync(join(project.dir, "secret.png"), "the project's, not the library's");
+  make("theirs.png");
+
+  for (const name of [
+    "../../secret.png",
+    "../secret.png",
+    "",
+    ".",
+    "..",
+    "/etc/hosts",
+    join(from, "theirs.png"),
+  ]) {
+    for (const what of ["remove", "rename"]) {
+      const res = await changing(s, what, { kind: "pictures", name, to: "x" });
+      expect([name, what, res.status]).toEqual([name, what, 404]);
+    }
+  }
+  for (const bad of [{ kind: "videos", name: "logo.png" }, { name: "logo.png" }, {}]) {
+    expect((await changing(s, "remove", bad)).status).toBe(404);
+  }
+  // A new name that's a path, hidden, or none at all.
+  for (const to of [
+    "../../escaped.png",
+    "sub/x.png",
+    "a\\b.png",
+    ".hidden",
+    "  ",
+    "x:y.png",
+    "x".repeat(201),
+  ]) {
+    const res = await changing(s, "rename", { kind: "pictures", name: "logo.png", to });
+    expect([to, res.status, res.json.error]).toEqual([
+      to,
+      400,
+      "That name can't be used. Pick another one.",
+    ]);
+  }
+  expect(existsSync(join(project.dir, "escaped.png"))).toBe(false);
+  expect(existsSync(join(project.dir, "secret.png"))).toBe(true);
+  expect(existsSync(join(from, "theirs.png"))).toBe(true);
+
+  expect((await changing(s, "remove", { kind: "footage", name: "kept.mov" })).status).toBe(200);
+  expect(existsSync(kept)).toBe(true);
+  // A library folder that's a link to somewhere else holds nothing that can be removed.
+  rmSync(join(project.dir, "assets", "pictures"), { recursive: true });
+  symlinkSync(from, join(project.dir, "assets", "pictures"));
+  expect((await changing(s, "remove", { kind: "pictures", name: "theirs.png" })).status).toBe(404);
+  expect(existsSync(join(from, "theirs.png"))).toBe(true);
+  expect(names(await list())).toEqual(["footage a.mp4"]);
+});
+
+test("an empty file is refused, and a hidden name comes in without its dot", async () => {
+  const { make, video, add, list } = await start();
+  const empty = make("empty.mp4", "");
+  const hidden = video(".hidden.mov");
+  expect((await add([empty, hidden])).files).toEqual([
+    { file: empty, error: "empty.mp4 is empty, so it wasn't added." },
+    { file: hidden, kind: "footage", name: "hidden.mov" },
+  ]);
+  expect(names(await list())).toEqual(["footage a.mp4", "footage hidden.mov"]);
+});
+
+test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "footage and music show their length, and a file that isn't a video is refused",
+  async () => {
+    const { make, video, add, list } = await start();
+    const fake = make("notes.mp4", "a text file with a video's name");
+    const take = video("take.mp4");
+    expect((await add([fake, take, FIXTURE])).files).toEqual([
+      {
+        file: fake,
+        error: "mockingbird can't read notes.mp4 as a video. It may be damaged, or not a video.",
+      },
+      { file: take, kind: "footage", name: "take.mp4" },
+      { file: FIXTURE, kind: "music", name: "hello.wav" },
+    ]);
+    const { items } = await list();
+    const seconds = Object.fromEntries(items.map((i) => [i.name, i.seconds]));
+    expect(seconds["take.mp4"]).toBeCloseTo(2, 1);
+    expect(seconds["hello.wav"]).toBeGreaterThan(4);
+    expect(seconds["a.mp4"]).toBeUndefined(); // not a real video: no length, still listed
+  },
+  30_000,
+);
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "footage and a picture each get a real picture, and a drawing is its own",

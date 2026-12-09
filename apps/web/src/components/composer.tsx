@@ -1,8 +1,8 @@
-import type { Thread } from "@mockingbird/wire";
-import { ArrowUp, LoaderCircle, Paperclip, Square, X } from "lucide-react";
+import { kindOf, type Thread } from "@mockingbird/wire";
+import { ArrowUp, FolderPlus, LoaderCircle, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { cn, composing, fileName } from "@/lib/utils";
+import { cn, composing, fileName, within } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -97,6 +97,33 @@ export function Composer(props: {
     });
   };
 
+  // A video, picture or sound attached here goes with this message only (#409). Added to the
+  // library, it's kept with the project, and the message points at the library's copy.
+  const project = w.state.projects.find((p) => p.id === thread.project);
+  const loose = (f: string) => {
+    const kind = kindOf(fileName(f));
+    return !!project && !!kind && kind !== "fonts" && !within(project.dir, f);
+  };
+  // Until the message points at the library's copy it counts as a file on its way in, so Send
+  // waits: the copy it was sent as is removed once it's in.
+  const keep = async (f: string) => {
+    if (!project) return;
+    update((d) => ({ ...d, uploading: d.uploading + 1 }));
+    const got = await w.run(async () => {
+      const [r] = await w.t.addFiles(project.id, [f], true);
+      if (!r || "error" in r) throw new Error(r?.error ?? `${fileName(f)} couldn't be added.`);
+      return r;
+    });
+    const sep = project.dir.includes("\\") ? "\\" : "/";
+    const folder = got && (got.kind === "footage" ? ["footage"] : ["assets", got.kind]);
+    const kept = got && folder ? [project.dir, ...folder, got.name].join(sep) : f;
+    update((d) => ({
+      ...d,
+      uploading: d.uploading - 1,
+      files: d.files.map((x) => (x === f ? kept : x)),
+    }));
+  };
+
   const agent = w.state.agents.find((a) => a.id === thread.agent);
   const change = (c: Parameters<typeof w.t.changeThread>[1]) =>
     w.run(() => w.t.changeThread(thread.id, c));
@@ -131,6 +158,18 @@ export function Composer(props: {
             >
               <Paperclip className="size-3 shrink-0" aria-hidden />
               <span className="truncate">{fileName(f)}</span>
+              {loose(f) && (
+                <button
+                  type="button"
+                  className="rounded p-0.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={`Add ${fileName(f)} to the library`}
+                  title="Add to the library"
+                  disabled={sending || w.link !== "up"}
+                  onClick={() => keep(f)}
+                >
+                  <FolderPlus className="size-3" />
+                </button>
+              )}
               <button
                 type="button"
                 className="rounded p-0.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
@@ -148,6 +187,12 @@ export function Composer(props: {
             </li>
           )}
         </ul>
+      )}
+      {files.some(loose) && (
+        <p className="px-4 pt-1.5 text-xs text-muted-foreground">
+          Attached files go with this message only. Press the folder on one to keep it in the
+          project's library.
+        </p>
       )}
       {/* Always there, so a screen reader hears it change. */}
       <p role="status" className="sr-only">

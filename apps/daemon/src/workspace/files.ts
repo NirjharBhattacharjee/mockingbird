@@ -1,10 +1,11 @@
 import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
-import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
+import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
-import { importFile, kindOf, library, linkThreads } from "./library.ts";
-import { FOLDER_GONE } from "./projects.ts";
+import { ownFolder, remove, rename } from "./change-file.ts";
+import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } from "./library.ts";
+import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, send } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -70,24 +71,68 @@ const titleOf = (name: string) =>
 /** The full renders under a folder, newest first. A draft isn't a finished video. */
 const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
 
+/** Whether ffprobe found a picture or a sound in a file, and how long it plays. */
+type Probed = { streams: boolean; seconds: number } | undefined;
+
+/** Undefined when ffprobe can't read it, or isn't there. */
+async function probe(path: string): Promise<Probed> {
+  const proc = Bun.spawn(
+    ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format=duration"].concat([
+      "-of",
+      "json",
+      path,
+    ]),
+    { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
+  );
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return undefined;
+  const { streams = [], format } = JSON.parse(out) as {
+    streams?: { codec_type?: string }[];
+    format?: { duration?: string };
+  };
+  return {
+    streams: streams.some((s) => s.codec_type === "video" || s.codec_type === "audio"),
+    seconds: Number(format?.duration ?? 0) || 0,
+  };
+}
+
+/** What ffprobe made of a file, by its path, size and time, so a listing reads each file once. */
+const probed = new Map<string, Promise<Probed>>();
+// ponytail: every file of a new library is read at once, and the map only grows. Fine for a person's library.
+function read(path: string): Promise<Probed> {
+  const s = statSync(path, { throwIfNoEntry: false });
+  const key = `${path}\0${s?.size}\0${s?.mtimeMs}`;
+  const got = probed.get(key) ?? probe(path).catch(() => undefined);
+  probed.set(key, got);
+  return got;
+}
+
+/** "a, b and c" */
+const and = (names: string[]) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 export function files(ctx: Context & { home: string }) {
-  function list(p: WorkspaceProject): Library {
+  async function list(p: WorkspaceProject): Promise<Library> {
     const at = (what: string, key: string, value: string) =>
       `/api/projects/${enc(p.id)}/library/${what}?${key}=${enc(value)}`;
+    const items = held(p.dir).map(async (i) => {
+      const url = at("file", "path", i.path);
+      const seen = i.kind === "footage" || i.kind === "pictures";
+      const plays = i.kind === "footage" || i.kind === "music";
+      const seconds = plays ? (await read(i.real))?.seconds : undefined;
+      return {
+        kind: i.kind,
+        name: i.name,
+        bytes: i.bytes,
+        at: i.at,
+        url,
+        // ffmpeg's still doesn't read a drawing, and the browser draws one at any size.
+        ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
+        ...(seconds && { seconds }),
+      };
+    });
     return {
-      items: held(p.dir).map((i) => {
-        const url = at("file", "path", i.path);
-        const seen = i.kind === "footage" || i.kind === "pictures";
-        return {
-          kind: i.kind,
-          name: i.name,
-          bytes: i.bytes,
-          at: i.at,
-          url,
-          // ffmpeg's still doesn't read a drawing, and the browser draws one at any size.
-          ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
-        };
-      }),
+      items: await Promise.all(items),
       finished: [
         ...finished(p.dir).map((o) => ({
           name: o.name,
@@ -136,11 +181,51 @@ export function files(ctx: Context & { home: string }) {
     return join(p.dir, name);
   }
 
+  /**
+   * Removes or renames a library file (#409). Only a file the listing holds,
+   * straight inside the library's own folder: a link is removed or renamed
+   * itself, never the file it points at. Refused while a video uses it.
+   */
+  function change(p: WorkspaceProject, what: string, body: unknown): Record<string, never> {
+    const b = body as Partial<LibraryFile>;
+    if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
+    const kind = KINDS.find((k) => k === b.kind);
+    const name = typeof b.name === "string" ? b.name : "";
+    const path = kind ? `${folderOf(kind).split(sep).join("/")}/${name}` : null;
+    file(p, path); // refuses anything the listing wouldn't hold
+    ownFolder(p.dir, kind as LibraryKind, name);
+    const here = join(p.dir, path as string);
+    const threads = ctx.ws.threads(p.id).map((t) => t.dir);
+    const doing = what === "remove" ? "removed" : "renamed";
+    // A damaged video's clips can't be read, so any of them may be this file.
+    const damaged = [p.dir, ...threads].filter((d) => existsSync(d)).flatMap(damagedVideos);
+    if (damaged.length > 0) {
+      const v = damaged.length === 1 ? "video" : "videos";
+      throw new Refuse(
+        409,
+        `${name} can't be ${doing} while the ${v} ${and([...new Set(damaged)])} can't be read.`,
+      );
+    }
+    // ponytail: no lock with an edit in another process, so one saved between this check and the
+    // change below can still name the file. The two run with no wait between; lock if that's seen.
+    const users = usersOf(p.dir, threads, path as string);
+    if (users.length > 0) {
+      const use = users.length === 1 ? "uses" : "use";
+      throw new Refuse(409, `${name} can't be ${doing} while ${and(users)} ${use} it.`);
+    }
+    if (what === "remove") remove(here, name);
+    else if (!rename(here, name, b.to)) return {};
+    ctx.tell({ type: "library", project: p.id });
+    return {};
+  }
+
   return {
+    change,
+
     async get(p: WorkspaceProject, what: string, req: Request, url: URL): Promise<Response> {
       const q = url.searchParams;
       if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
-      if (what === "") return Response.json(list(p));
+      if (what === "") return Response.json(await list(p));
       if (what === "file") {
         const found = file(p, q.get("path"));
         return send(found.real, typeOf(found.name), req);
@@ -162,8 +247,8 @@ export function files(ctx: Context & { home: string }) {
      * Brings files in, each on its own, so one that can't come in doesn't
      * lose the rest.
      */
-    add(p: WorkspaceProject, body: unknown): { files: Imported[] } {
-      const given = (body as Partial<ImportFiles> | null)?.files;
+    async add(p: WorkspaceProject, body: unknown): Promise<{ files: Imported[] }> {
+      const { files: given, keep } = (body as Partial<ImportFiles> | null) ?? {};
       const paths = Array.isArray(given) && given.every((f) => typeof f === "string" && f !== "");
       if (!paths || given.length === 0) throw new Refuse(400, "Pick the files to add.");
       const uploads = join(ctx.home, "uploads");
@@ -181,22 +266,37 @@ export function files(ctx: Context & { home: string }) {
         }
       };
       if (!existsSync(p.dir)) {
-        for (const source of given as string[]) drop(source);
+        // A message still carries what it was asked to keep.
+        if (!keep) for (const source of given as string[]) drop(source);
         throw new Refuse(404, FOLDER_GONE);
       }
       const had = new Set(library(p.dir).map((i) => i.path));
       // ponytail: importFile copies in this process, so a big file from another disk holds every
       // request until it's in (on one disk it's a clone, and instant). Copy in a worker if that's felt.
-      const one = (source: string): Imported => {
+      const one = async (source: string): Promise<Imported> => {
         const name = basename(source);
-        if (!isAbsolute(source) || !statSync(source, { throwIfNoEntry: false })?.isFile()) {
+        const stat = isAbsolute(source) ? statSync(source, { throwIfNoEntry: false }) : undefined;
+        if (!stat?.isFile()) {
           return { file: source, error: `${name} isn't a file on this computer.` };
         }
-        if (!kindOf(source)) {
+        const kind = kindOf(source);
+        if (!kind) {
           return {
             file: source,
             error: `mockingbird can't use ${name}. It takes video, sound, pictures and fonts.`,
           };
+        }
+        if (stat.size === 0)
+          return { file: source, error: `${name} is empty, so it wasn't added.` };
+        // Without ffprobe a file is let in unread: degrade, don't break.
+        if (kind === "footage" && Bun.which("ffprobe")) {
+          const seen = await read(source);
+          if (!seen?.streams) {
+            return {
+              file: source,
+              error: `mockingbird can't read ${name} as a video. It may be damaged, or not a video.`,
+            };
+          }
         }
         try {
           const done = importFile(p.dir, source);
@@ -214,11 +314,13 @@ export function files(ctx: Context & { home: string }) {
           return { file: source, error: `${name} couldn't be added to the library.` };
         }
       };
-      const out = (given as string[]).map((source) => {
-        const done = one(source);
-        drop(source);
-        return done;
-      });
+      const out: Imported[] = [];
+      for (const source of given as string[]) {
+        const got = await one(source);
+        out.push(got);
+        // A refused file a message still carries is kept for it.
+        if (!(keep && "error" in got)) drop(source);
+      }
       // A thread that has no link to a library folder yet gets one: it was started before the
       // folder was there, and an earlier try at linking it didn't work.
       const tops = new Set(

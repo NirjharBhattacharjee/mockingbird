@@ -334,6 +334,7 @@ export function fake(
     },
     library: (project) => library.library(project),
     addFiles: (project, files) => library.addFiles(project, files),
+    changeFile: (project, what, file) => library.changeFile(project, what, file),
     upload: async (file) => `/uploads/${file.name}`,
     agents: async () => fakeAgents(AGENTS),
     // The fake is in the page itself, so it can't be out of reach.

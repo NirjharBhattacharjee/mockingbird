@@ -205,6 +205,111 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     await shot(page, "library-empty");
   }, 60_000);
 
+  /** Picks `item` from the menu of the library file `name`, opened with a real press. */
+  const menu = async (page: Page, name: string, item: string) => {
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = ${LIB}.querySelector('button[aria-label="More for ${name}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    const found = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes("${item}"))`;
+    await page.until(found);
+    await page.eval(`${found}.click()`);
+  };
+  /** The dialog over the library that isn't a viewer: a rename or a remove. */
+  const ASKING = `[...document.querySelectorAll('[role="dialog"]')].find((d) => !d.querySelector("[data-group]") && !d.querySelector("video, img"))`;
+  const footageText = (page: Page) =>
+    page.eval<string>(`${LIB}.querySelector('[data-group="Footage"]').innerText`);
+
+  test("a file is renamed, removed after a confirm, and one a video uses stays (#409)", async () => {
+    const page = await open({ width: 1280, height: 820 });
+    await library(page, "Lisbon interview");
+    // Footage and music say how long they play; every file says when it came in, to the minute.
+    expect(await footageText(page)).toMatch(/interview\.mov\s+1:10:00 · 4\.2 GB · .*\d:\d\d/);
+    expect(await text(page)).toMatch(/soft piano\.mp3\s+0:06 · 5\.8 MB/);
+
+    await menu(page, "logo.png", "Rename");
+    await page.until(`${ASKING}?.querySelector("input")`);
+    await page.eval(`${ASKING}.querySelector("input").select()`);
+    await page.text("mark");
+    await page.eval(`${ASKING}.querySelector('button[type="submit"]').click()`);
+    await page.until(`!${ASKING}`);
+    await page.until(
+      `${LIB}.querySelector('[data-group="Pictures"]').innerText.includes("mark.png")`,
+    );
+    expect(await text(page)).not.toContain("logo.png");
+
+    // Removing asks first, and says it may be the only copy of a file put there by hand.
+    await menu(page, "soft piano.mp3", "Remove");
+    await page.until(ASKING);
+    const asked = await page.eval<string>(`${ASKING}.innerText`);
+    expect(asked).toContain("Remove soft piano.mp3?");
+    expect(asked).toContain("If you put it in the project's folder yourself");
+    await shot(page, "library-remove");
+    await page.eval(
+      `[...${ASKING}.querySelectorAll("button")].find((b) => b.innerText === "Remove").click()`,
+    );
+    await page.until(`!${ASKING}`);
+    await page.until(`!${LIB}.innerText.includes("soft piano.mp3")`);
+    expect((await counts(page)).Music).toBe(1);
+
+    // Footage a video uses can't go, and the dialog says which video.
+    await menu(page, "interview.mov", "Remove");
+    await page.until(ASKING);
+    await page.eval(
+      `[...${ASKING}.querySelectorAll("button")].find((b) => b.innerText === "Remove").click()`,
+    );
+    await page.until(`${ASKING}?.querySelector('[role="alert"]')`);
+    expect(await page.eval<string>(`${ASKING}.querySelector('[role="alert"]').innerText`)).toBe(
+      "interview.mov can't be removed while Interview uses it.",
+    );
+    await shot(page, "library-remove-refused");
+    await pressEscape(page);
+    await page.until(`!${ASKING}`);
+    expect(await footageText(page)).toContain("interview.mov");
+
+    // A hidden name comes in without its dot, and says so.
+    await give(page, [".hidden.mov"]);
+    await page.until(`${LIB}.innerText.includes(".hidden.mov was added as hidden.mov.")`);
+    expect(await text(page)).not.toMatch(GIT_WORDS);
+  }, 60_000);
+
+  test("a file attached to a message says it's for that message, and can go in the library", async () => {
+    const page = await open({ width: 1280, height: 820 });
+    await page.eval(`(() => {
+      const files = new DataTransfer();
+      for (const name of ["beach.mp4", "notes.txt"]) files.items.add(new File(["x"], name));
+      const input = document.querySelector('form input[type="file"]');
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    const form = `document.querySelector("form")`;
+    await page.until(`${form}.innerText.includes("with this message only")`);
+    // Only the video has the button: a text file can't go in the library.
+    const buttons = `[...${form}.querySelectorAll('button[aria-label$="to the library"]')].map((b) => b.getAttribute("aria-label"))`;
+    expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to the library"]);
+    await shot(page, "composer-attached");
+    await page.type("form textarea", "Use the beach");
+    const send = `${form}.querySelector('button[type="submit"]')`;
+    expect(await page.eval<boolean>(`${send}.disabled`)).toBe(false);
+    // Send waits while it goes in: the copy the browser sent is removed once it's in.
+    await page.eval("window.holdFake = true");
+    await page.eval(
+      `${form}.querySelector('button[aria-label="Add beach.mp4 to the library"]').click()`,
+    );
+    await page.until(`${send}.disabled`);
+    await page.eval("delete window.holdFake");
+    await page.until(`!${form}.innerText.includes("with this message only")`);
+    await page.until(`!${send}.disabled`);
+    expect(await page.eval<string[]>(buttons)).toEqual([]);
+    // Still attached, now as the library's copy.
+    expect(
+      await page.eval<string>(`${form}.querySelector('[aria-label="Attached files"]').innerText`),
+    ).toContain("beach.mp4");
+    await library(page, "Lisbon interview");
+    expect(await footageText(page)).toContain("beach.mp4");
+  }, 60_000);
+
   test("the same in dark", async () => {
     await walk({ width: 1440, height: 900, dark: true }, "dark");
   }, 60_000);

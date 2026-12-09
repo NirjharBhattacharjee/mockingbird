@@ -21,17 +21,30 @@ export function size(bytes: number): string {
   return `${n < 10 && unit > 0 ? n.toFixed(1) : Math.round(n)} ${UNITS[unit]}`;
 }
 
+/** How long a clip or a song plays: "0:07", "12:30", "1:02:03". */
+export function length(seconds: number): string {
+  const s = Math.round(seconds);
+  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
+  const two = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+/** What became of a file, with the name it had when it was picked. */
+export type Brought = Imported & { asked?: string };
+
 /**
  * What to tell the user about files that were brought in: a sentence for
- * each one that couldn't come in, and one for each the library already had.
- * A file that simply came in needs no sentence, since it's on the page.
+ * each one that couldn't come in, one for each the library already had, and
+ * one for each that came in under another name (numbered, or its first dot
+ * taken off). A file that simply came in needs no sentence: it's on the page.
  */
-export function outcome(results: Imported[]): { refused: string[]; already: string[] } {
+export function outcome(results: Brought[]): { refused: string[]; already: string[] } {
   const refused: string[] = [];
   const already: string[] = [];
   for (const r of results) {
     if ("error" in r) refused.push(r.error);
     else if (r.already) already.push(`${r.name} was already in the library.`);
+    else if (r.asked && r.asked !== r.name) already.push(`${r.asked} was added as ${r.name}.`);
   }
   return { refused, already };
 }

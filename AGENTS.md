@@ -240,7 +240,7 @@ transcription, WER and time from `bench:models`.
 ## Local test infrastructure
 
 - `bench/fixtures/` — two synthetic clips (`hello.wav`, `short.wav`) made
-  with macOS `say`; regenerate with `bun run fixtures`. There's no corpus
+  with macOS `say`, and a two-second `clip.mp4` made with ffmpeg; regenerate with `bun run fixtures`. There's no corpus
   of real footage or edit-quality eval yet.
 - Integration tests use `base.en`, not the shipping-size `large-v3`
   (see [MODELS.md](./docs/MODELS.md)).
