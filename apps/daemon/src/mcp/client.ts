@@ -37,9 +37,9 @@ export class Client {
    * question; undefined when the client can't. An error back, or no client
    * any more, is a cancel.
    */
-  get ask(): ((question: string) => Promise<Answer>) | undefined {
+  get ask(): ((question: string, look?: string) => Promise<Answer>) | undefined {
     if (!this.elicits) return undefined;
-    return (question) =>
+    return (question, look) =>
       new Promise((resolve) => {
         if (this.closed) return resolve("cancel");
         const id = `mockingbird-${++this.next}`;
@@ -48,7 +48,12 @@ export class Client {
           resolve(action === "accept" || action === "decline" ? action : "cancel");
         });
         // No fields: the client shows the question with its accept and decline buttons.
-        const requestedSchema = { type: "object", properties: {} };
+        // The look's stem rides along unshown, so the workspace can put its board on the card (#420).
+        const requestedSchema = {
+          type: "object",
+          properties: {},
+          ...(look && { "x-mockingbird-look": look }),
+        };
         const params = { message: question, requestedSchema };
         this.send({ jsonrpc: "2.0", id, method: "elicitation/create", params });
       });

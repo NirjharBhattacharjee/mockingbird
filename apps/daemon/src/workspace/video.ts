@@ -3,12 +3,27 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changes, differs, goBack, keep, unsaved, versions } from "@mockingbird/versions";
-import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo, Video } from "@mockingbird/wire";
-import { DRAFT } from "../runtime.ts";
+import {
+  changes,
+  goBack,
+  type Keeping,
+  keep,
+  keeping,
+  unsaved,
+  versions,
+} from "@mockingbird/versions";
+import type {
+  Changed,
+  GoBack,
+  Output,
+  ThreadVideo,
+  Timeline,
+  VersionInfo,
+  Video,
+} from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
-import { older, remove, renders, send, TYPES } from "./renders.ts";
+import { kindOf, older, remove, renders, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
 
@@ -123,6 +138,21 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     };
   }
 
+  /** Changes with the stills of each before and after that the thread's folder has. */
+  const pictured = (t: WorkspaceThread, c: Change[]): Changed[] =>
+    c.map((x) => {
+      // The same frame of the same file twice is a change drawn over the footage (a title,
+      // an overlay), which a frame of the source can't show (#425): words alone, no pictures.
+      const same = x.before?.path === x.after?.path && x.before?.t === x.after?.t;
+      return {
+        // A shot's path is from the thread's top folder, as `changes` gives it.
+        // A shot without a file here gets no address, and JSON leaves it out.
+        before: !same && x.before ? stillOf(t, t.dir, x.before.path, x.before.t) : undefined,
+        after: !same && x.after ? stillOf(t, t.dir, x.after.path, x.after.t) : undefined,
+        text: x.text,
+      };
+    });
+
   function threadVideo(t: WorkspaceThread): ThreadVideo {
     const enc = encodeURIComponent;
     const list = versions(t.dir, SHOWN + 1);
@@ -140,18 +170,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         id: v.id,
         at: v.time * 1000,
         title: v.title,
-        changes: c.map((x) => {
-          // The same frame of the same file twice is a change drawn over the footage (a title,
-          // an overlay), which a frame of the source can't show (#425): words alone, no pictures.
-          const same = x.before?.path === x.after?.path && x.before?.t === x.after?.t;
-          return {
-            // A shot's path is from the thread's top folder, as `changes` gives it.
-            // A shot without a file here gets no address, and JSON leaves it out.
-            before: !same && x.before ? stillOf(t, t.dir, x.before.path, x.before.t) : undefined,
-            after: !same && x.after ? stillOf(t, t.dir, x.after.path, x.after.t) : undefined,
-            text: x.text,
-          };
-        }),
+        changes: pictured(t, c),
       };
     });
     const listed = videosOf(t);
@@ -181,14 +200,16 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     const outputs: Output[] = found
       .filter((o) => !old.has(o))
       .map((o) => {
-        const video = of(o.name);
+        const kind = kindOf(o.name);
+        // A look board is of no video's timeline: nothing on it can be picked (#420).
+        const video = kind.board ? undefined : of(o.name);
         return {
           // From the thread's folder, so two videos' renders of one file name stay apart.
           name: o.name,
           url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
           at: o.at,
           bytes: o.bytes,
-          draft: DRAFT.test(o.name),
+          ...kind,
           ...(video && { video }),
           ...(video && o.at < (edited.get(video) ?? 0) && { stale: true }),
         };
@@ -208,11 +229,27 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       // A thread whose folder is gone has no videos to be damaged.
     }
     const dirty = unsaved(t.dir);
-    let canKeep = false;
+    let k: Keeping = { canKeep: false, current: false };
     try {
-      canKeep = differs(t.dir, dirty);
+      k = keeping(t.dir, dirty);
     } catch {
       // Without a project to compare with there's nothing to keep.
+    }
+    let replaces: ThreadVideo["replaces"];
+    const mine = list[0]?.id;
+    if (k.replaces && mine) {
+      const key = `${k.replaces.id}..${mine}`;
+      // Unsaved work is saved by keeping first, so the last version isn't what's kept: no changes said.
+      let c = dirty ? [] : said.get(key);
+      if (!c) {
+        try {
+          c = changes(t.dir, k.replaces.id, mine);
+        } catch {
+          c = []; // the words can't be read: the version is still named
+        }
+        said.set(key, c);
+      }
+      replaces = { title: k.replaces.title, at: k.replaces.time * 1000, changes: pictured(t, c) };
     }
     const rendering = drafts.rendering(t.id);
     // While a turn runs, the agent's changes are on their way to a version.
@@ -221,7 +258,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       outputs,
       versions: shown,
       timelines,
-      canKeep,
+      canKeep: k.canKeep,
+      ...(k.current && { current: true as const }),
+      ...(replaces && { replaces }),
       ...(rendering && { rendering }),
       ...(damaged.length > 0 && { damaged }),
       ...(behind && { unsaved: true as const }),
@@ -299,6 +338,10 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     keep(t: WorkspaceThread): object {
       idle(t, "keeping this edit");
       there(t, "there's nothing to keep");
+      // Refused in words before the package's own guard, which would be logged as a crash.
+      const k = keeping(t.dir);
+      if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
+      if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
       keep(t.dir, t.title);
       ctx.changed();
       return {};

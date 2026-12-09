@@ -12,7 +12,16 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
-import { git, must, projectId, projectOf, saveNow, unsaved } from "./git.ts";
+import {
+  git,
+  must,
+  projectId,
+  projectOf,
+  saveNow,
+  unsaved,
+  type Version,
+  versions,
+} from "./git.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -148,13 +157,44 @@ export function newThread(dir: string, name: string, home: string, from?: string
 
 /** The tree a folder's latest version holds, or "" before its first. */
 const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
+const headOf = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD"]).out.trim();
 
 /**
- * Whether the thread at `dir` holds an edit the project folder doesn't have
- * as its latest. Work a failed save left unsaved counts: keeping saves it first.
+ * Whether the thread at `dir` holds work of its own: unsaved changes, or a
+ * version the project's history doesn't have. One that only ever had what
+ * the project had then has nothing to keep (#421).
  */
-export function differs(dir: string, dirty = unsaved(dir)): boolean {
-  return dirty || tree(dir) !== tree(threadDir(dir, ""));
+function own(dir: string, main: string, dirty: boolean): boolean {
+  if (dirty) return true;
+  const mine = headOf(dir);
+  const top = headOf(main);
+  return !!mine && !(top && git(main, ["merge-base", "--is-ancestor", mine, top]).ok);
+}
+
+export type Keeping = {
+  /** Keeping would change the project's edit. */
+  canKeep: boolean;
+  /** The thread's own edit is the project's current one, with no unsaved work in the project. */
+  current: boolean;
+  /**
+   * The project's latest version, when the thread never had that edit: it
+   * was kept from another thread since this one started from the project,
+   * and keeping replaces it.
+   */
+  replaces?: Version;
+};
+
+/** What keeping the thread at `dir` would do. Work a failed save left unsaved counts: keeping saves it first. */
+export function keeping(dir: string, dirty = unsaved(dir)): Keeping {
+  const main = threadDir(dir, "");
+  if (!own(dir, main, dirty)) return { canKeep: false, current: false };
+  const top = tree(main);
+  // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.
+  if (!dirty && tree(dir) === top && !unsaved(main)) return { canKeep: false, current: true };
+  // Every edit the thread had: where it started from, its own, and what it kept.
+  const had = new Set(git(dir, ["log", "--format=%T"]).out.split("\n"));
+  const replaces = top && !had.has(top) ? versions(main, 1)[0] : undefined;
+  return { canKeep: true, current: false, ...(replaces && { replaces }) };
 }
 
 /**
@@ -188,11 +228,13 @@ function carry(dir: string, main: string, made: string[]): void {
 /**
  * Makes the thread at `dir`'s edit the project folder's, as a new version
  * titled `Kept: <title>`, so the project's own edit before it can be gone
- * back to. Both folders' unsaved work is saved first; if that fails,
+ * back to. A thread with nothing of its own is refused. Both folders' unsaved work is saved first; if that fails,
  * nothing is changed.
  */
 export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");
+  // Keeping it would only put back an edit the project has moved on from.
+  if (!own(dir, main, unsaved(dir))) throw new Error("This thread has no edit of its own to keep.");
   try {
     saveNow(dir);
     saveNow(main);

@@ -12,16 +12,16 @@ export const LOOK_INPUT = {
     board: {
       type: "object",
       description:
-        "Words from the video: title (up to 60 characters), points (up to three labels of up to 24), stat { value, unit, label } for its key number",
+        "Words from the video: title (up to 60 characters), points (up to three labels of up to 24), stat { value, unit (up to 4, such as % or x), label (up to 24) } for its key number",
       properties: {
-        title: { type: "string" },
-        points: { type: "array", items: { type: "string" } },
+        title: { type: "string", maxLength: 60 },
+        points: { type: "array", maxItems: 3, items: { type: "string", maxLength: 24 } },
         stat: {
           type: "object",
           properties: {
             value: { type: "number" },
-            unit: { type: "string" },
-            label: { type: "string" },
+            unit: { type: "string", maxLength: 4 },
+            label: { type: "string", maxLength: 24 },
           },
         },
       },

@@ -15,10 +15,10 @@ import { edit, load } from "@mockingbird/timeline";
 import { git } from "../src/git.ts";
 import {
   changes,
-  differs,
   goBack,
   initProject,
   keep,
+  keeping,
   libraryFolders,
   linkLibrary,
   newThread,
@@ -257,10 +257,10 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   const { dir, file } = project();
   saveVersion(dir);
   const idea = newThread(dir, "idea", join(temp(), "threads"));
-  expect(differs(idea)).toBe(false);
+  expect(keeping(idea).canKeep).toBe(false);
   edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
   writeFileSync(join(idea, "title.html"), "<p>hi</p>"); // unsaved, and still kept
-  expect(differs(idea)).toBe(true); // unsaved work counts: keeping saves it first
+  expect(keeping(idea).canKeep).toBe(true); // unsaved work counts: keeping saves it first
   // A picture made in the thread and laid over the video is in no version, and goes along.
   writeFileSync(join(idea, "title-motion-1.mp4"), "made here");
   edit(join(idea, "project.json"), [
@@ -273,16 +273,67 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   expect(load(file).project.clips[1]?.to).toBe(5); // the thread's edit, whole
   expect(existsSync(join(dir, "title.html"))).toBe(true);
   expect(readFileSync(join(dir, "title-motion-1.mp4"), "utf8")).toBe("made here");
-  expect(differs(idea)).toBe(false);
+  expect(keeping(idea)).toEqual({ canKeep: false, current: true });
   const [kept, trim] = versions(dir);
   expect(kept?.title).toBe("Kept: Add a title");
   expect(trim?.title).toStartWith("Clip 2 (b.mp4) trimmed"); // the project's own work was saved first
   expect(goBack(dir, trim?.id ?? "")).toStartWith("Went back to");
   expect(load(file).project.texts).toEqual([]);
   expect(load(file).project.inserts).toEqual([]);
-  expect(differs(idea)).toBe(true);
+  expect(keeping(idea).canKeep).toBe(true);
   expect(keep(idea, "Again")).toBe("Kept: Again");
   expect(keep(idea, "Again")).toBe("Already the project's edit.");
+});
+
+test("keeping over another thread's kept edit says which version it replaces (#421)", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  const home = join(temp(), "threads");
+  // A builds an edit and keeps it.
+  const a = newThread(dir, "a", home);
+  const fileA = join(a, "project.json");
+  edit(fileA, [{ op: "add", type: "text", text: "A", from: 0, to: 1 }]);
+  saveVersion(a);
+  expect(keeping(a).replaces).toBeUndefined(); // the project's edit is the one A started from
+  keep(a, "A");
+  // C starts from A's kept edit: nothing of its own yet, so nothing to keep.
+  const c = newThread(dir, "c", home);
+  expect(keeping(c)).toEqual({ canKeep: false, current: false });
+  expect(() => keep(c, "C")).toThrow("no edit of its own");
+  edit(join(c, "project.json"), [
+    { op: "set", id: "t1", text: "C" },
+    { op: "remove", id: "c2" },
+  ]);
+  saveVersion(c);
+  expect(keeping(c).replaces).toBeUndefined(); // A's kept edit is where C started
+  keep(c, "C");
+  // Back in A, the video is C's now: keeping A replaces it, and says so.
+  expect(keeping(a)).toEqual({ canKeep: true, current: false, replaces: versions(dir)[0] });
+  expect(keeping(a).replaces?.title).toBe("Kept: C");
+  edit(fileA, [{ op: "set", id: "t1", text: "A2" }]);
+  saveVersion(a);
+  expect(keeping(a).replaces?.title).toBe("Kept: C");
+  keep(a, "A");
+  expect(load(file).project.texts[0]?.text).toBe("A2");
+  expect(keeping(a)).toEqual({ canKeep: false, current: true });
+  expect(keeping(c).replaces?.title).toBe("Kept: A");
+  // Unsaved work in the project isn't A's edit: keeping A would save it and replace it.
+  edit(file, [{ op: "trim", id: "c1", to: 1 }]);
+  expect(keeping(a)).toEqual({ canKeep: true, current: false });
+});
+
+test("a thread with nothing of its own never offers to keep, even once the video moved on (#421)", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  const home = join(temp(), "threads");
+  const empty = newThread(dir, "empty", home);
+  const other = newThread(dir, "other", home);
+  edit(join(other, "project.json"), [{ op: "remove", id: "c1" }]);
+  saveVersion(other);
+  keep(other, "Other");
+  // Keeping the empty thread would put the old edit back over the other one's.
+  expect(keeping(empty)).toEqual({ canKeep: false, current: false });
+  expect(() => keep(empty, "Empty")).toThrow("no edit of its own");
 });
 
 test("a control character in a title's words or a note doesn't stop a version being saved", () => {

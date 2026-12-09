@@ -82,6 +82,22 @@ export function timelineOf(
   );
 }
 
+/** What a render is (#420): "Final" only for a full render, never a look board or a clip the agent named itself. */
+export const kindSaid = (o: Output) =>
+  o.board ? "Look board" : o.draft ? "Preview" : o.final ? "Final" : "Video";
+
+/**
+ * The look board to show on the engine's question about a look (#420),
+ * while it waits: the newest board of the look it asks about, which the
+ * engine names by its file stem. None when there's no such board.
+ */
+export function boardFor(item: Item, outputs: Output[] | undefined): Output | undefined {
+  if (item.kind !== "question" || item.tool || item.answer) return undefined;
+  const look = item.input.look;
+  if (typeof look !== "string" || !look) return undefined;
+  return outputs?.find((o) => o.board && o.name.split("/").pop()?.startsWith(`${look}-board-`));
+}
+
 /** When a render was made, or that it's of an earlier edit (#403), so an old picture never passes for the edit now. */
 export const madeWhen = (o: Output, now = Date.now()) =>
   o.stale ? "from before the last change" : ago(o.at, now);

@@ -767,7 +767,7 @@ from `"KIT"`. The steps are in `guide("look")`: the agent makes three deliberate
 agent's own `page`, which imports the look `from "LOOK"` and shows the
 video's real content, drawn over `path` if one is given. Without a `page`, it's
 `plugin/skills/motion-graphics/templates/look-board.html`: an 8.5 s storyboard of `board`, which is
-`{ title, points: [up to three labels], stat: { value, unit, label } }`,
+`{ title, points: [up to three labels], stat: { value, unit, label } }`, with the limits in its schema (60, 24, 4 and 24 characters), and a look missing one of the ten pieces is told which,
 default `size` 1920x1080. It saves `<name>-board-N.mp4` (or `out`) and
 `…-sheet.jpg`, a 4x3 contact sheet. Pages for the edit import the
 built module by the file URL in the reply. On an M-series Mac, a test

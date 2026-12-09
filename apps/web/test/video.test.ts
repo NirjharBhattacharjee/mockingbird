@@ -4,10 +4,12 @@ import { fake } from "../src/dev/fake.ts";
 import {
   ago,
   blocks,
+  boardFor,
   clock,
   damagedSaid,
   echoes,
   emptied,
+  kindSaid,
   madeWhen,
   refreshes,
   shownOf,
@@ -80,8 +82,10 @@ test("the fake's video: going back adds a version, keeping clears the banner", a
   expect(back.versions[0]?.title).toContain("First cut");
   await expect(t.back("t1", { version: "nope" })).rejects.toThrow();
 
+  expect(back.replaces?.title).toBe("Kept: Tighter intro");
   await t.keep("t1");
-  expect((await t.video("t1")).canKeep).toBe(false);
+  const kept = await t.video("t1");
+  expect([kept.canKeep, kept.current, kept.replaces]).toEqual([false, true, undefined]);
   expect((await t.video("t4")).outputs).toEqual([]);
 });
 
@@ -144,6 +148,15 @@ test("a render of an earlier edit says so, in place of when it was made (#403)",
   expect(madeWhen({ ...o, stale: true }, NOW)).toBe("from before the last change");
 });
 
+test("only a full render is called Final; a look board is a look board (#420)", () => {
+  const o: Output = { name: "a.mp4", url: "", at: NOW, bytes: 1, draft: false };
+  expect(kindSaid({ ...o, final: true })).toBe("Final");
+  expect(kindSaid({ ...o, board: true })).toBe("Look board");
+  expect(kindSaid({ ...o, draft: true })).toBe("Preview");
+  // A clip the agent named itself, or a motion clip, is neither a preview nor the final video.
+  expect(kindSaid(o)).toBe("Video");
+});
+
 test("a video emptied under its render has nothing to preview (#403)", () => {
   const tl = (name: string, clips: number) =>
     ({ name, clips: Array.from({ length: clips }, () => ({})) }) as unknown as Timeline;
@@ -171,4 +184,39 @@ test("a version whose one change is its heading says it once (#406)", () => {
   expect(echoes(v("Video talk added", "Video talk added"))).toBe(true);
   expect(echoes(v("2 clips added", "Clip 1 added", "Clip 2 added"))).toBe(false);
   expect(echoes(v("Went back to: Captions turned on", "Captions turned on"))).toBe(false);
+});
+
+test("the look question shows its own look's board, and none when it has none (#420)", () => {
+  const board = (name: string, at: number): Output => ({
+    name,
+    url: "",
+    at,
+    bytes: 1,
+    draft: false,
+    board: true,
+  });
+  const q = (input: Record<string, unknown>): Item => ({
+    id: "q",
+    at: 0,
+    kind: "question",
+    title: "Use the B look?",
+    tool: "",
+    input,
+  });
+  // B's board drawn first, then A's: the question about B still shows B's.
+  const outputs = [board("videos/Film/a-board-1.mp4", 2), board("videos/Film/b-board-1.mp4", 1)];
+  expect(boardFor(q({ look: "b" }), outputs)?.name).toBe("videos/Film/b-board-1.mp4");
+  expect(boardFor(q({ look: "c" }), outputs)).toBeUndefined();
+  expect(boardFor(q({}), outputs)).toBeUndefined();
+  // An agent's own question never gets one.
+  expect(
+    boardFor({ ...q({ look: "b" }), tool: "AskUserQuestion" } as Item, outputs),
+  ).toBeUndefined();
+});
+
+test("the fake's thread asking about a look is running and waiting, as the engine's are", async () => {
+  const t6 = (await fake({ delay: 1 }).state()).projects
+    .flatMap((p) => p.threads)
+    .find((x) => x.id === "t6");
+  expect(t6).toMatchObject({ running: true, waiting: true });
 });

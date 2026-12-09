@@ -1,4 +1,4 @@
-import type { Answer, Item } from "@mockingbird/wire";
+import type { Answer, Item, Output } from "@mockingbird/wire";
 import { CircleHelp } from "lucide-react";
 import { useState } from "react";
 import { useWorkspace } from "@/lib/context";
@@ -17,7 +17,8 @@ import { Button } from "./ui/button";
 type Question = Extract<Item, { kind: "question" }>;
 
 /** Something only the user can answer: a choice the agent offers, or a tool it wants to run. */
-export function QuestionCard({ item, thread }: { item: Question; thread: string }) {
+export function QuestionCard(props: { item: Question; thread: string; board?: Output }) {
+  const { item, thread, board } = props;
   const w = useWorkspace();
   const [sending, setSending] = useState(false);
   const choices = choicesOf(item.tool, item.input);
@@ -39,6 +40,23 @@ export function QuestionCard({ item, thread }: { item: Question; thread: string 
         <CircleHelp className="size-4 text-warning" aria-hidden />
         {item.answer ? "You answered" : "The agent needs you"}
       </div>
+      {board && (
+        <figure className="mb-3 grid gap-1.5">
+          <video
+            src={board.url}
+            controls
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            aria-label="Look board"
+            className="max-h-64 w-full rounded-md bg-neutral-950 object-contain"
+          />
+          <figcaption className="text-xs text-muted-foreground">
+            The look board, also in the video panel.
+          </figcaption>
+        </figure>
+      )}
       {choices ? (
         <Choices
           input={item.input}

@@ -26,6 +26,7 @@ export function fakeHistory(made: (thread: string) => ThreadVideo) {
         changes: [{ text: `The video is back to how it was at “${to.title}”.` }],
       });
       v.canKeep = true;
+      delete v.current;
       for (const x of v.outputs) x.stale = true;
     },
   };

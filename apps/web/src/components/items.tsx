@@ -1,4 +1,4 @@
-import type { Item } from "@mockingbird/wire";
+import type { Item, Output } from "@mockingbird/wire";
 import {
   Check,
   ChevronRight,
@@ -24,11 +24,14 @@ export function ItemView({
   thread,
   streaming,
   step,
+  board,
 }: {
   item: Item;
   thread: string;
   streaming: boolean;
   step?: Step;
+  /** The look board a question asks about (#420). */
+  board?: Output;
 }) {
   switch (item.kind) {
     case "user":
@@ -38,7 +41,7 @@ export function ItemView({
     case "tool":
       return <ToolRow item={item} step={step ?? { state: item.state }} />;
     case "question":
-      return <QuestionCard item={item} thread={thread} />;
+      return <QuestionCard item={item} thread={thread} board={board} />;
     case "end":
       return <TurnEnd item={item} done={step?.done ?? []} />;
   }

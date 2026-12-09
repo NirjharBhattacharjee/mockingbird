@@ -100,17 +100,41 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(
       `document.querySelector('[role="dialog"]')?.innerText.includes("Nothing is lost")`,
     );
+    // It's this thread's copy that goes back, not the video everyone sees (#421).
+    expect(
+      await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`),
+    ).toContain("This thread's copy of the video goes back to how it was then.");
     await page.click("Go back", '[role="dialog"] button');
     await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
     // The picture is of the edit before going back, and says so (#403).
     await page.until(`${PANEL}.innerText.includes("from before the last change")`);
 
+    // The video was kept from another thread since: keeping says what it replaces, and how (#421).
+    expect(await panelText(page)).toContain(
+      "The video's current version is newer than this thread's start.",
+    );
     await page.click("Keep this version", '[aria-label="Video"] button');
     await page.until(
-      `document.querySelector('[role="dialog"]')?.innerText.includes("stays in its versions")`,
+      `document.querySelector('[role="dialog"]')?.innerText.includes('"Kept: Tighter intro"')`,
     );
+    const dialog = await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`);
+    expect(dialog).toContain("stays in the video's versions");
+    // True whoever saved it: another thread, or the project folder itself.
+    expect(dialog).toContain("is newer than this thread's start");
+    expect(dialog).not.toContain("another thread");
+    expect(dialog).toContain("Dropped the two false starts at the beginning.");
+    expect(
+      await page.eval<string[]>(
+        `[...document.querySelectorAll('[role="dialog"] img')].map((i) => i.alt)`,
+      ),
+    ).toEqual([
+      "Before: Took out 14 pauses, 23 seconds in all.",
+      "After: Took out 14 pauses, 23 seconds in all.",
+    ]);
+    await shot(page, "keep-replaces");
     await page.click("Keep it", '[role="dialog"] button');
     await page.until(`!${PANEL}.innerText.includes("Keep this version")`);
+    expect(await panelText(page)).toContain("This thread's edit is the video's current one.");
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
 
     const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
@@ -144,6 +168,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
     expect(await panelText(page)).not.toContain("Render a preview");
+  }, 30_000);
+
+  test("a look board is called one, and the question about it shows it (#420)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t6");
+    const CARD = `document.querySelector('section[aria-label="A question for you"]')`;
+    await page.until(`${CARD}?.querySelector('video[aria-label="Look board"]')`);
+    await page.until(`${PANEL}?.querySelector("video")`);
+    const text = await panelText(page);
+    expect(text).toContain("Look board");
+    expect(text).not.toContain("Final");
+    expect(await page.eval<string>(`${PANEL}.querySelector("video").ariaLabel`)).toBe("Look board");
+    // Nothing on a board can be picked as if it were the video.
+    expect(await page.eval<boolean>(`!!${PANEL}.querySelector('[data-picture]')`)).toBe(false);
+    await shot(page, "look-card");
+    await page.click("Yes", 'section[aria-label="A question for you"] button');
+    await page.until(`!${CARD}?.querySelector("video")`);
+    expect(await page.eval<string>(`${CARD}.innerText`)).toContain("You answered");
   }, 30_000);
 
   test("the timeline shows the video the picture is of, and a pick holds (#401)", async () => {

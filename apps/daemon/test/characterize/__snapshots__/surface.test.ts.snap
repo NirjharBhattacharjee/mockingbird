@@ -505,20 +505,24 @@ exports[`every tool's name, description and input schema 1`] = `
     "inputSchema": {
       "properties": {
         "board": {
-          "description": "Words from the video: title (up to 60 characters), points (up to three labels of up to 24), stat { value, unit, label } for its key number",
+          "description": "Words from the video: title (up to 60 characters), points (up to three labels of up to 24), stat { value, unit (up to 4, such as % or x), label (up to 24) } for its key number",
           "properties": {
             "points": {
               "items": {
+                "maxLength": 24,
                 "type": "string",
               },
+              "maxItems": 3,
               "type": "array",
             },
             "stat": {
               "properties": {
                 "label": {
+                  "maxLength": 24,
                   "type": "string",
                 },
                 "unit": {
+                  "maxLength": 4,
                   "type": "string",
                 },
                 "value": {
@@ -528,6 +532,7 @@ exports[`every tool's name, description and input schema 1`] = `
               "type": "object",
             },
             "title": {
+              "maxLength": 60,
               "type": "string",
             },
           },

@@ -109,7 +109,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
         `[...document.querySelectorAll('[role="log"] section')].at(-1).innerText`,
       ),
     ).toContain("Sam Rivera");
-    expect(await page.eval<string>("document.title")).toBe("mockingbird");
+    // The look question in "Titles for the episode" still waits, so the title still says so.
+    expect(await page.eval<string>("document.title")).toBe("Needs you · mockingbird");
     expect(await text(page)).not.toContain("Waiting for you");
   }, 30_000);
 

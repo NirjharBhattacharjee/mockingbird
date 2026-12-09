@@ -17,6 +17,7 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
   const [asking, setAsking] = useState<{ kind: "back"; version: VersionInfo } | { kind: "keep" }>();
   const [comparing, setComparing] = useState<Changed>();
   const busy = thread.running;
+  const { replaces } = video;
 
   const confirm = async () => {
     const a = asking;
@@ -33,11 +34,20 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
       <h2 className="text-sm font-semibold">What changed</h2>
       {video.canKeep && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary/60 px-3 py-2.5 text-sm">
-          <p className="min-w-0 flex-1">This thread's edit isn't the video's current one yet.</p>
+          <p className="min-w-0 flex-1">
+            {video.replaces
+              ? "The video's current version is newer than this thread's start. Keeping this one replaces it."
+              : "This thread's edit isn't the video's current one yet."}
+          </p>
           <Button size="sm" disabled={busy} onClick={() => setAsking({ kind: "keep" })}>
             Keep this version
           </Button>
         </div>
+      )}
+      {video.current && (
+        <p role="status" className="text-sm text-muted-foreground">
+          This thread's edit is the video's current one.
+        </p>
       )}
       {video.unsaved && video.versions.length > 0 && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -76,11 +86,28 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
               {asking?.kind === "keep" ? "Keep this version?" : "Go back to this version?"}
             </DialogTitle>
             <DialogDescription>
-              {asking?.kind === "keep"
-                ? "This thread's edit becomes the video's current one. The one it replaces stays in its versions."
-                : "Your video goes back to how it was then. Nothing is lost: going back is saved as a new version."}
+              {asking?.kind !== "keep"
+                ? "This thread's copy of the video goes back to how it was then. Nothing is lost: going back is saved as a new version."
+                : replaces
+                  ? `The video's current version, "${replaces.title}", saved ${ago(replaces.at)}, is newer than this thread's start. This thread's edit takes its place. That version stays in the video's versions.`
+                  : "This thread's edit becomes the video's current one. The one it replaces stays in its versions."}
             </DialogDescription>
           </div>
+          {asking?.kind === "keep" && replaces && replaces.changes.length > 0 && (
+            <section aria-label="What keeping changes" className="grid gap-2">
+              <h3 className="text-sm font-medium">What changes in the video</h3>
+              <ul className="grid max-h-[50vh] gap-3 overflow-y-auto">
+                {replaces.changes.map((c, n) => (
+                  // As in a version: no ids, and the order never changes.
+                  // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+                  <li key={n} className="grid gap-1.5">
+                    <Pictures change={c} />
+                    <p className="text-sm">{c.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button variant="ghost">Cancel</Button>
@@ -137,8 +164,8 @@ function Card(props: {
   );
 }
 
-/** A change's stills, before the words. A pair opens the larger comparison. */
-function Pictures(props: { change: Changed; onCompare: () => void }) {
+/** A change's stills, before the words. A pair opens the larger comparison, where there is one. */
+function Pictures(props: { change: Changed; onCompare?: () => void }) {
   const { before, after, text } = props.change;
   const pics = [
     before && { src: before, name: "Before" },
@@ -159,7 +186,7 @@ function Pictures(props: { change: Changed; onCompare: () => void }) {
       ))}
     </span>
   );
-  if (pics.length < 2) return row;
+  if (pics.length < 2 || !props.onCompare) return row;
   return (
     <button
       type="button"

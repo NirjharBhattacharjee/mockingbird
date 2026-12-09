@@ -89,6 +89,21 @@ export function renders(dir: string): Found[] {
   return out.sort((a, b) => b.at - a.at);
 }
 
+/** `look` names a look board `<look>-board-N.mp4`; render names a full render `<project>-render-N.mp4`. */
+const BOARD = /-board-\d+\.mp4$/i;
+const FINAL = /-render-\d+\.[^./]+$/i;
+
+/**
+ * What a render is, by the name the tool that made it gave it (#420): a
+ * draft, a look board, or a full render. Anything else (a motion clip, a
+ * render the agent named) is none of them.
+ */
+export const kindOf = (name: string): { draft: boolean; board?: true; final?: true } => ({
+  draft: DRAFT.test(name),
+  ...(BOARD.test(name) && { board: true as const }),
+  ...(FINAL.test(name) && { final: true as const }),
+});
+
 /** Every video's drafts in `found` (newest first) but its newest (#426). A draft is of the project file its name starts with. */
 export function older(found: Found[]): Found[] {
   const seen = new Set<string>();
