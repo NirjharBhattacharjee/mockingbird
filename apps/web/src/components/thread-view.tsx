@@ -89,7 +89,7 @@ export function ThreadView(props: {
                   type="button"
                   aria-pressed={view === v}
                   className={cn(
-                    "rounded px-3 py-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded px-3 py-1 text-xs font-medium max-md:h-11 pointer-coarse:h-11 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     view === v && "bg-background text-foreground shadow-sm",
                   )}
                   onClick={() => setView(v)}

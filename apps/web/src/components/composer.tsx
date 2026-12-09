@@ -191,7 +191,8 @@ export function Composer(props: {
           e.target.value = "";
         }}
       />
-      <div className="flex items-center gap-1 px-2 pb-2">
+      {/* On a phone the pickers go on a second line rather than squeeze to nothing (#402). */}
+      <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
         <Button
           variant="ghost"
           size="icon-sm"

@@ -22,7 +22,8 @@ export function VideoPanel(props: { thread: Thread; state: VideoState; className
       aria-label="Video"
       className={cn("min-h-0 min-w-0 flex-col overflow-y-auto", props.className)}
     >
-      <div className="grid gap-6 p-4 md:p-5">
+      {/* One column as wide as the panel: an auto column grows to its widest child, such as the empty player, whose ratio makes its least width 427 px (#402). */}
+      <div className="grid grid-cols-1 gap-6 p-4 md:p-5">
         {error && (
           <div role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
             <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
