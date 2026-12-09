@@ -35,7 +35,7 @@ are and stay usable without it.
 - **The preview.** A caption, text, b-roll or clip can be selected in the
   picture and changed there.
 - **The timeline.** A thin strip under the preview that expands to a full
-  view: trim, split, reorder, delete.
+  view: add from the library, trim, split, reorder, delete.
 - **The library.** Each project's footage, pictures, music, fonts and
   finished videos, opened from the project in the list. Footage and
   pictures show as thumbnails, a clip or a sound plays there, and Add files
@@ -192,61 +192,61 @@ the agent to render the thread's project file. That render lands beside
 the project file, where the page shows it with its timeline and what
 changed.
 
-The user can change the video by hand on its timeline too (#384).
-`POST /api/threads/:id/edit` takes the edit tool's own operations and lets
-five through: `trim`, `split`, `move`, `remove`, and a `set` of a text's
-words and times, an overlay's times or a sound's start. A trim or a split
-past the end of a clip's footage is refused when ffprobe can measure it,
-since the edit tool would take it and only the render would fail, and so
-is a text or an overlay that would end past the end of the video (#423),
-measured against the video the whole change leaves.
-The page refuses a number it can't use with a sentence too, rather than
-changing it to one nobody typed, and takes a comma as a decimal point. A
-change made in the picture (#387) goes the same way. A `set` may also carry a
-text's `y` or an overlay's `box`. One more operation, `captions`, is the
-page's own. It moves the captions up or down, and the server turns it into
-the edit tool's `set` of the captions with everything else about them kept.
-A place has to be inside the picture, and a box at least a hundredth of it
-each way. A box that follows something can't be moved by hand, and a video
-without captions has none to move. Each of those is refused with a
-sentence saying why. The page sends one change at a time: a change made
-while another is saved waits for it, and the timeline's fields stay on
-meanwhile, so the one a person moved to keeps the keyboard (#424).
+The user can change the video by hand on its timeline too (#384). `POST
+/api/threads/:id/edit` takes the edit tool's own operations and lets five
+through: `trim`, `split`, `move`, `remove`, and a `set` of a text's words
+and times, an overlay's times or a sound's start. A trim or a split past the
+end of a clip's footage is refused when ffprobe can measure it, since only
+the render would fail, and so is a text or an overlay ending past the end of
+the video the whole change leaves (#423). The page refuses a number it can't
+use with a sentence too, and takes a comma as a decimal point. Two
+operations are the page's own. `add` puts the library's footage called
+`name` at the end, whole (#407). The server looks the name up in the
+library's own list, so no path from the page is used, and refuses footage
+ffprobe can't read. A thread with no video gets one, named for the project.
+The library's footage has "Add to the timeline" for the open thread, and an
+empty timeline opens the library. `captions` moves the captions up or down,
+and the server turns it into the edit tool's `set` of them with the rest
+kept. A change made in the picture (#387) is a `set` of a text's `y` or an
+overlay's `box`. A place has to be inside the picture, and a box at least a
+hundredth of it each way. A box that follows something can't be moved by
+hand, and a video without captions has none to move. Each of those is
+refused with a sentence saying why. The page sends one change at a time: a
+change made while another is saved waits for it, and the timeline's fields
+stay on meanwhile, so the one a person moved to keeps the keyboard (#424).
 Changes still waiting when the person opens another conversation are sent
 anyway, in order. A refusal of one of those is said when that conversation
 is opened again, and a change made there waits for the ones still going
-before it's sent (#429). A refusal's sentence goes when something else is
+before it's sent (#429). A clip clicked on the short timeline is selected
+and opens the rows (#407). A refusal's sentence goes when something else is
 selected or the rows are shut, and a selection whose bar has gone from the
-timeline is let go of, so it isn't selected again when the bar comes back
-by going back to an earlier version (#416).
+timeline is let go of, so it isn't selected again when the bar comes back by
+going back to an earlier version (#416).
 
-The page marks each of these over the player at the moment the playhead
-is on, and a mark can be clicked, dragged or moved with the arrow keys. An
-overlay that follows something isn't marked, because its box isn't where
-it is at that moment. It's selected on the timeline, which says why it
-can't be moved. A
-text's and the captions' marks are estimates: a band a tenth of the picture
-tall, about as wide as the words, since the engine doesn't yet say what it
-measured. The player's own controls cover the bottom of the picture, so
-captions near it are selected from the timeline's Captions row first. The
-operations are applied
-all or none to the thread's project file and saved as one version, so a
-change by hand is gone back to like any other. The server then renders a
-draft for the page. It starts the thread's own engine the way an agent
-gets it and calls its `render` tool with `draft: true`.
-`POST /api/threads/:id/render` asks for a draft with no change. A thread
-has one draft on its way at a time. A new change by hand stops the one
-running and starts again. A message to the agent stops it too, before the
-turn starts, because the agent renders in the same folder and a stopped
-draft's leftovers are told from the agent's renders only by which came
-first. Closing the workspace stops them all, the engine's ffmpeg included,
-and none starts after. The page hears `render` messages on the socket
-when a draft starts, how far along it is whenever the engine says, and
-when it's done or why it failed. The `render` tool reports no progress
-yet, so today the page hears the start and the end. Both routes wait while
-the agent is working. A video with titles or graphics still needs its look
-approved in the conversation before a draft of it is made, and the page
-can't approve one.
+The page marks each of these over the player at the moment the playhead is
+on, and a mark can be clicked, dragged or moved with the arrow keys. An
+overlay that follows something isn't marked, because its box isn't where it
+is at that moment. It's selected on the timeline, which says why it can't be
+moved. A text's and the captions' marks are estimates: a band a tenth of the
+picture tall, about as wide as the words, since the engine doesn't yet say
+what it measured. The player's own controls cover the bottom of the picture,
+so captions near it are selected from the timeline's Captions row first. The
+operations are applied all or none to the thread's project file and saved as
+one version, so a change by hand is gone back to like any other. The server
+then renders a draft for the page. It starts the thread's own engine the way
+an agent gets it and calls its `render` tool with `draft: true`. `POST
+/api/threads/:id/render` asks for a draft with no change. A thread has one
+draft on its way at a time. A new change by hand stops the one running and
+starts again. A message to the agent stops it too, before the turn starts,
+because the agent renders in the same folder and a stopped draft's leftovers
+are told from the agent's renders only by which came first. Closing the
+workspace stops them all, the engine's ffmpeg included, and none starts
+after. The page hears `render` messages on the socket when a draft starts,
+how far along it is whenever the engine says, and when it's done or why it
+failed. The `render` tool reports no progress yet, so today the page hears
+the start and the end. Both routes wait while the agent is working. A video
+with titles or graphics still needs its look approved in the conversation
+before a draft of it is made, and the page can't approve one.
 
 What's kept and what's cleared (#426). Full renders are the user's and
 are never removed. Drafts are previews: when one finishes, the older

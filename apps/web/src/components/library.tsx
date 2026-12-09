@@ -2,7 +2,7 @@ import type { Library, Project } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { type Brought, outcome } from "@/lib/library";
+import { addingTo, type Brought, outcome } from "@/lib/library";
 import { cn, fileName } from "@/lib/utils";
 import { LibraryGroups } from "./library-groups";
 import { Button } from "./ui/button";
@@ -87,6 +87,20 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
   };
 
   const said = outcome(results);
+  // Footage goes on the timeline of the thread that's open, when it's one of this project's.
+  const here = project.threads.find((t) => t.id === w.current);
+  const add =
+    here &&
+    (async (name: string) => {
+      try {
+        const v = await w.t.video(here.id);
+        await w.t.edit(here.id, { video: addingTo(v, project.name), ops: [{ op: "add", name }] });
+        onClose();
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        setResults([{ file: name, error: `${name} couldn't be added to the timeline. ${why}` }]);
+      }
+    });
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -207,6 +221,8 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
           {library && (
             <LibraryGroups
               library={library}
+              add={add}
+              working={!!here && (here.running || here.waiting)}
               change={async (what, file) => {
                 try {
                   await w.t.changeFile(project.id, what, file);

@@ -7,7 +7,7 @@ import type {
   Timeline,
   VersionInfo,
 } from "@mockingbird/wire";
-import { applyOps } from "./fake-hand";
+import { applyOps, videoFor } from "./fake-hand";
 
 /**
  * The fake server's video side: canned renders, versions and a timeline for
@@ -323,7 +323,7 @@ export function fakeVideo(o: {
     /** A change by hand: all of it or none, saved as one version, and a new draft started. */
     edit: async (thread: string, e: HandEdit) => {
       const v = made(thread);
-      const at = v.timelines.findIndex((x) => x.name === e.video);
+      const at = videoFor(v, e);
       const next = structuredClone(v.timelines[at]);
       if (!next) throw new Error("That video isn't in this project any more.");
       const said = applyOps(next, e.ops);

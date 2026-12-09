@@ -1,10 +1,12 @@
-import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { apply, edit, load, type Project, starts } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
+import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
 
@@ -30,6 +32,8 @@ const OUTSIDE = "That would put it outside the picture, so nothing was changed."
 const TOO_SMALL = "That would make it too small to see, so nothing was changed.";
 const FOLLOWS = "That one follows something in the picture, so it can't be moved by hand.";
 const NO_CAPTIONS = "This video has no captions to move.";
+const NOT_IN_LIBRARY = "That footage isn't in the project's library any more. Reload the page.";
+const UNMEASURED = "That footage couldn't be read, so it wasn't added. Check it plays.";
 
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const seconds = (v: unknown) => number(v) && (v as number) >= 0;
@@ -41,6 +45,7 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   to: seconds,
   at: seconds,
   index: (v) => seconds(v) && Number.isInteger(v),
+  name: (v) => typeof v === "string" && v !== "" && v.length <= MAX_TEXT,
   // Checked without control characters, which `handOp` takes out (#428).
   text: (v) => typeof v === "string" && plainText(v).trim() !== "" && v.length <= MAX_TEXT,
   // Numbers here; whether they fit the picture is `fits`, which has its own sentences.
@@ -59,6 +64,7 @@ const SHAPES: Record<string, [need: string[], may: string[]]> = {
   remove: [["id"], []],
   set: [["id"], ["text", "from", "to", "at", "y", "box"]],
   captions: [["y"], []],
+  add: [["name"], []],
 };
 /** What `set` may change on each kind of thing. A clip's times are `trim`'s. */
 const SETS = {
@@ -171,6 +177,14 @@ function plain(error: unknown): string {
 
 export type Probe = typeof probeVideoMetadata;
 
+/** Whether `name` can be a new video's folder: one plain name, no path, nothing hidden. */
+const folderName = (name: unknown): name is string =>
+  typeof name === "string" &&
+  name.length <= MAX_ID &&
+  name.trim() !== "" &&
+  name === plainText(name) &&
+  !/[/\\:\n\r\t]|^\./.test(name);
+
 /** `still` refuses a thread that's being deleted, or is gone, by the end of a wait. */
 export function hand(
   ctx: Context,
@@ -183,7 +197,8 @@ export function hand(
     if (turns.running(t.id)) throw new Refuse(409, `Wait for the agent to finish before ${what}.`);
   };
 
-  const videoOf = (t: WorkspaceThread, name: unknown): Video => {
+  /** `fresh`: a thread with no video yet gets one called `name`, for a clip added to it. */
+  const videoOf = (t: WorkspaceThread, name: unknown, fresh = false): Video => {
     let listed: Video[] = [];
     try {
       listed = videos(t.dir);
@@ -191,8 +206,40 @@ export function hand(
       // A thread whose folder is gone has no videos.
     }
     const v = listed.find((x) => x.name === name);
-    if (!v) throw new Refuse(400, NO_VIDEO);
-    return v;
+    if (v) return v;
+    if (fresh && listed.length === 0 && folderName(name)) {
+      return { name, file: join(t.dir, "videos", name, "project.json") };
+    }
+    throw new Refuse(400, NO_VIDEO);
+  };
+
+  /**
+   * `{ op: "add", name }` as the edit tool's clip: the footage of that name,
+   * looked up in the project's own library list, so no path from the page is
+   * ever used. It's added whole, at the end.
+   */
+  const clipOf = async (t: WorkspaceThread, file: string, name: string) => {
+    const dir = ctx.ws.project(t.projectId)?.dir;
+    const listed = () =>
+      dir ? library(dir).find((i) => i.kind === "footage" && i.name === name) : undefined;
+    const item = listed();
+    if (!dir || !item) throw new Refuse(400, NOT_IN_LIBRARY);
+    let length = Number.NaN;
+    try {
+      const timing = (await probe(join(dir, item.path), Date.now() + PROBE_MS)).formatTiming;
+      length = Number(timing.duration);
+    } catch {
+      // Said below.
+    }
+    if (!(length > 0)) throw new Refuse(400, UNMEASURED);
+    // The wait was long enough for the footage to be renamed or removed.
+    const now = listed();
+    if (now?.path !== item.path || !existsSync(join(dir, item.path))) {
+      throw new Refuse(400, NOT_IN_LIBRARY);
+    }
+    // The thread reaches the library through its own `footage/` link. A project file holds `/`.
+    const path = relative(dirname(file), join(t.dir, item.path)).split(sep).join("/");
+    return { op: "add", type: "clip", path, from: 0, to: length };
   };
 
   return {
@@ -200,15 +247,23 @@ export function hand(
     async edit(t: WorkspaceThread, body: unknown): Promise<object> {
       idle(t, "changing the video by hand");
       const b = body as Partial<HandEdit> | null;
-      const v = videoOf(t, b?.video);
       const raw: unknown = b?.ops;
       if (!Array.isArray(raw) || raw.length === 0) throw new Refuse(400, UNREAD);
       if (raw.length > MAX_OPS) {
         throw new Refuse(400, "That's too many changes at once. Make a few at a time.");
       }
+      const v = videoOf(
+        t,
+        b?.video,
+        raw.every((op) => op?.op === "add"),
+      );
       try {
         const { project } = load(v.file);
-        const ops = raw.map((op) => handOp(op, project));
+        const ops: unknown[] = [];
+        for (const op of raw.map((x) => handOp(x, project))) {
+          const { op: kind, name } = op as { op: string; name: string };
+          ops.push(kind === "add" ? await clipOf(t, v.file, name) : op);
+        }
         inVideo(apply(project, ops).project, ops);
         await inFootage(v.file, project, ops, probe);
         // The wait was long enough for a turn to start, or for a delete.

@@ -242,11 +242,10 @@ export type Bar = {
 };
 
 /**
- * A change made by hand on the timeline (#384). `ops` are the edit tool's
- * own operations (MCP.md, "Projects"), all but `captions`, which the server
- * turns into one. They're applied all or none and saved as one version. Only these shapes are let through: nothing else of `set`, and
- * never the look's approval. A change made in the picture (#387) is one of
- * them too: a text's `y`, an overlay's `box`, or the captions' `y`. Refused with a 409 while the agent is working.
+ * A change made by hand on the timeline (#384) or in the picture (#387).
+ * `ops` are the edit tool's own (MCP.md, "Projects"), but for `captions` and `add`, which the
+ * server turns into one. Applied all or none as one version; only these shapes get through,
+ * never the look's approval. Refused with a 409 while the agent is working.
  */
 export type HandEdit = { video: string; ops: HandOp[] };
 
@@ -273,7 +272,9 @@ export type HandOp =
       box?: Area;
     }
   /** Moves the captions up or down. Refused when the video has none. */
-  | { op: "captions"; y: number };
+  | { op: "captions"; y: number }
+  /** The library's footage called `name`, whole, at the end; a thread with no video gets one called `video` (#407). */
+  | { op: "add"; name: string };
 
 /** Asks for a draft of `video` as the thread has it now. Refused with a 409 while the agent is working or a draft is already on its way. */
 export type RenderDraft = { video: string };

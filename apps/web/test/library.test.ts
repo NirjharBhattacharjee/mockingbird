@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { ServerMessage } from "@mockingbird/wire";
+import type { ServerMessage, Timeline } from "@mockingbird/wire";
 import { kindOf } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
-import { GROUPS, length, outcome, size } from "../src/lib/library.ts";
+import { addingTo, GROUPS, length, outcome, size } from "../src/lib/library.ts";
 
 test("a size reads as a person would say it", () => {
   expect(size(0)).toBe("1 KB");
@@ -111,4 +111,13 @@ test("the fake library takes files in by kind, refuses by name, and tells the pa
   expect(got.filter((m) => m.type === "library").length).toBe(1);
   // The other project's library is its own.
   expect((await t.library("p1")).items.length).toBe(before.items.length);
+});
+
+test("footage goes on the video the timeline shows, or a new one named after the project (#407)", () => {
+  const tl = (name: string, clips = 1) =>
+    ({ name, clips: Array(clips).fill({}) }) as unknown as Timeline;
+  expect(addingTo({ timelines: [], outputs: [] }, "Lisbon")).toBe("Lisbon");
+  expect(addingTo({ timelines: [tl("A", 0), tl("B")], outputs: [] }, "Lisbon")).toBe("B");
+  const out = { name: "a.mp4", url: "", at: 1, bytes: 1, draft: true, video: "A" };
+  expect(addingTo({ timelines: [tl("A", 0), tl("B")], outputs: [out] }, "Lisbon")).toBe("A");
 });

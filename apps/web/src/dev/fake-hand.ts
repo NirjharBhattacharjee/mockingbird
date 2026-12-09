@@ -1,10 +1,19 @@
-import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
+import type { Bar, HandEdit, HandOp, ThreadVideo, Timeline } from "@mockingbird/wire";
 
 /** How long the fake takes every source file to be, so an end past it can be refused. */
 const SOURCE = 600;
 
 const OUTSIDE = "That would put it outside the picture, so nothing was changed.";
 const inside = (y: number) => y >= 0 && y <= 1;
+
+/** Where `e`'s video is in `v`. As on the server, a thread with no video gets one for a clip added to it. */
+export function videoFor(v: ThreadVideo, e: HandEdit): number {
+  if (!v.timelines.length && e.ops.every((x) => x.op === "add")) {
+    const none = { length: 0, clips: [], texts: [], inserts: [], sound: [], captions: false };
+    v.timelines.push({ name: e.video, ...none });
+  }
+  return v.timelines.findIndex((x) => x.name === e.video);
+}
 
 /**
  * Makes a change by hand to a fake timeline, roughly as the edit tool would,
@@ -27,6 +36,13 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
   };
 
   const said = ops.map((op) => {
+    if (op.op === "add") {
+      let n = tl.clips.length + 1;
+      while (tl.clips.some((c) => c.id === `c${n}`)) n++;
+      // ponytail: every clip added here is ten seconds long, whatever the library says.
+      tl.clips.push({ id: `c${n}`, start: 0, length: 0, label: op.name, from: 0, to: 10 });
+      return `Added “${op.name}”.`;
+    }
     if (op.op === "captions") {
       if (!tl.captions) throw new Error("This video has no captions to move.");
       if (!inside(op.y)) throw new Error(OUTSIDE);

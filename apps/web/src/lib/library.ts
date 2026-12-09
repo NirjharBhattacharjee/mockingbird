@@ -1,4 +1,5 @@
-import type { Imported, LibraryKind } from "@mockingbird/wire";
+import type { Imported, LibraryKind, ThreadVideo } from "@mockingbird/wire";
+import { shownOf, timelineOf } from "./video";
 
 /** The library's groups of files, in the order the page shows them, each with what an empty one says. */
 export const GROUPS: Record<LibraryKind, { title: string; empty: string }> = {
@@ -48,3 +49,12 @@ export function outcome(results: Brought[]): { refused: string[]; already: strin
   }
   return { refused, already };
 }
+
+/**
+ * The video footage from the library goes on (#407): the one the thread's
+ * timeline shows at first, or for a thread with no video, a new one named
+ * after the project.
+ */
+// ponytail: the timeline's first video, not one picked in its menu since; lift the pick if that's missed.
+export const addingTo = (v: Pick<ThreadVideo, "timelines" | "outputs">, project: string) =>
+  timelineOf(v, shownOf(v.outputs))?.name ?? project;

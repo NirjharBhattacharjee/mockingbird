@@ -565,4 +565,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect((await clips(page)).slice(1, 3)).toEqual(["The laugh", "Why Lisbon"]);
     expect(await page.eval<boolean>(wide)).toBe(false);
   }, 30_000);
+
+  test("footage goes on an empty timeline from the library, and a clip clicked opens the rows (#407)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "");
+    await page.until(
+      `document.querySelector('nav button[aria-label="New thread in Lisbon interview"]')`,
+    );
+    await page.eval(
+      `document.querySelector('nav button[aria-label="New thread in Lisbon interview"]').click()`,
+    );
+    await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
+    await shot(page, "add-empty");
+    await page.click("Add from the library", '[aria-label="Video"] button');
+    const add = `document.querySelector('[role="dialog"] button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    await page.until(add);
+    await shot(page, "add-library");
+    await page.eval(`${add}.click()`);
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+    await page.until(q('[data-row="Clips"] button'));
+    expect(await clips(page)).toEqual(["tram on the hill.mp4"]);
+    expect(await versions(page)).toBe(1);
+
+    // On the short timeline, a click selects the clip and opens the rows with its controls.
+    expect(await page.eval<boolean>(`!${q('[data-row="Sound"]')}`)).toBe(true);
+    await pick(page, "Clips", "tram on the hill.mp4");
+    await page.until(q('section[aria-label="Clip: tram on the hill.mp4"]'));
+    expect(await panelText(page)).toContain("Fewer rows");
+    await shot(page, "add-picked");
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 30_000);
 });
