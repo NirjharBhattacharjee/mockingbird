@@ -23,7 +23,12 @@ are and stay usable without it.
   where it is now; nothing is moved or deleted for the user.
 - **Threads.** A thread is a conversation with an agent about a video. Each
   thread works on its own copy of the edit, so two threads never overwrite
-  each other. A finished thread is settled, which archives it.
+  each other. A finished thread is settled, which archives it. A new thread
+  starts with the agent, model and effort the last one used, in that
+  project and else anywhere, when that agent is still installed. The page
+  names none. With none used yet, it's the first installed one in the
+  agents list, and the pickers say "Default model" and "Default effort"
+  until one is chosen.
 - **Versions.** Every save is a version. The user sees before and after as
   stills, can go back to any version, and can keep a thread's version as the
   video's current one.

@@ -106,6 +106,29 @@ export function api(
     return { agent: info.id, model: b.model, effort: b.effort };
   };
 
+  /**
+   * What the conversation used last sets a new one, in this project and else anywhere,
+   * while that agent is still installed. Nothing here names an agent (#413).
+   */
+  const inherited = (projectId: string): NewThread => {
+    const infos = ctx.agents.map(describe);
+    const all = ws.threads();
+    const last =
+      all.find(
+        (t) => t.projectId === projectId && infos.some((a) => a.id === t.agent && a.ready),
+      ) ?? all.find((t) => infos.some((a) => a.id === t.agent && a.ready));
+    const info = infos.find((a) => a.id === last?.agent);
+    if (!last || !info) return {};
+    // A model or effort the agent has stopped offering is left to its own default.
+    const model = last.model && (!info.models.length || info.models.includes(last.model));
+    const effort = last.effort && info.efforts.includes(last.effort as Effort);
+    return {
+      agent: last.agent,
+      ...(model && { model: last.model }),
+      ...(effort && { effort: last.effort as Effort }),
+    };
+  };
+
   async function change(path: string, body: unknown): Promise<unknown> {
     const b = (body ?? {}) as Record<string, unknown>;
     const projectPath = path.match(/^\/api\/projects\/([^/]+)$/);
@@ -142,7 +165,7 @@ export function api(
     if (threadsPath) {
       const project = findProject(threadsPath[1] as string);
       const n = b as NewThread;
-      const s = settings(n);
+      const s = settings(n.agent === undefined ? { ...inherited(project.id), ...n } : n);
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;
       const dir = newThread(project.dir, name, threadsHome(ctx.home));

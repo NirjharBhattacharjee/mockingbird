@@ -249,5 +249,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       `[...document.querySelectorAll('form [aria-label="Model"], form [aria-label="Effort"]')].filter((e) => { const s = e.querySelector("span"); return s.scrollWidth > s.clientWidth || e.getBoundingClientRect().width < 48; }).map((e) => e.getAttribute("aria-label"))`,
     );
     expect(cut).toEqual([]);
+    // With no choice made, the pickers say what they're on (#413).
+    expect(
+      await small.eval<string[]>(
+        `[...document.querySelectorAll('form [aria-label="Model"], form [aria-label="Effort"]')].map((e) => e.innerText.trim())`,
+      ),
+    ).toEqual(["Default model", "Default effort"]);
   }, 60_000);
 });

@@ -241,9 +241,16 @@ export function fake(
     },
     newThread: async (project, t) => {
       const id = `thread-${++ids}`;
-      const { title = "", agent = "claude", model, effort } = t;
-      const row = thread(id, project, title, 0, { agent, model, effort });
-      projects.find((p) => p.id === project)?.threads.push(row);
+      // As the server does, with no agent named a conversation starts as the last one did (#413).
+      const mine = projects.find((p) => p.id === project)?.threads;
+      const last = t.agent === undefined ? mine?.at(-1) : undefined;
+      const { title = "", agent = last?.agent ?? "claude", model = last?.model, effort } = t;
+      const row = thread(id, project, title, 0, {
+        agent,
+        model,
+        effort: effort ?? last?.effort,
+      });
+      mine?.push(row);
       emit({ type: "state", state: snapshot() });
       return { thread: id };
     },

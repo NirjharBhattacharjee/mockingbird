@@ -158,8 +158,8 @@ export function App({ transport: t }: { transport: Transport }) {
         if (making.current.has(project)) return;
         making.current.add(project);
         const before = picks.current;
-        const agent = state.agents.find((a) => a.ready)?.id;
-        const made = await run(() => t.newThread(project, agent ? { agent } : {})).finally(() =>
+        // The server picks the agent, model and effort the last conversation used.
+        const made = await run(() => t.newThread(project, {})).finally(() =>
           making.current.delete(project),
         );
         // If the user picked another thread while this one was being made, they stay there.
