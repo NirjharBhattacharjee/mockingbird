@@ -41,8 +41,9 @@ are and stay usable without it.
   pictures show as thumbnails, a clip or a sound plays there, and Add files
   or a drop on it brings more in.
 - **Agents.** Opened from the bottom of the list and shown over the page.
-  It lists the agent CLIs on this computer, whether each is ready and its
-  version, what an agent said about its own plan's limits, and what the
+  It lists the agent CLIs on this computer, whether each is installed (not
+  whether it's signed in, which mockingbird can't tell) and its version,
+  what an agent said about its own plan's limits, and what the
   agents used on the user's videos: a chart of the last 14 days, then by
   model, then by project and thread.
 
@@ -375,7 +376,11 @@ the protocol is one more line there. This is what the driver does:
   tried once more first.
 - **When it goes wrong.** An agent that isn't installed, isn't signed in,
   can't start or ends mid-turn fails the turn with a sentence that says
-  what to do, such as running it once in a terminal to sign in.
+  what to do, such as running it once in a terminal to sign in. That advice
+  comes only when the agent's own words are about signing in. When it
+  refuses the account or the client, which signing in again doesn't fix,
+  its words show alone (#417). The cost column in the usage tables shows
+  only when some agent reported a cost.
 
 Model and effort can't be chosen for these agents yet.
 
@@ -416,9 +421,9 @@ Anthropic, so mockingbird doesn't ask. An agent that reports nothing gets
 one sentence saying where its own numbers are: `/usage` in Claude Code,
 `/stats` in Gemini CLI, `opencode stats` in a terminal.
 
-`GET /api/agents` answers with every agent the server knows (name, ready
-or the reason it isn't, the version its program printed for `--version`,
-the last limit it reported) and the usage: each of the last 14 local days,
+`GET /api/agents` answers with every agent the server knows (name, whether
+it's installed or the reason it isn't, the version its program printed for
+`--version`, the last limit it reported) and the usage: each of the last 14 local days,
 and everything recorded by model and by project and thread. The version is
 read once per program file, given 5 seconds, and a request waits 1.5
 seconds for it at most, so a slow or broken program shows no version and

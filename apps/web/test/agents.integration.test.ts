@@ -29,6 +29,10 @@ const rows = (page: Page, title: string) =>
   page.eval<string[][]>(
     `[...${PART(title)}.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.innerText.replace(/\\s+/g, " ").trim()))`,
   );
+const heads = (page: Page, title: string) =>
+  page.eval<string[]>(
+    `[...${PART(title)}.querySelectorAll("thead th")].map((c) => c.innerText.trim())`,
+  );
 const pressEscape = (page: Page) =>
   page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 
@@ -71,17 +75,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     await page.until(`${VIEW}?.querySelector("[data-agent]")`);
   };
 
-  /** What a person reads there: which agents are ready, the two weeks as bars, and the numbers. */
+  /** What a person reads there: which agents are installed, the two weeks as bars, and the numbers. */
   const walk = async (o: { width: number; height: number; dark?: boolean }, name: string) => {
     const phone = o.width < 600;
     const page = await open(o);
     await view(page, phone);
 
-    // Every agent the same way: its name, ready or not and why, its version when it has one.
+    // Every agent the same way: its name, installed or not and why, its version when it has one.
     const claude = await agent(page, "claude");
     for (const words of [
       "Claude",
-      "Ready",
+      "Installed",
       "Version 2.1.337",
       // "at 14:05" the same day and "on Tuesday at 00:05" across midnight, so neither word is checked.
       "You're close to your 5-hour limit. 86% of it is used. It starts again ",
@@ -91,15 +95,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
       expect(claude).toContain(words);
     }
     const scripted = await agent(page, "scripted");
-    expect(scripted).toContain("Ready");
+    expect(scripted).toContain("Installed");
     expect(scripted).not.toContain("Version");
     expect(scripted).toContain(
       "Scripted agent doesn't tell mockingbird about a plan or its limits.",
     );
     const codex = await agent(page, "codex");
-    expect(codex).toContain("Not ready");
+    expect(codex).toContain("Not installed");
     expect(codex).toContain("Codex isn't installed on this computer.");
-    // Ready or not is said in words, not only by a colour.
+    // Installed or not is said in words, not only by a colour. Nothing says Ready: that would claim a sign-in too (#417).
+    expect(await text(page)).not.toContain("Ready");
     expect(await page.eval<number>(`${VIEW}.querySelectorAll("[data-agent]").length`)).toBe(3);
 
     const seen = await text(page);
@@ -112,6 +117,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
       "By project and thread",
     ]) {
       expect(seen).toContain(words);
+    }
+
+    // Some agent reported a cost, so every table has the column.
+    for (const part of ["Last 14 days", "By model", "By project and thread"]) {
+      expect((await heads(page, part)).slice(1)).toEqual(["Tokens", "Cost"]);
     }
 
     // The chart: a place for each of the 14 days, a bar on the 8 that had anything.
@@ -239,6 +249,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
       0,
     );
     await shot(page, "agents-empty");
+
+    // Agents that report no cost leave the column out, not a column of "Not reported" (#417).
+    await pressEscape(page);
+    await page.until(`!${VIEW}`);
+    await page.eval("delete window.freshFake, (window.noCostFake = true)");
+    await view(page);
+    await page.until(`${PART("Last 14 days")}`);
+    for (const part of ["Last 14 days", "By model", "By project and thread"]) {
+      expect(await heads(page, part)).toEqual([expect.any(String), "Tokens"]);
+    }
+    expect(await text(page)).not.toContain("Not reported");
   }, 60_000);
 
   test("the same in dark", async () => {

@@ -5,7 +5,7 @@ import type { AgentInfo, AgentsReport, Used } from "@mockingbird/wire";
  * plan, one that says nothing and one that isn't installed, and two weeks of
  * usage with days of nothing and one day far above the rest, so the chart is
  * tried on both. A browser test sets `window.freshFake` to see a workspace
- * where nothing has been used yet.
+ * where nothing has been used yet, and `window.noCostFake` for agents that report no cost.
  */
 
 type Row = Used & { ago: number; project: string; thread: string; agent: string; model: string };
@@ -88,7 +88,12 @@ const by = <T extends Used>(rows: Row[], key: keyof Row, make: (first: Row, grou
 
 export function fakeAgents(agents: AgentInfo[]): AgentsReport {
   const now = Date.now();
-  const rows = "freshFake" in globalThis ? [] : ROWS;
+  const rows =
+    "freshFake" in globalThis
+      ? []
+      : "noCostFake" in globalThis
+        ? ROWS.map(({ costUsd: _, ...r }) => r)
+        : ROWS;
   return structuredClone({
     agents: agents.map((a) => ({
       ...a,

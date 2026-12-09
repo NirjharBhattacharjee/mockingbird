@@ -9,7 +9,7 @@ import { Usage } from "./usage";
 
 /**
  * The agents view (#394), shown over the page so the thread underneath keeps
- * its conversation and its video: which of the user's agents are ready, what
+ * its conversation and its video: which of the user's agents are installed, what
  * each said about the user's plan, and what they used. Every agent is shown
  * the same way.
  */
@@ -61,7 +61,7 @@ export function AgentsView({ onClose }: { onClose: () => void }) {
         <header className="shrink-0 border-b py-3 pr-12 pl-4 sm:pl-6">
           <DialogTitle className="text-base">Agents</DialogTitle>
           <DialogDescription className="text-xs">
-            Which of your agents are ready, and what they used on your videos.
+            Which of your agents are installed, and what they used on your videos.
           </DialogDescription>
         </header>
         {/* Nothing in here is pressed, so the part that scrolls takes the keyboard itself. */}
@@ -118,11 +118,11 @@ function Agent({ agent: a }: { agent: AgentStatus }) {
         <span className="font-medium">{a.name}</span>
         {a.ready ? (
           <span className="flex items-center gap-1">
-            <CircleCheck className="size-4 text-success" aria-hidden /> Ready
+            <CircleCheck className="size-4 text-success" aria-hidden /> Installed
           </span>
         ) : (
           <span className="flex items-center gap-1">
-            <CircleAlert className="size-4 text-destructive" aria-hidden /> Not ready
+            <CircleAlert className="size-4 text-destructive" aria-hidden /> Not installed
           </span>
         )}
         {a.version && (

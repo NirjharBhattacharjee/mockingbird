@@ -1,6 +1,6 @@
 import type { UsageReport, Used } from "@mockingbird/wire";
 import { useState } from "react";
-import { count, dayName, dayNumber, money, parts, tokens, total } from "@/lib/usage";
+import { count, dayName, dayNumber, hasCost, money, parts, tokens, total } from "@/lib/usage";
 import { cn } from "@/lib/utils";
 
 /** What the agents used (#394): a bar a day for the last two weeks, and the numbers in tables. */
@@ -9,6 +9,8 @@ type Row = { key: string; name: string; used: Used; strong?: boolean; inside?: b
 
 /** One line per row: its name with what its tokens were, how many in all, and the cost when there is one. */
 function UsedTable({ label, first, rows }: { label: string; first: string; rows: Row[] }) {
+  // No column of "Not reported" for agents that never report a cost (#417).
+  const cost = hasCost(rows.map((r) => r.used));
   return (
     <table className="w-full text-sm">
       <caption className="sr-only">{label}</caption>
@@ -20,9 +22,11 @@ function UsedTable({ label, first, rows }: { label: string; first: string; rows:
           <th scope="col" className="pb-1 pl-3 text-right font-medium">
             Tokens
           </th>
-          <th scope="col" className="pb-1 pl-3 text-right font-medium">
-            Cost
-          </th>
+          {cost && (
+            <th scope="col" className="pb-1 pl-3 text-right font-medium">
+              Cost
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -37,13 +41,15 @@ function UsedTable({ label, first, rows }: { label: string; first: string; rows:
             <td className="py-2 pl-3 text-right whitespace-nowrap tabular-nums">
               {count(total(r.used))}
             </td>
-            <td className="py-2 pl-3 text-right whitespace-nowrap tabular-nums">
-              {r.used.costUsd === undefined ? (
-                <span className="sr-only">Not reported</span>
-              ) : (
-                money(r.used.costUsd)
-              )}
-            </td>
+            {cost && (
+              <td className="py-2 pl-3 text-right whitespace-nowrap tabular-nums">
+                {r.used.costUsd === undefined ? (
+                  <span className="sr-only">Not reported</span>
+                ) : (
+                  money(r.used.costUsd)
+                )}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
