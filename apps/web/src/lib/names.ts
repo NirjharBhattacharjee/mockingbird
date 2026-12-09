@@ -4,5 +4,8 @@ import { folderName } from "@mockingbird/wire";
 export function nameHint(typed: string): string | undefined {
   const name = folderName(typed);
   if (!name || name === typed) return undefined;
-  return `It will be called ${name}. A folder's name can't have / \\ : * ? " < > or |, or start or end with a dot.`;
+  const why = /[/\\:*?"<>|]|^\.|\.$/.test(typed.trim())
+    ? ` A folder's name can't have / \\ : * ? " < > or |, or start or end with a dot.`
+    : "";
+  return `It will be called ${name}.${why}`;
 }

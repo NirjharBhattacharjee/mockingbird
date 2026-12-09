@@ -14,11 +14,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
 import { newThread, versions } from "@mockingbird/versions";
 import { importFile, kindOf, library } from "../src/workspace/library.ts";
 import {
+  addVideo,
   adoptProject,
   createProject,
   findProject,
@@ -26,6 +27,7 @@ import {
   videos,
   workspaceDb,
 } from "../src/workspace/projects.ts";
+import { Refuse } from "../src/workspace/runs.ts";
 
 const FIXTURE = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "hello.wav");
 
@@ -62,9 +64,25 @@ test("a new project has its folders, a first video and a version, and is listed"
     ),
   );
   // Inside a project, a new one would be a video of that project instead.
-  expect(() => createProject(ws, "Child", join(p.dir, "footage"))).toThrow("inside the project");
+  const inside = () => createProject(ws, "Child", join(p.dir, "footage"));
+  expect(inside).toThrow(Refuse);
+  expect(inside).toThrow(`That folder is inside the project ${basename(p.dir)}.`);
+  expect(inside).not.toThrow(p.dir);
   expect(existsSync(join(p.dir, "footage", "Child"))).toBe(false);
   expect(existsSync(join(home, "workspace.db"))).toBe(true);
+  ws.close();
+});
+
+test("a name or a video that can't be made is a refusal in words, not an error to log", () => {
+  const ws = workspaceDb(temp());
+  const p = createProject(ws, "Names", temp());
+  const refused = (run: () => unknown, message: string) => {
+    expect(run).toThrow(Refuse);
+    expect(run).toThrow(message);
+  };
+  refused(() => createProject(ws, "///", temp()), "Give the project a name.");
+  refused(() => addVideo(p.dir, ":::"), "Give the video a name.");
+  refused(() => addVideo(p.dir, "Names"), "There's already a video called Names.");
   ws.close();
 });
 

@@ -10,6 +10,7 @@ import { DOWN, EXPIRED, http, type Link } from "../src/lib/transport.ts";
 const realFetch = globalThis.fetch;
 afterAll(() => {
   globalThis.fetch = realFetch;
+  delete (globalThis as { location?: unknown }).location;
 });
 
 const until = async (check: () => boolean) => {

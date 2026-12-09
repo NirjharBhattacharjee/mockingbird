@@ -89,9 +89,9 @@ export function videos(dir: string): Video[] {
 /** A new, empty video in the project, saved as a version. Returns its project file. */
 export function addVideo(dir: string, name: string): string {
   const clean = folderName(name);
-  if (!clean) throw new Error("Give the video a name.");
+  if (!clean) throw new Refuse(400, "Give the video a name.");
   const file = join(dir, "videos", clean, "project.json");
-  if (existsSync(file)) throw new Error(`There's already a video called ${clean}.`);
+  if (existsSync(file)) throw new Refuse(400, `There's already a video called ${clean}.`);
   edit(file, []);
   saveNow(dir, `Video ${clean} added`);
   return file;
@@ -104,7 +104,7 @@ export function createProject(
   parent = projectsHome(),
 ): WorkspaceProject {
   const clean = folderName(name);
-  if (!clean) throw new Error("Give the project a name.");
+  if (!clean) throw new Refuse(400, "Give the project a name.");
   // Said here, in words, before the file system says it with the whole path (#412).
   if (Buffer.byteLength(clean) > NAME_MAX) throw new Refuse(400, TOO_LONG);
   const dir = join(parent, clean);
@@ -119,8 +119,9 @@ export function createProject(
   while (!existsSync(exists) && dirname(exists) !== exists) exists = dirname(exists);
   const around = projectOf(exists);
   if (around) {
-    throw new Error(
-      `${parent} is inside the project ${basename(around)}. Pick a folder that isn't in a project.`,
+    throw new Refuse(
+      400,
+      `That folder is inside the project ${basename(around)}. Pick a folder that isn't in a project.`,
     );
   }
   try {
