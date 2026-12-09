@@ -104,6 +104,11 @@ test("a project file that links outside the thread is refused, a new folder for 
       expect(() => renderInThread(join(film, "project.json"), out)).not.toThrow();
       if (!linked(join(tmp, "elsewhere.json"), join(film, "linked.json"), "file")) return;
       expect(() => renderInThread(join(film, "linked.json"), undefined)).toThrow();
+      // A link the page lists, to a project file deeper in the thread, still renders.
+      mkdirSync(join(film, "sub"));
+      writeFileSync(join(film, "sub", "project.json"), "{}");
+      if (!linked(join(film, "sub", "project.json"), join(film, "inner.json"), "file")) return;
+      expect(() => renderInThread(join(film, "inner.json"), undefined)).not.toThrow();
     });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -120,8 +125,15 @@ test("only a project file the page lists, and an out where the page looks", () =
       join(thread, "a.json"),
     ])
       expect(() => renderInThread(listed, undefined)).not.toThrow();
-    for (const unlisted of [join(film, "sub", "alt.json"), join(thread, "videos", "a.json")])
-      expect(() => renderInThread(unlisted, undefined)).toThrow(/project files/);
+    const unlisted = [
+      join(film, "sub", "alt.json"),
+      join(thread, "videos", "a.json"),
+      join(thread, "edit.txt"),
+      // Its render would go beside it, in a folder the page skips.
+      join(thread, "videos", "assets", "project.json"),
+    ];
+    for (const file of unlisted)
+      expect(() => renderInThread(file, undefined)).toThrow(/project files/);
     const project = join(film, "project.json");
     expect(() => renderInThread(project, join(film, "cuts", "one.mp4"))).not.toThrow();
     for (const skipped of ["assets", "footage", "node_modules", ".git"]) {

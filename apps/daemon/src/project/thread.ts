@@ -63,9 +63,9 @@ function real(path: string): string {
 /** The folders the page never looks in for renders: the same ones as workspace/video.ts, which can't be imported here. */
 const SKIP = new Set(["footage", "assets", ".git", "node_modules"]);
 
-/** `path` from the folder `dir`, folder by folder, or nothing when it isn't inside it. */
+/** `path`, already resolved, from the folder `dir`, folder by folder, or nothing when it isn't inside it. */
 function within(dir: string, path: string): string[] | undefined {
-  const rel = relative(real(dir), real(path));
+  const rel = relative(real(dir), path);
   // A folder may be named "..drafts", so only ".." itself leads out.
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
   return rel.split(sep);
@@ -78,14 +78,19 @@ function within(dir: string, path: string): string[] | undefined {
 export function renderInThread(project: string | undefined, out: string | undefined): void {
   const thread = threadOf();
   if (!thread) return;
-  const at = project === undefined ? undefined : within(thread, project);
-  // The page lists the project files at the top of the thread and in videos/<name>/.
-  if (!at || !(at.length === 1 || (at.length === 3 && at[0] === "videos"))) {
+  // The page lists a project file by its own name, at the top of the thread
+  // or in videos/<name>/. A link there is fine while it leads inside the thread.
+  const at = project && within(thread, join(real(dirname(project)), basename(project)));
+  // It lists .json files only, and never shows a render from a folder it skips.
+  const listed =
+    at?.at(-1)?.endsWith(".json") &&
+    (at.length === 1 || (at.length === 3 && at[0] === "videos" && !SKIP.has(at[1] as string)));
+  if (!project || !listed || !within(thread, real(project))) {
     throw new Error(
       `This folder is a conversation in mockingbird's workspace, and the user only sees renders of its project files. Put the cut in this folder's project file, ${join(thread, "videos", "<name>", "project.json")}, with \`edit\`, then render that file with \`project\`.`,
     );
   }
-  const to = out === undefined ? [] : within(thread, out);
+  const to = out === undefined ? [] : within(thread, real(out));
   if (!to || to.slice(0, -1).some((folder) => SKIP.has(folder))) {
     throw new Error(
       "In mockingbird's workspace a render stays in the conversation's folder, where the user sees it. Leave out `out`, and the render goes beside its project file.",
