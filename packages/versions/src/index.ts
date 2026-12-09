@@ -7,6 +7,7 @@ export {
   projectOf,
   saveNow,
   saveVersion,
+  unsaved,
   type Version,
   versions,
 } from "./git.ts";

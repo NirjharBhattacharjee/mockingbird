@@ -20,12 +20,14 @@ import { files } from "./files.ts";
 import { hand } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
-import { type Context, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
+import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { video } from "./video.ts";
 
 /** The routes in `packages/wire`, each answering JSON. */
 
-const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+/** Words, once any control character is out of them. */
+const str = (v: unknown): v is string => typeof v === "string" && plainText(v).trim() !== "";
+const UNREAD = "That request couldn't be read. Reload the page and try again.";
 
 export function api(
   ctx: Context & { home: string },
@@ -92,7 +94,12 @@ export function api(
     if (b.effort !== undefined && !info.efforts.includes(b.effort)) {
       throw new Refuse(400, `${info.name} can't work at that effort. Pick another one.`);
     }
-    if (b.model !== undefined && typeof b.model !== "string") {
+    // An agent that lists no models takes any name; one that lists them takes only those (#428).
+    const { models } = info;
+    if (
+      b.model !== undefined &&
+      (typeof b.model !== "string" || (models.length > 0 && !models.includes(b.model)))
+    ) {
       throw new Refuse(400, "Pick a model from the list.");
     }
     return { agent: info.id, model: b.model, effort: b.effort };
@@ -125,7 +132,7 @@ export function api(
       const c = b as ProjectChange;
       if (c.name !== undefined) {
         if (!str(c.name)) throw new Refuse(400, "Give the project a name.");
-        ws.renameProject(id, c.name.trim());
+        ws.renameProject(id, plainText(c.name).trim());
       }
       if (c.archived !== undefined) ws.archiveProject(id, c.archived === true);
       ctx.changed();
@@ -266,7 +273,11 @@ export function api(
         try {
           body = await req.json();
         } catch {
-          throw new Refuse(400, "That request couldn't be read. Reload the page and try again.");
+          throw new Refuse(400, UNREAD);
+        }
+        // Every change is an object; JSON that's a string, a number or a list isn't one (#428).
+        if (body !== null && (typeof body !== "object" || Array.isArray(body))) {
+          throw new Refuse(400, UNREAD);
         }
         return Response.json(await change(url.pathname, body));
       } catch (error) {

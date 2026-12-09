@@ -70,9 +70,13 @@ type Turn = {
 };
 type Live = { session?: Session; turn?: Turn };
 
+/** Text without control characters, which a paste can carry and a version's note can't (#428). */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
+export const plainText = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+
 /** A thread's title from what the user wrote: the first line, cut at a word when it's long. */
 export function titleOf(text: string, max = 60): string {
-  const line = text.trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
+  const line = plainText(text).trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
   if (line.length <= max) return line;
   const cut = line.slice(0, max);
   return `${cut.slice(0, cut.lastIndexOf(" ") > max / 2 ? cut.lastIndexOf(" ") : max)}…`;

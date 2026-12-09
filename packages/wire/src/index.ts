@@ -146,6 +146,12 @@ export type ThreadVideo = {
   canKeep: boolean;
   /** The draft being rendered for the page now (#384), if one is. */
   rendering?: Rendering;
+  /**
+   * The thread holds changes no version has (#428, #415): a version that
+   * couldn't be saved, or a file changed by something else. The latest
+   * version can be gone back to.
+   */
+  unsaved?: true;
 };
 
 /** A draft on its way: which video, and how far along from 0 to 1 once that's known. */

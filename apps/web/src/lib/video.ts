@@ -93,3 +93,7 @@ export const madeWhen = (o: Output, now = Date.now()) =>
  */
 export const emptied = (shown: Output | undefined, tl: Timeline | undefined) =>
   !!shown && !!tl && tl.clips.length === 0 && (shown.video ?? tl.name) === tl.name;
+
+/** What the versions say when the thread holds changes no version has (#428, #415). */
+export const UNSAVED =
+  "The latest changes to this video aren't saved as a version, so going back won't bring them back. Going back to the newest version undoes them.";

@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
-import { git, must, projectId, projectOf, saveNow } from "./git.ts";
+import { git, must, projectId, projectOf, saveNow, unsaved } from "./git.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -154,9 +154,7 @@ const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tr
  * as its latest. Work a failed save left unsaved counts: keeping saves it first.
  */
 export function differs(dir: string): boolean {
-  return (
-    tree(dir) !== tree(threadDir(dir, "")) || git(dir, ["status", "--porcelain"]).out.trim() !== ""
-  );
+  return tree(dir) !== tree(threadDir(dir, "")) || unsaved(dir);
 }
 
 /**
@@ -204,6 +202,14 @@ export function keep(dir: string, title: string): string {
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
   must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
-  carry(dir, main);
-  return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
+  try {
+    carry(dir, main);
+    return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
+  } catch (error) {
+    // The project's edit was saved just above, so putting it back loses nothing (#428).
+    git(main, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
+    throw new Error(
+      `This edit couldn't be kept, so nothing was changed: ${(error as Error).message}`,
+    );
+  }
 }

@@ -251,3 +251,30 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   expect(keep(idea, "Again")).toBe("Kept: Again");
   expect(keep(idea, "Again")).toBe("Already the project's edit.");
 });
+
+test("a control character in a title's words or a note doesn't stop a version being saved", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  edit(file, [{ op: "add", type: "text", text: "bad\u0000 one", from: 0, to: 1 }]);
+  expect(saveVersion(dir)).toBe('Text "bad one" added at 0:00.0');
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  expect(saveVersion(dir, "Kept: odd\u0000 name\u0007")).toBe("Kept: odd name");
+  expect(versions(dir)[0]?.title).toBe("Kept: odd name");
+  expect(git(dir, ["status", "--porcelain"]).out).toBe("");
+});
+
+test("keeping changes nothing in the project when its version can't be saved", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+  saveVersion(idea);
+  const before = readFileSync(file, "utf8");
+  // Both folders are saved already; only the kept version itself fails to save.
+  git(dir, ["config", "user.name", ""]);
+  expect(() => keep(idea, "Add a title")).toThrow("nothing was changed");
+  expect(readFileSync(file, "utf8")).toBe(before);
+  expect(git(dir, ["status", "--porcelain"]).out).toBe("");
+  git(dir, ["config", "user.name", "mockingbird"]);
+  expect(keep(idea, "Add a title")).toBe("Kept: Add a title");
+});

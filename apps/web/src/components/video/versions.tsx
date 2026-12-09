@@ -2,7 +2,7 @@ import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wir
 import { History } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { ago } from "@/lib/video";
+import { ago, UNSAVED } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Compare } from "./compare";
@@ -39,6 +39,11 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
           </Button>
         </div>
       )}
+      {video.unsaved && video.versions.length > 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {UNSAVED}
+        </p>
+      )}
       {busy && video.versions.length > 1 && <p className="text-xs text-muted-foreground">{BUSY}</p>}
       {video.versions.length === 0 && (
         <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
@@ -48,7 +53,8 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
       <ol className="grid gap-3">
         {video.versions.map((v, n) => (
           <Card key={v.id} version={v} now={n === 0} onCompare={setComparing}>
-            {n > 0 && (
+            {/* The newest too, when there are changes since that it would undo. */}
+            {(n > 0 || video.unsaved) && (
               <Button
                 variant="outline"
                 size="sm"

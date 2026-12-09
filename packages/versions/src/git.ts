@@ -187,16 +187,12 @@ export function saveNow(dir: string, note?: string): string | undefined {
   must(top, ["add", "-A"]);
   if (git(top, ["diff", "--cached", "--quiet"]).ok) return; // nothing to save
   const list = changes(top, head(top) ?? "root", "");
-  const title = note ?? titleOf(list);
-  must(top, [
-    "commit",
-    "-q",
-    "--no-verify",
-    "-m",
-    title,
-    "-m",
-    list.map((c) => `- ${c.text}`).join("\n"),
-  ]);
+  // A title's words can hold a control character, and a version's note can't (#428).
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
+  const plain = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+  const title = plain(note ?? titleOf(list));
+  const body = plain(list.map((c) => `- ${c.text}`).join("\n"));
+  must(top, ["commit", "-q", "--no-verify", "-m", title, "-m", body]);
   return title;
 }
 
@@ -212,6 +208,12 @@ export function saveVersion(dir: string, note?: string): string | undefined {
     console.error(`mockingbird: this version wasn't saved: ${(error as Error).message}`);
     return;
   }
+}
+
+/** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
+export function unsaved(dir: string): boolean {
+  const r = git(dir, ["status", "--porcelain"]);
+  return r.ok && r.out.trim() !== "";
 }
 
 export type Version = { id: string; time: number; title: string };

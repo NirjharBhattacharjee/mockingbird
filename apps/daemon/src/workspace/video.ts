@@ -3,7 +3,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changes, differs, goBack, keep, versions } from "@mockingbird/versions";
+import { changes, differs, goBack, keep, unsaved, versions } from "@mockingbird/versions";
 import type { GoBack, Output, ThreadVideo, Timeline, VersionInfo, Video } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import type { Drafts } from "./draft.ts";
@@ -208,7 +208,16 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       // Without a project to compare with there's nothing to keep.
     }
     const rendering = drafts.rendering(t.id);
-    return { outputs, versions: shown, timelines, canKeep, ...(rendering && { rendering }) };
+    // While a turn runs, the agent's changes are on their way to a version.
+    const behind = !turns.running(t.id) && unsaved(t.dir);
+    return {
+      outputs,
+      versions: shown,
+      timelines,
+      canKeep,
+      ...(rendering && { rendering }),
+      ...(behind && { unsaved: true as const }),
+    };
   }
 
   const idle = (t: WorkspaceThread, what: string) => {

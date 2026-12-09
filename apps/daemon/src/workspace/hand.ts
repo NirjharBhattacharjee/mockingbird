@@ -6,7 +6,7 @@ import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { type Video, videos } from "./projects.ts";
-import { type Context, Refuse, type Runs } from "./runs.ts";
+import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
 
 /**
  * A change made by hand on the timeline (#384) or in the picture (#387), and
@@ -41,7 +41,8 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   to: seconds,
   at: seconds,
   index: (v) => seconds(v) && Number.isInteger(v),
-  text: (v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_TEXT,
+  // Checked without control characters, which `handOp` takes out (#428).
+  text: (v) => typeof v === "string" && plainText(v).trim() !== "" && v.length <= MAX_TEXT,
   // Numbers here; whether they fit the picture is `fits`, which has its own sentences.
   y: number,
   box: (v) => {
@@ -99,6 +100,7 @@ function handOp(raw: unknown, p: Project): unknown {
     }
   }
   fits(fields as { y?: number; box?: Area });
+  if (typeof fields.text === "string") return { ...raw, text: plainText(fields.text) };
   if (op !== "captions") return raw;
   if (!p.captions) throw new Refuse(400, NO_CAPTIONS);
   // The edit tool's `set` replaces the captions whole, so the rest of them goes along.
