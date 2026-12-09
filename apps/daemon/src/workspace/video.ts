@@ -23,7 +23,7 @@ import type {
 } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
-import { kindOf, older, remove, renders, send, TYPES } from "./renders.ts";
+import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
 
@@ -145,8 +145,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       // an overlay), which a frame of the source can't show (#425): words alone, no pictures.
       const same = x.before?.path === x.after?.path && x.before?.t === x.after?.t;
       return {
-        // A shot's path is from the thread's top folder, as `changes` gives it.
-        // A shot without a file here gets no address, and JSON leaves it out.
+        // A shot's path is from the thread's top folder; one without a file here gets no address.
         before: !same && x.before ? stillOf(t, t.dir, x.before.path, x.before.t) : undefined,
         after: !same && x.after ? stillOf(t, t.dir, x.after.path, x.after.t) : undefined,
         text: x.text,
@@ -289,7 +288,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         if (!renders(t.dir).some((o) => o.name === name)) {
           throw new Refuse(404, "That video isn't in this thread any more.");
         }
-        return send(path, TYPES[extname(path).toLowerCase()] ?? "video/mp4", req);
+        const type = TYPES[extname(path).toLowerCase()] ?? "video/mp4";
+        return send(path, type, req, saving(url, name as string));
       }
       const path = within(t.dir, url.searchParams.get("file"));
       const at = Number(url.searchParams.get("t") ?? 0);

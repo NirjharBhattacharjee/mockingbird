@@ -6,7 +6,7 @@ import { DRAFT } from "../runtime.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } from "./library.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
-import { renders, send } from "./renders.ts";
+import { renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 
@@ -63,10 +63,6 @@ function really(dir: string, roots: string[], path: string) {
 
 /** A path the listing can hold: a file's own name, straight inside one of the library's folders. */
 const LISTED = /^(?:footage|assets\/(?:pictures|music|fonts))\/([^/\\]+)$/;
-
-/** A video's renders sit beside its project file, in the folder named after it. */
-const titleOf = (name: string) =>
-  name.match(/^videos\/([^/]+)\//)?.[1] ?? basename(name, extname(name));
 
 /** The full renders under a folder, newest first. A draft isn't a finished video. */
 const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
@@ -131,10 +127,11 @@ export function files(ctx: Context & { home: string }) {
         ...(seconds && { seconds }),
       };
     });
+    const own = finished(p.dir);
     return {
       items: await Promise.all(items),
       finished: [
-        ...finished(p.dir).map((o) => ({
+        ...own.map((o) => ({
           name: o.name,
           title: titleOf(o.name),
           url: at("video", "name", o.name),
@@ -143,17 +140,20 @@ export function files(ctx: Context & { home: string }) {
           bytes: o.bytes,
         })),
         // A full render made in a thread stays in the thread's folder. It's as finished as one in
-        // the project's, so it's listed too, served by the thread's own routes.
+        // the project's, so it's listed too, served by the thread's own routes. One copied to the
+        // project's renders/ (#427) is listed once, as the project's.
         ...ctx.ws.threads(p.id).flatMap((t) =>
-          finished(t.dir).map((o) => ({
-            name: `${t.id}/${o.name}`,
-            title: titleOf(o.name),
-            from: t.title,
-            url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
-            thumb: `/api/threads/${enc(t.id)}/still?file=${enc(o.name)}&t=0`,
-            at: o.at,
-            bytes: o.bytes,
-          })),
+          finished(t.dir)
+            .filter((o) => !own.some((c) => same(c, o)))
+            .map((o) => ({
+              name: `${t.id}/${o.name}`,
+              title: titleOf(o.name),
+              from: t.title,
+              url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
+              thumb: `/api/threads/${enc(t.id)}/still?file=${enc(o.name)}&t=0`,
+              at: o.at,
+              bytes: o.bytes,
+            })),
         ),
       ].sort((a, b) => b.at - a.at),
     };
@@ -231,8 +231,9 @@ export function files(ctx: Context & { home: string }) {
         return send(found.real, typeOf(found.name), req);
       }
       if (what === "video") {
-        const path = video(p, q.get("name"));
-        return send(path, typeOf(path), req);
+        const name = q.get("name");
+        const path = video(p, name);
+        return send(path, typeOf(path), req, saving(url, name as string));
       }
       const real = q.has("video")
         ? realpathSync.native(video(p, q.get("video")))

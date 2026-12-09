@@ -170,6 +170,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await panelText(page)).not.toContain("Render a preview");
   }, 30_000);
 
+  test("the full video is made by hand, and a copy can be saved (#427)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t4");
+    await page.until(`${PANEL}?.innerText.includes("Render the full video")`);
+    // A preview isn't a finished video: nothing to save yet.
+    expect(await panelText(page)).not.toContain("Save a copy");
+    await page.eval("window.holdFake = true");
+    await page.click("Render the full video", '[aria-label="Video"] button');
+    await page.until(`${PANEL}.innerText.includes("Making the full video, 80%")`);
+    await page.eval("delete window.holdFake");
+    await page.until(`${PANEL}.querySelector("video")`);
+    await page.until(`!${PANEL}.querySelector('[role="progressbar"]')`);
+    expect(await panelText(page)).toContain("Final");
+    // In a browser it's a download, under the video's name, which the server gives.
+    const save = await page.eval<string | null>(
+      `${PANEL}.querySelector('a[aria-label="Save a copy of Episode 12"][download]')?.getAttribute("href") ?? null`,
+    );
+    expect(save).toMatch(/[?&]download$/);
+    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    await shot(page, "panel-full-video");
+  }, 30_000);
+
   test("a look board is called one, and the question about it shows it (#420)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t6");
     const CARD = `document.querySelector('section[aria-label="A question for you"]')`;

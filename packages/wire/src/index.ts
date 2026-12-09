@@ -19,7 +19,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/answer        AnswerQuestion  → {}
  *   GET  /api/threads/:id/video         Video's side of a thread → ThreadVideo
  *   GET  /api/threads/:id/still?file=&t=&w=   one frame of a source file → image/jpeg
- *   GET  /api/threads/:id/output?name=  a render, with Range → the video file
+ *   GET  /api/threads/:id/output?name=  a render, with Range; &download: to save → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
  *   POST /api/threads/:id/keep          {}              → {}
  *   POST /api/threads/:id/edit          HandEdit        → {}
@@ -161,8 +161,8 @@ export type ThreadVideo = {
   unsaved?: true;
 };
 
-/** A draft on its way: which video, and how far along from 0 to 1 once that's known. */
-export type Rendering = { video: string; fraction?: number };
+/** A draft, or the `full` video (#427), on its way: which video, and how far along from 0 to 1. */
+export type Rendering = { video: string; fraction?: number; full?: true };
 
 /** A rendered file: `draft` is a half-size preview, `video` the video it's of if known (#387). */
 export type Output = {
@@ -276,16 +276,12 @@ export type HandOp =
   /** The library's footage called `name`, whole, at the end; a thread with no video gets one called `video` (#407). */
   | { op: "add"; name: string };
 
-/** Asks for a draft of `video` as the thread has it now. Refused with a 409 while the agent is working or a draft is already on its way. */
-export type RenderDraft = { video: string };
+/** Asks for a draft of `video` as the thread has it now, or with `full` the full video, copied to the project's `renders/` (#427). Refused with a 409 while the agent is working or one is already on its way. */
+export type RenderDraft = { video: string; full?: boolean };
 
 export type GoBack = { version: string };
 
-/**
- * What the desktop app adds to the page, as `window.mockingbirdDesktop`. A
- * plain browser has none of it: there a folder is typed as a path, and an
- * attached file is uploaded.
- */
+/** What the desktop app adds to the page, as `window.mockingbirdDesktop`. A plain browser has none of it. */
 export type Desktop = {
   /** A folder the user picked in the system's dialog, or undefined if they closed it. */
   pickFolder(): Promise<string | undefined>;
@@ -293,6 +289,8 @@ export type Desktop = {
   pickFiles(): Promise<string[]>;
   /** Where a file dropped on the window is on this computer. */
   pathOf(file: File): string | undefined;
+  /** Opens the `renders/` folder of the project whose folder is `dir` in the system's file manager (#427). */
+  showInFolder(dir: string): Promise<boolean>;
 };
 
 /**
@@ -317,17 +315,16 @@ export type ServerMessage =
   /** More text on the end of a `text` item. */
   | { type: "delta"; thread: string; id: string; text: string }
   /**
-   * A draft being rendered for the page (#384). The first message has no
-   * `fraction`, the ones after say how far along it is from 0 to 1, and the
-   * last has `done`, with `error` (a sentence for the user) when it failed.
-   * A change by hand starts a draft itself, restarting one already on its
-   * way. On a message without `fraction` the page asks for the thread's
-   * video again, so every page showing the thread keeps up.
+   * A draft, or the `full` video, rendered for the page (#384). The first message has no
+   * `fraction`, the ones after say how far along it is from 0 to 1, and the last has `done`,
+   * with `error` (a sentence for the user) when it failed. A change by hand starts a draft,
+   * restarting one on its way. On a message without `fraction` the page asks for the video again.
    */
   | {
       type: "render";
       thread: string;
       video: string;
+      full?: true;
       fraction?: number;
       done?: true;
       error?: string;

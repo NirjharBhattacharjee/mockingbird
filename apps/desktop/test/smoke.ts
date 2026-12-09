@@ -42,7 +42,11 @@ const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
 child.on("exit", (code) => {
   clearTimeout(timer);
   rmSync(home, { recursive: true, force: true });
-  const ok = code === 0 && out.includes("READY") && out.includes("ENGINE GONE");
+  const ok =
+    code === 0 &&
+    out.includes("READY") &&
+    out.includes("SHOW IN FOLDER REFUSED") &&
+    out.includes("ENGINE GONE");
   console.log(ok ? "smoke: pass" : `smoke: FAIL (exit code ${code})`);
   process.exit(ok ? 0 : 1);
 });

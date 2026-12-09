@@ -221,6 +221,7 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
           {library && (
             <LibraryGroups
               library={library}
+              dir={project.dir}
               add={add}
               working={!!here && (here.running || here.waiting)}
               change={async (what, file) => {

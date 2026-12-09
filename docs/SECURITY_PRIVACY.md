@@ -366,8 +366,11 @@ flowchart LR
   else, with `contextIsolation` and the sandbox on and `nodeIntegration`
   off. It won't navigate anywhere but the server's address, opens no other
   window, and refuses every permission a page can ask for. A link to
-  another site opens in the system's browser. The page gets three things
-  from it: a folder picker, a file picker and a dropped file's path. It has
+  another site opens in the system's browser. The page gets four things
+  from it: a folder picker, a file picker, a dropped file's path, and Show
+  in folder (#427), which opens a project's own `renders/` folder only
+  after the engine lists that folder as a project's, and never one a link
+  leads out of it to. It has
   no updater and no crash reporter, and its smoke test
   (`apps/desktop/test/smoke.ts`) checks the window loads the engine's page
   and the engine stops with it.

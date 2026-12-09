@@ -1,13 +1,18 @@
 import {
   closeSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
   readSync,
   rmSync,
   statSync,
+  utimesSync,
 } from "node:fs";
-import { dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { DRAFT } from "../runtime.ts";
 import { videos } from "./projects.ts";
@@ -130,11 +135,68 @@ export function remove(dir: string, found: Found[]): void {
   }
 }
 
-/** The body of a GET: a file, sent whole or the part a `Range` asks for. */
-export function send(path: string, type: string, req: Request): Response {
+/** What a render is called once it's out of the thread (#427): its video's name, or its own. */
+export const titleOf = (name: string) =>
+  name.match(/^videos\/([^/]+)\//)?.[1] ?? basename(name, extname(name));
+
+/** The name a render at `name` is saved as when `url` asks to save it (`?download`), not play it. */
+export const saving = (url: URL, name: string) =>
+  url.searchParams.has("download") ? `${titleOf(name)}${extname(name)}` : undefined;
+
+/** Whether two renders are one file: a copy keeps its size and when it was made. */
+export const same = (a: Found, b: Found) =>
+  a.bytes === b.bytes && Math.floor(a.at / 1000) === Math.floor(b.at / 1000);
+
+/**
+ * Copies the full renders in a thread's folder `dir` to its project's
+ * `renders/` folder (#427), where a person looks for them, under their
+ * video's name. One copied before isn't copied again. Nothing is copied into
+ * a project folder that's gone (#415), and a copy that fails is only logged.
+ */
+export function copyOut(dir: string, project: string | undefined): void {
+  if (!project || !existsSync(project)) return;
+  const to = join(project, "renders");
+  try {
+    const have = existsSync(to) ? renders(to) : [];
+    for (const o of renders(dir)) {
+      if (!kindOf(o.name).final || have.some((h) => same(h, o))) continue;
+      mkdirSync(to, { recursive: true });
+      const ext = extname(o.name);
+      // ponytail: copied in this process. Instant on one disk (a clone); a project on another disk waits.
+      for (let n = 1; ; n++) {
+        const copy = join(to, `${titleOf(o.name)}${n > 1 ? ` ${n}` : ""}${ext}`);
+        try {
+          copyFileSync(
+            join(dir, o.name),
+            copy,
+            constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
+          );
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+          throw error;
+        }
+        utimesSync(copy, new Date(), new Date(o.at));
+        break;
+      }
+    }
+  } catch (error) {
+    console.error(`mockingbird: a finished video wasn't copied to the project: ${error}`);
+  }
+}
+
+/**
+ * The body of a GET: a file, sent whole or the part a `Range` asks for.
+ * `saveAs`: sent to be saved under that name, not played (#427).
+ */
+export function send(path: string, type: string, req: Request, saveAs?: string): Response {
   const file = Bun.file(path);
   const size = file.size;
-  const headers = { "content-type": type, "accept-ranges": "bytes" };
+  const headers: Record<string, string> = { "content-type": type, "accept-ranges": "bytes" };
+  if (saveAs) {
+    const ascii = saveAs.replace(/[^\w .-]/g, "_");
+    headers["content-disposition"] =
+      `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(saveAs)}`;
+  }
   // One range is all a <video> asks for; anything else gets the whole file, as HTTP allows.
   const m = req.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
   if (!m || (m[1] === "" && m[2] === "")) return new Response(file, { headers });

@@ -279,18 +279,18 @@ export function fakeVideo(o: {
     },
   });
 
-  /** Plays a draft's messages: started, a few steps, done. A newer draft of the thread takes over. */
-  const draft = async (thread: string, video: string) => {
+  /** Plays a draft's (or the `full` video's) messages: started, a few steps, done. A newer one takes over. */
+  const draft = async (thread: string, video: string, full?: true) => {
     const v = made(thread);
     const mine = ++ids;
     drafts.set(thread, mine);
-    v.rendering = { video };
-    o.emit({ type: "render", thread, video });
+    v.rendering = { video, full };
+    o.emit({ type: "render", thread, video, full });
     for (const fraction of [0.2, 0.5, 0.8]) {
       await o.pause();
       if (drafts.get(thread) !== mine) return;
-      v.rendering = { video, fraction };
-      o.emit({ type: "render", thread, video, fraction });
+      v.rendering = { video, fraction, full };
+      o.emit({ type: "render", thread, video, fraction, full });
     }
     // A held draft waits here, before it's done.
     do await o.pause();
@@ -298,15 +298,11 @@ export function fakeVideo(o: {
     if (drafts.get(thread) !== mine) return;
     drafts.delete(thread);
     delete v.rendering;
-    v.outputs.unshift({
-      name: `preview-${mine}.webm`,
-      url: "",
-      at: Date.now(),
-      bytes: 8e5,
-      draft: true,
-      video,
-    });
-    o.emit({ type: "render", thread, video, done: true });
+    const kind = full
+      ? { name: `final-${mine}.webm`, final: full }
+      : { name: `preview-${mine}.webm` };
+    v.outputs.unshift({ ...kind, url: "", at: Date.now(), bytes: 8e5, draft: !full, video });
+    o.emit({ type: "render", thread, video, full, done: true });
   };
 
   return {
@@ -338,13 +334,13 @@ export function fakeVideo(o: {
       delete v.current;
       draft(thread, e.video);
     },
-    render: async (thread: string, video: string) => {
+    render: async (thread: string, video: string, full?: true) => {
       const v = made(thread);
-      if (v.rendering) throw new Error("A preview is already being made.");
+      if (v.rendering) throw new Error("A video is already being made.");
       if (!v.timelines.some((x) => x.name === video && x.clips.length > 0)) {
         throw new Error("There's nothing on the timeline to render yet.");
       }
-      draft(thread, video);
+      draft(thread, video, full);
     },
   };
 }

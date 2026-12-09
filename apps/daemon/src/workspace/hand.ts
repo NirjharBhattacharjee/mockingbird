@@ -289,13 +289,22 @@ export function hand(
       return {};
     },
 
-    /** `RenderDraft`: a draft of the video as the thread has it now. */
+    /** `RenderDraft`: a draft of the video as the thread has it now, or the full video (#427). */
     render(t: WorkspaceThread, body: unknown): object {
-      idle(t, "making a preview");
+      const b = body as Partial<RenderDraft> | null;
+      const full = b?.full === true;
+      if (b?.full !== undefined && typeof b.full !== "boolean") throw new Refuse(400, UNREAD);
+      idle(t, full ? "making the full video" : "making a preview");
       if (drafts.rendering(t.id)) {
-        throw new Refuse(409, "A preview is already being made. It'll show here when it's done.");
+        throw new Refuse(409, "A video is already being made. It'll show here when it's done.");
       }
-      drafts.start(t.id, t.dir, videoOf(t, (body as Partial<RenderDraft> | null)?.video));
+      const v = videoOf(t, b?.video);
+      drafts.start(
+        t.id,
+        t.dir,
+        v,
+        full ? { project: ctx.ws.project(t.projectId)?.dir } : undefined,
+      );
       return {};
     },
   };
