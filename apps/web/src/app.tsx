@@ -271,7 +271,8 @@ export function App({ transport: t }: { transport: Transport }) {
               </Button>
             </div>
           )}
-          {note && (
+          {/* The note and an error take the same place: the error is what has to be read. */}
+          {note && !(error && link === "up") && (
             <div
               role="status"
               className="absolute top-16 left-1/2 z-60 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"

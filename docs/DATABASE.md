@@ -1,7 +1,7 @@
 # mockingbird — database schema
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-08 (`usage` in `workspace.db`, #394)
+> **Last updated:** 2026-12-10 (`thread.opened_at` and deleting a thread, #410)
 
 `~/.mockingbird/data.db` is one SQLite file opened with `bun:sqlite`
 (`packages/store`). It holds the user's dictionary and the choices they made
@@ -130,7 +130,8 @@ CREATE TABLE thread (
   usage        TEXT NOT NULL DEFAULT '{}', -- JSON: the totals the agent's session last reported, by model
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,      -- a message sent or a turn over; the list puts the latest first
-  archived_at  INTEGER                -- settled; its folder stays
+  archived_at  INTEGER,               -- settled; its folder stays
+  opened_at    INTEGER                -- the user opened it in a window; a new window opens the latest
 );
 CREATE INDEX thread_project ON thread (project_id);
 
@@ -144,7 +145,11 @@ CREATE TABLE item (
 ```
 
 Deleting a thread removes its row and its items, after its folder and its
-versions are gone. Its rows in `usage` stay: what the agent used still
+versions are gone. When the project's folder can't be found, the thread's
+own folder under `~/.mockingbird/threads` still goes, and the moved
+project keeps that thread's versions. A thread with nothing left on
+disk is deleted all the same, and a delete cut short (a locked branch)
+finishes on the next try. Its rows in `usage` stay: what the agent used still
 counts, under "A deleted thread".
 
 An item is replaced where it stands when it changes (a tool finishing, a
@@ -186,3 +191,4 @@ to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 | 1 | `project` (#372) |
 | 2 | `thread` and `item` (#376) |
 | 3 | `usage` (#394). Each thread's totals so far become rows on the local day the thread was last updated, under the agent it has now, since the day and agent they were used on were never stored. `thread.usage` stays, so the next totals count on from it. A thread whose `usage` can't be read is skipped. |
+| 4 | `thread.opened_at` (#410), empty for every thread until it's next opened. |

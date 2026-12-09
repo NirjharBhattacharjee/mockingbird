@@ -21,6 +21,7 @@ export {
   newThread,
   relinkThreads,
   removeThread,
+  removeThreadFolder,
   type Thread,
   threadDir,
   threads,

@@ -4,11 +4,14 @@ import {
   linkSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
@@ -41,14 +44,21 @@ function checkName(name: string): string {
   return name;
 }
 
-/** The project's threads. The first is the project folder itself. */
+/**
+ * The project's threads. The first is the project folder itself. Each path
+ * is the system's own form: git gives `C:/a/b` on Windows, `resolve` makes it
+ * `C:\a\b` like every other path the engine hands out.
+ */
 export function threads(dir: string): Thread[] {
   return must(dir, ["worktree", "list", "--porcelain"])
     .split("\n\n")
-    .map((block) => ({
-      dir: /^worktree (.+)$/m.exec(block)?.[1] ?? "",
-      name: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? "",
-    }))
+    .map((block) => {
+      const dir = /^worktree (.+)$/m.exec(block)?.[1];
+      return {
+        dir: dir ? resolve(dir) : "",
+        name: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? "",
+      };
+    })
     .filter((t) => t.dir && t.name);
 }
 
@@ -156,19 +166,60 @@ export function newThread(dir: string, name: string, home: string, from?: string
 }
 
 /**
+ * Takes away the links `linkLibrary` put at the top of a thread, without
+ * following them. Git for Windows can read a junction as a plain folder and
+ * walk into it, so they go before git removes the rest.
+ */
+function unlinkLibrary(thread: string): void {
+  for (const name of readdirSync(thread)) {
+    const path = join(thread, name);
+    if (!lstatSync(path).isSymbolicLink()) continue;
+    try {
+      unlinkSync(path);
+    } catch {
+      rmdirSync(path); // a junction to a folder, where unlink isn't enough
+    }
+  }
+}
+
+/**
  * Deletes the thread called `name` from the project at `dir`: its folder and
  * its versions. Only what git lists as one of the project's threads is
- * removed, never the project folder, and a link in the thread goes, not the
- * library file it points at.
+ * removed, never the project folder or another branch, and a link in the
+ * thread goes, not the library file it points at. A name with nothing left
+ * is already deleted. A delete cut short after the folder went (a locked
+ * branch) finishes on the next try: the branch is marked before anything goes.
  */
 export function removeThread(dir: string, name: string): void {
-  const t = threads(dir)
-    .slice(1)
-    .find((x) => x.name === name);
-  if (!t) throw new Error(`No thread called ${JSON.stringify(name)}.`);
-  // A folder already gone only needs git to forget it.
-  must(dir, existsSync(t.dir) ? ["worktree", "remove", "--force", t.dir] : ["worktree", "prune"]);
-  must(dir, ["branch", "-D", t.name]);
+  const [main, ...rest] = threads(dir);
+  const t = rest.find((x) => x.name === name);
+  const mark = `branch.${name}.mockingbirdDeleting`;
+  const branch = git(dir, ["rev-parse", "-q", "--verify", `refs/heads/${name}`]).ok;
+  if (
+    !t &&
+    (main?.name === name || (branch && git(dir, ["config", "--get", mark]).out.trim() !== "true"))
+  ) {
+    throw new Error(`No thread called ${JSON.stringify(name)}.`);
+  }
+  if (t) {
+    must(dir, ["config", mark, "true"]);
+    if (existsSync(t.dir)) unlinkLibrary(t.dir);
+    // Only this thread's entry: a prune would forget every other thread whose folder is gone too.
+    must(dir, ["worktree", "remove", "--force", t.dir]);
+    // Whatever git left behind (Windows can hold a file a moment longer).
+    rmSync(t.dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+  if (branch) must(dir, ["branch", "-D", name]); // takes the mark with it
+}
+
+/**
+ * Deletes a thread's folder when its project's is gone, so there's no git to
+ * ask: its links first, never what they point at.
+ */
+export function removeThreadFolder(thread: string): void {
+  if (!existsSync(thread)) return;
+  unlinkLibrary(thread);
+  rmSync(thread, { recursive: true, force: true, maxRetries: 5 });
 }
 
 /** The tree a folder's latest version holds, or "" before its first. */

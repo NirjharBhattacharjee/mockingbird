@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { newThread, removeThread } from "@mockingbird/versions";
+import { newThread } from "@mockingbird/versions";
 import type {
   AnswerQuestion,
   Effort,
@@ -15,6 +15,7 @@ import type {
   ThreadChange,
 } from "@mockingbird/wire";
 import { type AgentsView, describe } from "./agents.ts";
+import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import { files } from "./files.ts";
 import { hand } from "./hand.ts";
@@ -39,6 +40,7 @@ export function api(
   const side = video(ctx, turns, drafts);
   const byHand = hand(ctx, turns, drafts);
   const library = files(ctx);
+  const gone = deleter(ctx, turns, drafts);
 
   const thread = (t: WorkspaceThread): Thread => ({
     id: t.id,
@@ -51,6 +53,7 @@ export function api(
     waiting: turns.waiting(t.id),
     archived: t.archivedAt !== undefined,
     updatedAt: t.updatedAt,
+    ...(t.openedAt !== undefined && { openedAt: t.openedAt }),
   });
 
   const state = (): State => ({
@@ -187,6 +190,7 @@ export function api(
     }
     if (m) {
       const t = findThread(decodeURIComponent(m[1] as string));
+      if (m[2] !== "stop") gone.check(t.id);
       if (m[2] === "send") {
         const s = b as Send;
         if (!str(s.text)) throw new Refuse(400, "Write a message first.");
@@ -195,6 +199,9 @@ export function api(
         }
         // The agent renders in the same folder, so a draft made by hand goes first.
         await drafts.stop(t.id);
+        // A delete that started while the draft stopped wins.
+        gone.check(t.id);
+        findThread(t.id);
         turns.send(t, { text: s.text, ...(s.files?.length && { files: s.files }) });
         return {};
       }
@@ -203,22 +210,7 @@ export function api(
       if (m[2] === "edit") return byHand.edit(t, b);
       if (m[2] === "render") return byHand.render(t, b);
       if (m[2] === "delete") {
-        if (turns.running(t.id) || turns.waiting(t.id)) {
-          throw new Refuse(409, "Stop the agent before deleting this thread.");
-        }
-        await drafts.stop(t.id);
-        turns.forget(t.id);
-        const project = ws.project(t.projectId);
-        if (project && existsSync(project.dir)) {
-          try {
-            removeThread(project.dir, t.name);
-          } catch (error) {
-            console.error(`mockingbird: deleting a thread: ${(error as Error).message}`);
-            throw new Refuse(409, "This thread's folder couldn't be deleted, so nothing was.");
-          }
-        }
-        ws.deleteThread(t.id);
-        ctx.changed();
+        await gone.remove(t);
         return {};
       }
       if (m[2] === "stop") {

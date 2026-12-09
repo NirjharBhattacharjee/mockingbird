@@ -36,7 +36,13 @@ export function Confirm({
     if (open) setWhy(undefined);
   }, [open]);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        // It stays until the answer is in, so a slow one can't close a dialog opened after it.
+        if (!busy) onOpenChange(o);
+      }}
+    >
       <DialogContent>
         <div className="grid gap-1.5 pr-6">
           <DialogTitle className="break-words">{title}</DialogTitle>

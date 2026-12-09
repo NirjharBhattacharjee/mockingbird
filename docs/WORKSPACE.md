@@ -27,7 +27,7 @@ are and stay usable without it.
   last one used (in that project, else anywhere) while that agent is
   installed. The page names none. With none used yet, it's the first
   installed one, with "Default model" and "Default effort". A new window
-  opens the one used last. A finished one is settled, listed under Settled
+  opens the one opened last. A finished one is settled, listed under Settled
   threads, and Delete, after a confirm, removes its folder and versions.
 - **Versions.** Every save is a version. The user sees before and after as
   stills, can go back to any version, and can keep a thread's version as the

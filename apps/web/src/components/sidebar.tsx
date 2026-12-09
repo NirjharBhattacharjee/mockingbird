@@ -9,6 +9,10 @@ import { NameDialog } from "./name-dialog";
 import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Button } from "./ui/button";
 
+/** What opening a folder does to it, said before it's picked in either way (#410). */
+const FOLDER =
+  "A folder that already holds an edit. Its versions are kept in a hidden folder inside it.";
+
 export function Sidebar({ onClose }: { onClose: () => void }) {
   const w = useWorkspace();
   const [ask, setAsk] = useState<Ask>();
@@ -28,16 +32,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
       if (last) w.open(last);
       w.say(`${p.name} is already open. It's in the list.`);
     });
-  const addFolder = async () => {
-    const d = desktop();
-    if (!d) return setAsk({ kind: "folder" });
-    const folder = await d.pickFolder();
-    if (!folder) return;
-    await w.run(async () => {
-      const no = await openFolder(folder);
-      if (no) throw new Error(no);
-    });
-  };
+  const addFolder = () => setAsk({ kind: desktop() ? "pick" : "folder" });
   const makeProject = (name: string) =>
     failed(async () => {
       const made = await w.t.newProject({ name });
@@ -134,7 +129,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         open={ask?.kind === "folder"}
         onOpenChange={close}
         title="Open a folder"
-        description="A folder that already holds an edit. Type where it is on this computer. Its versions are kept in a hidden folder inside it."
+        description={`${FOLDER} Type where it is on this computer.`}
         label="Folder"
         placeholder="/Users/you/Movies/My edit"
         submit="Open"
@@ -167,6 +162,21 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
             : undefined
         }
       />
+      <Confirm
+        open={ask?.kind === "pick"}
+        onOpenChange={close}
+        title="Open a folder"
+        action="Choose a folder"
+        onConfirm={async () => {
+          let folder: string | undefined;
+          const no = await failed(async () => {
+            folder = await desktop()?.pickFolder();
+          });
+          return no ?? (folder ? openFolder(folder) : undefined);
+        }}
+      >
+        {FOLDER}
+      </Confirm>
       <Confirm
         open={ask?.kind === "archive"}
         onOpenChange={close}

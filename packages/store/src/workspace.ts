@@ -41,6 +41,8 @@ const MIGRATIONS: Migration[] = [
      PRIMARY KEY (thread_id, id)
    )`,
   usageMigration,
+  // The conversation the user opened last, which a new window opens on (#410).
+  "ALTER TABLE thread ADD COLUMN opened_at INTEGER",
 ];
 
 export type WorkspaceProject = {
@@ -71,6 +73,8 @@ export type WorkspaceThread = {
   createdAt: number;
   /** When the conversation last moved: a message sent or a turn over. */
   updatedAt: number;
+  /** When the user last opened it in a window. */
+  openedAt?: number;
   archivedAt?: number;
 };
 
@@ -117,6 +121,8 @@ export type Workspace = UsageStore & {
   deleteThread(id: string): void;
   /** Marks the conversation as just moved, so the thread lists first. */
   touchThread(id: string): void;
+  /** Marks the conversation as the one the user opened last. */
+  openThread(id: string): void;
   /** A thread's items, in the order they were first added. */
   items(threadId: string): { id: string }[];
   /** Adds an item, or replaces the one with its id where it stands. */
@@ -155,6 +161,7 @@ type ThreadRow = {
   usage: string;
   created_at: number;
   updated_at: number;
+  opened_at: number | null;
   archived_at: number | null;
 };
 
@@ -171,6 +178,7 @@ const fromThreadRow = (r: ThreadRow): WorkspaceThread => ({
   usage: JSON.parse(r.usage),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  ...(r.opened_at !== null && { openedAt: r.opened_at }),
   ...(r.archived_at !== null && { archivedAt: r.archived_at }),
 });
 
@@ -282,6 +290,12 @@ export function openWorkspace(path: string): Workspace {
     touchThread: (id) => {
       db.run(
         "UPDATE thread SET updated_at = MAX(?2, (SELECT MAX(updated_at) FROM thread) + 1) WHERE id = ?1",
+        [id, Date.now()],
+      );
+    },
+    openThread: (id) => {
+      db.run(
+        "UPDATE thread SET opened_at = MAX(?2, COALESCE((SELECT MAX(opened_at) FROM thread), 0) + 1) WHERE id = ?1",
         [id, Date.now()],
       );
     },

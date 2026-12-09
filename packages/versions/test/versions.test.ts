@@ -241,9 +241,13 @@ test("deleting a thread takes its folder and versions, never the project's or a 
   edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
   saveVersion(idea);
 
-  // The project folder itself isn't a thread, and a name git doesn't list is refused.
+  // The project folder itself isn't a thread, and neither is a branch git lists no thread on.
+  git(dir, ["branch", "feature"]);
   expect(() => removeThread(dir, "main")).toThrow('No thread called "main".');
-  expect(() => removeThread(dir, "nope")).toThrow('No thread called "nope".');
+  expect(() => removeThread(dir, "feature")).toThrow('No thread called "feature".');
+  expect(git(dir, ["branch", "--list", "feature"]).out).not.toBe("");
+  // A name with nothing left is already deleted (#443).
+  removeThread(dir, "nope");
   expect(existsSync(file)).toBe(true);
 
   removeThread(dir, "idea");
@@ -260,6 +264,36 @@ test("deleting a thread takes its folder and versions, never the project's or a 
   rmSync(other, { recursive: true, force: true });
   removeThread(dir, "other");
   expect(threads(dir).map((t) => t.name)).toEqual(["main"]);
+});
+
+test("deleting one of two threads whose folders are gone leaves the other deletable", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  const home = join(temp(), "threads");
+  const a = newThread(dir, "a", home);
+  const b = newThread(dir, "b", home);
+  rmSync(a, { recursive: true, force: true });
+  rmSync(b, { recursive: true, force: true });
+  removeThread(dir, "a");
+  expect(threads(dir).map((t) => t.name)).toEqual(["main", "b"]);
+  removeThread(dir, "b");
+  expect(threads(dir).map((t) => t.name)).toEqual(["main"]);
+  expect(git(dir, ["branch", "--list", "a", "b"]).out).toBe("");
+});
+
+test("a delete cut short after the folder went finishes on the next try", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  // A lock left on the branch: its folder goes, the branch can't.
+  const lock = join(dir, ".git", "refs", "heads", "idea.lock");
+  writeFileSync(lock, "");
+  expect(() => removeThread(dir, "idea")).toThrow();
+  expect(existsSync(idea)).toBe(false);
+  rmSync(lock);
+  removeThread(dir, "idea");
+  expect(git(dir, ["branch", "--list", "idea"]).out).toBe("");
+  expect(git(dir, ["config", "--get", "branch.idea.mockingbirdDeleting"]).out).toBe("");
 });
 
 test("never a project: someone's own repository, the temp folder, a folder with no project", () => {

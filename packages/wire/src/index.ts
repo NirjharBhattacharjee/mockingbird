@@ -69,6 +69,8 @@ export type Thread = {
   /** Settled: out of the list, kept on disk. */
   archived: boolean;
   updatedAt: number;
+  /** When it was last opened in a window: a new window opens the latest (#410). */
+  openedAt?: number;
 };
 
 export type Project = {
@@ -162,10 +164,7 @@ export type ThreadVideo = {
 /** A draft on its way: which video, and how far along from 0 to 1 once that's known. */
 export type Rendering = { video: string; fraction?: number };
 
-/**
- * A rendered file. `draft` is a quick preview at half the size. `video` is
- * the name of the video it's of, when the server can tell (#387).
- */
+/** A rendered file: `draft` is a half-size preview, `video` the video it's of if known (#387). */
 export type Output = {
   name: string;
   url: string;

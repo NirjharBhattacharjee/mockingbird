@@ -112,6 +112,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
         if (typeof m?.thread !== "string") return;
         if (m.type === "unwatch") socket.unsubscribe(topic(m.thread));
         if (m.type !== "watch") return;
+        // A page watches the conversation the user opened in it.
+        ctx.ws.openThread(m.thread);
         // The snapshot and the subscription in one step, so no message falls between them.
         const items = turns.items(m.thread);
         socket.send(

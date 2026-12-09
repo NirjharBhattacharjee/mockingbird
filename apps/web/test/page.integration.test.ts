@@ -270,6 +270,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     expect(await text(page)).not.toMatch(GIT_WORDS);
   }, 30_000);
 
+  test("the desktop app says where versions go before its folder picker, and the box stays while it's open (#410)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t2");
+    await page.eval(
+      `window.mockingbirdDesktop = { pickFolder: () => new Promise((ok) => { window.picked = ok; }) }`,
+    );
+    await page.click("Open a folder");
+    await page.until(`document.querySelector('[role="dialog"]')`);
+    expect(await dialog(page)).toContain("Its versions are kept in a hidden folder inside it.");
+    await page.click("Choose a folder", '[role="dialog"] button');
+    await page.until("window.picked");
+    // Escape while the picker is open leaves the box, so its answer can't land in another one.
+    await page.key("Escape");
+    await Bun.sleep(100);
+    expect(await page.eval<boolean>(`!!document.querySelector('[role="dialog"]')`)).toBe(true);
+    await page.eval(`window.picked("/Users/me/Movies/Podcast 12")`);
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+    await page.until(`document.querySelector("h1").innerText === "Trim the intro"`);
+    expect(
+      await page.eval<string>(`document.querySelector('main [role="status"]').innerText`),
+    ).toBe("Podcast episode 12 is already open. It's in the list.");
+  }, 30_000);
+
   test("a project is renamed, archived after saying what that does, and brought back (#410)", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t4");
     await menu(page, "More for Podcast episode 12", "Rename project");

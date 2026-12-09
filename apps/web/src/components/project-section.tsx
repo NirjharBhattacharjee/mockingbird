@@ -26,6 +26,7 @@ import {
 export type Ask =
   | { kind: "project" }
   | { kind: "folder" }
+  | { kind: "pick" }
   | { kind: "rename"; thread: Thread }
   | { kind: "delete"; thread: Thread }
   | { kind: "renameProject"; project: Project }

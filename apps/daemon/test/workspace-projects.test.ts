@@ -38,13 +38,21 @@ const temp = () => {
   dirs.push(d);
   return d;
 };
+/** Every database a test opened: closed even when a check failed, so Windows can remove its folder. */
+const open: { close(): void }[] = [];
+const db = (home: string) => {
+  const ws = workspaceDb(home);
+  open.push(ws);
+  return ws;
+};
 afterEach(() => {
+  for (const ws of open.splice(0)) ws.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
 test("a new project has its folders, a first video and a version, and is listed", () => {
   const home = temp();
-  const ws = workspaceDb(home);
+  const ws = db(home);
   const p = createProject(ws, "My: Launch / Video", temp());
   expect(p.name).toBe("My Launch Video");
   for (const f of ["footage", "assets/fonts", "assets/pictures", "assets/music", "renders"]) {
@@ -70,11 +78,10 @@ test("a new project has its folders, a first video and a version, and is listed"
   expect(inside).not.toThrow(p.dir);
   expect(existsSync(join(p.dir, "footage", "Child"))).toBe(false);
   expect(existsSync(join(home, "workspace.db"))).toBe(true);
-  ws.close();
 });
 
 test("a name or a video that can't be made is a refusal in words, not an error to log", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const p = createProject(ws, "Names", temp());
   const refused = (run: () => unknown, message: string) => {
     expect(run).toThrow(Refuse);
@@ -83,11 +90,10 @@ test("a name or a video that can't be made is a refusal in words, not an error t
   refused(() => createProject(ws, "///", temp()), "Give the project a name.");
   refused(() => addVideo(p.dir, ":::"), "Give the video a name.");
   refused(() => addVideo(p.dir, "Names"), "There's already a video called Names.");
-  ws.close();
 });
 
 test("a name too long for a folder is refused in words, and nothing is made (#412)", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const parent = temp();
   const tooLong = new Error("That name is too long. Use a shorter one.");
   expect(() => createProject(ws, "Very long name ".repeat(20), parent)).toThrow(tooLong);
@@ -100,11 +106,10 @@ test("a name too long for a folder is refused in words, and nothing is made (#41
     expect(() => createProject(ws, "Trip", deep)).toThrow(tooLong);
   }
   expect(ws.projects()).toEqual([]);
-  ws.close();
 });
 
 test("the project opened last lists first, and an archived one is left out", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const parent = temp();
   const a = createProject(ws, "A", parent);
   const b = createProject(ws, "B", parent);
@@ -114,11 +119,10 @@ test("the project opened last lists first, and an archived one is left out", () 
   expect(ws.projects().map((p) => p.id)).toEqual([b.id]);
   expect(ws.projects(true).length).toBe(2);
   expect(existsSync(a.dir)).toBe(true); // archiving never touches the folder
-  ws.close();
 });
 
 test("importing sorts by type, never writes over a file, and the copy is read-only", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const p = createProject(ws, "Imports", temp());
   const from = temp();
   writeFileSync(join(from, "take.mp4"), "first take");
@@ -167,22 +171,20 @@ test("importing sorts by type, never writes over a file, and the copy is read-on
   ]);
   // Nothing imported is versioned.
   expect(versions(p.dir).length).toBe(1);
-  ws.close();
 });
 
 test("a thread reads footage imported after it was made", () => {
   const home = temp();
-  const ws = workspaceDb(home);
+  const ws = db(home);
   const p = createProject(ws, "Threads", temp());
   const thread = newThread(p.dir, "idea", threadsHome(home));
   const { path } = importFile(p.dir, FIXTURE, { as: "footage" });
   expect(statSync(join(thread, path)).size).toBe(statSync(FIXTURE).size);
-  ws.close();
 });
 
 test("adding a folder as it is versions it, and paths outside it still resolve from a thread", () => {
   const home = temp();
-  const ws = workspaceDb(home);
+  const ws = db(home);
   const root = temp();
   const folder = join(root, "Old Edit");
   mkdirSync(folder);
@@ -211,11 +213,10 @@ test("adding a folder as it is versions it, and paths outside it still resolve f
   }
   expect(adoptProject(ws, folder).id).toBe(p.id); // adding it again changes nothing
   expect(() => adoptProject(ws, join(root, "nowhere"))).toThrow("isn't a folder");
-  ws.close();
 });
 
 test("a moved project is the same project, and a copy of one is its own", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const parent = temp();
   const p = createProject(ws, "Trip", parent);
   writeFileSync(join(p.dir, "footage", "a.mp4"), "footage");
@@ -236,11 +237,10 @@ test("a moved project is the same project, and a copy of one is its own", () => 
   expect(second.id).not.toBe(p.id);
   expect(ws.projects().length).toBe(2);
   expect(versions(idea).length).toBe(1); // the original's thread is untouched
-  ws.close();
 });
 
 test("a folder named like a project file, or a link to nothing, is skipped and never followed", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const folder = join(temp(), "Old");
   const outside = join(temp(), "elsewhere.wav");
   mkdirSync(join(folder, "backup.json"), { recursive: true });
@@ -256,11 +256,10 @@ test("a folder named like a project file, or a link to nothing, is skipped and n
     path: join("assets", "music", "hello-2.wav"),
   });
   expect(existsSync(outside)).toBe(false);
-  ws.close();
 });
 
 test("opening a folder inside a project is that project, and its threads stay (#410)", () => {
-  const ws = workspaceDb(temp());
+  const ws = db(temp());
   const p = createProject(ws, "Trip", temp());
   const idea = newThread(p.dir, "idea", threadsHome(temp()));
   const again = adoptProject(ws, join(p.dir, "footage"));
@@ -269,5 +268,4 @@ test("opening a folder inside a project is that project, and its threads stay (#
   // The project keeps its id and its thread: nothing was taken for a copy.
   expect(projectId(p.dir)).toBe(p.id);
   expect(threads(p.dir).map((t) => t.dir)).toEqual([p.dir, idea]);
-  ws.close();
 });

@@ -41,6 +41,8 @@ function stub() {
     file: string;
     dir: string;
     stopped: boolean;
+    /** What stopping waits on: set it to hold a stop until the test lets it go. */
+    gone?: Promise<void>;
     progress(fraction: number): void;
     finish(): void;
     fail(error: Error): void;
@@ -52,12 +54,13 @@ function stub() {
       finish = ok;
       fail = no;
     });
-    const one = { file, dir, progress, finish, fail, stopped: false };
+    const one: (typeof asked)[number] = { file, dir, progress, finish, fail, stopped: false };
     asked.push(one);
     return {
       done,
       stop: () => {
         one.stopped = true;
+        return one.gone;
       },
     };
   };
