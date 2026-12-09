@@ -67,7 +67,8 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Picked>();
   const change = useChange(video, state.reload);
-  const off = thread.running || thread.waiting || change.busy;
+  const working = thread.running || thread.waiting;
+  const off = working || change.busy;
   /** Where the timeline last sent the player, until the player goes somewhere of its own. */
   const sent = useRef<number>(undefined);
   // Without a render there's no player to move, and the timeline's own marker still does.
@@ -101,7 +102,8 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
       if (to) setOpen(true);
     },
     edit: (of, ops) => {
-      if (!off && ops.length > 0) change.run(() => w.t.edit(thread.id, { video: of, ops }));
+      // One asked for while another is being made waits for it (#424).
+      if (!working && ops.length > 0) change.run(() => w.t.edit(thread.id, { video: of, ops }));
     },
   };
 

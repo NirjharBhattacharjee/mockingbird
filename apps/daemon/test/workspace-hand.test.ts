@@ -114,6 +114,27 @@ test("a change by hand is made whole or not at all", async () => {
       "That would leave it with no length. Its start has to come before its end.",
     ],
     [[{ op: "move", id: "c1", index: 7 }], "A clip can't be moved past the ends of the timeline."],
+    // The video is 5.5 s long: a title can't run to 99 s, nor an overlay on the second clip to 6 s (#423).
+    [
+      [{ op: "set", id: "t1", to: 99 }],
+      "That's past the end of the video, which is 5.5 seconds long.",
+    ],
+    [
+      [{ op: "set", id: "b1", from: 0, to: 2 }],
+      "That's past the end of the video, which is 5.5 seconds long.",
+    ],
+    // Measured against the video the change leaves: shortening the second clip to 0.5 s makes it 4.5 s.
+    [
+      [
+        { op: "trim", id: "c2", to: 6 },
+        { op: "set", id: "b1", to: 0.75 },
+      ],
+      "That's past the end of the video, which is 4.5 seconds long.",
+    ],
+    [
+      [{ op: "set", id: "t1", to: 0.25 }],
+      "That would leave it with no length. Its start has to come before its end.",
+    ],
     [
       [{ op: "trim", id: "c9", to: 3 }],
       "That part of the timeline isn't there any more. Reload the page.",
@@ -143,6 +164,17 @@ test("a change by hand is made whole or not at all", async () => {
   expect(readFileSync(file, "utf8")).toBe(before);
   expect((await video()).versions.length).toBe(versions);
   expect(engine.asked.length).toBe(0);
+});
+
+test("a text or an overlay's end is measured against the video the change leaves", async () => {
+  const { hand, file } = await setup();
+  // Alone it would end at 4 + 2 = 6, past 5.5. With its clip moved first, it ends at 2.
+  const res = await hand([
+    { op: "move", id: "c2", index: 0 },
+    { op: "set", id: "b1", to: 2 },
+  ]);
+  expect(res.status).toBe(200);
+  expect(load(file).project.inserts[0]).toMatchObject({ clip: "c2", to: 2 });
 });
 
 test("only a change by hand's own shapes are let through", async () => {
@@ -442,3 +474,16 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   },
   120_000,
 );
+
+test("an end at the video's end is kept, and one just past it is refused, as on the page", async () => {
+  const { hand, file } = await setup();
+  // The video is 5.5 s long.
+  const past = await hand([{ op: "set", id: "t1", to: 5.502 }]);
+  expect([past.status, past.json.error]).toEqual([
+    400,
+    "That's past the end of the video, which is 5.5 seconds long.",
+  ]);
+  const end = await hand([{ op: "set", id: "t1", to: 5.5 }]);
+  expect([end.status, end.json]).toEqual([200, {}]);
+  expect(load(file).project.texts[0]?.to).toBe(5.5);
+});

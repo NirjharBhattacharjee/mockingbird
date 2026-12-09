@@ -1,6 +1,7 @@
 import type { Bar, HandOp, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { ChevronDown, CircleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { spanOf } from "@/lib/hand";
 import { CAPTIONS } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
@@ -33,7 +34,9 @@ export function TimelineView(props: {
   onSeek: (seconds: number) => void;
   hand: Hand;
 }) {
-  const { thread, video, tl, hand } = props;
+  const { thread, video, hand } = props;
+  // With every clip gone, the rows are drawn as long as what's left on them reaches (#423).
+  const tl = props.tl && { ...props.tl, length: spanOf(props.tl) };
   const { open, picked, off } = hand;
   const root = useRef<HTMLDivElement>(null);
   /** The control a change was made from, so the keyboard's focus can go back to it. */
@@ -41,7 +44,7 @@ export function TimelineView(props: {
   /** The control focus last left, which a change made on the way out came from. */
   const left = useRef<string>(undefined);
   const working = thread.running || thread.waiting;
-  const empty = !tl || !(tl.length > 0) || tl.clips.length === 0;
+  const empty = !tl || !(tl.length > 0);
   const barsOf = (kind: Kind | typeof CAPTIONS) =>
     !tl ? [] : kind === "clip" ? tl.clips : (ROWS.find((r) => r.kind === kind)?.of(tl) ?? []);
   const bar = open && picked ? barsOf(picked.kind).find((b) => b.id === picked.id) : undefined;
@@ -49,7 +52,7 @@ export function TimelineView(props: {
   const row = { time: props.time, onSeek: props.onSeek };
 
   const edit = (ops: HandOp[]) => {
-    if (!tl || off || ops.length === 0) return;
+    if (!tl || working || ops.length === 0) return;
     // A field that commits as focus leaves it isn't the active element any more.
     from.current = (document.activeElement as HTMLElement | null)?.dataset.hand ?? left.current;
     hand.edit(tl.name, ops);
@@ -184,6 +187,7 @@ export function TimelineView(props: {
               tl={tl}
               time={props.time}
               disabled={off}
+              locked={working}
               onOps={edit}
             />
           ) : picked?.kind === CAPTIONS && captions ? (

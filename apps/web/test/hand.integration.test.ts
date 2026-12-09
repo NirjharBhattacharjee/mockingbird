@@ -199,6 +199,186 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
   }, 60_000);
 
+  test("a field left for the next one saves while focus stays where the person put it (#424)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    // Each change takes 300 ms to save, as it did on the server where this was seen.
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const value = (name: string) => page.eval<string>(`${hand(name)}.value`);
+
+    // The clip is 30 to 61 of its footage. A new start, Tab, a new end typed once the start has
+    // saved, Enter: the end goes into "Ends at".
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("32");
+    await page.key("Tab");
+    await Bun.sleep(450);
+    expect(await focused(page)).toBe("Ends at");
+    await page.eval(`${hand("Ends at")}.select()`);
+    await page.text("50");
+    await page.key("Enter");
+    await saved(page, start + 1);
+    expect([await value("Starts at"), await value("Ends at")]).toEqual(["32", "50"]);
+    expect(await focused(page)).toBe("Ends at");
+
+    // The same with a click on "Ends at": focus is still there once the start has saved.
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("33");
+    const end = await page.eval<{ x: number; y: number }>(`(() => {
+      const b = ${hand("Ends at")}.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    })()`);
+    await page.mouse("down", end.x, end.y);
+    await page.mouse("up", end.x, end.y);
+    await saved(page, start + 2);
+    await Bun.sleep(100);
+    expect(await focused(page)).toBe("Ends at");
+    expect(await value("Starts at")).toBe("33");
+
+    // Two changes 30 ms apart both land: the second waits for the first.
+    await page.eval(`${hand("Ends at")}.select()`);
+    await page.text("45");
+    await page.key("Enter");
+    await Bun.sleep(30);
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("31");
+    await page.key("Enter");
+    await saved(page, start + 4);
+    expect([await value("Starts at"), await value("Ends at")]).toEqual(["31", "45"]);
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:26");
+  }, 30_000);
+
+  test("a refused change keeps its sentence and drops the one queued behind it (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+
+    // The clip is 30 to 61 of footage the fake makes 600 s long. An end past it, then a start
+    // typed while that saves: the server refuses the end, and the start, asked for on top of it,
+    // isn't sent.
+    await fill(page, "Ends at", "700");
+    await Bun.sleep(30);
+    await fill(page, "Starts at", "31");
+    await page.until(`document.body.innerText.includes("past the end of the footage")`);
+    await Bun.sleep(600);
+    expect(await page.eval<string>("document.body.innerText")).toContain(
+      "That's past the end of the footage.",
+    );
+    expect(await versions(page)).toBe(start);
+    expect(await page.eval<string>(`${hand("Starts at")}.value`)).toBe("30");
+
+    // A sentence said while a change saves is still there once that change has saved.
+    await fill(page, "Ends at", "45");
+    await Bun.sleep(30);
+    await fill(page, "Starts at", "abc");
+    await saved(page, start);
+    await Bun.sleep(300);
+    expect(
+      await page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText`),
+    ).toBe("That isn't a number of seconds. Type one such as 4.5.");
+  }, 30_000);
+
+  test("a value typed back while a change saves is the one kept (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    const value = (name: string) => page.eval<string>(`${hand(name)}.value`);
+    // A key at a time: typed whole, a value the field already shows wouldn't count as typed.
+    const retype = async (name: string, typed: string) => {
+      await page.eval(`${hand(name)}.focus(); ${hand(name)}.select()`);
+      for (const c of typed) await page.text(c);
+      await page.key("Enter");
+    };
+
+    // The clip ends at 61. 50, then 61 again before 50 has saved: it ends at 61.
+    await pick(page, "Clips", "Why Lisbon");
+    await fill(page, "Ends at", "50");
+    await Bun.sleep(30);
+    await retype("Ends at", "61");
+    await saved(page, start + 1);
+    await Bun.sleep(400);
+    expect(await value("Ends at")).toBe("61");
+
+    // A text's words, changed and changed back the same way.
+    await pick(page, "Text", "Ana Duarte, designer");
+    await fill(page, "Words", "Ana");
+    await Bun.sleep(30);
+    await retype("Words", "Ana Duarte, designer");
+    await saved(page, start + 3);
+    await Bun.sleep(400);
+    expect(await value("Words")).toBe("Ana Duarte, designer");
+  }, 30_000);
+
+  test("a change still waiting when another conversation is opened is made (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+
+    // The clip is 30 to 61. An end, then a start queued behind it, then straight to another thread.
+    await fill(page, "Ends at", "50");
+    await Bun.sleep(30);
+    await fill(page, "Starts at", "31");
+    const go = (title: string) =>
+      page.eval(
+        `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+      );
+    await go("Short for Instagram");
+    await Bun.sleep(1000);
+    await go("Colour pass");
+    await rows(page);
+    expect(await versions(page)).toBe(start + 2);
+    expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:31");
+  }, 30_000);
+
+  test("a decimal comma, a number that can't be used, and a drag past the other end (#423)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const alert = () =>
+      page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText ?? ""`);
+
+    // The clip is 30 to 61 of its footage. `40,5` is 40.5, not 405.
+    await fill(page, "Ends at", "40,5");
+    await saved(page, start);
+    expect(await page.eval<string>(`${hand("Ends at")}.value`)).toBe("40.5");
+
+    // An end of 0 and letters are said, and nothing changes.
+    await fill(page, "Ends at", "0");
+    await page.until(`${q('section[aria-label^="Clip:"] [role="alert"]')}`);
+    expect(await alert()).toBe("That's before it starts. Make the end 30.2 or later.");
+    // The field it's about says so, and points at the sentence.
+    expect(
+      await page.eval<boolean>(`${hand("Ends at")}.getAttribute("aria-invalid") === "true" &&
+        document.getElementById(${hand("Ends at")}.getAttribute("aria-describedby"))?.role === "alert"`),
+    ).toBe(true);
+    await fill(page, "Starts at", "abc");
+    expect(await alert()).toBe("That isn't a number of seconds. Type one such as 4.5.");
+    expect(await versions(page)).toBe(start + 1);
+
+    // The end dragged far past the start: the clip stops where it can still be seen and grabbed.
+    const at = await page.eval<{ x: number; y: number }>(`(() => {
+      const h = ${q('[data-handle="end"]')}.getBoundingClientRect();
+      return { x: h.left + h.width / 2, y: h.top + h.height / 2 };
+    })()`);
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x - 400, at.y);
+    await page.mouse("up", at.x - 400, at.y);
+    await saved(page, start + 1);
+    const wide = await page.eval<number>(
+      `${bar("Clips", "Why Lisbon")}.getBoundingClientRect().width`,
+    );
+    expect(wide).toBeGreaterThanOrEqual(23);
+    expect(await alert()).toBe("");
+  }, 30_000);
+
   test("a text, an overlay and a sound, and then a preview", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

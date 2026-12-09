@@ -1,7 +1,7 @@
 import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
-import { ArrowLeft, ArrowRight, Scissors, Trash2 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
-import { move, remove, show, split, startSound, trimTo } from "@/lib/hand";
+import { ArrowLeft, ArrowRight, CircleAlert, Scissors, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { move, remove, secondsOf, show, split, startSound, trimTo } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input, Label } from "../ui/input";
@@ -30,12 +30,43 @@ export function Inspector(props: {
   tl: Timeline;
   /** Where the player is, in seconds. */
   time: number;
+  /** The buttons are off: the agent is working, or a change is being made. */
   disabled: boolean;
+  /**
+   * The fields are off: the agent is working. While a change is made they
+   * stay on (#424), so the one a person moved to keeps the keyboard and
+   * what's typed in it, and its change waits for the one before.
+   */
+  locked: boolean;
   onOps: (ops: HandOp[]) => void;
 }) {
-  const { kind, bar, tl, disabled, onOps } = props;
+  const { kind, bar, tl, disabled, locked, onOps } = props;
   const hint = useId();
+  const alert = useId();
   const cut = kind === "clip" ? split(bar, props.time) : [];
+  /**
+   * Why the last thing typed in field `on` wasn't used (#423), until the bar
+   * changes. Said while a save was out (`saving`), it outlasts that save's
+   * reload of the bar, which isn't a new change.
+   */
+  const [why, setWhy] = useState<{ on: string; text: string; id: string; saving: boolean }>();
+  useEffect(
+    () => setWhy((w) => (w?.saving && w.id === bar.id ? { ...w, saving: false } : undefined)),
+    [bar],
+  );
+  // What's typed during a save is checked against the bar as it was before that save lands, a
+  // known limit: the server still refuses a change that turns out bad once it does. It's sent
+  // even when it matches that bar (`again`), since the save may be what it changes back.
+  const ask = (on: string, asked: HandOp[] | string) => {
+    setWhy(
+      typeof asked === "string" ? { on, text: asked, id: bar.id, saving: disabled } : undefined,
+    );
+    if (typeof asked !== "string") onOps(asked);
+  };
+  /** What a field needs so a screen reader ties a refusal to it. */
+  const flag = (on: string) => (why?.on === on ? { invalid: true, describedBy: alert } : {});
+  // A text or an overlay ends by the end of the video, when there's a clip to make one.
+  const length = tl.clips.length > 0 ? tl.length : undefined;
 
   const act = (name: string, icon: ReactNode, ops: HandOp[], more?: { describedBy?: string }) => (
     <Button
@@ -51,15 +82,24 @@ export function Inspector(props: {
     </Button>
   );
 
-  /** A field of seconds; an empty one is no number, so it changes nothing. */
-  const seconds = (label: string, value: number, ops: (n: number) => HandOp[], name?: string) => (
+  /** A field of seconds; an empty one changes nothing. */
+  const seconds = (
+    label: string,
+    value: number,
+    ops: (n: number) => HandOp[] | string,
+    name?: string,
+  ) => (
     <Field
       seconds
       label={label}
       name={name}
       value={String(Number(value.toFixed(2)))}
-      disabled={disabled}
-      onCommit={(typed) => onOps(ops(typed.trim() === "" ? Number.NaN : Number(typed)))}
+      disabled={locked}
+      {...flag(name ?? label)}
+      onCommit={(typed) => {
+        const n = secondsOf(typed);
+        if (n !== undefined) ask(name ?? label, typeof n === "string" ? n : ops(n));
+      }}
     />
   );
 
@@ -78,27 +118,39 @@ export function Inspector(props: {
         <Field
           label="Words"
           value={bar.text ?? bar.label}
-          disabled={disabled}
-          onCommit={(text) => onOps(show(bar, { text }))}
+          disabled={locked}
+          {...flag("Words")}
+          onCommit={(text) => ask("Words", show(bar, { text }, undefined, disabled))}
         />
       )}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
         {kind === "clip" && bar.from !== undefined && bar.to !== undefined && (
           <>
-            {seconds("Starts at", bar.from, (n) => trimTo(bar, "start", n))}
-            {seconds("Ends at", bar.to, (n) => trimTo(bar, "end", n))}
+            {seconds("Starts at", bar.from, (n) => trimTo(bar, "start", n, disabled))}
+            {seconds("Ends at", bar.to, (n) => trimTo(bar, "end", n, disabled))}
           </>
         )}
         {(kind === "text" || kind === "overlay") && (
           <>
-            {seconds("Shows from", bar.start, (start) => show(bar, { start }))}
-            {seconds("to", bar.start + bar.length, (end) => show(bar, { end }), "Shows to")}
+            {seconds("Shows from", bar.start, (start) => show(bar, { start }, length, disabled))}
+            {seconds(
+              "to",
+              bar.start + bar.length,
+              (end) => show(bar, { end }, length, disabled),
+              "Shows to",
+            )}
           </>
         )}
-        {kind === "sound" && seconds("Starts at", bar.start, (n) => startSound(bar, n))}
+        {kind === "sound" && seconds("Starts at", bar.start, (n) => startSound(bar, n, disabled))}
         <p className="basis-full text-xs text-muted-foreground">
           {kind === "clip" ? "In seconds of the footage." : "In seconds of the video."}
         </p>
+        {why && (
+          <p id={alert} role="alert" className="flex basis-full items-start gap-2 text-sm">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            {why.text}
+          </p>
+        )}
       </div>
       {kind === "text" && bar.y !== undefined && (
         <p className="text-xs text-muted-foreground">
@@ -140,6 +192,9 @@ function Field(props: {
   /** A number of seconds, a tenth at a time by its arrows. */
   seconds?: boolean;
   disabled: boolean;
+  /** A refusal is about this field; `describedBy` is the sentence's id. */
+  invalid?: boolean;
+  describedBy?: string;
   onCommit: (typed: string) => void;
 }) {
   const id = useId();
@@ -157,15 +212,26 @@ function Field(props: {
       </Label>
       <Input
         id={id}
-        {...(props.seconds ? { type: "number", inputMode: "decimal", step: 0.1, min: 0 } : {})}
+        // Text, not a number field: that drops a decimal comma as it's typed (#423).
+        inputMode={props.seconds ? "decimal" : undefined}
         aria-label={props.name}
+        aria-invalid={props.invalid}
+        aria-describedby={props.describedBy}
         data-hand={props.name ?? props.label}
         className={cn(props.seconds && "w-24 tabular-nums", TOUCH)}
         disabled={props.disabled}
         value={typed ?? props.value}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          // The arrows step a tenth, as a number field's do.
+          const by = props.seconds && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
+          const n = by && secondsOf(typed ?? props.value);
+          if (!by || typeof n !== "number") return;
+          e.preventDefault();
+          setTyped(String(Math.max(0, Math.round((n + by) * 10) / 10)));
+        }}
       />
     </div>
   );
