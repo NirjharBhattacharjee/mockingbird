@@ -38,7 +38,7 @@ export function Player(props: {
   const { thread, state, render, hand, shown } = props;
   const { outputs } = props.video;
   const w = useWorkspace();
-  const asked = useChange(props.video, state.reload);
+  const asked = useChange(props.video, state.reload, `${thread.id}/preview`);
   const working = thread.running || thread.waiting;
   // The last render's shape holds the player's size while the next one loads, so a new
   // preview doesn't make everything under the player jump.

@@ -1,5 +1,8 @@
 import type { ThreadVideo } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
+import { leave, settled } from "./leftover";
+
+const BEFORE = "Something you asked for before you left this conversation wasn't done.";
 
 /**
  * One change to the thread's video at a time. It stays busy after the
@@ -9,9 +12,11 @@ import { useEffect, useRef, useState } from "react";
  * in `error` and nothing else changed, and drops the changes waiting: they
  * were asked for on the understanding that it would be made. Changes still
  * waiting when the editor goes (another conversation opened mid-save) are
- * sent anyway, in order, after the one out (#429).
+ * sent anyway, in order, after the one out (#429). `thread` names what they're
+ * for: a no to one of those is said when that conversation is opened again,
+ * and the next editor of it waits for them before it sends (see `leftover.ts`).
  */
-export function useChange(video: ThreadVideo, reload: () => void) {
+export function useChange(video: ThreadVideo, reload: () => void, thread: string) {
   const latest = useRef(video);
   latest.current = video;
   // `true` while the request is out; then the video it was answered against.
@@ -30,7 +35,8 @@ export function useChange(video: ThreadVideo, reload: () => void) {
     setHeld(true);
     setError(undefined);
     try {
-      sending.current = call();
+      // A conversation reopened while the last editor's changes are still going waits for them.
+      sending.current = settled(thread).then(call);
       await sending.current;
       setHeld(latest.current);
       reload();
@@ -51,17 +57,18 @@ export function useChange(video: ThreadVideo, reload: () => void) {
     if (next) go(next);
   }, [busy]);
 
+  // What the last editor of this conversation was told no to, said now that someone's back.
+  useEffect(() => {
+    void settled(thread).then((no) => no && setError(`${BEFORE} ${no}`));
+  }, [thread]);
+
   useEffect(
     () => () => {
       const rest = waiting.current.splice(0);
-      if (rest.length === 0) return;
-      // A no stops the rest, as it does while the editor is open; with no editor, unsaid.
-      (async () => {
-        await sending.current;
-        for (const call of rest) await call();
-      })().catch(() => {});
+      // The one out and the ones waiting go on without the editor; a no is kept for the next.
+      if (out.current || rest.length > 0) leave(thread, sending.current, rest);
     },
-    [],
+    [thread],
   );
 
   const run = (call: () => Promise<unknown>) => {

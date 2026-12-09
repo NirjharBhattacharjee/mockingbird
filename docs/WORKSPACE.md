@@ -202,7 +202,10 @@ without captions has none to move. Each of those is refused with a
 sentence saying why. The page sends one change at a time: a change made
 while another is saved waits for it, and the timeline's fields stay on
 meanwhile, so the one a person moved to keeps the keyboard (#424).
-A refusal's sentence goes when something else is
+Changes still waiting when the person opens another conversation are sent
+anyway, in order. A refusal of one of those is said when that conversation
+is opened again, and a change made there waits for the ones still going
+before it's sent (#429). A refusal's sentence goes when something else is
 selected or the rows are shut, and a selection whose bar has gone from the
 timeline is let go of, so it isn't selected again when the bar comes back
 by going back to an earlier version (#416).

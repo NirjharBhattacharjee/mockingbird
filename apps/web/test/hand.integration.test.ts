@@ -336,6 +336,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:31");
   }, 30_000);
 
+  const go = (page: Page, title: string) =>
+    page.eval(
+      `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+    );
+
+  test("a change refused after its editor closed is said when the conversation is opened again (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.eval("window.slowFake = 1500");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    // The end is past the footage's, and the conversation is left before the server says no.
+    await fill(page, "Ends at", "700");
+    await go(page, "Short for Instagram");
+    await go(page, "Colour pass");
+    await page.until(q('[data-row="Clips"] button'));
+    await page.until(`document.body.innerText.includes("past the end of the footage")`, 15_000);
+    const text = await page.eval<string>("document.body.innerText");
+    expect(text).toContain(
+      "Something you asked for before you left this conversation wasn't done.",
+    );
+    expect(await versions(page)).toBe(start);
+  }, 30_000);
+
+  test("a change from a reopened conversation waits for the last editor's, which is still saving (#429)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    // The first change takes 1.5 s to save. The second, made once the conversation is open again, is instant.
+    await page.eval("window.slowFake = 1500");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Clips", "Why Lisbon");
+    await fill(page, "Ends at", "50");
+    await go(page, "Short for Instagram");
+    await go(page, "Colour pass");
+    await page.eval("window.slowFake = 0");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    await fill(page, "Ends at", "45");
+    await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${start + 2}`, 15_000);
+    await Bun.sleep(300);
+    // Sent at once, the first would have landed last, and the clip would end at 50.
+    expect(await page.eval<string>(`${hand("Ends at")}.value`)).toBe("45");
+  }, 30_000);
+
   test("a refusal clears when something else is selected or the rows are shut (#416)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);

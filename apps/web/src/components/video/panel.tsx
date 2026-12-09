@@ -68,7 +68,7 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
   const shown = shownOf(video.outputs, render);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Picked>();
-  const change = useChange(video, state.reload);
+  const change = useChange(video, state.reload, thread.id);
   const working = thread.running || thread.waiting;
   const off = working || change.busy;
   /** Where the timeline last sent the player, until the player goes somewhere of its own. */
@@ -94,6 +94,10 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
   useEffect(() => {
     if (picked && tl && !stillThere(tl, picked.kind, picked.id)) setPicked(undefined);
   }, [tl, picked]);
+  // A no said while the rows are shut, such as one left from before the person moved away, opens them.
+  useEffect(() => {
+    if (change.error) setOpen(true);
+  }, [change.error]);
   const hand: Hand = {
     open,
     // What a refusal said is about what was open then, not what's open now (#416).
