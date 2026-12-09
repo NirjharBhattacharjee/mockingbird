@@ -1,4 +1,4 @@
-import type { Answer, Item } from "@mockingbird/wire";
+import type { Answer, Item, Project } from "@mockingbird/wire";
 
 /** One question of an `AskUserQuestion` item, the way the agent asks it. */
 export type Choice = {
@@ -31,9 +31,35 @@ export function answerChoices(
   return { allow: true, input: { ...input, answers } };
 }
 
+/**
+ * Each question's answer (#419): the labels picked, or the words typed under
+ * Other. Typed words take a single choice's place and join a multiple one.
+ */
+export function withOther(
+  choices: Choice[],
+  picked: Record<string, string[]>,
+  typed: Record<string, string>,
+): Record<string, string[]> {
+  return Object.fromEntries(
+    choices.map((c) => {
+      const labels = picked[c.question] ?? [];
+      const words = typed[c.question]?.trim();
+      if (!words) return [c.question, labels];
+      return [c.question, c.multiSelect ? [...labels, words] : [words]];
+    }),
+  );
+}
+
+/** The answer to a question the user put aside: a no, with words the agent can act on. */
+export const ASIDE: Answer = {
+  allow: false,
+  message:
+    "The user put the question aside without answering. Carry on without it, or ask in your reply.",
+};
+
 /** What the user answered, in words: the label they picked for `question`, or whether they allowed it. */
 export function answeredText(answer: Answer, question?: string): string {
-  if (!answer.allow) return "Not allowed";
+  if (!answer.allow) return question === undefined ? "Not allowed" : "Not answered";
   const answers = answer.input?.answers as Record<string, unknown> | undefined;
   const picked = question === undefined ? undefined : answers?.[question];
   return picked === undefined ? "Allowed" : String(picked);
@@ -47,6 +73,36 @@ export function summarize(input: unknown, max = 160): string[] {
     const text = typeof value === "string" ? value : JSON.stringify(value);
     return `${words(key)}: ${clip(text ?? "", max)}`;
   });
+}
+
+/** How a tool's row reads: still working, waiting on the user's answer, done or not. */
+export type Step = { state: "running" | "waiting" | "done" | "failed" };
+
+/**
+ * Each tool row's state by its id. A tool still running when a question after
+ * it waits is waiting for the user (#419): the question is what it's held on.
+ */
+export function steps(items: Item[]): Map<string, Step> {
+  const out = new Map<string, Step>();
+  let turn: Item[] = [];
+  for (const item of items) {
+    if (item.kind === "user") turn = [];
+    turn.push(item);
+    if (item.kind === "tool") out.set(item.id, { state: item.state });
+    if (item.kind === "question" && !item.answer) {
+      const held = turn.findLast((i) => i.kind === "tool" && i.state === "running");
+      if (held) out.set(held.id, { state: "waiting" });
+    }
+  }
+  return out;
+}
+
+/** The page's title: says so while any conversation waits on the user (#419). */
+export function pageTitle(projects: Project[]): string {
+  const waiting = projects.some(
+    (p) => !p.archived && p.threads.some((t) => t.waiting && !t.archived),
+  );
+  return waiting ? "Needs you · mockingbird" : "mockingbird";
 }
 
 /** A tool's name without the prefix an agent adds for tools from another program: `mcp__mockingbird__render` is `render`. */

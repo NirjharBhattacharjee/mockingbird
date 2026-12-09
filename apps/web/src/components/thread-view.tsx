@@ -9,9 +9,9 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react";
-import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { doing } from "@/lib/questions";
+import { doing, steps } from "@/lib/questions";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Composer, type Draft, EMPTY } from "./composer";
@@ -183,6 +183,7 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const last = props.items.length - 1;
+  const rows = useMemo(() => steps(props.items), [props.items]);
 
   // Keep the newest words in view, unless the user has scrolled up to read.
   useLayoutEffect(() => {
@@ -211,6 +212,7 @@ function Conversation(props: { thread: Thread; items: Item[]; children?: ReactNo
             item={item}
             thread={props.thread.id}
             streaming={props.thread.running && n === last && item.kind === "text"}
+            step={rows.get(item.id)}
           />
         ))}
         {props.thread.running && !props.thread.waiting && (

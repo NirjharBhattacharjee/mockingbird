@@ -95,7 +95,9 @@ function conversation(start: number): Item[] {
       kind: "text",
       text: "Before I frame it, pick a look. Here are three that suit an interview:",
     }),
-    i({ kind: "tool", name: "mcp__mockingbird__frames", state: "running", input: { every: 2 } }),
+    i({ kind: "tool", name: "mcp__mockingbird__frames", state: "done", input: { every: 2 } }),
+    // As Claude asks: the question's tool runs until it's answered.
+    i({ kind: "tool", name: "AskUserQuestion", state: "running", input: ASK }),
     i({ kind: "question", title: "Which look?", tool: "AskUserQuestion", input: ASK }),
   ];
 }

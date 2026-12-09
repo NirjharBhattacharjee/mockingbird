@@ -6,6 +6,7 @@ import { Sidebar } from "./components/sidebar";
 import { ThreadView } from "./components/thread-view";
 import { Button } from "./components/ui/button";
 import { type Workspace, WorkspaceContext } from "./lib/context";
+import { pageTitle } from "./lib/questions";
 import type { Transport } from "./lib/transport";
 import { cn } from "./lib/utils";
 
@@ -72,7 +73,10 @@ export function App({ transport: t }: { transport: Transport }) {
   }, [t, current]);
 
   useEffect(() => {
-    if (state) document.documentElement.dataset[READY] = "true";
+    if (!state) return;
+    document.documentElement.dataset[READY] = "true";
+    // So a person in another window can tell a conversation waits on them.
+    document.title = pageTitle(state.projects);
   }, [state]);
 
   // On a phone the list is a drawer over the page: focus goes into it, Escape

@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import type { Item } from "@mockingbird/wire";
+import type { Item, Project } from "@mockingbird/wire";
 import {
+  ASIDE,
   answerChoices,
   answeredText,
   choicesOf,
   doing,
+  pageTitle,
+  steps,
   summarize,
   toolLabel,
+  withOther,
 } from "../src/lib/questions.ts";
 import { fileName } from "../src/lib/utils.ts";
 
@@ -59,6 +63,81 @@ describe("AskUserQuestion", () => {
   test("a plain answer reads as allowed or not", () => {
     expect(answeredText({ allow: true })).toBe("Allowed");
     expect(answeredText({ allow: false })).toBe("Not allowed");
+  });
+
+  test("words typed under Other are the answer: in a single choice's place, beside multiple ones (#419)", () => {
+    const choices = choicesOf("AskUserQuestion", input) ?? [];
+    const answers = withOther(
+      choices,
+      { "Which look?": ["Warm"], "Which platforms?": ["TikTok"] },
+      { "Which look?": "  Sam Rivera  ", "Which platforms?": "YouTube" },
+    );
+    expect(answers).toEqual({
+      "Which look?": ["Sam Rivera"],
+      "Which platforms?": ["TikTok", "YouTube"],
+    });
+    const answer = answerChoices(input, answers);
+    expect(answeredText(answer, "Which look?")).toBe("Sam Rivera");
+    // Nothing typed, or only spaces: the picks stand.
+    expect(withOther(choices, { "Which look?": ["Warm"] }, { "Which look?": " " })).toEqual({
+      "Which look?": ["Warm"],
+      "Which platforms?": [],
+    });
+  });
+
+  test("a question put aside is a no the agent can read, and reads as not answered", () => {
+    expect(ASIDE.allow).toBe(false);
+    expect(ASIDE.allow === false && ASIDE.message).toMatch(/without answering/);
+    expect(answeredText(ASIDE, "Which look?")).toBe("Not answered");
+  });
+});
+
+describe("a conversation's steps", () => {
+  let n = 0;
+  const item = (i: object) => ({ id: `i${++n}`, at: 0, ...i }) as Item;
+  const tool = (name: string, state: string, output?: string) =>
+    item({ kind: "tool", name, state, input: {}, ...(output && { output }) });
+
+  test("a tool held on an unanswered question waits for the user (#419)", () => {
+    const asking = tool("AskUserQuestion", "running");
+    const other = tool("Bash", "running");
+    const list = [
+      item({ kind: "user", text: "go" }),
+      other,
+      asking,
+      item({ kind: "question", title: "Which?", tool: "AskUserQuestion", input: {} }),
+    ];
+    expect(steps(list).get(asking.id)).toEqual({ state: "waiting" });
+    expect(steps(list).get(other.id)).toEqual({ state: "running" });
+    // Once answered it's working again.
+    const answered = list.with(3, { ...(list[3] as object), answer: { allow: true } } as Item);
+    expect(steps(answered).get(asking.id)).toEqual({ state: "running" });
+  });
+
+  test("the page's title says when a conversation waits", () => {
+    const project = (waiting: boolean, archived = false) =>
+      ({
+        id: "p",
+        name: "p",
+        dir: "",
+        videos: [],
+        archived,
+        threads: [
+          {
+            id: "t",
+            project: "p",
+            title: "",
+            agent: "a",
+            running: waiting,
+            waiting,
+            archived: false,
+            updatedAt: 0,
+          },
+        ],
+      }) as Project;
+    expect(pageTitle([project(false)])).toBe("mockingbird");
+    expect(pageTitle([project(false), project(true)])).toBe("Needs you · mockingbird");
+    expect(pageTitle([project(true, true)])).toBe("mockingbird");
   });
 });
 

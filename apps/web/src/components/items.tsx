@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
+  CircleHelp,
   CircleStop,
   LoaderCircle,
   Paperclip,
@@ -10,21 +11,23 @@ import {
 import { memo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { toolLabel } from "@/lib/questions";
+import { type Step, toolLabel } from "@/lib/questions";
 import { cn, fileName } from "@/lib/utils";
 import { QuestionCard } from "./question";
 
 type Of<K extends Item["kind"]> = Extract<Item, { kind: K }>;
 
-/** One item of a conversation. `streaming` marks the reply that's still arriving. */
+/** One item of a conversation. `streaming` marks the reply that's still arriving, `step` how a tool's row reads. */
 export function ItemView({
   item,
   thread,
   streaming,
+  step,
 }: {
   item: Item;
   thread: string;
   streaming: boolean;
+  step?: Step;
 }) {
   switch (item.kind) {
     case "user":
@@ -32,7 +35,7 @@ export function ItemView({
     case "text":
       return <AgentText text={item.text} streaming={streaming} />;
     case "tool":
-      return <ToolRow item={item} />;
+      return <ToolRow item={item} step={step ?? { state: item.state }} />;
     case "question":
       return <QuestionCard item={item} thread={thread} />;
     case "end":
@@ -83,21 +86,29 @@ const AgentText = memo(function AgentText({
   );
 });
 
-function ToolRow({ item }: { item: Of<"tool"> }) {
+const STEP: Record<Step["state"], string> = {
+  running: "Working",
+  waiting: "Waiting for you",
+  done: "Done",
+  failed: "Didn't work",
+};
+
+function ToolRow({ item, step }: { item: Of<"tool">; step: Step }) {
   const [open, setOpen] = useState(false);
   const detail = item.input !== undefined || item.output;
   const status = {
     running: (
       <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-label="Running" />
     ),
+    waiting: <CircleHelp className="size-4 text-warning" aria-label="Waiting" />,
     done: <Check className="size-4 text-success" aria-label="Done" />,
     failed: <CircleAlert className="size-4 text-destructive" aria-label="Failed" />,
-  }[item.state];
+  }[step.state];
   return (
     <div
       className={cn(
         "rounded-lg border bg-card text-sm",
-        item.state === "failed" && "border-destructive/40",
+        step.state === "failed" && "border-destructive/40",
       )}
     >
       <button
@@ -109,9 +120,7 @@ function ToolRow({ item }: { item: Of<"tool"> }) {
       >
         {status}
         <span className="min-w-0 flex-1 truncate font-medium">{toolLabel(item.name)}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {{ running: "Working", done: "Done", failed: "Didn't work" }[item.state]}
-        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">{STEP[step.state]}</span>
         {detail && (
           <ChevronRight
             className={cn(

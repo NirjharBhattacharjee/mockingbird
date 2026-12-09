@@ -94,6 +94,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     ).toContain("Warm film");
   }, 30_000);
 
+  test("a question takes a typed answer, and the title and its step say it waits (#419)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t1");
+    await page.until(`document.body.innerText.includes("Which look should the short have?")`);
+    expect(await page.eval<string>("document.title")).toBe("Needs you · mockingbird");
+    expect(await text(page)).toContain("Waiting for you");
+    await page.type('section input[type="text"]', "Sam Rivera");
+    await page.click("Send answers", "section button");
+    await page.until(`document.body.innerText.includes("Thanks, carrying on")`);
+    expect(
+      await page.eval<string>(
+        `[...document.querySelectorAll('[role="log"] section')].at(-1).innerText`,
+      ),
+    ).toContain("Sam Rivera");
+    expect(await page.eval<string>("document.title")).toBe("mockingbird");
+    expect(await text(page)).not.toContain("Waiting for you");
+  }, 30_000);
+
   test("sending a message streams the reply", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t4");
     await page.until(`document.body.innerText.includes("What should we do with your video?")`);

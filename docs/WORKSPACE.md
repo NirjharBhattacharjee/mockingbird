@@ -398,7 +398,10 @@ tool, or to choose between options), and the engine's, when a tool needs
 the user's own answer (approving a look). The engine asks through the
 agent's client and never through the model, as it does in any MCP client,
 and the driver puts that question in the conversation. Both kinds wait
-there for the user, and a turn that ends first answers them no. With an
+there for the user, and a turn that ends first answers them no. A question
+with choices also takes a typed answer under Other, and the user can put it
+aside, which answers it no. While any question waits, the page's title and
+the step held on it say so. With an
 ACP agent the engine's question goes to that agent's own client, and the
 protocol gives the driver no message that carries it. Whether it reaches
 the user then depends on the agent, and that hasn't been checked for
