@@ -49,12 +49,11 @@ function nearest(words: Word[], at: number): number {
   return best;
 }
 
-/** The words of source `path` with `fixes` put in. */
-export function fixed(words: Word[], fixes: Fix[] | undefined, path: string): Word[] {
-  const mine = fixes?.filter((f) => f.path === path) ?? [];
-  if (!mine.length) return words;
+/** `words` with the fixes of their source put in. */
+function put(words: Word[], fixes: Fix[] = []): Word[] {
+  if (!fixes.length) return words;
   const out = [...words];
-  for (const f of mine) {
+  for (const f of fixes) {
     const i = nearest(words, f.at);
     const w = words[i];
     if (w) out[i] = { ...w, word: dress(w.word, f.word) };
@@ -62,17 +61,38 @@ export function fixed(words: Word[], fixes: Fix[] | undefined, path: string): Wo
   return out;
 }
 
+/** The words of source `path` with `fixes` put in, both paths absolute, as `compile` gives them. */
+export const fixed = (words: Word[], fixes: Fix[] | undefined, path: string) =>
+  put(
+    words,
+    fixes?.filter((f) => f.path === path),
+  );
+
+/**
+ * Whether two paths in a project are one source. The engine's `words` resolves
+ * a path from the project's folder and gives one list for every spelling of a
+ * file (`a.mp4`, `./a.mp4`, absolute), so the same list is the same source.
+ */
+const sameSource = (words: Words, a: string, b: string) => a === b || words(a) === words(b);
+
 /** The words a project hears: each source's, with its fixes put in. */
 export const heard =
   (p: Project, words: Words): Words =>
   (path) =>
-    fixed(words(path), p.words, path);
+    put(
+      words(path),
+      p.words?.filter((f) => sameSource(words, f.path, path)),
+    );
 
 /** A fixed word as it may be written: some text, on one line. */
 function written(v: unknown, what: string): string {
   const w = str(v, what).trim();
-  if (!w || /[\r\n]/.test(w) || w.length > 100)
+  if (!w || /[\r\n\u2028\u2029]/.test(w) || w.length > 100)
     fail(`${what} must be the word as it should read, on one line; got ${JSON.stringify(v)}`);
+  if (/[{}<>*\p{Cc}]/u.test(w))
+    fail(
+      `${what} can't have { } < > * or a control character such as a tab, which captions can't show as written; got ${JSON.stringify(v)}`,
+    );
   return w;
 }
 
@@ -123,6 +143,7 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
     }
   } else {
     if (a.clip === undefined || a.at === undefined) fail(`${what}: give text, or clip and at`);
+    if (a.all === true) fail(`${what}: all goes with text; clip and at name one word`);
     const c = findClip(p, a.clip);
     const t = c.from + num(a.at, `${what}.at`, 0, lengthOf(c)) * (c.speed ?? 1);
     // The word said at that moment, or the nearest one within half a second.
@@ -135,9 +156,11 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
     // The word as Whisper heard it, before any fix: a fix back to it is no fix.
     const raw = words(path)[nearest(words(path), w.start)] ?? w;
     const at = Math.round(raw.start * 1000) / 1000;
-    const rest = (p.words ?? []).filter((f) => !(f.path === path && Math.abs(f.at - at) < 1e-3));
+    const was = p.words?.find((f) => Math.abs(f.at - at) < 1e-3 && sameSource(words, f.path, path));
+    const rest = (p.words ?? []).filter((f) => f !== was);
     const same = dress(raw.word, word).trim() === raw.word.trim();
-    p.words = same ? rest : [...rest, { path, at, word }];
+    // A fix made again keeps its path as first written, so versions see one fix.
+    p.words = same ? rest : [...rest, { path: was?.path ?? path, at, word }];
   }
   if (!p.words?.length) delete p.words;
 }

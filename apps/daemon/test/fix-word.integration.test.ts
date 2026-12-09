@@ -40,7 +40,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("fix_word (integration)", 
         project,
         ops: [{ op: "fix_word", text: "world", word: "planet" }],
       });
-      expect(outline).toContain("words fixed by hand: 1");
+      expect(outline).toContain("word fixes saved: 1");
       const said = (await tool("transcribe").run({ project })).toLowerCase();
       expect(said).toContain("hello planet");
       expect(said).not.toContain("world");

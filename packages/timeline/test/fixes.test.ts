@@ -34,7 +34,7 @@ describe("fix_word", () => {
     expect(read).toContain("Today Gemini ships,");
     // Only the one asked for: the other is in c2.
     expect(read).toContain("and Jemini wins.");
-    expect(outline(p, "p.json")).toContain("words fixed by hand: 1");
+    expect(outline(p, "p.json")).toContain("word fixes saved: 1");
   });
 
   test("said twice, it asks which unless all: true; by time in a clip it takes the word there", () => {
@@ -76,6 +76,47 @@ describe("fix_word", () => {
     expect(fixed(said, fixes, "a.mp4")[1]?.word).toBe(" Gemini");
     expect(fixed(said, [{ ...fixes[0], at: 3.5 } as never], "a.mp4")).toEqual(said);
     expect(fixed(said, fixes, "b.mp4")).toBe(said);
+  });
+
+  test("a fix reaches every spelling of its source, and is replaced or dropped through any", () => {
+    // As the engine hears: a path from the project's folder, one list a file.
+    const at = (path: string) => resolve("/p", path);
+    const resolved = (path: string) => (at(path) === at("a.mp4") ? said : []);
+    const spelt = check({
+      version: 1,
+      clips: ["a.mp4", "./a.mp4", at("a.mp4")].map((path, i) => ({
+        id: `c${i + 1}`,
+        path,
+        from: 0,
+        to: 1.35,
+      })),
+    });
+    const op = (p: Project, o: Record<string, unknown>) =>
+      apply(p, [{ op: "fix_word", ...o }], resolved).project;
+    const p = op(spelt, { text: "ships", clip: "c1", word: "launches" });
+    const read = transcript(p, "/p/p.json", resolved);
+    expect(read.match(/launches,/g)).toHaveLength(3);
+    const cut = apply(p, [{ op: "cut_words", text: "launches", clip: "c2" }], resolved);
+    expect(cut.notes[0]).toStartWith('cut "launches,"');
+    const again = op(p, { text: "launches", clip: "c2", word: "sails" });
+    expect(again.words).toEqual([{ path: "a.mp4", at: 0.95, word: "sails" }]);
+    expect(op(again, { text: "sails", clip: "c3", word: "ships" }).words).toBeUndefined();
+  });
+
+  test("clip and at name one word, so all: true is refused", () => {
+    expect(() => fix(talk(), { clip: "c1", at: 0.6, all: true, word: "Gemini" })).toThrow(
+      "ops[0] (fix_word): all goes with text",
+    );
+  });
+
+  test("a fixed word holds no caption markup or control characters", () => {
+    for (const c of ["{", "}", "<", ">", "*", "\t", "\u0007"])
+      expect(() => fix(talk(), { text: "ships", word: `a${c}b` })).toThrow("word can't have");
+    for (const c of ["\u2028", "\u2029"])
+      expect(() => fix(talk(), { text: "ships", word: `a${c}b` })).toThrow("on one line");
+    expect(() => check({ ...talk(), words: [{ path: "a.mp4", at: 1, word: "*x*" }] })).toThrow(
+      "words[0].word can't have",
+    );
   });
 
   test("needs the engine's words, and a word on one line", () => {

@@ -1226,7 +1226,7 @@ export function outline(p: Project, file: string): string {
       ? `captions on${p.captions.perCue ? ` (${p.captions.perCue} a cue)` : ""}`
       : undefined,
     p.level ? `sources levelled to ${p.level.target} LUFS` : undefined,
-    p.words && `words fixed by hand: ${p.words.length}`,
+    p.words && `word fixes saved: ${p.words.length}`,
     p.look
       ? p.look.skipped
         ? `look skipped ${lookBy(p.look)}`
