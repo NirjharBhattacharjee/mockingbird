@@ -1,6 +1,6 @@
 import type { Agent, AgentEvent, Session, ToolServer } from "@mockingbird/agents";
 import type { Workspace, WorkspaceThread } from "@mockingbird/store";
-import { saveVersion } from "@mockingbird/versions";
+import { plainText, saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
 import { startOptions } from "./instructions.ts";
 import { recordUsage } from "./usage.ts";
@@ -70,9 +70,11 @@ type Turn = {
 };
 type Live = { session?: Session; turn?: Turn };
 
+export { plainText };
+
 /** A thread's title from what the user wrote: the first line, cut at a word when it's long. */
 export function titleOf(text: string, max = 60): string {
-  const line = text.trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
+  const line = plainText(text).trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
   if (line.length <= max) return line;
   const cut = line.slice(0, max);
   return `${cut.slice(0, cut.lastIndexOf(" ") > max / 2 ? cut.lastIndexOf(" ") : max)}…`;

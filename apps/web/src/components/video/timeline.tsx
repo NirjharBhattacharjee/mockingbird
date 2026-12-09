@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { spanOf } from "@/lib/hand";
 import { CAPTIONS } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { damagedSaid } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Inspector, type Kind } from "./inspector";
@@ -116,10 +117,19 @@ export function TimelineView(props: {
           </Button>
         )}
       </div>
-      {empty || !tl ? (
-        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-          Nothing is on the timeline yet.
+      {video.damaged?.map((name) => (
+        <p key={name} role="alert" className="flex items-start gap-2 text-sm">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+          {damagedSaid(name, (video.damaged?.length ?? 0) + video.timelines.length > 1)}
         </p>
+      ))}
+      {empty || !tl ? (
+        // A damaged video isn't empty: what's wrong with it is said above.
+        !(video.damaged?.length && video.timelines.length === 0) && (
+          <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+            Nothing is on the timeline yet.
+          </p>
+        )
       ) : (
         <div className="grid gap-1.5">
           <Row

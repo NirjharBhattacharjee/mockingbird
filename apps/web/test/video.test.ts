@@ -5,6 +5,7 @@ import {
   ago,
   blocks,
   clock,
+  damagedSaid,
   emptied,
   madeWhen,
   refreshes,
@@ -152,4 +153,9 @@ test("a video emptied under its render has nothing to preview (#403)", () => {
   // A render of another video is still that video's picture.
   expect(emptied(o, tl("Short", 0))).toBe(false);
   expect(emptied(undefined, tl("Film", 0))).toBe(false);
+});
+
+test("a damaged video is named only when there's more than one video", () => {
+  expect(damagedSaid("Film", false)).toStartWith("This video's file is damaged");
+  expect(damagedSaid("Film", true)).toStartWith("The file of the video Film is damaged");
 });

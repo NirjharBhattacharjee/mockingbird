@@ -251,3 +251,48 @@ test("keeping a thread's edit makes it the project's, as a version that can be g
   expect(keep(idea, "Again")).toBe("Kept: Again");
   expect(keep(idea, "Again")).toBe("Already the project's edit.");
 });
+
+test("a control character in a title's words or a note doesn't stop a version being saved", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  edit(file, [{ op: "add", type: "text", text: "bad\u0000 one", from: 0, to: 1 }]);
+  expect(saveVersion(dir)).toBe('Text "bad one" added at 0:00.0');
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  expect(saveVersion(dir, "Kept: odd\u0000 name\u0007")).toBe("Kept: odd name");
+  expect(versions(dir)[0]?.title).toBe("Kept: odd name");
+  expect(git(dir, ["status", "--porcelain"]).out).toBe("");
+});
+
+test("keeping changes nothing in the project when its version can't be saved", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+  saveVersion(idea);
+  // A picture made in the thread, which keeping copies into the project folder.
+  writeFileSync(join(idea, "title-motion-1.mp4"), "made here");
+  edit(join(idea, "project.json"), [
+    { op: "add", type: "insert", path: "title-motion-1.mp4", from: 0, to: 1 },
+  ]);
+  saveVersion(idea);
+  writeFileSync(join(dir, "b.mp4"), "the project's own");
+  const before = readFileSync(file, "utf8");
+  // As git for Windows sets it for everyone: a file put back mustn't come back with CRLF.
+  git(dir, ["config", "core.autocrlf", "true"]);
+  // Both folders are saved already; only the kept version itself fails to save.
+  git(dir, ["config", "user.name", ""]);
+  const error = (() => {
+    try {
+      keep(idea, "Add a title");
+    } catch (e) {
+      return (e as Error).message;
+    }
+  })();
+  expect(error).toBe("This edit couldn't be kept, so nothing was changed.");
+  expect(readFileSync(file, "utf8")).toBe(before);
+  expect(git(dir, ["status", "--porcelain"]).out).toBe("");
+  expect(existsSync(join(dir, "title-motion-1.mp4"))).toBe(false); // what keeping copied is gone
+  expect(readFileSync(join(dir, "b.mp4"), "utf8")).toBe("the project's own"); // what was there stays
+  git(dir, ["config", "user.name", "mockingbird"]);
+  expect(keep(idea, "Add a title")).toBe("Kept: Add a title");
+});

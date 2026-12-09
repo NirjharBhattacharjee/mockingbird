@@ -3,10 +3,12 @@ export {
   goBack,
   initProject,
   ownCopy,
+  plainText,
   projectId,
   projectOf,
   saveNow,
   saveVersion,
+  unsaved,
   type Version,
   versions,
 } from "./git.ts";

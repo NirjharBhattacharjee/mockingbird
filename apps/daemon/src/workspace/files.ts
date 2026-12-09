@@ -4,6 +4,7 @@ import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import { importFile, kindOf, library, linkThreads } from "./library.ts";
+import { FOLDER_GONE } from "./projects.ts";
 import { renders, send } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -138,6 +139,7 @@ export function files(ctx: Context & { home: string }) {
   return {
     async get(p: WorkspaceProject, what: string, req: Request, url: URL): Promise<Response> {
       const q = url.searchParams;
+      if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
       if (what === "") return Response.json(list(p));
       if (what === "file") {
         const found = file(p, q.get("path"));
@@ -164,8 +166,25 @@ export function files(ctx: Context & { home: string }) {
       const given = (body as Partial<ImportFiles> | null)?.files;
       const paths = Array.isArray(given) && given.every((f) => typeof f === "string" && f !== "");
       if (!paths || given.length === 0) throw new Refuse(400, "Pick the files to add.");
-      const had = new Set(library(p.dir).map((i) => i.path));
       const uploads = join(ctx.home, "uploads");
+      // A file a browser sent was put on this computer only to be brought in. In or refused,
+      // the copy it was sent as isn't kept. Only that upload's own folder is removed.
+      const drop = (source: string) => {
+        const sent = resolve(source);
+        const [folder, ...rest] = relative(uploads, sent).split(sep);
+        if (isAbsolute(source) && sent.startsWith(uploads + sep) && folder && rest.length === 1) {
+          try {
+            rmSync(join(uploads, folder), { recursive: true, force: true });
+          } catch {
+            // The file is in or refused all the same. What's left is a copy in mockingbird's own folder.
+          }
+        }
+      };
+      if (!existsSync(p.dir)) {
+        for (const source of given as string[]) drop(source);
+        throw new Refuse(404, FOLDER_GONE);
+      }
+      const had = new Set(library(p.dir).map((i) => i.path));
       // ponytail: importFile copies in this process, so a big file from another disk holds every
       // request until it's in (on one disk it's a clone, and instant). Copy in a worker if that's felt.
       const one = (source: string): Imported => {
@@ -197,17 +216,7 @@ export function files(ctx: Context & { home: string }) {
       };
       const out = (given as string[]).map((source) => {
         const done = one(source);
-        // A file a browser sent was put on this computer only to be brought in. In or refused,
-        // the copy it was sent as isn't kept.
-        const sent = resolve(source);
-        const [folder, ...rest] = relative(uploads, sent).split(sep);
-        if (isAbsolute(source) && sent.startsWith(uploads + sep) && folder && rest.length === 1) {
-          try {
-            rmSync(join(uploads, folder), { recursive: true, force: true });
-          } catch {
-            // The file is in or refused all the same. What's left is a copy in mockingbird's own folder.
-          }
-        }
+        drop(source);
         return done;
       });
       // A thread that has no link to a library folder yet gets one: it was started before the

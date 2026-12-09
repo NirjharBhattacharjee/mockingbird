@@ -75,6 +75,8 @@ export type Project = {
   dir: string;
   videos: Video[];
   archived: boolean;
+  /** Its folder can't be found (#415): moved, renamed or deleted. Opening it where it is brings it back. */
+  missing?: true;
   /** Newest first. */
   threads: Thread[];
 };
@@ -146,6 +148,14 @@ export type ThreadVideo = {
   canKeep: boolean;
   /** The draft being rendered for the page now (#384), if one is. */
   rendering?: Rendering;
+  /** Videos whose project file can't be read (#415). Their timeline isn't in `timelines`. */
+  damaged?: string[];
+  /**
+   * The thread holds changes no version has (#428, #415): a version that
+   * couldn't be saved, or a file changed by something else. The latest
+   * version can be gone back to.
+   */
+  unsaved?: true;
 };
 
 /** A draft on its way: which video, and how far along from 0 to 1 once that's known. */

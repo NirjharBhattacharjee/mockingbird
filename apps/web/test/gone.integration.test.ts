@@ -1,0 +1,87 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildPage, GIT_WORDS, launch } from "./browser.ts";
+
+/**
+ * A video whose project file is damaged, and a project whose folder was
+ * moved (#415), on the real server with the scripted agent: the page says
+ * what's wrong and how to get back, and nothing moves on its own.
+ */
+
+const root = mkdtempSync(join(tmpdir(), "web-gone-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "folders and files gone (integration)",
+  () => {
+    test("a damaged video says so and goes back, and a moved project is found again", async () => {
+      process.env.MOCKINGBIRD_PROJECTS = join(root, "projects");
+      const { startServer } = await import("../../daemon/src/workspace/server.ts");
+      const { scripted } = await import("../../../packages/agents/src/index.ts");
+      const server = await startServer({
+        home: join(root, "home"),
+        agents: [scripted()],
+        page: buildPage(),
+      });
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open("about:blank");
+          // Wide enough for the video beside the conversation.
+          await page.view({ width: 1440, height: 900 });
+          await page.goto(server.url);
+          const body = () => page.eval<string>("document.body.innerText");
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          await page.click("New project");
+          await page.type('[role="dialog"] input', "Gone film");
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(
+            `document.body.innerText.includes("No versions yet") || document.querySelector('section[aria-label="Video"] ol > li')`,
+          );
+
+          // A damaged project file: the timeline says so, and the newest version can be gone back to.
+          const [file] = new Bun.Glob("**/videos/*/project.json").scanSync(
+            join(root, "home", "threads"),
+          );
+          writeFileSync(join(root, "home", "threads", file ?? ""), "{ not json");
+          await page.eval("window.old = true; location.reload()");
+          await page.until(
+            `!window.old && document.body.innerText.includes("This video's file is damaged")`,
+          );
+          expect(await body()).not.toContain("Nothing is on the timeline yet.");
+          expect(await body()).toContain("aren't a version yet");
+          await page.click("Go back to this", '[aria-label="Video"] button');
+          await page.click("Go back", '[role="dialog"] button:not([aria-label])');
+          await page.until(`!document.body.innerText.includes("This video's file is damaged")`);
+          await page.until(`document.body.innerText.includes("Nothing is on the timeline yet.")`);
+
+          // A moved project folder: marked, and pointing at where it went brings it back.
+          const was = join(root, "projects", "Gone film");
+          const moved = join(root, "projects", "Gone film, moved");
+          renameSync(was, moved);
+          await page.eval("window.old = true; location.reload()");
+          await page.until(
+            `!window.old && document.body.innerText.includes("This project's folder can't be found")`,
+          );
+          await page.click("Find its folder", "nav button");
+          await page.until(`document.querySelector('[role="dialog"] input')`);
+          await page.type('[role="dialog"] input', moved);
+          await page.click("Open", '[role="dialog"] button');
+          await page.until(
+            `!document.body.innerText.includes("This project's folder can't be found")`,
+          );
+          expect(await page.eval<number>(`document.querySelectorAll("nav section").length`)).toBe(
+            1,
+          );
+          expect(await body()).not.toMatch(GIT_WORDS);
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await server.stop();
+      }
+    }, 60_000);
+  },
+);
