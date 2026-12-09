@@ -7,6 +7,7 @@ import { agentsView } from "./agents.ts";
 import { api } from "./api.ts";
 import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts";
 import { drafts, type StartDraft } from "./draft.ts";
+import type { Probe } from "./hand.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
 import { type Context, runs } from "./runs.ts";
@@ -24,6 +25,8 @@ export type ServerOptions = {
   page?: string;
   /** What renders a draft for the page, when not the engine: a test's stand-in. */
   draft?: StartDraft;
+  /** What measures a clip's footage, when not ffprobe: a test's stand-in. */
+  probe?: Probe;
 };
 export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
 
@@ -51,8 +54,9 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
 
   const agents = o.agents ?? defaultAgents();
   const about = agentsView(ws, agents);
-  const ctx: Context & { home: string } = {
+  const ctx: Context & { home: string; probe?: Probe } = {
     home,
+    ...(o.probe && { probe: o.probe }),
     ws,
     agents,
     heard: about.heard,
@@ -112,8 +116,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
         if (typeof m?.thread !== "string") return;
         if (m.type === "unwatch") socket.unsubscribe(topic(m.thread));
         if (m.type !== "watch") return;
-        // A page watches the conversation the user opened in it.
-        ctx.ws.openThread(m.thread);
+        // A page watches the conversation the user opened in it; one reconnecting opened nothing.
+        if (m.again !== true) ctx.ws.openThread(m.thread);
         // The snapshot and the subscription in one step, so no message falls between them.
         const items = turns.items(m.thread);
         socket.send(

@@ -5,6 +5,7 @@ import { type Agent, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage, ThreadVideo } from "@mockingbird/wire";
 import type { StartDraft } from "../src/workspace/draft.ts";
+import type { Probe } from "../src/workspace/hand.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
@@ -79,7 +80,13 @@ export const FIRST = [
 
 /** A server with a project and a thread of it, a socket watching the thread, and a stand-in engine. */
 export async function setup(
-  o: { agents?: Agent[]; first?: unknown[]; real?: boolean; footage?: (f: string) => void } = {},
+  o: {
+    agents?: Agent[];
+    first?: unknown[];
+    real?: boolean;
+    footage?: (f: string) => void;
+    probe?: Probe;
+  } = {},
 ) {
   const home = temp();
   process.env.MOCKINGBIRD_PROJECTS = temp();
@@ -89,6 +96,7 @@ export async function setup(
     port: 0,
     agents: o.agents ?? [scripted()],
     ...(!o.real && { draft: engine.start }),
+    ...(o.probe && { probe: o.probe }),
   });
   servers.push(r);
   const base = `http://127.0.0.1:${r.port}`;

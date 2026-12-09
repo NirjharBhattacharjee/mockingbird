@@ -131,7 +131,7 @@ CREATE TABLE thread (
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,      -- a message sent or a turn over; the list puts the latest first
   archived_at  INTEGER,               -- settled; its folder stays
-  opened_at    INTEGER                -- the user opened it in a window; a new window opens the latest
+  opened_at    INTEGER                -- the user opened it in a window (not a page reconnecting); a new window opens the latest
 );
 CREATE INDEX thread_project ON thread (project_id);
 

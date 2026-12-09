@@ -210,6 +210,23 @@ test("new threads are numbered until their first message names them (#410)", asy
   expect(await titles()).toEqual(["tighten the intro", "New thread 2"]);
 });
 
+test("a page watching again after reconnecting opens nothing (#442)", async () => {
+  const { r, call } = await start();
+  const projectId = await project(call);
+  const a = (await call(`/api/projects/${projectId}/threads`, {})).json.thread as string;
+  const b = (await call(`/api/projects/${projectId}/threads`, {})).json.thread as string;
+  const s = await socket(r);
+  const opened = (id: string) => s.state().projects[0]?.threads.find((t) => t.id === id)?.openedAt;
+  s.watch(a);
+  s.watch(b);
+  await until(() => s.got.filter((m) => m.type === "thread").length === 2);
+  s.ws.send(JSON.stringify({ type: "watch", thread: a, again: true }));
+  await until(() => s.got.filter((m) => m.type === "thread").length === 3);
+  await call(`/api/threads/${b}`, { title: "B" }); // a change, so the state is sent again
+  await until(() => opened(b) !== undefined);
+  expect(opened(b) ?? 0).toBeGreaterThan(opened(a) ?? 0);
+});
+
 test("deleting a thread is refused while it works, then takes its folder and conversation (#410)", async () => {
   const long: Script = () =>
     Array.from({ length: 200 }, () => ({ type: "text" as const, id: "t", delta: "." }));

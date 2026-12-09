@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,6 +30,7 @@ import {
   threads,
   versions,
 } from "../src/index.ts";
+import { unlinkLibrary } from "../src/links.ts";
 
 const dirs: string[] = [];
 const temp = () => {
@@ -293,6 +295,36 @@ test("a delete cut short after the folder went finishes on the next try", () => 
   rmSync(lock);
   removeThread(dir, "idea");
   expect(git(dir, ["branch", "--list", "idea"]).out).toBe("");
+  expect(git(dir, ["config", "--get", "branch.idea.mockingbirdDeleting"]).out).toBe("");
+});
+
+test("every link in a thread goes before its folder, a deep one too, never what it points at (#442)", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  const outside = join(temp(), "clips");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "a.mp4"), "footage");
+  mkdirSync(join(idea, "videos", "intro"), { recursive: true });
+  const deep = join(idea, "videos", "intro", "clips");
+  symlinkSync(outside, deep, "junction");
+  unlinkLibrary(idea);
+  expect(lstatSync(deep, { throwIfNoEntry: false })).toBeUndefined();
+  symlinkSync(outside, deep, "junction");
+  removeThread(dir, "idea");
+  expect(existsSync(idea)).toBe(false);
+  expect(readFileSync(join(outside, "a.mp4"), "utf8")).toBe("footage");
+});
+
+test("a thread whose branch was deleted some other way is still removed, by its folder (#442)", () => {
+  const { dir } = project();
+  saveVersion(dir);
+  const idea = newThread(dir, "idea", join(temp(), "threads"));
+  git(idea, ["checkout", "-q", "--detach"]);
+  git(dir, ["branch", "-D", "idea"]);
+  removeThread(dir, "idea", idea);
+  expect(existsSync(idea)).toBe(false);
+  expect(git(dir, ["worktree", "list"]).out).not.toContain(idea);
   expect(git(dir, ["config", "--get", "branch.idea.mockingbirdDeleting"]).out).toBe("");
 });
 

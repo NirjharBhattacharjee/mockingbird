@@ -302,8 +302,8 @@ export type Desktop = {
  */
 export const READY = "ready";
 
-/** Page to server, over the WebSocket. Watching a thread gets its `thread` snapshot, then its changes. */
-export type ClientMessage = { type: "watch"; thread: string } | { type: "unwatch"; thread: string };
+/** Page to server, over the WebSocket. A watch gets a `thread` snapshot, then changes; `again`: a reconnect. */
+export type ClientMessage = { type: "watch" | "unwatch"; thread: string; again?: true };
 
 /** Server to page, over the WebSocket. */
 export type ServerMessage =

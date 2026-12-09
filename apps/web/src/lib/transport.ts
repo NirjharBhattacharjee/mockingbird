@@ -117,8 +117,8 @@ export function http(): Transport {
     ws.onopen = () => {
       wait = 500;
       set("up");
-      // The server forgets what a closed socket watched, so say it again.
-      for (const thread of watching) say({ type: "watch", thread });
+      // The server forgets what a closed socket watched, so say it again: not a new opening.
+      for (const thread of watching) say({ type: "watch", thread, again: true });
     };
     ws.onmessage = (e) => {
       const m = JSON.parse(String(e.data)) as ServerMessage;

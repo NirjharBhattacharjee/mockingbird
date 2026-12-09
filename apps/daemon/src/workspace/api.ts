@@ -18,7 +18,7 @@ import { type AgentsView, describe } from "./agents.ts";
 import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import { files } from "./files.ts";
-import { hand } from "./hand.ts";
+import { hand, type Probe } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
@@ -31,16 +31,20 @@ const str = (v: unknown): v is string => typeof v === "string" && plainText(v).t
 const UNREAD = "That request couldn't be read. Reload the page and try again.";
 
 export function api(
-  ctx: Context & { home: string },
+  ctx: Context & { home: string; probe?: Probe },
   turns: Runs,
   drafts: Drafts,
   about: AgentsView,
 ) {
   const { ws } = ctx;
   const side = video(ctx, turns, drafts);
-  const byHand = hand(ctx, turns, drafts);
-  const library = files(ctx);
   const gone = deleter(ctx, turns, drafts);
+  const still = (id: string) => {
+    gone.check(id);
+    findThread(id);
+  };
+  const byHand = hand(ctx, turns, drafts, still, ctx.probe);
+  const library = files(ctx);
 
   const thread = (t: WorkspaceThread): Thread => ({
     id: t.id,
