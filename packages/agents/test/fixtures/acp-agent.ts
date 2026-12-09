@@ -14,7 +14,8 @@ import { join } from "node:path";
  *   echo  says what it was started with and sent
  * `--no-load` makes it an agent that can't load a session, and
  * `--signed-out` one that wants a sign-in before a new session, `--log-in` one
- * that says so in words, and `--refused` one whose provider has ended the client.
+ * that says so in words, `--refused` one whose provider has ended the client, and
+ * `--refusal=<words>` one that refuses a new session with those words.
  */
 
 type Message = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown };
@@ -174,11 +175,14 @@ for await (const line of console) {
     });
   } else if (m.method === "session/new") {
     started = params;
-    const refusal = flags.has("--log-in")
-      ? "Please log in with your Google account first.\nSecond line."
-      : flags.has("--refused")
-        ? "This client is no longer supported for Fake Assist for individuals. Please move to the Other suite: https://other.example\nSecond line."
-        : flags.has("--signed-out") && "Authentication required";
+    const said = [...flags].find((f) => f.startsWith("--refusal="))?.slice("--refusal=".length);
+    const refusal = said
+      ? said
+      : flags.has("--log-in")
+        ? "Please log in with your Google account first.\nSecond line."
+        : flags.has("--refused")
+          ? "This client is no longer supported for Fake Assist for individuals. Please move to the Other suite: https://other.example\nSecond line."
+          : flags.has("--signed-out") && "Authentication required";
     if (refusal) {
       send({ id, error: { code: -32000, message: refusal } });
     } else send({ id, result: { sessionId: `ses_new${++sessions}` } });

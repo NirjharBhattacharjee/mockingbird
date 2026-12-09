@@ -226,6 +226,21 @@ test("an agent that dies, isn't signed in, can't start or isn't installed says s
     },
   ]);
 
+  for (const words of [
+    "You must be signed in to continue.",
+    "not signed in",
+    "Signing in failed.",
+    "Logging in failed.",
+  ]) {
+    expect(await all(start({}, `--refusal=${words}`).send({ text: "hi" }))).toEqual([
+      {
+        type: "done",
+        reason: "failed",
+        error: `Fake couldn't sign in. Run ${process.execPath} in a terminal once to sign in, then try again. It said: ${words}`,
+      },
+    ]);
+  }
+
   // A refusal of the account or the client isn't about signing in: its words, and no advice (#417).
   const refused = await all(start({}, "--refused").send({ text: "hi" }));
   expect(refused).toEqual([

@@ -108,7 +108,8 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
     }
     // Signing in again helps only when the agent's own words are about signing in. A
     // refusal of the account or the client isn't fixed by it, so those words stand alone (#417).
-    return bare || /\b(sign|log)(ged)?[ -]?in\b|\bauthenticat|\bcredential/i.test(line)
+    return bare ||
+      /\b(sign(ed|ing)?|log(ged|ging)?)[ -]?in\b|\bauthenticat|\bcredential/i.test(line)
       ? `${o.name} couldn't sign in. Run ${o.command} in a terminal once to sign in, then try again.${said}`
       : `${o.name} couldn't go on.${said}`;
   };

@@ -86,3 +86,15 @@ test("stop ends a reply for good: no word and no second ending comes after it", 
   expect(seen.items.flatMap((i) => (i.kind === "end" ? [i.reason] : []))).toEqual(["stopped"]);
   expect(seen.state?.projects[1]?.threads[0]?.running).toBe(false);
 });
+
+test("a new conversation starts as the latest one used, in its project and else anywhere (#413)", async () => {
+  const t = fake({ delay: 1 });
+  const agentOf = async (id: string) =>
+    (await t.state()).projects.flatMap((p) => p.threads).find((x) => x.id === id)?.agent;
+  // t2 is newer than t3, though t3 comes last in the list.
+  await t.changeThread("t2", { agent: "scripted" });
+  expect(await agentOf((await t.newThread("p1", {})).thread)).toBe("scripted");
+  // A project with no conversation of its own takes the latest anywhere.
+  const { project } = await t.newProject({ name: "New" });
+  expect(await agentOf((await t.newThread(project, {})).thread)).toBe("scripted");
+});

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Agent, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
+import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
 /** What a new conversation starts with (#413): what the last one used, when that's still installed. */
@@ -29,11 +30,13 @@ afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
+// On Windows, Bun.which finds a bare name only as a .exe, .cmd or .bat.
+const claude = process.platform === "win32" ? "claude.cmd" : "claude";
 const install = () => {
-  writeFileSync(join(bin, "claude"), "#!/bin/sh\n");
-  chmodSync(join(bin, "claude"), 0o755);
+  writeFileSync(join(bin, claude), process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n");
+  chmodSync(join(bin, claude), 0o755);
 };
-const uninstall = () => rmSync(join(bin, "claude"), { force: true });
+const uninstall = () => rmSync(join(bin, claude), { force: true });
 
 /** Two agents besides the scripted one's name: Claude with choices, and a plain one. */
 const agents = (): Agent[] => [
@@ -42,7 +45,8 @@ const agents = (): Agent[] => [
 ];
 
 async function setup() {
-  const r = await startServer({ home: temp(), port: 0, agents: agents() });
+  const home = temp();
+  const r = await startServer({ home, port: 0, agents: agents() });
   servers.push(r);
   const call = async (path: string, body?: unknown) => {
     const res = await fetch(`http://127.0.0.1:${r.port}${path}`, {
@@ -67,7 +71,7 @@ async function setup() {
     return { id, agent: t?.agent, model: t?.model, effort: t?.effort };
   };
   const set = (id: string, c: object) => call(`/api/threads/${id}`, c);
-  return { call, project, open, set };
+  return { call, project, open, set, home };
 }
 
 test("with nothing used yet, a new conversation takes the first agent that is installed", async () => {
@@ -122,4 +126,19 @@ test("an agent that's no longer installed isn't taken", async () => {
   expect(state.agents.find((x) => x.id === "claude")?.ready).toBe(false);
   // Claude was used last but is gone: the next most recent one that is installed is.
   expect(await open(p)).toMatchObject({ agent: "plain", model: undefined, effort: undefined });
+});
+
+test("a saved model or effort the agent no longer offers is left to its default", async () => {
+  install();
+  const { project, open, set, home } = await setup();
+  const p = await project("A");
+  const first = await open(p);
+  await set(first.id, { agent: "claude", model: "opus", effort: "high" });
+  // The API refuses a model Claude doesn't offer, so it's saved as an older version would have.
+  workspaceDb(home).changeThread(first.id, { model: "retired" });
+  expect(await open(p)).toMatchObject({ agent: "claude", model: undefined, effort: "high" });
+  const second = await open(p);
+  await set(second.id, { model: "opus" });
+  workspaceDb(home).changeThread(second.id, { effort: "ultra" });
+  expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: undefined });
 });
