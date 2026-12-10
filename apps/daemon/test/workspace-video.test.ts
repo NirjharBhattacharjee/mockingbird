@@ -422,6 +422,27 @@ test("going back and keeping wait for the agent to finish", async () => {
   expect((await call(`/api/threads/${thread}/back`, { version: version?.id })).status).toBe(200);
 });
 
+test("a go back that fails says so in a sentence, with no path, git word or hash (#459)", async () => {
+  const { call, folder, thread, dir, video } = await setup();
+  const file = join(dir, "videos", "Film", "project.json");
+  edit(file, [{ op: "trim", id: "c1", to: 1 }]);
+  saveVersion(dir);
+  const old = (await video()).versions.at(-1)?.id ?? "";
+  // The old version's copy of the project file is lost, so it can't be restored.
+  const blob = Bun.spawnSync(["git", "-C", dir, "rev-parse", `${old}:videos/Film/project.json`])
+    .stdout.toString()
+    .trim();
+  rmSync(join(folder, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const back = await call(`/api/threads/${thread}/back`, { version: old });
+  const log = logged.mock.calls.join("\n");
+  logged.mockRestore();
+  expect(back.status).toBe(400);
+  expect(back.json.error).toBe("That version couldn't be brought back, so nothing was changed.");
+  expect(log).toContain(blob); // the full reason stays on this computer
+  expect(load(file).project.clips[0]?.to).toBe(1);
+});
+
 test("a full render goes to the project's renders once, listed once, and saves under its video's name (#427)", async () => {
   const { get, call, folder, thread, dir, video } = await setup();
   const mp4 = "\0\0\0\x0cftyprend\0\0\0\x08moov";

@@ -53,10 +53,14 @@ export function git(dir: string, args: string[]): Run {
   }
 }
 
+/** `git`, throwing when it fails. What git said can hold a path: it goes to the log, never the user (#459). */
 export function must(dir: string, args: string[]): string {
   const r = git(dir, args);
-  if (!r.ok) throw new Error(r.err || `git ${args[0]} failed`);
-  return r.out;
+  if (r.ok) return r.out;
+  console.error(`mockingbird: git ${args.join(" ")} in ${dir}: ${r.err}`);
+  throw new Error(
+    "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.",
+  );
 }
 
 const setting = (dir: string, key: string) => git(dir, ["config", "--get", key]).out.trim();
@@ -254,23 +258,39 @@ export function versions(dir: string, limit = 200): Version[] {
 /**
  * Puts the project back as it was at version `id`, as a new version, so
  * nothing in between is lost. What's unsaved is saved first; if that fails,
- * nothing is changed.
+ * nothing is changed. Throws only sentences for the user.
  */
 export function goBack(dir: string, id: string): string {
   checkId(id);
   const top = projectOf(dir);
-  if (!top) throw new Error(`${dir} isn't a project.`);
-  // Going back to a version that was itself a going back names what it went back to once.
-  const title = must(top, ["log", "-1", "--format=%s", id])
-    .trim()
-    .replace(/^(Went back to: )+/, "");
+  if (!top) throw new Error("This folder isn't a project.");
+  // The full reason can name a path or be git's own words: it goes to the log, not the user.
+  const log = (error: unknown) =>
+    console.error(`mockingbird: going back: ${(error as Error).message}`);
   try {
     saveNow(top);
   } catch (error) {
-    throw new Error(
-      `Your latest changes couldn't be saved, so nothing was changed: ${(error as Error).message}`,
-    );
+    log(error);
+    throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
   }
-  must(top, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
-  return saveNow(top, `Went back to: ${title}`) ?? "Already at that version.";
+  try {
+    // Going back to a version that was itself a going back names what it went back to once.
+    const title = must(top, ["log", "-1", "--format=%s", id])
+      .trim()
+      .replace(/^(Went back to: )+/, "");
+    must(top, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
+    return saveNow(top, `Went back to: ${title}`) ?? "Already at that version.";
+  } catch (error) {
+    log(error);
+    // Everything was saved just above, so putting the latest version back loses nothing.
+    try {
+      must(top, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
+    } catch (undo) {
+      log(undo);
+      throw new Error(
+        "That version couldn't be brought back, and the project couldn't be put back as it was. Its latest version is still there to go back to.",
+      );
+    }
+    throw new Error("That version couldn't be brought back, so nothing was changed.");
+  }
 }
