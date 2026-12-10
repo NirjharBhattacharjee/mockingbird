@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import type { LibraryKind } from "@mockingbird/wire";
-import { folderOf } from "./library.ts";
+import { folderOf, NO_HARD_LINKS } from "./library.ts";
 import { plainText, Refuse } from "./runs.ts";
 
 /** Removing and renaming a library file (#409), once it's known to be one the library holds. */
@@ -123,7 +123,7 @@ export function move(here: string, dest: string, chmod = chmodSync): void {
     const code = (error as NodeJS.ErrnoException).code ?? "";
     if (code === "EEXIST") throw taken(dest);
     // A disk with no hard links (FAT, exFAT), or Windows without the right to make a link.
-    if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"].includes(code)) throw error;
+    if (!NO_HARD_LINKS.includes(code)) throw error;
     // ponytail: here a file made at `dest` between this look and the rename is replaced.
     if (lstatSync(dest, { throwIfNoEntry: false })) throw taken(dest);
     renameSync(here, dest);

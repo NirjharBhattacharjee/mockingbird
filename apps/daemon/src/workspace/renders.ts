@@ -187,6 +187,8 @@ export function copyOut(dir: string, project: string | undefined): Promise<boole
 }
 // ponytail: one at a time across every project. A queue per project if a wait is felt.
 let copying: Promise<unknown> = Promise.resolve();
+/** Resolves once every copy out asked for so far has ended. */
+export const copiesDone = () => copying;
 
 async function copyEach(dir: string, project: string | undefined): Promise<boolean> {
   if (!project || !existsSync(project)) return false;
@@ -196,6 +198,8 @@ async function copyEach(dir: string, project: string | undefined): Promise<boole
     const have = existsSync(to) ? renders(to) : [];
     for (const o of renders(dir)) {
       if (!kindOf(o.name).final || have.some((h) => same(h, o))) continue;
+      // The project may have been deleted during the last copy: never make its folder again (#415).
+      if (!existsSync(project)) break;
       mkdirSync(to, { recursive: true });
       const ext = extname(o.name);
       for (let n = 1; ; n++) {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -9,6 +10,7 @@ import {
   readFileSync,
   readSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
 } from "node:fs";
@@ -49,6 +51,29 @@ function same(a: string, b: string): boolean {
   return head(a).equals(head(b));
 }
 
+/** What `link` fails with on a disk with no hard links (FAT, exFAT), or Windows without the right to make one. */
+export const NO_HARD_LINKS = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"];
+
+/** `copyNew`'s hidden names, with when each was begun: a copy's own times can be its source's. */
+const PART = /^\.(\d+)-[0-9a-f-]{36}\.part$/;
+
+/**
+ * Removes what a copy cut short by a crash left in the project at `dir`
+ * (#458): only `copyNew`'s names, begun over an hour ago.
+ */
+export function sweep(dir: string): void {
+  for (const folder of [...KINDS.map(folderOf), "renders"]) {
+    try {
+      for (const name of readdirSync(join(dir, folder))) {
+        const begun = Number(PART.exec(name)?.[1]);
+        if (begun < Date.now() - 3_600_000) rmSync(join(dir, folder, name), { force: true });
+      }
+    } catch {
+      // A folder that isn't there, or a file that won't go, is no reason not to start.
+    }
+  }
+}
+
 /**
  * Copies `from` to `to`, a name nothing holds yet, without holding the
  * server: a clone where the disk can make one, else a copy off the server's
@@ -58,14 +83,19 @@ function same(a: string, b: string): boolean {
  * copy says it was changed, `mode` what it may be used for.
  */
 export async function copyNew(from: string, to: string, o: { mode?: number; at?: Date } = {}) {
-  const part = join(dirname(to), `.${basename(to)}.${process.pid}-${Date.now()}.part`);
+  const part = join(dirname(to), `.${Date.now()}-${randomUUID()}.part`);
+  const flags = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
+  await copyFile(from, part, flags).catch(async (error: NodeJS.ErrnoException) => {
+    // What's there already isn't this call's to remove; half a copy is.
+    if (error.code !== "EEXIST") await rm(part, { force: true });
+    throw error;
+  });
   try {
-    await copyFile(from, part, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
     if (o.at) await utimes(part, new Date(), o.at);
     try {
       await link(part, to); // exclusive, and a link at `to` isn't followed
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
+      if (!NO_HARD_LINKS.includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
       // A disk without hard links (exFAT, FAT): rename, which would replace, so look first.
       // ponytail: a file that appears between the look and the rename is replaced.
       if (await lstat(to).catch(() => undefined)) {

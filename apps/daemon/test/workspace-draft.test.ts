@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage } from "@mockingbird/wire";
 import { drafts, engineDraft, type StartDraft } from "../src/workspace/draft.ts";
-import { copyOut, same } from "../src/workspace/renders.ts";
+import { copiesDone, copyOut, same } from "../src/workspace/renders.ts";
 
 /**
  * The real way a draft is made (#384), on a stand-in for the engine: what
@@ -246,7 +246,7 @@ test.skipIf(process.platform === "win32")(
     await gone();
     expect(left()).toContain("project-render-1.mp4");
     // The copy doesn't hold the server, so it can end after the render says it's done.
-    await until(() => existsSync(join(project, "renders", "Film.mp4")));
+    await copiesDone();
     expect(readdirSync(join(project, "renders"))).toEqual(["Film.mp4"]);
     expect(making.rendering("t1")).toBeUndefined();
   },

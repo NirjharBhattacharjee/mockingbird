@@ -19,6 +19,7 @@ import { saveVersion, versions } from "@mockingbird/versions";
 import type { Library, State, ThreadVideo } from "@mockingbird/wire";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
+import { copiesDone } from "../src/workspace/renders.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
 const dirs: string[] = [];
@@ -439,6 +440,8 @@ test("a full render goes to the project's renders once, listed once, and saves u
   };
   await turn();
   await turn(); // a second turn doesn't copy it again
+  // The copy doesn't hold the server: its hidden name is still there until the copy has ended.
+  await copiesDone();
   expect(readdirSync(join(folder, "renders"))).toEqual(["Film.mp4"]);
   expect(readFileSync(join(folder, "renders", "Film.mp4"), "utf8")).toBe(mp4);
 
