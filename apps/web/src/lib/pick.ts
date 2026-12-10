@@ -67,7 +67,8 @@ function textArea(b: Bar & { y: number }, shape: number): Area {
   const holds = Math.max(1, Math.floor(line / (0.6 * em) + 1e-6));
   const wrap = new RegExp(`\\S.{0,${holds - 1}}(?!\\S)|\\S{${holds}}`, "g");
   const lines = paragraphs.reduce((n, p) => n + (p.match(wrap)?.length ?? 1), 0);
-  const longest = Math.max(...paragraphs.map((p) => p.length * 0.6 * em));
+  // A reduce, not Math.max(...): a text of many thousands of lines would overflow the stack.
+  const longest = paragraphs.reduce((m, p) => Math.max(m, p.length * 0.6 * em), 0);
   const w = held(longest + 0.06, 0.2, Math.min(1, line + 0.06));
   const h = held((lines * 1.2 + 0.4) * em * shape, BAND, 1);
   return { x: held((b.x ?? 0.5) - w / 2, 0, 1 - w), y: b.y - h / 2, w, h };

@@ -261,3 +261,11 @@ test("a placed, enlarged text is picked on its letters, not in the empty middle 
   // A line break is a line.
   expect(placed({ text: "One\nTwo", size: 2 }).h).toBeCloseTo(2.8 * 0.1);
 });
+
+// A browser throws on far fewer spread arguments than Bun does, so a million to fail here too.
+test("a text of a million lines still has a place to pick, and doesn't stop the page", () => {
+  const text = { ...bar("t", 0, 9), text: Array(1_000_000).fill("x").join("\n"), y: 0.5 };
+  const [found] = showing({ ...tl, texts: [text], inserts: [], captions: false }, 1);
+  expect(found?.area.w).toBeGreaterThan(0);
+  expect(found?.area.h).toBe(1); // held to the picture
+});
