@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
@@ -24,11 +24,36 @@ test("a project's and its threads' versions are searched once, without blocking 
   saveNow(threads[1] as string, "With the logo");
   const spawn = spyOn(Bun, "spawn");
   try {
-    const found = savedHolding([dir, ...threads], "LOGO");
+    const found = savedHolding([dir, ...threads], ["LOGO"]);
     expect(found).toBeInstanceOf(Promise);
     expect((await found).map((f) => f.file)).toEqual(["project.json"]);
     const greps = spawn.mock.calls.filter(([cmd]) => (cmd as string[]).includes("grep"));
     expect(greps.length).toBe(1);
+  } finally {
+    spawn.mockRestore();
+  }
+});
+
+test("the same file saved at two paths is found at each, a path with a quote too (#440)", async () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-saved-")));
+  dirs.push(dir);
+  const json = JSON.stringify({ path: "../../footage/spare.mp4" });
+  mkdirSync(join(dir, "videos", 'Film"One'), { recursive: true });
+  writeFileSync(join(dir, "project.json"), json);
+  writeFileSync(join(dir, "videos", 'Film"One', "project.json"), json);
+  initProject(dir);
+  saveNow(dir, "Both");
+  const found = await savedHolding([dir], ["spare"]);
+  expect(found.map((f) => f.file).sort()).toEqual(["project.json", 'videos/Film"One/project.json']);
+  expect(found.every((f) => f.text === json)).toBe(true);
+});
+
+test("with no git to run, nothing is found rather than a refusal (#440)", async () => {
+  const spawn = spyOn(Bun, "spawn").mockImplementation(() => {
+    throw new Error('Executable not found in $PATH: "git"');
+  });
+  try {
+    expect(await savedHolding(["/nowhere"], ["logo"])).toEqual([]);
   } finally {
     spawn.mockRestore();
   }

@@ -363,3 +363,46 @@ test("a font a text is set in by its name is in use; a pinned family of that nam
   // A pinned Inter wins over the library's Inter.ttf, so the text isn't set in the file.
   expect((await changing("remove", { kind: "fonts", name: "Inter.ttf" })).status).toBe(200);
 });
+
+test("a file whose name JSON saves escaped is found in an older version (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  const name = 'lo"go.png';
+  await add([make(name)]);
+  const file = join(project.dir, "videos", "Film", "project.json");
+  const pic = { op: "add", type: "insert", path: `../../assets/pictures/${name}`, clip: "c1" };
+  edit(file, [{ ...pic, from: 0, to: 1 }]);
+  saveNow(project.dir, "With the logo");
+  edit(file, [{ op: "remove", id: "b2" }]);
+  saveNow(project.dir, "Without it");
+  const res = await changing("remove", { kind: "pictures", name });
+  expect([res.status, res.json.error]).toEqual([
+    409,
+    `${name} can't be removed while an older version of Film uses it.`,
+  ]);
+});
+
+test("a file a video starts using while older versions are searched isn't removed (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png")]);
+  saveNow(project.dir, "Before the logo");
+  const file = join(project.dir, "videos", "Film", "project.json");
+  const real = Bun.spawn.bind(Bun);
+  // A hand edit lands while git searches the versions.
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((cmd: string[], o: object) => {
+    if (cmd.includes("grep")) {
+      const pic = { op: "add", type: "insert", path: "../../assets/pictures/logo.png", clip: "c1" };
+      edit(file, [{ ...pic, from: 0, to: 1 }]);
+    }
+    return real(cmd, o);
+  }) as typeof Bun.spawn);
+  try {
+    const res = await changing("remove", { kind: "pictures", name: "logo.png" });
+    expect([res.status, res.json.error]).toEqual([
+      409,
+      "logo.png can't be removed while Film uses it.",
+    ]);
+  } finally {
+    spawn.mockRestore();
+  }
+  expect(existsSync(join(project.dir, "assets", "pictures", "logo.png"))).toBe(true);
+});

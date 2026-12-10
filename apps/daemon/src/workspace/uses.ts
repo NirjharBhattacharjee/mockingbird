@@ -88,10 +88,11 @@ function videoName(file: string, text: string): string | undefined {
  */
 export async function olderUsersOf(dir: string, threads: string[], path: string) {
   const names = naming(dir, path);
-  // The name without its ending: a text names a font by it.
+  // The name without its ending: a text names a font by it. JSON saves a `"` or `\` in it escaped.
   const stem = basename(path, extname(path));
   const out = new Set<string>();
-  for (const saved of await savedHolding([dir, ...threads], stem)) {
+  const texts = [...new Set([stem, JSON.stringify(stem).slice(1, -1)])];
+  for (const saved of await savedHolding([dir, ...threads], texts)) {
     const name = videoName(saved.file, saved.text);
     // Parsed again by `names`: `read` checks the project, not every string in the file.
     if (name && names(join(dir, saved.file), JSON.parse(saved.text))) out.add(name);
@@ -140,18 +141,31 @@ export function graphicsUsing(dir: string, threads: string[], path: string): str
   return [...out].sort();
 }
 
-/**
- * The first kind of use the library file at `path` has, the cheapest asked
- * first: its users' names, and what goes before one name or several.
- */
-export async function usedBy(dir: string, threads: string[], path: string) {
+type Use = { users: string[]; one: string; many: string } | undefined;
+
+/** The first use the library file at `path` has now, in a video or a graphic, without waiting. */
+export function usedNow(dir: string, threads: string[], path: string): Use {
   for (const [find, one, many] of [
     [usersOf, "", ""],
     [graphicsUsing, "the graphic ", "the graphics "],
-    [olderUsersOf, "an older version of ", "older versions of "],
   ] as const) {
-    const users = await find(dir, threads, path);
+    const users = find(dir, threads, path);
     if (users.length > 0) return { users, one, many };
   }
   return undefined;
+}
+
+/**
+ * The first kind of use the library file at `path` has, the cheapest asked
+ * first: its users' names, and what goes before one name or several. The
+ * older versions take a wait, so a change acting on the answer asks
+ * `usedNow` again after it, with no wait before the change.
+ */
+export async function usedBy(dir: string, threads: string[], path: string): Promise<Use> {
+  const now = usedNow(dir, threads, path);
+  if (now) return now;
+  const users = await olderUsersOf(dir, threads, path);
+  return users.length > 0
+    ? { users, one: "an older version of ", many: "older versions of " }
+    : undefined;
 }

@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
@@ -9,7 +9,7 @@ import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still, turns } from "./stills.ts";
-import { usedBy } from "./uses.ts";
+import { usedBy, usedNow } from "./uses.ts";
 
 /**
  * A project's library for the page (#392): what's in it, its finished
@@ -215,10 +215,12 @@ export function files(ctx: Context & { home: string }) {
         `${name} can't be ${doing} while the ${v} ${and([...new Set(damaged)])} can't be read.`,
       );
     }
-    // ponytail: no lock with an edit in another process, so one saved between this check and the
+    // ponytail: no lock with an edit in another process, so one saved between the last check and the
     // change below can still name the file. The two run with no wait between; lock if that's seen.
     // Refused, never warned: each would stop working (#440), and the sentence says what to change.
-    const used = await usedBy(p.dir, threads, path as string);
+    // Asked again after the wait for older versions: an edit here may have used the file in it.
+    const used =
+      (await usedBy(p.dir, threads, path as string)) ?? usedNow(p.dir, threads, path as string);
     if (used) {
       const { users, one, many } = used;
       const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
