@@ -544,9 +544,9 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 **`ci.yml`**, on every push and pull request:
 
 1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
-   `bun run lint` (Biome), `bun test`. Integration tests
-   (`MOCKINGBIRD_INTEGRATION=1`) need whisper-server, ffmpeg and downloaded
-   models, so they run locally with `bun run test:integration`.
+   `bun run lint` (Biome), `bun test`. `web` (macOS, Linux; not yet required)
+   runs the page's Chrome tests; the other integration tests need local
+   models, so they run with `bun run test:integration`.
 2. `cli` (macOS): `gofmt`, `go vet`, `go test -race` in `apps/cli`.
 3. `check-other`, `cli-other` (Linux, Windows): the same checks, not yet
    required; [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows)
