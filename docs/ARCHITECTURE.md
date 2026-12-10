@@ -425,7 +425,7 @@ Chrome download only warns, since transcribe and render work without it.
 mockingbird/
 ├── apps/
 │   ├── daemon/src/          the engine (the name predates the pivot)
-│   │   ├── cli.ts           every command
+│   │   ├── cli.ts · install/   every command · the install report (`status`) and `models pull`
 │   │   ├── mcp/ · mcp.ts · screen/   the MCP server · the tools not yet moved · screen recording
 │   │   ├── inspect/         `frames`, `scenes`, `scopes`, `pauses`, `measure`, `audio_stats`, `sync`, `track`
 │   │   ├── transcript/      `transcribe`, `dictionary_list`, `dictionary_add`; the word cache; `mockingbird dictionary`
