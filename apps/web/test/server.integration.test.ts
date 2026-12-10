@@ -440,5 +440,54 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await again?.stop();
       }
     }, 60_000);
+
+    test("a thread opened while the connection is down is what a new window opens (#443)", async () => {
+      const server = await startServer(buildPage());
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open(server.url);
+          const title = `document.querySelector("h1")?.innerText`;
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          // The page's socket, kept the next time the page says something on it.
+          await page.eval(`(() => {
+            const send = WebSocket.prototype.send;
+            WebSocket.prototype.send = function (data) {
+              window.socket = this;
+              return send.call(this, data);
+            };
+          })()`);
+          await page.click("New project");
+          await page.type('[role="dialog"] input', "Dropped");
+          await page.click("Create", '[role="dialog"] button');
+          // The thread used last opens first, so wait for the new project's own.
+          await page.until(
+            `document.querySelector('section[aria-label="Dropped"] [aria-current="page"]') && ${title} === "New thread 1"`,
+          );
+          const one = await page.eval<string>("location.hash");
+          await page.eval(
+            `document.querySelector('button[aria-label="New thread in Dropped"]').click()`,
+          );
+          await page.until(`${title} === "New thread 2"`);
+
+          // The connection drops, and the first thread is opened before it's back.
+          await page.eval(
+            `window.socket.close(); window.was = window.socket; location.hash = ${JSON.stringify(one)}`,
+          );
+          await page.until(`${title} === "New thread 1"`);
+          // Back, and the page has said what it watches again.
+          await page.until("window.socket !== window.was");
+
+          const fresh = await chrome.open(server.url);
+          await fresh.until(`document.documentElement.dataset.ready === "true"`);
+          await fresh.until(title);
+          expect(await fresh.eval<string>(title)).toBe("New thread 1");
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await server.stop();
+      }
+    }, 60_000);
   },
 );

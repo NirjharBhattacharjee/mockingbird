@@ -69,3 +69,66 @@ test("losing mockingbird says so, and a newer start's refusal stops the page ask
     again.stop(true);
   }
 }, 30_000);
+
+test("a thread opened while the socket is down counts as opened once it's up (#443)", async () => {
+  const got: unknown[] = [];
+  const sockets: { close(): void }[] = [];
+  let refusing = false;
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req, srv) {
+      if (new URL(req.url).pathname === "/api/ws") {
+        return srv.upgrade(req) ? undefined : new Response(null);
+      }
+      return refusing
+        ? new Response("no", { status: 403 })
+        : Response.json({ projects: [], agents: [] });
+    },
+    websocket: {
+      open(ws) {
+        sockets.push(ws);
+      },
+      message(_, raw) {
+        got.push(JSON.parse(String(raw)));
+      },
+    },
+  });
+  const base = `http://127.0.0.1:${server.port}`;
+  Object.assign(globalThis, { location: new URL(base) });
+  globalThis.fetch = ((path: string, init?: RequestInit) =>
+    realFetch(new URL(path, base), init)) as typeof fetch;
+  try {
+    const t = http();
+    // Not connected yet: the open waits, and is still an opening.
+    t.watch("a");
+    await until(() => got.length === 1);
+    expect(got).toEqual([{ type: "watch", thread: "a" }]);
+
+    // Dropped, and B opened before the page is back: only A's watch is a reconnect.
+    got.length = 0;
+    sockets[0]?.close();
+    await Bun.sleep(100);
+    t.watch("b");
+    await until(() => got.length === 2);
+    expect(got).toEqual([
+      { type: "watch", thread: "a", again: true },
+      { type: "watch", thread: "b" },
+    ]);
+
+    // From then on B is watched again like any other.
+    got.length = 0;
+    sockets[1]?.close();
+    await until(() => got.length === 2);
+    expect(got).toContainEqual({ type: "watch", thread: "b", again: true });
+
+    // Refused, as by a newer start, the page stops trying, so nothing retries after the test.
+    const seen: Link[] = [];
+    t.link((l) => seen.push(l));
+    refusing = true;
+    sockets[2]?.close();
+    await until(() => seen.includes("expired"));
+  } finally {
+    server.stop(true);
+  }
+}, 30_000);
