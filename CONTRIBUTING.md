@@ -194,10 +194,12 @@ PR, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 | Lint + format check (Biome), file size | `bun run lint` (`bun run format` fixes) | yes |
 | Unit tests, all packages | `bun test` | yes |
 | Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | not yet — needs local models |
+| Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, macOS and Linux (`web`), not yet required |
 | Build smoke test (macOS runner) | `bun build --compile` | not yet — no entry point to compile |
 | Go command: format, vet, tests | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
 
-`bun run test:integration` needs, locally:
+The page tests need only `ffmpeg` and the pinned Chrome (`mockingbird models
+pull chrome`). The whole of `bun run test:integration` also needs, locally:
 
 - `whisper-server` (`brew install whisper-cpp` on macOS; `mockingbird models
   pull whisper-server` on Linux and Windows)

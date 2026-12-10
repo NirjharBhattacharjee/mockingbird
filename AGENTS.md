@@ -215,6 +215,7 @@ the local setup the integration tests need.
 | Typecheck, all workspaces | `bun run typecheck` | yes |
 | Lint + format (Biome), file size, import rules | `bun run lint` (`bun run format` to fix) | yes |
 | Unit tests | `bun test` | yes |
+| Workspace page tests (pinned Chrome, ffmpeg) | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, `web` on macOS and Linux, not yet required |
 | Integration tests (real VAD, whisper-server, ffmpeg) | `bun run test:integration` | no — run locally for any change to `packages/{audio,vad,asr,captions,motion}`, a tool, or an integration test or its setup |
 | Build smoke test | `bun build --compile` | not yet — onnxruntime's dylib isn't embedded |
 | Go command (`apps/cli`) | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
