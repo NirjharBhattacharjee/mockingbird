@@ -245,6 +245,19 @@ export function keeping(dir: string, dirty = unsaved(dir)): Keeping {
 }
 
 /**
+ * The thread at `dir`'s newest version holding the project's latest saved
+ * edit, if one does: the version the video is now (#441). None while the
+ * project has unsaved work, which no version holds.
+ */
+export function inVideo(dir: string): string | undefined {
+  const main = threadDir(dir, "");
+  const top = tree(main);
+  if (!top || unsaved(main)) return;
+  const log = git(dir, ["log", "--format=%T %H"]).out.split("\n");
+  return log.find((l) => l.startsWith(`${top} `))?.slice(top.length + 1);
+}
+
+/**
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
  * thread and laid over the video. Without them the kept edit would name

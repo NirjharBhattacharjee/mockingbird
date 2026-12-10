@@ -192,6 +192,22 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         computer. Bring it back from Archived projects at the end of the list.
       </Confirm>
       <Confirm
+        open={ask?.kind === "settle"}
+        onOpenChange={close}
+        title={`Settle ${ask?.kind === "settle" ? ask.thread.title || "this thread" : ""} without keeping its edit?`}
+        action="Settle"
+        onConfirm={async () => {
+          if (ask?.kind !== "settle") return;
+          const { id } = ask.thread;
+          const no = await failed(() => w.t.changeThread(id, { archived: true }));
+          if (!no) w.close(id);
+          return no;
+        }}
+      >
+        This thread's edit isn't the video's current one. Settled, it stays with the thread: bring
+        the thread back from Settled threads to keep it.
+      </Confirm>
+      <Confirm
         open={ask?.kind === "delete"}
         onOpenChange={close}
         title={`Delete ${ask?.kind === "delete" ? ask.thread.title : ""}?`}

@@ -154,6 +154,8 @@ export type ThreadVideo = {
   canKeep: boolean;
   /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
   current?: true;
+  /** The thread's version the video is now, if one is (#441). */
+  inVideo?: string;
   replaces?: { title: string; at: number; changes: Changed[] };
   /** The draft being rendered for the page now (#384), if one is. */
   rendering?: Rendering;
