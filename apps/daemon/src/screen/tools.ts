@@ -63,6 +63,21 @@ async function normalize(a: Record<string, unknown>) {
   return JSON.stringify(made);
 }
 
+/**
+ * `run`, refused in a thread when the argument it writes to is outside the
+ * thread (#472). Anything but a string is `run`'s to refuse.
+ */
+function held(tool: string, key: "out" | "outDir", run: Tool["run"]): Tool["run"] {
+  return async (a) => {
+    const to = a[key];
+    if (typeof to === "string") {
+      const use = `${key === "out" ? "Give" : "Put"} \`${key}\``;
+      writeInThread(tool, { renders: [], files: [to] }, use);
+    }
+    return run(a);
+  };
+}
+
 /** The screen-recording tools; `motion` draws screen_render's page over the video. */
 export function screenTools(motion: Motion): Tool[] {
   return [
@@ -85,7 +100,7 @@ export function screenTools(motion: Motion): Tool[] {
         required: ["path", "outDir", "times"],
         additionalProperties: false,
       },
-      run: screenFrames,
+      run: held("screen_frames", "outDir", screenFrames),
     },
     {
       name: "screen_changes",
@@ -143,7 +158,7 @@ export function screenTools(motion: Motion): Tool[] {
         required: ["path", "out"],
         additionalProperties: false,
       },
-      run: screenWatch,
+      run: held("screen_watch", "out", screenWatch),
     },
     {
       name: "screen_render",
@@ -157,7 +172,7 @@ export function screenTools(motion: Motion): Tool[] {
       description:
         "Decode from the beginning and rebuild held VFR states before trimming and speed changes. New constant-rate square-pixel MP4, with audio on the same timeline.",
       inputSchema: NORMALIZE_INPUT,
-      run: normalize,
+      run: held("screen_normalize", "out", normalize),
     },
   ];
 }

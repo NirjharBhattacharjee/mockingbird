@@ -25,8 +25,10 @@ plain HTML, CSS, SVG or canvas when it does not. For a product demo, load
    timed to the cut with the spoken word `*marked*`. It's `motion`'s
    `captions`, and the pages read it as `m.cues`. Silent product footage
    uses the shot ledger and brief instead.
-3. **Copy a template** next to the video. Leave its `from "KIT"` import as it
-   is: `motion` swaps in this skill's `kit.js`.
+3. **Copy a template** next to the video, or, in a conversation in
+   mockingbird's workspace, into the conversation's `videos/<name>` (the video
+   may be footage outside it, where `motion` won't write). Leave its
+   `from "KIT"` import as it is: `motion` swaps in this skill's `kit.js`.
    - [templates/short.html](./templates/short.html) for 9:16. A slammed hook
      with an italic sub-line; a new framing every ~2.2 s on word starts so
      one take reads as an edit; punch-ins and a pop on your `KEYWORDS`; two

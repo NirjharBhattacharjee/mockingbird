@@ -183,7 +183,7 @@ async function refusal(f: () => Promise<unknown>): Promise<string> {
   }
 }
 
-test("in a thread, screen_render, motion and look write only in the thread (#457)", async () => {
+test("in a thread, the tools that write files write only in it (#457, #472)", async () => {
   const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-thread-")));
   const before = process.env.MOCKINGBIRD_THREAD;
   try {
@@ -224,6 +224,21 @@ test("in a thread, screen_render, motion and look write only in the thread (#457
       ["look", { file: look, board }, { out: join(own, "board.mp4") }],
       ["look", { file: look, board }, { file: join(own, "look.ts") }],
       ["look", { file: look, board }, { page: join(own, "page.html") }],
+      [
+        "screen_normalize",
+        { path: join(film, "a.mp4"), out: join(film, "a-cfr.mp4") },
+        { out: join(own, "a-cfr.mp4") },
+      ],
+      [
+        "screen_watch",
+        { path: join(film, "a.mp4"), out: join(film, "sheet.png") },
+        { out: join(own, "sheet.png") },
+      ],
+      [
+        "screen_frames",
+        { path: join(film, "a.mp4"), times: [0], outDir: join(film, "stills") },
+        { outDir: join(own, "stills") },
+      ],
     ];
     process.env.MOCKINGBIRD_THREAD = thread;
     for (const [name, mine, outside] of cases) {
