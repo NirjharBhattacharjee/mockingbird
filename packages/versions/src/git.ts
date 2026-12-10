@@ -1,9 +1,11 @@
-import { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
+import { gitRunning, type Ps, unlock } from "./lock.ts";
+
+export { gitRunning };
 
 /**
  * A project folder's versions, kept in git (#370). Only the edit is
@@ -59,8 +61,10 @@ export function must(dir: string, args: string[]): string {
   const r = git(dir, args);
   if (r.ok) return r.out;
   console.error(`mockingbird: git ${args.join(" ")} in ${dir}: ${r.err}`);
+  // git's own words ride along as `cause`, for the code that must tell failures apart.
   throw new Error(
     "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.",
+    { cause: r.err },
   );
 }
 
@@ -206,66 +210,6 @@ export function changes(dir: string, from: string, to: string): Change[] {
   return out;
 }
 
-/** Far longer than any git command mockingbird runs. */
-const STALE_MS = 10_000;
-
-/** Runs a process listing; throws when it can't. */
-export type Ps = (cmd: string[]) => string;
-
-const spawnPs: Ps = (cmd) => {
-  const r = Bun.spawnSync(cmd, { stdin: "ignore" });
-  if (r.exitCode !== 0) throw new Error(`${cmd[0]} failed`);
-  return r.stdout.toString();
-};
-
-/** A background daemon never exits and never holds the index. Its path may have spaces. */
-const DAEMON = /^\s*(\d+)\s+(\/((?! -).)*\/)?git fsmonitor--daemon( |$)/;
-
-/** Whether a git process is running anywhere on this computer; true when that can't be told. */
-export function gitRunning(ps: Ps = spawnPs, windows = process.platform === "win32"): boolean {
-  try {
-    // The program alone, so a path with a space, or a word in the arguments, can't mislead.
-    const names = ps(
-      windows
-        ? ["tasklist", "/NH", "/FO", "CSV"]
-        : ["ps", "-A", "-ww", "-o", "pid=", "-o", "comm="],
-    );
-    // fsmonitor is only told apart by its arguments. Windows' list has none.
-    const daemons = new Set(
-      (windows ? "" : ps(["ps", "-A", "-ww", "-o", "pid=", "-o", "args="]))
-        .split("\n")
-        .map((l) => DAEMON.exec(l)?.[1])
-        .filter(Boolean),
-    );
-    return names.split("\n").some((l) => {
-      const [, pid, path] = (windows ? /^"()([^"]*)"/ : /^\s*(\d+)\s+(.*)$/).exec(l) ?? [];
-      return /^git(-[\w-]*)?(\.exe)?$/.test(path?.split("/").pop() ?? "") && !daemons.has(pid);
-    });
-  } catch {
-    return true;
-  }
-}
-
-/** Removes the index lock a killed git left behind, and says whether it did. */
-function unlock(top: string, ps?: Ps): boolean {
-  const lock = resolve(top, git(top, ["rev-parse", "--git-path", "index.lock"]).out.trim());
-  let only: Database | undefined;
-  try {
-    // One engine recovers at a time, or another could delete the lock a new git just took.
-    // SQLite's lock goes with its process, so a killed engine can't leave it held.
-    only = new Database(`${lock}.recovery`);
-    only.run("BEGIN EXCLUSIVE"); // throws while another holds it
-    // Stale only if it's old and no git runs: a live one could be waiting on an editor for minutes.
-    if (gitRunning(ps) || Date.now() - statSync(lock).mtimeMs < STALE_MS) return false;
-    rmSync(lock);
-    return true;
-  } catch {
-    return false; // it's gone already, can't be removed, or another engine is at it
-  } finally {
-    only?.close();
-  }
-}
-
 /** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
 export function saveNow(dir: string, note?: string, ps?: Ps): string | undefined {
   const top = projectOf(dir);
@@ -273,7 +217,9 @@ export function saveNow(dir: string, note?: string, ps?: Ps): string | undefined
   try {
     return save(top, note);
   } catch (error) {
-    if (!(error as Error).message.includes("index.lock") || !unlock(top, ps)) throw error;
+    if (!String((error as Error).cause).includes("index.lock")) throw error;
+    const lock = git(top, ["rev-parse", "--git-path", "index.lock"]).out.trim();
+    if (!unlock(resolve(top, lock), ps)) throw error;
     return save(top, note);
   }
 }

@@ -545,7 +545,7 @@ test("a stale lock is left to the engine already recovering it", () => {
   // Another engine mid-recovery: it may be about to remove this lock and take a new one.
   const other = new Database(`${lock}.recovery`);
   other.run("BEGIN EXCLUSIVE");
-  expect(() => saveNow(dir, undefined, () => "")).toThrow("index.lock");
+  expect(() => saveNow(dir, undefined, () => "")).toThrow("couldn't keep versions");
   expect(existsSync(lock)).toBe(true);
   other.close(); // as when its process ends
   expect(saveNow(dir, undefined, () => "")).toBeDefined();
@@ -554,7 +554,7 @@ test("a stale lock is left to the engine already recovering it", () => {
 test("a lock that may be in use is kept: a new one, or any while git runs", async () => {
   const { dir } = project();
   const lock = leftLock(dir, 0);
-  expect(() => saveNow(dir)).toThrow("index.lock");
+  expect(() => saveNow(dir)).toThrow("couldn't keep versions");
   expect(existsSync(lock)).toBe(true);
 
   leftLock(dir, 60);
@@ -564,7 +564,7 @@ test("a lock that may be in use is kept: a new one, or any while git runs", asyn
     stdout: "ignore",
   });
   try {
-    expect(() => saveNow(dir)).toThrow("index.lock");
+    expect(() => saveNow(dir)).toThrow("couldn't keep versions");
     expect(existsSync(lock)).toBe(true);
   } finally {
     other.stdin.end();
