@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
+import type { Host, Motion } from "../src/motion/run.ts";
+import { motionTools } from "../src/motion/tools.ts";
 import { editInThread, renderInThread, threadOf } from "../src/project/thread.ts";
+import { screenTools } from "../src/screen/tools.ts";
 
 // Windows paths are checked with path.win32 so every OS runs them (#399).
 const win = { MOCKINGBIRD_HOME: "C:\\Users\\me\\AppData\\Local\\Temp\\mb\\home" };
@@ -166,6 +169,88 @@ test("in a thread, edit takes only the thread's own project files (#400)", () =>
     // Outside a conversation there's nothing to hold it to.
     withThread(undefined, () => expect(() => editInThread(own)).not.toThrow());
   } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+/** What `f` threw, or "" when it got through; a stand-in `motion` throws "drawn". */
+async function refusal(f: () => Promise<unknown>): Promise<string> {
+  try {
+    await f();
+    return "";
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+test("in a thread, screen_render, motion and look write only in the thread (#457)", async () => {
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-thread-")));
+  const before = process.env.MOCKINGBIRD_THREAD;
+  try {
+    const thread = join(tmp, "thread");
+    const film = join(thread, "videos", "Film");
+    const own = join(tmp, "project", "videos", "Film");
+    mkdirSync(film, { recursive: true });
+    mkdirSync(own, { recursive: true });
+    const page = join(film, "page.html");
+    const look = join(film, "look.ts");
+    writeFileSync(page, "<canvas></canvas>");
+    writeFileSync(look, "export default {};");
+    writeFileSync(join(own, "page.html"), "<canvas></canvas>");
+    writeFileSync(join(own, "look.ts"), "export default {};");
+    const footage = join(thread, "footage");
+    const linkedFootage = linked(join(tmp, "project"), footage, "dir");
+    const motion: Motion = async () => {
+      throw new Error("drawn");
+    };
+    const host = { claim: () => true } as unknown as Host;
+    const tools = [...motionTools(motion, host), ...screenTools(motion)];
+    const run = (name: string, a: Record<string, unknown>) => () =>
+      (tools.find((t) => t.name === name) as (typeof tools)[number]).run(a);
+    const board = { title: "A title", points: ["one"] };
+    // Each tool's files in the thread, then one written into the project folder's own videos/.
+    const cases: [string, Record<string, unknown>, Record<string, unknown>][] = [
+      [
+        "screen_render",
+        { path: join(film, "a.mp4"), out: join(film, "a-screen.mp4") },
+        { out: join(own, "a-screen.mp4") },
+      ],
+      [
+        "motion",
+        { script: page, out: join(film, "a-motion.mp4") },
+        { out: join(own, "a-motion.mp4") },
+      ],
+      ["motion", { script: page }, { script: join(own, "page.html") }],
+      ["look", { file: look, board }, { out: join(own, "board.mp4") }],
+      ["look", { file: look, board }, { file: join(own, "look.ts") }],
+      ["look", { file: look, board }, { page: join(own, "page.html") }],
+    ];
+    process.env.MOCKINGBIRD_THREAD = thread;
+    for (const [name, mine, outside] of cases) {
+      expect(await refusal(run(name, mine))).not.toMatch(/conversation/);
+      expect(await refusal(run(name, { ...mine, ...outside }))).toMatch(
+        new RegExp(`\`${name}\` writes only in this folder`),
+      );
+    }
+    // A render in a folder the page skips, and one beside footage read through the thread's link.
+    expect(
+      await refusal(run("motion", { script: page, out: join(film, "assets", "a.mp4") })),
+    ).toMatch(/writes only/);
+    if (linkedFootage) {
+      const video = join(footage, "videos", "Film", "a.mp4");
+      expect(await refusal(run("motion", { script: page, path: video }))).toMatch(/writes only/);
+      const out = join(film, "b-motion.mp4");
+      expect(await refusal(run("motion", { script: page, path: video, out }))).not.toMatch(
+        /conversation/,
+      );
+    }
+    // Outside a conversation nothing is checked.
+    delete process.env.MOCKINGBIRD_THREAD;
+    for (const [name, mine, outside] of cases)
+      expect(await refusal(run(name, { ...mine, ...outside }))).not.toMatch(/conversation/);
+  } finally {
+    if (before === undefined) delete process.env.MOCKINGBIRD_THREAD;
+    else process.env.MOCKINGBIRD_THREAD = before;
     rmSync(tmp, { recursive: true, force: true });
   }
 });

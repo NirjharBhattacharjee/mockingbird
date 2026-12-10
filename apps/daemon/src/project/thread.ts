@@ -134,3 +134,30 @@ function projectsOwn(thread: string, file: string): boolean {
     return false; // a thread made some other way, or no git: the plainer sentence
   }
 }
+
+/**
+ * Refuses, in a thread, a tool that would write outside the thread's folder
+ * (#457): a render anywhere the page doesn't look, or another file (a page's
+ * copy, a built look, the version a page saves) outside the thread. What it
+ * only reads, such as footage through the thread's link, isn't checked.
+ */
+export function writeInThread(
+  tool: string,
+  { renders, files = [] }: { renders: string[]; files?: string[] },
+  use: string,
+): void {
+  const thread = threadOf();
+  if (!thread) return;
+  const at = (file: string) => within(thread, real(file));
+  const outside =
+    renders.find(
+      (file) =>
+        at(file)
+          ?.slice(0, -1)
+          .some((folder) => SKIP.has(folder)) ?? true,
+    ) ?? files.find((file) => !at(file));
+  if (outside === undefined) return;
+  throw new Error(
+    `This folder is a conversation in mockingbird's workspace, and \`${tool}\` writes only in this folder, where the user sees what it makes, and ${outside} isn't in it. ${use} in ${join(thread, "videos", "<name>")}.`,
+  );
+}

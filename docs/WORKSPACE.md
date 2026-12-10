@@ -177,10 +177,10 @@ says the outside file is the project's own copy, to leave it as it is, and
 which file to edit instead. `transcribe` of a project is held the same
 way only when it saves a `model` or `language` on it; reading the words of
 any project file is allowed. The agent is also told to use paths through
-the thread's folder. `screen_render`, `motion` and `look` aren't held to
-it yet, and their renders can still land beside their source, outside the
-thread: holding them needs the check moved below the project domain,
-which they may not import. The
+the thread's folder. `screen_render`, `motion` and `look` write only in
+the thread (#457): an `out`, page or look outside it, or a render in a
+folder the page skips, is refused with where to put it instead. Footage
+read through the thread's link is fine. The
 workspace starts its agents' engine with `MOCKINGBIRD_THREAD` set to the
 thread's folder, and an engine started inside a thread's folder (the
 user's own plugin, started by the same agent) finds the thread from
