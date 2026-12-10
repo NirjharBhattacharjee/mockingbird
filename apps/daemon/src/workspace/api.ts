@@ -33,7 +33,7 @@ const str = (v: unknown): v is string => typeof v === "string" && plainText(v).t
 const UNREAD = "That request couldn't be read. Reload the page and try again.";
 
 export function api(
-  ctx: Context & { home: string; probe?: Probe; ask: AskEngine },
+  ctx: Context & { home: string; probe?: Probe; ask: AskEngine; fixLimitMs?: number },
   turns: Runs,
   drafts: Drafts,
   about: AgentsView,
@@ -45,7 +45,7 @@ export function api(
     gone.check(id);
     findThread(id);
   };
-  const fixes = wordFixes(ctx, ctx.ask, still);
+  const fixes = wordFixes(ctx, ctx.ask, still, ctx.fixLimitMs);
   const byHand = hand(ctx, turns, drafts, still, fixes, ctx.probe);
   const words = captionWords(ctx, ctx.ask);
   const library = files(ctx);

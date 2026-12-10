@@ -88,6 +88,7 @@ export async function setup(
     footage?: (f: string) => void;
     probe?: Probe;
     ask?: AskEngine;
+    fixLimitMs?: number;
   } = {},
 ) {
   const home = temp();
@@ -100,6 +101,7 @@ export async function setup(
     ...(!o.real && { draft: engine.start }),
     ...(o.probe && { probe: o.probe }),
     ...(o.ask && { ask: o.ask }),
+    fixLimitMs: o.fixLimitMs,
   });
   servers.push(r);
   const base = `http://127.0.0.1:${r.port}`;
