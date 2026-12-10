@@ -67,7 +67,9 @@ export function TrimHandles(props: {
           setDrag(undefined);
           props.onTrim(opsOf(edge, gone(e, drag.x), drag.least));
         }}
+        // A drag that loses the pointer (a window switch, a cancelled touch) ends with no change.
         onPointerCancel={() => setDrag(undefined)}
+        onLostPointerCapture={() => setDrag(undefined)}
         // The click that ends a drag isn't one on the row, which would move the player.
         onClick={(e) => e.stopPropagation()}
       >

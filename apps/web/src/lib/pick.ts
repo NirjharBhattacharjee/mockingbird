@@ -121,14 +121,18 @@ export function showing(tl: Timeline, time: number, shape = 16 / 9): Mark[] {
 
 /**
  * Where a mark would be after a drag of `dx` across and `dy` down, each a
- * share of the picture. A text and the captions only go up and down, as far
- * as their middle at the picture's edge. All of a box stays inside the
+ * share of the picture. The captions only go up and down, and a text goes
+ * anywhere (#462): each as far as its middle at the top or the bottom, and a
+ * text's words all inside the picture across. All of a box stays inside the
  * picture, and it keeps SMALLEST each way.
  */
 export function dragged(mark: Mark, grip: Grip, dx: number, dy: number): Area {
   const a = mark.area;
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return a;
-  if (mark.kind !== "overlay") return { ...a, y: round(held(a.y + dy, -a.h / 2, 1 - a.h / 2)) };
+  if (mark.kind !== "overlay") {
+    const y = round(held(a.y + dy, -a.h / 2, 1 - a.h / 2));
+    return mark.kind === "text" ? { ...a, x: round(held(a.x + dx, 0, 1 - a.w)), y } : { ...a, y };
+  }
   if (grip === "move") {
     return { ...a, x: round(held(a.x + dx, 0, 1 - a.w)), y: round(held(a.y + dy, 0, 1 - a.h)) };
   }
@@ -151,5 +155,15 @@ export function place(mark: Mark, to: Area): HandOp[] {
   const box = { x: side("x"), y: side("y"), w: side("w"), h: side("h") };
   if (mark.kind === "overlay") return [{ op: "set", id: mark.id, box }];
   const y = round(to.y + to.h / 2);
-  return [mark.kind === "captions" ? { op: "captions", y } : { op: "set", id: mark.id, y }];
+  if (mark.kind === "captions") return [{ op: "captions", y }];
+  // Only what the drag moved, so a text the render holds off an edge isn't moved by its mark.
+  const x = round(to.x + to.w / 2);
+  return [
+    {
+      op: "set",
+      id: mark.id,
+      ...(box.x !== mark.area.x && { x }),
+      ...(box.y !== mark.area.y && { y }),
+    },
+  ];
 }

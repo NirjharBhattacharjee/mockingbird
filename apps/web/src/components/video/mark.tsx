@@ -29,7 +29,7 @@ const hint = (m: Mark) =>
     ? "Drag it to move it, or its corner to resize it. The arrow keys move it, and resize it with Shift held."
     : m.kind === "captions"
       ? "Drag them up or down. The up and down arrow keys move them too."
-      : "Drag it up or down. The up and down arrow keys move it too.";
+      : "Drag it anywhere in the picture. The arrow keys move it too.";
 
 /**
  * One thing in the picture: nothing to see until the pointer is over it, the
@@ -79,6 +79,11 @@ export function MarkButton(props: {
     show(undefined);
     if (area) live.current.onOps(place(live.current.mark, area));
   };
+  const drop = () => {
+    if (!drag.current) return;
+    drag.current = undefined;
+    show(undefined);
+  };
   const gone = (e: PointerEvent, d: NonNullable<typeof drag.current>) =>
     dragged(mark, d.grip, (e.clientX - d.x) / pic.w, (e.clientY - d.y) / pic.h);
 
@@ -105,9 +110,9 @@ export function MarkButton(props: {
         cut > 0 && "[clip-path:inset(-1rem_-1rem_var(--cut)_-1rem)] focus-visible:[clip-path:none]",
         props.disabled
           ? "cursor-not-allowed"
-          : mark.kind === "overlay"
-            ? "cursor-move"
-            : "cursor-ns-resize",
+          : mark.kind === "captions"
+            ? "cursor-ns-resize"
+            : "cursor-move",
       )}
       style={
         {
@@ -146,10 +151,9 @@ export function MarkButton(props: {
         pending.current = gone(e, d);
         commit();
       }}
-      onPointerCancel={() => {
-        drag.current = undefined;
-        show(undefined);
-      }}
+      // A drag that loses the pointer (a window switch, a cancelled touch) ends with no change.
+      onPointerCancel={drop}
+      onLostPointerCapture={drop}
       onClick={(e) => {
         // A press from the keyboard has no pointer before it.
         if (e.detail !== 0 && spent.current) return;
