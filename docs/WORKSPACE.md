@@ -275,12 +275,12 @@ a request whose body isn't a JSON object is refused in words.
 Each project has a library (#392), opened from the project in the list
 and shown over the page, so the thread underneath keeps its conversation
 and its video. `GET /api/projects/:id/library` lists the files in
-`footage/` and `assets/{pictures,music,fonts}` by kind, each with its name,
-size, length (footage and music), when it came in and its address, and the
-project's finished videos: the full renders in the project's own folder
-and in each of its threads', newest first. A draft isn't one. One made in
-a thread says which, and is served by its routes; once copied to `renders/`
-it's listed once, as the project's (a copy is its source's by size, time and ends).
+`footage/` and `assets/{pictures,music,fonts}` by kind (a text or the
+captions can be set in a font there, by its file's name: #396), each with
+its name, size, length (footage and music), when it came in and address,
+and the project's finished videos, its own and its threads', newest first.
+A draft isn't one. One made in a thread says which and is served by its
+routes; copied to `renders/` (same size, time, ends) it's listed once, as the project's.
 `POST /api/projects/:id/library` takes `{ files }`, full paths on this
 computer, and brings each in with the same import `mockingbird projects
 import` uses: footage to `footage/`, the rest to its folder under

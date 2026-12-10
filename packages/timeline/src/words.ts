@@ -11,13 +11,36 @@ export const secs = (n: number) => `${Number(Math.abs(n).toFixed(2))}s`;
 
 type Timed = { from?: number; to?: number; at?: number };
 
-/** "moved up 10% of the picture" for a text's or the captions' `y`, or nothing when it's where it was. */
-export function raised(a: { y?: number }, b: { y?: number }): string | undefined {
-  const [was, now] = [a.y ?? CAPTIONS_Y, b.y ?? CAPTIONS_Y];
-  if (was === now) return;
-  const by = Math.max(1, Math.round(Math.abs(now - was) * 100));
-  return `moved ${now < was ? "up" : "down"} ${by}% of the picture`;
+/** Where a text is in the picture, how big and in which font: said in words, never as numbers. */
+export type Placed = { y?: number; x?: number; size?: number; font?: string };
+
+/**
+ * "moved up 10% of the picture", or "moved up 10% and left 5% of the picture" for a
+ * text's or the captions' place, or nothing when it's where it was.
+ */
+export function raised(a: Placed, b: Placed): string | undefined {
+  const way = (was: number, now: number, less: string, more: string) =>
+    was === now
+      ? ""
+      : `${now < was ? less : more} ${Math.max(1, Math.round(Math.abs(now - was) * 100))}%`;
+  const ways = [
+    way(a.y ?? CAPTIONS_Y, b.y ?? CAPTIONS_Y, "up", "down"),
+    way(a.x ?? 0.5, b.x ?? 0.5, "left", "right"),
+  ].filter(Boolean);
+  return ways.length ? `moved ${ways.join(" and ")} of the picture` : undefined;
 }
+
+/** "made bigger" or "made smaller" for a text's `size`, or nothing when it's the size it was. */
+export function sized(a: Placed, b: Placed): string | undefined {
+  const [was, now] = [a.size ?? 1, b.size ?? 1];
+  return was === now ? undefined : `made ${now > was ? "bigger" : "smaller"}`;
+}
+
+/** "set in Anton" for a text's `font`, or nothing when it's the font it was. */
+export const fonted = (a: Placed, b: Placed): string | undefined =>
+  a.font?.trim().toLowerCase() === b.font?.trim().toLowerCase()
+    ? undefined
+    : `set in ${b.font ?? "the captions' font"}`;
 
 /** How an overlay's place in the picture changed, its size and where it went both said. Without a box it fills the picture. */
 export function placed(a: Insert["box"], b: Insert["box"]): string | undefined {

@@ -1,6 +1,9 @@
 import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
+import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
+
+export { CAPTIONS_Y, type Text } from "./text.ts";
 
 /**
  * An edit kept in a file, `project.json` (#148): the clips that make the cut
@@ -108,22 +111,6 @@ export function framing(c: Clip, t: number): { focus: Point; zoom: number } {
   return now;
 }
 
-/** The `y` of a text or the captions unless told: a little below the middle, where Shorts and Reels leave room for text. */
-export const CAPTIONS_Y = 0.7;
-
-/**
- * Laid over the cut. With `clip`, its times are seconds from that clip's
- * start in the finished video, so it moves with the clip; without, from the
- * start of the video.
- */
-export type Text = {
-  id: string;
-  text: string;
-  clip?: string;
-  from: number;
-  to: number;
-  y?: number;
-};
 type Effects = ({ name: string } & Record<string, unknown>)[];
 /** B-roll laid over the cut: in a box (picture in picture), blended, with effects (a chroma key), moving (Ken Burns). */
 export type Insert = {
@@ -309,7 +296,7 @@ const CLIP = [
   "lead",
   "effects",
 ];
-const TEXT = ["id", "text", "clip", "from", "to", "y"];
+const TEXT = ["id", "text", "clip", "from", "to", "y", "x", "size", "font"];
 const INSERT = ["id", "path", "clip", "from", "to", "box", "blend", "effects", "moves"];
 const ADJUST = ["id", "clip", "from", "to", "effects"];
 const SOUND = ["id", "path", "generator", "clip", "at", "volume", "loop", "duck"];
@@ -431,6 +418,9 @@ function text(v: unknown, what: string): Text {
     clip: maybe(o.clip, (c) => str(c, `${what}.clip`)),
     ...stretch(o, what),
     y: maybe(o.y, (y) => num(y, `${what}.y`, 0, 1)),
+    x: maybe(o.x, (x) => num(x, `${what}.x`, 0, 1)),
+    size: maybe(o.size, (n) => num(n, `${what}.size`, ...TEXT_SIZE)),
+    font: maybe(o.font, (f) => fontName(f, `${what}.font`)),
   });
 }
 
@@ -512,7 +502,7 @@ function captions(v: unknown, what: string): Captions | null {
     y: maybe(o.y, (n) => num(n, `${what}.y`, 0, 1)),
     // Checked here, kept as written, so the project file reads as it was set.
     style: maybe(o.style, (v) => {
-      captionStyle(v, `${what}.style`);
+      captionStyle(v, `${what}.style`, "any");
       return v as Captions["style"];
     }),
   });
@@ -1246,10 +1236,7 @@ export function outline(p: Project, file: string): string {
       return `${t.id}  ${stamp(base + t.at)}  ${what}${how}`;
     }
     const when = `${stamp(base + t.from)}-${stamp(base + t.to)}`;
-    if ("text" in t) {
-      const y = t.y === undefined ? "" : ` y ${short(t.y)}`;
-      return `${t.id}  ${when}  text ${JSON.stringify(t.text)}${y}`;
-    }
+    if ("text" in t) return `${t.id}  ${when}  text ${JSON.stringify(t.text)}${placeOf(t)}`;
     const fx = t.effects?.length ? ` effects ${t.effects.map((e) => e.name).join(", ")}` : "";
     if (!("path" in t)) return `${t.id}  ${when}  adjust${fx}`;
     const look = [
@@ -1298,7 +1285,7 @@ export type Compiled = {
     sound?: { from: number; to: number };
     effects?: Clip["effects"];
   }[];
-  texts: { text: string; from: number; to: number; y?: number }[];
+  texts: Omit<Text, "id" | "clip">[];
   inserts: ({ path: string; from: number; to: number } & Omit<
     Insert,
     "id" | "path" | "clip" | "from" | "to"
@@ -1343,8 +1330,8 @@ export function compile(p: Project, dir: string): Compiled {
           : undefined;
       return clean({ path: path(f), ...rest, effects: files(rest.effects), sound });
     }),
-    texts: p.texts.map(({ text, clip, from, to, y }) =>
-      clean({ text, from: base(clip) + from, to: base(clip) + to, y }),
+    texts: p.texts.map(({ id: _, text, clip, from, to, ...rest }) =>
+      clean({ text, from: base(clip) + from, to: base(clip) + to, ...rest }),
     ),
     inserts: p.inserts.map(({ id: _, path: f, clip, from, to, effects, ...look }) =>
       clean({

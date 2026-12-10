@@ -140,7 +140,7 @@ call and changing the cut doesn't break the timing of what's laid over it
   video, so they move with it when clips before it change; without, from
   the start of the video. One can run past the end of its clip, over the
   clips after it, like a title held across a jump cut; a `split` leaves an
-  item that crosses it on the first half, still running on.
+  item that crosses it on the first half, still running on. A text can also say where its middle is across the picture (`x`, 0 to 1, with `y` down it), how big its letters are (`size`, 0.25 to 4 times a caption's) and which `font` it's in (#396): `{ "text": "Episode 4", "x": 0.2, "y": 0.1, "size": 1.5, "font": "Anton" }`. Without them it's drawn as it always was, centred and set as the captions are. Near any edge of the picture the text stops at the edge. `edit` refuses a place outside the picture, a size out of range or a font that isn't there, and says which fonts there are.
 - **`transcription`**, `{ "model": "ggml-large-v3-turbo-q5_0.bin", "language":
   "de" }`, is the model and language the project's words are heard with,
   when not the user's settings. `transcribe` with the project and a `model`
@@ -684,7 +684,7 @@ against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` ge
   `~/.mockingbird/fonts/user/` and name it after its family: `Brand
   Sans.ttf` is `"Brand Sans"`, `Brand Sans Italic.otf` its italic. As many
   as you like. `motion`'s result lists the fonts each render's text was
-  drawn in, so a substitution can't hide.
+  drawn in, so a substitution can't hide. A project has fonts of its own too (#396): any font file in its `assets/fonts` can be a text's `font` or the captions' style's, by its file's name with or without the extension (`Brand Sans.ttf` is `Brand Sans`). A pinned family of the same name wins. `render` loads only the files that text is set in.
 - **A font the page doesn't have is a warning** (#276): the first family of
   every canvas `font` and of every element with text that's drawn should be
   one of those, or one the page loads with `@font-face`. A generic family
@@ -694,7 +694,7 @@ against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` ge
   font. If a pinned font isn't downloaded, the warning says to run
   `mockingbird models pull chrome`. Captions whose style's font isn't
   downloaded are drawn in a fallback the same way, and `render`'s result
-  says so. `doctor` names the missing fonts. (#276 asked for a failure; the
+  says so, as it does for a project's font whose file has been removed since or that Chrome can't read: what was set in it is drawn in the captions' font, or the style's own. `doctor` names the missing fonts. (#276 asked for a failure; the
   user chose a warning, so a missing font degrades a render rather than
   breaking it.)
 - **The page** is the size of the video, with a transparent background.

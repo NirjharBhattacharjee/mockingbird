@@ -23,12 +23,13 @@ import {
   captionStyle,
   drawCaptions,
   hanOrder,
+  lineOf,
   parseSrt,
 } from "@mockingbird/captions";
 import type { MusicParams, PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
-import { compile, lengthOf, load, type Move } from "@mockingbird/timeline";
-import { captionFonts, captionFontWarning } from "./captions/burn.ts";
+import { type Compiled, compile, lengthOf, load, type Move } from "@mockingbird/timeline";
+import { captionFonts, captionFontWarning, projectFonts, unloaded } from "./captions/burn.ts";
 import { cutCaptions } from "./captions/cues.ts";
 import { CAPTION_STYLE_SCHEMA } from "./captions/style.schema.ts";
 import { CAPTIONS_Y, lookCaptions } from "./captions/style.ts";
@@ -259,7 +260,7 @@ export function renderGraph(
     split?: { top: Area; bottom: Area };
     burn?: boolean;
     captionsY?: number;
-    overlays?: (Omit<Cue, "text"> & { y?: number })[];
+    overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean })[];
     inserts?: (Omit<Cue, "text"> & Look & { sdr?: string })[];
     /** Adjustment layers: effects on everything under the text for a stretch (#198). */
     adjust?: (Omit<Cue, "text"> & { effects: Effect[] })[];
@@ -349,6 +350,7 @@ export function renderGraph(
     start: number;
     end: number;
     y?: number;
+    held?: boolean;
     input: number;
     kind: string;
     sdr?: string;
@@ -368,7 +370,9 @@ export function renderGraph(
     const { start, end, y = CAPTIONS_Y, input, kind } = layer;
     const when = `enable='gte(t,${start})*lt(t,${end})'`;
     if (kind === "text") {
-      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=main_h*${y}-overlay_h/2:${when}${label(i + 1)}`;
+      const at = `main_h*${y}-overlay_h/2`;
+      // A text stops at the top and bottom, as its picture does at the sides (#396).
+      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=${layer.held ? `'max(0,min(main_h-overlay_h,${at}))'` : at}:${when}${label(i + 1)}`;
     }
     const ctx = { width: W, height: H, fps, length: end - start };
     if (kind === "adjust") {
@@ -591,8 +595,8 @@ function outputFor(
   }
 }
 
-/** Text drawn over a stretch of the finished video, its middle at `y` of the height. */
-export type Text = { text: string; from: number; to: number; y?: number };
+/** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */
+export type Text = Compiled["texts"][number] & { fontFile?: string };
 
 /** A picture or video laid over the finished video from `from` to `to` seconds; its sound isn't used. */
 export type Insert = { path: string; from: number; to: number } & Look;
@@ -1199,6 +1203,7 @@ const ENGINE = createHash("sha256")
   .update(readFileSync(join(import.meta.dir, "captions/burn.ts")))
   .update(readFileSync(join(import.meta.dir, "captions/style.ts")))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions", import.meta.dir)))
+  .update(readFileSync(Bun.resolveSync("@mockingbird/captions/page", import.meta.dir)))
   .digest("hex");
 
 /**
@@ -1252,11 +1257,11 @@ async function segmented(
   let target: string | undefined;
   let made = false;
   try {
-    const lines = [...cues.map((c) => c.text), ...texts.map((t) => t.text)];
+    const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
     const [width, height] = (split ? "1080x1920" : size).split("x").map(Number);
     const chrome = lines.length ? findChrome() : undefined;
     const wrap = noNetwork();
-    const fonts = captionFonts();
+    const fonts = captionFonts(style, texts);
     const language = spoken ?? spokenLanguage();
     // Which shapes Han characters take: in the segment key, since it changes what's drawn.
     const han = hanOrder(language, lines);
@@ -1268,12 +1273,12 @@ async function segmented(
           language,
           style,
         })
-      : { files: [] };
+      : { files: [], unloaded: [] };
     if (!("files" in drawn)) return undefined;
     const images = drawn.files;
     const layers = [
       ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
-      ...texts.map(({ from, to, y }) => ({ start: from, end: to, y })),
+      ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
     ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
@@ -1405,7 +1410,7 @@ async function segmented(
     }
     made = true;
     const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock((await probe(target)).seconds * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}`;
+    return `${target} (${fineClock((await probe(target)).seconds * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
     if (!made && target) rmSync(target, { force: true });
     rmSync(dir, { recursive: true, force: true });
@@ -1638,7 +1643,7 @@ async function renderCut(
   let sidecar = false;
   let made = false;
   try {
-    const lines = [...cues.map((c) => c.text), ...texts.map((t) => t.text)];
+    const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
     const [width, height] = (split ? "1080x1920" : frameSize).split("x").map(Number);
     // Drawn in the pinned Chrome, started under the no-network sandbox where there is one (#157).
     const chrome = lines.length ? findChrome() : undefined;
@@ -1646,7 +1651,7 @@ async function renderCut(
     const drawn = await drawCaptions(lines, dir, width ?? 1080, height, {
       chrome,
       wrap,
-      fonts: captionFonts(),
+      fonts: captionFonts(style, texts),
       language: language ?? spokenLanguage(),
       style,
     });
@@ -1677,7 +1682,7 @@ async function renderCut(
       captionsY,
       overlays: images && [
         ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
-        ...texts.map(({ from, to, y }) => ({ start: from, end: to, y })),
+        ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
       ],
       inserts: placed.map(({ from, to, path: _, ...look }) => ({ start: from, end: to, ...look })),
       adjust: adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects })),
@@ -1770,9 +1775,10 @@ async function renderCut(
     made = true;
     const lost =
       texts.length && !images ? `; the text couldn't be drawn${why}, so it's left out` : "";
-    if (!text) return `${target} (${length})${lost}`;
+    if (!text) return `${target} (${length})${lost}${unloaded(drawn)}`;
     if (burn) return `${target} (${length}), captions burned in by ffmpeg${why}${lost}`;
-    if (!sidecar) return `${target} (${length}), captions drawn on the picture${lost}`;
+    if (!sidecar)
+      return `${target} (${length}), captions drawn on the picture${lost}${unloaded(drawn)}`;
     return `${target} (${length}), captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here${why}; an editor such as CapCut can burn in the .srt.`;
   } finally {
     // The claimed names stay only if the video and its .srt were both made.
@@ -2155,6 +2161,8 @@ async function renderProject(
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
   const source = await probe(first);
+  // Each font found among the pinned ones and the project's library (#396).
+  const set = projectFonts(file, cut);
   const laid = soundOnly
     ? { inserts: [], sounds: [] }
     : await overlays(
@@ -2168,11 +2176,8 @@ async function renderProject(
     split: cut.split,
     captions: said,
     captionsY: cut.captions?.y ?? CAPTIONS_Y,
-    captionStyle: captionStyle(
-      lookCaptions(cut.captions?.style, "captions.style"),
-      "captions.style",
-    ),
-    texts: soundOnly ? [] : cut.texts,
+    captionStyle: set.style,
+    texts: soundOnly ? [] : set.texts,
     inserts: laid.inserts,
     adjust: soundOnly ? [] : cut.adjust,
     sounds: [...(await beds(cut, log)), ...laid.sounds],
@@ -2186,7 +2191,7 @@ async function renderProject(
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
   });
-  return lookNote ? `${done}\n${lookNote}` : done;
+  return `${done}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
 }
 
 /** An insert's box: an area, and the `path` `track` gives to move it with a subject. */
