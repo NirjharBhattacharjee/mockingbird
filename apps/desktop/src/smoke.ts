@@ -1,6 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { app, type BrowserWindow } from "electron";
 import type { Engine } from "./engine.ts";
+import { checkFiles, checkFrame } from "./files.ts";
+import type { Picks } from "./picks.ts";
 
 const WAIT_MS = 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -32,6 +34,7 @@ export async function smoke(
   win: BrowserWindow,
   engine: Engine,
   screenshot?: string,
+  picks?: Picks,
 ): Promise<never> {
   const web = win.webContents;
   const peek = (js: string) => web.executeJavaScript(js).catch((e: Error) => `error: ${e.message}`);
@@ -52,6 +55,14 @@ export async function smoke(
         return finish(engine, 1);
       }
       console.log("SHOW IN FOLDER REFUSED");
+      try {
+        await checkFrame(web);
+        // The stub engine has no projects to open; the test gives picks only with the real one.
+        if (picks) await checkFiles(web, picks);
+      } catch (e) {
+        process.stderr.write(`files: ${(e as Error).message}\nengine stderr:\n${engine.tail()}\n`);
+        return finish(engine, 1);
+      }
       console.log("READY");
       console.log(`BRIDGE ${bridge}`);
       if (screenshot) {

@@ -13,12 +13,15 @@ import {
 } from "electron";
 import type { Desktop } from "../../../packages/wire/src/index.ts";
 import { type Engine, startEngine } from "./engine.ts";
+import { standIns } from "./picks.ts";
 import { smoke } from "./smoke.ts";
 
 const args = process.argv.slice(1);
 const isSmoke = args.includes("--smoke");
 const shot = args[args.indexOf("--screenshot") + 1];
 const screenshot = args.includes("--screenshot") ? shot : undefined;
+/** A smoke run's dialogs answer with the test's paths; a normal start has none (#464). */
+const picks = standIns(args, process.env);
 
 /** The page in development is the repo two folders above this app. */
 const repo = dirname(dirname(app.getAppPath()));
@@ -98,12 +101,14 @@ function openWindow(url: string): BrowserWindow {
     new URL(e.senderFrame.url).origin === origin;
   const pick: Pick<Desktop, "pickFolder" | "pickFiles"> = {
     pickFolder: async () => {
+      if (picks) return picks.folder;
       const r = await dialog.showOpenDialog(w, {
         properties: ["openDirectory", "createDirectory"],
       });
       return r.canceled ? undefined : r.filePaths[0];
     },
     pickFiles: async () => {
+      if (picks) return picks.files;
       const r = await dialog.showOpenDialog(w, { properties: ["openFile", "multiSelections"] });
       return r.canceled ? [] : r.filePaths;
     },
@@ -154,7 +159,7 @@ async function run() {
   buildMenu();
   lockPermissions();
   win = openWindow(started.url);
-  if (isSmoke) void smoke(win, started, screenshot);
+  if (isSmoke) void smoke(win, started, screenshot, picks);
 }
 
 // Stop the engine before the process ends, so none lingers, also on macOS.
