@@ -124,30 +124,46 @@ export function callTool(o: {
   };
 }
 
+/** Why a call failed when it ran out of its time limit. */
+export const TOO_LONG = "The engine took too long, so it was stopped.";
+
 /** Asks the engine one thing and gives its answer: the tool's text, or an error with it. */
 export type AskEngine = (o: {
   engine: ToolServer;
   dir: string;
   name: string;
   args: Record<string, unknown>;
+  /** Stops a call still unanswered after this long. Without it a call may run for ever. */
+  limitMs?: number;
 }) => Promise<string>;
 
 /**
  * The engine asked by the workspace's own server: `close` stops every call
  * still on its way and waits for it, so none outlives the server. A page that
- * goes away leaves its call to finish.
+ * goes away leaves its call to finish, up to its `limitMs`.
  */
 export function engineCalls(): { ask: AskEngine; close(): Promise<void> } {
   const open = new Set<Call>();
   let closed = false;
   return {
-    ask: async (o) => {
+    ask: async ({ limitMs, ...o }) => {
       if (closed) throw new Error(ENDED);
       const call = callTool(o);
       open.add(call);
+      let late = false;
+      const timer =
+        limitMs === undefined
+          ? undefined
+          : setTimeout(() => {
+              late = true;
+              void call.stop();
+            }, limitMs);
       try {
         return await call.done;
+      } catch (error) {
+        throw late ? new Error(TOO_LONG) : error;
       } finally {
+        clearTimeout(timer);
         await call.stop();
         open.delete(call);
       }

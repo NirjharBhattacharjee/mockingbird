@@ -204,11 +204,28 @@ test("while a word is being fixed, nothing else may change the video", async () 
   expect((await s.hand([{ op: "trim", id: "c1", from: 0.5 }])).status).toBe(200);
 });
 
+/** An engine that never answers. */
+const STUCK = { command: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"] };
+
+test("a fix the engine never answers is stopped, and the video can be changed again", async () => {
+  const calls = engineCalls();
+  const e = engine();
+  const ask: AskEngine = (o) => (o.name === "edit" ? calls.ask({ ...o, engine: STUCK }) : e.ask(o));
+  const s = await setup({ first: CAPTIONED, ask, fixLimitMs: 200 });
+  try {
+    expect(await s.hand([{ op: "fix_word", clip: "c1", at: 0.7, word: "Gemini" }])).toEqual({
+      status: 504,
+      json: { error: "Fixing the word took too long, so it was stopped. Try again." },
+    });
+    expect((await s.hand([{ op: "trim", id: "c1", from: 0.5 }])).status).toBe(200);
+  } finally {
+    await calls.close();
+  }
+});
+
 test("closing the workspace stops an engine call still on its way, and asks no more", async () => {
   const calls = engineCalls();
-  // An engine that never answers.
-  const engine = { command: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"] };
-  const o = { engine, dir: tmpdir(), name: "transcribe", args: {} };
+  const o = { engine: STUCK, dir: tmpdir(), name: "transcribe", args: {} };
   const ended = calls.ask(o).then(
     () => "answered",
     (e: Error) => e.message,

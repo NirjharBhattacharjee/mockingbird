@@ -1,7 +1,7 @@
 import type { WorkspaceThread } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
 import type { CaptionWord, CaptionWords } from "@mockingbird/wire";
-import type { AskEngine } from "./engine.ts";
+import { type AskEngine, TOO_LONG } from "./engine.ts";
 import { videos } from "./projects.ts";
 import { type Context, Refuse } from "./runs.ts";
 
@@ -67,15 +67,24 @@ export function captionWords(ctx: Context, ask: AskEngine) {
 }
 
 const FIXING = "A word is being fixed. Try again once it's in.";
+const STOPPED = "Fixing the word took too long, so it was stopped. Try again.";
+// The video's words were heard when they were listed, so a fix is only an edit, a few seconds' work.
+const FIX_LIMIT_MS = 60_000;
 
 /**
  * A caption word fixed by hand (#408). Which word is said where is the
  * engine's to know, so its own `edit` makes the change, as an agent's would.
  * It finds the word by its clip and time when it gets there, so until it
  * has, nothing else may change the video: a trim meanwhile would put another
- * word at that time. `check` refuses such a change.
+ * word at that time. `check` refuses such a change. An engine that's stuck is
+ * stopped after `limitMs`, or the video would stay refused (#450).
  */
-export function wordFixes(ctx: Context, ask: AskEngine, still: (id: string) => void) {
+export function wordFixes(
+  ctx: Context,
+  ask: AskEngine,
+  still: (id: string) => void,
+  limitMs = FIX_LIMIT_MS,
+) {
   const fixing = new Set<string>();
   const check = (id: string) => {
     if (fixing.has(id)) throw new Refuse(409, FIXING);
@@ -89,7 +98,10 @@ export function wordFixes(ctx: Context, ask: AskEngine, still: (id: string) => v
       if (!engine) throw new Error("no engine");
       fixing.add(t.id);
       try {
-        await ask({ engine, dir: t.dir, name: "edit", args: { project: file, ops } });
+        await ask({ engine, dir: t.dir, name: "edit", args: { project: file, ops }, limitMs });
+      } catch (error) {
+        if ((error as Error).message === TOO_LONG) throw new Refuse(504, STOPPED);
+        throw error;
       } finally {
         fixing.delete(t.id);
       }

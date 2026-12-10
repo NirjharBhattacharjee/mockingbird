@@ -30,6 +30,8 @@ export type ServerOptions = {
   probe?: Probe;
   /** What asks the engine for a video's words and fixes one, when not the engine: a test's stand-in. */
   ask?: AskEngine;
+  /** How long a word fix may take before it's stopped, when not a minute: a test's short one. */
+  fixLimitMs?: number;
 };
 export type Running = { url: string; port: number; token: string; stop(): Promise<void> };
 
@@ -58,8 +60,9 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const agents = o.agents ?? defaultAgents();
   const about = agentsView(ws, agents);
   const calls = engineCalls();
-  const ctx: Context & { home: string; probe?: Probe; ask: AskEngine } = {
+  const ctx: Context & { home: string; probe?: Probe; ask: AskEngine; fixLimitMs?: number } = {
     home,
+    fixLimitMs: o.fixLimitMs,
     ...(o.probe && { probe: o.probe }),
     ask: o.ask ?? calls.ask,
     ws,
