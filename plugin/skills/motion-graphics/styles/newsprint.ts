@@ -284,7 +284,7 @@ function make(ctx: any, t: number, m: any): Look {
       cond(value, X(x), Y(y) + (sub ? size * 0.12 * u : 0), size, TONE[tone], "center", 600);
       if (sub) {
         ctx.letterSpacing = `${(size * 0.04 * u).toFixed(1)}px`;
-        cond(sub.toUpperCase(), X(x), Y(y) - size * 0.52 * u, size * 0.24, INK, "center", 700);
+        cond(sub.toUpperCase(), X(x), Y(y) - size * 0.72 * u, size * 0.24, INK, "center", 700);
       }
       ctx.restore();
       // The reader rings the final number in grease pencil.
@@ -303,8 +303,8 @@ function make(ctx: any, t: number, m: any): Look {
                 ellipse(
                   X(x),
                   Y(y) + size * 0.12 * u,
-                  size * 1.25 * u,
-                  size * 0.62 * u,
+                  size * 1.3 * u,
+                  size * 0.64 * u,
                   36,
                   -2.4,
                   1.1,

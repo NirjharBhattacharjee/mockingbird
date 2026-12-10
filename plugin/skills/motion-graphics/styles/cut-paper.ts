@@ -28,9 +28,9 @@ const PAPER: Record<Tone, string> = {
 };
 const TEXT: Record<Tone, string> = {
   ink: "#3A3466",
-  accent: "#E9A62A",
+  accent: "#A86C00",
   good: "#3BA894",
-  bad: "#E25A3C",
+  bad: "#BE3418",
   muted: "#7C76A8",
 };
 const FACE = '"Nunito", "Noto Color Emoji", sans-serif';

@@ -196,7 +196,7 @@ function make(ctx: any, t: number, m: any): Look {
         X(x),
         Y(y),
         size,
-        PAINT[tone === "accent" ? "ink" : tone],
+        tone === "good" ? "#24602B" : PAINT[tone === "accent" ? "ink" : tone], // deeper green: it sits on a grey-blue wash
         align,
         progress(t, at, o.dur ?? 0.04 * s.length + 0.15),
       );

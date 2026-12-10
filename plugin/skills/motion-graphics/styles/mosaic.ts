@@ -58,17 +58,14 @@ function make(ctx: any, t: number, m: any): Look {
     order: (x: number, y: number) => number,
   ) {
     if (p <= 0) return;
-    let k = 0;
     for (let row = 0, y = y0 + S / 2; y < y1; row++, y += S) {
       for (let x = x0 + (row % 2 ? S : S / 2); x < x1; x += S) {
-        k++;
         const tone = inside(x, y);
         if (!tone) continue;
         if (order(x, y) > p) continue;
         tessera(x, y, 0, TILE[tone], Math.round(x * 3.1 + y * 7.7));
       }
     }
-    void k;
   }
 
   function serif(
@@ -196,14 +193,12 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.05, y = 0.11, size = 58, at = 0, dur = 0.9 } = o;
       const p = progress(t, at, dur);
       if (p <= 0) return;
-      ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${SERIF}`;
       const w = ctx.measureText(s).width + 40 * u;
       const h = size * 1.6 * u;
       const left = leftOf(X(x), w, o.align);
       plaque(left, Y(y) - h / 2, w, h, p * 1.6);
       setText(s, left + 20 * u, Y(y), size, (p - 0.3) / 0.7, "#7E1F1A", "#F3EEE2", "left");
-      ctx.restore();
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
@@ -214,6 +209,11 @@ function make(ctx: any, t: number, m: any): Look {
           : tone === "accent" || tone === "bad" || tone === "ink"
             ? "#7E1F1A"
             : "#4A4238";
+      // On a plaque, so the gold ground never shows through the letters.
+      ctx.font = `700 ${Math.round(size * u)}px ${SERIF}`;
+      const w = ctx.measureText(s).width + S * 3.5;
+      const h = size * 1.5 * u;
+      plaque(leftOf(X(x), w, align), Y(y) - h / 2, w, h, p * 1.6);
       setText(s, X(x), Y(y), size, p, fill, "#F3EEE2", align);
     },
     node(x, y, r, o = {}) {

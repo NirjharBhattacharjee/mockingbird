@@ -408,7 +408,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fillStyle = "rgba(20,10,40,0.3)";
         cut(x0 + 6 * u, y0 + 8 * u, tw, h, 14 * u);
         ctx.fill();
-        ctx.fillStyle = filled ? "#F2705E" : "#FFFFFF";
+        ctx.fillStyle = filled ? "#DE4E42" : "#FFFFFF";
         cut(x0, y0, tw, h, 14 * u);
         ctx.fill();
         ctx.fillStyle = filled ? "rgba(140,30,30,0.18)" : "rgba(120,100,170,0.1)";

@@ -101,6 +101,11 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.fillText(s, x, y);
     ctx.restore();
   }
+  /** The backdrop's brightness (0 to 255) at a pixel, so text can go deep on the pale horizon. */
+  function under(x: number, y: number) {
+    const [r, g, b] = st.bg.getContext("2d").getImageData(Math.round(x), Math.round(y), 1, 1).data;
+    return r * 0.2126 + g * 0.7152 + b * 0.0722;
+  }
   function palm(c: any, x: number, base: number, hgt: number, lean: number) {
     c.strokeStyle = c.fillStyle = "#2A0F45";
     c.lineCap = "round";
@@ -204,7 +209,7 @@ function make(ctx: any, t: number, m: any): Look {
           X(x),
           Y(y),
           `700 ${Math.round(size * u)}px ${MONO}`,
-          TONE[tone],
+          (under(X(x), Y(y)) > 160 ? DEEP : TONE)[tone],
           align,
           2,
         ),
@@ -215,20 +220,14 @@ function make(ctx: any, t: number, m: any): Look {
       const rr = r * u;
       glitch(at, dur, Y(y) - rr, Y(y) + rr, () => {
         // A marble sphere tinted by its tone.
-        const gr = ctx.createRadialGradient(
-          X(x) - rr * 0.4,
-          Y(y) - rr * 0.4,
-          rr * 0.1,
-          X(x),
-          Y(y),
-          rr,
-        );
+        const [cx, cy] = [X(x), Y(y)];
+        const gr = ctx.createRadialGradient(cx - rr * 0.4, cy - rr * 0.4, rr * 0.1, cx, cy, rr);
         gr.addColorStop(0, "#FFFFFF");
         gr.addColorStop(0.55, "#E6DDF5");
         gr.addColorStop(1, TONE[tone === "ink" ? "muted" : tone]);
         ctx.fillStyle = gr;
         ctx.beginPath();
-        ctx.arc(X(x), Y(y), rr, 0, Math.PI * 2);
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = alpha("#5A2A8A", 0.5);
         ctx.lineWidth = 1.5 * u;

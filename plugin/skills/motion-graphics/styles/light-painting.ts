@@ -305,10 +305,10 @@ function make(ctx: any, t: number, m: any): Look {
       });
       ctx.restore();
       if (sub)
-        script(sub, X(x), top - size * 0.35 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
+        script(sub, X(x), top - size * 0.6 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
       if (sub) {
         // A ring traced round it and a burst of sparks.
-        const ring = ellipse(X(x), Y(y), total * 0.7, size * 0.75 * u, 40, -Math.PI * 0.6, 1.05);
+        const ring = ellipse(X(x), Y(y), total * 0.7, size * 0.7 * u, 40, -Math.PI * 0.6, 1.05);
         const p = trail(ring, at + dur + 0.1, 0.5, LIGHT.accent, 2.5);
         if (p >= 1) {
           const b = clamp((t - (at + dur + 0.6)) / 0.6);
@@ -320,7 +320,7 @@ function make(ctx: any, t: number, m: any): Look {
               const d = total * 0.7 + b * 50 * u;
               ctx.fillStyle = `rgba(255,220,150,${1 - b})`;
               ctx.beginPath();
-              ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.6, 2 * u, 0, Math.PI * 2);
+              ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.42, 2 * u, 0, Math.PI * 2);
               ctx.fill();
             }
             ctx.restore();

@@ -218,7 +218,7 @@ function make(ctx: any, t: number, m: any): Look {
           Y(y),
           size,
           CLAY[tone === "muted" ? "ink" : tone],
-          "#FFFFFF",
+          tone === "good" ? "#0B4A37" : "#FFFFFF", // white on mint is too faint
           o.align ?? "center",
         ),
       );

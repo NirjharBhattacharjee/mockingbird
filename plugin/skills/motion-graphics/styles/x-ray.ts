@@ -358,15 +358,12 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.font = `700 ${Math.round(size * 0.9 * u)}px ${MONO}`;
         ctx.textBaseline = "middle";
         ctx.fillText(value, px + 12 * u, py + h * 0.6);
+        const hw = ctx.measureText(value).width / 2;
+        const k = size * u;
         ctx.restore();
-        // A red grease-pencil circle once it settles.
-        pencil(
-          ellipse(X(x), Y(y) + h * 0.1, w * 0.62, h * 0.7, 40, -Math.PI * 0.7, 1.08),
-          at + dur + 0.1,
-          0.45,
-          PENCIL.bad,
-          4,
-        );
+        // A red grease-pencil circle round the number, clear of the header.
+        const ring = ellipse(px + 12 * u + hw, py + h * 0.6, hw + 0.3 * k, 0.58 * k, 36, -2.2, 1.1);
+        pencil(ring, at + dur + 0.1, 0.45, PENCIL.bad, 4);
       } else {
         ctx.save();
         ctx.globalAlpha = develop(at, 0.3);

@@ -4,6 +4,7 @@
 // then fill up.
 import {
   type Align,
+  arrowhead,
   clamp,
   counting,
   curve,
@@ -18,9 +19,11 @@ import {
 } from "./look.ts";
 
 /** The hues each tone is broken into: dominant first, then its neighbours and complement. */
-const HUES: Record<Tone | "pad" | "sky" | "water" | "grass" | "path", string[]> = {
+const HUES: Record<Tone | "gold" | "pad" | "sky" | "water" | "grass" | "path", string[]> = {
   ink: ["#2B2F7A", "#3D3A98", "#1E3F8A", "#6A3A8C", "#C2552E"],
   accent: ["#E3A02A", "#F2C640", "#D9742A", "#F7DD7A", "#5B6FC4"],
+  // accent's darker shade, for lettering (the bright yellow vanishes on the pad)
+  gold: ["#8A5608", "#A06A12", "#7A4A0E", "#B07818", "#4A3A8A"],
   good: ["#3E8E4A", "#6BB04A", "#2F6F8A", "#A8C84A", "#D6533A"],
   bad: ["#D8442E", "#EE6A3A", "#B8304A", "#F29A6A", "#3E8E7A"],
   muted: ["#8A86A8", "#A9A4C0", "#7C9AB0", "#C2B2C8", "#D9C27A"],
@@ -151,11 +154,11 @@ function make(ctx: any, t: number, m: any): Look {
   }
 
   /** Fill and/or stroke the current path with dabs of `tone`, sparse at the start of the entrance. */
-  function dab(name: keyof typeof HUES, p: number, how: "fill" | "stroke" = "fill") {
+  function dab(name: keyof typeof HUES, p: number, how: "fill" | "stroke" = "fill", solid = false) {
     const pat = tile(name, clamp(p * 1.4), beat);
     // A thin solid underpainting first, so the form holds against the busy ground.
     ctx.save();
-    ctx.globalAlpha *= 0.65 * clamp(p * 1.5);
+    ctx.globalAlpha *= solid ? 1 : 0.65 * clamp(p * 1.5);
     if (how === "fill") {
       ctx.fillStyle = HUES[name][0];
       ctx.fill();
@@ -199,14 +202,15 @@ function make(ctx: any, t: number, m: any): Look {
         size * 1.2 * u,
         size * 0.5 * u,
       );
-      dab("pad", p);
+      dab("pad", p, "fill", true); // solid under the dots, so the busy ground never shows
     }
     // Solid underpainting faintly, then the dabs on top.
+    const ink = tone === "accent" ? "gold" : tone;
     ctx.globalAlpha = 0.8 * p;
-    ctx.fillStyle = HUES[tone][0] as string;
+    ctx.fillStyle = HUES[ink][0] as string;
     ctx.fillText(s, left, y);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = tile(tone, clamp(p * 1.4), beat);
+    ctx.fillStyle = tile(ink, clamp(p * 1.4), beat);
     ctx.fillText(s, left, y);
     ctx.restore();
     return w;
@@ -288,17 +292,7 @@ function make(ctx: any, t: number, m: any): Look {
       if (head && p >= 1) {
         const end = pts.at(-1) as Pt;
         const prev = pts.at(-3) as Pt;
-        const a = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-        const s = 26 * u;
-        trace(
-          ctx,
-          [
-            end,
-            [end[0] - Math.cos(a - 0.45) * s, end[1] - Math.sin(a - 0.45) * s],
-            [end[0] - Math.cos(a + 0.45) * s, end[1] - Math.sin(a + 0.45) * s],
-          ],
-          true,
-        );
+        arrowhead(ctx, end, Math.atan2(end[1] - prev[1], end[0] - prev[0]), 26 * u, false);
         dab(tone, 1);
       }
       ctx.restore();

@@ -414,7 +414,7 @@ function make(ctx: any, t: number, m: any): Look {
         typeset(
           sub,
           X(x),
-          top - size * 0.35 * u,
+          top - size * 0.56 * u,
           `italic 400 ${Math.round(size * 0.38 * u)}px ${SERIF}`,
           INK,
           "center",
@@ -422,7 +422,7 @@ function make(ctx: any, t: number, m: any): Look {
         );
         // The examiner rings it in red pencil once it lands.
         rule(
-          ellipse(X(x), top + ch / 2, total * 0.72, ch * 0.85, 48, -Math.PI * 0.7, 1.08),
+          ellipse(X(x), top + ch / 2, total * 0.72, size * 0.8 * u, 48, -Math.PI * 0.7, 1.08),
           at + dur + 0.1,
           0.45,
           2.5,

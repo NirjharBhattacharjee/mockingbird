@@ -49,6 +49,8 @@ function make(ctx: any, t: number, m: any): Look {
   const cw = W / COLS;
   const rh = H / rows;
   const words: (() => void)[] = [];
+  /** Where each label's text sits, so a mark can stand clear of it. */
+  const spans: { l: number; r: number; y: number }[] = [];
   const snapX = (x: number) => Math.round(x / cw) * cw;
   const snapY = (y: number) => (Math.floor(y / rh) + 0.5) * rh;
 
@@ -124,7 +126,7 @@ function make(ctx: any, t: number, m: any): Look {
         ["Next", COL.yellow],
         ["More", COL.cyan],
       ];
-      for (const [i, [s, col]] of links.entries()) say(s, cw * (2 + i * 12), H - rh * 0.5, col);
+      for (const [i, [s, col]] of links.entries()) say(s, cw * (2 + i * 10), H - rh * 0.5, col);
     },
     title(text, o = {}) {
       const { x = 0.035, y = 0.06, at = 0, dur = 0.6 } = o;
@@ -141,6 +143,8 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
+      const left = snapX(leftOf(X(x), text.length * cw, align));
+      spans.push({ l: left, r: left + text.length * cw, y: snapY(Y(y)) });
       if (t < at) return;
       say(text, X(x), Y(y), TONE[tone === "ink" ? "muted" : tone], false, align);
     },
@@ -221,8 +225,8 @@ function make(ctx: any, t: number, m: any): Look {
       if (t < at) return;
       const s = count ? counting(t, at, dur, count) + text : text;
       const done = progress(t, at, dur) >= 1;
-      // Flash once counted: on and off twice a second.
-      if (done && Math.floor((t - at - dur) * 3) % 2 === 1 && t - at - dur < 2) return;
+      // Flash once counted, for a second: on and off. It's always on again after.
+      if (done && Math.floor((t - at - dur) * 3) % 2 === 1 && t - at - dur < 1) return;
       say(s, X(x), Y(y) - (sub ? rh * 0.5 : 0), TONE[tone], true, "center", undefined, !!sub);
       if (sub) say(sub, X(x), Y(y) + rh * 1.5, COL.white, false, "center");
     },
@@ -233,9 +237,13 @@ function make(ctx: any, t: number, m: any): Look {
       c.strokeStyle = kind === "check" ? COL.green : COL.red;
       c.lineWidth = 1.8;
       c.beginPath();
-      const cx = bx(x);
-      const cy = by(y);
       const rx = r * 0.8;
+      let cx = bx(x);
+      const cy = by(y);
+      // Beside a label, not on top of it.
+      for (const s of spans)
+        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r)
+          cx = s.r / (cw * 0.5) + rx + 1;
       if (kind === "check") {
         c.moveTo(cx - rx, cy);
         c.lineTo(cx - rx * 0.2, cy + r * 0.6);

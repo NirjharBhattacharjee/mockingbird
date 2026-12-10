@@ -137,7 +137,8 @@ function make(ctx: any, t: number, m: any): Look {
           ctx.letterSpacing = `${(size * 0.12 * u).toFixed(1)}px`;
           ctx.textAlign = align;
           ctx.textBaseline = "middle";
-          ctx.fillStyle = color;
+          // Pink text a shade deeper than the pink solids, so it reads on the stock.
+          ctx.fillStyle = tone === "bad" ? "#E0287F" : color;
           ctx.fillText(s.toUpperCase(), X(x), Y(y));
         },
         tone === "bad" ? [1] : [2],
@@ -261,6 +262,10 @@ function make(ctx: any, t: number, m: any): Look {
       const { at = 0, dur = 1, count, size = 90, sub, tone = "accent" } = o;
       const value = count ? counting(t, at, dur, count) + s : s;
       const big = size >= 80;
+      const subtitle = (text: string) => {
+        ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO}`;
+        ctx.fillText(text.toUpperCase(), X(x), Y(y) - size * 0.92 * u);
+      };
       plates(
         at,
         (k, color) => {
@@ -271,22 +276,16 @@ function make(ctx: any, t: number, m: any): Look {
           if (k === 0) {
             if (big) {
               ctx.beginPath();
-              ctx.arc(X(x), Y(y), size * 0.95 * u, 0, Math.PI * 2);
+              ctx.ellipse(X(x), Y(y), size * 1.3 * u, size * 1.05 * u, 0, 0, Math.PI * 2);
               ctx.fill();
             }
           } else if (k === 1) {
             ctx.fillText(value, X(x), Y(y));
             // A bad stat skips plate 2, so its subtitle goes on this one.
-            if (sub && tone === "bad") {
-              ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO}`;
-              ctx.fillText(sub.toUpperCase(), X(x), Y(y) - size * 0.75 * u);
-            }
+            if (sub && tone === "bad") subtitle(sub);
           } else {
             ctx.fillText(value, X(x) + 3 * u, Y(y) + 3 * u);
-            if (sub) {
-              ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO}`;
-              ctx.fillText(sub.toUpperCase(), X(x), Y(y) - size * 0.75 * u);
-            }
+            if (sub) subtitle(sub);
           }
         },
         tone === "bad" ? [0, 1] : [0, 1, 2],

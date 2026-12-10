@@ -3,6 +3,7 @@
 // with bevelled borders that snap open, dialog text that types, chevron
 // conveyors for links, and a stepped fade up from black.
 import {
+  along,
   clamp,
   counting,
   curve,
@@ -55,6 +56,16 @@ function make(ctx: any, t: number, m: any): Look {
   const c = store_.buf.getContext("2d");
   const { u, X, Y } = frame({ width: w, height: h });
   const R = Math.round;
+  const disc = (x: number, y: number, rad: number, fill: string) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.arc(x, y, rad, 0, Math.PI * 2);
+    c.fill();
+  };
+  /** Where each tag sits, so a mark can step clear of it. */
+  const tags: [number, number, number, number][] = [];
+  const hit = (x0: number, x1: number, y0: number, y1: number) =>
+    tags.find((q) => x0 < q[1] + 1 && x1 > q[0] - 1 && y0 < q[3] + 1 && y1 > q[2]);
 
   /** Text with no anti-aliasing: drawn once, alpha cut to on/off, cached. */
   function crisp(s: string, px: number, color: string) {
@@ -203,15 +214,25 @@ function make(ctx: any, t: number, m: any): Look {
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
       const tw = crisp(s, px, WHITE).width;
-      const bx = align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x);
-      c.fillStyle = DARK;
-      c.fillRect(R(bx) - 1, R(Y(y) - px / 2 - 3) - 1, tw + 10, px + 8);
-      c.fillStyle = tone === "ink" ? WHITE : TONE[tone];
-      c.fillRect(R(bx), R(Y(y) - px / 2 - 3), tw + 8, px + 6);
-      c.fillStyle = "#1C2478";
-      c.fillRect(R(bx) + 1, R(Y(y) - px / 2 - 3) + 1, tw + 6, px + 4);
+      const bx = R(
+        align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x),
+      );
+      // Slide down past any tag this one would overlap.
+      let by = R(Y(y) - px / 2 - 3);
+      const over = hit(bx, bx + tw + 8, by, by + px + 6);
+      if (over) by = over[3] + 2;
+      tags.push([bx, bx + tw + 8, by, by + px + 6]);
+      const col = tone === "ink" ? WHITE : TONE[tone];
+      for (const [fill, g] of [
+        [DARK, -1],
+        [col, 0],
+        ["#1C2478", 1],
+      ] as const) {
+        c.fillStyle = fill;
+        c.fillRect(bx + g, by + g, tw + 8 - 2 * g, px + 6 - 2 * g);
+      }
       const n = Math.ceil(s.length * progress(t, at, dur));
-      say(s.slice(0, n), bx + 4, Y(y), px, tone === "ink" ? WHITE : TONE[tone], "left", false);
+      say(s.slice(0, n), bx + 4, by + px / 2 + 3, px, col, "left", false);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;
@@ -221,18 +242,9 @@ function make(ctx: any, t: number, m: any): Look {
       const rr = Math.max(2, R(r * u * 1.3 * k));
       const cx = R(X(x));
       const cy = R(Y(y));
-      c.fillStyle = DARK;
-      c.beginPath();
-      c.arc(cx, cy, rr + 1, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = TONE[tone];
-      c.beginPath();
-      c.arc(cx, cy, rr, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = "rgba(11,14,42,0.35)";
-      c.beginPath();
-      c.arc(cx + R(rr * 0.35), cy + R(rr * 0.35), R(rr * 0.75), 0, Math.PI * 2);
-      c.fill();
+      disc(cx, cy, rr + 1, DARK);
+      disc(cx, cy, rr, TONE[tone]);
+      disc(cx + R(rr * 0.35), cy + R(rr * 0.35), R(rr * 0.75), "rgba(11,14,42,0.35)");
       c.fillStyle = WHITE;
       c.fillRect(
         cx - R(rr * 0.5),
@@ -253,26 +265,13 @@ function make(ctx: any, t: number, m: any): Look {
       if (!shown(at)) return;
       const p = step(progress(t, at, dur), 6);
       const pts = curve([X(x1), Y(y1)], [X(x2), Y(y2)], bend, 48);
-      let len = 0;
-      const dist: number[] = [0];
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1] as Pt;
-        const b = pts[i] as Pt;
-        len += Math.hypot(b[0] - a[0], b[1] - a[1]);
-        dist.push(len);
-      }
+      const len = pts
+        .slice(1)
+        .reduce((s, q, i) => s + Math.hypot(q[0] - (pts[i] as Pt)[0], q[1] - (pts[i] as Pt)[1]), 0);
       const at_ = (d: number) => {
-        let i = 1;
-        while (i < dist.length - 1 && (dist[i] as number) < d) i++;
-        const a = pts[i - 1] as Pt;
-        const b = pts[i] as Pt;
-        const f =
-          (d - (dist[i - 1] as number)) / ((dist[i] as number) - (dist[i - 1] as number) || 1);
-        return {
-          x: a[0] + (b[0] - a[0]) * f,
-          y: a[1] + (b[1] - a[1]) * f,
-          ang: Math.atan2(b[1] - a[1], b[0] - a[0]),
-        };
+        const r = along(pts, Math.max(d, 1e-6) / len);
+        const [x, y] = r.points.at(-1) as Pt;
+        return { x, y, ang: r.angle };
       };
       const end = len * (p || 1 / 6);
       if (!head) {
@@ -338,8 +337,11 @@ function make(ctx: any, t: number, m: any): Look {
       const { at = 0, dur = 0.2, size = 40 } = o;
       if (!shown(at)) return;
       const r = Math.max(4, R(size * u * 0.9 * (progress(t, at, dur) < 0.5 ? 1.4 : 1)));
-      const cx = R(X(x));
+      let cx = R(X(x));
       const cy = R(Y(y));
+      // Step right of any tag the mark would sit on.
+      const under = hit(cx - r, cx + r, cy - r, cy + r);
+      if (under) cx = under[1] + r + 2;
       const line = (pts: Pt[], col: string, wid: number) => {
         c.strokeStyle = col;
         c.lineWidth = wid;
@@ -357,16 +359,13 @@ function make(ctx: any, t: number, m: any): Look {
                 [cx + r * 0.7, cy - r * 0.55],
               ],
             ]
-          : [
-              [
-                [cx - r * 0.55, cy - r * 0.55],
-                [cx + r * 0.55, cy + r * 0.55],
-              ],
-              [
-                [cx + r * 0.55, cy - r * 0.55],
-                [cx - r * 0.55, cy + r * 0.55],
-              ],
-            ];
+          : [1, -1].map(
+              (f) =>
+                [
+                  [cx - f * r * 0.55, cy - r * 0.55],
+                  [cx + f * r * 0.55, cy + r * 0.55],
+                ] as Pt[],
+            );
       for (const pl of pts) line(pl, DARK, 5);
       for (const pl of pts) line(pl, kind === "check" ? TONE.good : TONE.bad, 3);
     },

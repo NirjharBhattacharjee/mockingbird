@@ -382,7 +382,7 @@ function make(ctx: any, t: number, m: any): Look {
           if (sub) caption(sub, x, y - (size * 0.9 * u) / H, size * 0.3);
         }
       });
-      if (size >= 80) sfx("グン", cx - size * 1.3 * u, cy - size * 0.9 * u, size * 0.9, at + 0.1);
+      if (size >= 80) sfx("グン", cx - size * 0.9 * u, cy - size * 1.75 * u, size * 0.9, at + 0.1);
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 40) * u;

@@ -263,7 +263,7 @@ function make(ctx: any, t: number, m: any): Look {
       const value = count ? counting(t, at, dur, count) + s : s;
       write(value, x, y, { ...o, size, align: "center", dur: 0.3 });
       if (sub)
-        write(sub, x, y - (size * 0.8 * u) / H, {
+        write(sub, x, y - (size * 0.95 * u) / H, {
           at: at + 0.2,
           size: size * 0.32,
           align: "center",
@@ -271,7 +271,7 @@ function make(ctx: any, t: number, m: any): Look {
         });
       // Big numbers get ringed in pink once they land.
       if (size >= 80)
-        line(ellipse(X(x), Y(y), size * 1.25 * u, size * 0.75 * u, 44, -Math.PI * 0.7, 1.08), {
+        line(ellipse(X(x), Y(y), size * 1.25 * u, size * 0.58 * u, 44, -Math.PI * 0.7, 1.08), {
           at: at + dur,
           dur: 0.4,
           tone: tone === "accent" ? "bad" : tone,

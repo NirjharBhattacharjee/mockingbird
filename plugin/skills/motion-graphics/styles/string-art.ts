@@ -151,9 +151,15 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.font = `italic 700 ${Math.round(size * u)}px ${HAND}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+    // On a pale wooden plate, which the ember also uncovers: burnt text can't be seen on walnut.
+    const pad = size * 0.5 * u;
     ctx.beginPath();
-    ctx.rect(left - 4 * u, y - size * u, (w + 8 * u) * p, size * 2 * u);
+    ctx.rect(left - pad, y - size * u, (w + pad * 2 + 4 * u) * p, size * 2 * u);
     ctx.clip();
+    ctx.fillStyle = "rgba(20,8,2,0.4)";
+    ctx.fillRect(left - pad + 3 * u, y - size * 0.8 * u + 4 * u, w + pad * 2, size * 1.6 * u);
+    ctx.fillStyle = KRAFT;
+    ctx.fillRect(left - pad, y - size * 0.8 * u, w + pad * 2, size * 1.6 * u);
     ctx.fillStyle = color;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -353,24 +359,13 @@ function make(ctx: any, t: number, m: any): Look {
       const col = THREAD[tone];
       // Nails round the edge, the border strung, and envelope curves in two corners.
       const k = 6;
-      const chords: [Pt, Pt][] = [
-        [
-          [x0, y0],
-          [x1, y0],
-        ],
-        [
-          [x1, y0],
-          [x1, y1],
-        ],
-        [
-          [x1, y1],
-          [x0, y1],
-        ],
-        [
-          [x0, y1],
-          [x0, y0],
-        ],
+      const corners: Pt[] = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
       ];
+      const chords = corners.map((p, i) => [p, corners[(i + 1) % 4]] as [Pt, Pt]);
       for (let i = 1; i < k; i++) {
         const f = i / k;
         chords.push([
@@ -383,15 +378,7 @@ function make(ctx: any, t: number, m: any): Look {
         ]);
       }
       wind(chords, at + 0.15, dur, col, 1.2);
-      for (const [i, p] of (
-        [
-          [x0, y0],
-          [x1, y0],
-          [x1, y1],
-          [x0, y1],
-        ] as Pt[]
-      ).entries())
-        nail(p[0], p[1], at + i * 0.04);
+      for (const [i, p] of corners.entries()) nail(p[0], p[1], at + i * 0.04);
     },
     link(x1, y1, x2, y2, o = {}) {
       const { at = 0, dur = 0.35, bend = 0, head = true, tone = "ink" } = o;

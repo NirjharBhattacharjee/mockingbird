@@ -398,10 +398,10 @@ function make(ctx: any, t: number, m: any): Look {
         // The headline number: big engraved serif, a lathe rosette behind it, a stamp when it lands.
         rosette(X(x), Y(y), size * 1.9 * u, at, 1.4, 5, 30);
         ctx.save();
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = 0.95;
         ctx.fillStyle = "#EFE9DA";
         ctx.beginPath();
-        ctx.arc(X(x), Y(y), size * 0.82 * u, 0, Math.PI * 2);
+        ctx.arc(X(x), Y(y), size * 1.05 * u, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         engrave(value, x, y, {
@@ -413,13 +413,13 @@ function make(ctx: any, t: number, m: any): Look {
           spacing: 0,
         });
         if (sub)
-          engrave(sub.toUpperCase(), x, y - (size * 0.85 * u) / H, {
+          engrave(sub.toUpperCase(), x, y - (size * 0.62 * u) / H, {
             at: at + 0.3,
             size: 18,
             align: "center",
             spacing: 0.2,
           });
-        stamp("CERTIFIED", X(x), Y(y) + size * 1.25 * u, 46 * u, at + dur + 0.1, "bad");
+        stamp("CERTIFIED", X(x), Y(y) + size * 1.3 * u, 46 * u, at + dur + 0.1, "bad");
       } else {
         // Smaller numbers come from the numbering machine: red monospace digits.
         engrave(value, x, y, {

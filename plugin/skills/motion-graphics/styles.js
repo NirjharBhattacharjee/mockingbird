@@ -2420,14 +2420,14 @@ function make7(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       write(value, x, y, { ...o, size, align: "center", dur: 0.3 });
       if (sub)
-        write(sub, x, y - size * 0.8 * u / H, {
+        write(sub, x, y - size * 0.95 * u / H, {
           at: at + 0.2,
           size: size * 0.32,
           align: "center",
           tone: "muted"
         });
       if (size >= 80)
-        line(ellipse(X(x), Y(y), size * 1.25 * u, size * 0.75 * u, 44, -Math.PI * 0.7, 1.08), {
+        line(ellipse(X(x), Y(y), size * 1.25 * u, size * 0.58 * u, 44, -Math.PI * 0.7, 1.08), {
           at: at + dur,
           dur: 0.4,
           tone: tone === "accent" ? "bad" : tone,
@@ -2500,7 +2500,7 @@ var LETTER = {
   ink: "#F7F2E8",
   accent: "#F07FA8",
   good: "#F2B83A",
-  bad: "#E8503E",
+  bad: "#F05A46",
   muted: "#9AD0DE"
 };
 var ROUND = '"Nunito", "Noto Color Emoji", sans-serif';
@@ -2599,7 +2599,7 @@ function make8(ctx, t0, m) {
     return shown.at(-1);
   }
   function letters(s, x, y, size, o) {
-    const { at = 0, tone = "ink", align = "left", per = 0.05 } = o;
+    const { at = 0, tone = "ink", align = "left", per = 0.05, plate = false } = o;
     if (t < at)
       return 0;
     ctx.save();
@@ -2609,6 +2609,10 @@ function make8(ctx, t0, m) {
     const w = ctx.measureText(s).width;
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     const color = LETTER[tone];
+    if (plate) {
+      const [mx, rx, ry] = [cx + w / 2, w / 2 + size * 0.5 * u, size * 0.62 * u];
+      popAround(mx, y, at, () => lump(blob(mx, y, rx, ry, x), "#162A2E", mx, y, rx, x));
+    }
     for (const [i, ch] of [...s].entries()) {
       const cw = ctx.measureText(ch).width;
       const sq = squash(at + i * per);
@@ -2723,7 +2727,8 @@ function make8(ctx, t0, m) {
         at: o.at ?? 0,
         tone: o.tone ?? "ink",
         align: o.align ?? "center",
-        per: 0.03
+        per: 0.03,
+        plate: !!o.tone && o.tone !== "ink"
       });
     },
     node(x, y, r, o = {}) {
@@ -2765,12 +2770,11 @@ function make8(ctx, t0, m) {
         const end = pts.at(-1);
         const prev = pts.at(-3);
         const a = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-        const s = 20 * u;
-        coil([
-          [end[0] - Math.cos(a - 0.6) * s, end[1] - Math.sin(a - 0.6) * s],
-          end,
-          [end[0] - Math.cos(a + 0.6) * s, end[1] - Math.sin(a + 0.6) * s]
-        ], 1, CLAY[tone], 13);
+        const wing = (d) => [
+          end[0] - Math.cos(a + d) * 20 * u,
+          end[1] - Math.sin(a + d) * 20 * u
+        ];
+        coil([wing(-0.6), end, wing(0.6)], 1, CLAY[tone], 13);
       }
     },
     store(x, y, w, h, o = {}) {
@@ -2795,7 +2799,8 @@ function make8(ctx, t0, m) {
         at,
         tone: tone === "ink" ? "accent" : tone,
         align: "center",
-        per: 0
+        per: 0,
+        plate: tone !== "ink"
       });
       if (sub)
         letters(sub, X(x), Y(y) + size * 0.75 * u, size * 0.36, {
@@ -2810,23 +2815,25 @@ function make8(ctx, t0, m) {
       const [cx, cy] = [X(x), Y(y)];
       const at = o.at ?? 0;
       const tone = o.tone ?? (kind === "check" ? "good" : "bad");
+      const strokes = kind === "check" ? [
+        [
+          [-0.5, 0],
+          [-0.12, 0.4],
+          [0.6, -0.5]
+        ]
+      ] : [
+        [
+          [-0.5, -0.5],
+          [0.5, 0.5]
+        ],
+        [
+          [0.5, -0.5],
+          [-0.5, 0.5]
+        ]
+      ];
       popAround(cx, cy, at, () => {
-        if (kind === "check")
-          coil([
-            [cx - s * 0.5, cy],
-            [cx - s * 0.12, cy + s * 0.4],
-            [cx + s * 0.6, cy - s * 0.5]
-          ], 1, CLAY[tone], 11);
-        else {
-          coil([
-            [cx - s * 0.5, cy - s * 0.5],
-            [cx + s * 0.5, cy + s * 0.5]
-          ], 1, CLAY[tone], 11);
-          coil([
-            [cx + s * 0.5, cy - s * 0.5],
-            [cx - s * 0.5, cy + s * 0.5]
-          ], 1, CLAY[tone], 11);
-        }
+        for (const st of strokes)
+          coil(st.map(([dx, dy]) => [cx + dx * s, cy + dy * s]), 1, CLAY[tone], 11);
       });
     },
     finish() {
@@ -3667,7 +3674,7 @@ function make11(ctx, t0, m) {
           const w = ctx.measureText(`${count ? count[1] : ""}${s}`).width + size * 0.4 * u;
           ctx.fillStyle = BLACK2;
           ctx.fillRect(-w / 2, -size * 0.62 * u, w, size * 1.2 * u);
-          caps(str, 0, size * 0.03 * u, size, tone === "accent" || tone === "bad" ? RED2 : CREAM4);
+          caps(str, 0, size * 0.03 * u, size, CREAM4);
           ctx.fillStyle = RED2;
           ctx.font = font(size * 0.3);
           const sw = ctx.measureText(sub.toUpperCase()).width + 16 * u;
@@ -4788,9 +4795,9 @@ var PAPER3 = {
 };
 var TEXT2 = {
   ink: "#3A3466",
-  accent: "#E9A62A",
+  accent: "#A86C00",
   good: "#3BA894",
-  bad: "#E25A3C",
+  bad: "#BE3418",
   muted: "#7C76A8"
 };
 var FACE = '"Nunito", "Noto Color Emoji", sans-serif';
@@ -6003,66 +6010,44 @@ var editorial_collage_default = {
 
 // plugin/skills/motion-graphics/styles/etch-sketch.ts
 var LINE3 = { ink: 1, accent: 1, good: 1, bad: 1, muted: 0.55 };
-var GLYPH = {
-  A: "06 01 10 30 41 46|03 43",
-  B: "06 00 30 41 42 33 03|33 44 45 36 06",
-  C: "40 00 06 46",
-  D: "00 06 36 45 41 30 00",
-  E: "40 00 06 46|03 33",
-  F: "40 00 06|03 33",
-  G: "40 00 06 46 43 23",
-  H: "00 06|40 46|03 43",
-  I: "00 40|20 26|06 46",
-  J: "40 45 36 16 05",
-  K: "00 06|40 03 46",
-  L: "00 06 46",
-  M: "06 00 23 40 46",
-  N: "06 00 46 40",
-  O: "00 40 46 06 00",
-  P: "06 00 40 43 03",
-  Q: "00 40 46 06 00|24 46",
-  R: "06 00 40 43 03|13 46",
-  S: "40 00 03 43 46 06",
-  T: "00 40|20 26",
-  U: "00 06 46 40",
-  V: "00 26 40",
-  W: "00 06 23 46 40",
-  X: "00 46|40 06",
-  Y: "00 23 40|23 26",
-  Z: "00 40 06 46",
-  "0": "00 40 46 06 00",
-  "1": "10 20 26|06 46",
-  "2": "00 40 43 03 06 46",
-  "3": "00 40 46 06|03 43",
-  "4": "00 03 43|40 46",
-  "5": "40 00 03 43 46 06",
-  "6": "40 00 06 46 43 03",
-  "7": "00 40 46",
-  "8": "00 40 46 06 00|03 43",
-  "9": "43 03 00 40 46 06",
-  "%": "00 10 11 01 00|35 45 46 36 35|40 06",
-  "?": "01 00 40 43 23 24|25 26",
-  ".": "25 26",
-  ",": "25 27",
-  "!": "20 24|25 26",
-  "-": "03 43"
-};
+var GLYPH = Object.fromEntries(`
+    A 06 01 10 30 41 46 41 43 03; B 06 00 30 41 42 33 03 33 44 45 36 06; C 46 06 00 40 00 06;
+    D 06 00 30 41 45 36 06; E 46 06 00 40 00 03 33 03 06; F 06 00 40 00 03 33 03 06;
+    G 06 00 40 00 06 46 43 23 43 46; H 06 00 03 43 40 43 46; I 06 46 26 20 00 40 20 26;
+    J 06 05 16 36 45 40 00 40 45 36; K 06 00 03 40 03 46; L 00 06 46; M 06 00 23 40 46;
+    N 06 00 46 40 46; O 06 00 40 46 06; P 06 00 40 43 03 06; Q 46 06 00 40 46 24 46;
+    R 06 00 40 43 03 13 46; S 06 46 43 03 00 40 00 03 43 46; T 26 20 00 40 20 26;
+    U 00 06 46 40 46; V 26 00 26 40 26; W 00 06 23 46 40 46; X 06 40 23 00 23 46;
+    Y 26 23 00 23 40 23 26; Z 06 46 06 40 00 40 06; 0 06 00 40 46 06; 1 06 46 26 20 11 20 26;
+    2 06 46 06 03 43 40 00 40 43 03 06; 3 06 46 43 03 43 40 00 40 46;
+    4 46 40 43 03 00 03 43 46; 5 06 46 43 03 00 40 00 03 43 46; 6 06 00 40 00 06 46 43 03 06;
+    7 26 40 00 40 26; 8 06 00 40 43 03 06 46 43; 9 06 46 40 00 03 43;
+    % 06 40 23 22 02 00 20 22 23 24 44 46 26 24; ? 26 23 43 40 00 01 00 40 43 23 26; . 25 26;
+    , 25 27; ! 26 20; - 06 03 43 03 06
+  `.split(";").map((g) => g.trim()).map((g) => [g[0], g.slice(2)]));
 function stairs(points, step) {
   const out = [points[0]];
   for (let i = 1;i < points.length; i++) {
-    const [x0, y0] = points[i - 1];
-    const [x1, y1] = points[i];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    if (Math.abs(dx) < 0.5 || Math.abs(dy) < 0.5) {
+    let [x0, y0] = points[i - 1];
+    let [x1, y1] = points[i];
+    if (Math.abs(x1 - x0) < 0.5 || Math.abs(y1 - y0) < 0.5) {
       out.push([x1, y1]);
       continue;
     }
+    const back = x1 < x0;
+    if (back)
+      [x0, y0, x1, y1] = [x1, y1, x0, y0];
+    const dx = x1 - x0;
+    const dy = y1 - y0;
     const n = Math.max(1, Math.round(Math.max(Math.abs(dx), Math.abs(dy)) / step));
+    const seg = [[x0, y0]];
     for (let k = 1;k <= n; k++) {
-      out.push([x0 + dx * k / n, y0 + dy * (k - 1) / n]);
-      out.push([x0 + dx * k / n, y0 + dy * k / n]);
+      seg.push([x0 + dx * k / n, y0 + dy * (k - 1) / n]);
+      seg.push([x0 + dx * k / n, y0 + dy * k / n]);
     }
+    if (back)
+      seg.reverse();
+    out.push(...seg.slice(1));
   }
   return out;
 }
@@ -6098,12 +6083,16 @@ function make19(ctx, t, m) {
     const w = text.length * adv - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + k * 0.8;
+    const base = y0 + h + k * 1.5;
     const pts = [[left, base]];
     const go = (p) => {
       const last = pts.at(-1);
-      if (Math.abs(last[0] - p[0]) > 0.5 && Math.abs(last[1] - p[1]) > 0.5)
-        pts.push([last[0], base], [p[0], base]);
+      if (Math.hypot(last[0] - p[0], last[1] - p[1]) < 0.5)
+        return;
+      if (last[1] !== base)
+        pts.push([last[0], base]);
+      if (last[0] !== p[0])
+        pts.push([p[0], base]);
       pts.push(p);
     };
     for (const [i, ch] of [...text].entries()) {
@@ -6111,14 +6100,13 @@ function make19(ctx, t, m) {
       const ox = left + i * adv;
       if (!g0)
         continue;
-      for (const stroke of g0.split("|"))
-        for (const [j, pair] of stroke.split(" ").entries()) {
-          const p = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
-          j ? pts.push(p) : go(p);
-        }
+      for (const [j, pair] of g0.split(" ").entries()) {
+        const p = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
+        j ? pts.push(p) : go(p);
+      }
     }
     go([left + w, base]);
-    return { pts, w, left, h };
+    return { pts, w, left, h, base };
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
@@ -6199,11 +6187,12 @@ function make19(ctx, t, m) {
         const pad = 14 * u;
         const bx = X(x) - gw.w / 2 - pad;
         const by = Y(y) - gw.h / 2 - pad;
+        const bh = gw.base + pad - by;
         etch([
           [bx, by],
           [bx + gw.w + pad * 2, by],
-          [bx + gw.w + pad * 2, by + gw.h + pad * 2],
-          [bx, by + gw.h + pad * 2],
+          [bx + gw.w + pad * 2, by + bh],
+          [bx, by + bh],
           [bx, by]
         ], { at, dur: 0.5 });
       }
@@ -6374,6 +6363,10 @@ function make20(ctx, t, m) {
     ctx.stroke();
     ctx.restore();
   }
+  const oval = (cx, cy, rx, ry) => () => {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  };
   function fuzz() {
     const key = `fuzz:${Math.round(u * 100)}`;
     let pat = cache.get(key);
@@ -6536,10 +6529,7 @@ function make20(ctx, t, m) {
       const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
       const cx = left + w / 2;
       const cy = Y(y);
-      felt(() => {
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2);
-      }, FELT.ink, cx, cy, at);
+      felt(oval(cx, cy, w / 2, h / 2), FELT.ink, cx, cy, at);
       const ring = Array.from({ length: 61 }, (_, i) => {
         const a = i / 60 * Math.PI * 2;
         return [cx + Math.cos(a) * (w / 2 - 8 * u), cy + Math.sin(a) * (h / 2 - 8 * u)];
@@ -6670,8 +6660,11 @@ function make20(ctx, t, m) {
       if (!d)
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "ink" ? THREAD.ink : tone === "accent" ? "#E06A84" : FELT[tone];
+      const color = tone === "ink" ? THREAD.ink : tone === "accent" ? THREAD.accent : FELT[tone];
       const edge = tone === "good" ? THREAD.good : "#FBF5EA";
+      const [pw, ph] = [size * 2.6 * u, size * 1.3 * u];
+      if (tone === "accent")
+        felt(oval(X(x), Y(y), pw / 2, ph / 2), FELT.ink, X(x), Y(y), at);
       ctx.save();
       ctx.globalAlpha = d.a;
       feltText(value, X(x), Y(y) - d.lift * 12 * u, size, color, "center", edge);
@@ -7250,7 +7243,7 @@ function make22(ctx, t, m) {
         ctx.fill();
         ctx.restore();
         ctx.font = font(size);
-        ctx.fillStyle = filled ? WHITE : NAVY;
+        ctx.fillStyle = filled && tone !== "accent" && tone !== "good" ? WHITE : NAVY;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, cx, cy + size * 0.04 * u);
@@ -7850,7 +7843,7 @@ function make24(ctx, t, m) {
       const bx = align === "center" ? X(x) - tw / 2 : align === "right" ? X(x) - tw : X(x);
       if (tone !== "ink" && tone !== "muted")
         panel(bx - 3, Y(y) - px / 2 - 3, tw + 6, px + 6);
-      say(s.slice(0, n), bx, Y(y), px, TONE8[tone]);
+      say(s.slice(0, n), bx, Y(y), px, tone === "ink" || tone === "muted" ? TONE8[tone] : D0);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "accent" } = o;
@@ -8270,7 +8263,7 @@ function make25(ctx, t, m) {
           ctx.fillText(sub.toUpperCase(), X(x) - w / 2 + size * 0.3 * u, Y(y) - h / 2 + size * 0.32 * u);
         }
         ctx.font = `800 ${Math.round(size * u)}px ${SANS3}`;
-        const col = tone === "good" ? TONE9.good : "#FFFFFF";
+        const col = tone === "good" ? "#C4FFE4" : "#FFFFFF";
         ctx.fillStyle = col;
         ctx.shadowColor = alpha(tone === "ink" ? "#FFFFFF" : TONE9[tone], 0.6);
         ctx.shadowBlur = 20 * u;
@@ -8417,7 +8410,7 @@ function make26(ctx, t, m) {
     ctx.lineTo(left - 20 * u, y - h);
     ctx.closePath();
     ctx.clip();
-    caps(s, left, y, size, FILL2[tone], "left");
+    caps(s, left, y, size, tone === "bad" ? "#B8432F" : FILL2[tone], "left");
     ctx.restore();
     return w;
   }
@@ -9016,14 +9009,14 @@ function make28(ctx, t, m) {
   g.__illum ??= new Map;
   const cache = g.__illum;
   let quill = null;
-  function gold(x0, y0, x1, y1) {
+  function gold(x0, y0, x1, y1, deep = false) {
     const gr = ctx.createLinearGradient(x0, y0, x1, y1);
     const s = t * 0.35 % 1;
-    gr.addColorStop(0, "#B8862B");
-    gr.addColorStop(Math.max(0, s - 0.15), "#D9AE4E");
-    gr.addColorStop(s, "#FFF1B8");
-    gr.addColorStop(Math.min(1, s + 0.15), "#D9AE4E");
-    gr.addColorStop(1, "#A9771F");
+    gr.addColorStop(0, deep ? "#7A520E" : "#B8862B");
+    gr.addColorStop(Math.max(0, s - 0.15), deep ? "#946414" : "#D9AE4E");
+    gr.addColorStop(s, deep ? "#D9AE4E" : "#FFF1B8");
+    gr.addColorStop(Math.min(1, s + 0.15), deep ? "#946414" : "#D9AE4E");
+    gr.addColorStop(1, deep ? "#6E480C" : "#A9771F");
     return gr;
   }
   function leaf() {
@@ -9335,7 +9328,7 @@ function make28(ctx, t, m) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.globalAlpha = progress(t, at, 0.2);
-      ctx.fillStyle = gold(cx - size * u, cy - size * u, cx + size * u, cy + size * u);
+      ctx.fillStyle = gold(cx - size * u, cy - size * u, cx + size * u, cy + size * u, true);
       ctx.fillText(value, cx, cy);
       ctx.strokeStyle = "#5A3A10";
       ctx.lineWidth = 1.3 * u;
@@ -9452,6 +9445,12 @@ function make29(ctx, t, m) {
       c.fillStyle = "#1E3A7A";
       c.fillRect(0, 0, W, H);
       c.lineCap = "round";
+      const seg = (x, y, dx, dy, ox, oy) => {
+        c.beginPath();
+        c.moveTo(x - dx + ox, y - dy + oy);
+        c.lineTo(x + dx + ox, y + dy + oy);
+        c.stroke();
+      };
       const blues = ["#14265A", "#1D3A80", "#2A55A6", "#3A6CBE", "#6F9AD8", "#A9C8EC", "#E2EEFA"];
       const greens = ["#1E4A2C", "#2F6B3A", "#4C8A44", "#173A26", "#6FA455"];
       const n = Math.floor(W * H / (150 * u * u));
@@ -9470,21 +9469,12 @@ function make29(ctx, t, m) {
         const [dx, dy] = [Math.cos(a) * l / 2, Math.sin(a) * l / 2];
         c.lineWidth = w;
         c.strokeStyle = "rgba(10,18,40,0.45)";
-        c.beginPath();
-        c.moveTo(x - dx + w * 0.25, y - dy + w * 0.3);
-        c.lineTo(x + dx + w * 0.25, y + dy + w * 0.3);
-        c.stroke();
+        seg(x, y, dx, dy, w * 0.25, w * 0.3);
         c.strokeStyle = col;
-        c.beginPath();
-        c.moveTo(x - dx, y - dy);
-        c.lineTo(x + dx, y + dy);
-        c.stroke();
+        seg(x, y, dx, dy, 0, 0);
         c.lineWidth = w * 0.3;
         c.strokeStyle = "rgba(255,255,255,0.22)";
-        c.beginPath();
-        c.moveTo(x - dx - w * 0.2, y - dy - w * 0.25);
-        c.lineTo(x + dx - w * 0.2, y + dy - w * 0.25);
-        c.stroke();
+        seg(x, y, dx, dy, -w * 0.2, -w * 0.25);
       }
       cache.set(key, tile);
     }
@@ -9540,6 +9530,13 @@ function make29(ctx, t, m) {
     ctx.textAlign = "left";
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+    if (o.plate) {
+      const pad = size * 0.3 * u;
+      ctx.fillStyle = `rgba(14,22,52,${0.72 * Math.min(1, p * 2)})`;
+      ctx.beginPath();
+      ctx.roundRect(left - pad, y - size * 0.62 * u, w + pad * 2, size * 1.24 * u, pad);
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.rect(left - 10 * u, y - size * u, (w + 20 * u) * p, size * 2 * u);
     ctx.clip();
@@ -9584,7 +9581,8 @@ function make29(ctx, t, m) {
         at: o.at ?? 0,
         dur: o.dur,
         tone: o.tone === "accent" ? "accent" : o.tone ?? "ink",
-        align: o.align ?? "center"
+        align: o.align ?? "center",
+        plate: true
       });
     },
     node(x, y, r, o = {}) {
@@ -9639,7 +9637,7 @@ function make29(ctx, t, m) {
       ], { at: at + dur, dur: 0.12, tone, width: 10 });
     },
     store(x, y, w, h, o = {}) {
-      const { at = 0, dur = 0.8, tone = "accent" } = o;
+      const { at = 0, dur = 0.8 } = o;
       const n = 4;
       for (let i = 0;i < n; i++) {
         const a = at + dur / n * i;
@@ -9694,14 +9692,11 @@ function make29(ctx, t, m) {
           [cx + s * 0.6, cy - s * 0.5]
         ], { at, dur: 0.3, tone: o.tone ?? "good", width: 11 });
       } else {
-        daub([
-          [cx - s * 0.5, cy - s * 0.5],
-          [cx + s * 0.5, cy + s * 0.5]
-        ], { at, dur: 0.15, tone: o.tone ?? "bad", width: 11 });
-        daub([
-          [cx + s * 0.5, cy - s * 0.5],
-          [cx - s * 0.5, cy + s * 0.5]
-        ], { at: at + 0.15, dur: 0.15, tone: o.tone ?? "bad", width: 11 });
+        for (const [i, f] of [1, -1].entries())
+          daub([
+            [cx - f * s * 0.5, cy - s * 0.5],
+            [cx + f * s * 0.5, cy + s * 0.5]
+          ], { at: at + i * 0.15, dur: 0.15, tone: o.tone ?? "bad", width: 11 });
       }
     },
     finish() {
@@ -10290,6 +10285,7 @@ var DEEP = {
   bad: "#E8506E",
   muted: "#9C86D6"
 };
+var TEXT3 = { ink: PLUM, accent: "#C42B72", good: "#1F6B4F", bad: "#A81E3C", muted: "#6E5AA8" };
 var ROUND4 = '"Nunito", "Noto Color Emoji", sans-serif';
 function make32(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
@@ -10314,6 +10310,11 @@ function make32(ctx, t, m) {
     ctx.restore();
     if (sparkle)
       sparkles.push([cx, cy]);
+  }
+  function dot(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
   }
   function outline(width = 5) {
     ctx.lineWidth = width * u;
@@ -10353,9 +10354,7 @@ function make32(ctx, t, m) {
       const s = 34 * u;
       for (let row = 0, y = 0;y < H + s; row++, y += s) {
         for (let x = row % 2 ? s / 2 : 0;x < W + s; x += s) {
-          ctx.beginPath();
-          ctx.arc(x, y, 3.2 * u, 0, Math.PI * 2);
-          ctx.fill();
+          dot(x, y, 3.2 * u);
         }
       }
       ctx.fillStyle = "rgba(255,255,255,0.6)";
@@ -10364,9 +10363,7 @@ function make32(ctx, t, m) {
         const cy = (0.15 + 0.75 * hash(i * 7.3)) * H;
         const r = (50 + 40 * hash(i)) * u;
         for (let k = 0;k < 4; k++) {
-          ctx.beginPath();
-          ctx.arc(cx + (k - 1.5) * r * 0.8, cy + (k % 2 ? -r * 0.3 : 0), r * (k % 2 ? 0.8 : 0.65), 0, Math.PI * 2);
-          ctx.fill();
+          dot(cx + (k - 1.5) * r * 0.8, cy + (k % 2 ? -r * 0.3 : 0), r * (k % 2 ? 0.8 : 0.65));
         }
       }
     },
@@ -10377,7 +10374,7 @@ function make32(ctx, t, m) {
       const w = ctx.measureText(s).width;
       ctx.restore();
       const cx = align === "center" ? X(x) : align === "right" ? X(x) - w / 2 : X(x) + w / 2;
-      popped(cx, Y(y), at, () => sticker(s, cx, Y(y) + Math.sin(t * 2.5) * 2 * u, size, "#FF7EAD"), true);
+      popped(cx, Y(y), at, () => sticker(s, cx, Y(y) + Math.sin(t * 2.5) * 2 * u, size, TEXT3.accent), true);
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, tone = "ink", align = "center" } = o;
@@ -10389,10 +10386,10 @@ function make32(ctx, t, m) {
         const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
         ctx.beginPath();
         ctx.roundRect(left, Y(y) - h / 2, w, h, h / 2);
-        ctx.fillStyle = tone === "ink" ? "#FFFFFF" : FILL3[tone];
+        ctx.fillStyle = FILL3[tone];
         ctx.fill();
         outline(3.5);
-        ctx.fillStyle = tone === "ink" ? PLUM : DEEP[tone];
+        ctx.fillStyle = TEXT3[tone];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, left + w / 2, Y(y) + 1 * u);
@@ -10433,9 +10430,7 @@ function make32(ctx, t, m) {
           ctx.fill();
           if (!blink) {
             ctx.fillStyle = "#FFFFFF";
-            ctx.beginPath();
-            ctx.arc(ex - R * 0.04, ey - R * 0.07, R * 0.055, 0, Math.PI * 2);
-            ctx.fill();
+            dot(ex - R * 0.04, ey - R * 0.07, R * 0.055);
           }
           ctx.fillStyle = "rgba(255,120,150,0.55)";
           ctx.beginPath();
@@ -10485,9 +10480,7 @@ function make32(ctx, t, m) {
       ctx.fillStyle = color;
       for (let i = 0;i <= n * p; i++) {
         const [px, py] = along(pts, i / n).points.at(-1);
-        ctx.beginPath();
-        ctx.arc(px, py, 3.6 * u, 0, Math.PI * 2);
-        ctx.fill();
+        dot(px, py, 3.6 * u);
       }
       if (p >= 1) {
         const end = pts.at(-1);
@@ -10547,9 +10540,9 @@ function make32(ctx, t, m) {
       const value = count ? counting(tq, at, dur, count) + s : s;
       const bounce = count && tq < at + dur ? Math.abs(Math.sin(tq * 14)) * 5 * u : 0;
       popped(X(x), Y(y), at, () => {
-        sticker(value, X(x), Y(y) - bounce, size, tone === "ink" ? "#FFFFFF" : DEEP[tone]);
+        sticker(value, X(x), Y(y) - bounce, size, tone === "ink" ? "#FFFFFF" : TEXT3[tone]);
         if (sub)
-          sticker(sub, X(x), Y(y) - size * 0.85 * u, size * 0.32, "#FF7EAD");
+          sticker(sub, X(x), Y(y) - size * 0.85 * u, size * 0.32, TEXT3.accent);
       }, true);
     },
     mark(kind, x, y, o = {}) {
@@ -11415,9 +11408,9 @@ function make35(ctx, t, m) {
       });
       ctx.restore();
       if (sub)
-        script(sub, X(x), top - size * 0.35 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
+        script(sub, X(x), top - size * 0.6 * u, size * 0.4, LIGHT.ink, "center", at + 0.2, 0.45);
       if (sub) {
-        const ring = ellipse(X(x), Y(y), total * 0.7, size * 0.75 * u, 40, -Math.PI * 0.6, 1.05);
+        const ring = ellipse(X(x), Y(y), total * 0.7, size * 0.7 * u, 40, -Math.PI * 0.6, 1.05);
         const p = trail(ring, at + dur + 0.1, 0.5, LIGHT.accent, 2.5);
         if (p >= 1) {
           const b = clamp((t - (at + dur + 0.6)) / 0.6);
@@ -11429,7 +11422,7 @@ function make35(ctx, t, m) {
               const d = total * 0.7 + b * 50 * u;
               ctx.fillStyle = `rgba(255,220,150,${1 - b})`;
               ctx.beginPath();
-              ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.6, 2 * u, 0, Math.PI * 2);
+              ctx.arc(X(x) + Math.cos(a) * d, Y(y) + Math.sin(a) * d * 0.42, 2 * u, 0, Math.PI * 2);
               ctx.fill();
             }
             ctx.restore();
@@ -12115,7 +12108,7 @@ function make37(ctx, t, m) {
         ctx.fillStyle = "rgba(20,10,40,0.3)";
         cut(x0 + 6 * u, y0 + 8 * u, tw, h, 14 * u);
         ctx.fill();
-        ctx.fillStyle = filled ? "#F2705E" : "#FFFFFF";
+        ctx.fillStyle = filled ? "#DE4E42" : "#FFFFFF";
         cut(x0, y0, tw, h, 14 * u);
         ctx.fill();
         ctx.fillStyle = filled ? "rgba(140,30,30,0.18)" : "rgba(120,100,170,0.1)";
@@ -12828,7 +12821,7 @@ function make39(ctx, t, m) {
         }
       });
       if (size >= 80)
-        sfx("グン", cx - size * 1.3 * u, cy - size * 0.9 * u, size * 0.9, at + 0.1);
+        sfx("グン", cx - size * 0.9 * u, cy - size * 1.75 * u, size * 0.9, at + 0.1);
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 40) * u;
@@ -13490,10 +13483,8 @@ function make42(ctx, t, m) {
   function lay(x0, y0, x1, y1, p, inside, order) {
     if (p <= 0)
       return;
-    let k = 0;
     for (let row = 0, y = y0 + S / 2;y < y1; row++, y += S) {
       for (let x = x0 + (row % 2 ? S : S / 2);x < x1; x += S) {
-        k++;
         const tone = inside(x, y);
         if (!tone)
           continue;
@@ -13596,19 +13587,21 @@ function make42(ctx, t, m) {
       const p = progress(t, at, dur);
       if (p <= 0)
         return;
-      ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${SERIF7}`;
       const w = ctx.measureText(s).width + 40 * u;
       const h = size * 1.6 * u;
       const left = leftOf(X(x), w, o.align);
       plaque(left, Y(y) - h / 2, w, h, p * 1.6);
       setText(s, left + 20 * u, Y(y), size, (p - 0.3) / 0.7, "#7E1F1A", "#F3EEE2", "left");
-      ctx.restore();
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
       const p = progress(t, at, o.dur ?? 0.04 * s.length + 0.1);
       const fill = tone === "good" ? "#2C4C94" : tone === "accent" || tone === "bad" || tone === "ink" ? "#7E1F1A" : "#4A4238";
+      ctx.font = `700 ${Math.round(size * u)}px ${SERIF7}`;
+      const w = ctx.measureText(s).width + S * 3.5;
+      const h = size * 1.5 * u;
+      plaque(leftOf(X(x), w, align), Y(y) - h / 2, w, h, p * 1.6);
       setText(s, X(x), Y(y), size, p, fill, "#F3EEE2", align);
     },
     node(x, y, r, o = {}) {
@@ -14972,7 +14965,7 @@ function make46(ctx, t, m) {
       cond(value, X(x), Y(y) + (sub ? size * 0.12 * u : 0), size, TONE11[tone], "center", 600);
       if (sub) {
         ctx.letterSpacing = `${(size * 0.04 * u).toFixed(1)}px`;
-        cond(sub.toUpperCase(), X(x), Y(y) - size * 0.52 * u, size * 0.24, INK11, "center", 700);
+        cond(sub.toUpperCase(), X(x), Y(y) - size * 0.72 * u, size * 0.24, INK11, "center", 700);
       }
       ctx.restore();
       if (big && count) {
@@ -14983,7 +14976,7 @@ function make46(ctx, t, m) {
           ctx.globalAlpha = 0.85;
           ctx.lineWidth = 4 * u;
           ctx.lineCap = "round";
-          trace(ctx, along(roughen(ellipse(X(x), Y(y) + size * 0.12 * u, size * 1.25 * u, size * 0.62 * u, 36, -2.4, 1.1), 2.5 * u, 7), q).points);
+          trace(ctx, along(roughen(ellipse(X(x), Y(y) + size * 0.12 * u, size * 1.3 * u, size * 0.64 * u, 36, -2.4, 1.1), 2.5 * u, 7), q).points);
           ctx.stroke();
           ctx.restore();
         }
@@ -15273,7 +15266,7 @@ var PAPER8 = {
   muted: ["#D9A440", "#B07F26"]
 };
 var INK12 = "#26262B";
-var TEXT3 = {
+var TEXT4 = {
   ink: INK12,
   accent: "#D2533E",
   good: "#23807A",
@@ -15426,7 +15419,7 @@ function make48(ctx, t, m) {
       if (f > 0.6) {
         ctx.save();
         ctx.globalAlpha = clamp((f - 0.6) * 2.5);
-        printed(s, left + size * 0.6 * u, (r.top + r.bottom) / 2, size, TEXT3[tone === "ink" ? "accent" : tone], "left");
+        printed(s, left + size * 0.6 * u, (r.top + r.bottom) / 2, size, TEXT4[tone === "ink" ? "accent" : tone], "left");
         ctx.restore();
       }
     },
@@ -15465,7 +15458,7 @@ function make48(ctx, t, m) {
         [0, h / 2]
       ], true);
       ctx.fill();
-      printed(s, 0, size * 0.04 * u, size, TEXT3[tone], "center");
+      printed(s, 0, size * 0.04 * u, size, TEXT4[tone], "center");
       ctx.restore();
     },
     node(x, y, r, o = {}) {
@@ -15622,15 +15615,15 @@ function make48(ctx, t, m) {
         if (f > 0.6) {
           ctx.save();
           ctx.globalAlpha = clamp((f - 0.6) * 2.5);
-          printed(sub, X(x), r.top + size * 0.35 * u, size * 0.3, TEXT3.good, "center", 600);
-          printed(value, X(x), r.top + size * 1.05 * u, size, TEXT3[tone === "ink" ? "accent" : tone], "center");
+          printed(sub, X(x), r.top + size * 0.35 * u, size * 0.3, TEXT4.good, "center", 600);
+          printed(value, X(x), r.top + size * 1.05 * u, size, TEXT4[tone === "ink" ? "accent" : tone], "center");
           ctx.restore();
         }
         return;
       }
       ctx.save();
       ctx.globalAlpha = clamp(f * 1.5);
-      printed(value, X(x), Y(y), size, TEXT3[tone], "center");
+      printed(value, X(x), Y(y), size, TEXT4[tone], "center");
       ctx.restore();
     },
     mark(kind, x, y, o = {}) {
@@ -16869,8 +16862,8 @@ function make52(ctx, t, m) {
       }
       ctx.restore();
       if (sub) {
-        typeset(sub, X(x), top - size * 0.35 * u, `italic 400 ${Math.round(size * 0.38 * u)}px ${SERIF10}`, INK15, "center", progress(t, at + 0.2, 0.4));
-        rule(ellipse(X(x), top + ch / 2, total * 0.72, ch * 0.85, 48, -Math.PI * 0.7, 1.08), at + dur + 0.1, 0.45, 2.5, RED7, 1.5);
+        typeset(sub, X(x), top - size * 0.56 * u, `italic 400 ${Math.round(size * 0.38 * u)}px ${SERIF10}`, INK15, "center", progress(t, at + 0.2, 0.4));
+        rule(ellipse(X(x), top + ch / 2, total * 0.72, size * 0.8 * u, 48, -Math.PI * 0.7, 1.08), at + dur + 0.1, 0.45, 2.5, RED7, 1.5);
       }
     },
     mark(kind, x, y, o = {}) {
@@ -16941,6 +16934,14 @@ function make53(ctx, t, m) {
   const c = store_.buf.getContext("2d");
   const { u, X, Y } = frame({ width: w, height: h });
   const R = Math.round;
+  const disc = (x, y, rad, fill) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.arc(x, y, rad, 0, Math.PI * 2);
+    c.fill();
+  };
+  const tags = [];
+  const hit = (x0, x1, y0, y1) => tags.find((q) => x0 < q[1] + 1 && x1 > q[0] - 1 && y0 < q[3] + 1 && y1 > q[2]);
   function crisp(s, px, color) {
     const key = `${s}|${px}|${color}`;
     let img = store_.text.get(key);
@@ -17082,15 +17083,23 @@ function make53(ctx, t, m) {
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
       const tw = crisp(s, px, WHITE2).width;
-      const bx = align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x);
-      c.fillStyle = DARK;
-      c.fillRect(R(bx) - 1, R(Y(y) - px / 2 - 3) - 1, tw + 10, px + 8);
-      c.fillStyle = tone === "ink" ? WHITE2 : TONE13[tone];
-      c.fillRect(R(bx), R(Y(y) - px / 2 - 3), tw + 8, px + 6);
-      c.fillStyle = "#1C2478";
-      c.fillRect(R(bx) + 1, R(Y(y) - px / 2 - 3) + 1, tw + 6, px + 4);
+      const bx = R(align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x));
+      let by = R(Y(y) - px / 2 - 3);
+      const over = hit(bx, bx + tw + 8, by, by + px + 6);
+      if (over)
+        by = over[3] + 2;
+      tags.push([bx, bx + tw + 8, by, by + px + 6]);
+      const col = tone === "ink" ? WHITE2 : TONE13[tone];
+      for (const [fill, g] of [
+        [DARK, -1],
+        [col, 0],
+        ["#1C2478", 1]
+      ]) {
+        c.fillStyle = fill;
+        c.fillRect(bx + g, by + g, tw + 8 - 2 * g, px + 6 - 2 * g);
+      }
       const n = Math.ceil(s.length * progress(t, at, dur));
-      say(s.slice(0, n), bx + 4, Y(y), px, tone === "ink" ? WHITE2 : TONE13[tone], "left", false);
+      say(s.slice(0, n), bx + 4, by + px / 2 + 3, px, col, "left", false);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;
@@ -17101,18 +17110,9 @@ function make53(ctx, t, m) {
       const rr = Math.max(2, R(r * u * 1.3 * k));
       const cx = R(X(x));
       const cy = R(Y(y));
-      c.fillStyle = DARK;
-      c.beginPath();
-      c.arc(cx, cy, rr + 1, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = TONE13[tone];
-      c.beginPath();
-      c.arc(cx, cy, rr, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = "rgba(11,14,42,0.35)";
-      c.beginPath();
-      c.arc(cx + R(rr * 0.35), cy + R(rr * 0.35), R(rr * 0.75), 0, Math.PI * 2);
-      c.fill();
+      disc(cx, cy, rr + 1, DARK);
+      disc(cx, cy, rr, TONE13[tone]);
+      disc(cx + R(rr * 0.35), cy + R(rr * 0.35), R(rr * 0.75), "rgba(11,14,42,0.35)");
       c.fillStyle = WHITE2;
       c.fillRect(cx - R(rr * 0.5), cy - R(rr * 0.55), Math.max(1, R(rr * 0.3)), Math.max(1, R(rr * 0.3)));
     },
@@ -17130,26 +17130,11 @@ function make53(ctx, t, m) {
         return;
       const p = step2(progress(t, at, dur), 6);
       const pts = curve([X(x1), Y(y1)], [X(x2), Y(y2)], bend, 48);
-      let len = 0;
-      const dist = [0];
-      for (let i = 1;i < pts.length; i++) {
-        const a = pts[i - 1];
-        const b = pts[i];
-        len += Math.hypot(b[0] - a[0], b[1] - a[1]);
-        dist.push(len);
-      }
+      const len = pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]), 0);
       const at_ = (d) => {
-        let i = 1;
-        while (i < dist.length - 1 && dist[i] < d)
-          i++;
-        const a = pts[i - 1];
-        const b = pts[i];
-        const f = (d - dist[i - 1]) / (dist[i] - dist[i - 1] || 1);
-        return {
-          x: a[0] + (b[0] - a[0]) * f,
-          y: a[1] + (b[1] - a[1]) * f,
-          ang: Math.atan2(b[1] - a[1], b[0] - a[0])
-        };
+        const r = along(pts, Math.max(d, 0.000001) / len);
+        const [x, y] = r.points.at(-1);
+        return { x, y, ang: r.angle };
       };
       const end = len * (p || 1 / 6);
       if (!head) {
@@ -17219,8 +17204,11 @@ function make53(ctx, t, m) {
       if (!shown(at))
         return;
       const r = Math.max(4, R(size * u * 0.9 * (progress(t, at, dur) < 0.5 ? 1.4 : 1)));
-      const cx = R(X(x));
+      let cx = R(X(x));
       const cy = R(Y(y));
+      const under = hit(cx - r, cx + r, cy - r, cy + r);
+      if (under)
+        cx = under[1] + r + 2;
       const line = (pts, col, wid) => {
         c.strokeStyle = col;
         c.lineWidth = wid;
@@ -17236,16 +17224,10 @@ function make53(ctx, t, m) {
           [cx - r * 0.15, cy + r * 0.5],
           [cx + r * 0.7, cy - r * 0.55]
         ]
-      ] : [
-        [
-          [cx - r * 0.55, cy - r * 0.55],
-          [cx + r * 0.55, cy + r * 0.55]
-        ],
-        [
-          [cx + r * 0.55, cy - r * 0.55],
-          [cx - r * 0.55, cy + r * 0.55]
-        ]
-      ];
+      ] : [1, -1].map((f) => [
+        [cx - f * r * 0.55, cy - r * 0.55],
+        [cx + f * r * 0.55, cy + r * 0.55]
+      ]);
       for (const pl of pts)
         line(pl, DARK, 5);
       for (const pl of pts)
@@ -17275,6 +17257,7 @@ var pixel_16bit_default = {
 var HUES = {
   ink: ["#2B2F7A", "#3D3A98", "#1E3F8A", "#6A3A8C", "#C2552E"],
   accent: ["#E3A02A", "#F2C640", "#D9742A", "#F7DD7A", "#5B6FC4"],
+  gold: ["#8A5608", "#A06A12", "#7A4A0E", "#B07818", "#4A3A8A"],
   good: ["#3E8E4A", "#6BB04A", "#2F6F8A", "#A8C84A", "#D6533A"],
   bad: ["#D8442E", "#EE6A3A", "#B8304A", "#F29A6A", "#3E8E7A"],
   muted: ["#8A86A8", "#A9A4C0", "#7C9AB0", "#C2B2C8", "#D9C27A"],
@@ -17358,10 +17341,10 @@ function make54(ctx, t, m) {
     }
     ctx.drawImage(img, 0, 0);
   }
-  function dab(name, p, how = "fill") {
+  function dab(name, p, how = "fill", solid = false) {
     const pat = tile(name, clamp(p * 1.4), beat);
     ctx.save();
-    ctx.globalAlpha *= 0.65 * clamp(p * 1.5);
+    ctx.globalAlpha *= solid ? 1 : 0.65 * clamp(p * 1.5);
     if (how === "fill") {
       ctx.fillStyle = HUES[name][0];
       ctx.fill();
@@ -17392,13 +17375,14 @@ function make54(ctx, t, m) {
     if (pad) {
       ctx.beginPath();
       ctx.roundRect(left - size * 0.35 * u, y - size * 0.6 * u, w + size * 0.7 * u, size * 1.2 * u, size * 0.5 * u);
-      dab("pad", p);
+      dab("pad", p, "fill", true);
     }
+    const ink = tone === "accent" ? "gold" : tone;
     ctx.globalAlpha = 0.8 * p;
-    ctx.fillStyle = HUES[tone][0];
+    ctx.fillStyle = HUES[ink][0];
     ctx.fillText(s, left, y);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = tile(tone, clamp(p * 1.4), beat);
+    ctx.fillStyle = tile(ink, clamp(p * 1.4), beat);
     ctx.fillText(s, left, y);
     ctx.restore();
     return w;
@@ -17480,13 +17464,7 @@ function make54(ctx, t, m) {
       if (head && p >= 1) {
         const end = pts.at(-1);
         const prev = pts.at(-3);
-        const a = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-        const s = 26 * u;
-        trace(ctx, [
-          end,
-          [end[0] - Math.cos(a - 0.45) * s, end[1] - Math.sin(a - 0.45) * s],
-          [end[0] - Math.cos(a + 0.45) * s, end[1] - Math.sin(a + 0.45) * s]
-        ], true);
+        arrowhead(ctx, end, Math.atan2(end[1] - prev[1], end[0] - prev[0]), 26 * u, false);
         dab(tone, 1);
       }
       ctx.restore();
@@ -18529,7 +18507,7 @@ function make58(ctx, t, m) {
         ctx.letterSpacing = `${(size * 0.12 * u).toFixed(1)}px`;
         ctx.textAlign = align;
         ctx.textBaseline = "middle";
-        ctx.fillStyle = color;
+        ctx.fillStyle = tone === "bad" ? "#E0287F" : color;
         ctx.fillText(s.toUpperCase(), X(x), Y(y));
       }, tone === "bad" ? [1] : [2]);
     },
@@ -18646,6 +18624,10 @@ function make58(ctx, t, m) {
       const { at = 0, dur = 1, count, size = 90, sub, tone = "accent" } = o;
       const value = count ? counting(t, at, dur, count) + s : s;
       const big = size >= 80;
+      const subtitle = (text) => {
+        ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO10}`;
+        ctx.fillText(text.toUpperCase(), X(x), Y(y) - size * 0.92 * u);
+      };
       plates(at, (k, color) => {
         ctx.font = `800 ${Math.round(size * u)}px ${SANS8}`;
         ctx.textAlign = "center";
@@ -18654,21 +18636,17 @@ function make58(ctx, t, m) {
         if (k === 0) {
           if (big) {
             ctx.beginPath();
-            ctx.arc(X(x), Y(y), size * 0.95 * u, 0, Math.PI * 2);
+            ctx.ellipse(X(x), Y(y), size * 1.3 * u, size * 1.05 * u, 0, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (k === 1) {
           ctx.fillText(value, X(x), Y(y));
-          if (sub && tone === "bad") {
-            ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO10}`;
-            ctx.fillText(sub.toUpperCase(), X(x), Y(y) - size * 0.75 * u);
-          }
+          if (sub && tone === "bad")
+            subtitle(sub);
         } else {
           ctx.fillText(value, X(x) + 3 * u, Y(y) + 3 * u);
-          if (sub) {
-            ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${MONO10}`;
-            ctx.fillText(sub.toUpperCase(), X(x), Y(y) - size * 0.75 * u);
-          }
+          if (sub)
+            subtitle(sub);
         }
       }, tone === "bad" ? [0, 1] : [0, 1, 2]);
       if (big && count) {
@@ -18964,7 +18942,7 @@ function make59(ctx, t, m) {
         ctx.font = `400 ${Math.round(size * 0.26 * u)}px ${STENCIL}`;
         const sw = ctx.measureText(sub).width + 24 * u;
         ctx.restore();
-        squeegee(X(x) - sw / 2, Y(y) - size * u, sw, size * 0.4 * u, at + 0.1, () => stencil(sub, X(x), Y(y) - size * 0.78 * u, size * 0.26, BLACK8));
+        squeegee(X(x) - sw / 2, Y(y) - size * 1.25 * u, sw, size * 0.4 * u, at + 0.1, () => stencil(sub, X(x), Y(y) - size * 1.05 * u, size * 0.26, BLACK8));
       }
       if (big && count) {
         const q = clamp((t - at - dur) / 0.4);
@@ -18972,7 +18950,7 @@ function make59(ctx, t, m) {
           ctx.save();
           ctx.strokeStyle = BLACK8;
           ctx.lineWidth = 4 * u;
-          trace(ctx, along(ellipse(X(x), Y(y), w * 0.68, h * 0.75, 40, -2.4, 1.05), q).points);
+          trace(ctx, along(ellipse(X(x), Y(y), w * 0.68, h * 0.7, 40, -2.4, 1.05), q).points);
           ctx.stroke();
           ctx.restore();
         }
@@ -19064,6 +19042,11 @@ function make60(ctx, t, m) {
     ctx.stroke();
     ctx.restore();
   }
+  function disc(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
   function plaque(s, cx, cy, size, o) {
     const h = hang(o.at ?? 0);
     if (!h)
@@ -19083,18 +19066,14 @@ function make60(ctx, t, m) {
     ctx.beginPath();
     ctx.roundRect(left, y - ph / 2, w, ph, ph * 0.15);
     ctx.fill();
-    for (const ex of [left, left + w]) {
-      ctx.beginPath();
-      ctx.arc(ex, y, ph * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    for (const ex of [left, left + w])
+      disc(ex, y, ph * 0.28);
     ctx.strokeStyle = alpha(GEL.ink, 0.55);
     ctx.lineWidth = Math.max(1, 1.5 * u);
     ctx.setLineDash([3 * u, 3 * u]);
     ctx.strokeRect(left + ph * 0.14, y - ph / 2 + ph * 0.14, w - ph * 0.28, ph * 0.72);
     ctx.setLineDash([]);
-    ctx.font = `italic 500 ${Math.round(size * u)}px ${SERIF11}`;
-    ctx.fillStyle = o.tone && o.tone !== "ink" ? GEL[o.tone] : "#F2D9A2";
+    ctx.fillStyle = o.tone === "bad" ? "#FF6A4D" : o.tone && o.tone !== "ink" ? GEL[o.tone] : "#F2D9A2";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(s, left + w / 2, y + size * 0.04 * u);
@@ -19115,13 +19094,9 @@ function make60(ctx, t, m) {
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = GEL[tone];
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.62, 0, Math.PI * 2);
-    ctx.fill();
+    disc(0, 0, R * 0.62);
     ctx.fillStyle = BLACK9;
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.22, 0, Math.PI * 2);
-    ctx.fill();
+    disc(0, 0, R * 0.22);
     ctx.lineWidth = R * 0.12;
     ctx.strokeStyle = BLACK9;
     ctx.beginPath();
@@ -19247,9 +19222,7 @@ function make60(ctx, t, m) {
           [x0 + bw * f, y0 - b / 2],
           [x0 + bw * f, y0 + bh + b / 2]
         ]) {
-          ctx.beginPath();
-          ctx.arc(px, py, 2.2 * u, 0, Math.PI * 2);
-          ctx.fill();
+          disc(px, py, 2.2 * u);
         }
       }
       ctx.restore();
@@ -19651,13 +19624,13 @@ function make61(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       write(value, x, y, { at, size, align: "center", dur: 0.25 });
       if (sub)
-        write(sub, x, y - size * 0.8 * u / H, {
+        write(sub, x, y - size * 0.95 * u / H, {
           at: at + 0.2,
           size: size * 0.34,
           align: "center"
         });
       if (size >= 80)
-        pencil(ellipse(X(x), Y(y), size * 1.7 * u, size * 0.85 * u, 44, -Math.PI * 0.7, 1.08), {
+        pencil(ellipse(X(x), Y(y), size * 1.5 * u, size * 0.58 * u, 44, -Math.PI * 0.7, 1.08), {
           at: at + dur,
           dur: 0.4,
           tone: "bad",
@@ -19879,7 +19852,7 @@ function make62(ctx, t, m) {
     label(s, x, y, o = {}) {
       const tone = o.tone ?? "ink";
       const size = o.size ?? 32;
-      dropped(X(x), Y(y) + size * 0.8 * u, o.at, () => pill(s, X(x), Y(y), size, CLAY2[tone === "muted" ? "ink" : tone], "#FFFFFF", o.align ?? "center"));
+      dropped(X(x), Y(y) + size * 0.8 * u, o.at, () => pill(s, X(x), Y(y), size, CLAY2[tone === "muted" ? "ink" : tone], tone === "good" ? "#0B4A37" : "#FFFFFF", o.align ?? "center"));
     },
     node(x, y, r, o = {}) {
       const R = r * u;
@@ -20338,10 +20311,10 @@ function make63(ctx, t, m) {
       if (size >= 80) {
         rosette(X(x), Y(y), size * 1.9 * u, at, 1.4, 5, 30);
         ctx.save();
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = 0.95;
         ctx.fillStyle = "#EFE9DA";
         ctx.beginPath();
-        ctx.arc(X(x), Y(y), size * 0.82 * u, 0, Math.PI * 2);
+        ctx.arc(X(x), Y(y), size * 1.05 * u, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         engrave(value, x, y, {
@@ -20353,13 +20326,13 @@ function make63(ctx, t, m) {
           spacing: 0
         });
         if (sub)
-          engrave(sub.toUpperCase(), x, y - size * 0.85 * u / H, {
+          engrave(sub.toUpperCase(), x, y - size * 0.62 * u / H, {
             at: at + 0.3,
             size: 18,
             align: "center",
             spacing: 0.2
           });
-        stamp("CERTIFIED", X(x), Y(y) + size * 1.25 * u, 46 * u, at + dur + 0.1, "bad");
+        stamp("CERTIFIED", X(x), Y(y) + size * 1.3 * u, 46 * u, at + dur + 0.1, "bad");
       } else {
         engrave(value, x, y, {
           at,
@@ -20805,6 +20778,7 @@ var PEN = {
   bad: "#D62828",
   muted: "#5A5A66"
 };
+var INK18 = { ...PEN, good: "#0E4A1C", bad: "#7C0B0B" };
 var PIN = ["#D62828", "#2B6CD6", "#2EA44F", "#F2B705"];
 var HAND8 = '"Kalam", "Noto Color Emoji", cursive';
 function make65(ctx, t, m) {
@@ -20896,17 +20870,10 @@ function make65(ctx, t, m) {
     if (lined) {
       ctx.strokeStyle = "rgba(80,120,200,0.35)";
       ctx.lineWidth = 1.2 * u;
-      for (let ly = -h / 2 + h * 0.28;ly < h / 2; ly += 14 * u) {
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, ly);
-        ctx.lineTo(w / 2, ly);
-        ctx.stroke();
-      }
+      for (let ly = -h / 2 + h * 0.28;ly < h / 2; ly += 14 * u)
+        ctx.strokeRect(-w / 2, ly, w, 0);
       ctx.strokeStyle = "rgba(220,60,60,0.5)";
-      ctx.beginPath();
-      ctx.moveTo(-w / 2, -h / 2 + h * 0.22);
-      ctx.lineTo(w / 2, -h / 2 + h * 0.22);
-      ctx.stroke();
+      ctx.strokeRect(-w / 2, -h / 2 + h * 0.22, w, 0);
     }
     ctx.restore();
     if (pinned && s > 0.6)
@@ -20978,7 +20945,7 @@ function make65(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 32, tone = "ink", align = "center" } = o;
-      pen(s, X(x), Y(y), size, PEN[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      pen(s, X(x), Y(y), size, INK18[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;
@@ -21230,9 +21197,14 @@ function make66(ctx, t, m) {
     ctx.font = `italic 700 ${Math.round(size * u)}px ${HAND9}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+    const pad = size * 0.5 * u;
     ctx.beginPath();
-    ctx.rect(left - 4 * u, y - size * u, (w + 8 * u) * p, size * 2 * u);
+    ctx.rect(left - pad, y - size * u, (w + pad * 2 + 4 * u) * p, size * 2 * u);
     ctx.clip();
+    ctx.fillStyle = "rgba(20,8,2,0.4)";
+    ctx.fillRect(left - pad + 3 * u, y - size * 0.8 * u + 4 * u, w + pad * 2, size * 1.6 * u);
+    ctx.fillStyle = KRAFT;
+    ctx.fillRect(left - pad, y - size * 0.8 * u, w + pad * 2, size * 1.6 * u);
     ctx.fillStyle = color;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -21398,24 +21370,13 @@ function make66(ctx, t, m) {
       const [x0, y0, x1, y1] = [X(x), Y(y), X(x + w), Y(y + h)];
       const col = THREAD2[tone];
       const k = 6;
-      const chords = [
-        [
-          [x0, y0],
-          [x1, y0]
-        ],
-        [
-          [x1, y0],
-          [x1, y1]
-        ],
-        [
-          [x1, y1],
-          [x0, y1]
-        ],
-        [
-          [x0, y1],
-          [x0, y0]
-        ]
+      const corners = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1]
       ];
+      const chords = corners.map((p, i) => [p, corners[(i + 1) % 4]]);
       for (let i = 1;i < k; i++) {
         const f = i / k;
         chords.push([
@@ -21428,12 +21389,7 @@ function make66(ctx, t, m) {
         ]);
       }
       wind(chords, at + 0.15, dur, col, 1.2);
-      for (const [i, p] of [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1]
-      ].entries())
+      for (const [i, p] of corners.entries())
         nail(p[0], p[1], at + i * 0.04);
     },
     link(x1, y1, x2, y2, o = {}) {
@@ -21553,7 +21509,7 @@ var string_art_default = {
 // plugin/skills/motion-graphics/styles/sumi-e.ts
 var PAPER11 = "#EEE6D3";
 var SEAL = "#B8322A";
-var INK18 = {
+var INK19 = {
   ink: "#1C1B19",
   accent: "#2C3A4E",
   good: "#2F4A34",
@@ -21628,7 +21584,7 @@ function make67(ctx, t, m) {
     const rough = roughen(densify(points, 6 * u), 0.8 * u, seed * 7.3);
     const { points: drawn } = along(rough, ease);
     const n = rough.length - 1;
-    const col = INK18[tone];
+    const col = INK19[tone];
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -21671,9 +21627,9 @@ function make67(ctx, t, m) {
       return;
     const rr = r * (0.4 + 0.6 * (1 - (1 - p) ** 3));
     const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr);
-    gr.addColorStop(0, alpha(INK18[tone], strength * p));
-    gr.addColorStop(0.7, alpha(INK18[tone], strength * 0.6 * p));
-    gr.addColorStop(1, alpha(INK18[tone], 0));
+    gr.addColorStop(0, alpha(INK19[tone], strength * p));
+    gr.addColorStop(0.7, alpha(INK19[tone], strength * 0.6 * p));
+    gr.addColorStop(1, alpha(INK19[tone], 0));
     ctx.fillStyle = gr;
     ctx.beginPath();
     ctx.arc(cx, cy, rr, 0, Math.PI * 2);
@@ -21694,10 +21650,10 @@ function make67(ctx, t, m) {
     ctx.beginPath();
     ctx.rect(left - 6 * u, y - size * u, (w + 12 * u) * p, size * 2 * u);
     ctx.clip();
-    ctx.fillStyle = INK18[tone];
+    ctx.fillStyle = INK19[tone];
     const bleed = 1 - progress(t, at + dur * 0.6, 0.5);
     if (bleed > 0) {
-      ctx.shadowColor = alpha(INK18[tone], 0.5 * bleed);
+      ctx.shadowColor = alpha(INK19[tone], 0.5 * bleed);
       ctx.shadowBlur = 8 * u * bleed;
     }
     ctx.fillText(s, left, y);
@@ -23262,6 +23218,7 @@ function make72(ctx, t, m) {
   const cw = W / COLS;
   const rh = H / rows;
   const words = [];
+  const spans = [];
   const snapX = (x) => Math.round(x / cw) * cw;
   const snapY = (y) => (Math.floor(y / rh) + 0.5) * rh;
   function say(s, x, y, color, tall = false, align = "left", bg, wide = false) {
@@ -23318,7 +23275,7 @@ function make72(ctx, t, m) {
         ["More", COL3.cyan]
       ];
       for (const [i, [s, col]] of links.entries())
-        say(s, cw * (2 + i * 12), H - rh * 0.5, col);
+        say(s, cw * (2 + i * 10), H - rh * 0.5, col);
     },
     title(text, o = {}) {
       const { x = 0.035, y = 0.06, at = 0, dur = 0.6 } = o;
@@ -23334,6 +23291,8 @@ function make72(ctx, t, m) {
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
+      const left = snapX(leftOf(X(x), text.length * cw, align));
+      spans.push({ l: left, r: left + text.length * cw, y: snapY(Y(y)) });
       if (t < at)
         return;
       say(text, X(x), Y(y), TONE16[tone === "ink" ? "muted" : tone], false, align);
@@ -23402,7 +23361,7 @@ function make72(ctx, t, m) {
         return;
       const s = count ? counting(t, at, dur, count) + text : text;
       const done = progress(t, at, dur) >= 1;
-      if (done && Math.floor((t - at - dur) * 3) % 2 === 1 && t - at - dur < 2)
+      if (done && Math.floor((t - at - dur) * 3) % 2 === 1 && t - at - dur < 1)
         return;
       say(s, X(x), Y(y) - (sub ? rh * 0.5 : 0), TONE16[tone], true, "center", undefined, !!sub);
       if (sub)
@@ -23416,9 +23375,12 @@ function make72(ctx, t, m) {
       c.strokeStyle = kind === "check" ? COL3.green : COL3.red;
       c.lineWidth = 1.8;
       c.beginPath();
-      const cx = bx(x);
-      const cy = by(y);
       const rx = r * 0.8;
+      let cx = bx(x);
+      const cy = by(y);
+      for (const s of spans)
+        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r)
+          cx = s.r / (cw * 0.5) + rx + 1;
       if (kind === "check") {
         c.moveTo(cx - rx, cy);
         c.lineTo(cx - rx * 0.2, cy + r * 0.6);
@@ -23758,11 +23720,11 @@ var thermal_camera_default = {
 // plugin/skills/motion-graphics/styles/topographic.ts
 var PAPER13 = "#EFE7D2";
 var BROWN = "#9A6A44";
-var INK19 = "#2E2A24";
+var INK20 = "#2E2A24";
 var WATER = "#9CC3DA";
 var WATER_LINE = "#3E7DB0";
 var TONE17 = {
-  ink: INK19,
+  ink: INK20,
   accent: WATER_LINE,
   good: "#2F7A45",
   bad: "#C2352B",
@@ -23880,7 +23842,7 @@ function make74(ctx, t, m) {
     ctx.globalAlpha = a;
     ctx.fillStyle = alpha(PAPER13, 0.94);
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = INK19;
+    ctx.strokeStyle = INK20;
     ctx.lineWidth = 1.6 * u;
     ctx.strokeRect(x, y, w, h);
     ctx.lineWidth = 0.8 * u;
@@ -23908,17 +23870,17 @@ function make74(ctx, t, m) {
       }
       ctx.restore();
       const m0 = 14 * u;
-      ctx.strokeStyle = INK19;
+      ctx.strokeStyle = INK20;
       ctx.lineWidth = 1.5 * u;
       ctx.strokeRect(m0, m0, W - 2 * m0, H - 2 * m0);
       const [sx, sy] = [X(0.04), Y(0.94)];
       for (let k = 0;k < 4; k++) {
-        ctx.fillStyle = k % 2 ? PAPER13 : INK19;
+        ctx.fillStyle = k % 2 ? PAPER13 : INK20;
         ctx.fillRect(sx + k * 30 * u, sy, 30 * u, 5 * u);
       }
       ctx.strokeRect(sx, sy, 120 * u, 5 * u);
       ctx.font = serif(11);
-      ctx.fillStyle = INK19;
+      ctx.fillStyle = INK20;
       ctx.textAlign = "left";
       ctx.fillText("SCALE 1:24 000", sx + 130 * u, sy + 5 * u);
       ctx.beginPath();
@@ -23945,7 +23907,7 @@ function make74(ctx, t, m) {
       cartouche(left, Y(y), w, h, p);
       ctx.save();
       ctx.globalAlpha = p;
-      caps(s, left + 18 * u, Y(y) + h / 2, size, INK19, "left");
+      caps(s, left + 18 * u, Y(y) + h / 2, size, INK20, "left");
       ctx.restore();
     },
     label(s, x, y, o = {}) {
@@ -23984,7 +23946,7 @@ function make74(ctx, t, m) {
       if (progress(t, at + 0.2, 0.1) > 0) {
         ctx.beginPath();
         ctx.arc(cx, cy, 2.5 * u, 0, Math.PI * 2);
-        ctx.fillStyle = o.tone === "bad" ? TONE17.bad : INK19;
+        ctx.fillStyle = o.tone === "bad" ? TONE17.bad : INK20;
         ctx.fill();
       }
     },
@@ -24009,7 +23971,7 @@ function make74(ctx, t, m) {
         ctx.stroke();
       } else {
         ctx.setLineDash([9 * u, 6 * u]);
-        ctx.strokeStyle = tone === "accent" ? WATER_LINE : tone === "ink" ? INK19 : TONE17[tone];
+        ctx.strokeStyle = tone === "accent" ? WATER_LINE : tone === "ink" ? INK20 : TONE17[tone];
         ctx.lineWidth = 3 * u;
         ctx.stroke();
         ctx.setLineDash([]);
@@ -24073,13 +24035,13 @@ function make74(ctx, t, m) {
       ctx.save();
       ctx.globalAlpha = p;
       ctx.font = serif(size, "700");
-      ctx.fillStyle = sub ? TONE17.bad : tone === "good" ? TONE17.good : INK19;
+      ctx.fillStyle = sub ? TONE17.bad : tone === "good" ? TONE17.good : INK20;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(str, cx, cy - (sub ? size * 0.15 * u : 0));
       if (sub) {
         ctx.font = serif(size * 0.3, "italic 500");
-        ctx.fillStyle = INK19;
+        ctx.fillStyle = INK20;
         ctx.fillText(sub, cx, cy + size * 0.58 * u);
       }
       ctx.restore();
@@ -25132,6 +25094,10 @@ function make78(ctx, t, m) {
     ctx.fillText(s, x, y);
     ctx.restore();
   }
+  function under(x, y) {
+    const [r, g, b] = st.bg.getContext("2d").getImageData(Math.round(x), Math.round(y), 1, 1).data;
+    return r * 0.2126 + g * 0.7152 + b * 0.0722;
+  }
   function palm(c, x, base, hgt, lean) {
     c.strokeStyle = c.fillStyle = "#2A0F45";
     c.lineCap = "round";
@@ -25218,19 +25184,20 @@ function make78(ctx, t, m) {
     },
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.3, size = 38, tone = "ink", align = "center" } = o;
-      glitch(at, dur, Y(y) - size * u, Y(y) + size * u, () => split(text.toUpperCase(), X(x), Y(y), `700 ${Math.round(size * u)}px ${MONO13}`, TONE18[tone], align, 2));
+      glitch(at, dur, Y(y) - size * u, Y(y) + size * u, () => split(text.toUpperCase(), X(x), Y(y), `700 ${Math.round(size * u)}px ${MONO13}`, (under(X(x), Y(y)) > 160 ? DEEP3 : TONE18)[tone], align, 2));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.3, tone = "accent" } = o;
       const rr = r * u;
       glitch(at, dur, Y(y) - rr, Y(y) + rr, () => {
-        const gr = ctx.createRadialGradient(X(x) - rr * 0.4, Y(y) - rr * 0.4, rr * 0.1, X(x), Y(y), rr);
+        const [cx, cy] = [X(x), Y(y)];
+        const gr = ctx.createRadialGradient(cx - rr * 0.4, cy - rr * 0.4, rr * 0.1, cx, cy, rr);
         gr.addColorStop(0, "#FFFFFF");
         gr.addColorStop(0.55, "#E6DDF5");
         gr.addColorStop(1, TONE18[tone === "ink" ? "muted" : tone]);
         ctx.fillStyle = gr;
         ctx.beginPath();
-        ctx.arc(X(x), Y(y), rr, 0, Math.PI * 2);
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = alpha("#5A2A8A", 0.5);
         ctx.lineWidth = 1.5 * u;
@@ -25814,6 +25781,14 @@ function make80(ctx, t, m) {
       c.fillStyle = color;
       c.textBaseline = "middle";
       c.fillText(s, 1, (fs + 4) / 2);
+      for (let i = s.indexOf("%");i >= 0; i = s.indexOf("%", i + 1)) {
+        const x = 1 + Math.round(probe.measureText(s.slice(0, i)).width);
+        c.clearRect(x, 0, Math.round(probe.measureText("%").width), fs + 4);
+        c.fillRect(x, 3, 2, 2);
+        c.fillRect(x + 4, 6, 2, 2);
+        for (let j = 0;j < 5; j++)
+          c.fillRect(x + 4 - j, 3 + j, 1, 1);
+      }
       const img = c.getImageData(0, 0, tex.width, tex.height);
       for (let i = 3;i < img.data.length; i += 4)
         img.data[i] = img.data[i] > 110 ? 255 : 0;
@@ -25907,19 +25882,14 @@ function make80(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const tone = o.tone ?? "ink";
-      const fill = tone === "ink" || tone === "muted" ? BROWN2 : CUBE[tone][1];
+      const fill = tone === "ink" || tone === "muted" ? BROWN2 : CUBE[tone][2];
       tag(s.toUpperCase(), X(x), Y(y), o.size ?? 28, fill, CREAM9, o.at ?? 0, o.align ?? "center");
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;
       const s = r * u * 0.85;
-      const order = [
-        [0, 1],
-        [1, 1],
-        [0, 0],
-        [1, 0]
-      ];
-      for (const [i, [cx, cy]] of order.entries()) {
+      for (let i = 0;i < 4; i++) {
+        const [cx, cy] = [i % 2, 1 - (i >> 1)];
         const f = fall(at + i * 0.05, 0.3);
         if (f < 0)
           continue;
@@ -26012,7 +25982,7 @@ function make80(ctx, t, m) {
       const w = Math.max(ctx.measureText(`${value}0`).width * 1.15, size * 2.4 * u);
       const h = size * 1.35 * u;
       const fill = tone === "ink" ? CREAM9 : CUBE[tone][1];
-      const ink = tone === "ink" ? BROWN2 : CREAM9;
+      const ink = BROWN2;
       ctx.fillStyle = CUBE[tone === "ink" ? "muted" : tone][2];
       ctx.fillRect(X(x) - w / 2 + 8 * u, cy - h / 2 + 8 * u, w, h);
       ctx.fillStyle = fill;
@@ -26022,8 +25992,9 @@ function make80(ctx, t, m) {
       ctx.strokeRect(X(x) - w / 2, cy - h / 2, w, h);
       ctx.restore();
       pixels(value, X(x), cy, size * 0.8, ink);
+      const ty = cy - h / 2 - size * 0.25 * u;
       if (sub)
-        tag(sub.toUpperCase(), X(x), cy - h / 2 - size * 0.25 * u, size * 0.26, BROWN2, CREAM9, at + 0.15);
+        tag(sub.toUpperCase(), X(x), ty, size * 0.26, BROWN2, CREAM9, at + 0.15);
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 30) * u / 3;
@@ -26195,7 +26166,7 @@ function make81(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      letter(s, X(x), Y(y), size, PAINT3[tone === "accent" ? "ink" : tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      letter(s, X(x), Y(y), size, tone === "good" ? "#24602B" : PAINT3[tone === "accent" ? "ink" : tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5, tone = "accent" } = o;
@@ -26338,7 +26309,7 @@ var watercolor_default = {
 };
 
 // plugin/skills/motion-graphics/styles/whiteboard.ts
-var INK20 = {
+var INK21 = {
   ink: "#22262B",
   accent: "#2F5BD3",
   good: "#1F9254",
@@ -26356,7 +26327,7 @@ function make82(ctx, t, m) {
     if (p <= 0)
       return;
     const { points: drawn } = along(roughen(points, 1.2 * u, seed * 13.1), p);
-    const col = INK20[tone];
+    const col = INK21[tone];
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -26387,11 +26358,11 @@ function make82(ctx, t, m) {
     ctx.beginPath();
     ctx.rect(left - 4 * u, Y(y) - size * u, (w + 8 * u) * p, size * 2 * u);
     ctx.clip();
-    ctx.fillStyle = INK20[tone];
+    ctx.fillStyle = INK21[tone];
     ctx.fillText(s, left, Y(y));
     ctx.restore();
     if (p < 1)
-      tip = { x: left + w * p, y: Y(y), color: INK20[tone] };
+      tip = { x: left + w * p, y: Y(y), color: INK21[tone] };
   }
   return {
     surface() {
@@ -26434,7 +26405,7 @@ function make82(ctx, t, m) {
         ctx.beginPath();
         ctx.roundRect(x, y, 90 * u, 14 * u, 7 * u);
         ctx.fill();
-        ctx.fillStyle = INK20[c];
+        ctx.fillStyle = INK21[c];
         ctx.beginPath();
         ctx.roundRect(x + 64 * u, y, 26 * u, 14 * u, 7 * u);
         ctx.fill();
@@ -27463,8 +27434,11 @@ function make85(ctx, t, m) {
         ctx.font = `700 ${Math.round(size * 0.9 * u)}px ${MONO16}`;
         ctx.textBaseline = "middle";
         ctx.fillText(value, px + 12 * u, py + h * 0.6);
+        const hw = ctx.measureText(value).width / 2;
+        const k = size * u;
         ctx.restore();
-        pencil(ellipse(X(x), Y(y) + h * 0.1, w * 0.62, h * 0.7, 40, -Math.PI * 0.7, 1.08), at + dur + 0.1, 0.45, PENCIL2.bad, 4);
+        const ring = ellipse(px + 12 * u + hw, py + h * 0.6, hw + 0.3 * k, 0.58 * k, 36, -2.2, 1.1);
+        pencil(ring, at + dur + 0.1, 0.45, PENCIL2.bad, 4);
       } else {
         ctx.save();
         ctx.globalAlpha = develop(at, 0.3);
