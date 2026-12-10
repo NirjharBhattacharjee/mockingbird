@@ -2,6 +2,7 @@ import { dirname, resolve } from "node:path";
 import { libraryFolders, saveVersion } from "@mockingbird/versions";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
+import { writeInThread } from "../project/thread.ts";
 import { lookBoard } from "./look.ts";
 import {
   boardFrom,
@@ -22,14 +23,23 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
       name: "look",
       description: LOOK_DESCRIPTION,
       inputSchema: LOOK_INPUT,
-      run: (a) =>
-        lookBoard(motion, host, resolve(String(a.file)), boardFrom(a.board), {
+      run: async (a) => {
+        const file = resolve(String(a.file));
+        const [out, page] = [path(a.out), path(a.page)];
+        // The board goes beside the look, and its built module and pages beside it and `page`.
+        writeInThread(
+          "look",
+          { renders: [out ?? file], files: [file, ...(page ? [page] : [])] },
+          "Put the look, its `page` and any `out`",
+        );
+        return lookBoard(motion, host, file, boardFrom(a.board), {
           size: text(a.size),
           duration: within(a.duration, 1, 60, "duration", 8.5),
-          out: path(a.out),
-          page: path(a.page),
+          out,
+          page,
           path: path(a.path),
-        }),
+        });
+      },
     },
     {
       name: "motion",
@@ -37,13 +47,20 @@ export function motionTools(motion: Motion, host: Host): Tool[] {
       inputSchema: MOTION_INPUT,
       run: async (a) => {
         const script = resolve(String(a.script));
+        const [video, to] = [path(a.path), path(a.out)];
+        // Without `out` it goes beside the video, which may be footage outside the thread.
+        writeInThread(
+          "motion",
+          { renders: [to ?? video ?? script], files: [script] },
+          "Put the page and `out`",
+        );
         const out = await motion(script, {
-          path: path(a.path),
+          path: video,
           size: text(a.size),
           duration: seconds(a.duration),
           fps: Math.round(within(a.fps, 1, 120, "fps", 30)),
           captions: text(a.captions),
-          out: path(a.out),
+          out: to,
           // A project's page may read its footage and assets, from a thread too (#370).
           folders: libraryFolders(dirname(script)),
         });

@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { screenOptions } from "@mockingbird/motion";
 import type { Tool } from "../mcp/types.ts";
+import { writeInThread } from "../project/thread.ts";
 import { notDraft } from "../runtime.ts";
 import { MAX_SAMPLES, MAX_SECONDS } from "./inspection/common.ts";
 import { screenChanges, screenFrames } from "./inspection/frames.ts";
@@ -35,9 +36,11 @@ async function render(motion: Motion, a: Record<string, unknown>) {
   )
     throw new Error("duration must be positive and at most 7200 seconds");
   const options = screenOptions(a);
+  const out = resolve(a.out);
+  writeInThread("screen_render", { renders: [out] }, "Give `out`");
   const path = resolve(a.path);
   const source = await probeRecording(path);
-  return renderRecording(motion, source, { path, out: resolve(a.out), fps, duration, options });
+  return renderRecording(motion, source, { path, out, fps, duration, options });
 }
 
 /** screen_normalize's arguments, checked, then the new file's details as JSON. */
