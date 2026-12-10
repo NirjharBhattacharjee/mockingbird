@@ -20,6 +20,7 @@ import {
   changes,
   goBack,
   initProject,
+  inVideo,
   keep,
   keeping,
   libraryFolders,
@@ -440,6 +441,30 @@ test("a thread with nothing of its own never offers to keep, even once the video
   // Keeping the empty thread would put the old edit back over the other one's.
   expect(keeping(empty)).toEqual({ canKeep: false, current: false });
   expect(() => keep(empty, "Empty")).toThrow("no edit of its own");
+});
+
+test("a thread knows which of its versions the video is now, if any (#441)", () => {
+  const { dir, file } = project();
+  saveVersion(dir);
+  const home = join(temp(), "threads");
+  const a = newThread(dir, "a", home);
+  const [start] = versions(a);
+  expect(inVideo(a)).toBe(start?.id); // where it started from
+  edit(join(a, "project.json"), [{ op: "add", type: "text", text: "A", from: 0, to: 1 }]);
+  saveVersion(a);
+  expect(inVideo(a)).toBe(start?.id);
+  keep(a, "A");
+  expect(inVideo(a)).toBe(versions(a)[0]?.id);
+  // Another thread's kept edit is none of A's.
+  const c = newThread(dir, "c", home);
+  edit(join(c, "project.json"), [{ op: "remove", id: "c2" }]);
+  saveVersion(c);
+  keep(c, "C");
+  expect(inVideo(a)).toBeUndefined();
+  expect(inVideo(c)).toBe(versions(c)[0]?.id);
+  // Unsaved work in the project is in no version.
+  edit(file, [{ op: "trim", id: "c1", to: 1 }]);
+  expect(inVideo(c)).toBeUndefined();
 });
 
 test("a control character in a title's words or a note doesn't stop a version being saved", () => {

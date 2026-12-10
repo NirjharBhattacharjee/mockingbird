@@ -314,7 +314,9 @@ export function fakeVideo(o: {
       return structuredClone({ ...v, outputs: v.outputs.map((o) => ({ ...o, url })) });
     },
     keep: async (thread: string) => {
-      Object.assign(made(thread), { canKeep: false, current: true, replaces: undefined });
+      const v = made(thread);
+      Object.assign(v, { canKeep: false, current: true, inVideo: v.versions[0]?.id });
+      delete v.replaces;
     },
     /** A change by hand: all of it or none, saved as one version, and a new draft started. */
     edit: async (thread: string, e: HandEdit) => {

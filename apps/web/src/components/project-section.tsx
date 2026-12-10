@@ -29,6 +29,7 @@ export type Ask =
   | { kind: "pick" }
   | { kind: "rename"; thread: Thread }
   | { kind: "delete"; thread: Thread }
+  | { kind: "settle"; thread: Thread }
   | { kind: "renameProject"; project: Project }
   | { kind: "archive"; project: Project };
 
@@ -217,6 +218,9 @@ function ThreadRow({ thread, onAsk }: { thread: Thread; onAsk: (a: Ask) => void 
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={async () => {
+              // An edit never kept stays with the thread, out of sight: asked first (#441).
+              const video = await w.t.video(thread.id).catch(() => undefined);
+              if (video?.canKeep) return onAsk({ kind: "settle", thread });
               const settled = await w.run(async () => {
                 await w.t.changeThread(thread.id, { archived: true });
                 return true;

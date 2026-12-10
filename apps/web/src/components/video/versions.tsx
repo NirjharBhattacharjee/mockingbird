@@ -62,7 +62,13 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
       )}
       <ol className="grid gap-3">
         {video.versions.map((v, n) => (
-          <Card key={v.id} version={v} now={n === 0} onCompare={setComparing}>
+          <Card
+            key={v.id}
+            version={v}
+            latest={n === 0}
+            inVideo={v.id === video.inVideo}
+            onCompare={setComparing}
+          >
             {/* The newest too, when there are changes since: going back to it saves them first. */}
             {(n > 0 || video.unsaved) && (
               <Button
@@ -122,7 +128,8 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
 
 function Card(props: {
   version: VersionInfo;
-  now: boolean;
+  latest: boolean;
+  inVideo: boolean;
   onCompare: (c: Changed) => void;
   children?: ReactNode;
 }) {
@@ -133,11 +140,9 @@ function Card(props: {
     <li className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground">
       <div className="flex min-w-0 items-baseline gap-2">
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{v.title}</h3>
-        {props.now && (
-          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-            Now
-          </span>
-        )}
+        {/* The thread's own newest, and the one the video is: not always the same (#441). */}
+        {props.latest && <Badge>Latest</Badge>}
+        {props.inVideo && <Badge>In the video</Badge>}
         <span className="shrink-0 text-xs text-muted-foreground">{ago(v.at)}</span>
       </div>
       <ul className="grid gap-3">
@@ -163,6 +168,12 @@ function Card(props: {
     </li>
   );
 }
+
+const Badge = (props: { children: ReactNode }) => (
+  <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+    {props.children}
+  </span>
+);
 
 /** A change's stills, before the words. A pair opens the larger comparison, where there is one. */
 function Pictures(props: { change: Changed; onCompare?: () => void }) {

@@ -62,7 +62,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}.querySelector('[data-row="Clips"] button')`);
     expect(await count(page, '[data-row="Clips"] button')).toBe(5);
     const text = await panelText(page);
-    for (const seen of ["Preview", "Timeline", "What changed", "Now", "Keep this version"]) {
+    for (const seen of ["Preview", "Timeline", "What changed", "Latest", "Keep this version"]) {
       expect(text).toContain(seen);
     }
     await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);

@@ -28,7 +28,7 @@ are and stay usable without it.
   installed. The page names none. With none used yet, it's the first
   installed one, with "Default model" and "Default effort". A new window
   opens the one opened last. A finished one is settled, listed under Settled
-  threads, and Delete, after a confirm, removes its folder and versions.
+  threads (asked first if its edit was never kept, #441), and Delete, after a confirm, removes its folder and versions.
 - **Versions.** Every save is a version. The user sees before and after as
   stills, can go back to any version, and can keep a thread's version as the
   video's current one.
@@ -161,7 +161,7 @@ clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. A thread with nothing of its own can't keep (a 409); `replaces`
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's
-edit is the project's with no unsaved work there (#421). A render is `board` (a look board) or `final` (a full render); the engine's look question names its look's file stem, unshown, so the card shows that look's board (#420). While the agent is
+edit is the project's with no unsaved work there (#421). `inVideo` is the thread's version the video is now, badged "In the video"; the newest is "Latest" (#441). A render is `board` (a look board) or `final` (a full render); the engine's look question names its look's file stem, unshown, so the card shows that look's board (#420). While the agent is
 working both are refused with a 409 and a sentence saying to wait, and the
 user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as

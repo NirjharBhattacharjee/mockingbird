@@ -13,7 +13,7 @@ export type VideoState = {
   rendering?: Rendering;
   /** Why the last draft failed, until another starts. */
   failed?: string;
-  /** Fetches again, at most once a second. */
+  /** Fetches again at once, after a change the page made. */
   reload: () => void;
 };
 
@@ -24,6 +24,7 @@ export type VideoState = {
  * since any of those may mean a render or a version. A `render` message
  * moves the draft's progress along, and one without a fraction (started,
  * done) fetches again. The last answer stays on screen while the next is on its way.
+ * Those fetches are at most once a second; `reload`'s isn't held back.
  */
 export function useVideo(t: Transport, thread: string | undefined): VideoState {
   const [s, set] = useState<Omit<VideoState, "reload"> & { thread?: string }>({});
@@ -61,9 +62,15 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
       }
     };
     soon.current = (fresh) => {
-      // After a change, an answer already on its way may be from before it: it's dropped.
-      if (fresh) asked++;
-      timer ??= setTimeout(load, wait(last, Date.now()));
+      // After the page's own change, an answer already on its way may be from before it. The
+      // fetch that replaces it isn't held to once a second: it would leave the old answer on
+      // screen that long, though a fetch the change's own `state` message started was fresh (#441).
+      if (!fresh) {
+        timer ??= setTimeout(load, wait(last, Date.now()));
+        return;
+      }
+      clearTimeout(timer);
+      load();
     };
     load();
     const off = t.subscribe((m) => {

@@ -13,6 +13,7 @@ export {
   versions,
 } from "./git.ts";
 export {
+  inVideo,
   type Keeping,
   keep,
   keeping,
