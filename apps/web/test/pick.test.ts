@@ -83,8 +83,10 @@ test("what's in the picture at a time", () => {
   const [inTall] = showing(long, 3, 9 / 16).filter((m) => m.kind === "text");
   expect(inWide?.area.w).toBeCloseTo(0.566, 2);
   expect(inWide?.area.x).toBeCloseTo((1 - 0.566) / 2, 2);
-  // In a tall picture the letters are bigger against its width, so the same words take all of it.
-  expect(inTall?.area).toEqual({ x: 0, y: 0.45, w: 1, h: BAND });
+  // In a tall picture the letters are bigger against its width, so the same words wrap into lines
+  // nine tenths of it wide.
+  expect(inTall?.area.w).toBeCloseTo(0.96);
+  expect(inTall?.area.x).toBeCloseTo(0.02);
   // An overlay is exactly its part of the picture.
   expect(mark("map", 3)).toEqual({
     kind: "overlay",
@@ -225,4 +227,37 @@ test("a selection is still there while its bar is, and not once the bar is gone 
   expect(stillThere({ ...tl, clips: [] }, "clip", "c1")).toBe(false);
   expect(stillThere({ ...tl, captions: false }, CAPTIONS, CAPTIONS)).toBe(false);
   expect(stillThere({ ...tl, captionsY: undefined }, CAPTIONS, CAPTIONS)).toBe(false);
+});
+
+test("a placed, enlarged text is picked on its letters, not in the empty middle (#455)", () => {
+  const placed = (more: object, shape = 16 / 9) => {
+    const text = { ...bar("t", 0, 9), text: "Hi!", y: 0.5, ...more };
+    const [found] = showing({ ...tl, texts: [text], inserts: [], captions: false }, 1, shape);
+    if (!found) throw new Error("the text isn't showing");
+    return found.area;
+  };
+  const has = (a: { x: number; y: number; w: number; h: number }, x: number, y: number) =>
+    x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
+
+  // Near the left, three times the size: the render keeps its block inside the picture.
+  const big = placed({ x: 0.1, size: 3 });
+  expect(has(big, 0.02, 0.5)).toBe(true);
+  expect(has(big, 0.12, 0.43)).toBe(true); // near the top of letters 0.15 of the picture tall
+  expect(has(big, 0.5, 0.5)).toBe(false);
+  expect(big.x).toBe(0);
+  // At the right it stops at that edge, as far in as its own width.
+  const right = placed({ x: 1, size: 3 });
+  expect(right.x + right.w).toBeCloseTo(1);
+  // With room both sides, its middle is at its x.
+  const mid = placed({ x: 0.3 });
+  expect(mid.x + mid.w / 2).toBeCloseTo(0.3);
+  // Too long for a line, it wraps where the render does, and is taller for it.
+  const long = placed({ text: "A walk along the beach at dawn", size: 2 });
+  expect(long.w).toBeCloseTo(0.66);
+  expect(long.h).toBeCloseTo(2.8 * 0.1); // two lines of 1.2 and the outline
+  // Whole words to a line: ten letters of it hold "A walk", "along the", "beach at" and "dawn".
+  const tall = placed({ text: "A walk along the beach at dawn", size: 2 }, 9 / 16);
+  expect(tall.h).toBeCloseTo(5.2 * 0.15 * (9 / 16));
+  // A line break is a line.
+  expect(placed({ text: "One\nTwo", size: 2 }).h).toBeCloseTo(2.8 * 0.1);
 });

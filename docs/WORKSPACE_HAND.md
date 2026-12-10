@@ -42,9 +42,9 @@ The page marks each of these over the player at the moment the playhead is
 on, and a mark can be clicked, dragged or moved with the arrow keys. An
 overlay that follows something isn't marked, because its box isn't where it
 is at that moment. It's selected on the timeline, which says why it can't be
-moved. A text's and the captions' marks are estimates: a band a tenth of the
-picture tall, about as wide as the words, since the engine doesn't yet say
-what it measured. The player's own controls cover the bottom of the picture,
+moved. A text's mark is estimated from its words, `x` and `size` (#455), and
+the captions' is a band a tenth of the picture tall; the engine doesn't yet say
+what it measured, and fonts aren't told apart. The player's own controls cover the bottom of the picture,
 so captions near it are selected from the timeline's Captions row first. The
 operations are applied all or none to the thread's project file and saved as
 one version, so a change by hand is gone back to like any other. The server
