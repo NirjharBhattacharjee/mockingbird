@@ -1,11 +1,15 @@
 import { statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
 import { captioned } from "./words.ts";
 
-/** A thread's timeline as the page draws it, and the address of a still from its files. */
+/**
+ * A thread's timeline as the page draws it, the address of a still from its
+ * files, and the fonts its texts can be set in (#461).
+ */
 
 const cut = (text: string, max = 40) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const secs = (n: number) => String(Number(n.toFixed(3)));
@@ -48,6 +52,9 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
       origin: origin(x.clip),
       text: x.text,
       y: x.y ?? CAPTIONS_Y,
+      ...(x.x !== undefined && { x: x.x }),
+      ...(x.size !== undefined && { size: x.size }),
+      ...(x.font !== undefined && { font: x.font }),
     })),
     inserts: p.inserts.map((x) => ({
       id: x.id,
@@ -77,4 +84,30 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
     }),
     ...captioned(p),
   };
+}
+
+/**
+ * The library's fonts. It's found from where a video's project file sits,
+ * `videos/<name>/project.json`, as the edit tool's `checkFonts` finds it, so
+ * what's offered is what a change takes.
+ */
+const ownFonts = (t: WorkspaceThread) => libraryFonts(join(t.dir, "videos", "any", "project.json"));
+
+/**
+ * The fonts a text in the thread can be set in: the pinned families, then the
+ * library's. A library font is listed only when its name asks for it: not one
+ * named like a pinned family, or like an earlier file in all but case.
+ */
+export function fontsOf(t: WorkspaceThread): string[] {
+  const library = ownFonts(t);
+  const own = library.filter((f) => findFont(f.name, library)?.file === f.file);
+  return [...CAPTION_FONTS, ...own.map((f) => f.name)];
+}
+
+/** The name `fontsOf` lists the font `name` asks for by. One that isn't listed stays as it came. */
+export function listedFont(t: WorkspaceThread, name: string): string {
+  const library = ownFonts(t);
+  const family = findFont(name, library)?.family;
+  const listed = family && fontsOf(t).find((n) => findFont(n, library)?.family === family);
+  return listed || name.trim();
 }

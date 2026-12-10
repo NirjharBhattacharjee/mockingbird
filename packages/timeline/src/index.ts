@@ -3,7 +3,7 @@ import { captionStyle } from "@mockingbird/captions";
 import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
 import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
 
-export { CAPTIONS_Y, type Text } from "./text.ts";
+export { CAPTIONS_Y, TEXT_SIZE, type Text } from "./text.ts";
 
 /**
  * An edit kept in a file, `project.json` (#148): the clips that make the cut
