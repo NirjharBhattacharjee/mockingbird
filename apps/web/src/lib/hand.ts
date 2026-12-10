@@ -64,6 +64,16 @@ export function sizeTo(bar: Bar, typed: string, again = false): HandOp[] | strin
 }
 
 /**
+ * A number field's value an arrow press `by` from what's typed in it, held
+ * from `min` to `max`. Undefined if that isn't a number.
+ */
+export function stepped(typed: string, by: number, [min, max]: readonly [number, number]) {
+  const n = secondsOf(typed);
+  if (typeof n !== "number") return undefined;
+  return String(Math.min(max, Math.max(min, Math.round((n + by) * 10) / 10)));
+}
+
+/**
  * A clip's edge at `seconds` in its source, held so the clip keeps `least`
  * seconds of the finished video and never starts before its source does.
  * For a drag, which stops at the limit.

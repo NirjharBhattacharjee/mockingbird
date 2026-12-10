@@ -7,6 +7,7 @@ import {
   move,
   moveTo,
   remove,
+  SIZE,
   secondsOf,
   show,
   sizeTo,
@@ -14,6 +15,7 @@ import {
   spanOf,
   split,
   startSound,
+  stepped,
   stretchBy,
   stretched,
   trimBy,
@@ -391,4 +393,14 @@ test("a text's size takes a decimal comma, and one past four is refused with a s
   expect(sizeTo(text, " ")).toEqual([]);
   expect(sizeTo(text, "1")).toEqual([]);
   expect(sizeTo({ ...text, size: 2 }, "2", true)).toEqual([{ op: "set", id: "t1", size: 2 }]);
+});
+
+test("the arrows on a size stop at a quarter and at four (#463)", () => {
+  expect(stepped("0.25", -0.1, SIZE)).toBe("0.25");
+  expect(stepped("4", 0.1, SIZE)).toBe("4");
+  expect(stepped("1,5", 0.1, SIZE)).toBe("1.6");
+  expect(stepped("big", 0.1, SIZE)).toBeUndefined();
+  // Seconds stop at 0 only.
+  expect(stepped("0", -0.1, [0, Infinity])).toBe("0");
+  expect(stepped("61", 0.1, [0, Infinity])).toBe("61.1");
 });

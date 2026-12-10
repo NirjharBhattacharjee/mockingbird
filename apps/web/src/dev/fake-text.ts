@@ -1,23 +1,10 @@
 import type { Bar } from "@mockingbird/wire";
+import { PINNED } from "../lib/fonts";
 
 /**
  * The fake interview's texts, and the fonts they can be set in (#461): the
  * pinned families, then the fake library's two font files by name.
  */
-
-/** The pinned families, which every project has. */
-export const PINNED = [
-  "Inter",
-  "Montserrat",
-  "Anton",
-  "Archivo Black",
-  "Bebas Neue",
-  "Oswald",
-  "Bangers",
-  "Space Grotesk",
-  "Playfair Display",
-  "Charis SIL",
-];
 
 /** The fonts of the fake project with a library: the pinned, then its two font files. */
 export const FONTS = [...PINNED, "Inter-Bold", "PlayfairDisplay-Italic"];

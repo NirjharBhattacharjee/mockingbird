@@ -1,7 +1,18 @@
 import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
 import { ArrowLeft, ArrowRight, CircleAlert, Scissors, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { move, remove, secondsOf, show, sizeTo, split, startSound, trimTo } from "@/lib/hand";
+import {
+  move,
+  remove,
+  SIZE,
+  secondsOf,
+  show,
+  sizeTo,
+  split,
+  startSound,
+  stepped,
+  trimTo,
+} from "@/lib/hand";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input, Label } from "../ui/input";
@@ -155,6 +166,7 @@ export function Inspector(props: {
           <Field
             number
             label="Size"
+            range={SIZE}
             value={String(bar.size ?? 1)}
             disabled={locked}
             {...flag("Size")}
@@ -220,6 +232,8 @@ function Field(props: {
   value: string;
   /** A number, such as seconds, a tenth at a time by its arrows. */
   number?: boolean;
+  /** The least and most the arrows go to; from 0 up without it. */
+  range?: readonly [number, number];
   disabled: boolean;
   /** A refusal is about this field; `describedBy` is the sentence's id. */
   invalid?: boolean;
@@ -256,10 +270,11 @@ function Field(props: {
           if (e.key === "Enter") commit();
           // The arrows step a tenth, as a number field's do.
           const by = props.number && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
-          const n = by && secondsOf(typed ?? props.value);
-          if (!by || typeof n !== "number") return;
+          if (!by) return;
+          const next = stepped(typed ?? props.value, by, props.range ?? [0, Infinity]);
+          if (next === undefined) return;
           e.preventDefault();
-          setTyped(String(Math.max(0, Math.round((n + by) * 10) / 10)));
+          setTyped(next);
         }}
       />
     </div>

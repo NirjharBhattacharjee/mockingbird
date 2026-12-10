@@ -7,8 +7,9 @@ import type {
   Timeline,
   VersionInfo,
 } from "@mockingbird/wire";
+import { PINNED } from "../lib/fonts";
 import { applyOps, videoFor } from "./fake-hand";
-import { FONTS, PINNED, texts, title } from "./fake-text";
+import { FONTS, texts, title } from "./fake-text";
 
 /**
  * The fake server's video side: canned renders, versions and a timeline for

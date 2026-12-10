@@ -1,6 +1,7 @@
 import type { LibraryItem } from "@mockingbird/wire";
 import { useEffect, useId, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { fileOf } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { Label } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -31,10 +32,8 @@ export function FontList(props: {
   const w = useWorkspace();
   const id = useId();
   const files = useFontFiles(props.project);
-  const fileOf = (name: string) =>
-    files?.findIndex((f) => f.name.replace(/\.[^.]+$/, "") === name) ?? -1;
   const family = (name: string) => {
-    const n = fileOf(name);
+    const n = fileOf(name, files ?? []);
     // Quotes would end the family's name in the style.
     return `"${n < 0 ? name.replace(/["\\]/g, "") : `text-font-${n}`}", ${FALLBACK}`;
   };
@@ -101,6 +100,8 @@ function useFontFiles(project: string): LibraryItem[] | undefined {
   useEffect(() => {
     let alive = true;
     let asked = 0;
+    // Another project's files aren't this one's, even until it answers.
+    setFiles(undefined);
     const load = async () => {
       // Only the newest answer is used: an older one can come back after it.
       const mine = ++asked;
