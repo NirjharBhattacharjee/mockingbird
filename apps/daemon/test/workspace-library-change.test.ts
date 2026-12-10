@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Imported, State } from "@mockingbird/wire";
-import { move } from "../src/workspace/change-file.ts";
+import { move, rename } from "../src/workspace/change-file.ts";
 import { cleanup, setup } from "./workspace-setup.ts";
 
 /** What removing and renaming a library file won't touch (#409, #439). */
@@ -206,6 +206,28 @@ test("a rename never replaces a file that's at the new name, and moves a link as
   expect(readlinkSync(join(folder, "moved.png"))).toBe(theirs);
   expect(existsSync(join(folder, "linked.png"))).toBe(false);
   expect(readFileSync(theirs, "utf8")).toBe("theirs.png");
+});
+
+test("a taken name is said as taken when both files' ids round to the same number", async () => {
+  const { project } = await start();
+  const folder = join(project.dir, "assets", "pictures");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "old.png"), "old");
+  writeFileSync(join(folder, "Mark.PNG"), "mark");
+  // As on Windows (#448): ids past 2^53 read as one number, and a read-only file isn't replaced.
+  const fs = {
+    lstatSync: ((path: string) => {
+      const s = lstatSync(path);
+      s.ino = Number(2n ** 60n);
+      return s;
+    }) as typeof lstatSync,
+    renameSync: () => {
+      throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+    },
+  };
+  expect(() => rename(join(folder, "old.png"), "old.png", "Mark.PNG", fs)).toThrow(
+    "There's already a file called Mark.PNG. Pick another name.",
+  );
 });
 
 test("a file sent from a browser to keep stays when the project's folder is gone", async () => {

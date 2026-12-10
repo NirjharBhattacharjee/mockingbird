@@ -69,8 +69,16 @@ export function remove(here: string, name: string): void {
   });
 }
 
+/** A name with its letter case and its accents' encoding set aside, as a disk may. */
+const spelling = (name: string) => name.normalize("NFC").toLowerCase();
+
 /** Renames the library file at `here` to `given`, a name from the user. False when it's the same name. */
-export function rename(here: string, name: string, given: unknown): boolean {
+export function rename(
+  here: string,
+  name: string,
+  given: unknown,
+  fs = { lstatSync, renameSync },
+): boolean {
   let to = typeof given === "string" ? plainText(given).trim() : "";
   const ending = extname(name);
   if (to && extname(to).toLowerCase() !== ending.toLowerCase()) to += ending;
@@ -86,10 +94,11 @@ export function rename(here: string, name: string, given: unknown): boolean {
   }
   if (to === name) return false;
   const dest = join(dirname(here), to);
-  const there = lstatSync(dest, { throwIfNoEntry: false });
-  // On a disk that ignores case, "Take.mp4" is this same file: only its spelling changes.
-  if (there?.ino === lstatSync(here).ino) {
-    tried(name, "renamed", () => renameSync(here, dest));
+  const there = fs.lstatSync(dest, { throwIfNoEntry: false });
+  // On a disk that ignores case, "Take.mp4" is this same file: only its spelling changes. The
+  // names are compared too, as two Windows file ids can round to the same `ino`.
+  if (spelling(to) === spelling(name) && there?.ino === fs.lstatSync(here).ino) {
+    tried(name, "renamed", () => fs.renameSync(here, dest));
     return true;
   }
   if (there) throw taken(dest);
