@@ -326,6 +326,27 @@ test("a picture or font a graphic's page loads isn't removed (#440)", async () =
   expect((await changing("remove", { kind: "pictures", name: "spare.png" })).status).toBe(200);
 });
 
+test("a page naming a file that ends in the name doesn't hold the file (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png"), make("footer-logo.png")]);
+  const page = join(project.dir, "videos", "Film", "motion");
+  mkdirSync(page, { recursive: true });
+  writeFileSync(join(page, "end.html"), `<img src="../../../assets/pictures/footer-logo.png">`);
+  expect((await changing("remove", { kind: "pictures", name: "logo.png" })).status).toBe(200);
+});
+
+test("an older graphic's JSON naming a file isn't an older version of a video (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png")]);
+  const props = join(project.dir, "videos", "Film", "motion", "props.json");
+  mkdirSync(dirname(props), { recursive: true });
+  writeFileSync(props, JSON.stringify({ src: "../../../assets/pictures/logo.png" }));
+  saveNow(project.dir, "A graphic with the logo");
+  rmSync(props);
+  saveNow(project.dir, "Without it");
+  expect((await changing("remove", { kind: "pictures", name: "logo.png" })).status).toBe(200);
+});
+
 test("a font a text is set in by its name is in use; a pinned family of that name isn't (#440)", async () => {
   const { project, make, add, changing } = await start();
   await add([make("Brand Sans.ttf"), make("Inter.ttf")]);

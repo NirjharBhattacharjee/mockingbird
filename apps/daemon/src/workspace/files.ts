@@ -191,7 +191,11 @@ export function files(ctx: Context & { home: string }) {
    * straight inside the library's own folder: a link is removed or renamed
    * itself, never the file it points at. Refused while a video uses it.
    */
-  function change(p: WorkspaceProject, what: string, body: unknown): Record<string, never> {
+  async function change(
+    p: WorkspaceProject,
+    what: string,
+    body: unknown,
+  ): Promise<Record<string, never>> {
     const b = body as Partial<LibraryFile>;
     if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
     const kind = KINDS.find((k) => k === b.kind);
@@ -214,7 +218,7 @@ export function files(ctx: Context & { home: string }) {
     // ponytail: no lock with an edit in another process, so one saved between this check and the
     // change below can still name the file. The two run with no wait between; lock if that's seen.
     // Refused, never warned: each would stop working (#440), and the sentence says what to change.
-    const used = usedBy(p.dir, threads, path as string);
+    const used = await usedBy(p.dir, threads, path as string);
     if (used) {
       const { users, one, many } = used;
       const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;

@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { findFont, libraryFonts } from "@mockingbird/captions";
+import { read } from "@mockingbird/timeline/changes";
 import { savedHolding } from "@mockingbird/versions";
 import { videos } from "./projects.ts";
 
@@ -66,10 +67,17 @@ export function usersOf(dir: string, threads: string[], path: string): string[] 
   return [...out].sort();
 }
 
-/** A video's name from its project file's path in a version, as `videos` names it. */
-function videoName(file: string): string {
-  const [top, folder, own = ""] = file.split("/");
-  if (top !== "videos" || !folder || file.split("/").length !== 3) return basename(file, ".json");
+/**
+ * A video's name from its project file's path in a version, as `videos`
+ * names it, or undefined for a JSON file `videos` wouldn't take for one:
+ * `videos/x/motion/props.json` is a graphic's, not a video's.
+ */
+function videoName(file: string, text: string): string | undefined {
+  const parts = file.split("/");
+  const [top, folder, own = ""] = parts;
+  const where = parts.length === 1 || (parts.length === 3 && top === "videos");
+  if (!where || !read(text)) return undefined;
+  if (parts.length === 1) return basename(file, ".json");
   return own === "project.json" ? folder : `${folder} (${basename(own, ".json")})`;
 }
 
@@ -78,20 +86,15 @@ function videoName(file: string): string {
  * versions there are to go back to in `dir` and each of `threads`. Only a
  * remove or rename asks, so a listing never reads them.
  */
-export function olderUsersOf(dir: string, threads: string[], path: string): string[] {
+export async function olderUsersOf(dir: string, threads: string[], path: string) {
   const names = naming(dir, path);
   // The name without its ending: a text names a font by it.
   const stem = basename(path, extname(path));
   const out = new Set<string>();
-  for (const d of [dir, ...threads]) {
-    if (!existsSync(d)) continue;
-    for (const saved of savedHolding(d, stem)) {
-      try {
-        if (names(join(d, saved.file), JSON.parse(saved.text))) out.add(videoName(saved.file));
-      } catch {
-        // A JSON file that isn't one in that version isn't a video's.
-      }
-    }
+  for (const saved of await savedHolding([dir, ...threads], stem)) {
+    const name = videoName(saved.file, saved.text);
+    // Parsed again by `names`: `read` checks the project, not every string in the file.
+    if (name && names(join(dir, saved.file), JSON.parse(saved.text))) out.add(name);
   }
   return [...out].sort();
 }
@@ -108,6 +111,13 @@ const NOT_PAGES = new Set(["footage", "assets", "renders", "node_modules"]);
 export function graphicsUsing(dir: string, threads: string[], path: string): string[] {
   const name = basename(path);
   const asked = [name, encodeURI(name), encodeURIComponent(name)].map((n) => n.toLowerCase());
+  // The name only where a path or name starts: `footer-logo.png` doesn't use `logo.png`.
+  const starts = (text: string, a: string) => {
+    for (let at = text.indexOf(a); at >= 0; at = text.indexOf(a, at + 1)) {
+      if (at === 0 || /[\s"'`/(=,]/.test(text[at - 1] as string)) return true;
+    }
+    return false;
+  };
   const out = new Set<string>();
   // ponytail: a page is matched by the file's name in its text, not by what a browser would load, so
   // a page naming another folder's file of that name counts and a name a script builds doesn't.
@@ -119,7 +129,7 @@ export function graphicsUsing(dir: string, threads: string[], path: string): str
         if (e.isDirectory()) walk(p, false);
         else if (e.isFile() && PAGE.test(e.name)) {
           const text = readFileSync(p, "utf8").toLowerCase();
-          if (asked.some((a) => text.includes(a))) out.add(e.name);
+          if (asked.some((a) => starts(text, a))) out.add(e.name);
         }
       } catch {
         // A folder or page that can't be read now uses nothing render could load either.
@@ -134,13 +144,13 @@ export function graphicsUsing(dir: string, threads: string[], path: string): str
  * The first kind of use the library file at `path` has, the cheapest asked
  * first: its users' names, and what goes before one name or several.
  */
-export function usedBy(dir: string, threads: string[], path: string) {
+export async function usedBy(dir: string, threads: string[], path: string) {
   for (const [find, one, many] of [
     [usersOf, "", ""],
     [graphicsUsing, "the graphic ", "the graphics "],
     [olderUsersOf, "an older version of ", "older versions of "],
   ] as const) {
-    const users = find(dir, threads, path);
+    const users = await find(dir, threads, path);
     if (users.length > 0) return { users, one, many };
   }
   return undefined;
