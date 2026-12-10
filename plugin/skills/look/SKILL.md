@@ -125,6 +125,12 @@ already in the project folder to W.
 
 Say in one line, in your notes, how each look uses its two cards.
 
+**Type comes from the fonts mockingbird ships** (the motion-graphics
+playbook lists them, under Themes). The board renders offline, so any other
+font draws as a fallback, and `look`'s result ends with a warning naming it.
+Change the look when you see one; don't show the user a board in the wrong
+type.
+
 ### Never
 
 These are what every model reaches for first. None of them goes in a look
@@ -135,6 +141,8 @@ unless the user asks for it by name:
 - a centred title that fades in; anything that only fades in
 - rounded boxes with soft drop shadows as the main shape
 - neon on black, and "tech" grids or circuit lines, used as decoration
+- a dark ground, cream text and one amber or brass accent: the palette a
+  model lands on when nothing else decided it
 - floating particles or bokeh that mean nothing
 - the footage sitting still in a box while graphics happen around it
 - a generic diagram (nodes and links) standing in for the video's real subject
