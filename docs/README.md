@@ -239,6 +239,7 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
 - **[DATABASE.md](./DATABASE.md)** — `data.db`: the dictionary and settings.
 - **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
   (projects, threads, versions) and its rules. Not built yet.
+  [WORKSPACE_HAND.md](./WORKSPACE_HAND.md) is its part on changes by hand.
 
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
 reading before an issue or PR, and **[../SECURITY.md](../SECURITY.md)**, where

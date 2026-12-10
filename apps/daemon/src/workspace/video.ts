@@ -18,7 +18,7 @@ import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
-import { stillOf, timeline } from "./timeline-view.ts";
+import { fontsOf, stillOf, timeline } from "./timeline-view.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
@@ -179,6 +179,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       outputs,
       versions: shown,
       timelines,
+      fonts: fontsOf(t),
       canKeep: k.canKeep,
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),

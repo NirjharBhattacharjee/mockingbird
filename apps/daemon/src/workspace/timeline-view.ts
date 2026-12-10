@@ -1,11 +1,15 @@
 import { statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { CAPTION_FONTS, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
 import { captioned } from "./words.ts";
 
-/** A thread's timeline as the page draws it, and the address of a still from its files. */
+/**
+ * A thread's timeline as the page draws it, the address of a still from its
+ * files, and the fonts its texts can be set in (#461).
+ */
 
 const cut = (text: string, max = 40) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const secs = (n: number) => String(Number(n.toFixed(3)));
@@ -48,6 +52,9 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
       origin: origin(x.clip),
       text: x.text,
       y: x.y ?? CAPTIONS_Y,
+      ...(x.x !== undefined && { x: x.x }),
+      ...(x.size !== undefined && { size: x.size }),
+      ...(x.font !== undefined && { font: x.font }),
     })),
     inserts: p.inserts.map((x) => ({
       id: x.id,
@@ -77,4 +84,16 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
     }),
     ...captioned(p),
   };
+}
+
+/**
+ * The fonts a text in the thread can be set in: the pinned families, then the
+ * library's, each name once. The library is found from where a video's
+ * project file sits, `videos/<name>/project.json`, as the edit tool's
+ * `checkFonts` finds it, so what's offered is what a change takes.
+ */
+export function fontsOf(t: WorkspaceThread): string[] {
+  const pinned = new Set(CAPTION_FONTS.map((f) => f.toLowerCase()));
+  const own = libraryFonts(join(t.dir, "videos", "any", "project.json")).map((f) => f.name);
+  return [...CAPTION_FONTS, ...new Set(own.filter((f) => !pinned.has(f.toLowerCase())))];
 }

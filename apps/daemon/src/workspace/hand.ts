@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { apply, edit, load, type Project, starts } from "@mockingbird/timeline";
+import { apply, edit, load, type Project, starts, TEXT_SIZE } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
@@ -37,6 +37,10 @@ const NOT_IN_LIBRARY = "That footage isn't in the project's library any more. Re
 const UNMEASURED = "That footage couldn't be read, so it wasn't added. Check it plays.";
 const NOT_SHOWN = "A word in the captions can't have { } < > or * in it, so nothing was changed.";
 const ALONE = "Fix one word at a time.";
+const SIZE =
+  "A text can be from a quarter to four times the size of the captions, so nothing was changed.";
+const NO_FONT =
+  "That font isn't one the video can use, so nothing was changed. Pick one from the list, or bring it into the library.";
 
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const seconds = (v: unknown) => number(v) && (v as number) >= 0;
@@ -56,6 +60,10 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   word: (v) => typeof v === "string" && plainText(v).trim() !== "" && v.length <= 100,
   // Numbers here; whether they fit the picture is `fits`, which has its own sentences.
   y: number,
+  x: number,
+  size: number,
+  // Whether there's such a font is the edit tool's `checkFonts`, said as NO_FONT.
+  font: (v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_ID,
   box: (v) => {
     if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
     const sides = Object.entries(v);
@@ -68,21 +76,24 @@ const SHAPES: Record<string, [need: string[], may: string[]]> = {
   split: [["id", "at"], []],
   move: [["id", "index"], []],
   remove: [["id"], []],
-  set: [["id"], ["text", "from", "to", "at", "y", "box"]],
+  set: [["id"], ["text", "from", "to", "at", "y", "x", "size", "font", "box"]],
   captions: [["y"], []],
   add: [["name"], []],
   fix_word: [["clip", "at", "word"], []],
 };
 /** What `set` may change on each kind of thing. A clip's times are `trim`'s. */
 const SETS = {
-  texts: ["text", "from", "to", "y"],
+  texts: ["text", "from", "to", "y", "x", "size", "font"],
   inserts: ["from", "to", "box"],
   audio: ["at"],
 } as const;
 
-/** Refuses a `y` or a `box` that isn't inside the picture, by the project file's own bounds. */
-function fits({ y, box }: { y?: number; box?: Area }) {
-  if (y !== undefined && (y < 0 || y > 1)) throw new Refuse(400, OUTSIDE);
+/** Refuses a `y`, `x` or `box` that isn't inside the picture, or a `size` past the project file's own bounds. */
+function fits({ y, x, size, box }: { y?: number; x?: number; size?: number; box?: Area }) {
+  if ([y, x].some((n) => n !== undefined && (n < 0 || n > 1))) throw new Refuse(400, OUTSIDE);
+  if (size !== undefined && (size < TEXT_SIZE[0] || size > TEXT_SIZE[1])) {
+    throw new Refuse(400, SIZE);
+  }
   if (!box) return;
   if (box.w < 0.01 || box.h < 0.01) throw new Refuse(400, TOO_SMALL);
   const past = box.x < 0 || box.y < 0 || box.x + box.w > 1.001 || box.y + box.h > 1.001;
@@ -114,7 +125,7 @@ function handOp(raw: unknown, p: Project): unknown {
       throw new Refuse(400, FOLLOWS);
     }
   }
-  fits(fields as { y?: number; box?: Area });
+  fits(fields as Parameters<typeof fits>[0]);
   if (op === "fix_word") {
     if (!p.clips.some((c) => c.id === fields.clip)) throw new Refuse(400, GONE);
     const word = plainText(fields.word as string).trim();
@@ -181,6 +192,7 @@ const SAID: [RegExp, string][] = [
   [/at a source time inside it/, "A clip can only be split somewhere inside it."],
   [/\.index must be/, "A clip can't be moved past the ends of the timeline."],
   [/no word is said/, "No word is said there any more. Reload the page."],
+  [/^There's no font/, NO_FONT],
 ];
 
 function plain(error: unknown): string {

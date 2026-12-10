@@ -319,7 +319,7 @@ test("the fake applies a change by hand and saves it as one version", async () =
   await edit([{ op: "remove", id: "c3" }]);
   now = await tl();
   expect(now.tl.clips.some((c) => c.id === "c3")).toBe(false);
-  expect(now.tl.texts.map((x) => x.id)).toEqual(["x1"]);
+  expect(now.tl.texts.map((x) => x.id)).toEqual(["x1", "x3"]);
 
   await edit([{ op: "set", id: "x1", text: "Ana", from: 2, to: 4 }]);
   await edit([{ op: "set", id: "s1", at: 5 }]);

@@ -1,0 +1,159 @@
+import type { Captioned, FixWord } from "./captions.ts";
+
+/**
+ * The video beside a thread's conversation (#382): what it rendered, what
+ * each version changed, and what's on its timeline. The page asks for it
+ * when a thread opens and again whenever one of the thread's turns ends or
+ * a tool finishes. Every address in it is a path on this server, ready to
+ * be an `<img>` or `<video>` source. Times are seconds in the finished
+ * video.
+ */
+export type ThreadVideo = {
+  /** Renders in the thread's folder, newest first. */
+  outputs: Output[];
+  /** The thread's versions, newest first. The first is what the thread holds now. */
+  versions: VersionInfo[];
+  /** Each video in the project, as the thread has it now. */
+  timelines: Timeline[];
+  /** The fonts a text can be set in (#461), by name: the pinned families, then the library's. */
+  fonts: string[];
+  /** True when the thread has an edit of its own that differs from the project's, so keeping it would change something. */
+  canKeep: boolean;
+  /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
+  current?: true;
+  /** The thread's version the video is now, if one is (#441). */
+  inVideo?: string;
+  replaces?: { title: string; at: number; changes: Changed[] };
+  /** The draft being rendered for the page now (#384), if one is. */
+  rendering?: Rendering;
+  /** Videos whose project file can't be read (#415). Their timeline isn't in `timelines`. */
+  damaged?: string[];
+  /** Changes no version has (#428, #415): a save that failed, or a file changed elsewhere. The latest version can be gone back to. */
+  unsaved?: true;
+};
+
+/** A draft, or the `full` video (#427), on its way: which video, and how far along from 0 to 1. */
+export type Rendering = { video: string; fraction?: number; full?: true };
+
+/** A rendered file: `draft` is a half-size preview, `video` the video it's of if known (#387). */
+export type Output = {
+  name: string;
+  url: string;
+  at: number;
+  bytes: number;
+  draft: boolean;
+  video?: string;
+  /** True when its video's project file changed after it was made (#403): it's of an earlier edit. */
+  stale?: boolean;
+  /** A look board from `look` (#420), or a full render of a video; a draft is neither. */
+  board?: true;
+  final?: true;
+};
+
+/** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */
+export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };
+
+/** One change in a sentence, with the frame that shows it before and after, when there is one. */
+export type Changed = { text: string; before?: string; after?: string };
+
+/** A video's timeline, read from its project file. */
+export type Timeline = Captioned & {
+  /** The video's name, as `State`'s `Video.name`. */
+  name: string;
+  /** Seconds. */
+  length: number;
+  /** The clips, in order, end to end. */
+  clips: Bar[];
+  texts: Bar[];
+  /** Pictures and clips laid over the video (b-roll, overlays, generated graphics). */
+  inserts: Bar[];
+  /** Music and other sound added under the video. */
+  sound: Bar[];
+};
+
+/** A part of the picture, each side from 0 to 1 of its width or height, from the top left. */
+export type Area = { x: number; y: number; w: number; h: number };
+
+/**
+ * Something on a timeline: where it starts, how long it lasts, what to call
+ * it, and a frame of it when it has one.
+ *
+ * The rest is what a change by hand (#384) is counted in, as the project
+ * file holds it. A clip's `from` and `to` are seconds in its source, played
+ * at `speed` (1 when absent). A text's, an overlay's or a sound's `from` and
+ * `to` are seconds from `origin`: the start, in the finished video, of the
+ * clip it's tied to, or 0 when it's tied to none. A sound has `from` only,
+ * which the project file calls `at`. `text` is a text's words in full, where
+ * `label` may be cut short.
+ *
+ * Where it is in the picture (#387): a text has `y`, the height of its
+ * middle from 0 at the top to 1 at the bottom. It's centred across unless it
+ * has `x`, its middle from 0 at the left to 1 at the right (#461). Its `size`
+ * is a caption's letters times 0.25 to 4, and `font` one of `ThreadVideo`'s
+ * `fonts`; without them it's set as the captions are.
+ * An overlay with `box` sits in that part of the picture, and one without
+ * fills it. `follows` means the box moves with something in the picture, so
+ * it can't be moved by hand.
+ */
+export type Bar = {
+  id: string;
+  start: number;
+  length: number;
+  label: string;
+  still?: string;
+  from?: number;
+  to?: number;
+  speed?: number;
+  origin?: number;
+  text?: string;
+  y?: number;
+  x?: number;
+  size?: number;
+  font?: string;
+  box?: Area;
+  follows?: true;
+};
+
+/**
+ * A change made by hand on the timeline (#384) or in the picture (#387).
+ * `ops` are the edit tool's own (MCP.md, "Projects"), but for `captions` and `add`, which the
+ * server turns into one. Applied all or none as one version; only these shapes get through,
+ * never the look's approval. Refused with a 409 while the agent is working.
+ */
+export type HandEdit = { video: string; ops: HandOp[] };
+
+export type HandOp =
+  /** A clip's new source seconds. */
+  | { op: "trim"; id: string; from?: number; to?: number }
+  /** Cuts a clip in two at `at` seconds in its source. */
+  | { op: "split"; id: string; at: number }
+  /** Moves a clip to place `index` in the cut, counted from 0. */
+  | { op: "move"; id: string; index: number }
+  | { op: "remove"; id: string }
+  /**
+   * A text's words, when it shows, its `y`, `x`, `size` and `font`; an overlay's `from`, `to` and
+   * `box` (refused for one that `follows`); a sound's `at`.
+   */
+  | {
+      op: "set";
+      id: string;
+      text?: string;
+      from?: number;
+      to?: number;
+      at?: number;
+      y?: number;
+      x?: number;
+      size?: number;
+      font?: string;
+      box?: Area;
+    }
+  /** Moves the captions up or down. Refused when the video has none. */
+  | { op: "captions"; y: number }
+  /** The library's footage called `name`, whole, at the end; a thread with no video gets one called `video` (#407). */
+  | { op: "add"; name: string }
+  | FixWord;
+
+/** Asks for a draft of `video` as the thread has it now, or with `full` the full video, copied to the project's `renders/` (#427). Refused with a 409 while the agent is working or one is already on its way. */
+export type RenderDraft = { video: string; full?: boolean };
+
+export type GoBack = { version: string };

@@ -8,6 +8,7 @@ import type {
   VersionInfo,
 } from "@mockingbird/wire";
 import { applyOps, videoFor } from "./fake-hand";
+import { FONTS, texts } from "./fake-text";
 
 /**
  * The fake server's video side: canned renders, versions and a timeline for
@@ -125,22 +126,7 @@ function timeline(): Timeline {
       // Played at double speed, so 36 s of footage fill 18 s.
       bar("c5", 78, 18, "Last word", { hue: 320, from: 140, to: 176, speed: 2 }),
     ],
-    texts: [
-      bar("x1", 1, 5, "Ana Duarte, designer", {
-        origin: 0,
-        from: 1,
-        to: 6,
-        text: "Ana Duarte, designer",
-        y: 0.25,
-      }),
-      bar("x2", 44, 6, "Lisbon, 2019", {
-        origin: 43,
-        from: 1,
-        to: 7,
-        text: "Lisbon, 2019",
-        y: 0.8,
-      }),
-    ],
+    texts: texts(),
     inserts: [
       bar("i1", 20, 9, "Tram on the hill", {
         hue: 50,
@@ -224,7 +210,13 @@ function versions(now: number): VersionInfo[] {
   ];
 }
 
-const empty = (): ThreadVideo => ({ outputs: [], versions: [], timelines: [], canKeep: false });
+const empty = (): ThreadVideo => ({
+  outputs: [],
+  versions: [],
+  timelines: [],
+  fonts: FONTS,
+  canKeep: false,
+});
 
 export function fakeVideo(o: {
   emit: (m: ServerMessage) => void;
@@ -271,6 +263,7 @@ export function fakeVideo(o: {
       timeline(),
       { name: "Short", length: 30, clips: [], texts: [], inserts: [], sound: [], captions: false },
     ],
+    fonts: FONTS,
     canKeep: true, // and the video was kept from another thread since (#421)
     replaces: {
       title: "Kept: Tighter intro",
