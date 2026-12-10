@@ -21,7 +21,14 @@ const isSmoke = args.includes("--smoke");
 const shot = args[args.indexOf("--screenshot") + 1];
 const screenshot = args.includes("--screenshot") ? shot : undefined;
 /** A smoke run's dialogs answer with the test's paths; a normal start has none (#464). */
-const picks = standIns(args, process.env);
+let picks: ReturnType<typeof standIns>;
+try {
+  picks = standIns(args, process.env);
+} catch (e) {
+  // Thrown while the app loads, Electron would show a dialog, and a smoke run would wait on it.
+  process.stderr.write(`${(e as Error).message}\n`);
+  process.exit(1);
+}
 
 /** The page in development is the repo two folders above this app. */
 const repo = dirname(dirname(app.getAppPath()));

@@ -14,8 +14,13 @@ const paths = (v: unknown): v is string[] =>
 export function standIns(args: string[], env: Record<string, string | undefined>) {
   const given = env.MOCKINGBIRD_SMOKE_PICKS;
   if (!args.includes("--smoke") || !given) return undefined;
-  const p = JSON.parse(given) as Partial<Picks>;
-  if (typeof p.folder !== "string" || !paths(p.files) || !paths(p.drop)) {
+  let p: Partial<Picks> | null = null;
+  try {
+    p = JSON.parse(given);
+  } catch {
+    // Not JSON: refused below, in the same words as the wrong shape.
+  }
+  if (typeof p?.folder !== "string" || !paths(p.files) || !paths(p.drop)) {
     throw new Error("MOCKINGBIRD_SMOKE_PICKS must be {folder, files, drop}.");
   }
   return p as Picks;

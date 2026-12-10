@@ -31,9 +31,11 @@ is gone. `bun test/smoke.ts --real` runs it against the real engine with the
 scripted agent, and also checks the paths the window hands the page: it opens
 a folder as a project and adds two files through the dialogs, then drops files
 on the library and on the message box. A file with a real path goes in by its
-path (`pathOf`), with nothing uploaded; one with no path is uploaded. A frame
-inside the page has no bridge. On Linux use `xvfb-run`; with `CI` set it also
-passes `--no-sandbox`, in the test only.
+path (`pathOf`), with nothing uploaded; one with no path is uploaded. Both runs
+check that a frame inside the page has no `mockingbirdDesktop` bridge, and no
+more: the refusal of a call from a frame or another origin (`own()` in
+`main.ts`) is untested. On Linux use `xvfb-run`; with `CI` set it also passes
+`--no-sandbox`, in the test only.
 
 In a smoke run the dialogs don't open: they answer with the paths the test
 puts in `MOCKINGBIRD_SMOKE_PICKS`. Without `--smoke` that variable is ignored,

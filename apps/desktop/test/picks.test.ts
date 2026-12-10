@@ -16,5 +16,9 @@ test("a smoke run answers the dialogs with the test's paths", () => {
     drop: ["/c.png"],
   });
   expect(standIns([".", "--smoke"], {})).toBeUndefined();
-  expect(() => standIns(["--smoke"], { MOCKINGBIRD_SMOKE_PICKS: '{"folder":1}' })).toThrow();
+  for (const bad of ['{"folder":1}', "{folder", "null"]) {
+    expect(() => standIns(["--smoke"], { MOCKINGBIRD_SMOKE_PICKS: bad })).toThrow(
+      "MOCKINGBIRD_SMOKE_PICKS must be",
+    );
+  }
 });

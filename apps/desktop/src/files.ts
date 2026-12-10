@@ -124,11 +124,12 @@ export async function checkFiles(web: WebContents, picks: Picks): Promise<void> 
   await until("the library to close", `!${dialog}`);
   await click(`New thread in ${project.name}`);
   await until("the message box", `!!document.querySelector("form textarea")`);
+  // Attached, and no upload still on its way, so the count of uploads is final.
   const attached = (names: string[]) =>
     until(
       `${names.join(", ")} attached`,
       `(() => { const l = document.querySelector('[aria-label="Attached files"]')?.textContent ?? "";
-        return ${JSON.stringify(names)}.every((n) => l.includes(n)); })()`,
+        return !l.includes("Adding files") && ${JSON.stringify(names)}.every((n) => l.includes(n)); })()`,
     );
   await run(`__smoke.drop(document.querySelector("form"), __smoke.picked())`);
   await attached(picks.drop.map((f) => basename(f)));
@@ -142,7 +143,10 @@ export async function checkFiles(web: WebContents, picks: Picks): Promise<void> 
   dbg.detach();
 }
 
-/** A frame inside the page has no desktop bridge, so it can't ask for a dialog. */
+/**
+ * A frame inside the page has no desktop bridge. That is all this checks: no
+ * call comes from a frame, so `own()`'s refusal in main.ts isn't tested.
+ */
 export async function checkFrame(web: WebContents): Promise<void> {
   // No src: the engine's pages refuse to be framed, and a blank frame shares the page's origin.
   const has = await web.executeJavaScript(`(() => {
@@ -152,5 +156,5 @@ export async function checkFrame(web: WebContents): Promise<void> {
     return has;
   })()`);
   if (has !== false) throw new Error("a frame inside the page has the desktop bridge");
-  console.log("FRAME HAS NO BRIDGE");
+  console.log("FRAME HAS NO BRIDGE (own()'s frame refusal not tested)");
 }
