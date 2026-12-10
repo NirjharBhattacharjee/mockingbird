@@ -1,0 +1,75 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { Page } from "./browser.ts";
+
+/**
+ * The video panel's parts, as the page's browser tests of changes by hand
+ * find and drive them. With MOCKINGBIRD_SHOTS set to a folder, `shot` saves
+ * a screenshot there.
+ */
+
+const shots = process.env.MOCKINGBIRD_SHOTS;
+export const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
+
+export const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+export const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
+export const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
+export const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+export const versions = (page: Page) =>
+  page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
+/** The clips' names, in the order they play. */
+export const clips = (page: Page) =>
+  page.eval<string[]>(
+    `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`,
+  );
+/** What a screen reader is told about a bar: its name and when it shows. */
+export const said = (page: Page, row: string, label: string) =>
+  page.eval<string>(`${bar(row, label)}?.getAttribute("aria-label") ?? ""`);
+export const bar = (row: string, label: string) =>
+  q(`[data-row="${row}"] button[aria-label^="${label}"]`);
+export const hand = (name: string) => q(`[data-hand="${name}"]`);
+export const focused = (page: Page) =>
+  page.eval<string>(`document.activeElement?.dataset.hand ?? ""`);
+
+/** Opens the rows and waits for them. */
+export async function rows(page: Page) {
+  await page.until(q('[data-row="Clips"] button'));
+  await page.click("All rows", '[aria-label="Video"] button');
+  await page.until(q('[data-row="Sound"]'));
+}
+
+/** Selects a bar as the keyboard does, and waits for its controls. */
+export async function pick(page: Page, row: string, label: string) {
+  await page.eval(`${bar(row, label)}.click()`);
+  await page.until(`${bar(row, label)}.getAttribute("aria-pressed") === "true"`);
+}
+
+/** Presses one of the selection's buttons once it can be pressed. */
+export async function press(page: Page, name: string) {
+  await page.until(`${hand(name)} && !${hand(name)}.disabled`);
+  await page.eval(`${hand(name)}.focus(); ${hand(name)}.click()`);
+}
+
+/** Types over what a field holds and presses Enter. */
+export async function fill(page: Page, name: string, value: string) {
+  await page.until(`${hand(name)} && !${hand(name)}.disabled`);
+  await page.eval(`${hand(name)}.select()`);
+  await page.type(`section[aria-label="Video"] [data-hand="${name}"]`, value);
+  await page.eval(
+    `${hand(name)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+  );
+}
+
+/** Waits for one more version than `before`, which is how a change that was made shows. */
+export const saved = (page: Page, before: number) =>
+  page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+
+/** Opens the conversation called `title` from the sidebar. */
+export const go = (page: Page, title: string) =>
+  page.eval(
+    `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
+  );

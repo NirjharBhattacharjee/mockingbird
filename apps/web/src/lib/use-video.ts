@@ -19,14 +19,19 @@ export type VideoState = {
 
 /**
  * The open thread's video: fetched when the thread opens, and again when one
- * of its turns ends, a tool finishes, the thread is sent whole or the
- * projects and threads change (another thread may have kept its edit),
+ * of its turns ends, a tool finishes, the thread is sent whole, the
+ * projects and threads change (another thread may have kept its edit) or its
+ * project's library does (its fonts are the video's to offer),
  * since any of those may mean a render or a version. A `render` message
  * moves the draft's progress along, and one without a fraction (started,
  * done) fetches again. The last answer stays on screen while the next is on its way.
  * Those fetches are at most once a second; `reload`'s isn't held back.
  */
-export function useVideo(t: Transport, thread: string | undefined): VideoState {
+export function useVideo(
+  t: Transport,
+  thread: string | undefined,
+  project: string | undefined,
+): VideoState {
   const [s, set] = useState<Omit<VideoState, "reload"> & { thread?: string }>({});
   const soon = useRef((_fresh?: boolean) => {});
 
@@ -76,6 +81,11 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     const off = t.subscribe((m) => {
       // A project or thread changed: the video may have been kept from another thread (#421).
       if (m.type === "state") return soon.current();
+      // A font brought into the library can be picked for a text (#463).
+      if (m.type === "library") {
+        if (m.project === project) soon.current();
+        return;
+      }
       if (!("thread" in m) || m.thread !== thread) return;
       // A whole thread arrives after a reconnect, when items may have been missed.
       if (m.type === "thread" || (m.type === "item" && refreshes(m.item))) soon.current();
@@ -96,7 +106,7 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
       clearTimeout(timer);
       off();
     };
-  }, [t, thread]);
+  }, [t, thread, project]);
 
   const reload = useCallback(() => soon.current(true), []);
   // Another thread's answer, still on screen for a moment after switching, isn't shown.

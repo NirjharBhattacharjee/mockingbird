@@ -54,7 +54,7 @@ export function ThreadView(props: {
     for (const [id, d] of Object.entries(drafts)) storeDraft(id, d.text);
   }, [drafts]);
   const firstProject = w.state.projects.find((p) => !p.archived);
-  const video = useVideo(w.t, thread?.id);
+  const video = useVideo(w.t, thread?.id, thread?.project);
   // On a wide window the panel sits beside the conversation and can be hidden; on a narrow
   // one the two take turns filling the window.
   const [shown, setShown] = useState(true);

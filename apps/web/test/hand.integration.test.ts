@@ -1,7 +1,26 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import {
+  BAR,
+  bar,
+  clips,
+  fill,
+  focused,
+  go,
+  hand,
+  PANEL,
+  panelText,
+  pick,
+  press,
+  q,
+  rows,
+  said,
+  saved,
+  shot,
+  versions,
+} from "./hand-page.ts";
 
 /**
  * Changing the timeline by hand (#384), in the pinned headless Chrome on the
@@ -10,63 +29,6 @@ import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
  * selected, a preview being made, the timeline while the agent works, and
  * phone width.
  */
-
-const shots = process.env.MOCKINGBIRD_SHOTS;
-const shot = async (page: Page, name: string) => {
-  if (!shots) return;
-  mkdirSync(shots, { recursive: true });
-  await page.shot(join(shots, `${name}.png`));
-};
-
-const PANEL = `document.querySelector('section[aria-label="Video"]')`;
-const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
-const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
-const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
-const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
-/** The clips' names, in the order they play. */
-const clips = (page: Page) =>
-  page.eval<string[]>(
-    `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`,
-  );
-/** What a screen reader is told about a bar: its name and when it shows. */
-const said = (page: Page, row: string, label: string) =>
-  page.eval<string>(`${bar(row, label)}?.getAttribute("aria-label") ?? ""`);
-const bar = (row: string, label: string) => q(`[data-row="${row}"] button[aria-label^="${label}"]`);
-const hand = (name: string) => q(`[data-hand="${name}"]`);
-const focused = (page: Page) => page.eval<string>(`document.activeElement?.dataset.hand ?? ""`);
-
-/** Opens the rows and waits for them. */
-async function rows(page: Page) {
-  await page.until(q('[data-row="Clips"] button'));
-  await page.click("All rows", '[aria-label="Video"] button');
-  await page.until(q('[data-row="Sound"]'));
-}
-
-/** Selects a bar as the keyboard does, and waits for its controls. */
-async function pick(page: Page, row: string, label: string) {
-  await page.eval(`${bar(row, label)}.click()`);
-  await page.until(`${bar(row, label)}.getAttribute("aria-pressed") === "true"`);
-}
-
-/** Presses one of the selection's buttons once it can be pressed. */
-async function press(page: Page, name: string) {
-  await page.until(`${hand(name)} && !${hand(name)}.disabled`);
-  await page.eval(`${hand(name)}.focus(); ${hand(name)}.click()`);
-}
-
-/** Types over what a field holds and presses Enter. */
-async function fill(page: Page, name: string, value: string) {
-  await page.until(`${hand(name)} && !${hand(name)}.disabled`);
-  await page.eval(`${hand(name)}.select()`);
-  await page.type(`section[aria-label="Video"] [data-hand="${name}"]`, value);
-  await page.eval(
-    `${hand(name)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
-  );
-}
-
-/** Waits for one more version than `before`, which is how a change that was made shows. */
-const saved = (page: Page, before: number) =>
-  page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by hand", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -324,22 +286,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await fill(page, "Ends at", "50");
     await Bun.sleep(30);
     await fill(page, "Starts at", "31");
-    const go = (title: string) =>
-      page.eval(
-        `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
-      );
-    await go("Short for Instagram");
+    await go(page, "Short for Instagram");
     await Bun.sleep(1000);
-    await go("Colour pass");
+    await go(page, "Colour pass");
     await rows(page);
     expect(await versions(page)).toBe(start + 2);
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:31");
   }, 30_000);
-
-  const go = (page: Page, title: string) =>
-    page.eval(
-      `[...document.querySelectorAll("nav button")].find((b) => b.querySelector("span")?.innerText === ${JSON.stringify(title)}).click()`,
-    );
 
   test("a change refused after its editor closed is said when the conversation is opened again (#429)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
@@ -593,5 +546,53 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await panelText(page)).toContain("Fewer rows");
     await shot(page, "add-picked");
     expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+  }, 30_000);
+
+  test("a text's font from the library and its size, and the list with no font in the library (#463)", async () => {
+    const font = (name: string) => `document.querySelector('[role="option"][data-font="${name}"]')`;
+    const list = async (page: Page) => {
+      await page.eval(
+        `${hand("Font")}.scrollIntoView({ block: "center" }); ${hand("Font")}.focus()`,
+      );
+      await page.key("Enter");
+      await page.until(`document.querySelector('[role="listbox"]')`);
+    };
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Text", "Twelve years on");
+    expect(await page.eval<string>(`${hand("Size")}.value`)).toBe("1.6");
+    await list(page);
+    // Each name is drawn in its own font: a library font from its file, a pinned one by name.
+    const drawn = (name: string) => `${font(name)}.querySelector("span[style]").style.fontFamily`;
+    expect(await page.eval<string>(drawn("Inter-Bold"))).toStartWith("text-font-");
+    expect(await page.eval<string>(drawn("Anton"))).toStartWith("Anton,");
+    await page.until(`document.fonts.status === "loaded"`);
+    await shot(page, "text-style");
+    await page.eval(`${font("Inter-Bold")}.click()`);
+    await saved(page, start);
+    expect(await page.eval<string>(`${hand("Font")}.innerText`)).toBe("Inter-Bold");
+
+    // A decimal comma is a point, and the timeline has the size once it's saved.
+    await fill(page, "Size", "2,5");
+    await saved(page, start + 1);
+    await page.until(`${hand("Size")}.value === "2.5"`);
+    await fill(page, "Size", "6");
+    await page.until(`${q('[role="alert"]')}?.innerText.includes("four times the size")`);
+    expect(await versions(page)).toBe(start + 2);
+
+    // The podcast's library has no fonts: the list says where they come from, and opens it.
+    const empty = await open({ width: 1440, height: 900 }, "#t4");
+    await rows(empty);
+    await pick(empty, "Text", "Episode 12");
+    await list(empty);
+    const more = `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText.includes("Open the library"))`;
+    await empty.until(more);
+    expect(await empty.eval<string>(`${more}.innerText`)).toContain(
+      "Fonts added to the library show up here.",
+    );
+    await shot(empty, "text-style-empty");
+    await empty.eval(`${more}.click()`);
+    await empty.until(`document.body.innerText.includes("Library of Podcast episode 12")`);
   }, 30_000);
 });

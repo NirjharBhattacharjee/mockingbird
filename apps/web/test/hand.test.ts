@@ -7,12 +7,15 @@ import {
   move,
   moveTo,
   remove,
+  SIZE,
   secondsOf,
   show,
+  sizeTo,
   slot,
   spanOf,
   split,
   startSound,
+  stepped,
   stretchBy,
   stretched,
   trimBy,
@@ -376,4 +379,28 @@ test("a change by hand starts a draft, and a newer one takes over", async () => 
   expect(said.filter((m) => m.fraction === undefined && !m.done)).toHaveLength(2);
   expect(said.filter((m) => m.done)).toHaveLength(1);
   expect((await tl()).v.outputs).toHaveLength(before + 1);
+});
+
+test("a text's size takes a decimal comma, and one past four is refused with a sentence (#463)", () => {
+  expect(sizeTo(text, "2,5")).toEqual([{ op: "set", id: "t1", size: 2.5 }]);
+  expect(sizeTo(text, "0.25")).toEqual([{ op: "set", id: "t1", size: 0.25 }]);
+  const refused =
+    "A text can be from a quarter to four times the size of the captions. Type a size from 0.25 to 4.";
+  expect(sizeTo(text, "6")).toBe(refused);
+  expect(sizeTo(text, "0.1")).toBe(refused);
+  expect(sizeTo(text, "big")).toBe("That isn't a size. Type one such as 1.5.");
+  // Nothing typed, or the size it already is (1 when it has none), asks for nothing.
+  expect(sizeTo(text, " ")).toEqual([]);
+  expect(sizeTo(text, "1")).toEqual([]);
+  expect(sizeTo({ ...text, size: 2 }, "2", true)).toEqual([{ op: "set", id: "t1", size: 2 }]);
+});
+
+test("the arrows on a size stop at a quarter and at four (#463)", () => {
+  expect(stepped("0.25", -0.1, SIZE)).toBe("0.25");
+  expect(stepped("4", 0.1, SIZE)).toBe("4");
+  expect(stepped("1,5", 0.1, SIZE)).toBe("1.6");
+  expect(stepped("big", 0.1, SIZE)).toBeUndefined();
+  // Seconds stop at 0 only.
+  expect(stepped("0", -0.1, [0, Infinity])).toBe("0");
+  expect(stepped("61", 0.1, [0, Infinity])).toBe("61.1");
 });
