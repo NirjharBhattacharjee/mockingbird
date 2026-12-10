@@ -104,7 +104,9 @@ export function Row(props: {
               dropped.current = true;
               onMove?.(moveTo(props.bars, bar.id, time));
             }}
+            // A drag that loses the pointer (a window switch, a cancelled touch) ends with no change.
             onPointerCancel={() => setDrag(undefined)}
+            onLostPointerCapture={() => setDrag(undefined)}
             onClick={(e) => {
               if (dropped.current) {
                 dropped.current = false;

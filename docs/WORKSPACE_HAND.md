@@ -22,7 +22,7 @@ ffprobe can't read or that was renamed while measured. A thread with no
 video gets one, named for the project. The library's footage has "Add to
 the timeline" for the open thread's shown video, and an empty timeline opens the library.
 `captions` moves the captions up or down, as the edit tool's `set` of them with the rest kept. Selected, the captions list their words from
-`GET /api/threads/:id/captions`, the thread's engine's `transcribe` with `words: true`; a word retyped there is a `fix_word` by its clip and `at`, alone in its change and made by the engine's own `edit` (#408); until it's in, any other change to the thread's video, a message, going back, keeping or deleting is refused; a fix unanswered after a minute is stopped, and the page says so (#450) and reads the video again, since the fix may already be written (#454). A change made in the picture (#387) is a `set` of a text's `y` or an
+`GET /api/threads/:id/captions`, the thread's engine's `transcribe` with `words: true`; a word retyped there is a `fix_word` by its clip and `at`, alone in its change and made by the engine's own `edit` (#408); until it's in, any other change to the thread's video, a message, going back, keeping or deleting is refused; a fix unanswered after a minute is stopped, and the page says so (#450) and reads the video again, since the fix may already be written (#454). A change made in the picture (#387) is a `set` of a text's `x` and `y` (#462) or an
 overlay's `box`. A place has to be inside the picture, and a box at least a
 hundredth of it each way. A box that follows something can't be moved by
 hand, and a video without captions has none to move. Each of those is
@@ -39,7 +39,10 @@ something else is selected or the rows are shut, and a selection whose bar
 is gone is let go of, so going back a version doesn't select it again (#416).
 
 The page marks each of these over the player at the moment the playhead is
-on, and a mark can be clicked, dragged or moved with the arrow keys. An
+on, and a mark can be clicked, dragged or moved with the arrow keys: a text
+anywhere in the picture with its words kept inside it, the captions up and
+down. A drag that loses the pointer, to a window switch or a cancelled
+touch, ends with no change, on the timeline too. An
 overlay that follows something isn't marked, because its box isn't where it
 is at that moment. It's selected on the timeline, which says why it can't be
 moved. A text's mark is estimated from its words, `x` and `size` (#455), and

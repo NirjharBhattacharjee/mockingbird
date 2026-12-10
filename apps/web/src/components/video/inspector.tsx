@@ -195,7 +195,7 @@ export function Inspector(props: {
       )}
       {kind === "text" && bar.y !== undefined && (
         <p className="text-xs text-muted-foreground">
-          To move it, drag it up or down in the picture while it shows.
+          To move it, drag it anywhere in the picture while it shows.
         </p>
       )}
       {kind === "overlay" && bar.box && (

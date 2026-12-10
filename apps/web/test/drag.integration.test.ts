@@ -6,8 +6,9 @@ import { buildPage, launch, type Page } from "./browser.ts";
 /**
  * Dragging on the timeline (#407), in the pinned headless Chrome on the
  * in-page fake server (`?fake`): a text's and an overlay's ends, and a clip
- * to a new place. With MOCKINGBIRD_SHOTS set to a folder, it saves a
- * screenshot there of a clip mid-drag.
+ * to a new place. And a title dragged anywhere in the picture (#462). With
+ * MOCKINGBIRD_SHOTS set to a folder, it saves a screenshot there of a clip
+ * mid-drag.
  */
 
 const PANEL = `document.querySelector('section[aria-label="Video"]')`;
@@ -39,7 +40,7 @@ async function drag(page: Page, at: { x: number; y: number }, by: number, during
   await page.mouse("up", at.x + by, at.y);
 }
 
-describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on the timeline", () => {
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on timeline and picture", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let server: ReturnType<typeof Bun.serve>;
 
@@ -157,5 +158,70 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on the timeline"
     await drag(page, moved, lead.x - 10 - moved.x);
     await saved(page, start + 1);
     expect((await clips(page))[0]).toBe("Opening line");
+  }, 30_000);
+
+  test("a title dragged anywhere in the picture, nudged, and a drag that loses the pointer", async () => {
+    const page = await open();
+    const start = await versions(page);
+    // The title shows from 0:01 to 0:06 of the 96 s video.
+    const row = await middle(page, q('[data-row="Clips"]'), "Clips");
+    await page.mouse("down", row.x - row.row / 2 + (row.row * 3) / 96, row.y);
+    await page.mouse("up", row.x - row.row / 2 + (row.row * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    const where = () =>
+      page.eval<{ x: number; y: number; w: number; h: number }>(`(() => {
+        const p = ${q("[data-picture]")}.getBoundingClientRect();
+        const r = ${title}.firstElementChild.getBoundingClientRect();
+        return { x: (r.left + r.width / 2 - p.left) / p.width, y: (r.top + r.height / 2 - p.top) / p.height, w: p.width, h: p.height };
+      })()`);
+    const was = await where();
+    const at = await middle(page, title, "Clips");
+
+    // To the left third, and a little down: one change, with both x and y.
+    const to = { x: at.x + (1 / 3 - was.x) * was.w, y: at.y + 0.1 * was.h };
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    for (const step of [0.25, 0.5, 0.75, 1]) {
+      await page.mouse("move", at.x + (to.x - at.x) * step, at.y + (to.y - at.y) * step);
+    }
+    await page.mouse("up", to.x, to.y);
+    await saved(page, start);
+    const moved = await where();
+    expect(moved.x).toBeCloseTo(1 / 3, 1);
+    expect(moved.y).toBeCloseTo(was.y + 0.1, 1);
+    expect(await page.eval<string>(`${title}.getAttribute("aria-pressed")`)).toBe("true");
+
+    // The left arrow moves it across.
+    await page.eval(`${title}.focus()`);
+    await page.eval(
+      `${title}.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))`,
+    );
+    await saved(page, start + 1);
+    const nudged = await where();
+    expect(nudged.x).toBeCloseTo(moved.x - 0.01, 2);
+    expect(nudged.y).toBeCloseTo(moved.y, 2);
+
+    // A drag that loses the pointer mid-way sends nothing, and the outline goes back.
+    const from = await middle(page, title, "Clips");
+    await page.mouse("move", from.x, from.y);
+    await page.mouse("down", from.x, from.y);
+    await page.mouse("move", from.x + 60, from.y + 40);
+    await page.eval(`${title}.releasePointerCapture(1)`);
+    await page.mouse("move", from.x + 90, from.y + 60);
+    // Let go over the title again, so the release is a click on it.
+    await page.mouse("move", from.x + 10, from.y);
+    await page.mouse("up", from.x + 10, from.y);
+    await Bun.sleep(800);
+    expect(await versions(page)).toBe(start + 2);
+    expect((await where()).x).toBeCloseTo(nudged.x, 2);
+
+    // The release didn't let go of the title. The next click does.
+    expect(await page.eval<string>(`${title}.getAttribute("aria-pressed")`)).toBe("true");
+    await page.mouse("move", from.x, from.y);
+    await page.mouse("down", from.x, from.y);
+    await page.mouse("up", from.x, from.y);
+    await page.until(`${title}.getAttribute("aria-pressed") === "false"`);
+    expect(await versions(page)).toBe(start + 2);
   }, 30_000);
 });

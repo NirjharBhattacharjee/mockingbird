@@ -103,23 +103,34 @@ test("what's in the picture at a time", () => {
   expect(place(edge, dragged(edge, "move", 0, -0.01))).toEqual([{ op: "captions", y: 0.99 }]);
 });
 
-test("a text and the captions go up and down only, and stay in the picture", () => {
+test("a text goes anywhere in the picture, and stays in it (#462)", () => {
   const title = mark("title", 3);
-  // Dragged 0.2 down and some way across: only the height changes.
+  // Dragged 0.2 down and 0.3 across: one set of both.
   const to = dragged(title, "move", 0.3, 0.2004);
-  expect(to).toEqual({ x: 0.4, y: 0.4, w: 0.2, h: BAND });
-  expect(place(title, to)).toEqual([{ op: "set", id: "title", y: 0.45 }]);
-  // Rounded to three places.
+  expect(to).toEqual({ x: 0.7, y: 0.4, w: 0.2, h: BAND });
+  expect(place(title, to)).toEqual([{ op: "set", id: "title", x: 0.8, y: 0.45 }]);
+  // From the middle to the top left: both near 0.1.
+  const corner = place(title, dragged(title, "move", -0.4, -0.15));
+  expect(corner).toEqual([{ op: "set", id: "title", x: 0.1, y: 0.1 }]);
+  // Rounded to three places, and only what moved is sent.
   expect(place(title, dragged(title, "move", 0, 0.12345))).toEqual([
     { op: "set", id: "title", y: 0.373 },
   ]);
-  // Past the top or the bottom, it stops with its middle at the edge.
-  expect(place(title, dragged(title, "move", 0, -3))).toEqual([{ op: "set", id: "title", y: 0 }]);
-  expect(place(title, dragged(title, "move", 0, 3))).toEqual([{ op: "set", id: "title", y: 1 }]);
+  expect(place(title, dragged(title, "move", 0.01, 0))).toEqual([
+    { op: "set", id: "title", x: 0.51 },
+  ]);
+  // Past an edge, it stops inside the picture: its middle at the top or bottom, its words across.
+  expect(place(title, dragged(title, "move", -3, -3))).toEqual([
+    { op: "set", id: "title", x: 0.1, y: 0 },
+  ]);
+  expect(place(title, dragged(title, "move", 3, 3))).toEqual([
+    { op: "set", id: "title", x: 0.9, y: 1 },
+  ]);
   // The corner is an overlay's; on a text it moves it all the same.
   expect(dragged(title, "size", 0, 0.1).h).toBe(BAND);
 
   const captions = mark(CAPTIONS, 0);
+  // The captions go up and down only.
   expect(place(captions, dragged(captions, "move", 0.5, -0.37))).toEqual([
     { op: "captions", y: 0.5 },
   ]);

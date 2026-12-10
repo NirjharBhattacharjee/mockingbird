@@ -153,18 +153,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     await page.until(q('section[aria-label="Text: Ana Duarte, designer"]'));
     expect(await pressed(page, title)).toBe("true");
     expect(await pressed(page, bar("Text", "Ana Duarte, designer"))).toBe("true");
-    expect(await panelText(page)).toContain("drag it up or down in the picture");
+    expect(await panelText(page)).toContain("drag it anywhere in the picture");
     expect(await page.eval<boolean>(`document.activeElement === ${title}`)).toBe(true);
     await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
     await shot(page, "pick-text-selected");
 
-    // Dragged down and to the side: it only goes down, and the change comes back as a version.
+    // Dragged down and to the side: it goes both ways, and the change comes back as a version.
     const by = Math.round(layer.h * 0.3);
     await drag(page, title, 80, by);
     await saved(page, start);
     expect(await panelText(page)).toContain("Changed by hand");
     const moved = await placed(page, title);
-    expect(moved.x).toBe(band.x); // dragged across too, and it only went down
+    expect(moved.x).toBeCloseTo(band.x + 80 / layer.w, 2);
     expect(moved.y).toBeCloseTo(0.2 + by / layer.h, 2);
     expect(await pressed(page, title)).toBe("true");
 
