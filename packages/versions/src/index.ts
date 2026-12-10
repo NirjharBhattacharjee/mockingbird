@@ -12,6 +12,7 @@ export {
   type Version,
   versions,
 } from "./git.ts";
+export { savedHolding } from "./saved.ts";
 export {
   inVideo,
   type Keeping,

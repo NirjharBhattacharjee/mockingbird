@@ -1,0 +1,147 @@
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { findFont, libraryFonts } from "@mockingbird/captions";
+import { savedHolding } from "@mockingbird/versions";
+import { videos } from "./projects.ts";
+
+/**
+ * What uses a library file (#409, #440): a video, an older version of one,
+ * or a graphic's page. Each answers the names it found, once, in order.
+ */
+
+/**
+ * Whether a project file at `file`, holding `json`, names the library file
+ * at `path` in the project at `dir`. A path is matched by the file it
+ * reaches, not its spelling, so `../../FOOTAGE/Take.MOV` on a disk that
+ * ignores case is a use. A text or the captions set in a font by its name
+ * use the library file that name finds, as render would (#396).
+ */
+function naming(dir: string, path: string) {
+  // lstat, not stat: a link in the library is its own entry, and a clip naming the file it points at doesn't use it.
+  const want = lstatSync(join(dir, path), { bigint: true });
+  const base = basename(path).toLowerCase();
+  const reaches = (p: string | undefined) => {
+    try {
+      const s = p === undefined ? undefined : lstatSync(p, { bigint: true, throwIfNoEntry: false });
+      return s?.ino === want.ino && s.dev === want.dev;
+    } catch {
+      return false; // a string that isn't a path the disk can look up
+    }
+  };
+  return (file: string, json: unknown): boolean => {
+    const from = dirname(file);
+    let fonts: ReturnType<typeof libraryFonts> | undefined;
+    // Every string in the file, so a clip, a sound under it and an overlay's picture all count.
+    const names = (x: unknown, key?: string): boolean => {
+      if (typeof x === "string") {
+        if (basename(x).toLowerCase() === base && reaches(resolve(from, x))) return true;
+        if (key !== "font") return false;
+        fonts ??= libraryFonts(file);
+        return reaches(findFont(x, fonts)?.file);
+      }
+      return typeof x === "object" && x !== null && Object.entries(x).some(([k, v]) => names(v, k));
+    };
+    return names(json);
+  };
+}
+
+/**
+ * The videos, in the project at `dir` or in any of `threads`' folders, whose
+ * project file names the library file at `path` (from the project folder).
+ * A project file that can't be read counts as a use: what it names can't be known.
+ */
+export function usersOf(dir: string, threads: string[], path: string): string[] {
+  const names = naming(dir, path);
+  const out = new Set<string>();
+  for (const d of [dir, ...threads]) {
+    if (!existsSync(d)) continue;
+    for (const v of videos(d)) {
+      try {
+        if (names(v.file, JSON.parse(readFileSync(v.file, "utf8")))) out.add(v.name);
+      } catch {
+        out.add(v.name); // changed while being read
+      }
+    }
+  }
+  return [...out].sort();
+}
+
+/** A video's name from its project file's path in a version, as `videos` names it. */
+function videoName(file: string): string {
+  const [top, folder, own = ""] = file.split("/");
+  if (top !== "videos" || !folder || file.split("/").length !== 3) return basename(file, ".json");
+  return own === "project.json" ? folder : `${folder} (${basename(own, ".json")})`;
+}
+
+/**
+ * The videos an older version of names the library file at `path`, in the
+ * versions there are to go back to in `dir` and each of `threads`. Only a
+ * remove or rename asks, so a listing never reads them.
+ */
+export function olderUsersOf(dir: string, threads: string[], path: string): string[] {
+  const names = naming(dir, path);
+  // The name without its ending: a text names a font by it.
+  const stem = basename(path, extname(path));
+  const out = new Set<string>();
+  for (const d of [dir, ...threads]) {
+    if (!existsSync(d)) continue;
+    for (const saved of savedHolding(d, stem)) {
+      try {
+        if (names(join(d, saved.file), JSON.parse(saved.text))) out.add(videoName(saved.file));
+      } catch {
+        // A JSON file that isn't one in that version isn't a video's.
+      }
+    }
+  }
+  return [...out].sort();
+}
+
+/** What a graphic's page is made of. */
+const PAGE = /\.(html?|css|js)$/i;
+/** A project's folders that hold no page. */
+const NOT_PAGES = new Set(["footage", "assets", "renders", "node_modules"]);
+
+/**
+ * The pages (HTML, CSS, script) in the project at `dir` or `threads` that
+ * name the library file at `path`, by their file's name.
+ */
+export function graphicsUsing(dir: string, threads: string[], path: string): string[] {
+  const name = basename(path);
+  const asked = [name, encodeURI(name), encodeURIComponent(name)].map((n) => n.toLowerCase());
+  const out = new Set<string>();
+  // ponytail: a page is matched by the file's name in its text, not by what a browser would load, so
+  // a page naming another folder's file of that name counts and a name a script builds doesn't.
+  const walk = (folder: string, top: boolean) => {
+    for (const e of readdirSync(folder, { withFileTypes: true })) {
+      if (e.name.startsWith(".") || (top && NOT_PAGES.has(e.name))) continue;
+      const p = join(folder, e.name);
+      try {
+        if (e.isDirectory()) walk(p, false);
+        else if (e.isFile() && PAGE.test(e.name)) {
+          const text = readFileSync(p, "utf8").toLowerCase();
+          if (asked.some((a) => text.includes(a))) out.add(e.name);
+        }
+      } catch {
+        // A folder or page that can't be read now uses nothing render could load either.
+      }
+    }
+  };
+  for (const d of [dir, ...threads]) if (existsSync(d)) walk(d, true);
+  return [...out].sort();
+}
+
+/**
+ * The first kind of use the library file at `path` has, the cheapest asked
+ * first: its users' names, and what goes before one name or several.
+ */
+export function usedBy(dir: string, threads: string[], path: string) {
+  for (const [find, one, many] of [
+    [usersOf, "", ""],
+    [graphicsUsing, "the graphic ", "the graphics "],
+    [olderUsersOf, "an older version of ", "older versions of "],
+  ] as const) {
+    const users = find(dir, threads, path);
+    if (users.length > 0) return { users, one, many };
+  }
+  return undefined;
+}

@@ -4,11 +4,12 @@ import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
-import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } from "./library.ts";
+import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still, turns } from "./stills.ts";
+import { usedBy } from "./uses.ts";
 
 /**
  * A project's library for the page (#392): what's in it, its finished
@@ -212,10 +213,12 @@ export function files(ctx: Context & { home: string }) {
     }
     // ponytail: no lock with an edit in another process, so one saved between this check and the
     // change below can still name the file. The two run with no wait between; lock if that's seen.
-    const users = usersOf(p.dir, threads, path as string);
-    if (users.length > 0) {
-      const use = users.length === 1 ? "uses" : "use";
-      throw new Refuse(409, `${name} can't be ${doing} while ${and(users)} ${use} it.`);
+    // Refused, never warned: each would stop working (#440), and the sentence says what to change.
+    const used = usedBy(p.dir, threads, path as string);
+    if (used) {
+      const { users, one, many } = used;
+      const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
+      throw new Refuse(409, `${name} can't be ${doing} while ${by} it.`);
     }
     if (what === "remove") remove(here, name);
     else if (!rename(here, name, b.to)) return {};
