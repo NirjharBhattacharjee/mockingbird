@@ -38,13 +38,15 @@ test("the same file saved at two paths is found at each, a path with a quote too
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-saved-")));
   dirs.push(dir);
   const json = JSON.stringify({ path: "../../footage/spare.mp4" });
-  mkdirSync(join(dir, "videos", 'Film"One'), { recursive: true });
+  // Windows file names can't hold a quote, so only the quote itself is left out there.
+  const film = process.platform === "win32" ? "Film One" : 'Film"One';
+  mkdirSync(join(dir, "videos", film), { recursive: true });
   writeFileSync(join(dir, "project.json"), json);
-  writeFileSync(join(dir, "videos", 'Film"One', "project.json"), json);
+  writeFileSync(join(dir, "videos", film, "project.json"), json);
   initProject(dir);
   saveNow(dir, "Both");
   const found = await savedHolding([dir], ["spare"]);
-  expect(found.map((f) => f.file).sort()).toEqual(["project.json", 'videos/Film"One/project.json']);
+  expect(found.map((f) => f.file).sort()).toEqual(["project.json", `videos/${film}/project.json`]);
   expect(found.every((f) => f.text === json)).toBe(true);
 });
 

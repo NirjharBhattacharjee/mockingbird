@@ -364,22 +364,26 @@ test("a font a text is set in by its name is in use; a pinned family of that nam
   expect((await changing("remove", { kind: "fonts", name: "Inter.ttf" })).status).toBe(200);
 });
 
-test("a file whose name JSON saves escaped is found in an older version (#440)", async () => {
-  const { project, make, add, changing } = await start();
-  const name = 'lo"go.png';
-  await add([make(name)]);
-  const file = join(project.dir, "videos", "Film", "project.json");
-  const pic = { op: "add", type: "insert", path: `../../assets/pictures/${name}`, clip: "c1" };
-  edit(file, [{ ...pic, from: 0, to: 1 }]);
-  saveNow(project.dir, "With the logo");
-  edit(file, [{ op: "remove", id: "b2" }]);
-  saveNow(project.dir, "Without it");
-  const res = await changing("remove", { kind: "pictures", name });
-  expect([res.status, res.json.error]).toEqual([
-    409,
-    `${name} can't be removed while an older version of Film uses it.`,
-  ]);
-});
+// Windows file names can't hold a quote or backslash, so the case can't arise there.
+test.skipIf(process.platform === "win32")(
+  "a file whose name JSON saves escaped is found in an older version (#440)",
+  async () => {
+    const { project, make, add, changing } = await start();
+    const name = 'lo"go.png';
+    await add([make(name)]);
+    const file = join(project.dir, "videos", "Film", "project.json");
+    const pic = { op: "add", type: "insert", path: `../../assets/pictures/${name}`, clip: "c1" };
+    edit(file, [{ ...pic, from: 0, to: 1 }]);
+    saveNow(project.dir, "With the logo");
+    edit(file, [{ op: "remove", id: "b2" }]);
+    saveNow(project.dir, "Without it");
+    const res = await changing("remove", { kind: "pictures", name });
+    expect([res.status, res.json.error]).toEqual([
+      409,
+      `${name} can't be removed while an older version of Film uses it.`,
+    ]);
+  },
+);
 
 test("a file a video starts using while older versions are searched isn't removed (#440)", async () => {
   const { project, make, add, changing } = await start();
