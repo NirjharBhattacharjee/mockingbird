@@ -1,30 +1,10 @@
-import { existsSync, renameSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { pullOne, pullWithProgress } from "./install/pull.ts";
+import { installStatus, printStatus } from "./install/status.ts";
 import { serve } from "./mcp/server.ts";
-import {
-  findChrome,
-  MODNET_FILE,
-  type ModelFile,
-  missingFonts,
-  modelsCommand,
-  pullChrome,
-  pullModels,
-  pullWhisper,
-  resolveModel,
-} from "./models.ts";
+import { MODNET_FILE, modelsCommand, pullChrome, pullModels, pullWhisper } from "./models.ts";
 import { main as recordMain } from "./record.ts";
-import {
-  ffmpegMissing,
-  findAsrModel,
-  findWhisperServer,
-  mockingbirdHome,
-  pinnedWhisper,
-  savedModelFor,
-  spokenLanguage,
-  wontStart,
-} from "./runtime.ts";
-import { doctor, OLD_PLUGIN_FIX, oldPlugin, setup } from "./setup.ts";
+import { mockingbirdHome } from "./runtime.ts";
+import { doctor, setup } from "./setup.ts";
 import { main as transcribeMain, UsageError } from "./transcribe.ts";
 import { main as dictionaryMain, readDictionary } from "./transcript/dictionary.ts";
 import { uninstallCommand } from "./uninstall.ts";
@@ -70,162 +50,11 @@ Run a command with --help for its own options, e.g. \`mockingbird transcribe --h
 
 const log = (message: string) => console.error(message);
 
-/** The plain `models pull`: the speech models, then whisper-server where it's pinned. */
-const pullAll: typeof pullModels = async (deps) => {
-  const code = await pullModels(deps);
-  return code !== 0 ? code : pullWhisper(deps);
-};
+type StatusArgs = Parameters<typeof installStatus> extends [unknown, unknown?, ...infer R] ? R : [];
 
-/**
- * `models pull`, with the downloads drawn on one line that redraws in place
- * on a terminal. When the installer sets MOCKINGBIRD_PROGRESS, the same line
- * also goes to that file, which the install shows in place of its clock.
- */
-async function pullWithProgress(pull = pullAll, files?: ModelFile[]): Promise<number> {
-  let file = process.env.MOCKINGBIRD_PROGRESS;
-  let drawn = false;
-  const clear = () => {
-    if (drawn) process.stderr.write("\r\x1b[K");
-    drawn = false;
-  };
-  try {
-    const deps = {
-      files,
-      log: (message: string) => {
-        clear();
-        log(message);
-      },
-      progress: (line: string) => {
-        if (file) {
-          // Renamed into place, so the installer never reads half a line. The
-          // file is only for show: if it can't be written, the downloads go on.
-          try {
-            writeFileSync(`${file}.tmp`, line);
-            renameSync(`${file}.tmp`, file);
-          } catch (error) {
-            log(`not showing progress: ${error instanceof Error ? error.message : error}`);
-            file = undefined;
-          }
-        }
-        if (process.stderr.isTTY) {
-          process.stderr.write(`\r\x1b[K${line}`);
-          drawn = line !== "";
-        }
-      },
-    };
-    return await pull(deps);
-  } finally {
-    clear();
-  }
-}
-
-/** `models pull <name or URL> [--sha256 <hex>] [--as <file>]`: one Whisper model, any one (#143). */
-async function pullOne(args: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({
-    args,
-    options: { sha256: { type: "string" }, as: { type: "string" } },
-    allowPositionals: true,
-  });
-  if (positionals.length !== 1 || !positionals[0]) {
-    throw new UsageError("`models pull` takes one model: a name like large-v3-turbo, or a URL");
-  }
-  const model = await resolveModel(positionals[0], values);
-  const size = model.bytes ? `${(model.bytes / 1e9).toFixed(1)} GB` : "size unknown";
-  log(
-    `${model.file}: ${size}, from ${new URL(model.url).host}, checked against SHA-256 ${model.sha256}`,
-  );
-  const code = await pullWithProgress(pullModels, [model]);
-  if (code === 0)
-    log(
-      `Use it with \`mockingbird models use ${model.file}\` (add --language <code> for one language).`,
-    );
-  return code;
-}
-
-/** The Whisper model transcription would load, as a name in models/ or the path it's at. */
-function activeModel(home: string, env: Record<string, string | undefined>): string | null {
-  const models = join(home, "models");
-  try {
-    const saved = savedModelFor(spokenLanguage(env), home);
-    const file = findAsrModel(models, env.MOCKINGBIRD_ASR_MODEL, () => {}, saved);
-    // MOCKINGBIRD_ASR_MODEL can name a file anywhere, which listModels can't see.
-    // resolve, so a path written with / on Windows still counts as in models/.
-    return resolve(dirname(file)) === resolve(models) ? basename(file) : file;
-  } catch {
-    return null;
-  }
-}
-
-/** What `status` and the MCP `status` tool report. */
-export async function engineStatus(
-  home = mockingbirdHome(),
-  which = (name: string) => Bun.which(name),
-  env = process.env,
-  missing = ffmpegMissing,
-  starts = wontStart,
-) {
-  const server = findWhisperServer(env, home, which);
-  // One that's there but can't run (no execute bit, a missing loader) says why,
-  // not "missing": installing another wouldn't fix an override.
-  const found = server !== undefined && (existsSync(server) || which(server) !== null);
-  const serverError = found ? ((await starts(server)) ?? null) : null;
-  let words = 0;
-  try {
-    words = readDictionary(home).length;
-  } catch {
-    // An unreadable data.db shows as an empty dictionary here; transcribe says why.
-  }
-  return {
-    transcriptionModel: activeModel(home, env),
-    vadModel: existsSync(join(home, "models", "silero_vad.onnx")),
-    ffmpeg: which("ffmpeg") !== null,
-    /** What the system's ffmpeg was built without, of what the engine uses. */
-    ffmpegMissing: which("ffmpeg") !== null ? missing() : [],
-    whisperServer: found && serverError === null,
-    /** Why the whisper-server found won't start, if it won't. */
-    whisperServerError: serverError,
-    // Chrome and every pinned font: without one, a style draws in a fallback (#276).
-    chrome: findChrome(env, home) !== undefined && missingFonts(home).length === 0,
-    dictionaryWords: words,
-    /** The mockingbird-studio plugin from before v0.4.2 is installed: tell the user to switch (#256). */
-    oldPlugin: oldPlugin(env) ? OLD_PLUGIN_FIX : null,
-  };
-}
-
-async function status(): Promise<number> {
-  const s = await engineStatus();
-  const yes = (ok: boolean, missing: string) => (ok ? "installed" : `missing: ${missing}`);
-  console.log(
-    `transcription model: ${s.transcriptionModel ?? "missing: `mockingbird models pull`"}`,
-  );
-  console.log(`speech detection:    ${yes(s.vadModel, "`mockingbird models pull`")}`);
-  const getFfmpeg =
-    process.platform === "win32"
-      ? "`winget install Gyan.FFmpeg`"
-      : process.platform === "linux"
-        ? "your package manager's ffmpeg, e.g. `sudo apt install ffmpeg`"
-        : "`brew install ffmpeg`";
-  const ffmpegLine = s.ffmpegMissing.length
-    ? `installed, but built without ${s.ffmpegMissing.join(", ")}: install a full build (${getFfmpeg})`
-    : yes(s.ffmpeg, getFfmpeg);
-  console.log(`ffmpeg:              ${ffmpegLine}`);
-  const getWhisper = pinnedWhisper() ? "`mockingbird models pull`" : "`brew install whisper-cpp`";
-  const whisperLine = s.whisperServerError
-    ? `installed, but it won't start (${s.whisperServerError}): \`mockingbird doctor\` says how to fix it`
-    : yes(s.whisperServer, getWhisper);
-  console.log(`whisper-server:      ${whisperLine}`);
-  console.log(`chrome:              ${yes(s.chrome, "`mockingbird models pull chrome`")}`);
-  console.log(`dictionary:          ${s.dictionaryWords} words`);
-  if (s.oldPlugin)
-    console.log(`old plugin:          mockingbird-studio is installed: ${s.oldPlugin}`);
-  return s.transcriptionModel &&
-    s.vadModel &&
-    s.ffmpeg &&
-    !s.ffmpegMissing.length &&
-    s.whisperServer
-    ? 0
-    : 1;
-}
+/** The install report with the dictionary's word count, which only this file can join to it. */
+export const engineStatus = (home = mockingbirdHome(), ...rest: StatusArgs) =>
+  installStatus((dir) => readDictionary(dir).length, home, ...rest);
 
 export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> {
   const [command, ...rest] = argv;
@@ -237,7 +66,7 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
       console.log(USAGE);
       return 0;
     case "status":
-      return status();
+      return printStatus(await engineStatus());
     case "doctor":
       return doctor(rest);
     case "setup":
