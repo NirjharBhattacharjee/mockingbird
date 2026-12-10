@@ -223,6 +223,36 @@ test("a fix the engine never answers is stopped, and the video can be changed ag
   }
 });
 
+test("a fix stopped after the engine wrote it still tells the page to read the video again", async () => {
+  const calls = engineCalls();
+  const e = engine();
+  // The engine writes the project, then never answers.
+  const ask: AskEngine = async (o) => {
+    const done = await e.ask(o);
+    return o.name === "edit" ? calls.ask({ ...o, engine: STUCK }) : done;
+  };
+  const s = await setup({ first: CAPTIONED, ask, fixLimitMs: 200 });
+  const told = () => s.got.filter((m) => m.type === "state").length;
+  const before = told();
+  // What the page reads the caption words again on: here the version doesn't change.
+  const read = async () => {
+    const v = await s.video();
+    return { version: v.versions[0]?.id, fixes: v.timelines[0]?.fixes };
+  };
+  const was = await read();
+  try {
+    const r = await s.hand([{ op: "fix_word", clip: "c1", at: 0.7, word: "Gemini" }]);
+    expect(r.status).toBe(504);
+    expect(load(s.file).project.words?.map((w) => w.word)).toEqual(["Gemini"]);
+    await until(() => told() > before);
+    const now = await read();
+    expect(now.version).toBe(was.version);
+    expect(now.fixes).not.toBe(was.fixes);
+  } finally {
+    await calls.close();
+  }
+});
+
 test("closing the workspace stops an engine call still on its way, and asks no more", async () => {
   const calls = engineCalls();
   const o = { engine: STUCK, dir: tmpdir(), name: "transcribe", args: {} };

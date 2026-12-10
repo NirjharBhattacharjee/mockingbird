@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
@@ -8,12 +9,13 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
-import { git } from "../src/git.ts";
+import { git, gitRunning } from "../src/git.ts";
 import {
   changes,
   goBack,
@@ -485,3 +487,87 @@ test("keeping changes nothing in the project when its version can't be saved", (
   git(dir, ["config", "user.name", "mockingbird"]);
   expect(keep(idea, "Add a title")).toBe("Kept: Add a title");
 });
+
+/** The lock a killed `git commit` leaves, `age` seconds old. */
+const leftLock = (dir: string, age: number) => {
+  const lock = join(dir, ".git", "index.lock");
+  writeFileSync(lock, "");
+  const then = new Date(Date.now() - age * 1000);
+  utimesSync(lock, then, then);
+  return lock;
+};
+
+test("a lock a killed git left is removed, and the version saves", () => {
+  const { dir, file } = project();
+  saveNow(dir);
+  edit(file, [{ op: "remove", id: "c2" }]);
+  const lock = leftLock(dir, 60);
+  // No process list from this machine: an IDE or agent may be running git.
+  expect(saveNow(dir, undefined, () => "")).toBeDefined();
+  expect(existsSync(lock)).toBe(false);
+  expect(versions(dir)).toHaveLength(2);
+});
+
+/** `gitRunning` on a canned `ps`: each process is its program's path and its arguments. */
+const running = (...list: [program: string, args: string][]) =>
+  gitRunning(
+    (cmd) => list.map((p, i) => ` ${i + 1} ${p[cmd.includes("comm=") ? 0 : 1]}`).join("\n"),
+    false,
+  );
+
+test("a git whose arguments mention a daemon counts as running", () => {
+  expect(running(["/usr/bin/git", "/usr/bin/git -C /Films/daemon-doc commit"])).toBe(true);
+  expect(running(["git", "git commit -m /git fsmonitor--daemon"])).toBe(true);
+});
+
+test("a git installed under a path with a space counts as running", () => {
+  const path = "/Applications/GitHub Desktop.app/Contents/Resources/app/git/bin/git";
+  expect(running([path, `${path} status`])).toBe(true);
+  expect(running([path, `${path} fsmonitor--daemon run --detach`])).toBe(false);
+});
+
+test("git's helpers and Windows' list count; other programs don't, and no list means running", () => {
+  expect(running(["git-remote-http", "git-remote-http origin"])).toBe(true);
+  expect(running(["/usr/bin/vim", "vim /usr/bin/git"])).toBe(false);
+  expect(gitRunning(() => '"git.exe","12","Console","1","9,000 K"\r\n', true)).toBe(true);
+  expect(gitRunning(() => '"gitk-ui.exe","12","Console","1","9,000 K"\r\n', true)).toBe(false);
+  const broken = () => {
+    throw new Error("no ps");
+  };
+  expect(gitRunning(broken, false)).toBe(true);
+});
+
+test("a stale lock is left to the engine already recovering it", () => {
+  const { dir } = project();
+  saveNow(dir);
+  writeFileSync(join(dir, "new.json"), "{}");
+  const lock = leftLock(dir, 60);
+  // Another engine mid-recovery: it may be about to remove this lock and take a new one.
+  const other = new Database(`${lock}.recovery`);
+  other.run("BEGIN EXCLUSIVE");
+  expect(() => saveNow(dir, undefined, () => "")).toThrow("index.lock");
+  expect(existsSync(lock)).toBe(true);
+  other.close(); // as when its process ends
+  expect(saveNow(dir, undefined, () => "")).toBeDefined();
+}, 15_000);
+
+test("a lock that may be in use is kept: a new one, or any while git runs", async () => {
+  const { dir } = project();
+  const lock = leftLock(dir, 0);
+  expect(() => saveNow(dir)).toThrow("index.lock");
+  expect(existsSync(lock)).toBe(true);
+
+  leftLock(dir, 60);
+  // A git that stays running until its input is closed.
+  const other = Bun.spawn(["git", "-C", dir, "cat-file", "--batch"], {
+    stdin: "pipe",
+    stdout: "ignore",
+  });
+  try {
+    expect(() => saveNow(dir)).toThrow("index.lock");
+    expect(existsSync(lock)).toBe(true);
+  } finally {
+    other.stdin.end();
+    await other.exited;
+  }
+}, 15_000);
