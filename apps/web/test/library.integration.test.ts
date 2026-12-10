@@ -310,6 +310,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     expect(await footageText(page)).toContain("beach.mp4");
   }, 60_000);
 
+  test("footage goes on the video picked in the timeline's menu (#460)", async () => {
+    const page = await open({ width: 1440, height: 900 });
+    const panel = `document.querySelector('section[aria-label="Video"]')`;
+    const which = `${panel}.querySelector('[aria-label="Which video"]')`;
+    const clips = `[...${panel}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`;
+    await page.until(which);
+    expect(await page.eval<string>(`${which}.innerText`)).toBe("Interview");
+    await page.eval(`${which}.click()`);
+    await page.until(`document.querySelector('[role="option"]')`);
+    await page.eval(
+      `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Short").click()`,
+    );
+    await page.until(`${which}.innerText === "Short"`);
+    await library(page, "Lisbon interview");
+    const add = `${LIB}.querySelector('button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
+    await page.until(`${add} && !${add}.disabled`);
+    await page.eval(`${add}.click()`);
+    await page.until(`!${LIB}`);
+    await page.until(`${clips}.length > 0`);
+    expect(await page.eval<string>(`${which}.innerText`)).toBe("Short");
+    expect(await page.eval<string[]>(clips)).toEqual(["tram on the hill.mp4"]);
+  }, 60_000);
+
   test("the same in dark", async () => {
     await walk({ width: 1440, height: 900, dark: true }, "dark");
   }, 60_000);

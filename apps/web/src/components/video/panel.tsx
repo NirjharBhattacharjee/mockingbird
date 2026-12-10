@@ -2,6 +2,7 @@ import type { Thread, ThreadVideo } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { onTimeline } from "@/lib/library";
 import { stillThere } from "@/lib/pick";
 import { useChange } from "@/lib/use-change";
 import type { VideoState } from "@/lib/use-video";
@@ -90,6 +91,13 @@ function Editor(props: { thread: Thread; state: VideoState; video: ThreadVideo }
     played(v.currentTime);
   };
   const tl = timelineOf(video, shown, chosen);
+  // The library adds footage to the video showing here.
+  const showing = tl?.name;
+  useEffect(() => {
+    if (showing === undefined) return;
+    onTimeline.set(thread.id, showing);
+    return () => void onTimeline.delete(thread.id);
+  }, [thread.id, showing]);
   // What was selected and is no longer there is let go of, so it isn't back when the bar is (#416).
   useEffect(() => {
     if (picked && tl && !stillThere(tl, picked.kind, picked.id)) setPicked(undefined);

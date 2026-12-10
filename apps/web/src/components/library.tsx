@@ -2,7 +2,7 @@ import type { Library, Project } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { addingTo, type Brought, outcome } from "@/lib/library";
+import { addingTo, type Brought, onTimeline, outcome } from "@/lib/library";
 import { cn, fileName } from "@/lib/utils";
 import { LibraryGroups } from "./library-groups";
 import { Button } from "./ui/button";
@@ -94,7 +94,10 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
     (async (name: string) => {
       try {
         const v = await w.t.video(here.id);
-        await w.t.edit(here.id, { video: addingTo(v, project.name), ops: [{ op: "add", name }] });
+        await w.t.edit(here.id, {
+          video: addingTo(v, project.name, onTimeline.get(here.id)),
+          ops: [{ op: "add", name }],
+        });
         onClose();
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);

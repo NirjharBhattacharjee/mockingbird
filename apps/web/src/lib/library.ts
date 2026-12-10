@@ -50,11 +50,19 @@ export function outcome(results: Brought[]): { refused: string[]; already: strin
   return { refused, already };
 }
 
+/** The video each open thread's timeline shows now, by thread (#460). The video panel keeps it. */
+export const onTimeline = new Map<string, string>();
+
 /**
  * The video footage from the library goes on (#407): the one the thread's
- * timeline shows at first, or for a thread with no video, a new one named
- * after the project.
+ * timeline shows, `showing`; before the panel has one, the one it shows at
+ * first; or for a thread with no video, a new one named after the project.
  */
-// ponytail: the timeline's first video, not one picked in its menu since; lift the pick if that's missed.
-export const addingTo = (v: Pick<ThreadVideo, "timelines" | "outputs">, project: string) =>
-  timelineOf(v, shownOf(v.outputs))?.name ?? project;
+export const addingTo = (
+  v: Pick<ThreadVideo, "timelines" | "outputs">,
+  project: string,
+  showing?: string,
+) =>
+  v.timelines.find((t) => t.name === showing)?.name ??
+  timelineOf(v, shownOf(v.outputs))?.name ??
+  project;

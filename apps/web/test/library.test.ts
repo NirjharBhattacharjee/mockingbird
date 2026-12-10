@@ -120,4 +120,7 @@ test("footage goes on the video the timeline shows, or a new one named after the
   expect(addingTo({ timelines: [tl("A", 0), tl("B")], outputs: [] }, "Lisbon")).toBe("B");
   const out = { name: "a.mp4", url: "", at: 1, bytes: 1, draft: true, video: "A" };
   expect(addingTo({ timelines: [tl("A", 0), tl("B")], outputs: [out] }, "Lisbon")).toBe("A");
+  // The one the timeline shows now, picked in its menu since (#460), if it's still there.
+  expect(addingTo({ timelines: [tl("A"), tl("B", 0)], outputs: [out] }, "Lisbon", "B")).toBe("B");
+  expect(addingTo({ timelines: [tl("A")], outputs: [out] }, "Lisbon", "gone")).toBe("A");
 });
