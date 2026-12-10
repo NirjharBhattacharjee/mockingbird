@@ -7,7 +7,7 @@ import { agentsView } from "./agents.ts";
 import { api } from "./api.ts";
 import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts";
 import { drafts, type StartDraft } from "./draft.ts";
-import type { AskEngine } from "./engine.ts";
+import { type AskEngine, engineCalls } from "./engine.ts";
 import type { Probe } from "./hand.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
@@ -57,10 +57,11 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
 
   const agents = o.agents ?? defaultAgents();
   const about = agentsView(ws, agents);
-  const ctx: Context & { home: string; probe?: Probe; ask?: AskEngine } = {
+  const calls = engineCalls();
+  const ctx: Context & { home: string; probe?: Probe; ask: AskEngine } = {
     home,
     ...(o.probe && { probe: o.probe }),
-    ...(o.ask && { ask: o.ask }),
+    ask: o.ask ?? calls.ask,
     ws,
     agents,
     heard: about.heard,
@@ -168,6 +169,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     async stop() {
       await turns.close();
       await making.close();
+      await calls.close();
       server?.stop(true);
       ws.close();
     },

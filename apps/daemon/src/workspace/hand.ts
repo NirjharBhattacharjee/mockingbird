@@ -6,10 +6,10 @@ import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
-import { type AskEngine, askEngine } from "./engine.ts";
 import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
+import type { WordFixes } from "./words.ts";
 
 /**
  * A change made by hand on the timeline (#384) or in the picture (#387), and
@@ -97,7 +97,9 @@ function handOp(raw: unknown, p: Project): unknown {
   if (!shape) throw new Refuse(400, UNREAD);
   const [need, may] = shape;
   const keys = Object.keys(fields);
-  const known = keys.every((k) => (need.includes(k) || may.includes(k)) && FIELDS[k]?.(fields[k]));
+  // A fixed word's `at` is below 0 when a J cut has its clip's sound start before its picture.
+  const field = (k: string) => (op === "fix_word" && k === "at" ? number : FIELDS[k]);
+  const known = keys.every((k) => (need.includes(k) || may.includes(k)) && field(k)?.(fields[k]));
   const whole = need.every((k) => keys.includes(k)) && (!may.length || keys.length > need.length);
   if (!known || !whole) throw new Refuse(400, UNREAD);
   if (op === "set") {
@@ -205,13 +207,12 @@ export function hand(
   turns: Runs,
   drafts: Drafts,
   still: (id: string) => void,
+  fixes: WordFixes,
   probe: Probe = probeVideoMetadata,
-  ask: AskEngine = askEngine,
 ) {
   const idle = (t: WorkspaceThread, what: string) => {
     if (turns.running(t.id)) throw new Refuse(409, `Wait for the agent to finish before ${what}.`);
   };
-
   /** `fresh`: a thread with no video yet gets one called `name`, for a clip added to it. */
   const videoOf = (t: WorkspaceThread, name: unknown, fresh = false): Video => {
     let listed: Video[] = [];
@@ -264,21 +265,11 @@ export function hand(
     drafts.start(t.id, t.dir, v);
   };
 
-  /**
-   * A caption word fixed by hand (#408). Which word is said where is the
-   * engine's to know, so its own `edit` makes the change, as an agent's would.
-   */
-  const fixWord = async (t: WorkspaceThread, file: string, ops: unknown[]) => {
-    still(t.id);
-    const engine = ctx.servers.mockingbird;
-    if (!engine) throw new Error("no engine");
-    await ask({ engine, dir: t.dir, name: "edit", args: { project: file, ops } });
-  };
-
   return {
     /** `HandEdit`: applied whole or not at all, saved as a version, then drafted. */
     async edit(t: WorkspaceThread, body: unknown): Promise<object> {
       idle(t, "changing the video by hand");
+      fixes.check(t.id);
       const b = body as Partial<HandEdit> | null;
       const raw: unknown = b?.ops;
       if (!Array.isArray(raw) || raw.length === 0) throw new Refuse(400, UNREAD);
@@ -306,13 +297,14 @@ export function hand(
         }
         if (ops.some((o) => (o as { op: string }).op === "fix_word")) {
           if (ops.length > 1) throw new Refuse(400, ALONE);
-          await fixWord(t, v.file, ops);
+          await fixes.fix(t, v.file, ops);
         } else {
           inVideo(apply(project, ops).project, ops);
           await inFootage(v.file, project, ops, probe);
           // The wait was long enough for a turn to start, or for a delete.
           idle(t, "changing the video by hand");
           still(t.id);
+          fixes.check(t.id);
           // The waits were long enough for any added footage to be renamed or removed.
           for (const check of checks) check();
           edit(v.file, ops);

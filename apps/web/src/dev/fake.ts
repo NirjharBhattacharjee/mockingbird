@@ -95,8 +95,8 @@ export function fake(
     pause: () => new Promise((r) => setTimeout(r, delay * 5)),
     hold: o.hold,
   });
-  const history = fakeHistory(video.made);
   const captions = fakeCaptions();
+  const history = fakeHistory(video.made, captions);
   const library = fakeLibrary({
     emit,
     clip: video.clip,
@@ -259,9 +259,10 @@ export function fake(
     edit: async (id, e) => {
       idle(id);
       await new Promise((r) => setTimeout(r, o.save?.() ?? 0));
+      const fixed = captions.fix(id, e);
       history.note(id);
       await video.edit(id, e);
-      captions.fix(id, e);
+      fixed();
     },
     render: async (id, r) => {
       idle(id);

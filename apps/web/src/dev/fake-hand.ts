@@ -35,6 +35,10 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
     }
   };
 
+  // The server takes a fixed word on its own, as the engine makes it.
+  if (ops.length > 1 && ops.some((op) => op.op === "fix_word")) {
+    throw new Error("Fix one word at a time.");
+  }
   const said = ops.map((op) => {
     if (op.op === "add") {
       let n = tl.clips.length + 1;

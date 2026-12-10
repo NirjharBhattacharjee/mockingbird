@@ -132,11 +132,29 @@ export type AskEngine = (o: {
   args: Record<string, unknown>;
 }) => Promise<string>;
 
-export const askEngine: AskEngine = async (o) => {
-  const call = callTool(o);
-  try {
-    return await call.done;
-  } finally {
-    await call.stop();
-  }
-};
+/**
+ * The engine asked by the workspace's own server: `close` stops every call
+ * still on its way and waits for it, so none outlives the server. A page that
+ * goes away leaves its call to finish.
+ */
+export function engineCalls(): { ask: AskEngine; close(): Promise<void> } {
+  const open = new Set<Call>();
+  let closed = false;
+  return {
+    ask: async (o) => {
+      if (closed) throw new Error(ENDED);
+      const call = callTool(o);
+      open.add(call);
+      try {
+        return await call.done;
+      } finally {
+        await call.stop();
+        open.delete(call);
+      }
+    },
+    async close() {
+      closed = true;
+      await Promise.all([...open].map((c) => c.stop()));
+    },
+  };
+}

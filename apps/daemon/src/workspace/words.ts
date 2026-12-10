@@ -26,7 +26,9 @@ export function parseWords(text: string): CaptionWord[] {
       const [m = "0", s = "0"] = time.split(":");
       const t = Number(m) * 60 + Number(s);
       const w = word.join("\t");
-      const sound = clip !== "" && w !== "" && Number.isFinite(t) && Number(at) >= 0;
+      // `at` is below 0 for a word a J cut has said before its clip's picture.
+      const sound =
+        clip !== "" && w !== "" && Number.isFinite(t) && at !== "" && Number.isFinite(Number(at));
       return sound ? [{ clip, at: Number(at), t, word: w }] : [];
     });
 }
@@ -63,3 +65,35 @@ export function captionWords(ctx: Context, ask: AskEngine) {
     }
   };
 }
+
+const FIXING = "A word is being fixed. Try again once it's in.";
+
+/**
+ * A caption word fixed by hand (#408). Which word is said where is the
+ * engine's to know, so its own `edit` makes the change, as an agent's would.
+ * It finds the word by its clip and time when it gets there, so until it
+ * has, nothing else may change the video: a trim meanwhile would put another
+ * word at that time. `check` refuses such a change.
+ */
+export function wordFixes(ctx: Context, ask: AskEngine, still: (id: string) => void) {
+  const fixing = new Set<string>();
+  const check = (id: string) => {
+    if (fixing.has(id)) throw new Refuse(409, FIXING);
+  };
+  return {
+    check,
+    async fix(t: WorkspaceThread, file: string, ops: unknown[]): Promise<void> {
+      still(t.id);
+      check(t.id);
+      const engine = ctx.servers.mockingbird;
+      if (!engine) throw new Error("no engine");
+      fixing.add(t.id);
+      try {
+        await ask({ engine, dir: t.dir, name: "edit", args: { project: file, ops } });
+      } finally {
+        fixing.delete(t.id);
+      }
+    },
+  };
+}
+export type WordFixes = ReturnType<typeof wordFixes>;

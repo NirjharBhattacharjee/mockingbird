@@ -53,6 +53,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
     const { edit, load, wordList } = await import("../../../packages/timeline/src/index.ts");
     const words = () => HEARD;
     const asked: string[] = [];
+    let refuse = false;
     const server = await startServer({
       home: join(root, "home"),
       agents: [scripted()],
@@ -62,6 +63,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         asked.push(name);
         const file = args.project as string;
         if (name === "transcribe") return wordList(load(file).project, file, words);
+        if (refuse) throw new Error("ops[0]: fix_word: no word is said 3.49s into c1");
         edit(file, args.ops as unknown[], words);
         return "saved";
       },
@@ -126,6 +128,34 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.eval(`${word("Mockingbird")}.focus()`);
         await shot(page, "after");
         expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+
+        // An input method's Enter picks its word: nothing is saved yet.
+        const field = `document.querySelector('[data-hand="Fixed word"]')`;
+        refuse = true;
+        await page.eval(`${word("dictation")}.click()`);
+        await page.until(`document.activeElement?.dataset.hand === "Fixed word"`);
+        await page.eval(`document.activeElement.select()`);
+        await page.text("diction");
+        await page.eval(
+          `${field}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }))`,
+        );
+        await Bun.sleep(300);
+        expect(asked).toEqual(["transcribe", "edit", "transcribe"]);
+        // A fix refused keeps what was typed, to try again.
+        await page.key("Enter");
+        await page.until(`document.body.innerText.includes("No word is said there any more.")`);
+        expect(await page.eval<string>(`${field}?.value`)).toBe("diction");
+        refuse = false;
+        await page.eval(`${field}.focus()`);
+        await page.key("Enter");
+        await page.until(word("diction"));
+        // Going back to a version closes the word open: its clip and time may name another word there.
+        await page.eval(`${word("diction")}.click()`);
+        await page.until(field);
+        await page.click("Go back to this", '[aria-label="Video"] button');
+        await page.click("Go back", '[role="dialog"] button:not([aria-label])');
+        await page.until(word("dictation"));
+        expect(await page.eval<boolean>(`!!${field}`)).toBe(false);
       } finally {
         await chrome.close();
       }

@@ -3,7 +3,7 @@ import { CircleAlert } from "lucide-react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { captionLines, fixOf } from "@/lib/caption-words";
 import { useWorkspace } from "@/lib/context";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 
@@ -34,6 +34,11 @@ export function CaptionWords(props: {
   useEffect(() => {
     let alive = true;
     setError(undefined);
+    // A word picked is of the words before: its clip and time may name another word now.
+    // A fix saved closes it this way too, and one refused leaves it open to try again.
+    setWords(undefined);
+    setPicked(undefined);
+    setWhy(undefined);
     t.captions(props.thread.id, props.video).then(
       (r) => alive && setWords(r.words),
       (e: Error) => alive && setError(e.message),
@@ -53,8 +58,8 @@ export function CaptionWords(props: {
     if (!picked || props.disabled) return;
     const asked = fixOf(picked, typed);
     if (typeof asked === "string") return setWhy(asked);
-    setPicked(undefined);
     if (asked) props.onOps([asked]);
+    else setPicked(undefined);
   };
   const same = (a?: CaptionWord, b?: CaptionWord) => a?.clip === b?.clip && a?.at === b?.at;
 
@@ -120,7 +125,8 @@ export function CaptionWords(props: {
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") fix();
+              // Enter that picks a word in an input method isn't the end of the word.
+              if (e.key === "Enter" && !composing(e.nativeEvent)) fix();
               if (e.key === "Escape") setPicked(undefined);
             }}
           />

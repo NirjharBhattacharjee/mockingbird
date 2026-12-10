@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { edit, load, wordList } from "@mockingbird/timeline";
 import type { CaptionWords } from "@mockingbird/wire";
-import type { AskEngine } from "../src/workspace/engine.ts";
+import { type AskEngine, ENDED, engineCalls } from "../src/workspace/engine.ts";
 import { parseWords } from "../src/workspace/words.ts";
-import { CLIP, cleanup, NOT_PLAIN, setup } from "./workspace-setup.ts";
+import { CLIP, cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
 /** Fixing a misheard caption word by hand (#408): the words from the engine, the fix as a version. */
 
@@ -36,9 +37,9 @@ const CAPTIONED = [
   { op: "set", captions: { perCue: 3 } },
 ];
 
-async function captioned(fail?: string) {
+async function captioned(fail?: string, first: unknown[] = CAPTIONED) {
   const e = engine(fail);
-  const s = await setup({ first: CAPTIONED, ask: e.ask });
+  const s = await setup({ first, ask: e.ask });
   const headers = { authorization: `Bearer ${s.r.token}` };
   const words = async (name = "Film") => {
     const res = await fetch(`${s.base}/api/threads/${s.thread}/captions?video=${name}`, {
@@ -137,6 +138,82 @@ test("the engine's refusal of a fix is said in plain words", async () => {
 });
 
 test("the word list reads back what the engine wrote, a word with spaces too", () => {
-  const text = ["p.json: every word", "0:01.40\tc2\t0.05\tNew York", "bad line", ""].join("\n");
-  expect(parseWords(text)).toEqual([{ clip: "c2", at: 0.05, t: 1.4, word: "New York" }]);
+  const text = [
+    "p.json: every word",
+    "0:01.40\tc2\t0.05\tNew York",
+    "0:01.20\tc3\t-0.15\tsaid",
+    "0:01.30\tc3\t\tnone",
+    "bad line",
+    "",
+  ].join("\n");
+  expect(parseWords(text)).toEqual([
+    { clip: "c2", at: 0.05, t: 1.4, word: "New York" },
+    { clip: "c3", at: -0.15, t: 1.2, word: "said" },
+  ]);
+});
+
+test("a word a J cut says before its clip's picture is listed, and fixed, with an at below 0", async () => {
+  // c2's sound starts 0.3 s before its picture, so "Jemini" (its middle at 0.7) is c2's.
+  const { words, hand } = await captioned(undefined, [
+    { op: "add", type: "clip", path: CLIP, from: 0, to: 1 },
+    { op: "add", type: "clip", path: CLIP, from: 1, to: 2, lead: 0.3 },
+    { op: "set", captions: { perCue: 3 } },
+  ]);
+  const jemini = (await words()).json.words[1];
+  expect(jemini).toMatchObject({ clip: "c2", word: "Jemini" });
+  expect(jemini?.at).toBeCloseTo(-0.3);
+  const ok = await hand([{ op: "fix_word", clip: "c2", at: jemini?.at, word: "Gemini" }]);
+  expect(ok).toEqual({ status: 200, json: {} });
+  expect((await words()).json.words.map((w) => w.word)).toEqual(["Today", "Gemini", "ships."]);
+});
+
+test("while a word is being fixed, nothing else may change the video", async () => {
+  // The engine's edit held until the test lets it go: a trim meanwhile would put another word at 0.7.
+  let release = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  let asking = false;
+  const e = engine();
+  const ask: AskEngine = async (o) => {
+    if (o.name === "edit") {
+      asking = true;
+      await held;
+    }
+    return e.ask(o);
+  };
+  const s = await setup({ first: CAPTIONED, ask });
+  const to = (what: string, body: object) => s.call(`/api/threads/${s.thread}/${what}`, body);
+  const fixing = s.hand([{ op: "fix_word", clip: "c1", at: 0.7, word: "Gemini" }]);
+  await until(() => asking);
+  const busy = { status: 409, json: { error: "A word is being fixed. Try again once it's in." } };
+  expect(await s.hand([{ op: "trim", id: "c1", from: 0.5 }])).toEqual(busy);
+  expect(await s.hand([{ op: "fix_word", clip: "c1", at: 0.2, word: "Now" }])).toEqual(busy);
+  expect(await to("send", { text: "Cut the pauses" })).toEqual(busy);
+  expect(await to("back", { version: "x" })).toEqual(busy);
+  expect(await to("keep", {})).toEqual(busy);
+  expect(await to("delete", {})).toEqual(busy);
+  release();
+  expect(await fixing).toEqual({ status: 200, json: {} });
+  const { project } = load(s.file);
+  expect([project.clips[0]?.from, project.words?.map((w) => [w.at, w.word])]).toEqual([
+    0,
+    [[0.5, "Gemini"]],
+  ]);
+  // Once it's in, the video can be changed again.
+  expect((await s.hand([{ op: "trim", id: "c1", from: 0.5 }])).status).toBe(200);
+});
+
+test("closing the workspace stops an engine call still on its way, and asks no more", async () => {
+  const calls = engineCalls();
+  // An engine that never answers.
+  const engine = { command: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"] };
+  const o = { engine, dir: tmpdir(), name: "transcribe", args: {} };
+  const ended = calls.ask(o).then(
+    () => "answered",
+    (e: Error) => e.message,
+  );
+  await calls.close();
+  expect(await ended).toBe(ENDED);
+  await expect(calls.ask(o)).rejects.toThrow(ENDED);
 });
