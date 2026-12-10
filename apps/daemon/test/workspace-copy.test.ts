@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import * as crypto from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -98,6 +99,24 @@ test("only a disk with no hard links gets a rename: another failure of `link` is
   fails("EPERM");
   await copyNew(from, join(dir, "take.mp4"));
   expect(readdirSync(dir)).toEqual(["take.mp4"]);
+});
+
+test("a read-only file comes in, and only its real name is left (#477)", async () => {
+  const project = temp();
+  const from = file(join(temp(), "take.mp4"), "one");
+  chmodSync(from, 0o444);
+  expect((await importFile(project, from)).path).toBe(join("footage", "take.mp4"));
+  expect(readdirSync(join(project, "footage"))).toEqual(["take.mp4"]);
+});
+
+test("an import whose hidden name won't go still succeeds", async () => {
+  const project = temp();
+  const from = file(join(temp(), "take.mp4"), "one");
+  spies.push(
+    spyOn(fsp, "rm").mockRejectedValue(Object.assign(new Error("EPERM"), { code: "EPERM" })),
+  );
+  expect((await importFile(project, from)).path).toBe(join("footage", "take.mp4"));
+  expect(readFileSync(join(project, "footage", "take.mp4"), "utf8")).toBe("one");
 });
 
 test("a project deleted while its renders are copied out isn't made again (#415)", async () => {
