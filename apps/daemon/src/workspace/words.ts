@@ -1,6 +1,6 @@
 import type { WorkspaceThread } from "@mockingbird/store";
-import { load } from "@mockingbird/timeline";
-import type { CaptionWord, CaptionWords } from "@mockingbird/wire";
+import { CAPTIONS_Y, load, type Project } from "@mockingbird/timeline";
+import type { Captioned, CaptionWord, CaptionWords } from "@mockingbird/wire";
 import { type AskEngine, TOO_LONG } from "./engine.ts";
 import { videos } from "./projects.ts";
 import { type Context, Refuse } from "./runs.ts";
@@ -65,6 +65,12 @@ export function captionWords(ctx: Context, ask: AskEngine) {
     }
   };
 }
+
+/** What a timeline says of its captions. */
+export const captioned = (p: Project): Captioned => ({
+  captions: !!p.captions,
+  ...(p.captions && { captionsY: p.captions.y ?? CAPTIONS_Y, fixes: JSON.stringify(p.words) }),
+});
 
 const FIXING = "A word is being fixed. Try again once it's in.";
 const STOPPED = "Fixing the word took too long, so it was stopped. Try again.";

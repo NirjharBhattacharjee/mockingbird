@@ -1,5 +1,5 @@
 import type { Answer, Effort } from "@mockingbird/agents/types";
-import type { FixWord } from "./captions.ts";
+import type { Captioned, FixWord } from "./captions.ts";
 
 /**
  * What the workspace's server and its page say to each other (#376). Types
@@ -188,7 +188,7 @@ export type VersionInfo = { id: string; at: number; title: string; changes: Chan
 export type Changed = { text: string; before?: string; after?: string };
 
 /** A video's timeline, read from its project file. */
-export type Timeline = {
+export type Timeline = Captioned & {
   /** The video's name, as `State`'s `Video.name`. */
   name: string;
   /** Seconds. */
@@ -200,10 +200,6 @@ export type Timeline = {
   inserts: Bar[];
   /** Music and other sound added under the video. */
   sound: Bar[];
-  /** Whether captions are on. */
-  captions: boolean;
-  /** Where the captions sit in the picture, as a text's `y`, when they're on (#387). */
-  captionsY?: number;
 };
 
 /** A part of the picture, each side from 0 to 1 of its width or height, from the top left. */

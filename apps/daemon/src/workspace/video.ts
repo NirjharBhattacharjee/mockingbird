@@ -26,6 +26,7 @@ import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
+import { captioned } from "./words.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
@@ -133,8 +134,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
           origin: origin(s.clip),
         };
       }),
-      captions: !!p.captions,
-      ...(p.captions && { captionsY: p.captions.y ?? CAPTIONS_Y }),
+      ...captioned(p),
     };
   }
 

@@ -17,6 +17,8 @@ export function CaptionWords(props: {
   video: string;
   /** The newest version: the words are read again when it changes. */
   version?: string;
+  /** The words fixed so far: a fix can be in the video with no version saved of it (#454). */
+  fixes?: string;
   disabled: boolean;
   locked: boolean;
   onSeek: (seconds: number) => void;
@@ -46,7 +48,7 @@ export function CaptionWords(props: {
     return () => {
       alive = false;
     };
-  }, [t, props.thread.id, props.video, props.version]);
+  }, [t, props.thread.id, props.video, props.version, props.fixes]);
 
   const pick = (w: CaptionWord) => {
     setPicked(w);

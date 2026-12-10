@@ -225,6 +225,7 @@ export function TimelineView(props: {
               thread={thread}
               video={tl.name}
               version={video.versions[0]?.id}
+              fixes={tl.fixes}
               disabled={off}
               locked={working}
               onSeek={props.onSeek}
