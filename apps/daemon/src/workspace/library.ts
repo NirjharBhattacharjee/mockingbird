@@ -7,7 +7,6 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   realpathSync,
   rmSync,
@@ -18,7 +17,6 @@ import { chmod, copyFile, link, lstat, rename, rm, utimes } from "node:fs/promis
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { relinkThreads } from "@mockingbird/versions";
 import { kindOf, type LibraryKind } from "@mockingbird/wire";
-import { videos } from "./projects.ts";
 
 /**
  * A project's library (#372): its footage, and its assets (fonts, pictures,
@@ -190,44 +188,4 @@ export function library(dir: string): Item[] {
     }
   }
   return out;
-}
-
-/**
- * The videos, in the project at `dir` or in any of `threads`' folders, whose
- * project file names the library file at `path` (from the project folder).
- * A name is matched by the file it reaches, not its spelling, so
- * `../../FOOTAGE/Take.MOV` on a disk that ignores case is a use. A project
- * file that can't be read counts as a use: what it names can't be known.
- * Each name once, in order.
- */
-export function usersOf(dir: string, threads: string[], path: string): string[] {
-  // lstat, not stat: a link in the library is its own entry, and a clip naming the file it points at doesn't use it.
-  const want = lstatSync(join(dir, path), { bigint: true });
-  const base = basename(path).toLowerCase();
-  const reaches = (p: string) => {
-    try {
-      const s = lstatSync(p, { bigint: true, throwIfNoEntry: false });
-      return s?.ino === want.ino && s.dev === want.dev;
-    } catch {
-      return false; // a string that isn't a path the disk can look up
-    }
-  };
-  const out = new Set<string>();
-  for (const d of [dir, ...threads]) {
-    if (!existsSync(d)) continue;
-    for (const v of videos(d)) {
-      const from = dirname(v.file);
-      // Every string in the file, so a clip, a sound under it and an overlay's picture all count.
-      const names = (x: unknown): boolean =>
-        typeof x === "string"
-          ? basename(x).toLowerCase() === base && reaches(resolve(from, x))
-          : typeof x === "object" && x !== null && Object.values(x).some(names);
-      try {
-        if (names(JSON.parse(readFileSync(v.file, "utf8")))) out.add(v.name);
-      } catch {
-        out.add(v.name); // changed while being read
-      }
-    }
-  }
-  return [...out].sort();
 }

@@ -1,14 +1,15 @@
 import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
-import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } from "./library.ts";
+import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still, turns } from "./stills.ts";
+import { usedBy, usedNow } from "./uses.ts";
 
 /**
  * A project's library for the page (#392): what's in it, its finished
@@ -190,7 +191,11 @@ export function files(ctx: Context & { home: string }) {
    * straight inside the library's own folder: a link is removed or renamed
    * itself, never the file it points at. Refused while a video uses it.
    */
-  function change(p: WorkspaceProject, what: string, body: unknown): Record<string, never> {
+  async function change(
+    p: WorkspaceProject,
+    what: string,
+    body: unknown,
+  ): Promise<Record<string, never>> {
     const b = body as Partial<LibraryFile>;
     if (!existsSync(p.dir)) throw new Refuse(404, FOLDER_GONE);
     const kind = KINDS.find((k) => k === b.kind);
@@ -210,12 +215,16 @@ export function files(ctx: Context & { home: string }) {
         `${name} can't be ${doing} while the ${v} ${and([...new Set(damaged)])} can't be read.`,
       );
     }
-    // ponytail: no lock with an edit in another process, so one saved between this check and the
+    // ponytail: no lock with an edit in another process, so one saved between the last check and the
     // change below can still name the file. The two run with no wait between; lock if that's seen.
-    const users = usersOf(p.dir, threads, path as string);
-    if (users.length > 0) {
-      const use = users.length === 1 ? "uses" : "use";
-      throw new Refuse(409, `${name} can't be ${doing} while ${and(users)} ${use} it.`);
+    // Refused, never warned: each would stop working (#440), and the sentence says what to change.
+    // Asked again after the wait for older versions: an edit here may have used the file in it.
+    const used =
+      (await usedBy(p.dir, threads, path as string)) ?? usedNow(p.dir, threads, path as string);
+    if (used) {
+      const { users, one, many } = used;
+      const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
+      throw new Refuse(409, `${name} can't be ${doing} while ${by} it.`);
     }
     if (what === "remove") remove(here, name);
     else if (!rename(here, name, b.to)) return {};

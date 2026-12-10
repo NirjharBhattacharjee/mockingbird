@@ -15,6 +15,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { edit } from "@mockingbird/timeline";
+import { saveNow } from "@mockingbird/versions";
 import type { Imported, State } from "@mockingbird/wire";
 import { move, rename } from "../src/workspace/change-file.ts";
 import { cleanup, setup } from "./workspace-setup.ts";
@@ -283,4 +285,128 @@ test("a rename that can't free the old name drops the new one, so the file stays
   onWindows(() => expect(() => move(one, two, chmod as typeof chmodSync)).toThrow("EPERM"));
   expect(readFileSync(one, "utf8")).toBe("one");
   expect(existsSync(two)).toBe(false);
+});
+
+test("a file only an older version of a video uses isn't removed (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png")]);
+  const file = join(project.dir, "videos", "Film", "project.json");
+  const pic = { op: "add", type: "insert", path: "../../assets/pictures/logo.png", clip: "c1" };
+  edit(file, [{ ...pic, from: 0, to: 1 }]);
+  saveNow(project.dir, "With the logo");
+  edit(file, [{ op: "remove", id: "b2" }]);
+  saveNow(project.dir, "Without it");
+  expect(readFileSync(file, "utf8")).not.toContain("logo.png");
+  const res = await changing("remove", { kind: "pictures", name: "logo.png" });
+  expect([res.status, res.json.error]).toEqual([
+    409,
+    "logo.png can't be removed while an older version of Film uses it.",
+  ]);
+  expect(existsSync(join(project.dir, "assets", "pictures", "logo.png"))).toBe(true);
+});
+
+test("a picture or font a graphic's page loads isn't removed (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png"), make("Brand Sans.ttf"), make("spare.png")]);
+  const page = join(project.dir, "videos", "Film", "motion");
+  mkdirSync(page, { recursive: true });
+  writeFileSync(join(page, "title.html"), `<img src="../../../assets/pictures/logo.png">`);
+  const css = `@font-face { src: url("../../../assets/fonts/Brand%20Sans.ttf"); }`;
+  writeFileSync(join(page, "title.css"), css);
+  for (const [kind, name, by] of [
+    ["pictures", "logo.png", "title.html"],
+    ["fonts", "Brand Sans.ttf", "title.css"],
+  ]) {
+    const res = await changing("remove", { kind, name });
+    expect([res.status, res.json.error]).toEqual([
+      409,
+      `${name} can't be removed while the graphic ${by} uses it.`,
+    ]);
+  }
+  expect((await changing("remove", { kind: "pictures", name: "spare.png" })).status).toBe(200);
+});
+
+test("a page naming a file that ends in the name doesn't hold the file (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png"), make("footer-logo.png")]);
+  const page = join(project.dir, "videos", "Film", "motion");
+  mkdirSync(page, { recursive: true });
+  writeFileSync(join(page, "end.html"), `<img src="../../../assets/pictures/footer-logo.png">`);
+  expect((await changing("remove", { kind: "pictures", name: "logo.png" })).status).toBe(200);
+});
+
+test("an older graphic's JSON naming a file isn't an older version of a video (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png")]);
+  const props = join(project.dir, "videos", "Film", "motion", "props.json");
+  mkdirSync(dirname(props), { recursive: true });
+  writeFileSync(props, JSON.stringify({ src: "../../../assets/pictures/logo.png" }));
+  saveNow(project.dir, "A graphic with the logo");
+  rmSync(props);
+  saveNow(project.dir, "Without it");
+  expect((await changing("remove", { kind: "pictures", name: "logo.png" })).status).toBe(200);
+});
+
+test("a font a text is set in by its name is in use; a pinned family of that name isn't (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("Brand Sans.ttf"), make("Inter.ttf")]);
+  const text = { op: "add", type: "text", text: "Hi", clip: "c1", from: 0, to: 1 };
+  edit(join(project.dir, "videos", "Film", "project.json"), [
+    { ...text, font: "brand sans" },
+    { ...text, font: "Inter" },
+  ]);
+  const res = await changing("remove", { kind: "fonts", name: "Brand Sans.ttf" });
+  expect([res.status, res.json.error]).toEqual([
+    409,
+    "Brand Sans.ttf can't be removed while Film uses it.",
+  ]);
+  // A pinned Inter wins over the library's Inter.ttf, so the text isn't set in the file.
+  expect((await changing("remove", { kind: "fonts", name: "Inter.ttf" })).status).toBe(200);
+});
+
+// Windows file names can't hold a quote or backslash, so the case can't arise there.
+test.skipIf(process.platform === "win32")(
+  "a file whose name JSON saves escaped is found in an older version (#440)",
+  async () => {
+    const { project, make, add, changing } = await start();
+    const name = 'lo"go.png';
+    await add([make(name)]);
+    const file = join(project.dir, "videos", "Film", "project.json");
+    const pic = { op: "add", type: "insert", path: `../../assets/pictures/${name}`, clip: "c1" };
+    edit(file, [{ ...pic, from: 0, to: 1 }]);
+    saveNow(project.dir, "With the logo");
+    edit(file, [{ op: "remove", id: "b2" }]);
+    saveNow(project.dir, "Without it");
+    const res = await changing("remove", { kind: "pictures", name });
+    expect([res.status, res.json.error]).toEqual([
+      409,
+      `${name} can't be removed while an older version of Film uses it.`,
+    ]);
+  },
+);
+
+test("a file a video starts using while older versions are searched isn't removed (#440)", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png")]);
+  saveNow(project.dir, "Before the logo");
+  const file = join(project.dir, "videos", "Film", "project.json");
+  const real = Bun.spawn.bind(Bun);
+  // A hand edit lands while git searches the versions.
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((cmd: string[], o: object) => {
+    if (cmd.includes("grep")) {
+      const pic = { op: "add", type: "insert", path: "../../assets/pictures/logo.png", clip: "c1" };
+      edit(file, [{ ...pic, from: 0, to: 1 }]);
+    }
+    return real(cmd, o);
+  }) as typeof Bun.spawn);
+  try {
+    const res = await changing("remove", { kind: "pictures", name: "logo.png" });
+    expect([res.status, res.json.error]).toEqual([
+      409,
+      "logo.png can't be removed while Film uses it.",
+    ]);
+  } finally {
+    spawn.mockRestore();
+  }
+  expect(existsSync(join(project.dir, "assets", "pictures", "logo.png"))).toBe(true);
 });
