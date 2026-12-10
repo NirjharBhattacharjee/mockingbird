@@ -1,4 +1,4 @@
-import type { Area, HandOp, Timeline } from "@mockingbird/wire";
+import type { Area, Bar, HandOp, Timeline } from "@mockingbird/wire";
 
 /**
  * What can be selected and moved in the picture itself (#387): where each
@@ -40,8 +40,8 @@ export function stillThere(
   return bars.some((b) => b.id === id);
 }
 
-// ponytail: a text's height isn't in the contract, so a text and the captions are drawn as a
-// band a tenth of the picture tall. Use the measured height once the engine sends one.
+// ponytail: the captions' height isn't in the contract, so they're drawn as a band a tenth of
+// the picture tall, and a text is never less. Use the measured height once the engine sends one.
 export const BAND = 0.1;
 
 /** The smallest a box is dragged to: well over the contract's 0.01, so a finger can still take it. */
@@ -49,19 +49,30 @@ export const SMALLEST = 0.05;
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const held = (n: number, least: number, most: number) => Math.max(least, Math.min(n, most));
-const band = (middle: number, w = 1): Area => ({
-  x: (1 - w) / 2,
-  y: middle - BAND / 2,
-  w,
-  h: BAND,
-});
+const band = (middle: number): Area => ({ x: 0, y: middle - BAND / 2, w: 1, h: BAND });
 /** An area drawn with all of it in the picture, wherever its middle is. */
 export const inside = (a: Area): Area => ({ ...a, y: held(a.y, 0, Math.max(0, 1 - a.h)) });
-// ponytail: a text's width isn't in the contract either. The engine centres it, in letters 7.5%
-// of the picture's width or 5% of its height, whichever is less, and a letter is about 0.6 of
-// that wide. Wrapped lines and wide scripts aren't counted. Use the measured width once it's sent.
-const wide = (letters: number, shape: number) =>
-  held(letters * 0.6 * Math.min(0.075, 0.05 / shape) + 0.06, 0.2, 1);
+// ponytail: the engine measures a text in its font as it renders, and the page has neither the
+// font nor the measure. This estimates from the render's own geometry (packages/captions page.ts):
+// letters 7.5% of a tall picture's width or 5% of a wide one's height, times `size`, in lines at
+// most 90% or 60% of its width, the block kept inside the picture. A letter is taken as 0.6 of its
+// height wide and a line as 1.2 tall, with the classic outline of 0.2 above and below, whatever
+// the font and style. Use the measured box once it's sent.
+function textArea(b: Bar & { y: number }, shape: number): Area {
+  const tall = shape <= 1;
+  const em = (tall ? 0.075 : 0.05 / shape) * (b.size ?? 1);
+  const line = tall ? 0.9 : 0.6;
+  const paragraphs = (b.text ?? b.label).split("\n");
+  // Whole words to a line, as many letters as it holds; a longer word is broken.
+  const holds = Math.max(1, Math.floor(line / (0.6 * em) + 1e-6));
+  const wrap = new RegExp(`\\S.{0,${holds - 1}}(?!\\S)|\\S{${holds}}`, "g");
+  const lines = paragraphs.reduce((n, p) => n + (p.match(wrap)?.length ?? 1), 0);
+  // A reduce, not Math.max(...): a text of many thousands of lines would overflow the stack.
+  const longest = paragraphs.reduce((m, p) => Math.max(m, p.length * 0.6 * em), 0);
+  const w = held(longest + 0.06, 0.2, Math.min(1, line + 0.06));
+  const h = held((lines * 1.2 + 0.4) * em * shape, BAND, 1);
+  return { x: held((b.x ?? 0.5) - w / 2, 0, 1 - w), y: b.y - h / 2, w, h };
+}
 const SIDES = ["x", "y", "w", "h"] as const;
 const same = (a: Area, b: Area) => SIDES.every((s) => round(a[s]) === round(b[s]));
 
@@ -99,7 +110,7 @@ export function showing(tl: Timeline, time: number, shape = 16 / 9): Mark[] {
   }
   for (const b of now(tl.texts)) {
     if (b.y === undefined) continue;
-    const area = band(b.y, wide((b.text ?? b.label).length, shape));
+    const area = textArea({ ...b, y: b.y }, shape);
     marks.push({ kind: "text", id: b.id, label: b.label, area });
   }
   if (tl.captions && tl.captionsY !== undefined) {

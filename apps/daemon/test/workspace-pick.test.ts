@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { type Script, scripted } from "@mockingbird/agents";
-import { load } from "@mockingbird/timeline";
+import { load, type Project } from "@mockingbird/timeline";
+import type { Timeline } from "@mockingbird/wire";
 import { cleanup, FIRST, NOT_PLAIN, setup } from "./workspace-setup.ts";
 
 afterEach(cleanup);
@@ -52,94 +53,128 @@ test("a timeline says where each thing sits in the picture", async () => {
   expect(t?.clips.some((c) => "y" in c || "box" in c)).toBe(false);
 });
 
-test("each change in the picture changes the project file, as one version, and shows on the timeline", async () => {
-  const { hand, file, video, engine } = await setup({ first: PICK });
-  const p = () => load(file).project;
-  const steps: [op: object, said: RegExp, check: () => void][] = [
-    [
-      { op: "set", id: "t1", y: 0.25 },
-      /^Text "A title" at 0:00\.5 moved up \d+% of the picture$/,
-      () => expect(p().texts[0]).toMatchObject({ text: "A title", clip: "c1", from: 0.5, y: 0.25 }),
+type Step = [op: object, said: RegExp, check: (p: Project) => void];
+/**
+ * Each change is a version, so each costs a few runs of git, which a Windows runner starts
+ * slowly. The changes are in a few short tests, so none runs near its timeout (#484).
+ */
+const CHANGES: Record<string, { steps: Step[]; after: (t: Timeline | undefined) => void }> = {
+  texts: {
+    steps: [
+      [
+        { op: "set", id: "t1", y: 0.25 },
+        /^Text "A title" at 0:00\.5 moved up \d+% of the picture$/,
+        (p) =>
+          expect(p.texts[0]).toMatchObject({ text: "A title", clip: "c1", from: 0.5, y: 0.25 }),
+      ],
+      [
+        { op: "set", id: "t2", y: 1 },
+        /^Text "Low" at 0:02\.0 moved down \d+% of the picture$/,
+        (p) => expect(p.texts[1]?.y).toBe(1),
+      ],
+      [
+        { op: "set", id: "t2", y: 0 },
+        /^Text "Low" at 0:02\.0 moved up \d+% of the picture$/,
+        (p) => expect(p.texts[1]?.y).toBe(0),
+      ],
+      [
+        { op: "set", id: "t1", text: "New words", y: 0.5 },
+        /^Text "New words" at 0:00\.5 moved down \d+% of the picture\nText "A title" at 0:00\.5 now reads "New words"$/,
+        (p) => expect(p.texts[0]).toMatchObject({ text: "New words", y: 0.5 }),
+      ],
     ],
-    [
-      { op: "set", id: "t2", y: 1 },
-      /^Text "Low" at 0:02\.0 moved down \d+% of the picture$/,
-      () => expect(p().texts[1]?.y).toBe(1),
+    after: (t) => expect(t?.texts.map((x) => x.y)).toEqual([0.5, 0]),
+  },
+  "pictures moved and sized": {
+    steps: [
+      [
+        { op: "set", id: "b1", box: { x: 0.5, y: 0.5, w: 0.4, h: 0.4 } },
+        /^Picture pic\.png at 0:04\.\d made smaller( and moved [a-z ]+)?$/,
+        (p) => expect(p.inserts[0]?.box).toEqual({ x: 0.5, y: 0.5, w: 0.4, h: 0.4 }),
+      ],
+      [
+        { op: "set", id: "b2", box: { ...BOX, x: 0.6 } },
+        /^Picture logo\.png at 0:00\.0 moved [a-z ]+$/,
+        (p) => expect(p.inserts[1]).toMatchObject({ from: 0, to: 1, box: { ...BOX, x: 0.6 } }),
+      ],
+      [
+        { op: "set", id: "b2", box: { x: 0.6, y: 0.1, w: 0.4, h: 0.4 } },
+        /^Picture logo\.png at 0:00\.0 made bigger( and moved [a-z ]+)?$/,
+        (p) => expect(p.inserts[1]?.box).toEqual({ x: 0.6, y: 0.1, w: 0.4, h: 0.4 }),
+      ],
     ],
-    [
-      { op: "set", id: "t2", y: 0 },
-      /^Text "Low" at 0:02\.0 moved up \d+% of the picture$/,
-      () => expect(p().texts[1]?.y).toBe(0),
+    after: (t) =>
+      expect(t?.inserts.map((x) => [x.box, x.follows])).toEqual([
+        [{ x: 0.5, y: 0.5, w: 0.4, h: 0.4 }, undefined],
+        [{ x: 0.6, y: 0.1, w: 0.4, h: 0.4 }, undefined],
+        [BOX, true],
+      ]),
+  },
+  "pictures at the picture's edges, and one that follows something": {
+    steps: [
+      [
+        // The whole picture, and a side a hair past it, as the project file allows.
+        { op: "set", id: "b2", box: { x: 0, y: 0, w: 1, h: 1 } },
+        /^Picture logo\.png at 0:00\.0 made bigger( and moved [a-z ]+)?$/,
+        (p) => expect(p.inserts[1]?.box).toEqual({ x: 0, y: 0, w: 1, h: 1 }),
+      ],
+      [
+        { op: "set", id: "b2", box: { x: 0.5, y: 0, w: 0.5005, h: 1 } },
+        /^Picture logo\.png at 0:00\.0 made smaller( and moved [a-z ]+)?$/,
+        (p) => expect(p.inserts[1]?.box?.w).toBe(0.5005),
+      ],
+      [
+        // One that follows something keeps what it follows when its times change.
+        { op: "set", id: "b3", from: 0.25 },
+        /^Picture tag\.png at 0:00\.3 now starts 0\.25s later$/,
+        (p) => expect(p.inserts[2]).toMatchObject({ from: 0.25, box: { ...BOX, path: PATH } }),
+      ],
     ],
-    [
-      { op: "set", id: "t1", text: "New words", y: 0.5 },
-      /^Text "New words" at 0:00\.5 moved down \d+% of the picture\nText "A title" at 0:00\.5 now reads "New words"$/,
-      () => expect(p().texts[0]).toMatchObject({ text: "New words", y: 0.5 }),
+    after: (t) =>
+      expect(t?.inserts.map((x) => [x.box, x.follows])).toEqual([
+        [undefined, undefined],
+        [{ x: 0.5, y: 0, w: 0.5005, h: 1 }, undefined],
+        [BOX, true],
+      ]),
+  },
+  captions: {
+    steps: [
+      [
+        { op: "captions", y: 0.5 },
+        /^Captions moved up \d+% of the picture$/,
+        (p) => expect(p.captions).toEqual({ ...CAPTIONS, y: 0.5 }),
+      ],
+      [
+        { op: "captions", y: 0.85 },
+        /^Captions moved down \d+% of the picture$/,
+        (p) => expect(p.captions).toEqual({ ...CAPTIONS, y: 0.85 }),
+      ],
     ],
-    [
-      { op: "set", id: "b1", box: { x: 0.5, y: 0.5, w: 0.4, h: 0.4 } },
-      /^Picture pic\.png at 0:04\.\d made smaller( and moved [a-z ]+)?$/,
-      () => expect(p().inserts[0]?.box).toEqual({ x: 0.5, y: 0.5, w: 0.4, h: 0.4 }),
-    ],
-    [
-      { op: "set", id: "b2", box: { ...BOX, x: 0.6 } },
-      /^Picture logo\.png at 0:00\.0 moved [a-z ]+$/,
-      () => expect(p().inserts[1]).toMatchObject({ from: 0, to: 1, box: { ...BOX, x: 0.6 } }),
-    ],
-    [
-      { op: "set", id: "b2", box: { x: 0.6, y: 0.1, w: 0.4, h: 0.4 } },
-      /^Picture logo\.png at 0:00\.0 made bigger( and moved [a-z ]+)?$/,
-      () => expect(p().inserts[1]?.box).toEqual({ x: 0.6, y: 0.1, w: 0.4, h: 0.4 }),
-    ],
-    [
-      // The whole picture, and a side a hair past it, as the project file allows.
-      { op: "set", id: "b2", box: { x: 0, y: 0, w: 1, h: 1 } },
-      /^Picture logo\.png at 0:00\.0 made bigger( and moved [a-z ]+)?$/,
-      () => expect(p().inserts[1]?.box).toEqual({ x: 0, y: 0, w: 1, h: 1 }),
-    ],
-    [
-      { op: "set", id: "b2", box: { x: 0.5, y: 0, w: 0.5005, h: 1 } },
-      /^Picture logo\.png at 0:00\.0 made smaller( and moved [a-z ]+)?$/,
-      () => expect(p().inserts[1]?.box?.w).toBe(0.5005),
-    ],
-    [
-      // One that follows something keeps what it follows when its times change.
-      { op: "set", id: "b3", from: 0.25 },
-      /^Picture tag\.png at 0:00\.3 now starts 0\.25s later$/,
-      () => expect(p().inserts[2]).toMatchObject({ from: 0.25, box: { ...BOX, path: PATH } }),
-    ],
-    [
-      { op: "captions", y: 0.5 },
-      /^Captions moved up \d+% of the picture$/,
-      () => expect(p().captions).toEqual({ ...CAPTIONS, y: 0.5 }),
-    ],
-    [
-      { op: "captions", y: 0.85 },
-      /^Captions moved down \d+% of the picture$/,
-      () => expect(p().captions).toEqual({ ...CAPTIONS, y: 0.85 }),
-    ],
-  ];
-  let versions = (await video()).versions.length;
-  for (const [n, [op, said, check]] of steps.entries()) {
-    const res = await hand([op]);
-    expect([op, res.status, res.json]).toEqual([op, 200, {}]);
-    check();
-    const v = await video();
-    expect(v.versions.length).toBe(++versions);
-    const text = v.versions[0]?.changes.map((c) => c.text).join("\n") ?? "";
-    expect([op, text]).toEqual([op, expect.stringMatching(said)]);
-    expect(engine.asked.length).toBe(n + 1);
-  }
-  const [t] = (await video()).timelines;
-  expect(t?.texts.map((x) => x.y)).toEqual([0.5, 0]);
-  expect(t?.inserts.map((x) => [x.box, x.follows])).toEqual([
-    [{ x: 0.5, y: 0.5, w: 0.4, h: 0.4 }, undefined],
-    [{ x: 0.5, y: 0, w: 0.5005, h: 1 }, undefined],
-    [BOX, true],
-  ]);
-  expect(t?.captionsY).toBe(0.85);
+    after: (t) => expect(t?.captionsY).toBe(0.85),
+  },
+};
 
-  // Several at once are one version, and the last place given for the captions is theirs.
+for (const [name, { steps, after }] of Object.entries(CHANGES)) {
+  test(`each change in the picture changes the project file, as one version, and shows on the timeline: ${name}`, async () => {
+    const { hand, file, video, engine } = await setup({ first: PICK });
+    let versions = (await video()).versions.length;
+    for (const [n, [op, said, check]] of steps.entries()) {
+      const res = await hand([op]);
+      expect([op, res.status, res.json]).toEqual([op, 200, {}]);
+      check(load(file).project);
+      const v = await video();
+      expect(v.versions.length).toBe(++versions);
+      const text = v.versions[0]?.changes.map((c) => c.text).join("\n") ?? "";
+      expect([op, text]).toEqual([op, expect.stringMatching(said)]);
+      expect(engine.asked.length).toBe(n + 1);
+    }
+    after((await video()).timelines[0]);
+  });
+}
+
+test("several changes in the picture at once are one version, and the last place given for the captions is theirs", async () => {
+  const { hand, file, video } = await setup({ first: PICK });
+  const versions = (await video()).versions.length;
   const all = await hand([
     { op: "set", id: "t1", y: 0.1 },
     { op: "set", id: "b1", box: BOX },
@@ -150,11 +185,11 @@ test("each change in the picture changes the project file, as one version, and s
   const v = await video();
   expect(v.versions.length).toBe(versions + 1);
   expect(v.versions[0]?.changes.map((c) => c.text)).toEqual([
-    'Text "New words" at 0:00.5 moved up 40% of the picture',
+    'Text "A title" at 0:00.5 moved up 60% of the picture',
     expect.stringMatching(/^Picture pic\.png at 0:04\.\d made smaller( and moved [a-z ]+)?$/),
-    "Captions moved up 55% of the picture",
+    "Captions moved up 40% of the picture",
   ]);
-  expect(p().captions).toEqual({ ...CAPTIONS, y: 0.3 });
+  expect(load(file).project.captions).toEqual({ ...CAPTIONS, y: 0.3 });
 });
 
 test("a change in the picture that doesn't fit it, or isn't one, changes nothing", async () => {
