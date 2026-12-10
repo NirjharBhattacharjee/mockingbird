@@ -415,8 +415,11 @@ The page is built the first time it's asked for (`bun run build:web`
 builds it by hand).
 
 The desktop app (`apps/desktop`) is its own package, outside the engine's
-workspace, so installing the engine never downloads Electron. There is no
-installer yet: it runs from a checkout.
+workspace, so installing the engine never downloads Electron. On macOS,
+`bun run dist` there builds `mockingbird.app` in a dmg, signed ad hoc and not
+notarized. The app from the dmg runs the installed `mockingbird workspace`,
+so it needs the `mockingbird` command installed; from a checkout it runs the
+checkout's engine.
 
 If the page loses the engine (it stopped, or the computer slept), a line
 across the top says mockingbird isn't running, and New project, New thread

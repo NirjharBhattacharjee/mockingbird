@@ -10,7 +10,7 @@ export const LIMITS = [
     globs: [
       "**/vendor/**",
       "**/__snapshots__/**",
-      "bun.lock",
+      "**/bun.lock",
       "**/*.cube",
       "bench/fixtures/**",
       "plugin/skills/motion-graphics/kit.js",

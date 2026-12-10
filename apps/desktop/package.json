@@ -1,5 +1,8 @@
 {
   "name": "@mockingbird/desktop",
+  "productName": "mockingbird",
+  "version": "0.0.0",
+  "description": "mockingbird's workspace in a window",
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
@@ -8,11 +11,35 @@
     "build": "bun build src/main.ts --target=node --format=cjs --external electron --outfile dist/main.cjs && bun build src/preload.ts --target=node --format=cjs --external electron --outfile dist/preload.cjs",
     "start": "bun run build && electron .",
     "smoke": "bun run build && bun test/smoke.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "dist": "bun run build && electron-builder --mac --publish never"
   },
   "devDependencies": {
     "@types/bun": "1.4.2",
     "electron": "45.6.1",
+    "electron-builder": "26.0.12",
     "typescript": "7.0.2"
+  },
+  "build": {
+    "appId": "dev.mockingbird.desktop",
+    "files": [
+      "dist/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "out"
+    },
+    "mac": {
+      "category": "public.app-category.video",
+      "target": [
+        "dmg"
+      ],
+      "identity": null
+    },
+    "dmg": {
+      "title": "mockingbird"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "afterPack": "build/sign.cjs"
   }
 }

@@ -20,3 +20,4 @@ apps/cli/mockingbird
 apps/cli/cli
 # Synthetic clips bench/corpus.ts generates with `say`.
 bench/corpus/
+apps/desktop/out/

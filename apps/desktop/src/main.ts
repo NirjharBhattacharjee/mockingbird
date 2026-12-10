@@ -20,8 +20,8 @@ const isSmoke = args.includes("--smoke");
 const shot = args[args.indexOf("--screenshot") + 1];
 const screenshot = args.includes("--screenshot") ? shot : undefined;
 
-/** The page in development is the repo two folders above this app. */
-const repo = dirname(dirname(app.getAppPath()));
+/** In development the engine is the repo two folders above this app; an installed app has none. */
+const repo = app.isPackaged ? undefined : dirname(dirname(app.getAppPath()));
 const PARTITION = "mockingbird"; // no "persist:" prefix, so cookies and storage stay in memory
 
 let win: BrowserWindow | undefined;
