@@ -1,7 +1,5 @@
 import {
   closeSync,
-  constants,
-  copyFileSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -10,12 +8,12 @@ import {
   readSync,
   rmSync,
   statSync,
-  utimesSync,
 } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import type { ServerMessage } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
+import { copyNew } from "./library.ts";
 import { videos } from "./projects.ts";
 
 /** The renders in a thread's folder (#382): which files they are, and sending one to the page. */
@@ -178,9 +176,21 @@ export function same(a: Found, b: Found): boolean {
  * `renders/` folder (#427), where a person looks for them, under their
  * video's name. One copied before isn't copied again. Nothing is copied into
  * a project folder that's gone (#415), and a copy that fails is only logged.
+ * The copy doesn't hold the server, and one copy out runs at a time, so two
+ * never copy the same render (#458).
  * Whether a copy was made, for the library to be told.
  */
-export function copyOut(dir: string, project: string | undefined): boolean {
+export function copyOut(dir: string, project: string | undefined): Promise<boolean> {
+  const done = copying.then(() => copyEach(dir, project));
+  copying = done.catch(() => {});
+  return done;
+}
+// ponytail: one at a time across every project. A queue per project if a wait is felt.
+let copying: Promise<unknown> = Promise.resolve();
+/** Resolves once every copy out asked for so far has ended. */
+export const copiesDone = () => copying;
+
+async function copyEach(dir: string, project: string | undefined): Promise<boolean> {
   if (!project || !existsSync(project)) return false;
   const to = join(project, "renders");
   let copied = false;
@@ -188,22 +198,18 @@ export function copyOut(dir: string, project: string | undefined): boolean {
     const have = existsSync(to) ? renders(to) : [];
     for (const o of renders(dir)) {
       if (!kindOf(o.name).final || have.some((h) => same(h, o))) continue;
+      // The project may have been deleted during the last copy: never make its folder again (#415).
+      if (!existsSync(project)) break;
       mkdirSync(to, { recursive: true });
       const ext = extname(o.name);
-      // ponytail: copied in this process. Instant on one disk (a clone); a project on another disk waits.
       for (let n = 1; ; n++) {
         const copy = join(to, `${titleOf(o.name)}${n > 1 ? ` ${n}` : ""}${ext}`);
         try {
-          copyFileSync(
-            join(dir, o.name),
-            copy,
-            constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
-          );
+          await copyNew(join(dir, o.name), copy, { at: new Date(o.at) });
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
           throw error;
         }
-        utimesSync(copy, new Date(), new Date(o.at));
         copied = true;
         break;
       }
@@ -214,14 +220,16 @@ export function copyOut(dir: string, project: string | undefined): boolean {
   return copied;
 }
 
-/** `copyOut` for a project by its id, and the library is told when a copy was made. */
+/** `copyOut` for a project by its id, and the library is told once a copy is made. */
 export function publish(
   dir: string,
   project: string,
   folderOf: (project: string) => string | undefined,
   tell: (m: ServerMessage) => void,
 ): void {
-  if (copyOut(dir, folderOf(project))) tell({ type: "library", project });
+  void copyOut(dir, folderOf(project)).then((copied) => {
+    if (copied) tell({ type: "library", project });
+  });
 }
 
 /**

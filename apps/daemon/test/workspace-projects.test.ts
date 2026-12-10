@@ -121,7 +121,7 @@ test("the project opened last lists first, and an archived one is left out", () 
   expect(existsSync(a.dir)).toBe(true); // archiving never touches the folder
 });
 
-test("importing sorts by type, never writes over a file, and the copy is read-only", () => {
+test("importing sorts by type, never writes over a file, and the copy is read-only", async () => {
   const ws = db(temp());
   const p = createProject(ws, "Imports", temp());
   const from = temp();
@@ -129,35 +129,39 @@ test("importing sorts by type, never writes over a file, and the copy is read-on
   writeFileSync(join(from, "Inter.ttf"), "a font");
   writeFileSync(join(from, "logo.png"), "a picture");
 
-  expect(importFile(p.dir, join(from, "take.mp4"))).toEqual({
+  expect(await importFile(p.dir, join(from, "take.mp4"))).toEqual({
     kind: "footage",
     path: join("footage", "take.mp4"),
   });
-  expect(importFile(p.dir, join(from, "Inter.ttf")).path).toBe(
+  expect((await importFile(p.dir, join(from, "Inter.ttf"))).path).toBe(
     join("assets", "fonts", "Inter.ttf"),
   );
-  expect(importFile(p.dir, join(from, "logo.png")).path).toBe(
+  expect((await importFile(p.dir, join(from, "logo.png"))).path).toBe(
     join("assets", "pictures", "logo.png"),
   );
   // A sound is music, unless the import says it's footage (a voiceover).
-  expect(importFile(p.dir, FIXTURE).path).toBe(join("assets", "music", "hello.wav"));
-  expect(importFile(p.dir, FIXTURE, { as: "footage" }).path).toBe(join("footage", "hello.wav"));
+  expect((await importFile(p.dir, FIXTURE)).path).toBe(join("assets", "music", "hello.wav"));
+  expect((await importFile(p.dir, FIXTURE, { as: "footage" })).path).toBe(
+    join("footage", "hello.wav"),
+  );
 
   // The same file again is the one already there; a different one with its name gets a number.
-  expect(importFile(p.dir, join(from, "take.mp4")).path).toBe(join("footage", "take.mp4"));
+  expect((await importFile(p.dir, join(from, "take.mp4"))).path).toBe(join("footage", "take.mp4"));
   writeFileSync(join(from, "take.mp4"), "second take, longer");
-  expect(importFile(p.dir, join(from, "take.mp4")).path).toBe(join("footage", "take-2.mp4"));
+  expect((await importFile(p.dir, join(from, "take.mp4"))).path).toBe(
+    join("footage", "take-2.mp4"),
+  );
   expect(readFileSync(join(p.dir, "footage", "take.mp4"), "utf8")).toBe("first take");
 
   expect(statSync(join(p.dir, "footage", "take.mp4")).mode & 0o222).toBe(0);
-  expect(() => importFile(p.dir, join(from, "notes.xyz"))).toThrow("isn't a file");
+  await expect(importFile(p.dir, join(from, "notes.xyz"))).rejects.toThrow("isn't a file");
   writeFileSync(join(from, "notes.xyz"), "?");
-  expect(() => importFile(p.dir, join(from, "notes.xyz"))).toThrow("can't tell what");
+  await expect(importFile(p.dir, join(from, "notes.xyz"))).rejects.toThrow("can't tell what");
   expect(kindOf("A.MOV")).toBe("footage");
 
   // A link leaves the file where it is.
   writeFileSync(join(from, "big.mov"), "big");
-  importFile(p.dir, join(from, "big.mov"), { link: true });
+  await importFile(p.dir, join(from, "big.mov"), { link: true });
   expect(realpathSync(join(p.dir, "footage", "big.mov"))).toBe(join(from, "big.mov"));
 
   expect(library(p.dir).map((i) => `${i.kind} ${i.name}`)).toEqual([
@@ -173,12 +177,12 @@ test("importing sorts by type, never writes over a file, and the copy is read-on
   expect(versions(p.dir).length).toBe(1);
 });
 
-test("a thread reads footage imported after it was made", () => {
+test("a thread reads footage imported after it was made", async () => {
   const home = temp();
   const ws = db(home);
   const p = createProject(ws, "Threads", temp());
   const thread = newThread(p.dir, "idea", threadsHome(home));
-  const { path } = importFile(p.dir, FIXTURE, { as: "footage" });
+  const { path } = await importFile(p.dir, FIXTURE, { as: "footage" });
   expect(statSync(join(thread, path)).size).toBe(statSync(FIXTURE).size);
 });
 
@@ -239,7 +243,7 @@ test("a moved project is the same project, and a copy of one is its own", () => 
   expect(versions(idea).length).toBe(1); // the original's thread is untouched
 });
 
-test("a folder named like a project file, or a link to nothing, is skipped and never followed", () => {
+test("a folder named like a project file, or a link to nothing, is skipped and never followed", async () => {
   const ws = db(temp());
   const folder = join(temp(), "Old");
   const outside = join(temp(), "elsewhere.wav");
@@ -251,7 +255,7 @@ test("a folder named like a project file, or a link to nothing, is skipped and n
   const p = adoptProject(ws, folder);
   expect(videos(p.dir).map((v) => v.name)).toEqual(["project"]);
   // The name is held by a link to nothing: the import takes another name, and writes nothing outside.
-  expect(importFile(p.dir, FIXTURE)).toEqual({
+  expect(await importFile(p.dir, FIXTURE)).toEqual({
     kind: "music",
     path: join("assets", "music", "hello-2.wav"),
   });

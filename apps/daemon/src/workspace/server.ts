@@ -9,6 +9,7 @@ import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts
 import { drafts, type StartDraft } from "./draft.ts";
 import { type AskEngine, engineCalls } from "./engine.ts";
 import type { Probe } from "./hand.ts";
+import { sweep } from "./library.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
 import { type Context, runs } from "./runs.ts";
@@ -54,6 +55,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const dir = o.page ?? PAGE;
   const token = randomBytes(32).toString("hex");
   const ws = workspaceDb(home);
+  for (const p of ws.projects()) sweep(p.dir);
   let server: ReturnType<typeof Bun.serve<undefined>> | undefined;
   const send = (to: string, m: ServerMessage) => server?.publish(to, JSON.stringify(m));
 

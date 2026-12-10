@@ -1,8 +1,7 @@
+import { randomUUID } from "node:crypto";
 import {
-  chmodSync,
   closeSync,
   constants,
-  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -11,9 +10,11 @@ import {
   readFileSync,
   readSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
 } from "node:fs";
+import { chmod, copyFile, link, lstat, rename, rm, utimes } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { relinkThreads } from "@mockingbird/versions";
 import { kindOf, type LibraryKind } from "@mockingbird/wire";
@@ -50,6 +51,65 @@ function same(a: string, b: string): boolean {
   return head(a).equals(head(b));
 }
 
+/** What `link` fails with on a disk with no hard links (FAT, exFAT), or Windows without the right to make one. */
+export const NO_HARD_LINKS = ["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"];
+
+/** `copyNew`'s hidden names, with when each was begun: a copy's own times can be its source's. */
+const PART = /^\.(\d+)-[0-9a-f-]{36}\.part$/;
+
+/**
+ * Removes what a copy cut short by a crash left in the project at `dir`
+ * (#458): only `copyNew`'s names, begun over an hour ago.
+ */
+export function sweep(dir: string): void {
+  for (const folder of [...KINDS.map(folderOf), "renders"]) {
+    try {
+      for (const name of readdirSync(join(dir, folder))) {
+        const begun = Number(PART.exec(name)?.[1]);
+        if (begun < Date.now() - 3_600_000) rmSync(join(dir, folder, name), { force: true });
+      }
+    } catch {
+      // A folder that isn't there, or a file that won't go, is no reason not to start.
+    }
+  }
+}
+
+/**
+ * Copies `from` to `to`, a name nothing holds yet, without holding the
+ * server: a clone where the disk can make one, else a copy off the server's
+ * thread. It's written under a hidden name and given `to` only once whole,
+ * so a half-copied file is never listed. Never through a link, never over a
+ * file that appeared meanwhile: that throws `EEXIST`. `at` is when the
+ * copy says it was changed, `mode` what it may be used for.
+ */
+export async function copyNew(from: string, to: string, o: { mode?: number; at?: Date } = {}) {
+  const part = join(dirname(to), `.${Date.now()}-${randomUUID()}.part`);
+  const flags = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
+  await copyFile(from, part, flags).catch(async (error: NodeJS.ErrnoException) => {
+    // What's there already isn't this call's to remove; half a copy is.
+    if (error.code !== "EEXIST") await rm(part, { force: true });
+    throw error;
+  });
+  try {
+    if (o.at) await utimes(part, new Date(), o.at);
+    try {
+      await link(part, to); // exclusive, and a link at `to` isn't followed
+    } catch (error) {
+      if (!NO_HARD_LINKS.includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      // A disk without hard links (exFAT, FAT): rename, which would replace, so look first.
+      // ponytail: a file that appears between the look and the rename is replaced.
+      if (await lstat(to).catch(() => undefined)) {
+        throw Object.assign(new Error(`${to} exists`), { code: "EEXIST" });
+      }
+      await rename(part, to);
+    }
+    await rm(part, { force: true }); // first: Windows won't remove a read-only file
+    if (o.mode !== undefined) await chmod(to, o.mode);
+  } finally {
+    await rm(part, { force: true });
+  }
+}
+
 export type Imported = { kind: Kind; path: string };
 
 /**
@@ -61,11 +121,11 @@ export type Imported = { kind: Kind; path: string };
  * where the disk can make one (APFS), so it takes no extra space; `link`
  * leaves the file where it is.
  */
-export function importFile(
+export async function importFile(
   dir: string,
   source: string,
   o: { as?: Kind; link?: boolean } = {},
-): Imported {
+): Promise<Imported> {
   const from = resolve(source);
   if (!existsSync(from) || !statSync(from).isFile()) throw new Error(`${source} isn't a file.`);
   const kind = o.as ?? kindOf(from);
@@ -81,16 +141,23 @@ export function importFile(
   // A name starting with a dot is hidden, and the library lists no hidden file (#409).
   const name = basename(from, ext).replace(/^\.+/, "") || "file";
   let to = join(folder, name + ext);
-  // Not existsSync: a link whose file is gone still holds the name, and a copy would follow it out of the project.
-  for (let n = 2; lstatSync(to, { throwIfNoEntry: false }); n++) {
+  for (let n = 2; ; n++) {
+    // Not existsSync: a link whose file is gone still holds the name, and a copy would follow it out of the project.
+    if (!lstatSync(to, { throwIfNoEntry: false })) {
+      if (o.link) {
+        symlinkSync(from, to);
+        break;
+      }
+      try {
+        await copyNew(from, to, { mode: 0o444 }); // every thread reads this file; none may change it
+        break;
+      } catch (error) {
+        // Another import took the name while this one copied: it may be this file.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
     if (existsSync(to) && same(from, to)) return { kind, path: relative(dir, to) };
     to = join(folder, `${name}-${n}${ext}`);
-  }
-  if (o.link) symlinkSync(from, to);
-  else {
-    // Exclusive: never through a link, never over a file that appeared meanwhile.
-    copyFileSync(from, to, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
-    chmodSync(to, 0o444); // every thread reads this file; none may change it
   }
   // A thread links `footage/` and `assets/` when it starts, so one made just now isn't in any yet.
   // The file is in either way: a link that can't be made now is made by the next `linkThreads`.

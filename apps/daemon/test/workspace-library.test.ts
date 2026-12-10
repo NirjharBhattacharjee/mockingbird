@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Imported, Library, State } from "@mockingbird/wire";
+import { PROBES_AT_ONCE } from "../src/workspace/files.ts";
 import { cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
 /** A project's library over the server's routes (#392). */
@@ -523,3 +524,45 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   },
   30_000,
 );
+
+test("a big library is read by a few ffprobes at a time, not one per file at once (#458)", async () => {
+  const { list, project } = await start();
+  const bin = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-probe-")));
+  dirs.push(bin);
+  // A stand-in ffprobe that logs when it starts and ends, and takes a moment.
+  const log = join(bin, "log");
+  const fake = join(bin, "probe.ts");
+  writeFileSync(
+    fake,
+    `import { appendFileSync } from "node:fs";
+appendFileSync(${JSON.stringify(log)}, "s");
+await Bun.sleep(150);
+appendFileSync(${JSON.stringify(log)}, "e");
+console.log("{}");`,
+  );
+  const bun = JSON.stringify(process.execPath);
+  if (process.platform === "win32") {
+    writeFileSync(join(bin, "ffprobe.cmd"), `@${bun} "${fake}" %*\r\n`);
+  } else {
+    writeFileSync(join(bin, "ffprobe"), `#!/bin/sh\nexec ${bun} "${fake}" "$@"\n`, { mode: 0o755 });
+  }
+  const footage = join(project.dir, "footage");
+  for (let i = 0; i < 20; i++) writeFileSync(join(footage, `take-${i}.mp4`), `take ${i}`);
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}${process.platform === "win32" ? ";" : ":"}${path}`;
+  try {
+    expect((await list()).items.length).toBe(21);
+  } finally {
+    process.env.PATH = path;
+  }
+  // Each "s" starts one, each "e" ends one: the most at once is the deepest the log goes.
+  let now = 0;
+  let most = 0;
+  for (const c of readFileSync(log, "utf8")) {
+    now += c === "s" ? 1 : -1;
+    most = Math.max(most, now);
+  }
+  expect(readFileSync(log, "utf8").split("s").length - 1).toBe(21);
+  expect(most).toBeGreaterThan(1);
+  expect(most).toBeLessThanOrEqual(PROBES_AT_ONCE);
+});

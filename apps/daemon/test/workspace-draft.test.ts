@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage } from "@mockingbird/wire";
 import { drafts, engineDraft, type StartDraft } from "../src/workspace/draft.ts";
-import { copyOut, same } from "../src/workspace/renders.ts";
+import { copiesDone, copyOut, same } from "../src/workspace/renders.ts";
 
 /**
  * The real way a draft is made (#384), on a stand-in for the engine: what
@@ -245,6 +245,8 @@ test.skipIf(process.platform === "win32")(
     expect(got).toEqual([about, { ...about, fraction: 0.25 }, { ...about, done: true }]);
     await gone();
     expect(left()).toContain("project-render-1.mp4");
+    // The copy doesn't hold the server, so it can end after the render says it's done.
+    await copiesDone();
     expect(readdirSync(join(project, "renders"))).toEqual(["Film.mp4"]);
     expect(making.rendering("t1")).toBeUndefined();
   },
@@ -316,7 +318,7 @@ test("a full video is copied to the folder the project is in when it finishes, a
   expect(told).toEqual([{ type: "library", project: "p1" }]);
 });
 
-test("two renders of one size and time are both copied, and a copy is still its own source's (#427)", () => {
+test("two renders of one size and time are both copied, and a copy is still its own source's (#427)", async () => {
   const dir = temp();
   const project = temp();
   const at = new Date(1_700_000_000_000);
@@ -329,10 +331,10 @@ test("two renders of one size and time are both copied, and a copy is still its 
     writeFileSync(path, mp4(tail));
     utimesSync(path, at, at);
   }
-  expect(copyOut(dir, project)).toBe(true);
+  expect(await copyOut(dir, project)).toBe(true);
   expect(readdirSync(join(project, "renders")).sort()).toEqual(["a.mp4", "b.mp4"]);
   // Nothing new the second time: each copy matches its own source.
-  expect(copyOut(dir, project)).toBe(false);
+  expect(await copyOut(dir, project)).toBe(false);
   const found = (name: string, path: string) => ({ name, path, at: at.getTime(), bytes: 14 });
   const own = found("a", join(project, "renders", "a.mp4"));
   expect(same(own, found("x", join(dir, "videos", "a", "project-render-1.mp4")))).toBe(true);

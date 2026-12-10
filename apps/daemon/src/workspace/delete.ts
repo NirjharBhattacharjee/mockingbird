@@ -4,6 +4,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { removeThread, removeThreadFolder } from "@mockingbird/versions";
 import type { Drafts } from "./draft.ts";
 import { threadsHome } from "./projects.ts";
+import { copiesDone } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 
 const real = (path: string) => (existsSync(path) ? realpathSync.native(path) : path);
@@ -32,6 +33,8 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
       try {
         await drafts.stop(t.id);
         busy(t.id); // a message sent before the delete began may have started the agent
+        // A finished video may still be being copied out of this folder, which Windows won't remove then.
+        await copiesDone();
         // A hand edit that began before the delete may have started a draft meanwhile.
         await drafts.stop(t.id);
         const project = ctx.ws.project(t.projectId);

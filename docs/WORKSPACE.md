@@ -291,9 +291,9 @@ that isn't a file here, isn't video, sound, a picture or a font, is empty,
 or is footage ffprobe can't read. A name loses a first dot, and the page
 says when a file came in under another name. The desktop app gives the page a file's path. A plain
 browser uploads it first, and that copy is removed once the file is in or refused (`keep: true`
-keeps a refused one for the message it's attached to). The copy into the library is made in the
-server's own process: on one disk a clone and instant, from another disk a big file holds every
-request until it's in.
+keeps a refused one for the message it's attached to). The copy into the library, like one to
+`renders/`, is a clone on one disk, doesn't hold the server from another, and is hidden until
+whole (a crash's leftover goes at a start an hour on). A listing runs a few ffprobes at a time.
 
 Every thread reads the project's `footage/` and `assets/` through links,
 so a file is in each of them as soon as it's in. A project opened from a

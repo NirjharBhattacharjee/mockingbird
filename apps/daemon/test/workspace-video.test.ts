@@ -10,6 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import * as fsp from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent, type Script, scripted } from "@mockingbird/agents";
@@ -18,6 +19,7 @@ import { saveVersion, versions } from "@mockingbird/versions";
 import type { Library, State, ThreadVideo } from "@mockingbird/wire";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
+import { copiesDone } from "../src/workspace/renders.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
 const dirs: string[] = [];
@@ -459,6 +461,8 @@ test("a full render goes to the project's renders once, listed once, and saves u
   };
   await turn();
   await turn(); // a second turn doesn't copy it again
+  // The copy doesn't hold the server: its hidden name is still there until the copy has ended.
+  await copiesDone();
   expect(readdirSync(join(folder, "renders"))).toEqual(["Film.mp4"]);
   expect(readFileSync(join(folder, "renders", "Film.mp4"), "utf8")).toBe(mp4);
 
@@ -479,6 +483,40 @@ test("a full render goes to the project's renders once, listed once, and saves u
   // `full` is a yes or no.
   const odd = await call(`/api/threads/${thread}/render`, { video: "Film", full: "yes" });
   expect(odd.status).toBe(400);
+});
+
+test("copying a full render out doesn't hold the server, and it's listed only once whole (#458)", async () => {
+  const { get, call, thread, dir } = await setup();
+  writeFileSync(join(dir, "videos", "Film", "project-render-1.mp4"), "\0\0\0\x08moov");
+  // A copy to another disk, slowed: it's held until the test lets it finish.
+  let finish = () => {};
+  const held = new Promise<void>((r) => {
+    finish = r;
+  });
+  const copy = fsp.copyFile;
+  const slow = spyOn(fsp, "copyFile").mockImplementation(async (...a) => {
+    await copy(...a);
+    await held;
+  });
+  try {
+    await call(`/api/threads/${thread}/send`, { text: "render it" });
+    for (let i = 0; i < 500 && !slow.mock.calls.length; i++) await Bun.sleep(10);
+    expect(slow).toHaveBeenCalled();
+    const state = (await (await get("/api/state")).json()) as State;
+    // The project's own copies, not the thread's render.
+    const copies = async () => {
+      const at = `/api/projects/${state.projects[0]?.id}/library`;
+      const l = (await (await get(at)).json()) as Library;
+      return l.finished.map((f) => f.name).filter((n) => n.startsWith("renders/"));
+    };
+    expect(await copies()).toEqual([]);
+    finish();
+    for (let i = 0; i < 500 && !(await copies()).length; i++) await Bun.sleep(10);
+    expect(await copies()).toEqual(["renders/Film.mp4"]);
+  } finally {
+    finish();
+    slow.mockRestore();
+  }
 });
 
 /** A JPEG's width, from its first frame header. */
