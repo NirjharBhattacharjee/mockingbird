@@ -8,6 +8,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -480,3 +481,43 @@ test("keeping changes nothing in the project when its version can't be saved", (
   git(dir, ["config", "user.name", "mockingbird"]);
   expect(keep(idea, "Add a title")).toBe("Kept: Add a title");
 });
+
+/** The lock a killed `git commit` leaves, `age` seconds old. */
+const leftLock = (dir: string, age: number) => {
+  const lock = join(dir, ".git", "index.lock");
+  writeFileSync(lock, "");
+  const then = new Date(Date.now() - age * 1000);
+  utimesSync(lock, then, then);
+  return lock;
+};
+
+test("a lock a killed git left is removed, and the version saves", () => {
+  const { dir, file } = project();
+  saveNow(dir);
+  edit(file, [{ op: "remove", id: "c2" }]);
+  const lock = leftLock(dir, 60);
+  expect(saveVersion(dir)).toBeDefined();
+  expect(existsSync(lock)).toBe(false);
+  expect(versions(dir)).toHaveLength(2);
+});
+
+test("a lock that may be in use is kept: a new one, or any while git runs", async () => {
+  const { dir } = project();
+  const lock = leftLock(dir, 0);
+  expect(() => saveNow(dir)).toThrow("index.lock");
+  expect(existsSync(lock)).toBe(true);
+
+  leftLock(dir, 60);
+  // A git that stays running until its input is closed.
+  const other = Bun.spawn(["git", "-C", dir, "cat-file", "--batch"], {
+    stdin: "pipe",
+    stdout: "ignore",
+  });
+  try {
+    expect(() => saveNow(dir)).toThrow("index.lock");
+    expect(existsSync(lock)).toBe(true);
+  } finally {
+    other.stdin.end();
+    await other.exited;
+  }
+}, 15_000);

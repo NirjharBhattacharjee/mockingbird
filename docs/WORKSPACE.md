@@ -207,7 +207,7 @@ ffprobe can't read or that was renamed while measured. A thread with no
 video gets one, named for the project. The library's footage has "Add to
 the timeline" for the open thread, and an empty timeline opens the library.
 `captions` moves the captions up or down, as the edit tool's `set` of them with the rest kept. Selected, the captions list their words from
-`GET /api/threads/:id/captions`, the thread's engine's `transcribe` with `words: true`; a word retyped there is a `fix_word` by its clip and `at`, alone in its change and made by the engine's own `edit` (#408); until it's in, any other change to the thread's video, a message, going back, keeping or deleting is refused; a fix unanswered after a minute is stopped, and the page says so (#450). A change made in the picture (#387) is a `set` of a text's `y` or an
+`GET /api/threads/:id/captions`, the thread's engine's `transcribe` with `words: true`; a word retyped there is a `fix_word` by its clip and `at`, alone in its change and made by the engine's own `edit` (#408); until it's in, any other change to the thread's video, a message, going back, keeping or deleting is refused; a fix unanswered after a minute is stopped, and the page says so (#450) and reads the video again, since the fix may already be written (#454). A change made in the picture (#387) is a `set` of a text's `y` or an
 overlay's `box`. A place has to be inside the picture, and a box at least a
 hundredth of it each way. A box that follows something can't be moved by
 hand, and a video without captions has none to move. Each of those is
@@ -267,7 +267,9 @@ videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to.
 It says `unsaved` when the thread holds changes no version has, such as a
 version that couldn't be saved, and the newest version can then be gone
-back to as well. The server takes control characters out of a title's
+back to as well. A git lock left by a stopped save is removed by the next
+save once it's over 10 seconds old and no git process is running (#454).
+The server takes control characters out of a title's
 words and a thread's or project's name, and a version's note can't hold
 them either. A model has to be one the agent lists, when it lists any, and
 a request whose body isn't a JSON object is refused in words.

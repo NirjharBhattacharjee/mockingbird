@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 
 /**
@@ -201,10 +201,54 @@ export function changes(dir: string, from: string, to: string): Change[] {
   return out;
 }
 
+/** Far longer than any git command mockingbird runs. */
+const STALE_MS = 10_000;
+
+/** Whether a git process is running anywhere on this computer; true when that can't be told. */
+function gitRunning(): boolean {
+  const list =
+    process.platform === "win32" ? ["tasklist", "/NH", "/FO", "CSV"] : ["ps", "-A", "-o", "args="];
+  try {
+    const r = Bun.spawnSync(list, { stdin: "ignore" });
+    // A background daemon (fsmonitor) never exits and never holds the index.
+    return (
+      r.exitCode !== 0 ||
+      r.stdout
+        .toString()
+        .split("\n")
+        .some((l) => /^("|\S*\/)?git(-[\w-]+)?(\.exe"|\s|$)/.test(l) && !l.includes("daemon"))
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** Removes the index lock a killed git left behind, and says whether it did. */
+function unlock(top: string): boolean {
+  const lock = resolve(top, git(top, ["rev-parse", "--git-path", "index.lock"]).out.trim());
+  try {
+    // Stale only if it's old and no git runs: a live one could be waiting on an editor for minutes.
+    if (gitRunning() || Date.now() - statSync(lock).mtimeMs < STALE_MS) return false;
+    rmSync(lock);
+    return true;
+  } catch {
+    return false; // it's gone already, or can't be removed
+  }
+}
+
 /** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
 export function saveNow(dir: string, note?: string): string | undefined {
   const top = projectOf(dir);
   if (!top) return;
+  try {
+    return save(top, note);
+  } catch (error) {
+    if (!(error as Error).message.includes("index.lock") || !unlock(top)) throw error;
+    return save(top, note);
+  }
+}
+
+function save(top: string, note?: string): string | undefined {
   must(top, ["add", "-A"]);
   if (git(top, ["diff", "--cached", "--quiet"]).ok) return; // nothing to save
   const list = changes(top, head(top) ?? "root", "");

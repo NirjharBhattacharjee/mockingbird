@@ -100,8 +100,9 @@ export function wordFixes(
       try {
         await ask({ engine, dir: t.dir, name: "edit", args: { project: file, ops }, limitMs });
       } catch (error) {
-        if ((error as Error).message === TOO_LONG) throw new Refuse(504, STOPPED);
-        throw error;
+        if ((error as Error).message !== TOO_LONG) throw error;
+        ctx.changed(); // it may have written the fix before it was stopped (#454)
+        throw new Refuse(504, STOPPED);
       } finally {
         fixing.delete(t.id);
       }
