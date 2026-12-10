@@ -336,7 +336,7 @@ function make(ctx: any, t: number, m: any): Look {
     stat(s, x, y, o = {}) {
       const { at = 0, dur = 1, count, size = 90, sub, tone = "accent" } = o;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "good" ? PEN.good : PEN.ink;
+      const color = tone === "good" ? INK.good : PEN.ink;
       if (sub) {
         const w = size * 2.6 * u;
         const h = size * 2.3 * u;

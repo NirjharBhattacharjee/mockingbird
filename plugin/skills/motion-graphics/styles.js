@@ -3061,7 +3061,7 @@ function make9(ctx, t0, m) {
           offRegister(() => {
             ctx.save();
             ctx.font = `700 ${Math.round(size * 1.2 * u)}px ${SCRAWL}`;
-            ctx.fillStyle = PINK;
+            ctx.fillStyle = "#E0206F";
             ctx.textAlign = o.align ?? "center";
             ctx.textBaseline = "middle";
             ctx.rotate(0);
@@ -3671,7 +3671,8 @@ function make11(ctx, t0, m) {
       slanted(cx, cy, k, () => {
         if (sub) {
           ctx.font = font(size);
-          const w = ctx.measureText(`${count ? count[1] : ""}${s}`).width + size * 0.4 * u;
+          const last = count ? counting(Number.POSITIVE_INFINITY, 0, 1, count) + s : s;
+          const w = Math.max(ctx.measureText(str).width, ctx.measureText(last).width) + size * 0.4 * u;
           ctx.fillStyle = BLACK2;
           ctx.fillRect(-w / 2, -size * 0.62 * u, w, size * 1.2 * u);
           caps(str, 0, size * 0.03 * u, size, CREAM4);
@@ -4796,7 +4797,7 @@ var PAPER3 = {
 var TEXT2 = {
   ink: "#3A3466",
   accent: "#A86C00",
-  good: "#3BA894",
+  good: "#258573",
   bad: "#BE3418",
   muted: "#7C76A8"
 };
@@ -5074,7 +5075,7 @@ function make15(ctx, t, m) {
             const rr = i % 2 ? r * 0.72 : r;
             return [X(x) + Math.cos(a) * rr, Y(y) + Math.sin(a) * rr];
           });
-          sheet(() => trace(ctx, pts, true), PAPER3.accent);
+          sheet(() => trace(ctx, pts, true), "#F7D77A");
         });
       }
       const value = count ? counting(t, at, dur, count) + s : s;
@@ -6660,7 +6661,7 @@ function make20(ctx, t, m) {
       if (!d)
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "ink" ? THREAD.ink : tone === "accent" ? THREAD.accent : FELT[tone];
+      const color = tone === "good" ? "#9A6A00" : THREAD[tone];
       const edge = tone === "good" ? THREAD.good : "#FBF5EA";
       const [pw, ph] = [size * 2.6 * u, size * 1.3 * u];
       if (tone === "accent")
@@ -7243,7 +7244,7 @@ function make22(ctx, t, m) {
         ctx.fill();
         ctx.restore();
         ctx.font = font(size);
-        ctx.fillStyle = filled && tone !== "accent" && tone !== "good" ? WHITE : NAVY;
+        ctx.fillStyle = NAVY;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, cx, cy + size * 0.04 * u);
@@ -8410,7 +8411,7 @@ function make26(ctx, t, m) {
     ctx.lineTo(left - 20 * u, y - h);
     ctx.closePath();
     ctx.clip();
-    caps(s, left, y, size, tone === "bad" ? "#B8432F" : FILL2[tone], "left");
+    caps(s, left, y, size, tone === "bad" || tone === "accent" ? "#BF4524" : FILL2[tone], "left");
     ctx.restore();
     return w;
   }
@@ -13266,7 +13267,7 @@ function make41(ctx, t0, m) {
           ctx.roundRect(left, Y(y) - h / 2, w, h, h / 2);
         }, 3.5);
         ctx.font = font(size);
-        ctx.fillStyle = tone === "ink" || tone === "muted" ? INK8 : CREAM6;
+        ctx.fillStyle = tone === "good" ? CREAM6 : INK8;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s.toUpperCase(), left + w / 2, Y(y) + 1 * u);
@@ -13600,9 +13601,9 @@ function make42(ctx, t, m) {
       const fill = tone === "good" ? "#2C4C94" : tone === "accent" || tone === "bad" || tone === "ink" ? "#7E1F1A" : "#4A4238";
       ctx.font = `700 ${Math.round(size * u)}px ${SERIF7}`;
       const w = ctx.measureText(s).width + S * 3.5;
-      const h = size * 1.5 * u;
-      plaque(leftOf(X(x), w, align), Y(y) - h / 2, w, h, p * 1.6);
-      setText(s, X(x), Y(y), size, p, fill, "#F3EEE2", align);
+      const left = leftOf(X(x), w, align);
+      plaque(left, Y(y) - size * 0.75 * u - S * 0.6, w, size * 1.5 * u + S * 1.2, p * 1.6);
+      setText(s, left + S * 1.75, Y(y), size, p, fill, "#F3EEE2", "left");
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.35, tone = "accent" } = o;
@@ -17085,9 +17086,9 @@ function make53(ctx, t, m) {
       const tw = crisp(s, px, WHITE2).width;
       const bx = R(align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x));
       let by = R(Y(y) - px / 2 - 3);
-      const over = hit(bx, bx + tw + 8, by, by + px + 6);
-      if (over)
-        by = over[3] + 2;
+      const box = () => hit(bx, bx + tw + 8, by, by + px + 6);
+      for (let o = box();o; o = box())
+        by = o[3] + 2;
       tags.push([bx, bx + tw + 8, by, by + px + 6]);
       const col = tone === "ink" ? WHITE2 : TONE13[tone];
       for (const [fill, g] of [
@@ -17208,7 +17209,7 @@ function make53(ctx, t, m) {
       const cy = R(Y(y));
       const under = hit(cx - r, cx + r, cy - r, cy + r);
       if (under)
-        cx = under[1] + r + 2;
+        cx = under[1] + r + 2 <= w - r ? under[1] + r + 2 : Math.max(r, under[0] - r - 2);
       const line = (pts, col, wid) => {
         c.strokeStyle = col;
         c.lineWidth = wid;
@@ -17258,6 +17259,7 @@ var HUES = {
   ink: ["#2B2F7A", "#3D3A98", "#1E3F8A", "#6A3A8C", "#C2552E"],
   accent: ["#E3A02A", "#F2C640", "#D9742A", "#F7DD7A", "#5B6FC4"],
   gold: ["#8A5608", "#A06A12", "#7A4A0E", "#B07818", "#4A3A8A"],
+  leaf: ["#2A6B36", "#356F2E", "#1F5E7A", "#4E7E2A", "#B8432C"],
   good: ["#3E8E4A", "#6BB04A", "#2F6F8A", "#A8C84A", "#D6533A"],
   bad: ["#D8442E", "#EE6A3A", "#B8304A", "#F29A6A", "#3E8E7A"],
   muted: ["#8A86A8", "#A9A4C0", "#7C9AB0", "#C2B2C8", "#D9C27A"],
@@ -17377,7 +17379,7 @@ function make54(ctx, t, m) {
       ctx.roundRect(left - size * 0.35 * u, y - size * 0.6 * u, w + size * 0.7 * u, size * 1.2 * u, size * 0.5 * u);
       dab("pad", p, "fill", true);
     }
-    const ink = tone === "accent" ? "gold" : tone;
+    const ink = tone === "accent" ? "gold" : tone === "good" ? "leaf" : tone;
     ctx.globalAlpha = 0.8 * p;
     ctx.fillStyle = HUES[ink][0];
     ctx.fillText(s, left, y);
@@ -17858,6 +17860,7 @@ var TONE14 = {
   bad: "#FF3B1F",
   muted: "#F5A623"
 };
+var LETTER4 = { ...TONE14, good: "#0B7F3C" };
 var BANDS = [
   [255, 46, 136],
   [166, 226, 46],
@@ -18017,7 +18020,7 @@ function make56(ctx, t, m) {
       rippled(cx, Y(y), at, () => {
         blob(cx, Y(y), w / 2, h / 2, x * 10 + y);
         ctx.font = font(size);
-        ctx.fillStyle = tone === "ink" ? INK16 : TONE14[tone];
+        ctx.fillStyle = tone === "ink" ? INK16 : LETTER4[tone];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, cx, Y(y) + 1 * u);
@@ -18121,13 +18124,12 @@ function make56(ctx, t, m) {
       const { at = 0, dur = 1, count, size = 80, sub, tone = "accent" } = o;
       const str = count ? counting(t, at, dur, count) + s : s;
       const [cx, cy] = [X(x), Y(y)];
-      if (sub && t >= at) {
+      if (sub && t >= at)
         flower(cx, cy, size * 0.95 * u, at, TONE14.muted, 2);
-      }
       rippled(cx, cy, at, () => {
         if (sub)
           blob(cx, cy, size * 1.25 * u, size * 0.85 * u, 5);
-        bulb(str, cx, cy - (sub ? size * 0.12 * u : 0), size * (sub ? 0.85 : 1), TONE14[tone]);
+        bulb(str, cx, cy - (sub ? size * 0.12 * u : 0), size * (sub ? 0.85 : 1), LETTER4[tone]);
         if (sub) {
           ctx.font = font(size * 0.28);
           ctx.fillStyle = INK16;
@@ -21032,7 +21034,7 @@ function make65(ctx, t, m) {
     stat(s, x, y, o = {}) {
       const { at = 0, dur = 1, count, size = 90, sub, tone = "accent" } = o;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "good" ? PEN.good : PEN.ink;
+      const color = tone === "good" ? INK18.good : PEN.ink;
       if (sub) {
         const w = size * 2.6 * u;
         const h = size * 2.3 * u;
@@ -23379,8 +23381,10 @@ function make72(ctx, t, m) {
       let cx = bx(x);
       const cy = by(y);
       for (const s of spans)
-        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r)
-          cx = s.r / (cw * 0.5) + rx + 1;
+        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r) {
+          const right = s.r / (cw * 0.5) + rx + 1;
+          cx = right + rx <= bw ? right : Math.max(rx, s.l / (cw * 0.5) - rx - 1);
+        }
       if (kind === "check") {
         c.moveTo(cx - rx, cy);
         c.lineTo(cx - rx * 0.2, cy + r * 0.6);
@@ -23725,9 +23729,9 @@ var WATER = "#9CC3DA";
 var WATER_LINE = "#3E7DB0";
 var TONE17 = {
   ink: INK20,
-  accent: WATER_LINE,
+  accent: "#1F5C8E",
   good: "#2F7A45",
-  bad: "#C2352B",
+  bad: "#A12A20",
   muted: "#8C8070"
 };
 var SERIF16 = '"Charis SIL", "Noto Color Emoji", serif';
@@ -24473,7 +24477,7 @@ function make76(ctx, t, m) {
     ctx.beginPath();
     ctx.rect(left, top, w * p, h);
     ctx.clip();
-    ctx.fillStyle = CREAM8;
+    ctx.fillStyle = tone === "bad" ? NAVY7 : CREAM8;
     ctx.fillText(text, left + size * 0.45 * u, Y(y) + u);
     ctx.restore();
   }
@@ -25032,7 +25036,7 @@ var TONE18 = {
 var DEEP3 = {
   ink: "#4A2A7A",
   accent: "#4A2A7A",
-  good: "#1E8F6A",
+  good: "#13684C",
   bad: "#D62E7A",
   muted: "#6A5A9A"
 };
@@ -25982,7 +25986,7 @@ function make80(ctx, t, m) {
       const w = Math.max(ctx.measureText(`${value}0`).width * 1.15, size * 2.4 * u);
       const h = size * 1.35 * u;
       const fill = tone === "ink" ? CREAM9 : CUBE[tone][1];
-      const ink = BROWN2;
+      const ink = tone === "bad" ? CREAM9 : BROWN2;
       ctx.fillStyle = CUBE[tone === "ink" ? "muted" : tone][2];
       ctx.fillRect(X(x) - w / 2 + 8 * u, cy - h / 2 + 8 * u, w, h);
       ctx.fillStyle = fill;
@@ -26563,7 +26567,7 @@ var NAVY8 = "#000080";
 var TONE19 = {
   ink: "#000000",
   accent: NAVY8,
-  good: "#008000",
+  good: "#006000",
   bad: "#C00000",
   muted: "#808080"
 };
@@ -27488,9 +27492,9 @@ var x_ray_default = {
 // plugin/skills/motion-graphics/styles/y2k-chrome.ts
 var TONE21 = {
   ink: "#3A3F7A",
-  accent: "#7A6CFF",
-  good: "#22B573",
-  bad: "#FF4D7D",
+  accent: "#5A4BE0",
+  good: "#138A55",
+  bad: "#D92E5E",
   muted: "#9A95C8"
 };
 var ROUND8 = '"Nunito", "Noto Color Emoji", sans-serif';

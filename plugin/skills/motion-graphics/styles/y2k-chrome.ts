@@ -20,9 +20,9 @@ import {
 
 const TONE: Record<Tone, string> = {
   ink: "#3A3F7A",
-  accent: "#7A6CFF",
-  good: "#22B573",
-  bad: "#FF4D7D",
+  accent: "#5A4BE0",
+  good: "#138A55",
+  bad: "#D92E5E",
   muted: "#9A95C8",
 };
 const ROUND = '"Nunito", "Noto Color Emoji", sans-serif';

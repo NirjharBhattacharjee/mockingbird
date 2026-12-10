@@ -240,10 +240,12 @@ function make(ctx: any, t: number, m: any): Look {
       const rx = r * 0.8;
       let cx = bx(x);
       const cy = by(y);
-      // Beside a label, not on top of it.
+      // Beside a label, not on top of it: to its right, or its left if the right is off the page.
       for (const s of spans)
-        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r)
-          cx = s.r / (cw * 0.5) + rx + 1;
+        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r) {
+          const right = s.r / (cw * 0.5) + rx + 1;
+          cx = right + rx <= bw ? right : Math.max(rx, s.l / (cw * 0.5) - rx - 1);
+        }
       if (kind === "check") {
         c.moveTo(cx - rx, cy);
         c.lineTo(cx - rx * 0.2, cy + r * 0.6);

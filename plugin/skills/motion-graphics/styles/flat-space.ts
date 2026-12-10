@@ -219,7 +219,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fill();
         ctx.restore();
         ctx.font = font(size);
-        ctx.fillStyle = filled && tone !== "accent" && tone !== "good" ? WHITE : NAVY;
+        ctx.fillStyle = NAVY;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, cx, cy + size * 0.04 * u);

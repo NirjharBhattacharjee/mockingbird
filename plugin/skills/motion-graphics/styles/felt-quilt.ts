@@ -441,7 +441,7 @@ function make(ctx: any, t: number, m: any): Look {
       const d = drop(at);
       if (!d) return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "ink" ? THREAD.ink : tone === "accent" ? THREAD.accent : FELT[tone];
+      const color = tone === "good" ? "#9A6A00" : THREAD[tone]; // numbers in thread shades, gold deepened
       const edge = tone === "good" ? THREAD.good : "#FBF5EA";
       // An accent number sits on a cream felt patch so the pink reads on any print.
       const [pw, ph] = [size * 2.6 * u, size * 1.3 * u];

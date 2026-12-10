@@ -209,12 +209,12 @@ function make(ctx: any, t: number, m: any): Look {
           : tone === "accent" || tone === "bad" || tone === "ink"
             ? "#7E1F1A"
             : "#4A4238";
-      // On a plaque, so the gold ground never shows through the letters.
+      // The plaque is cut to the text, padded both sides, so no tile touches a letter.
       ctx.font = `700 ${Math.round(size * u)}px ${SERIF}`;
       const w = ctx.measureText(s).width + S * 3.5;
-      const h = size * 1.5 * u;
-      plaque(leftOf(X(x), w, align), Y(y) - h / 2, w, h, p * 1.6);
-      setText(s, X(x), Y(y), size, p, fill, "#F3EEE2", align);
+      const left = leftOf(X(x), w, align);
+      plaque(left, Y(y) - size * 0.75 * u - S * 0.6, w, size * 1.5 * u + S * 1.2, p * 1.6);
+      setText(s, left + S * 1.75, Y(y), size, p, fill, "#F3EEE2", "left");
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.35, tone = "accent" } = o;

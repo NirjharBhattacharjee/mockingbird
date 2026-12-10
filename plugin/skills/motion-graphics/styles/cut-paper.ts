@@ -29,7 +29,7 @@ const PAPER: Record<Tone, string> = {
 const TEXT: Record<Tone, string> = {
   ink: "#3A3466",
   accent: "#A86C00",
-  good: "#3BA894",
+  good: "#258573",
   bad: "#BE3418",
   muted: "#7C76A8",
 };
@@ -372,7 +372,7 @@ function make(ctx: any, t: number, m: any): Look {
             const rr = i % 2 ? r * 0.72 : r;
             return [X(x) + Math.cos(a) * rr, Y(y) + Math.sin(a) * rr];
           });
-          sheet(() => trace(ctx, pts, true), PAPER.accent);
+          sheet(() => trace(ctx, pts, true), "#F7D77A");
         });
       }
       const value = count ? counting(t, at, dur, count) + s : s;

@@ -111,7 +111,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.beginPath();
     ctx.rect(left, top, w * p, h);
     ctx.clip();
-    ctx.fillStyle = CREAM;
+    ctx.fillStyle = tone === "bad" ? NAVY : CREAM;
     ctx.fillText(text, left + size * 0.45 * u, Y(y) + u);
     ctx.restore();
   }

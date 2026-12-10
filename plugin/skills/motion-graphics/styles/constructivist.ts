@@ -266,7 +266,10 @@ function make(ctx: any, t0: number, m: any): Look {
       slanted(cx, cy, k, () => {
         if (sub) {
           ctx.font = font(size);
-          const w = ctx.measureText(`${count ? count[1] : ""}${s}`).width + size * 0.4 * u;
+          // Wide enough for the value now and the value it counts to.
+          const last = count ? counting(Number.POSITIVE_INFINITY, 0, 1, count) + s : s;
+          const w =
+            Math.max(ctx.measureText(str).width, ctx.measureText(last).width) + size * 0.4 * u;
           ctx.fillStyle = BLACK;
           ctx.fillRect(-w / 2, -size * 0.62 * u, w, size * 1.2 * u);
           caps(str, 0, size * 0.03 * u, size, CREAM);

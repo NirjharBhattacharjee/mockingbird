@@ -27,7 +27,7 @@ const TONE: Record<Tone, string> = {
 const DEEP: Record<Tone, string> = {
   ink: "#4A2A7A",
   accent: "#4A2A7A",
-  good: "#1E8F6A",
+  good: "#13684C",
   bad: "#D62E7A",
   muted: "#6A5A9A",
 };

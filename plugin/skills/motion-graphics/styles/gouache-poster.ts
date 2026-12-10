@@ -135,7 +135,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.lineTo(left - 20 * u, y - h);
     ctx.closePath();
     ctx.clip();
-    caps(s, left, y, size, tone === "bad" ? "#B8432F" : FILL[tone], "left"); // deeper than the paint, to read on cream
+    caps(s, left, y, size, tone === "bad" || tone === "accent" ? "#BF4524" : FILL[tone], "left"); // deeper than the paint, to read on cream
     ctx.restore();
     return w;
   }

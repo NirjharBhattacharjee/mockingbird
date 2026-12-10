@@ -28,17 +28,38 @@ const PER = TEXTS.length * 2 + 2;
  * it. 3:1 is WCAG's floor for large text, and on a phone these are all large.
  */
 const MIN_CONTRAST = 3;
-/** How far a pixel's grey has to move to count as changed. */
+/** Texts a style builds from lines rather than letters, so it has none to leave out. */
+const LINE_TEXT: Record<string, string[]> = {
+  "cross-stitch": TEXTS,
+  "etch-sketch": TEXTS,
+  "vector-arcade": TEXTS,
+  "string-art": ["92%"],
+  "light-painting": ["92%"],
+};
+/** How far a pixel's red, green or blue has to move to count as changed. */
 const CHANGED = 24;
 
 const motion = join(import.meta.dir, "../../../plugin/skills/motion-graphics");
 const stills = process.env.MOCKINGBIRD_STILLS;
 
-/** WCAG relative luminance of an 8-bit grey value. */
-const lum = (v: number) => {
+/** One frame's pixels, three bytes (red, green, blue) each. */
+type Frame = Uint8Array;
+const linear = (v: number) => {
   const c = v / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
+/** WCAG relative luminance of pixel `i`. */
+const lum = (f: Frame, i: number) =>
+  0.2126 * linear(f[3 * i] as number) +
+  0.7152 * linear(f[3 * i + 1] as number) +
+  0.0722 * linear(f[3 * i + 2] as number);
+/** How far pixel `i` moved between two frames, in its most-changed channel. */
+const moved = (a: Frame, b: Frame, i: number) =>
+  Math.max(
+    Math.abs((a[3 * i] as number) - (b[3 * i] as number)),
+    Math.abs((a[3 * i + 1] as number) - (b[3 * i + 1] as number)),
+    Math.abs((a[3 * i + 2] as number) - (b[3 * i + 2] as number)),
+  );
 
 const median = (values: number[]) => {
   const s = [...values].sort((a, b) => a - b);
@@ -46,24 +67,38 @@ const median = (values: number[]) => {
 };
 
 /**
- * The contrast between a text's letters and what's under them: of the pixels
- * the letters changed, the half they changed most (the strokes, not their
- * soft edges), with the median grey of each frame there. `null` when the text
- * drew no letters (a style that builds its numbers from lines), and 0 when it
- * changed nothing at all.
+ * The WCAG contrast between a text's letters and what's under them: of the
+ * pixels the letters changed inside the box the text drew in (so a header or
+ * readout elsewhere doesn't count), the half they changed most (the strokes,
+ * not their soft edges), with the median luminance of each frame there.
+ * `null` when the text drew no letters, and 0 when it changed nothing at all.
  */
-export function contrast(base: Uint8Array, text: Uint8Array, noLetters: Uint8Array): number | null {
-  if (!text.some((v, i) => Math.abs(v - (base[i] as number)) >= CHANGED)) return 0;
-  const moved: [number, number][] = [];
-  for (let i = 0; i < text.length; i++) {
-    const d = Math.abs((text[i] as number) - (noLetters[i] as number));
-    if (d >= CHANGED) moved.push([d, i]);
+export function contrast(base: Frame, text: Frame, noLetters: Frame): number | null {
+  let [x0, y0, x1, y1] = [W, H, -1, -1];
+  for (let i = 0; i < W * H; i++) {
+    if (moved(text, base, i) < CHANGED) continue;
+    const [x, y] = [i % W, Math.floor(i / W)];
+    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   }
-  if (moved.length < 20) return null;
-  const strokes = moved.sort((a, b) => b[0] - a[0]).slice(0, Math.ceil(moved.length / 2));
-  const ink = lum(median(strokes.map(([, i]) => text[i] as number)));
-  const under = lum(median(strokes.map(([, i]) => noLetters[i] as number)));
+  if (x1 < 0) return 0;
+  const letters: [number, number][] = [];
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const d = moved(text, noLetters, y * W + x);
+      if (d >= CHANGED) letters.push([d, y * W + x]);
+    }
+  if (letters.length < 20) return null;
+  const strokes = letters.sort((a, b) => b[0] - a[0]).slice(0, Math.ceil(letters.length / 2));
+  const ink = median(strokes.map(([, i]) => lum(text, i)));
+  const under = median(strokes.map(([, i]) => lum(noLetters, i)));
   return (Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05);
+}
+
+/** A frame's spread of luminance, 0-255: near 0 when it's one flat colour. */
+function spread(f: Frame): number {
+  const l = Array.from({ length: W * H }, (_, i) => lum(f, i) * 255);
+  const mean = l.reduce((a, v) => a + v, 0) / l.length;
+  return Math.sqrt(l.reduce((a, v) => a + (v - mean) ** 2, 0) / l.length);
 }
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integration)", () => {
@@ -88,12 +123,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
         const f = m.frame % ${PER};
         const all = f === ${PER - 1};
         const only = f > ${n} ? f - ${n} : f;
+        // A frame without letters goes without for all of it: some styles queue
+        // their letters and draw them in finish().
+        globalThis.__noLetters = !all && f > ${n};
         let k = 0;
-        const say = (draw) => (...a) => {
-          if (!all && ++k !== only) return;
-          globalThis.__noLetters = !all && f > ${n};
-          try { return draw(...a); } finally { globalThis.__noLetters = false; }
-        };
+        const say = (draw) => (...a) => (all || ++k === only ? draw(...a) : undefined);
         const look = { ...full, title: say(full.title), label: say(full.label), stat: say(full.stat) };`,
       )
       .replace(
@@ -116,53 +150,76 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
       duration: ids.length * PER,
       fonts: fontFaces(),
     });
-    const raw = Bun.spawnSync([
-      "ffmpeg",
-      "-v",
-      "error",
-      "-i",
-      out,
-      "-f",
-      "rawvideo",
-      "-pix_fmt",
-      "gray",
-      "-",
-    ]).stdout;
-    const frame = (f: number) => raw.subarray(f * W * H, (f + 1) * W * H);
-    expect(raw.length).toBe(ids.length * PER * W * H);
+    // The frames as RGB, a style's worth at a time: all of them at once would be gigabytes.
+    const ffmpeg = Bun.spawn(
+      ["ffmpeg", "-v", "error", "-i", out, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+      {
+        stdout: "pipe",
+      },
+    );
+    const size = W * H * 3;
+    const reader = ffmpeg.stdout.getReader();
+    let held = new Uint8Array(0);
+    async function next(bytes: number): Promise<Uint8Array> {
+      while (held.length < bytes) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error(`the render ended early, ${held.length} of ${bytes} bytes`);
+        const more = new Uint8Array(held.length + value.length);
+        more.set(held);
+        more.set(value, held.length);
+        held = more;
+      }
+      const got = held.slice(0, bytes);
+      held = held.slice(bytes);
+      return got;
+    }
 
     const problems: string[] = [];
-    for (const [s, id] of ids.entries()) {
-      const at = s * PER;
-      const base = frame(at);
-      const mean = base.reduce((a, v) => a + v, 0) / base.length;
-      const spread = Math.sqrt(base.reduce((a, v) => a + (v - mean) ** 2, 0) / base.length);
-      if (spread < 4)
-        problems.push(`${id}: the frame is blank (one flat grey ${Math.round(mean)})`);
+    for (const id of ids) {
+      const style = await next(size * PER);
+      const frame = (f: number): Frame => style.subarray(f * size, (f + 1) * size);
+      const base = frame(0);
+      for (const [which, f] of [
+        ["without text", base],
+        ["with all its text", frame(PER - 1)],
+      ] as const)
+        if (spread(f) < 4) problems.push(`${id}: the frame ${which} is blank`);
       for (const [k, name] of TEXTS.entries()) {
-        const c = contrast(base, frame(at + 1 + k), frame(at + 1 + n + k));
+        const c = contrast(base, frame(1 + k), frame(1 + n + k));
         if (c === 0) problems.push(`${id}: "${name}" doesn't show`);
-        else if (c !== null && c < MIN_CONTRAST)
-          problems.push(`${id}: "${name}" contrast ${c.toFixed(1)}:1`);
+        else if (c === null) {
+          // Only a style that builds this text from lines may draw no letters.
+          if (!LINE_TEXT[id]?.includes(name)) problems.push(`${id}: "${name}" drew no letters`);
+        } else if (c < MIN_CONTRAST) problems.push(`${id}: "${name}" contrast ${c.toFixed(1)}:1`);
       }
       if (stills) {
         mkdirSync(stills, { recursive: true });
-        const pick = `select=eq(n\\,${at + PER - 1})`;
-        Bun.spawnSync([
-          "ffmpeg",
-          "-v",
-          "error",
-          "-y",
-          "-i",
-          out,
-          "-vf",
-          pick,
-          "-frames:v",
-          "1",
-          join(stills, `${id}.png`),
-        ]);
+        const all = frame(PER - 1);
+        const png = Bun.spawn(
+          [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            `${W}x${H}`,
+            "-i",
+            "-",
+            join(stills, `${id}.png`),
+          ],
+          { stdin: "pipe" },
+        );
+        png.stdin.write(all);
+        await png.stdin.end();
+        await png.exited;
       }
     }
+    expect(held.length).toBe(0);
+    expect((await reader.read()).done).toBe(true);
     expect(problems).toEqual([]);
   }, 600_000);
 });

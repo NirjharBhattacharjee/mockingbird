@@ -126,10 +126,13 @@ already in the project folder to W.
 Say in one line, in your notes, how each look uses its two cards.
 
 **Type comes from the fonts mockingbird ships** (the motion-graphics
-playbook lists them, under Themes). The board renders offline, so any other
-font draws as a fallback, and `look`'s result ends with a warning naming it.
+playbook lists them, under Themes) or ones the user put in
+`~/.mockingbird/fonts/user/`. The board renders offline, so any other font
+draws as a fallback, and `look`'s result ends with a warning naming it.
 Change the look when you see one; don't show the user a board in the wrong
-type.
+type. If the warning names a font mockingbird ships, its fonts aren't
+installed: ask the user to approve `mockingbird models pull chrome`, then
+draw the board again.
 
 ### Never
 

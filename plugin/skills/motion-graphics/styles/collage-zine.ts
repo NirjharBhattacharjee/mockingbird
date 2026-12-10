@@ -257,7 +257,7 @@ function make(ctx: any, t0: number, m: any): Look {
           offRegister(() => {
             ctx.save();
             ctx.font = `700 ${Math.round(size * 1.2 * u)}px ${SCRAWL}`;
-            ctx.fillStyle = PINK;
+            ctx.fillStyle = "#E0206F"; // PINK, deeper so it reads on the sheet
             ctx.textAlign = o.align ?? "center";
             ctx.textBaseline = "middle";
             ctx.rotate(0);

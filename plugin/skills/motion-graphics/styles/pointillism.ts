@@ -19,20 +19,23 @@ import {
 } from "./look.ts";
 
 /** The hues each tone is broken into: dominant first, then its neighbours and complement. */
-const HUES: Record<Tone | "gold" | "pad" | "sky" | "water" | "grass" | "path", string[]> = {
-  ink: ["#2B2F7A", "#3D3A98", "#1E3F8A", "#6A3A8C", "#C2552E"],
-  accent: ["#E3A02A", "#F2C640", "#D9742A", "#F7DD7A", "#5B6FC4"],
-  // accent's darker shade, for lettering (the bright yellow vanishes on the pad)
-  gold: ["#8A5608", "#A06A12", "#7A4A0E", "#B07818", "#4A3A8A"],
-  good: ["#3E8E4A", "#6BB04A", "#2F6F8A", "#A8C84A", "#D6533A"],
-  bad: ["#D8442E", "#EE6A3A", "#B8304A", "#F29A6A", "#3E8E7A"],
-  muted: ["#8A86A8", "#A9A4C0", "#7C9AB0", "#C2B2C8", "#D9C27A"],
-  pad: ["#F4E6D2", "#F8EEDD", "#EBD7CE", "#E9E2EE", "#F2D6C0"],
-  sky: ["#8FB2E0", "#B8CBEA", "#E8C9D8", "#F3E2C4", "#6E92D0", "#C7D9F0"],
-  water: ["#3E6CB8", "#5C8AD0", "#2F4E9A", "#8FB0E0", "#E2B48A", "#6A5AA8"],
-  grass: ["#4E9A3E", "#7AB848", "#3A7A4E", "#A8C850", "#E0B24A", "#2E5E8A"],
-  path: ["#E8C8A8", "#F2D8C0", "#D8A890", "#C8B8D8", "#F0E0B0"],
-};
+const HUES: Record<Tone | "gold" | "leaf" | "pad" | "sky" | "water" | "grass" | "path", string[]> =
+  {
+    ink: ["#2B2F7A", "#3D3A98", "#1E3F8A", "#6A3A8C", "#C2552E"],
+    accent: ["#E3A02A", "#F2C640", "#D9742A", "#F7DD7A", "#5B6FC4"],
+    // accent's darker shade, for lettering (the bright yellow vanishes on the pad)
+    gold: ["#8A5608", "#A06A12", "#7A4A0E", "#B07818", "#4A3A8A"],
+    // good's darker shade, for lettering on the pad
+    leaf: ["#2A6B36", "#356F2E", "#1F5E7A", "#4E7E2A", "#B8432C"],
+    good: ["#3E8E4A", "#6BB04A", "#2F6F8A", "#A8C84A", "#D6533A"],
+    bad: ["#D8442E", "#EE6A3A", "#B8304A", "#F29A6A", "#3E8E7A"],
+    muted: ["#8A86A8", "#A9A4C0", "#7C9AB0", "#C2B2C8", "#D9C27A"],
+    pad: ["#F4E6D2", "#F8EEDD", "#EBD7CE", "#E9E2EE", "#F2D6C0"],
+    sky: ["#8FB2E0", "#B8CBEA", "#E8C9D8", "#F3E2C4", "#6E92D0", "#C7D9F0"],
+    water: ["#3E6CB8", "#5C8AD0", "#2F4E9A", "#8FB0E0", "#E2B48A", "#6A5AA8"],
+    grass: ["#4E9A3E", "#7AB848", "#3A7A4E", "#A8C850", "#E0B24A", "#2E5E8A"],
+    path: ["#E8C8A8", "#F2D8C0", "#D8A890", "#C8B8D8", "#F0E0B0"],
+  };
 const FACE = '"Playfair Display", "Noto Color Emoji", serif';
 
 function make(ctx: any, t: number, m: any): Look {
@@ -205,7 +208,7 @@ function make(ctx: any, t: number, m: any): Look {
       dab("pad", p, "fill", true); // solid under the dots, so the busy ground never shows
     }
     // Solid underpainting faintly, then the dabs on top.
-    const ink = tone === "accent" ? "gold" : tone;
+    const ink = tone === "accent" ? "gold" : tone === "good" ? "leaf" : tone;
     ctx.globalAlpha = 0.8 * p;
     ctx.fillStyle = HUES[ink][0] as string;
     ctx.fillText(s, left, y);

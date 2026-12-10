@@ -316,7 +316,8 @@ function make(ctx: any, t: number, m: any): Look {
       const w = Math.max(ctx.measureText(`${value}0`).width * 1.15, size * 2.4 * u);
       const h = size * 1.35 * u;
       const fill = tone === "ink" ? CREAM : CUBE[tone][1];
-      const ink = BROWN;
+      // Brown reads on the pale panels; the red one needs cream.
+      const ink = tone === "bad" ? CREAM : BROWN;
       ctx.fillStyle = CUBE[tone === "ink" ? "muted" : tone][2];
       ctx.fillRect(X(x) - w / 2 + 8 * u, cy - h / 2 + 8 * u, w, h);
       ctx.fillStyle = fill;
