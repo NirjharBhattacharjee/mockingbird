@@ -6,8 +6,9 @@ import { buildPage, launch, type Page } from "./browser.ts";
 /**
  * Dragging on the timeline (#407), in the pinned headless Chrome on the
  * in-page fake server (`?fake`): a text's and an overlay's ends, and a clip
- * to a new place. And a title dragged anywhere in the picture (#462). With MOCKINGBIRD_SHOTS set to a folder, it saves a
- * screenshot there of a clip mid-drag.
+ * to a new place. And a title dragged anywhere in the picture (#462). With
+ * MOCKINGBIRD_SHOTS set to a folder, it saves a screenshot there of a clip
+ * mid-drag.
  */
 
 const PANEL = `document.querySelector('section[aria-label="Video"]')`;
@@ -39,7 +40,7 @@ async function drag(page: Page, at: { x: number; y: number }, by: number, during
   await page.mouse("up", at.x + by, at.y);
 }
 
-describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on the timeline", () => {
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on timeline and picture", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let server: ReturnType<typeof Bun.serve>;
 
@@ -208,17 +209,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("dragging on the timeline"
     await page.mouse("move", from.x + 60, from.y + 40);
     await page.eval(`${title}.releasePointerCapture(1)`);
     await page.mouse("move", from.x + 90, from.y + 60);
-    await page.mouse("up", from.x + 90, from.y + 60);
+    // Let go over the title again, so the release is a click on it.
+    await page.mouse("move", from.x + 10, from.y);
+    await page.mouse("up", from.x + 10, from.y);
     await Bun.sleep(800);
     expect(await versions(page)).toBe(start + 2);
     expect((await where()).x).toBeCloseTo(nudged.x, 2);
 
-    // Letting go off the title was a click on the picture, which let go of it. The next click works.
-    expect(await page.eval<string>(`${title}.getAttribute("aria-pressed")`)).toBe("false");
+    // The release didn't let go of the title. The next click does.
+    expect(await page.eval<string>(`${title}.getAttribute("aria-pressed")`)).toBe("true");
     await page.mouse("move", from.x, from.y);
     await page.mouse("down", from.x, from.y);
     await page.mouse("up", from.x, from.y);
-    await page.until(`${title}.getAttribute("aria-pressed") === "true"`);
+    await page.until(`${title}.getAttribute("aria-pressed") === "false"`);
     expect(await versions(page)).toBe(start + 2);
   }, 30_000);
 });

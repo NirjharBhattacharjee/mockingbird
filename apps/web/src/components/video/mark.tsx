@@ -82,6 +82,8 @@ export function MarkButton(props: {
   const drop = () => {
     if (!drag.current) return;
     drag.current = undefined;
+    // Let go over the mark, it still gets a click: the selection stays as it was.
+    spent.current = true;
     show(undefined);
   };
   const gone = (e: PointerEvent, d: NonNullable<typeof drag.current>) =>
