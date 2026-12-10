@@ -8,7 +8,7 @@ import type {
   VersionInfo,
 } from "@mockingbird/wire";
 import { applyOps, videoFor } from "./fake-hand";
-import { FONTS, texts } from "./fake-text";
+import { FONTS, PINNED, texts, title } from "./fake-text";
 
 /**
  * The fake server's video side: canned renders, versions and a timeline for
@@ -214,7 +214,8 @@ const empty = (): ThreadVideo => ({
   outputs: [],
   versions: [],
   timelines: [],
-  fonts: FONTS,
+  // Only the first project's library has fonts.
+  fonts: PINNED,
   canKeep: false,
 });
 
@@ -233,7 +234,7 @@ export function fakeVideo(o: {
     let v = videos.get(thread);
     if (!v) {
       v = thread === "t1" || thread === "t2" ? rich(now) : empty();
-      if (thread === "t4") v.timelines = [rough()];
+      if (thread === "t4") v.timelines = [{ ...rough(), texts: [title()] }];
       if (thread === "t6") {
         // A look board is the newest render, and of no video's timeline (#420).
         const board = { name: "videos/Episode 12/look-board-1.mp4", url: "", bytes: 1 };

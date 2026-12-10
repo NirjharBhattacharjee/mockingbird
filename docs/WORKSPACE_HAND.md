@@ -73,7 +73,8 @@ centred across, without `size` or `font` it's set as the captions are.
 `ThreadVideo.fonts` lists what a text can be set in by name: the pinned
 families first, then the fonts in the project's `assets/fonts`, found from
 the thread the way the edit tool finds them, so a font imported into the
-library is offered the next time the page asks for the video. A library
+library is offered once the page hears the library changed, since it then
+asks for the video again. A library
 font named like a pinned family is listed once, since the pinned one wins. Of two library
 fonts whose names differ only in case, only the one the name finds is
 listed. A text's font is saved by its listed name, however it was typed.
@@ -86,3 +87,14 @@ that's neither pinned nor in the library can't be used. The font is
 checked by the edit tool's own `checkFonts`, as the change is saved, so
 nothing is changed when it's refused. A font that goes missing later stays
 in the project file, and the render draws the text in the default.
+
+With a text selected, the inspector has a Size field and a Font list (#463).
+The size is times the captions' size, typed with a point or a comma; one
+outside 0.25 to 4, or that isn't a number, is refused on the page with a
+sentence and never sent. The list is `ThreadVideo.fonts`, each name drawn
+in its own font: a library font from its file, as the library draws it, and
+a pinned family by its name, which shows in that font only where it's
+installed on the computer. With no font in the library, the list's first
+line says fonts added to the library show up here, and picking it opens the
+library. A size typed or a font picked is one `set`, saved as a version
+like the other fields.

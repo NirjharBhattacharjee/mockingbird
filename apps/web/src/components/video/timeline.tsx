@@ -215,6 +215,8 @@ export function TimelineView(props: {
               kind={picked.kind}
               bar={bar}
               tl={tl}
+              fonts={video.fonts}
+              project={thread.project}
               time={props.time}
               disabled={off}
               locked={working}

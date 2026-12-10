@@ -9,6 +9,7 @@ import {
   remove,
   secondsOf,
   show,
+  sizeTo,
   slot,
   spanOf,
   split,
@@ -376,4 +377,18 @@ test("a change by hand starts a draft, and a newer one takes over", async () => 
   expect(said.filter((m) => m.fraction === undefined && !m.done)).toHaveLength(2);
   expect(said.filter((m) => m.done)).toHaveLength(1);
   expect((await tl()).v.outputs).toHaveLength(before + 1);
+});
+
+test("a text's size takes a decimal comma, and one past four is refused with a sentence (#463)", () => {
+  expect(sizeTo(text, "2,5")).toEqual([{ op: "set", id: "t1", size: 2.5 }]);
+  expect(sizeTo(text, "0.25")).toEqual([{ op: "set", id: "t1", size: 0.25 }]);
+  const refused =
+    "A text can be from a quarter to four times the size of the captions. Type a size from 0.25 to 4.";
+  expect(sizeTo(text, "6")).toBe(refused);
+  expect(sizeTo(text, "0.1")).toBe(refused);
+  expect(sizeTo(text, "big")).toBe("That isn't a size. Type one such as 1.5.");
+  // Nothing typed, or the size it already is (1 when it has none), asks for nothing.
+  expect(sizeTo(text, " ")).toEqual([]);
+  expect(sizeTo(text, "1")).toEqual([]);
+  expect(sizeTo({ ...text, size: 2 }, "2", true)).toEqual([{ op: "set", id: "t1", size: 2 }]);
 });

@@ -34,11 +34,33 @@ const ENDS_BEFORE = (n: number) => `That's before it starts. Make the end ${say(
  * `4,5` is 4.5 (#423).
  */
 export function secondsOf(typed: string): number | string | undefined {
+  const n = decimal(typed);
+  return Number.isNaN(n) ? "That isn't a number of seconds. Type one such as 4.5." : n;
+}
+
+/** What's typed as a number, with a comma for the decimal point: NaN when it isn't one. */
+function decimal(typed: string): number | undefined {
   const s = typed.trim().replace(",", ".");
   if (s === "") return;
-  return /^-?(\d+(?:\.\d*)?|\.\d+)$/.test(s)
-    ? Number(s)
-    : "That isn't a number of seconds. Type one such as 4.5.";
+  return /^-?(\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : Number.NaN;
+}
+
+/** How big a text can be, times the captions' size, as the edit tool keeps it (#461). */
+export const SIZE = [0.25, 4] as const;
+
+/**
+ * A text's size as typed (#463), where 1 is the captions' size, or why it
+ * can't be. A comma works as the decimal point, and nothing typed changes nothing.
+ */
+export function sizeTo(bar: Bar, typed: string, again = false): HandOp[] | string {
+  const n = decimal(typed);
+  if (n === undefined) return [];
+  if (Number.isNaN(n)) return "That isn't a size. Type one such as 1.5.";
+  if (n < SIZE[0] || n > SIZE[1]) {
+    return "A text can be from a quarter to four times the size of the captions. Type a size from 0.25 to 4.";
+  }
+  const size = round(n);
+  return !again && size === (bar.size ?? 1) ? [] : [{ op: "set", id: bar.id, size }];
 }
 
 /**

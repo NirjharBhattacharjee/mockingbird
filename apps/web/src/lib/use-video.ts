@@ -20,7 +20,8 @@ export type VideoState = {
 /**
  * The open thread's video: fetched when the thread opens, and again when one
  * of its turns ends, a tool finishes, the thread is sent whole or the
- * projects and threads change (another thread may have kept its edit),
+ * projects and threads change (another thread may have kept its edit) or a
+ * library does (its fonts are the video's to offer),
  * since any of those may mean a render or a version. A `render` message
  * moves the draft's progress along, and one without a fraction (started,
  * done) fetches again. The last answer stays on screen while the next is on its way.
@@ -76,6 +77,8 @@ export function useVideo(t: Transport, thread: string | undefined): VideoState {
     const off = t.subscribe((m) => {
       // A project or thread changed: the video may have been kept from another thread (#421).
       if (m.type === "state") return soon.current();
+      // A font brought into the library can be picked for a text (#463).
+      if (m.type === "library") return soon.current();
       if (!("thread" in m) || m.thread !== thread) return;
       // A whole thread arrives after a reconnect, when items may have been missed.
       if (m.type === "thread" || (m.type === "item" && refreshes(m.item))) soon.current();

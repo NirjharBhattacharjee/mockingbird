@@ -1,10 +1,11 @@
 import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
 import { ArrowLeft, ArrowRight, CircleAlert, Scissors, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { move, remove, secondsOf, show, split, startSound, trimTo } from "@/lib/hand";
+import { move, remove, secondsOf, show, sizeTo, split, startSound, trimTo } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input, Label } from "../ui/input";
+import { FontList } from "./text-style";
 
 /** The rows something can be selected on. */
 export type Kind = "clip" | "text" | "overlay" | "sound";
@@ -28,6 +29,9 @@ export function Inspector(props: {
   kind: Kind;
   bar: Bar;
   tl: Timeline;
+  /** The fonts a text can be set in, and the project whose library they come from (#463). */
+  fonts: string[];
+  project: string;
   /** Where the player is, in seconds. */
   time: number;
   /** The buttons are off: the agent is working, or a change is being made. */
@@ -90,7 +94,7 @@ export function Inspector(props: {
     name?: string,
   ) => (
     <Field
-      seconds
+      number
       label={label}
       name={name}
       value={String(Number(value.toFixed(2)))}
@@ -145,13 +149,38 @@ export function Inspector(props: {
         <p className="basis-full text-xs text-muted-foreground">
           {kind === "clip" ? "In seconds of the footage." : "In seconds of the video."}
         </p>
-        {why && (
-          <p id={alert} role="alert" className="flex basis-full items-start gap-2 text-sm">
-            <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-            {why.text}
-          </p>
-        )}
       </div>
+      {kind === "text" && (
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <Field
+            number
+            label="Size"
+            value={String(bar.size ?? 1)}
+            disabled={locked}
+            {...flag("Size")}
+            onCommit={(typed) => ask("Size", sizeTo(bar, typed, disabled))}
+          />
+          <FontList
+            font={bar.font}
+            fonts={props.fonts}
+            project={props.project}
+            disabled={locked}
+            className={TOUCH}
+            onFont={(font) =>
+              ask("Font", disabled || font !== bar.font ? [{ op: "set", id: bar.id, font }] : [])
+            }
+          />
+          <p className="basis-full text-xs text-muted-foreground">
+            A size of 1 is the captions' size, from 0.25 to 4.
+          </p>
+        </div>
+      )}
+      {why && (
+        <p id={alert} role="alert" className="flex items-start gap-2 text-sm">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+          {why.text}
+        </p>
+      )}
       {kind === "text" && bar.y !== undefined && (
         <p className="text-xs text-muted-foreground">
           To move it, drag it up or down in the picture while it shows.
@@ -189,8 +218,8 @@ function Field(props: {
   /** What a screen reader calls it, when the label alone says too little. */
   name?: string;
   value: string;
-  /** A number of seconds, a tenth at a time by its arrows. */
-  seconds?: boolean;
+  /** A number, such as seconds, a tenth at a time by its arrows. */
+  number?: boolean;
   disabled: boolean;
   /** A refusal is about this field; `describedBy` is the sentence's id. */
   invalid?: boolean;
@@ -206,19 +235,19 @@ function Field(props: {
     props.onCommit(typed);
   };
   return (
-    <div className={cn("grid gap-1", !props.seconds && "min-w-0")}>
+    <div className={cn("grid gap-1", !props.number && "min-w-0")}>
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {props.label}
       </Label>
       <Input
         id={id}
         // Text, not a number field: that drops a decimal comma as it's typed (#423).
-        inputMode={props.seconds ? "decimal" : undefined}
+        inputMode={props.number ? "decimal" : undefined}
         aria-label={props.name}
         aria-invalid={props.invalid}
         aria-describedby={props.describedBy}
         data-hand={props.name ?? props.label}
-        className={cn(props.seconds && "w-24 tabular-nums", TOUCH)}
+        className={cn(props.number && "w-24 tabular-nums", TOUCH)}
         disabled={props.disabled}
         value={typed ?? props.value}
         onChange={(e) => setTyped(e.target.value)}
@@ -226,7 +255,7 @@ function Field(props: {
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
           // The arrows step a tenth, as a number field's do.
-          const by = props.seconds && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
+          const by = props.number && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
           const n = by && secondsOf(typed ?? props.value);
           if (!by || typeof n !== "number") return;
           e.preventDefault();

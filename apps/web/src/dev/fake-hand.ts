@@ -1,4 +1,5 @@
 import type { Bar, HandEdit, HandOp, ThreadVideo, Timeline } from "@mockingbird/wire";
+import { SIZE } from "@/lib/hand";
 
 /** How long the fake takes every source file to be, so an end past it can be refused. */
 const SOURCE = 600;
@@ -78,6 +79,20 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
         if (!inside(op.y)) throw new Error(OUTSIDE);
         item.y = op.y;
       }
+      if (op.x !== undefined) {
+        if (!inside(op.x)) throw new Error(OUTSIDE);
+        item.x = op.x;
+      }
+      if (op.size !== undefined) {
+        if (op.size < SIZE[0] || op.size > SIZE[1]) {
+          throw new Error(
+            "A text can be from a quarter to four times the size of the captions, so nothing was changed.",
+          );
+        }
+        item.size = op.size;
+      }
+      // ponytail: any name is taken; the server refuses one that's neither pinned nor in the library.
+      if (op.font !== undefined) item.font = op.font;
       if (op.box) {
         const { x, y, w, h } = op.box;
         if (item.follows) {
