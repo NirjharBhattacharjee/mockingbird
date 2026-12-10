@@ -267,11 +267,9 @@ videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to.
 It says `unsaved` when the thread holds changes no version has, such as a
 version that couldn't be saved, and the newest version can then be gone
-back to as well. A git lock left by a stopped save is removed by the next
-save once it's over 10 seconds old and no git process is running (#454).
-The server takes control characters out of a title's
-words and a thread's or project's name, and a version's note can't hold
-them either. A model has to be one the agent lists, when it lists any, and
+back to as well. A git lock a stopped save left is removed by a later save,
+once it's 10 seconds old and no git is running (#454). The server takes
+control characters out of titles and names, and notes can't hold them. A model has to be one the agent lists, when it lists any, and
 a request whose body isn't a JSON object is refused in words.
 
 Each project has a library (#392), opened from the project in the list
