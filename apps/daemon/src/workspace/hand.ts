@@ -9,6 +9,7 @@ import type { Drafts } from "./draft.ts";
 import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
+import { listedFont } from "./timeline-view.ts";
 import type { WordFixes } from "./words.ts";
 
 /**
@@ -24,6 +25,8 @@ const PROBE_MS = 5000;
 export const MAX_OPS = 50;
 const MAX_TEXT = 2000;
 const MAX_ID = 100;
+/** A font's name is its file's, and a file's name can be this long. */
+const MAX_FONT = 255;
 
 const UNREAD =
   "That change couldn't be read, so nothing was changed. Reload the page and try again.";
@@ -63,7 +66,7 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   x: number,
   size: number,
   // Whether there's such a font is the edit tool's `checkFonts`, said as NO_FONT.
-  font: (v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_ID,
+  font: (v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_FONT,
   box: (v) => {
     if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
     const sides = Object.entries(v);
@@ -101,7 +104,7 @@ function fits({ y, x, size, box }: { y?: number; x?: number; size?: number; box?
 }
 
 /** `raw`, a `HandOp`, as the edit tool's operation for the project `p`, or a 400. */
-function handOp(raw: unknown, p: Project): unknown {
+function handOp(raw: unknown, p: Project, t: WorkspaceThread): unknown {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Refuse(400, UNREAD);
   const { op, ...fields } = raw as Record<string, unknown>;
   const shape = typeof op === "string" && Object.hasOwn(SHAPES, op) ? SHAPES[op] : undefined;
@@ -132,8 +135,9 @@ function handOp(raw: unknown, p: Project): unknown {
     if (/[{}<>*]/.test(word)) throw new Refuse(400, NOT_SHOWN);
     return { ...raw, word };
   }
-  if (typeof fields.text === "string") return { ...raw, text: plainText(fields.text) };
-  if (op !== "captions") return raw;
+  if (typeof fields.text === "string") fields.text = plainText(fields.text);
+  if (typeof fields.font === "string") fields.font = listedFont(t, fields.font);
+  if (op !== "captions") return { op, ...fields };
   if (!p.captions) throw new Refuse(400, NO_CAPTIONS);
   // The edit tool's `set` replaces the captions whole, so the rest of them goes along.
   return { op: "set", captions: { ...p.captions, y: fields.y } };
@@ -297,7 +301,7 @@ export function hand(
         const { project } = load(v.file);
         const ops: unknown[] = [];
         const checks: (() => void)[] = [];
-        for (const op of raw.map((x) => handOp(x, project))) {
+        for (const op of raw.map((x) => handOp(x, project, t))) {
           const { op: kind, name } = op as { op: string; name: string };
           if (kind !== "add") {
             ops.push(op);

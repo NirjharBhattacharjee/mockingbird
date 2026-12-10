@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { CAPTION_FONTS, libraryFonts } from "@mockingbird/captions";
+import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
@@ -87,13 +87,27 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
 }
 
 /**
+ * The library's fonts. It's found from where a video's project file sits,
+ * `videos/<name>/project.json`, as the edit tool's `checkFonts` finds it, so
+ * what's offered is what a change takes.
+ */
+const ownFonts = (t: WorkspaceThread) => libraryFonts(join(t.dir, "videos", "any", "project.json"));
+
+/**
  * The fonts a text in the thread can be set in: the pinned families, then the
- * library's, each name once. The library is found from where a video's
- * project file sits, `videos/<name>/project.json`, as the edit tool's
- * `checkFonts` finds it, so what's offered is what a change takes.
+ * library's. A library font is listed only when its name asks for it: not one
+ * named like a pinned family, or like an earlier file in all but case.
  */
 export function fontsOf(t: WorkspaceThread): string[] {
-  const pinned = new Set(CAPTION_FONTS.map((f) => f.toLowerCase()));
-  const own = libraryFonts(join(t.dir, "videos", "any", "project.json")).map((f) => f.name);
-  return [...CAPTION_FONTS, ...new Set(own.filter((f) => !pinned.has(f.toLowerCase())))];
+  const library = ownFonts(t);
+  const own = library.filter((f) => findFont(f.name, library)?.file === f.file);
+  return [...CAPTION_FONTS, ...own.map((f) => f.name)];
+}
+
+/** The name `fontsOf` lists the font `name` asks for by. One that isn't listed stays as it came. */
+export function listedFont(t: WorkspaceThread, name: string): string {
+  const library = ownFonts(t);
+  const family = findFont(name, library)?.family;
+  const listed = family && fontsOf(t).find((n) => findFont(n, library)?.family === family);
+  return listed || name.trim();
 }

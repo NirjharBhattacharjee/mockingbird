@@ -74,7 +74,9 @@ centred across, without `size` or `font` it's set as the captions are.
 families first, then the fonts in the project's `assets/fonts`, found from
 the thread the way the edit tool finds them, so a font imported into the
 library is offered the next time the page asks for the video. A library
-font named like a pinned family is listed once, since the pinned one wins.
+font named like a pinned family is listed once, since the pinned one wins. Of two library
+fonts whose names differ only in case, only the one the name finds is
+listed. A text's font is saved by its listed name, however it was typed.
 
 A `set` of a text's `x`, `size` or `font` is checked before anything is
 written, and each refusal is a sentence: an `x` outside 0 to 1 would put
