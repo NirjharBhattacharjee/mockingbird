@@ -8,21 +8,24 @@ import { join } from "node:path";
  * page opened again draws them without ffmpeg.
  */
 
-/** A page asks for many stills at once; this many ffmpegs run together and the rest wait. */
-const AT_ONCE = 3;
-let running = 0;
-const waiting: (() => void)[] = [];
-
-async function turn<T>(work: () => Promise<T>): Promise<T> {
-  if (running >= AT_ONCE) await new Promise<void>((r) => waiting.push(r));
-  running++;
-  try {
-    return await work();
-  } finally {
-    running--;
-    waiting.shift()?.();
-  }
+/** Runs `work` with at most `n` running together; the rest wait their turn. */
+export function turns(n: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (running >= n) await new Promise<void>((r) => waiting.push(r));
+    running++;
+    try {
+      return await work();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  };
 }
+
+/** A page asks for many stills at once; this many ffmpegs run together and the rest wait. */
+const turn = turns(3);
 
 /** The ffmpeg readers a still may use: video and picture files, never hls, concat, dash or the like. */
 const FORMATS =

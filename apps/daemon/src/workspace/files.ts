@@ -8,7 +8,7 @@ import { folderOf, importFile, KINDS, kindOf, library, linkThreads, usersOf } fr
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
-import { still } from "./stills.ts";
+import { still, turns } from "./stills.ts";
 
 /**
  * A project's library for the page (#392): what's in it, its finished
@@ -78,7 +78,8 @@ async function probe(path: string): Promise<Probed> {
       "json",
       path,
     ]),
-    { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
+    // The PATH as it is now, as `Bun.which` reads it, not as the server started with.
+    { stdin: "ignore", stderr: "ignore", timeout: 10_000, env: process.env },
   );
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return undefined;
@@ -94,11 +95,14 @@ async function probe(path: string): Promise<Probed> {
 
 /** What ffprobe made of a file, by its path, size and time, so a listing reads each file once. */
 const probed = new Map<string, Promise<Probed>>();
-// ponytail: every file of a new library is read at once, and the map only grows. Fine for a person's library.
+/** A new library of hundreds of files is read this many at a time, not all at once (#458). */
+export const PROBES_AT_ONCE = 4;
+const probeTurn = turns(PROBES_AT_ONCE);
+// ponytail: the map only grows. Fine for a person's library.
 function read(path: string): Promise<Probed> {
   const s = statSync(path, { throwIfNoEntry: false });
   const key = `${path}\0${s?.size}\0${s?.mtimeMs}`;
-  const got = probed.get(key) ?? probe(path).catch(() => undefined);
+  const got = probed.get(key) ?? probeTurn(() => probe(path)).catch(() => undefined);
   probed.set(key, got);
   return got;
 }
@@ -272,8 +276,6 @@ export function files(ctx: Context & { home: string }) {
         throw new Refuse(404, FOLDER_GONE);
       }
       const had = new Set(library(p.dir).map((i) => i.path));
-      // ponytail: importFile copies in this process, so a big file from another disk holds every
-      // request until it's in (on one disk it's a clone, and instant). Copy in a worker if that's felt.
       const one = async (source: string): Promise<Imported> => {
         const name = basename(source);
         const stat = isAbsolute(source) ? statSync(source, { throwIfNoEntry: false }) : undefined;
@@ -300,7 +302,7 @@ export function files(ctx: Context & { home: string }) {
           }
         }
         try {
-          const done = importFile(p.dir, source);
+          const done = await importFile(p.dir, source);
           const already = had.has(done.path);
           had.add(done.path);
           return {

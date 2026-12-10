@@ -70,7 +70,7 @@ export async function main(args: string[]): Promise<number> {
         if (values.as && !KINDS.includes(values.as as Kind)) break;
         const p = findProject(ws, first);
         for (const file of rest) {
-          const done = importFile(p.dir, file, { as: values.as as Kind, link: values.link });
+          const done = await importFile(p.dir, file, { as: values.as as Kind, link: values.link });
           console.log(`${done.kind}  ${done.path}`);
         }
         return 0;
