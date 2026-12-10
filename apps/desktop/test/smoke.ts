@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -10,14 +10,32 @@ const here = dirname(import.meta.dir);
 const real = process.argv.includes("--real");
 const rest = process.argv.slice(2).filter((a) => a !== "--real");
 const electron: string = createRequire(import.meta.url)("electron");
-const home = mkdtempSync(join(tmpdir(), "mockingbird-smoke-"));
+// Real, long path: the engine keeps a project's folder by it (macOS's /var is /private/var).
+const home = realpathSync.native(mkdtempSync(join(tmpdir(), "mockingbird-smoke-")));
 
 const env: Record<string, string | undefined> = { ...process.env, MOCKINGBIRD_HOME: home };
 // An environment with this set would run Electron as plain Node, with no window.
 delete env.ELECTRON_RUN_AS_NODE;
 if (real) {
   env.MOCKINGBIRD_SCRIPTED = "1";
+  env.MOCKINGBIRD_PROJECTS = join(home, "projects");
   delete env.MOCKINGBIRD_ENGINE;
+  // What the file dialogs answer, and real files to drop on the page (#464). A tiny PNG header
+  // is enough: a picture isn't read when it comes in.
+  const folder = join(home, "picked");
+  const files = join(home, "files");
+  mkdirSync(folder);
+  mkdirSync(files);
+  const png = (name: string) => {
+    const path = join(files, name);
+    writeFileSync(path, Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
+    return path;
+  };
+  env.MOCKINGBIRD_SMOKE_PICKS = JSON.stringify({
+    folder,
+    files: [png("added-1.png"), png("added-2.png")],
+    drop: [png("dropped-1.png"), png("dropped-2.png")],
+  });
 } else {
   env.MOCKINGBIRD_ENGINE = JSON.stringify([
     process.execPath,
@@ -46,6 +64,8 @@ child.on("exit", (code) => {
     code === 0 &&
     out.includes("READY") &&
     out.includes("SHOW IN FOLDER REFUSED") &&
+    out.includes("FRAME HAS NO BRIDGE") &&
+    (!real || (out.includes("LIBRARY DROP") && out.includes("MESSAGE DROP"))) &&
     out.includes("ENGINE GONE");
   console.log(ok ? "smoke: pass" : `smoke: FAIL (exit code ${code})`);
   process.exit(ok ? 0 : 1);
