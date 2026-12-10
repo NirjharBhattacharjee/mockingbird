@@ -209,6 +209,12 @@ function adopt(ws: Workspace, folder: string): WorkspaceProject {
     throw new Error(`${folder} isn't a folder.`);
   }
   const top = initProject(folder);
+  // A thread's folder keeps its versions in its project's, so its `.git` is a file (#443).
+  if (isA(join(top, ".git"), "isFile")) {
+    throw new Error(
+      "That folder belongs to one of your threads. Open the project's own folder instead.",
+    );
+  }
   // The project's own folder, or one inside it, is that project: never a copy of it (#410).
   const known = ws.project(top);
   if (known) return known;

@@ -100,6 +100,8 @@ export function http(): Transport {
   const listeners = new Set<(m: ServerMessage) => void>();
   const linked = new Set<(l: Link) => void>();
   const watching = new Set<string>();
+  /** Those opened while there was no socket to say so on (#443). */
+  const unsaid = new Set<string>();
   let socket: WebSocket | undefined;
   let wait = 500;
   let link: Link = "up";
@@ -109,8 +111,11 @@ export function http(): Transport {
     for (const fn of linked) fn(l);
   };
 
+  /** False when there's no open socket to say it on. */
   const say = (m: ClientMessage) => {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m));
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(m));
+    return true;
   };
 
   const connect = () => {
@@ -120,8 +125,11 @@ export function http(): Transport {
     ws.onopen = () => {
       wait = 500;
       set("up");
-      // The server forgets what a closed socket watched, so say it again: not a new opening.
-      for (const thread of watching) say({ type: "watch", thread, again: true });
+      // The server forgets what a closed socket watched, so say it again: not a new opening,
+      // unless the server never heard of it.
+      for (const thread of watching) {
+        say({ type: "watch", thread, ...(!unsaid.delete(thread) && { again: true }) });
+      }
     };
     ws.onmessage = (e) => {
       const m = JSON.parse(String(e.data)) as ServerMessage;
@@ -180,10 +188,11 @@ export function http(): Transport {
     },
     watch: (thread) => {
       watching.add(thread);
-      say({ type: "watch", thread });
+      if (!say({ type: "watch", thread })) unsaid.add(thread);
     },
     unwatch: (thread) => {
       watching.delete(thread);
+      unsaid.delete(thread);
       say({ type: "unwatch", thread });
     },
   };

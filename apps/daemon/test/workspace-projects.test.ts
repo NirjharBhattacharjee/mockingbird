@@ -269,3 +269,17 @@ test("opening a folder inside a project is that project, and its threads stay (#
   expect(projectId(p.dir)).toBe(p.id);
   expect(threads(p.dir).map((t) => t.dir)).toEqual([p.dir, idea]);
 });
+
+test("a thread's own folder, opened as a project, is refused in words and nothing changes (#443)", () => {
+  const home = temp();
+  const ws = db(home);
+  const p = createProject(ws, "Film", temp());
+  const dir = newThread(p.dir, "one", threadsHome(home));
+  for (const folder of [dir, join(dir, "videos")]) {
+    expect(() => adoptProject(ws, folder)).toThrow(
+      "That folder belongs to one of your threads. Open the project's own folder instead.",
+    );
+  }
+  expect(projectId(p.dir)).toBe(p.id);
+  expect(ws.projects(true).map((x) => x.id)).toEqual([p.id]);
+});
