@@ -38,7 +38,9 @@ export function sized(a: Placed, b: Placed): string | undefined {
 
 /** "set in Anton" for a text's `font`, or nothing when it's the font it was. */
 export const fonted = (a: Placed, b: Placed): string | undefined =>
-  a.font === b.font ? undefined : `set in ${b.font ?? "the captions' font"}`;
+  a.font?.trim().toLowerCase() === b.font?.trim().toLowerCase()
+    ? undefined
+    : `set in ${b.font ?? "the captions' font"}`;
 
 /** How an overlay's place in the picture changed, its size and where it went both said. Without a box it fills the picture. */
 export function placed(a: Insert["box"], b: Insert["box"]): string | undefined {

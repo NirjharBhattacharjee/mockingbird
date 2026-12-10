@@ -260,7 +260,7 @@ export function renderGraph(
     split?: { top: Area; bottom: Area };
     burn?: boolean;
     captionsY?: number;
-    overlays?: (Omit<Cue, "text"> & { y?: number })[];
+    overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean })[];
     inserts?: (Omit<Cue, "text"> & Look & { sdr?: string })[];
     /** Adjustment layers: effects on everything under the text for a stretch (#198). */
     adjust?: (Omit<Cue, "text"> & { effects: Effect[] })[];
@@ -350,6 +350,7 @@ export function renderGraph(
     start: number;
     end: number;
     y?: number;
+    held?: boolean;
     input: number;
     kind: string;
     sdr?: string;
@@ -369,7 +370,9 @@ export function renderGraph(
     const { start, end, y = CAPTIONS_Y, input, kind } = layer;
     const when = `enable='gte(t,${start})*lt(t,${end})'`;
     if (kind === "text") {
-      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=main_h*${y}-overlay_h/2:${when}${label(i + 1)}`;
+      const at = `main_h*${y}-overlay_h/2`;
+      // A text stops at the top and bottom, as its picture does at the sides (#396).
+      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=${layer.held ? `'max(0,min(main_h-overlay_h,${at}))'` : at}:${when}${label(i + 1)}`;
     }
     const ctx = { width: W, height: H, fps, length: end - start };
     if (kind === "adjust") {
@@ -1200,7 +1203,7 @@ const ENGINE = createHash("sha256")
   .update(readFileSync(join(import.meta.dir, "captions/burn.ts")))
   .update(readFileSync(join(import.meta.dir, "captions/style.ts")))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions", import.meta.dir)))
-  .update(readFileSync(join(import.meta.dir, "../../../packages/captions/src/page.ts")))
+  .update(readFileSync(Bun.resolveSync("@mockingbird/captions/page", import.meta.dir)))
   .digest("hex");
 
 /**
@@ -1275,7 +1278,7 @@ async function segmented(
     const images = drawn.files;
     const layers = [
       ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
-      ...texts.map(({ from, to, y }) => ({ start: from, end: to, y })),
+      ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
     ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
@@ -1679,7 +1682,7 @@ async function renderCut(
       captionsY,
       overlays: images && [
         ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
-        ...texts.map(({ from, to, y }) => ({ start: from, end: to, y })),
+        ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
       ],
       inserts: placed.map(({ from, to, path: _, ...look }) => ({ start: from, end: to, ...look })),
       adjust: adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects })),

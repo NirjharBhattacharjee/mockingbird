@@ -304,3 +304,14 @@ test("captions for a cut: pages, lit words, speed and a J cut", () => {
   const han = [..."今日は新しいカメラを試しました"].map((c, i) => w(c, i * 0.1, i * 0.1 + 0.1));
   expect(wordCaptions([{ from: 0, to: 2 }], [han], { lit: false })).toMatchSnapshot();
 });
+
+test("a held overlay, a text's, stops at the top and bottom; a caption's is left be", () => {
+  const overlays = [
+    { start: 0, end: 1, y: 0.95 },
+    { start: 0, end: 1, y: 0.95, held: true },
+  ];
+  const graph = renderGraph([{ from: 0, to: 4 }], { audio: false, fps: 30, overlays });
+  const x = "overlay=x=(main_w-overlay_w)/2";
+  expect(graph).toContain(`${x}:y=main_h*0.95-overlay_h/2:`);
+  expect(graph).toContain(`${x}:y='max(0,min(main_h-overlay_h,main_h*0.95-overlay_h/2))':`);
+});

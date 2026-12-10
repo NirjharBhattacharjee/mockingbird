@@ -140,7 +140,7 @@ call and changing the cut doesn't break the timing of what's laid over it
   video, so they move with it when clips before it change; without, from
   the start of the video. One can run past the end of its clip, over the
   clips after it, like a title held across a jump cut; a `split` leaves an
-  item that crosses it on the first half, still running on. A text can also say where its middle is across the picture (`x`, 0 to 1, with `y` down it), how big its letters are (`size`, 0.25 to 4 times a caption's) and which `font` it's in (#396): `{ "text": "Episode 4", "x": 0.2, "y": 0.1, "size": 1.5, "font": "Anton" }`. Without them it's drawn as it always was, centred and set as the captions are. Near a side it stops at the picture's edge. `edit` refuses a place outside the picture, a size out of range or a font that isn't there, and says which fonts there are.
+  item that crosses it on the first half, still running on. A text can also say where its middle is across the picture (`x`, 0 to 1, with `y` down it), how big its letters are (`size`, 0.25 to 4 times a caption's) and which `font` it's in (#396): `{ "text": "Episode 4", "x": 0.2, "y": 0.1, "size": 1.5, "font": "Anton" }`. Without them it's drawn as it always was, centred and set as the captions are. Near any edge of the picture the text stops at the edge. `edit` refuses a place outside the picture, a size out of range or a font that isn't there, and says which fonts there are.
 - **`transcription`**, `{ "model": "ggml-large-v3-turbo-q5_0.bin", "language":
   "de" }`, is the model and language the project's words are heard with,
   when not the user's settings. `transcribe` with the project and a `model`

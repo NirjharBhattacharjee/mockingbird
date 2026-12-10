@@ -142,4 +142,6 @@ test("what changed about a text's place, size and font is said in words", () => 
     'Text "Hello" at 0:01.0 moved right 30% of the picture',
   ]);
   expect(said([{ op: "set", id: "t1", x: null }])).toEqual([]);
+  // A font is found whatever its case, so another case of its name is the same font.
+  expect(said([{ op: "set", id: "t1", font: "brand sans" }])).toEqual([]);
 });
