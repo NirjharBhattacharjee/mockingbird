@@ -88,7 +88,11 @@ export async function copyNew(from: string, to: string, o: { mode?: number; at?:
     if (error.code !== "EEXIST") await rm(part, { force: true });
     throw error;
   });
+  // The name is only hidden clutter once `to` is taken, and `sweep` takes it later.
+  const drop = () => rm(part, { force: true }).catch(() => {});
   try {
+    // Windows copies the read-only flag with the file, and won't remove a read-only name (#477).
+    await chmod(part, 0o644);
     if (o.at) await utimes(part, new Date(), o.at);
     try {
       await link(part, to); // exclusive, and a link at `to` isn't followed
@@ -101,10 +105,10 @@ export async function copyNew(from: string, to: string, o: { mode?: number; at?:
       }
       await rename(part, to);
     }
-    await rm(part, { force: true }); // first: Windows won't remove a read-only file
+    await drop(); // first: `mode` may make the file read-only again, under both names
     if (o.mode !== undefined) await chmod(to, o.mode);
   } finally {
-    await rm(part, { force: true });
+    await drop();
   }
 }
 
