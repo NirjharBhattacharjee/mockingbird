@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   rmSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -247,10 +248,10 @@ export function keeping(dir: string, dirty = unsaved(dir)): Keeping {
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
  * thread and laid over the video. Without them the kept edit would name
- * files that only the thread has. Adds each file it makes to `made`, so a
- * keep that fails can take them away again.
+ * files that only the thread has. Adds each file and folder it makes to `made`
+ * and `folders`, so a keep that fails can take them away again.
  */
-function carry(dir: string, main: string, made: string[]): void {
+function carry(dir: string, main: string, made: string[], folders: string[]): void {
   for (const name of must(dir, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean)) {
     const file = join(dir, name);
     const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
@@ -264,6 +265,7 @@ function carry(dir: string, main: string, made: string[]): void {
       const to = join(main, inside);
       // A link is the project's own file already. Only what the thread made is copied.
       if (existsSync(to) || !lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
+      for (let d = dirname(to); !existsSync(d); d = dirname(d)) folders.push(d);
       mkdirSync(dirname(to), { recursive: true });
       made.push(to); // before the copy: one cut short by a full disk is taken away too
       copyFileSync(from, to);
@@ -290,23 +292,26 @@ export function keep(dir: string, title: string): string {
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   const made: string[] = [];
+  const folders: string[] = [];
   try {
     // ponytail: the thread's edit replaces the project's whole; joining two edits element by element is a later phase.
     must(main, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
-    carry(dir, main, made);
+    carry(dir, main, made, folders);
     return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
   } catch (error) {
     // The full reason can name a path or be git's own words: it goes to the log, not the user.
     console.error(`mockingbird: keeping: ${(error as Error).message}`);
     // The project's edit was saved just above, so putting it back loses nothing (#428).
     // Only files this keep copied in are taken away; none of them was there before.
-    for (const file of made) {
+    const remove = (path: string, how: () => void) => {
       try {
-        rmSync(file, { force: true });
-      } catch {
-        // A media file left over is harmless: versions never hold one.
+        if (existsSync(path)) how();
+      } catch (left) {
+        // Left over, it's harmless: versions never hold it.
+        console.error(`mockingbird: keeping, removing what it copied: ${(left as Error).message}`);
       }
-    }
+    };
+    for (const file of made) remove(file, () => rmSync(file));
     try {
       must(main, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
     } catch (undo) {
@@ -314,6 +319,10 @@ export function keep(dir: string, title: string): string {
       throw new Error(
         "This edit couldn't be kept, and the project couldn't be put back as it was. Its latest version is still there to go back to.",
       );
+    }
+    // Last, once the project's files are back: the folders made for the copies, deepest first.
+    for (const folder of folders.sort((a, b) => b.length - a.length)) {
+      remove(folder, () => rmdirSync(folder));
     }
     throw new Error("This edit couldn't be kept, so nothing was changed.");
   }

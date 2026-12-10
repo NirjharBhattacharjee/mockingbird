@@ -194,6 +194,10 @@ test("going back changes nothing when the unsaved work can't be saved first", ()
   expect(versions(dir).map((v) => v.title)).toContain('Text "unsaved" added at 0:00.0');
 }, 15_000);
 
+test("a failure from the versions store is said without its words or a path (#459)", () => {
+  expect(() => threads(temp())).toThrow(/^mockingbird couldn't keep versions there\./);
+});
+
 test("a thread is its own copy outside .git, sharing the project's footage", () => {
   const { dir, file } = project();
   const home = join(temp(), "threads");
@@ -454,9 +458,10 @@ test("keeping changes nothing in the project when its version can't be saved", (
   edit(join(idea, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
   saveVersion(idea);
   // A picture made in the thread, which keeping copies into the project folder.
-  writeFileSync(join(idea, "title-motion-1.mp4"), "made here");
+  mkdirSync(join(idea, "made", "here"), { recursive: true });
+  writeFileSync(join(idea, "made", "here", "title-motion-1.mp4"), "made here");
   edit(join(idea, "project.json"), [
-    { op: "add", type: "insert", path: "title-motion-1.mp4", from: 0, to: 1 },
+    { op: "add", type: "insert", path: "made/here/title-motion-1.mp4", from: 0, to: 1 },
   ]);
   saveVersion(idea);
   writeFileSync(join(dir, "b.mp4"), "the project's own");
@@ -475,7 +480,7 @@ test("keeping changes nothing in the project when its version can't be saved", (
   expect(error).toBe("This edit couldn't be kept, so nothing was changed.");
   expect(readFileSync(file, "utf8")).toBe(before);
   expect(git(dir, ["status", "--porcelain"]).out).toBe("");
-  expect(existsSync(join(dir, "title-motion-1.mp4"))).toBe(false); // what keeping copied is gone
+  expect(existsSync(join(dir, "made"))).toBe(false); // what keeping copied is gone, folders too
   expect(readFileSync(join(dir, "b.mp4"), "utf8")).toBe("the project's own"); // what was there stays
   git(dir, ["config", "user.name", "mockingbird"]);
   expect(keep(idea, "Add a title")).toBe("Kept: Add a title");
