@@ -45,6 +45,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("fix_word (integration)", 
       const said = (await tool("transcribe").run({ project })).toLowerCase();
       expect(said).toContain("hello planet");
       expect(said).not.toContain("world");
+      // One word a line, with the clip and at a fix by hand names it by (#408).
+      const list = await tool("transcribe").run({ project, words: true });
+      expect(list).toMatch(/\tc1\t[\d.]+\tplanet,?$/m);
       const srt = (await tool("captions").run({ project, lit: false })).toLowerCase();
       expect(srt).toContain("planet");
       expect(srt).not.toContain("world");

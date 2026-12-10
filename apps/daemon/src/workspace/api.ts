@@ -17,12 +17,14 @@ import type {
 import { type AgentsView, describe } from "./agents.ts";
 import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
+import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
 import { hand, type Probe } from "./hand.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { video } from "./video.ts";
+import { captionWords, wordFixes } from "./words.ts";
 
 /** The routes in `packages/wire`, each answering JSON. */
 
@@ -31,7 +33,7 @@ const str = (v: unknown): v is string => typeof v === "string" && plainText(v).t
 const UNREAD = "That request couldn't be read. Reload the page and try again.";
 
 export function api(
-  ctx: Context & { home: string; probe?: Probe },
+  ctx: Context & { home: string; probe?: Probe; ask: AskEngine },
   turns: Runs,
   drafts: Drafts,
   about: AgentsView,
@@ -43,7 +45,9 @@ export function api(
     gone.check(id);
     findThread(id);
   };
-  const byHand = hand(ctx, turns, drafts, still, ctx.probe);
+  const fixes = wordFixes(ctx, ctx.ask, still);
+  const byHand = hand(ctx, turns, drafts, still, fixes, ctx.probe);
+  const words = captionWords(ctx, ctx.ask);
   const library = files(ctx);
 
   const thread = (t: WorkspaceThread): Thread => ({
@@ -195,6 +199,8 @@ export function api(
     if (m) {
       const t = findThread(decodeURIComponent(m[1] as string));
       if (m[2] !== "stop") gone.check(t.id);
+      // What would change the video waits for a word being fixed (#408).
+      if (m[2] && ["send", "back", "keep", "delete"].includes(m[2])) fixes.check(t.id);
       if (m[2] === "send") {
         const s = b as Send;
         if (!str(s.text)) throw new Refuse(400, "Write a message first.");
@@ -203,8 +209,9 @@ export function api(
         }
         // The agent renders in the same folder, so a draft made by hand goes first.
         await drafts.stop(t.id);
-        // A delete that started while the draft stopped wins.
+        // A delete, or a fixed word, that started while the draft stopped wins.
         gone.check(t.id);
+        fixes.check(t.id);
         findThread(t.id);
         turns.send(t, { text: s.text, ...(s.files?.length && { files: s.files }) });
         return {};
@@ -301,14 +308,11 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
-        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output)$/);
+        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output|captions)$/);
         if (req.method === "GET" && seen) {
-          return await side.get(
-            findThread(decodeURIComponent(seen[1] as string)),
-            seen[2] as string,
-            req,
-            url,
-          );
+          const t = findThread(decodeURIComponent(seen[1] as string));
+          if (seen[2] === "captions") return Response.json(await words(t, url));
+          return await side.get(t, seen[2] as string, req, url);
         }
         const held = url.pathname.match(
           /^\/api\/projects\/([^/]+)\/library(?:\/(file|video|thumb))?$/,

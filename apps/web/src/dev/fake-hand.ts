@@ -35,6 +35,10 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
     }
   };
 
+  // The server takes a fixed word on its own, as the engine makes it.
+  if (ops.length > 1 && ops.some((op) => op.op === "fix_word")) {
+    throw new Error("Fix one word at a time.");
+  }
   const said = ops.map((op) => {
     if (op.op === "add") {
       let n = tl.clips.length + 1;
@@ -42,6 +46,10 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
       // ponytail: every clip added here is ten seconds long, whatever the library says.
       tl.clips.push({ id: `c${n}`, start: 0, length: 0, label: op.name, from: 0, to: 10 });
       return `Added “${op.name}”.`;
+    }
+    if (op.op === "fix_word") {
+      if (!tl.captions) throw new Error("This video has no captions.");
+      return `Fixed a word in the captions to read “${op.word}”.`;
     }
     if (op.op === "captions") {
       if (!tl.captions) throw new Error("This video has no captions to move.");

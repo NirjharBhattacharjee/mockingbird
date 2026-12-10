@@ -11,13 +11,18 @@ import { choiceOf, transcribe } from "./transcribe.ts";
  */
 export function transcriptTools(
   log: (m: string) => void,
-  project: (file: string, choice: ModelChoice, progress?: Progress) => Promise<string>,
+  project: (
+    file: string,
+    choice: ModelChoice,
+    progress?: Progress,
+    words?: boolean,
+  ) => Promise<string>,
 ): Tool[] {
   return [
     {
       name: "transcribe",
       description:
-        "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of English, longer for other languages, and sends progress as it goes when the call asks for it. `from`/`to` (seconds) transcribe one stretch only; `words: true` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, so keep that to a few minutes at a time. With `project` (an `edit` project file) instead of `path`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for `cut_words`. A project's sources are heard once and kept, so this is quick after the first time. `model` and `language` given with a project are kept on it, so cut_words, captions and render hear the same words.",
+        "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of English, longer for other languages, and sends progress as it goes when the call asks for it. `from`/`to` (seconds) transcribe one stretch only; `words: true` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, so keep that to a few minutes at a time. With `project` (an `edit` project file) instead of `path`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for `cut_words`; with `words: true`, one word a line with its clip and the seconds into the clip it's said at, as fix_word's `clip` and `at`. A project's sources are heard once and kept, so this is quick after the first time. `model` and `language` given with a project are kept on it, so cut_words, captions and render hear the same words.",
       inputSchema: {
         type: "object",
         properties: {
@@ -25,7 +30,10 @@ export function transcriptTools(
           path: { type: "string", description: "Absolute path to the file" },
           from: { type: "number", description: "Start, in seconds from the start of the file" },
           to: { type: "number", description: "End, in seconds from the start of the file" },
-          words: { type: "boolean", description: "One line per word, with start and end" },
+          words: {
+            type: "boolean",
+            description: "One line per word, with start and end; with a project, its clip and at",
+          },
           model: {
             type: "string",
             description:
@@ -41,7 +49,7 @@ export function transcriptTools(
       run: (a, call) => {
         if (a.project !== undefined) {
           // A project's words come from the word cache, heard with its transcription or the user's settings.
-          return project(resolve(String(a.project)), choiceOf(a), call?.progress);
+          return project(resolve(String(a.project)), choiceOf(a), call?.progress, !!a.words);
         }
         if (a.path === undefined) throw new Error("Give a `path`, or a `project`.");
         return transcribe(

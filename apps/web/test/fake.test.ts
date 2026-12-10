@@ -98,3 +98,28 @@ test("a new conversation starts as the latest one used, in its project and else 
   const { project } = await t.newProject({ name: "New" });
   expect(await agentOf((await t.newThread(project, {})).thread)).toBe("scripted");
 });
+
+test("a fixed caption word is checked, made alone, and undone by going back, as on the server (#408)", async () => {
+  const t = fake({ delay: 1 });
+  const words = async () => (await t.captions("t2", "Interview")).words.map((w) => w.word);
+  const heard = await words();
+  const jemini = (await t.captions("t2", "Interview")).words[1];
+  if (!jemini) throw new Error("no word");
+  const fix = { op: "fix_word" as const, clip: jemini.clip, at: jemini.at, word: "Gemini" };
+  const versions = async () => (await t.video("t2")).versions.length;
+  const before = await versions();
+  // Refused whole: nothing saved, no word changed.
+  await expect(
+    t.edit("t2", { video: "Interview", ops: [fix, { op: "captions", y: 0.5 }] }),
+  ).rejects.toThrow("Fix one word at a time.");
+  await expect(t.edit("t2", { video: "Interview", ops: [{ ...fix, at: 99 }] })).rejects.toThrow(
+    "No word is said there",
+  );
+  expect(await versions()).toBe(before);
+  expect(await words()).toEqual(heard);
+  const was = (await t.video("t2")).versions[0]?.id ?? "";
+  await t.edit("t2", { video: "Interview", ops: [fix] });
+  expect((await words())[1]).toBe("Gemini");
+  await t.back("t2", { version: was });
+  expect(await words()).toEqual(heard);
+});

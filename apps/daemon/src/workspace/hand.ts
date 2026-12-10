@@ -9,6 +9,7 @@ import type { Drafts } from "./draft.ts";
 import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
+import type { WordFixes } from "./words.ts";
 
 /**
  * A change made by hand on the timeline (#384) or in the picture (#387), and
@@ -34,6 +35,8 @@ const FOLLOWS = "That one follows something in the picture, so it can't be moved
 const NO_CAPTIONS = "This video has no captions to move.";
 const NOT_IN_LIBRARY = "That footage isn't in the project's library any more. Reload the page.";
 const UNMEASURED = "That footage couldn't be read, so it wasn't added. Check it plays.";
+const NOT_SHOWN = "A word in the captions can't have { } < > or * in it, so nothing was changed.";
+const ALONE = "Fix one word at a time.";
 
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 const seconds = (v: unknown) => number(v) && (v as number) >= 0;
@@ -48,6 +51,9 @@ const FIELDS: Record<string, (v: unknown) => boolean> = {
   name: (v) => typeof v === "string" && v !== "" && v.length <= MAX_TEXT,
   // Checked without control characters, which `handOp` takes out (#428).
   text: (v) => typeof v === "string" && plainText(v).trim() !== "" && v.length <= MAX_TEXT,
+  clip: (v) => typeof v === "string" && v !== "" && v.length <= MAX_ID,
+  // A fixed caption word (#408), at most as long as the edit tool takes one.
+  word: (v) => typeof v === "string" && plainText(v).trim() !== "" && v.length <= 100,
   // Numbers here; whether they fit the picture is `fits`, which has its own sentences.
   y: number,
   box: (v) => {
@@ -65,6 +71,7 @@ const SHAPES: Record<string, [need: string[], may: string[]]> = {
   set: [["id"], ["text", "from", "to", "at", "y", "box"]],
   captions: [["y"], []],
   add: [["name"], []],
+  fix_word: [["clip", "at", "word"], []],
 };
 /** What `set` may change on each kind of thing. A clip's times are `trim`'s. */
 const SETS = {
@@ -90,7 +97,9 @@ function handOp(raw: unknown, p: Project): unknown {
   if (!shape) throw new Refuse(400, UNREAD);
   const [need, may] = shape;
   const keys = Object.keys(fields);
-  const known = keys.every((k) => (need.includes(k) || may.includes(k)) && FIELDS[k]?.(fields[k]));
+  // A fixed word's `at` is below 0 when a J cut has its clip's sound start before its picture.
+  const field = (k: string) => (op === "fix_word" && k === "at" ? number : FIELDS[k]);
+  const known = keys.every((k) => (need.includes(k) || may.includes(k)) && field(k)?.(fields[k]));
   const whole = need.every((k) => keys.includes(k)) && (!may.length || keys.length > need.length);
   if (!known || !whole) throw new Refuse(400, UNREAD);
   if (op === "set") {
@@ -106,6 +115,12 @@ function handOp(raw: unknown, p: Project): unknown {
     }
   }
   fits(fields as { y?: number; box?: Area });
+  if (op === "fix_word") {
+    if (!p.clips.some((c) => c.id === fields.clip)) throw new Refuse(400, GONE);
+    const word = plainText(fields.word as string).trim();
+    if (/[{}<>*]/.test(word)) throw new Refuse(400, NOT_SHOWN);
+    return { ...raw, word };
+  }
   if (typeof fields.text === "string") return { ...raw, text: plainText(fields.text) };
   if (op !== "captions") return raw;
   if (!p.captions) throw new Refuse(400, NO_CAPTIONS);
@@ -165,6 +180,7 @@ const SAID: [RegExp, string][] = [
   [/needs from < to/, "That would leave it with no length. Its start has to come before its end."],
   [/at a source time inside it/, "A clip can only be split somewhere inside it."],
   [/\.index must be/, "A clip can't be moved past the ends of the timeline."],
+  [/no word is said/, "No word is said there any more. Reload the page."],
 ];
 
 function plain(error: unknown): string {
@@ -191,12 +207,12 @@ export function hand(
   turns: Runs,
   drafts: Drafts,
   still: (id: string) => void,
+  fixes: WordFixes,
   probe: Probe = probeVideoMetadata,
 ) {
   const idle = (t: WorkspaceThread, what: string) => {
     if (turns.running(t.id)) throw new Refuse(409, `Wait for the agent to finish before ${what}.`);
   };
-
   /** `fresh`: a thread with no video yet gets one called `name`, for a clip added to it. */
   const videoOf = (t: WorkspaceThread, name: unknown, fresh = false): Video => {
     let listed: Video[] = [];
@@ -243,10 +259,17 @@ export function hand(
     return { clip: { op: "add", type: "clip", path, from: 0, to: length }, check };
   };
 
+  const saved = (t: WorkspaceThread, v: Video) => {
+    saveVersion(t.dir);
+    ctx.changed();
+    drafts.start(t.id, t.dir, v);
+  };
+
   return {
     /** `HandEdit`: applied whole or not at all, saved as a version, then drafted. */
     async edit(t: WorkspaceThread, body: unknown): Promise<object> {
       idle(t, "changing the video by hand");
+      fixes.check(t.id);
       const b = body as Partial<HandEdit> | null;
       const raw: unknown = b?.ops;
       if (!Array.isArray(raw) || raw.length === 0) throw new Refuse(400, UNREAD);
@@ -272,20 +295,24 @@ export function hand(
           ops.push(clip);
           checks.push(check);
         }
-        inVideo(apply(project, ops).project, ops);
-        await inFootage(v.file, project, ops, probe);
-        // The wait was long enough for a turn to start, or for a delete.
-        idle(t, "changing the video by hand");
-        still(t.id);
-        // The waits were long enough for any added footage to be renamed or removed.
-        for (const check of checks) check();
-        edit(v.file, ops);
+        if (ops.some((o) => (o as { op: string }).op === "fix_word")) {
+          if (ops.length > 1) throw new Refuse(400, ALONE);
+          await fixes.fix(t, v.file, ops);
+        } else {
+          inVideo(apply(project, ops).project, ops);
+          await inFootage(v.file, project, ops, probe);
+          // The wait was long enough for a turn to start, or for a delete.
+          idle(t, "changing the video by hand");
+          still(t.id);
+          fixes.check(t.id);
+          // The waits were long enough for any added footage to be renamed or removed.
+          for (const check of checks) check();
+          edit(v.file, ops);
+        }
       } catch (error) {
         throw error instanceof Refuse ? error : new Refuse(400, plain(error));
       }
-      saveVersion(t.dir);
-      ctx.changed();
-      drafts.start(t.id, t.dir, v);
+      saved(t, v);
       return {};
     },
 

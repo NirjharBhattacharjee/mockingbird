@@ -29,8 +29,8 @@ export function mcpTools(status: () => Promise<object>, log: (m: string) => void
     ...inspectTools,
     ...motionTools(motion, motionHost),
     ...projectTools(log),
-    ...transcriptTools(log, (file, choice, progress) =>
-      projectTranscript(file, log, choice, progress),
+    ...transcriptTools(log, (file, choice, progress, words) =>
+      projectTranscript(file, log, choice, progress, words),
     ),
   ].sort((a, b) => rank(a) - rank(b));
   return [...general, ...screenTools(motion)];

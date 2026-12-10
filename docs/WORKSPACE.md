@@ -206,8 +206,8 @@ library's own list, so no path from the page is used, and refuses footage
 ffprobe can't read or that was renamed while measured. A thread with no
 video gets one, named for the project. The library's footage has "Add to
 the timeline" for the open thread, and an empty timeline opens the library.
-`captions` moves the captions up or down, and the server turns it into
-the edit tool's `set` of them with the rest kept. A change made in the picture (#387) is a `set` of a text's `y` or an
+`captions` moves the captions up or down, as the edit tool's `set` of them with the rest kept. Selected, the captions list their words from
+`GET /api/threads/:id/captions`, the thread's engine's `transcribe` with `words: true`; a word retyped there is a `fix_word` by its clip and `at`, alone in its change and made by the engine's own `edit` (#408); until it's in, any other change to the thread's video, a message, going back, keeping or deleting is refused. A change made in the picture (#387) is a `set` of a text's `y` or an
 overlay's `box`. A place has to be inside the picture, and a box at least a
 hundredth of it each way. A box that follows something can't be moved by
 hand, and a video without captions has none to move. Each of those is

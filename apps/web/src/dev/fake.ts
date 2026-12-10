@@ -2,6 +2,7 @@ import type { AgentInfo, Item, Project, ServerMessage, State, Thread } from "@mo
 import type { Transport } from "@/lib/transport";
 import { fileName } from "@/lib/utils";
 import { fakeAgents } from "./fake-agents";
+import { fakeCaptions } from "./fake-captions";
 import { conversation, type Draft, looking } from "./fake-conversation";
 import { fakeHistory } from "./fake-history";
 import { fakeLibrary } from "./fake-library";
@@ -94,7 +95,8 @@ export function fake(
     pause: () => new Promise((r) => setTimeout(r, delay * 5)),
     hold: o.hold,
   });
-  const history = fakeHistory(video.made);
+  const captions = fakeCaptions();
+  const history = fakeHistory(video.made, captions);
   const library = fakeLibrary({
     emit,
     clip: video.clip,
@@ -251,13 +253,16 @@ export function fake(
       reply(id, a.answer.allow ? "Thanks, carrying on with that." : "All right, I won't.");
     },
     video: (id) => video.video(id),
+    captions: (id, name) => captions.words(id, name),
     back: async (id, g) => history.back(id, g.version),
     keep: (id) => video.keep(id),
     edit: async (id, e) => {
       idle(id);
       await new Promise((r) => setTimeout(r, o.save?.() ?? 0));
+      const fixed = captions.fix(id, e);
       history.note(id);
       await video.edit(id, e);
+      fixed();
     },
     render: async (id, r) => {
       idle(id);

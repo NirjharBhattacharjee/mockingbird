@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
+import { callTool, ENDED } from "./engine.ts";
 import { older, publish, remove, renders } from "./renders.ts";
 
 /**
@@ -28,17 +28,8 @@ export type StartDraft = (o: {
 }) => Draft;
 
 const DIED = "The preview stopped before it was finished. Try it again.";
-const TOKEN = "draft";
 /** What a killed render leaves beside the project file: the name it claimed, and its captions'. */
 const LEFT = (full?: boolean) => (full ? /-render-\d+\.(mp4|srt)$/i : /-draft-\d+\.(mp4|srt)$/i);
-
-type Reply = {
-  id?: number;
-  method?: string;
-  params?: { progressToken?: unknown; progress?: unknown; total?: unknown };
-  result?: { content?: { text?: string }[]; isError?: boolean };
-  error?: { message?: string };
-};
 
 /** The engine's `render` tool, with `draft: true` unless it's `full`, over MCP on a process of its own. */
 export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) => {
@@ -46,39 +37,21 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
   const before = new Set(readdirSync(folder));
   // A temp folder of its own, so what a killed render was working on goes with it.
   const temp = mkdtempSync(join(tmpdir(), "mockingbird-draft-"));
-  const posix = process.platform !== "win32";
-  const child = spawn(engine.command, engine.args ?? [], {
-    cwd: dir,
-    env: { ...process.env, ...engine.env, TMPDIR: temp, TEMP: temp, TMP: temp },
-    stdio: ["pipe", "pipe", "ignore"],
-    // A process group of its own, so its ffmpeg can be killed with it.
-    detached: posix,
+  const call = callTool({
+    engine,
+    dir,
+    name: "render",
+    // The engine's own look gate holds for both: a full render is refused as a draft is.
+    args: { project: file, ...(!full && { draft: true }) },
+    env: { TMPDIR: temp, TEMP: temp, TMP: temp },
+    progress: { token: "draft", on: progress },
   });
-  const exited = new Promise<void>((r) => {
-    child.once("exit", () => r());
-    child.once("error", () => r()); // it never started
-  });
-
-  const kill = () => {
-    if (child.pid === undefined) return;
-    try {
-      if (posix) process.kill(-child.pid, "SIGKILL");
-      else {
-        // ponytail: not run on Windows yet. If taskkill can't start, the engine alone is killed.
-        const tree = ["/pid", String(child.pid), "/T", "/F"];
-        spawn("taskkill", tree, { stdio: "ignore" }).on("error", () => child.kill());
-      }
-    } catch {
-      // Nothing of it is left to kill.
-    }
-  };
 
   let ended: Promise<void> | undefined;
   /** Kills the engine and what it started, then clears what it left. A draft that finished keeps its file. */
   const end = (finished: boolean) => {
     ended ??= (async () => {
-      kill();
-      await exited;
+      await call.stop();
       rmSync(temp, { recursive: true, force: true });
       if (finished) return;
       // Only this draft can have made them: a thread's draft is ended before an agent's turn starts there.
@@ -89,61 +62,8 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
     return ended;
   };
 
-  const done = new Promise<void>((resolve, reject) => {
-    const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
-    const read = (m: Reply) => {
-      if (m.method === "notifications/progress" && m.params?.progressToken === TOKEN) {
-        const { progress: at, total } = m.params;
-        if (typeof at === "number" && typeof total === "number" && total > 0) progress(at / total);
-      } else if (m.id === 1 && m.result) {
-        send({ method: "notifications/initialized" });
-        send({
-          id: 2,
-          method: "tools/call",
-          params: {
-            name: "render",
-            // The engine's own look gate holds for both: a full render is refused as a draft is.
-            arguments: { project: file, ...(!full && { draft: true }) },
-            _meta: { progressToken: TOKEN },
-          },
-        });
-      } else if (m.id === 2 && m.result && !m.result.isError) resolve();
-      else if (m.id === 1 || m.id === 2) {
-        const text = m.result?.content?.map((c) => c.text ?? "").join("\n");
-        reject(new Error(text || m.error?.message || DIED));
-      }
-    };
-    let buffer = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-      const lines = (buffer + chunk).split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        let m: Reply | null;
-        try {
-          m = JSON.parse(line);
-        } catch {
-          continue; // not the protocol's
-        }
-        if (typeof m === "object" && m !== null) read(m);
-      }
-    });
-    child.once("error", () => reject(new Error(DIED)));
-    child.once("close", () => reject(new Error(DIED)));
-    child.stdin.on("error", () => {}); // it died mid-write; `close` says so
-    // No elicitation capability: this client can't show the engine's questions, so it's never asked one.
-    send({
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "mockingbird-workspace", version: "1" },
-      },
-    });
-  });
-
   return {
-    done: done.then(
+    done: call.done.then(
       () => end(true),
       async (error) => {
         await end(false);
@@ -158,7 +78,7 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
 function why(error: unknown, full?: boolean): string {
   const message = error instanceof Error ? error.message : String(error);
   const said = (s: string) => (full ? s.replace(/the preview/gi, "The full video") : s);
-  if (message === DIED) return said(DIED);
+  if (message === ENDED) return said(DIED);
   if (/hasn't approved a look/.test(message)) {
     return `This video has titles or graphics, and their look needs your yes first. Ask the agent to show you the look in the conversation, say yes there, then make the ${full ? "video" : "preview"} again.`;
   }

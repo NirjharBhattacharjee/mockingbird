@@ -1,7 +1,6 @@
 import {
   fail,
   findClip,
-  lengthOf,
   maybe,
   num,
   obj,
@@ -9,6 +8,8 @@ import {
   places,
   plainWords,
   spoken,
+  stamp,
+  starts,
   str,
   type Word,
   type Words,
@@ -149,10 +150,13 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
     if (a.clip === undefined || a.at === undefined) fail(`${what}: give text, or clip and at`);
     if (a.all === true) fail(`${what}: all goes with text; clip and at name one word`);
     const c = findClip(p, a.clip);
-    const t = c.from + num(a.at, `${what}.at`, 0, lengthOf(c)) * (c.speed ?? 1);
+    const s = soundOf(p, p.clips.indexOf(c));
+    const speed = c.speed ?? 1;
+    const t =
+      c.from + num(a.at, `${what}.at`, (s.from - c.from) / speed, (s.to - c.from) / speed) * speed;
     // The word said at that moment, or the nearest one within half a second.
     const off = (w: Word) => Math.max(0, w.start - t, t - w.end);
-    const w = wordsIn(c, words(c.path)).sort((x, y) => off(x) - off(y))[0];
+    const w = wordsIn(s, words(c.path)).sort((x, y) => off(x) - off(y))[0];
     if (!w || off(w) > 0.5) fail(`${what}: no word is said ${a.at}s into ${c.id}`);
     targets.push({ path: c.path, heard: w as Word });
   }
@@ -191,4 +195,31 @@ export function fixChanges(a: Fix[] = [], b: Fix[] = []) {
       .filter(([k]) => !now.has(k))
       .map(([, f]) => said(f, `"${f.word}" reads as heard again`, "put back")),
   ];
+}
+
+/**
+ * Every word in the cut, a line each, tab between the fields: its time in the
+ * finished video, its clip, the seconds into that clip it's said at (its
+ * middle, so fix_word's `clip` and `at` name it and no word beside it) and the
+ * word, fixes put in. The workspace reads it to fix a word by hand (#408).
+ */
+export function wordList(p: Project, file: string, words: Words): string {
+  const { at } = starts(p);
+  const lines = [`${file}: every word in the cut: time, clip, at (seconds into the clip), word`];
+  p.clips.forEach((c, i) => {
+    // The words of its sound, as captions show them: a J or L cut moves it off the picture.
+    for (const w of wordsIn(soundOf(p, i), heard(p, words)(c.path))) {
+      // Not rounded: rounded up, the last word's `at` could land past the clip's end.
+      const into = ((w.start + w.end) / 2 - c.from) / (c.speed ?? 1);
+      lines.push([stamp((at.get(c.id) ?? 0) + into), c.id, into, w.word.trim()].join("\t"));
+    }
+  });
+  return lines.join("\n");
+}
+
+/** The stretch of the source clip `i`'s sound comes from, as `compile` has it. Before its picture's `from`, `at` is below 0. */
+function soundOf(p: Project, i: number) {
+  const c = p.clips[i] as Project["clips"][number];
+  const speed = c.speed ?? 1;
+  return { from: c.from - (c.lead ?? 0) * speed, to: c.to - (p.clips[i + 1]?.lead ?? 0) * speed };
 }

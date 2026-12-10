@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { describe as changes } from "../src/changes.ts";
-import { apply, check, compile, fixed, outline, type Project, transcript } from "../src/index.ts";
+import {
+  apply,
+  check,
+  compile,
+  fixed,
+  outline,
+  type Project,
+  transcript,
+  wordList,
+} from "../src/index.ts";
 
 /** Words caption fixes are made on (#408): "Gemini" misheard twice, once as "Jemmy nigh". */
 const said = (
@@ -162,4 +171,58 @@ describe("fix_word", () => {
     ]);
     expect(changes(p, talk())[0]?.text).toBe('"Gemini" reads as heard again');
   });
+});
+
+test("the word list gives each word's clip and at, which fix_word takes back (#408)", () => {
+  // c2 at double speed: its words are half as far into it in the finished video.
+  const p = check({ ...talk(), clips: [talk().clips[0], { ...talk().clips[1], speed: 2 }] });
+  const lines = wordList(p, "p.json", words).split("\n").slice(1);
+  // `at` to four places: it isn't rounded, so the last word's stays inside its clip.
+  const four = (l: string) => l.replace(/\t([\d.-]+)\t/, (_, at) => `\t${Number(at).toFixed(4)}\t`);
+  expect(lines.map(four)).toEqual([
+    "0:00.20\tc1\t0.2000\tToday",
+    "0:00.70\tc1\t0.7000\tJemini",
+    "0:01.13\tc1\t1.1250\tships,",
+    "0:01.40\tc2\t0.0500\tand",
+    "0:01.78\tc2\t0.4250\tJemini",
+    "0:01.99\tc2\t0.6375\twins.",
+  ]);
+  // Each line's clip and at name that word and no other, the fix shows in the list.
+  for (const line of lines) {
+    const [, clip, at] = line.split("\t");
+    const q = fix(p, { clip, at: Number(at), word: "X" });
+    const now = wordList(q, "p.json", words).split("\n").slice(1);
+    const changed = now.filter((l, i) => l !== lines[i]);
+    expect(changed).toEqual([now[lines.indexOf(line)] as string]);
+    expect(changed[0]).toMatch(/\tX[,.]?$/);
+  }
+});
+
+test("a listed word's at is the one fix_word takes, the clip's last word too", () => {
+  // A word whose middle is just inside the clip's end: rounded, its at would be past it.
+  const p = check({
+    version: 1,
+    clips: [{ id: "c1", path: "a.mp4", from: 0, to: 1.0001, speed: 1.5 }],
+  });
+  const edge = (path: string) => (path === "a.mp4" ? [{ word: " end", start: 0.9, end: 1.1 }] : []);
+  const [, clip, at] = (wordList(p, "p.json", edge).split("\n")[1] ?? "").split("\t");
+  const q = apply(p, [{ op: "fix_word", clip, at: Number(at), word: "End" }], edge).project;
+  expect(q.words).toEqual([{ path: "a.mp4", at: 0.9, word: "End" }]);
+});
+
+test("a J cut's words are listed with the clip whose sound says them, as captions show them", () => {
+  // c2's sound starts half a second before its picture, so "ships," is heard over c1 but is c2's.
+  const p = check({ ...talk(), clips: [talk().clips[0], { ...talk().clips[1], lead: 0.5 }] });
+  const lines = wordList(p, "p.json", words).split("\n").slice(1);
+  expect(
+    lines.map((l) => {
+      const [, c, , w] = l.split("\t");
+      return `${c} ${w}`;
+    }),
+  ).toEqual(["c1 Today", "c1 Jemini", "c2 ships,", "c2 and", "c2 Jemini", "c2 wins."]);
+  const [, clip, at] = (lines[2] ?? "").split("\t");
+  expect(Number(at)).toBeLessThan(0);
+  expect(fix(p, { clip, at: Number(at), word: "sails," }).words).toEqual([
+    { path: "a.mp4", at: 0.95, word: "sails," },
+  ]);
 });
