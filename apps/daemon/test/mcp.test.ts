@@ -24,7 +24,6 @@ import { handle, PROMPTS } from "../src/mcp/server.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import {
   CLIPS_PER_PASS,
-  levelGains,
   mixGraph,
   moving,
   pieces,
@@ -40,6 +39,7 @@ import { KIT_URL, STYLES_URL, THREE_ADDONS_URL, THREE_URL, withKit } from "../sr
 import { buildLook, LOOK_BOARD } from "../src/motion/look.ts";
 import { boardFrom } from "../src/motion/motion.schema.ts";
 import { transcriptionAt } from "../src/project/edit.ts";
+import { levelGains } from "../src/render/loudness.ts";
 import { mockingbirdHome } from "../src/runtime.ts";
 import { spans } from "../src/transcript/clips.ts";
 import { chunks, timedLines, timedWords } from "../src/transcript/transcribe.ts";

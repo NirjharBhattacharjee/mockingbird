@@ -3,7 +3,15 @@
 // clips, once from a project, which goes through the segment cache.
 // Needs ffmpeg. Run with MOCKINGBIRD_INTEGRATION=1.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mcpTools } from "../../src/mcp/tools.ts";
@@ -111,5 +119,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render (characterization)
     // The second render reads the same segments: none made again, none added.
     expect(written()).toEqual(kept);
     expect(streams(join(dir, "edit-render-2.mp4"))).toEqual(streams(out));
+  }, 120_000);
+
+  test("the result says the loudness reached, and when the gain was clamped (#359)", async () => {
+    expect(await tool("render").run({ path: talk, clips })).toMatch(
+      /, sound -\d+\.\d LUFS, brought to -1[34]\.\d LUFS(,|$)/,
+    );
+    // A tone at about -56 LUFS: 42 dB short, more than the 30 dB render adds.
+    const quiet = join(dir, "quiet.mp4");
+    Bun.spawnSync([
+      ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+      ...["-i", "testsrc2=size=320x180:rate=30:duration=3"],
+      ...["-f", "lavfi", "-i", "sine=frequency=440:duration=3,volume=0.02"],
+      ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", quiet],
+    ]);
+    const said = await tool("render").run({ path: quiet, clips: [{ from: 0, to: 2 }] });
+    const reached = Number(
+      said.match(/brought to (-[\d.]+) LUFS \(gain clamped at \+30 dB\)/)?.[1],
+    );
+    expect(Math.abs(reached - lufs(join(dir, "quiet-short-1.mp4")))).toBeLessThanOrEqual(0.5);
+  }, 120_000);
+
+  test("a cached segment's length is read from beside it, not probed (#329)", async () => {
+    const project = join(dir, "edit.json");
+    const cache = join(dir, "home", "cache", "segments");
+    const kept = readdirSync(cache).filter((f) => f.endsWith(".seconds"));
+    expect(kept.length).toBe(readdirSync(cache).filter((f) => f.endsWith(".mkv")).length);
+    // A length no probe would give: the render can only have it from the file.
+    for (const f of kept) writeFileSync(join(cache, f), "10");
+    const said = await tool("render").run({ project });
+    expect(said).toContain(`(00:${String(10 * kept.length).padStart(2, "0")}.00)`);
+    // A cache from before the files were kept: probed once, and the files written again.
+    for (const f of kept) rmSync(join(cache, f));
+    expect(await tool("render").run({ project })).toContain("(00:04.");
+    for (const f of kept) expect(Number(readFileSync(join(cache, f), "utf8"))).toBeGreaterThan(0);
+    // A file that isn't a length (Infinity, empty) is ignored: probed again, and rewritten.
+    for (const bad of ["Infinity", ""]) {
+      for (const f of kept) writeFileSync(join(cache, f), bad);
+      expect(await tool("render").run({ project })).toContain("(00:04.");
+      for (const f of kept) expect(Number(readFileSync(join(cache, f), "utf8"))).toBeGreaterThan(0);
+    }
   }, 120_000);
 });
