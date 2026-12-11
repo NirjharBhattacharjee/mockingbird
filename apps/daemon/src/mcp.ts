@@ -50,6 +50,7 @@ import { withKit } from "./motion/kit.ts";
 import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
+import { inBatches } from "./render/batch.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -976,32 +977,26 @@ async function copyRender(
   }
   // The copied groups, a few at a time: each is a seek and a copy.
   const copied = plan.flatMap((q, i) => (q.copy ? [{ q, i }] : []));
-  for (let n = 0; n < copied.length; n += 8) {
-    await Promise.all(
-      copied.slice(n, n + 8).map(({ q, i }) =>
-        ffmpeg(
-          [
-            // Half a frame in, so the seek lands on this keyframe, not the one before.
-            ...["-ss", ((q.a + 0.5) / fps).toFixed(6), "-i", from, "-map", "0:v:0"],
-            ...["-frames:v", String(q.b - q.a), "-c", "copy", "-f", "mpegts"],
-            join(dir, files[i] as string),
-          ],
-          `copy ${from} from ${(q.a / fps).toFixed(2)}s`,
-        ),
-      ),
-    );
-  }
-  // Each piece has exactly its frames, or the picture would drift from the sound.
-  await Promise.all(
-    plan.map(async (q, i) => {
-      const got = await packets(join(dir, files[i] as string));
-      if (got !== q.b - q.a) {
-        throw new Error(
-          `piece ${i} of ${path} has ${got} frames, not ${q.b - q.a} (${q.copy ? "copied" : "encoded"}, ${q.a}-${q.b})`,
-        );
-      }
-    }),
+  await inBatches(copied, 8, ({ q, i }) =>
+    ffmpeg(
+      [
+        // Half a frame in, so the seek lands on this keyframe, not the one before.
+        ...["-ss", ((q.a + 0.5) / fps).toFixed(6), "-i", from, "-map", "0:v:0"],
+        ...["-frames:v", String(q.b - q.a), "-c", "copy", "-f", "mpegts"],
+        join(dir, files[i] as string),
+      ],
+      `copy ${from} from ${(q.a / fps).toFixed(2)}s`,
+    ),
   );
+  // Each piece has exactly its frames, or the picture would drift from the sound.
+  await inBatches(plan, 8, async (q, i) => {
+    const got = await packets(join(dir, files[i] as string));
+    if (got !== q.b - q.a) {
+      throw new Error(
+        `piece ${i} of ${path} has ${got} frames, not ${q.b - q.a} (${q.copy ? "copied" : "encoded"}, ${q.a}-${q.b})`,
+      );
+    }
+  });
   const list = join(dir, "pieces.txt");
   writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
   // The sound, cut to the same whole frames, with the sounds mixed under it.
