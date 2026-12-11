@@ -67,7 +67,7 @@ export async function detectSpeech(
     throw new RangeError(`Silero VAD needs ${SAMPLE_RATE} Hz audio, got ${audio.sampleRate}`);
   }
   const perMs = SAMPLE_RATE / 1000;
-  const samples = toFloat32(audio.samples);
+  const { samples } = audio;
   const negThreshold = threshold - 0.15;
   const segments: SpeechSegment[] = [];
 
@@ -76,7 +76,8 @@ export async function detectSpeech(
   let silenceStart: number | undefined;
 
   for (let pos = 0; pos + WINDOW_SAMPLES <= samples.length; pos += WINDOW_SAMPLES) {
-    const p = await vad.probability(samples.subarray(pos, pos + WINDOW_SAMPLES));
+    // Converted a window at a time: the whole file as Float32 is 4x its Int16 size.
+    const p = await vad.probability(toFloat32(samples.subarray(pos, pos + WINDOW_SAMPLES)));
 
     if (p >= threshold) {
       silenceStart = undefined;

@@ -43,9 +43,25 @@ export function levelOf({ samples }: PcmAudio, spans: [number, number][]): numbe
   return count ? dB(sum / count) : -Infinity;
 }
 
+const twiddles = new Map<number, { cos: Float64Array; sin: Float64Array }>();
+
+/** cos and sin of -2πk/n for k below n/2, worked out once per frame size. */
+function twiddlesFor(n: number) {
+  let t = twiddles.get(n);
+  if (!t) {
+    t = {
+      cos: Float64Array.from({ length: n / 2 }, (_, k) => Math.cos((-2 * Math.PI * k) / n)),
+      sin: Float64Array.from({ length: n / 2 }, (_, k) => Math.sin((-2 * Math.PI * k) / n)),
+    };
+    twiddles.set(n, t);
+  }
+  return t;
+}
+
 /** In-place radix-2 FFT of `re` and `im`, whose length is a power of two. */
-function fft(re: Float64Array, im: Float64Array): void {
+export function fft(re: Float64Array, im: Float64Array): void {
   const n = re.length;
+  const { cos, sin } = twiddlesFor(n);
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
     for (; j & bit; bit >>= 1) j ^= bit;
@@ -56,10 +72,11 @@ function fft(re: Float64Array, im: Float64Array): void {
     }
   }
   for (let len = 2; len <= n; len <<= 1) {
-    const angle = (-2 * Math.PI) / len;
+    const step = n / len;
     for (let i = 0; i < n; i += len) {
       for (let k = 0; k < len / 2; k++) {
-        const [wr, wi] = [Math.cos(angle * k), Math.sin(angle * k)];
+        const wr = cos[k * step] as number;
+        const wi = sin[k * step] as number;
         const a = i + k;
         const b = a + len / 2;
         const xr = (re[b] as number) * wr - (im[b] as number) * wi;
@@ -92,7 +109,9 @@ function* spectra({ samples }: PcmAudio, hop: number, spans?: [number, number][]
       }
       fft(re, im);
       for (let k = 0; k < FRAME / 2; k++) {
-        mags[k] = Math.hypot(re[k] as number, im[k] as number);
+        const r = re[k] as number;
+        const m = im[k] as number;
+        mags[k] = Math.sqrt(r * r + m * m);
       }
       yield mags;
     }
