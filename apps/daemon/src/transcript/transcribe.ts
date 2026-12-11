@@ -132,6 +132,14 @@ export function wordPage(words: AsrWord[]): { page: AsrWord[]; next?: number } {
 }
 
 /**
+ * What a `words` call ends with when it stopped at a full page: the `from` for
+ * the rest, and the `to` the call was given, so following it to the letter
+ * doesn't run past the stretch that was asked for (#501).
+ */
+export const moreLine = (next: number, to?: number) =>
+  `\n\nStopped at ${MAX_WORDS} words. Call again with \`from\`: ${next}${to === undefined ? "" : ` and \`to\`: ${to}`} for the rest.`;
+
+/**
  * Spells words the user's way: their `heard => term` corrections, then names
  * matched by sound, which only works for English (as dictation's cleanup
  * did). The dictionary is read from data.db once, and its patterns and sounds
@@ -271,10 +279,7 @@ export async function transcribe(
     const minutes = (endMs - startMs) / 60_000;
     const pace = `, ${count} words, ${Math.round(count / minutes)} a minute`;
     const caution = notes.caution ? `${notes.caution}\n\n` : "";
-    const more =
-      next === undefined
-        ? ""
-        : `\n\nStopped at ${MAX_WORDS} words. Call again with \`from\`: ${next} for the rest.`;
+    const more = next === undefined ? "" : moreLine(next, to);
     return lines.length
       ? `${caution}${path} (${span}${how}${pace})\n\n${lines.join("\n")}${more}`
       : `${path} (${span}${how}): no speech found.`;

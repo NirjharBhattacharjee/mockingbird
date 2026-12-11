@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { clipWords } from "../src/transcript/clips.ts";
-import { transcribe } from "../src/transcript/transcribe.ts";
+import { moreLine, transcribe } from "../src/transcript/transcribe.ts";
 
 const hello = join(import.meta.dir, "../../../bench/fixtures/hello.wav");
 const dir = mkdtempSync(join(tmpdir(), "mb-range-"));
@@ -48,6 +48,13 @@ afterAll(() => {
   }
   Bun.spawn = spawn;
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the words call's closing line (#501)", () => {
+  test("keeps the `to` the call was given, so the next call stays inside it", () => {
+    expect(moreLine(61.5, 120)).toContain("`from`: 61.5 and `to`: 120 for the rest.");
+    expect(moreLine(61.5)).toEndWith("Call again with `from`: 61.5 for the rest.");
+  });
 });
 
 describe("transcribe decodes only the stretch it was asked for (#332)", () => {
