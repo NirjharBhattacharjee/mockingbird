@@ -116,6 +116,20 @@ export function timedWords(words: AsrWord[], offsetMs: number): AsrWord[] {
     .filter((w) => /[\p{L}\p{N}]/u.test(w.word));
 }
 
+/** The most words one `words` call prints, about three minutes of talk (#353). */
+export const MAX_WORDS = 400;
+
+/**
+ * The first MAX_WORDS of `words` and, when there are more, the `from` (seconds)
+ * for the next call: where the last of these ends, so the next word isn't clipped.
+ */
+export function wordPage(words: AsrWord[]): { page: AsrWord[]; next?: number } {
+  const page = words.slice(0, MAX_WORDS);
+  const [last, over] = [page.at(-1), words[MAX_WORDS]];
+  if (!last || !over) return { page };
+  return { page, next: Math.floor(Math.min(last.endMs, over.startMs) / 10) / 100 };
+}
+
 /**
  * Spells words the user's way: their `heard => term` corrections, then names
  * matched by sound, which only works for English (as dictation's cleanup
@@ -171,8 +185,8 @@ export async function* hear(
  * from the dictionary. No cleanup model: the client's model does better with a
  * whole meeting than a 4B one does with each 30 seconds of it. `from`/`to`
  * (seconds) take one stretch of the file; `words` gives each word's start and
- * end instead of lines, to cut a clip on. `progress` hears how many seconds
- * of the stretch are done after each piece.
+ * end instead of lines, to cut a clip on, MAX_WORDS a call. `progress` hears
+ * how many seconds of the stretch are done after each piece.
  */
 export async function transcribe(
   path: string,
@@ -200,6 +214,7 @@ export async function transcribe(
   const spell = speller(log, picked.language);
   try {
     const lines: string[] = [];
+    const timed: AsrWord[] = [];
     let count = 0;
     // How long each language was heard for, in ms, when each piece is detected alone.
     const spoken = new Map<string, number>();
@@ -208,26 +223,31 @@ export async function transcribe(
     for await (const { heard, offsetMs, endMs, language } of hear(audio, startMs, engines)) {
       progress?.((endMs - startMs) / 1000, totalS, `heard to ${clock(endMs)} of ${clock(lastMs)}`);
       if (language) spoken.set(language, (spoken.get(language) ?? 0) + endMs - offsetMs);
-      const timed = timedWords(heard, offsetMs);
-      count += timed.length;
       if (words) {
-        // ponytail: names are fixed one word at a time, so a name misheard as
-        // two words stays as heard; the line transcript fixes those.
-        for (const w of timed) {
-          const word = spell(w.word);
-          lines.push(`[${fineClock(w.startMs)}-${fineClock(w.endMs)}] ${word}`);
-        }
+        timed.push(...timedWords(heard, offsetMs));
+        // A full page: the rest of the file waits for the next call, unheard.
+        if (timed.length > MAX_WORDS) break;
         continue;
       }
+      count += timedWords(heard, offsetMs).length;
       for (const line of timedLines(heard, offsetMs)) {
         const text = spell(line.text);
         if (text) lines.push(`[${clock(line.atMs)}] ${text}`);
       }
     }
+    const { page, next } = wordPage(timed);
+    // ponytail: names are fixed one word at a time, so a name misheard as
+    // two words stays as heard; the line transcript fixes those.
+    for (const w of page) {
+      lines.push(`[${fineClock(w.startMs)}-${fineClock(w.endMs)}] ${spell(w.word)}`);
+    }
+    count += page.length;
+    // Where what's printed ends: the next call's `from` when it stopped early.
+    const endMs = next === undefined ? lastMs : next * 1000;
     const span =
-      from === undefined && to === undefined
+      from === undefined && to === undefined && next === undefined
         ? `${Math.round(audio.samples.length / rate / 60)} min`
-        : `${clock(startMs)}-${clock(lastMs)}`;
+        : `${clock(startMs)}-${clock(endMs)}`;
     const notes = languageNotes(picked, picked.language === "auto" ? spoken : undefined);
     // Which language and model, when the call picked them or the language was detected.
     const how =
@@ -235,11 +255,15 @@ export async function transcribe(
         ? `, ${notes.heard ?? WHISPER_LANGUAGES.get(picked.language) ?? picked.language}${picked.detected ? " (detected)" : ""} with ${picked.model}`
         : "";
     // Speaking pace over the whole stretch, pauses included, as style-match compares it.
-    const minutes = audio.samples.length / rate / 60;
+    const minutes = (endMs - startMs) / 60_000;
     const pace = `, ${count} words, ${Math.round(count / minutes)} a minute`;
     const caution = notes.caution ? `${notes.caution}\n\n` : "";
+    const more =
+      next === undefined
+        ? ""
+        : `\n\nStopped at ${MAX_WORDS} words. Call again with \`from\`: ${next} for the rest.`;
     return lines.length
-      ? `${caution}${path} (${span}${how}${pace})\n\n${lines.join("\n")}`
+      ? `${caution}${path} (${span}${how}${pace})\n\n${lines.join("\n")}${more}`
       : `${path} (${span}${how}): no speech found.`;
   } finally {
     await engines.close();
