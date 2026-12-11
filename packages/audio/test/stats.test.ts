@@ -8,6 +8,7 @@ import {
   sections,
   windowLevels,
 } from "../src/index.ts";
+import { fft } from "../src/stats.ts";
 
 const RATE = 16000;
 
@@ -102,4 +103,44 @@ test("sections: where the energy changes for a while", () => {
   expect(Math.abs((found[0] as number) - 10)).toBeLessThanOrEqual(0.5);
   expect(Math.abs((found[1] as number) - 20)).toBeLessThanOrEqual(0.5);
   expect(sections(sound(30, sine(300, 0.3)))).toEqual([]);
+});
+
+describe("fft", () => {
+  // The textbook O(n²) transform: slow, and too plain to be wrong.
+  function dft(x: Float64Array, y: Float64Array) {
+    const n = x.length;
+    const re = new Float64Array(n);
+    const im = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      for (let t = 0; t < n; t++) {
+        const a = (-2 * Math.PI * k * t) / n;
+        re[k] = (re[k] as number) + (x[t] as number) * Math.cos(a) - (y[t] as number) * Math.sin(a);
+        im[k] = (im[k] as number) + (x[t] as number) * Math.sin(a) + (y[t] as number) * Math.cos(a);
+      }
+    }
+    return { re, im };
+  }
+
+  test.each([2, 8, 64, 1024])("matches the plain transform at %i points", (n) => {
+    const noise = sound(n / RATE, (_t, i) => Math.sin(i * 1.7) * Math.cos(i * 0.31));
+    const re = Float64Array.from(noise.samples, (v) => v / 32768);
+    const im = Float64Array.from({ length: n }, (_, i) => Math.sin(i * 0.9) * 0.1);
+    const want = dft(re, im);
+    fft(re, im);
+    for (let k = 0; k < n; k++) {
+      expect(re[k]).toBeCloseTo(want.re[k] as number, 9);
+      expect(im[k]).toBeCloseTo(want.im[k] as number, 9);
+    }
+  });
+
+  test("two sizes in turn each use their own twiddles", () => {
+    for (const n of [8, 16, 8]) {
+      const re = Float64Array.from({ length: n }, (_, i) => (i === 1 ? 1 : 0));
+      const im = new Float64Array(n);
+      fft(re, im);
+      // A unit impulse at 1 is a complex tone at one cycle: e^(-2πik/n).
+      expect(re[1]).toBeCloseTo(Math.cos((-2 * Math.PI) / n), 12);
+      expect(im[1]).toBeCloseTo(Math.sin((-2 * Math.PI) / n), 12);
+    }
+  });
 });
