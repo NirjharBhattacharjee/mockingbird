@@ -856,7 +856,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "frames",
   },
   {
-    "description": "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. \`from\`/\`to\` (seconds) look at one stretch. \`threshold\` (0-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot.",
+    "description": "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. \`from\`/\`to\` (seconds) look at one stretch. \`threshold\` (0.5-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
     "inputSchema": {
       "properties": {
         "from": {
@@ -868,9 +868,9 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "string",
         },
         "threshold": {
-          "description": "0-100 (default 10)",
+          "description": "0.5-100 (default 10)",
           "maximum": 100,
-          "minimum": 0,
+          "minimum": 0.5,
           "type": "number",
         },
         "to": {
@@ -886,7 +886,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "scenes",
   },
   {
-    "description": "The pauses in a file's sound (ffmpeg's silencedetect), and render's clips that keep the speech between them: each pause at least \`minPause\` seconds long is cut, \`margin\` seconds kept into it either side, and a stretch of 0.3 s or less is joined to the next so no word is lost. Returns one line per pause (start end length, in seconds of the file), then the clips as JSON for render. Short: minPause 0.3, margin 0.1. Long-form: 0.5 and 0.2. Whisper's word times smear across silences, so cut pauses with this, not with word gaps.",
+    "description": "The pauses in a file's sound (ffmpeg's silencedetect), and render's clips that keep the speech between them: each pause at least \`minPause\` seconds long is cut, \`margin\` seconds kept into it either side, and a stretch of 0.3 s or less is joined to the next so no word is lost. Returns a \`start end length (s)\` header and one line per pause (in seconds of the file), then the clips as JSON for render; at most 100 pauses a call, with the \`from\` to call again with for the rest. Short: minPause 0.3, margin 0.1. Long-form: 0.5 and 0.2. Whisper's word times smear across silences, so cut pauses with this, not with word gaps.",
     "inputSchema": {
       "properties": {
         "from": {
@@ -1024,7 +1024,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "screen_frames",
   },
   {
-    "description": "Compare sampled screen pixels and report changes with timestamps and scores, not clicks. For cuts between shots use \`scenes\`. Changes between samples may be missed. Requires square pixels and no rotation.",
+    "description": "Compare sampled screen pixels and report changes with timestamps and scores, not clicks; \`belowThreshold\` counts the changes under \`threshold\` that were left out. For cuts between shots use \`scenes\`. Changes between samples may be missed. Requires square pixels and no rotation.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

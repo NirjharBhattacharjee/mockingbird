@@ -189,3 +189,33 @@ export async function measure(path: string): Promise<string> {
     "cuts: call `scenes` on the same file",
   ].join("\n");
 }
+
+/** The most pauses one `pauses` call lists (#355). */
+export const MAX_PAUSES = 100;
+
+/**
+ * The `pauses` tool's text: a header, one line a pause, then `render`'s clips.
+ * Past MAX_PAUSES the list and the clips stop where the next pause starts, and
+ * the text says the `from` to call again with.
+ */
+export function pauseReport(
+  found: Pause[],
+  from: number,
+  end: number,
+  opts: { min: number; margin: number },
+): string {
+  if (!found.length)
+    return `no pauses\n\nclips: ${JSON.stringify(clipsFrom(found, from, end, opts))}`;
+  const next = found[MAX_PAUSES];
+  const shown = found.slice(0, MAX_PAUSES);
+  const stop = next ? next.start : end;
+  const clips = clipsFrom(shown, from, stop, opts);
+  const lines = shown.map(
+    (p) => `${p.start.toFixed(2)} ${p.end.toFixed(2)} ${p.length.toFixed(2)}`,
+  );
+  const total = `${found.length} pause${found.length === 1 ? "" : "s"}`;
+  const left = next
+    ? `\n\n${found.length - MAX_PAUSES} more pauses left out, and the clips stop at ${stop.toFixed(2)} s. Call again with \`from\`: ${stop.toFixed(2)} for the rest.`
+    : "";
+  return `${total}, start end length (s):\n${lines.join("\n")}${left}\n\nclips: ${JSON.stringify(clips)}`;
+}

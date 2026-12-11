@@ -84,7 +84,13 @@ export function interval(
   for (let i = 0; i <= max; i++) {
     const t = addRationals(first, { n: step.n * BigInt(i), d: step.d });
     if (compareRationals(t, end) >= 0n) break;
-    if (i === max) throw new Error(`Too many samples; use a larger every value (maximum ${max}).`);
+    if (i === max) {
+      // The first `max` samples sit at from, from + every, ...: they reach `to` when every is (to - from) / max.
+      const fits = Math.ceil(((to - from) / max) * 10) / 10;
+      throw new Error(
+        `Too many samples: ${from} to ${to} s every ${every} s is over ${max}. Use \`every\` ${fits} or more, or a narrower from/to.`,
+      );
+    }
     times.push(rationalToNumber(t));
   }
   return { from, to, every, times };

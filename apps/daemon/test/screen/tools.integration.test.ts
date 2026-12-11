@@ -398,6 +398,31 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("screen inspection (integr
     expect(result.method).toContain("not clicks");
   }, 60_000);
 
+  test("counts the changes the threshold left out (#355)", async () => {
+    const run = async (threshold: number) =>
+      JSON.parse(
+        await tool("screen_changes").run({ path: sparse, from: 0, to: 21, every: 5, threshold }),
+      ) as { events: unknown[]; belowThreshold: number };
+    const kept = await run(5);
+    expect(kept.events).toHaveLength(2);
+    expect(kept.belowThreshold).toBe(0);
+    // Every change scores under 100, so none is kept and both are counted.
+    const none = await run(100);
+    expect(none.events).toHaveLength(0);
+    expect(none.belowThreshold).toBe(2);
+  }, 60_000);
+
+  test("names the smallest `every` that fits when there are too many samples (#355)", async () => {
+    // 21 s at most 120 samples is 0.175 s, so 0.2 s; 0.1 s would be 210 samples.
+    await expect(
+      tool("screen_changes").run({ path: sparse, from: 0, to: 21, every: 0.1 }),
+    ).rejects.toThrow("Use `every` 0.2 or more, or a narrower from/to.");
+    const fits = JSON.parse(
+      await tool("screen_changes").run({ path: sparse, from: 0, to: 21, every: 0.2 }),
+    ) as { coverage: { times: number[] } };
+    expect(fits.coverage.times.length).toBeLessThanOrEqual(120);
+  }, 60_000);
+
   test("writes a timestamped contact sheet and distinguishes sound, silence and no audio", async () => {
     const sheet = join(dir, "sheet.png");
     const result = JSON.parse(
@@ -500,7 +525,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("screen inspection (integr
       "every",
     );
     await expect(tool("screen_watch").run({ path: sparse, out, every: 0.1 })).rejects.toThrow(
-      "maximum",
+      "Too many samples",
     );
     await expect(
       tool("screen_frames").run({ path: sparse, outDir: join(dir, "invalid"), times: [NaN] }),

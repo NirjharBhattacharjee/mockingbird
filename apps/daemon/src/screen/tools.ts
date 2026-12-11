@@ -105,7 +105,7 @@ export function screenTools(motion: Motion): Tool[] {
     {
       name: "screen_changes",
       description:
-        "Compare sampled screen pixels and report changes with timestamps and scores, not clicks. For cuts between shots use `scenes`. Changes between samples may be missed. Requires square pixels and no rotation.",
+        "Compare sampled screen pixels and report changes with timestamps and scores, not clicks; `belowThreshold` counts the changes under `threshold` that were left out. For cuts between shots use `scenes`. Changes between samples may be missed. Requires square pixels and no rotation.",
       inputSchema: {
         type: "object",
         properties: {

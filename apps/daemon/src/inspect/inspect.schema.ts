@@ -22,9 +22,9 @@ export const INPUT = {
       to: { type: "number", description: "End, in seconds from the start of the file" },
       threshold: {
         type: "number",
-        minimum: 0,
+        minimum: 0.5,
         maximum: 100,
-        description: "0-100 (default 10)",
+        description: "0.5-100 (default 10)",
       },
     },
     required: ["path"],

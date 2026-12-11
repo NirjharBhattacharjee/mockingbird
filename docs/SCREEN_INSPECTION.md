@@ -56,7 +56,8 @@ Times are playback seconds; `from` defaults to zero, `to` to the video end,
 and `every` to five seconds. Each sampled picture is scaled to 160 by 90
 pixels with its aspect ratio preserved. A score is the mean absolute RGB
 pixel difference from the preceding sample, as a percentage of the maximum.
-The default threshold is 5. A result gives the two sample times, selected
+The default threshold is 5. `belowThreshold` counts the changes under it that
+were left out. A result gives the two sample times, selected
 frame PTS, and score. It does not identify clicks or determine the exact
 time of a change. Changes that appear and disappear between samples can be
 missed.
@@ -109,6 +110,7 @@ Inputs must be local files accessible to the process. The video must be at
 most 7,200 seconds, 40 megapixels, and 1,000,000 timestamped frames. The
 first video stream is the one inspected, and it can't be cover art. The
 change tool accepts at most 120 samples; the other tools accept at most 48.
+Past that, the error names the smallest `every` that fits.
 Full-resolution extraction and OCR also accept at most 320 million source
 pixels per call, counting each distinct frame once.
 Increase `every` or choose a shorter range when a sample limit is reached.

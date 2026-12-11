@@ -6,9 +6,9 @@ import { audioStats } from "./audio-stats.ts";
 import { frames } from "./frames.ts";
 import { toSdrFor } from "./hdr.ts";
 import { INPUT } from "./inspect.schema.ts";
-import { clipsFrom, findPauses, measure } from "./pauses.ts";
+import { findPauses, measure, pauseReport } from "./pauses.ts";
 import { probe } from "./probe.ts";
-import { scenes } from "./scenes.ts";
+import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { scopes } from "./scopes.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
@@ -29,13 +29,13 @@ export const inspectTools: Tool[] = [
   {
     name: "scenes",
     description:
-      "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. `from`/`to` (seconds) look at one stretch. `threshold` (0-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot.",
+      "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. `from`/`to` (seconds) look at one stretch. `threshold` (0.5-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
     inputSchema: INPUT.scenes,
     run: (a) =>
       scenes(String(a.path), {
         from: seconds(a.from),
         to: seconds(a.to),
-        threshold: within(a.threshold, 0, 100, "threshold", 10),
+        threshold: within(a.threshold, MIN_THRESHOLD, 100, "threshold", 10),
       }),
   },
   {
@@ -59,7 +59,7 @@ export const inspectTools: Tool[] = [
   {
     name: "pauses",
     description:
-      "The pauses in a file's sound (ffmpeg's silencedetect), and render's clips that keep the speech between them: each pause at least `minPause` seconds long is cut, `margin` seconds kept into it either side, and a stretch of 0.3 s or less is joined to the next so no word is lost. Returns one line per pause (start end length, in seconds of the file), then the clips as JSON for render. Short: minPause 0.3, margin 0.1. Long-form: 0.5 and 0.2. Whisper's word times smear across silences, so cut pauses with this, not with word gaps.",
+      "The pauses in a file's sound (ffmpeg's silencedetect), and render's clips that keep the speech between them: each pause at least `minPause` seconds long is cut, `margin` seconds kept into it either side, and a stretch of 0.3 s or less is joined to the next so no word is lost. Returns a `start end length (s)` header and one line per pause (in seconds of the file), then the clips as JSON for render; at most 100 pauses a call, with the `from` to call again with for the rest. Short: minPause 0.3, margin 0.1. Long-form: 0.5 and 0.2. Whisper's word times smear across silences, so cut pauses with this, not with word gaps.",
     inputSchema: INPUT.pauses,
     run: async (a) => {
       const file = requireFile(String(a.path), "File");
@@ -74,14 +74,10 @@ export const inspectTools: Tool[] = [
         noise: within(a.noise, -90, 0, "noise", -35),
         shortest: within(a.shortest, 0.01, 10, "shortest", 0.25),
       });
-      const clips = clipsFrom(found, from, end, {
+      return pauseReport(found, from, end, {
         min: within(a.minPause, 0.05, 30, "minPause", 0.4),
         margin: within(a.margin, 0, 5, "margin", 0.15),
       });
-      const lines = found.map(
-        (p) => `${p.start.toFixed(2)} ${p.end.toFixed(2)} ${p.length.toFixed(2)}`,
-      );
-      return `${lines.length ? lines.join("\n") : "no pauses"}\n\nclips: ${JSON.stringify(clips)}`;
     },
   },
   {
