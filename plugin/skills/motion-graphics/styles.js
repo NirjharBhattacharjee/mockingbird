@@ -16942,6 +16942,7 @@ function make53(ctx, t, m) {
     c.fill();
   };
   const tags = [];
+  const marks = [];
   const hit = (x0, x1, y0, y1) => tags.find((q) => x0 < q[1] + 1 && x1 > q[0] - 1 && y0 < q[3] + 1 && y1 > q[2]);
   function crisp(s, px, color) {
     const key = `${s}|${px}|${color}`;
@@ -16975,14 +16976,11 @@ function make53(ctx, t, m) {
     const y0 = R(y - img.height / 2);
     if (outline) {
       const sh = crisp(s, px, DARK);
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-        [1, 1]
-      ])
-        c.drawImage(sh, x0 + dx, y0 + dy);
+      for (const d of [-1, 1]) {
+        c.drawImage(sh, x0 + d, y0);
+        c.drawImage(sh, x0, y0 + d);
+      }
+      c.drawImage(sh, x0 + 1, y0 + 1);
     }
     c.drawImage(img, x0, y0);
     return img.width;
@@ -17079,8 +17077,6 @@ function make53(ctx, t, m) {
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
-      if (!shown(at))
-        return;
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
       const tw = crisp(s, px, WHITE2).width;
@@ -17090,6 +17086,8 @@ function make53(ctx, t, m) {
       for (let o = box();o && o[3] + px + 8 <= h; o = box())
         by = o[3] + 2;
       tags.push([bx, bx + tw + 8, by, by + px + 6]);
+      if (!shown(at))
+        return;
       const col = tone === "ink" ? WHITE2 : TONE13[tone];
       for (const [fill, g] of [
         [DARK, -1],
@@ -17200,7 +17198,7 @@ function make53(ctx, t, m) {
       if (sub)
         say(sub.toUpperCase(), X(x), Y(y) + px * 0.65, Math.max(8, R(px * 0.42)), WHITE2, "center");
     },
-    mark(kind, x, y, o = {}) {
+    mark: (kind, x, y, o = {}) => void marks.push(() => {
       const { at = 0, dur = 0.2, size = 40 } = o;
       if (!shown(at))
         return;
@@ -17234,8 +17232,10 @@ function make53(ctx, t, m) {
         line(pl, DARK, 5);
       for (const pl of pts)
         line(pl, kind === "check" ? TONE13.good : TONE13.bad, 3);
-    },
+    }),
     finish() {
+      for (const f of marks)
+        f();
       const fade = step2(progress(t, 0, 0.5), 16);
       if (fade < 1) {
         c.fillStyle = `rgba(0,0,0,${1 - fade})`;
@@ -23222,6 +23222,7 @@ function make72(ctx, t, m) {
   const rh = H / rows;
   const words = [];
   const spans = [];
+  const marks = [];
   const snapX = (x) => Math.round(x / cw) * cw;
   const snapY = (y) => (Math.floor(y / rh) + 0.5) * rh;
   function say(s, x, y, color, tall = false, align = "left", bg, wide = false) {
@@ -23370,7 +23371,7 @@ function make72(ctx, t, m) {
       if (sub)
         say(sub, X(x), Y(y) + rh * 1.5, COL3.white, false, "center");
     },
-    mark(kind, x, y, o = {}) {
+    mark: (kind, x, y, o = {}) => void marks.push(() => {
       const { at = 0, size = 40 } = o;
       if (t < at)
         return;
@@ -23400,8 +23401,10 @@ function make72(ctx, t, m) {
         c.lineTo(cx - rx, cy + r * 0.6);
       }
       c.stroke();
-    },
+    }),
     finish() {
+      for (const f of marks)
+        f();
       const d = c.getImageData(0, 0, bw, bh);
       for (let i = 0;i < d.data.length; i += 4) {
         d.data[i] = d.data[i] > 110 ? 255 : 0;
@@ -25103,7 +25106,8 @@ function make78(ctx, t, m) {
     ctx.restore();
   }
   function under(x, y) {
-    const [r, g, b] = st.bg.getContext("2d").getImageData(Math.round(x), Math.round(y), 1, 1).data;
+    const bg = backdrop().getContext("2d");
+    const [r, g, b] = bg.getImageData(Math.round(x), Math.round(y), 1, 1).data;
     return r * 0.2126 + g * 0.7152 + b * 0.0722;
   }
   function palm(c, x, base, hgt, lean) {

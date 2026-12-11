@@ -51,6 +51,7 @@ function make(ctx: any, t: number, m: any): Look {
   const words: (() => void)[] = [];
   /** Where each label's text sits, so a mark can stand clear of it. */
   const spans: { l: number; r: number; y: number }[] = [];
+  const marks: (() => void)[] = [];
   const snapX = (x: number) => Math.round(x / cw) * cw;
   const snapY = (y: number) => (Math.floor(y / rh) + 0.5) * rh;
 
@@ -230,41 +231,44 @@ function make(ctx: any, t: number, m: any): Look {
       say(s, X(x), Y(y) - (sub ? rh * 0.5 : 0), TONE[tone], true, "center", undefined, !!sub);
       if (sub) say(sub, X(x), Y(y) + rh * 1.5, COL.white, false, "center");
     },
-    mark(kind, x, y, o = {}) {
-      const { at = 0, size = 40 } = o;
-      if (t < at) return;
-      const r = ((size * u) / H) * bh;
-      c.strokeStyle = kind === "check" ? COL.green : COL.red;
-      c.lineWidth = 1.8;
-      c.beginPath();
-      const rx = r * 0.8;
-      let cx = bx(x);
-      const cy = by(y);
-      // Beside a label, not on top of it: to its right, else its left, if that spot is clear.
-      const on = (at: number) =>
-        spans.find(
-          (s) =>
-            Math.abs(Y(y) - s.y) < rh && (at + rx) * cw * 0.5 > s.l && (at - rx) * cw * 0.5 < s.r,
-        );
-      const under = on(cx);
-      if (under) {
-        const right = under.r / (cw * 0.5) + rx + 1;
-        const to = right + rx <= bw ? right : under.l / (cw * 0.5) - rx - 1;
-        if (to >= rx && !on(to)) cx = to;
-      }
-      if (kind === "check") {
-        c.moveTo(cx - rx, cy);
-        c.lineTo(cx - rx * 0.2, cy + r * 0.6);
-        c.lineTo(cx + rx, cy - r * 0.7);
-      } else {
-        c.moveTo(cx - rx, cy - r * 0.6);
-        c.lineTo(cx + rx, cy + r * 0.6);
-        c.moveTo(cx + rx, cy - r * 0.6);
-        c.lineTo(cx - rx, cy + r * 0.6);
-      }
-      c.stroke();
-    },
+    // In finish(), once every label has said where it is.
+    mark: (kind, x, y, o = {}) =>
+      void marks.push(() => {
+        const { at = 0, size = 40 } = o;
+        if (t < at) return;
+        const r = ((size * u) / H) * bh;
+        c.strokeStyle = kind === "check" ? COL.green : COL.red;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        const rx = r * 0.8;
+        let cx = bx(x);
+        const cy = by(y);
+        // Beside a label, not on top of it: to its right, else its left, if that spot is clear.
+        const on = (at: number) =>
+          spans.find(
+            (s) =>
+              Math.abs(Y(y) - s.y) < rh && (at + rx) * cw * 0.5 > s.l && (at - rx) * cw * 0.5 < s.r,
+          );
+        const under = on(cx);
+        if (under) {
+          const right = under.r / (cw * 0.5) + rx + 1;
+          const to = right + rx <= bw ? right : under.l / (cw * 0.5) - rx - 1;
+          if (to >= rx && !on(to)) cx = to;
+        }
+        if (kind === "check") {
+          c.moveTo(cx - rx, cy);
+          c.lineTo(cx - rx * 0.2, cy + r * 0.6);
+          c.lineTo(cx + rx, cy - r * 0.7);
+        } else {
+          c.moveTo(cx - rx, cy - r * 0.6);
+          c.lineTo(cx + rx, cy + r * 0.6);
+          c.moveTo(cx + rx, cy - r * 0.6);
+          c.lineTo(cx - rx, cy + r * 0.6);
+        }
+        c.stroke();
+      }),
     finish() {
+      for (const f of marks) f();
       // Hard eight-colour blocks: every channel fully on or off.
       const d = c.getImageData(0, 0, bw, bh);
       for (let i = 0; i < d.data.length; i += 4) {

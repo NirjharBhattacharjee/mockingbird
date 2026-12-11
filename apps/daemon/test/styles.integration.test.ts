@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
@@ -109,9 +109,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
     const dir = mkdtempSync(join(tmpdir(), "styles-check-"));
     // MOCKINGBIRD_STYLES=a,b checks only those styles, while one is being worked on.
     const only = process.env.MOCKINGBIRD_STYLES?.split(",");
-    const ids = Object.keys((await import(join(motion, "styles/index.ts"))).STYLES).filter(
-      (id) => !only || only.includes(id),
-    );
+    const known = Object.keys((await import(join(motion, "styles/index.ts"))).STYLES);
+    expect(only?.filter((id) => !known.includes(id)) ?? []).toEqual([]);
+    const ids = known.filter((id) => !only || only.includes(id));
     const template = readFileSync(join(motion, "templates/styles.html"), "utf8");
     const n = TEXTS.length;
     const page = template
@@ -231,6 +231,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
       // A failure partway would leave ffmpeg blocked on its pipe.
       ffmpeg.kill();
       throw error;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
     expect(await ffmpeg.exited).toBe(0);
     expect(problems).toEqual([]);

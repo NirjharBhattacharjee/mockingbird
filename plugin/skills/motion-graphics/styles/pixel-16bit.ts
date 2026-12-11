@@ -64,6 +64,7 @@ function make(ctx: any, t: number, m: any): Look {
   };
   /** Where each tag sits, so a mark can step clear of it. */
   const tags: [number, number, number, number][] = [];
+  const marks: (() => void)[] = []; // drawn in finish(), once every tag is placed
   const hit = (x0: number, x1: number, y0: number, y1: number) =>
     tags.find((q) => x0 < q[1] + 1 && x1 > q[0] - 1 && y0 < q[3] + 1 && y1 > q[2]);
 
@@ -107,14 +108,11 @@ function make(ctx: any, t: number, m: any): Look {
     const y0 = R(y - img.height / 2);
     if (outline) {
       const sh = crisp(s, px, DARK);
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-        [1, 1],
-      ])
-        c.drawImage(sh, x0 + (dx as number), y0 + (dy as number));
+      for (const d of [-1, 1]) {
+        c.drawImage(sh, x0 + d, y0);
+        c.drawImage(sh, x0, y0 + d);
+      }
+      c.drawImage(sh, x0 + 1, y0 + 1);
     }
     c.drawImage(img, x0, y0);
     return img.width;
@@ -210,7 +208,6 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
-      if (!shown(at)) return;
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
       const tw = crisp(s, px, WHITE).width;
@@ -222,6 +219,7 @@ function make(ctx: any, t: number, m: any): Look {
       const box = () => hit(bx, bx + tw + 8, by, by + px + 6);
       for (let o = box(); o && o[3] + px + 8 <= h; o = box()) by = o[3] + 2;
       tags.push([bx, bx + tw + 8, by, by + px + 6]);
+      if (!shown(at)) return; // after the push, so tags don't move as others appear
       const col = tone === "ink" ? WHITE : TONE[tone];
       for (const [fill, g] of [
         [DARK, -1],
@@ -333,44 +331,46 @@ function make(ctx: any, t: number, m: any): Look {
       if (sub)
         say(sub.toUpperCase(), X(x), Y(y) + px * 0.65, Math.max(8, R(px * 0.42)), WHITE, "center");
     },
-    mark(kind, x, y, o = {}) {
-      const { at = 0, dur = 0.2, size = 40 } = o;
-      if (!shown(at)) return;
-      const r = Math.max(4, R(size * u * 0.9 * (progress(t, at, dur) < 0.5 ? 1.4 : 1)));
-      let cx = R(X(x));
-      const cy = R(Y(y));
-      // Off any tag it would sit on: to its right, else its left, if that spot is clear.
-      const under = hit(cx - r, cx + r, cy - r, cy + r);
-      const to = under && (under[1] + r + 2 <= w - r ? under[1] + r + 2 : under[0] - r - 2);
-      if (to && to >= r && !hit(to - r, to + r, cy - r, cy + r)) cx = to;
-      const line = (pts: Pt[], col: string, wid: number) => {
-        c.strokeStyle = col;
-        c.lineWidth = wid;
-        c.lineCap = "square";
-        c.beginPath();
-        for (const [i, [px, py]] of pts.entries()) i ? c.lineTo(px, py) : c.moveTo(px, py);
-        c.stroke();
-      };
-      const pts: Pt[][] =
-        kind === "check"
-          ? [
-              [
-                [cx - r * 0.6, cy],
-                [cx - r * 0.15, cy + r * 0.5],
-                [cx + r * 0.7, cy - r * 0.55],
-              ],
-            ]
-          : [1, -1].map(
-              (f) =>
+    mark: (kind, x, y, o = {}) =>
+      void marks.push(() => {
+        const { at = 0, dur = 0.2, size = 40 } = o;
+        if (!shown(at)) return;
+        const r = Math.max(4, R(size * u * 0.9 * (progress(t, at, dur) < 0.5 ? 1.4 : 1)));
+        let cx = R(X(x));
+        const cy = R(Y(y));
+        // Off any tag it would sit on: to its right, else its left, if that spot is clear.
+        const under = hit(cx - r, cx + r, cy - r, cy + r);
+        const to = under && (under[1] + r + 2 <= w - r ? under[1] + r + 2 : under[0] - r - 2);
+        if (to && to >= r && !hit(to - r, to + r, cy - r, cy + r)) cx = to;
+        const line = (pts: Pt[], col: string, wid: number) => {
+          c.strokeStyle = col;
+          c.lineWidth = wid;
+          c.lineCap = "square";
+          c.beginPath();
+          for (const [i, [px, py]] of pts.entries()) i ? c.lineTo(px, py) : c.moveTo(px, py);
+          c.stroke();
+        };
+        const pts: Pt[][] =
+          kind === "check"
+            ? [
                 [
-                  [cx - f * r * 0.55, cy - r * 0.55],
-                  [cx + f * r * 0.55, cy + r * 0.55],
-                ] as Pt[],
-            );
-      for (const pl of pts) line(pl, DARK, 5);
-      for (const pl of pts) line(pl, kind === "check" ? TONE.good : TONE.bad, 3);
-    },
+                  [cx - r * 0.6, cy],
+                  [cx - r * 0.15, cy + r * 0.5],
+                  [cx + r * 0.7, cy - r * 0.55],
+                ],
+              ]
+            : [1, -1].map(
+                (f) =>
+                  [
+                    [cx - f * r * 0.55, cy - r * 0.55],
+                    [cx + f * r * 0.55, cy + r * 0.55],
+                  ] as Pt[],
+              );
+        for (const pl of pts) line(pl, DARK, 5);
+        for (const pl of pts) line(pl, kind === "check" ? TONE.good : TONE.bad, 3);
+      }),
     finish() {
+      for (const f of marks) f();
       const fade = step(progress(t, 0, 0.5), 16);
       if (fade < 1) {
         c.fillStyle = `rgba(0,0,0,${1 - fade})`;

@@ -103,7 +103,8 @@ function make(ctx: any, t: number, m: any): Look {
   }
   /** The backdrop's brightness (0 to 255) at a pixel, so text can go deep on the pale horizon. */
   function under(x: number, y: number) {
-    const [r, g, b] = st.bg.getContext("2d").getImageData(Math.round(x), Math.round(y), 1, 1).data;
+    const bg = backdrop().getContext("2d");
+    const [r, g, b] = bg.getImageData(Math.round(x), Math.round(y), 1, 1).data;
     return r * 0.2126 + g * 0.7152 + b * 0.0722;
   }
   function palm(c: any, x: number, base: number, hgt: number, lean: number) {
