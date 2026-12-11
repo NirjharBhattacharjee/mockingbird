@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  asrChoice,
   DEFAULT_ASR_MODEL,
   englishOnly,
   ffmpegMissing,
@@ -95,6 +96,16 @@ describe("spokenLanguage", () => {
     expect(logged).toHaveLength(4);
     expect(logged[0]).toContain("MOCKINGBIRD_LANGUAGE=german");
   });
+});
+
+test("asrChoice warns once about a language Whisper doesn't know (#339)", () => {
+  const home = mkdtempSync(join(tmpdir(), "mb-asr-"));
+  const model = join(home, "ggml-base.bin");
+  writeFileSync(model, "");
+  const logged: string[] = [];
+  const env = { MOCKINGBIRD_HOME: home, MOCKINGBIRD_ASR_MODEL: model, MOCKINGBIRD_LANGUAGE: "xx" };
+  expect(asrChoice((m) => logged.push(m), env)).toEqual({ whisperModel: model, language: "en" });
+  expect(logged.filter((m) => m.includes("MOCKINGBIRD_LANGUAGE=xx"))).toHaveLength(1);
 });
 
 test("englishOnly knows the .en Whisper builds", () => {

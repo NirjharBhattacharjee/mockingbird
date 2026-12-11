@@ -19,7 +19,8 @@ import {
   pinnedWhisper,
   savedSetting,
 } from "./runtime.ts";
-import { offerTesseract, tesseractCheck, why } from "./setup-tools.ts";
+import { OLD_PLUGIN_FIX, offerTesseract, oldPlugin, tesseractCheck, why } from "./setup-tools.ts";
+
 import { UsageError } from "./transcribe.ts";
 import { readDictionary } from "./transcript/dictionary.ts";
 
@@ -123,23 +124,6 @@ function modelThere(mb: string, file: string): boolean {
 }
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
-
-/** Whether Claude Code still has the mockingbird-studio plugin from before v0.4.2, whose playbooks no longer match the engine (#256). */
-export function oldPlugin(
-  env: Record<string, string | undefined> = process.env,
-  home = homedir(),
-): boolean {
-  const dir = env.CLAUDE_CONFIG_DIR || join(home, ".claude");
-  try {
-    const file = JSON.parse(readFileSync(join(dir, "plugins", "installed_plugins.json"), "utf8"));
-    return Object.keys(file.plugins ?? {}).some((k) => k.startsWith("mockingbird-studio@"));
-  } catch {
-    return false;
-  }
-}
-
-export const OLD_PLUGIN_FIX =
-  "in Claude Code, `/plugin uninstall mockingbird-studio`, then `/plugin marketplace add NirjharBhattacharjee/mockingbird` and `/plugin install mockingbird@mockingbird`";
 
 /** Every check, in the order `doctor` prints them. `needed` ones decide its exit code. */
 export function checks(deps: SetupDeps = {}): Check[] {
@@ -325,13 +309,18 @@ export function checks(deps: SetupDeps = {}): Check[] {
 }
 
 /** `mockingbird doctor`: each check, then each agent, then 0 if everything needed is there. */
-export function doctor(args: string[], deps: SetupDeps = {}): number {
+export function doctor(
+  args: string[],
+  deps: SetupDeps = {},
+  /** What setup already read, when it has installed nothing since: probing again would learn the same. */
+  known?: { checks: Check[]; agents: Agent[] },
+): number {
   const log = deps.log ?? ((line: string) => console.log(line));
   if (helped(args, "--json", DOCTOR_USAGE, log)) return 0;
-  const all = checks(deps);
+  const all = known?.checks ?? checks(deps);
   const command = commandPath(deps);
   // Each agent's state comes from its own config, so they're listed either way.
-  const found = agents(command ?? "mockingbird", deps);
+  const found = known?.agents ?? agents(command ?? "mockingbird", deps);
   if (args.includes("--json")) {
     const agentList = found.map(({ name, where, registered }) => ({ name, where, registered }));
     log(JSON.stringify({ checks: all, agents: agentList }, null, 2));
@@ -366,9 +355,15 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
   const ask = (question: string, fallback = true) =>
     yes || (deps.ask ?? (() => fallback))(question, fallback);
   const which = deps.which ?? ((name: string) => Bun.which(name));
-  const run = deps.run ?? runIt;
+  // Whether anything below changes what `checks` or `agents` would say.
+  let changed = false;
+  const run = (argv: string[]) => {
+    changed = true;
+    return (deps.run ?? runIt)(argv);
+  };
 
-  const broken = checks(deps).filter((c) => !c.ok && c.needed);
+  const first = checks(deps);
+  const broken = first.filter((c) => !c.ok && c.needed);
   const ffmpeg = broken.find((c) => c.name === "ffmpeg");
   // Homebrew's copy is there but hidden: installing it again changes nothing.
   if (ffmpeg?.fix?.startsWith("put ")) {
@@ -411,6 +406,7 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     const from = [...new Set(hosts.map((u) => new URL(u).host))].join(" and ");
     const what = pinned ? "the speech models and whisper-server" : "the speech models";
     if (ask(`Download ${what} (up to ${gb(size)}) from ${from}? [Y/n]`)) {
+      changed = true;
       const code = await (deps.pull ?? (() => Promise.resolve(1)))();
       if (code !== 0) return code;
     } else {
@@ -431,6 +427,7 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
       ? "the headless Chrome that captions and motion graphics draw in, and its fonts (about 150 MB), from storage.googleapis.com and raw.githubusercontent.com"
       : "the fonts that captions and motion graphics use (about 60 MB), from raw.githubusercontent.com";
     if (ask(`Download ${what}? [Y/n]`)) {
+      changed = true;
       // A pull that throws (an unpack that fails) counts as a failed download, not the end of setup.
       const code = await (deps.pullChrome ?? (() => Promise.resolve(1)))().catch((error) => {
         log(`Chrome: ${error instanceof Error ? error.message : error}`);
@@ -459,11 +456,13 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     );
     return 1;
   }
-  const missing: Agent[] = agents(command, deps).filter((a) => !a.registered);
+  const listed = agents(command, deps);
+  const missing: Agent[] = listed.filter((a) => !a.registered);
   let failed = false;
   if (missing.length && ask(`Add mockingbird to ${missing.map((a) => a.name).join(", ")}? [Y/n]`)) {
     for (const a of missing) {
       try {
+        changed = true;
         a.register();
         log(`added mockingbird to ${a.name} (${a.where}); restart it to load the tools`);
       } catch (error) {
@@ -473,6 +472,6 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     }
   }
   log("");
-  const checked = doctor([], deps);
+  const checked = doctor([], deps, changed ? undefined : { checks: first, agents: listed });
   return failed ? 1 : checked;
 }
