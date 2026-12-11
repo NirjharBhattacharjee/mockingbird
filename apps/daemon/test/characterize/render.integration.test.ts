@@ -3,7 +3,15 @@
 // clips, once from a project, which goes through the segment cache.
 // Needs ffmpeg. Run with MOCKINGBIRD_INTEGRATION=1.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mcpTools } from "../../src/mcp/tools.ts";
@@ -111,5 +119,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render (characterization)
     // The second render reads the same segments: none made again, none added.
     expect(written()).toEqual(kept);
     expect(streams(join(dir, "edit-render-2.mp4"))).toEqual(streams(out));
+  }, 120_000);
+
+  test("a cached segment's length is read from beside it, not probed (#329)", async () => {
+    const project = join(dir, "edit.json");
+    const cache = join(dir, "home", "cache", "segments");
+    const kept = readdirSync(cache).filter((f) => f.endsWith(".seconds"));
+    expect(kept.length).toBe(readdirSync(cache).filter((f) => f.endsWith(".mkv")).length);
+    // A length no probe would give: the render can only have it from the file.
+    for (const f of kept) writeFileSync(join(cache, f), "10");
+    const said = await tool("render").run({ project });
+    expect(said).toContain(`(00:${String(10 * kept.length).padStart(2, "0")}.00)`);
+    // A cache from before the files were kept: probed once, and the files written again.
+    for (const f of kept) rmSync(join(cache, f));
+    expect(await tool("render").run({ project })).toContain("(00:04.");
+    for (const f of kept) expect(Number(readFileSync(join(cache, f), "utf8"))).toBeGreaterThan(0);
   }, 120_000);
 });

@@ -1165,6 +1165,20 @@ const ENGINE = createHash("sha256")
   .digest("hex");
 
 /**
+ * How long a cached segment runs: from the `.seconds` file beside it, or
+ * probed and written there for next time, as for a segment cached before
+ * the file was kept (#329).
+ */
+async function segmentSeconds(file: string): Promise<number> {
+  const kept = file.replace(/\.mkv$/, ".seconds");
+  const stored = existsSync(kept) ? Number(readFileSync(kept, "utf8")) : Number.NaN;
+  if (stored > 0) return stored;
+  const { seconds } = await probe(file);
+  writeFileSync(kept, String(seconds));
+  return seconds;
+}
+
+/**
  * A project's render from segments kept under ~/.mockingbird/cache/segments/
  * (#165): each run of clips from `segments` is rendered with the captions,
  * texts and inserts over it, keyed by all of those, the look and the engine,
@@ -1298,7 +1312,7 @@ async function segmented(
       files.push(file);
       if (existsSync(file)) {
         reused++;
-        t0 += (await probe(file)).seconds;
+        t0 += await segmentSeconds(file);
         continue;
       }
       // Its own temp name, so two renders of the same segment don't write one file.
@@ -1332,7 +1346,7 @@ async function segmented(
       } finally {
         rmSync(tmp, { force: true });
       }
-      t0 += (await probe(file)).seconds;
+      t0 += await segmentSeconds(file);
     }
     const list = join(dir, "segments.txt");
     writeFileSync(list, files.map((f) => `file '${f.replaceAll("'", "'\\''")}'`).join("\n"));
@@ -1368,7 +1382,7 @@ async function segmented(
     }
     made = true;
     const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock((await probe(target)).seconds * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
+    return `${target} (${fineClock(t0 * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
     if (!made && target) rmSync(target, { force: true });
     rmSync(dir, { recursive: true, force: true });
