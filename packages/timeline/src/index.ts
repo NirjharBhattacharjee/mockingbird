@@ -805,11 +805,11 @@ export type Gaps = (path: string) => { from: number; to: number }[];
  */
 const SNAP = 0.6;
 
-/** The silence in clip `c` nearest `at`, within SNAP of it. */
-function silenceNear(gaps: { from: number; to: number }[], at: number, c: Clip) {
+/** The silence in clip `c` nearest `at`, within `snap` of it. */
+function silenceNear(gaps: { from: number; to: number }[], at: number, c: Clip, snap: number) {
   const off = (g: { from: number; to: number }) => Math.abs((g.from + g.to) / 2 - at);
   return gaps
-    .filter((g) => g.from >= c.from && g.to <= c.to && off(g) <= SNAP)
+    .filter((g) => g.from >= c.from && g.to <= c.to && off(g) <= snap)
     .sort((a, b) => off(a) - off(b))[0];
 }
 
@@ -825,6 +825,9 @@ export const wordsIn = (c: { from: number; to: number }, words: Word[]) =>
  * auto-editor's margin. Less where the words are closer than that.
  */
 const MARGIN = 0.2;
+
+/** A cut_words op's `margin` and `snap`, in seconds; SNAP and MARGIN unless it gives them. */
+type Reach = { margin: number; snap: number };
 
 /** A word for matching: no case, no punctuation, and ’ the same as ' ("I’m" is "i'm"). */
 const plain = (w: string) =>
@@ -867,9 +870,10 @@ export function places(said: Spoken, query: string[], scope?: Set<string>) {
 /**
  * Cuts the words `said[first..last]` out of their clips, a clip at a time:
  * from just after the word before them to just before the word after,
- * MARGIN either side where the pause allows. Each edge moves into the
- * silence nearest it if `gaps` has one, since silence is measured to the
- * millisecond and Whisper's word times aren't. A clip left with nothing goes.
+ * `margin` either side where the pause allows. Each edge moves into the
+ * silence nearest it (within `snap`) if `gaps` has one, since silence is
+ * measured to the millisecond and Whisper's word times aren't. An edge that
+ * can't says so in `notes`. A clip left with nothing goes.
  */
 function cutSaid(
   p: Project,
@@ -880,8 +884,10 @@ function cutSaid(
   gaps?: Gaps,
   /** Gets the id of each clip a split makes. */
   made?: Set<string>,
+  { margin, snap }: Reach = { margin: MARGIN, snap: SNAP },
 ) {
   const cuts: { id: string; from: number; to: number }[] = [];
+  const unsnapped = new Set<string>();
   for (let k = first; k <= last; k++) {
     const s = said[k] as Spoken[number];
     const cut = cuts.at(-1);
@@ -894,19 +900,24 @@ function cutSaid(
     const after = all[(said[end] as Spoken[number]).i + 1];
     const lastWord = (said[end] as Spoken[number]).word;
     let from = before
-      ? Math.max(before.end, Math.min(before.end + MARGIN, s.word.start))
+      ? Math.max(before.end, Math.min(before.end + margin, s.word.start))
       : clip.from;
-    let to = after ? Math.min(after.start, Math.max(after.start - MARGIN, lastWord.end)) : clip.to;
-    const silences = gaps?.(clip.path) ?? [];
-    const a = before && silenceNear(silences, (before.end + s.word.start) / 2, clip);
-    const b = after && silenceNear(silences, (lastWord.end + after.start) / 2, clip);
+    let to = after ? Math.min(after.start, Math.max(after.start - margin, lastWord.end)) : clip.to;
+    const silences = snap > 0 ? (gaps?.(clip.path) ?? []) : [];
+    const a = before && silenceNear(silences, (before.end + s.word.start) / 2, clip, snap);
+    const b = after && silenceNear(silences, (lastWord.end + after.start) / 2, clip, snap);
     const snapped = [
-      a ? Math.min(a.from + MARGIN, (a.from + a.to) / 2) : from,
-      b ? Math.max(b.to - MARGIN, (b.from + b.to) / 2) : to,
+      a ? Math.min(a.from + margin, (a.from + a.to) / 2) : from,
+      b ? Math.max(b.to - margin, (b.from + b.to) / 2) : to,
     ] as const;
     // Both edges in one silence would cut nothing, or a stretch of that
     // silence and not the words: keep Whisper's then.
-    if (!(a && a === b) && snapped[1] - snapped[0] >= 0.05) [from, to] = snapped;
+    const ok = !(a && a === b) && snapped[1] - snapped[0] >= 0.05;
+    if (ok) [from, to] = snapped;
+    if (gaps && snap > 0) {
+      if (before && (!a || !ok)) unsnapped.add("start");
+      if (after && (!b || !ok)) unsnapped.add("end");
+    }
     const span = {
       id: clip.id,
       from: ms(Math.max(clip.from, from)),
@@ -941,16 +952,25 @@ function cutSaid(
   notes.push(
     `cut "${shown}" (${words.length} word${words.length === 1 ? "" : "s"}, ${length.toFixed(2)} s)`,
   );
+  if (unsnapped.size) {
+    notes.push(
+      `cut "${shown}": no usable silence within ${snap} s of its ${[...unsnapped].join(" and ")}, so ${unsnapped.size > 1 ? "they land" : "it lands"} on Whisper's word times, which can be 0.5 s off; \`snap\` looks further`,
+    );
+  }
 }
 
 /** cut_words: the words given as `text`, or from `from` to `to`, cut out of the cut. */
 function cutWords(p: Project, a: Obj, what: string, notes: string[], words?: Words, gaps?: Gaps) {
-  obj(a, what, ["text", "from", "to", "clip", "all"]);
+  obj(a, what, ["text", "from", "to", "clip", "all", "margin", "snap"]);
   if (!words) return fail(`${what}: cut_words needs the transcript, which only the engine has`);
   const clipId = maybe(a.clip, (c) => findClip(p, c).id);
   // The clip asked for, and what splitting it makes: its later words are there (#235).
   const scope = clipId === undefined ? undefined : new Set([clipId]);
   const all = maybe(a.all, (b) => bool(b, `${what}.all`)) ?? false;
+  const reach: Reach = {
+    margin: maybe(a.margin, (n) => num(n, `${what}.margin`, 0, 1)) ?? MARGIN,
+    snap: maybe(a.snap, (n) => num(n, `${what}.snap`, 0, 2)) ?? SNAP,
+  };
   const where = clipId ?? "the cut";
   const query = (v: unknown, key: string) => {
     const q = plainWords(str(v, `${what}.${key}`));
@@ -981,7 +1001,7 @@ function cutWords(p: Project, a: Obj, what: string, notes: string[], words?: Wor
       const now = spoken(p, words);
       const at = places(now, q, scope)[0];
       if (at === undefined) break;
-      cutSaid(p, now, at.first, at.last, notes, gaps, scope);
+      cutSaid(p, now, at.first, at.last, notes, gaps, scope, reach);
     }
     return;
   }
@@ -999,7 +1019,7 @@ function cutWords(p: Project, a: Obj, what: string, notes: string[], words?: Wor
   // The first place `to` is said from there on, so a range can run across clips.
   const stop = places(said, end).find((at) => at.first >= first);
   if (stop === undefined) fail(`${what}: "${a.to}" isn't said after "${a.from}"`);
-  cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps);
+  cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps, undefined, reach);
 }
 
 const OPS = ["add", "remove", "split", "trim", "move", "set", "cut_words", "fix_word"];

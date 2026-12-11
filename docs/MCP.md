@@ -177,7 +177,7 @@ call and changing the cut doesn't break the timing of what's laid over it
 | `{op: "split", id, at}` | Splits a clip in two at `at` seconds in its source. What starts on the second half moves to the new clip. |
 | `{op: "trim", id, from?, to?}` | Changes a clip's source times. What's on it moves with the picture: trimming 2 s off the start moves its texts 2 s earlier, and drops any that were only on what's gone. |
 | `{op: "move", id, index}` | Moves a clip to another place in the cut. |
-| `{op: "cut_words", text, clip?, all?}` or `{op: "cut_words", from, to, clip?}`; `{op: "fix_word", text, word, clip?, all?}` or `{op: "fix_word", clip, at, word}` | `cut_words` cuts words out of the cut by quoting them; see [Text-based editing](#text-based-editing). `fix_word` corrects one word heard wrong, quoted (one word as heard, said once, or in `clip`, or `all` of them) or said `at` seconds into `clip` in the finished video; it keeps the heard word's punctuation, is saved in the project's `words`, and fixing it back to the heard word drops the fix. `all` goes only with `text`, and the new word can't have `{ } < > *` or control characters. |
+| `{op: "cut_words", text, clip?, all?, margin?, snap?}` or `{op: "cut_words", from, to, clip?, margin?, snap?}`; `{op: "fix_word", text, word, clip?, all?}` or `{op: "fix_word", clip, at, word}` | `cut_words` cuts words out of the cut by quoting them; see [Text-based editing](#text-based-editing). `fix_word` corrects one word heard wrong, quoted (one word as heard, said once, or in `clip`, or `all` of them) or said `at` seconds into `clip` in the finished video; it keeps the heard word's punctuation, is saved in the project's `words`, and fixing it back to the heard word drops the fix. `all` goes only with `text`, and the new word can't have `{ } < > *` or control characters. |
 | `{op: "set", id?, …fields}` | Sets fields of an item (`null` clears one), or without `id` the project's `size`, `fps`, `split`, `captions`, `level`, `look` (asks the user to confirm an approval or skip; see `look` above) and `transcription`. Unlike `trim`, setting a clip's `from`/`to` leaves what's on it where it is. |
 
 New items get ids like `c1`, `t1`, `b1` and `a1` unless given one. A field
@@ -365,13 +365,13 @@ before they're kept:
 3. A word starts where the last pause before its point ends, and ends where
    the first pause after it starts.
 
-A cut then runs from 0.2 s into the pause after the last word kept to 0.2 s
-before the next word kept (less where the pause is shorter), moved into the
-measured pause nearest each edge. On a recorded talk, Whisper's times put
-"create" 0.5 s early, inside the pause before it; cutting "Gemini Pro," took
-"framework in" with it until the words were placed by DTW and the pauses.
-After, seven cuts (three phrases, a stray "I'm", every "like" and a
-20-word sentence) all came out clean, checked by transcribing the render.
+A cut then runs from `margin` (default 0.2 s, 0 to 1) into the pause after
+the last word kept to `margin` before the next word kept (less where the
+pause is shorter), moved into the measured pause nearest each edge within
+`snap` (default 0.6 s, 0 to 2; 0 keeps Whisper's times). An edge with no
+pause that near keeps Whisper's time, and the outline says so. On a talk,
+Whisper put "create" 0.5 s early, inside the pause before it, so cutting
+"Gemini Pro," took "framework in" until DTW and the pauses placed the words.
 
 Each source is heard once and kept in `~/.mockingbird/cache/words/`, keyed by
 the file's path, size and modified time, the model and the language, so a
@@ -458,12 +458,12 @@ framing, and a clip with effects is always encoded, never stream-copied.
 | `sharpen` | picture | `amount` |
 | `blur` | picture | `radius` |
 | `gain` | sound | `db`, −30 to 30: raise or lower the clip's sound; a project's `level` sets it per source (#265) |
-| `denoise` | sound | `amount`, and `floor`: where the noise sits in dBFS, from `audio_stats` on the source |
+| `denoise` | sound | `amount` (0 to 1: the reduction `afftdn` makes, 12 dB at 0 to 40 dB at 1), and `floor`: where the noise sits in dBFS, from `audio_stats` on the source |
 | `highpass` | sound | `frequency` (80 Hz suits speech) |
-| `compress` | sound | `threshold` (dB), `ratio` |
+| `compress` | sound | `threshold` (dB), `ratio`, `attack` (ms, default 10), `release` (ms, default 150) |
 | `deess` | sound | `amount` |
 | `chromakey` | picture | `color` (`#00ff00`), `similarity`, `blend`, `spill`; put it on an insert so the cut shows through |
-| `stabilize` | picture | `strength`, `zoom` (crops in to hide the moving edges); ffmpeg's `deshake` |
+| `stabilize` | picture | `strength`, `zoom` (default 0.05: crops in 5% to hide the moving edges, which deshake fills by mirroring and which show as doubled lines at the border when not cropped; 0 keeps the whole picture); ffmpeg's `deshake` |
 | `crop` | picture | `left`, `right`, `top`, `bottom`, each 0–0.5; on an insert the cut shows through |
 | `freeze` | picture | holds the clip's first frame for its length while the sound plays on |
 | `reverse` | picture and sound | plays the clip backwards; keep it short, it's held in memory |

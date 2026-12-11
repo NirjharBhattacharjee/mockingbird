@@ -92,6 +92,29 @@ test("phase 2 entries build from the picture's size and length (#198)", () => {
   );
 });
 
+const sized = { width: 1000, height: 500, length: 2, fps: 30 };
+
+test("stabilize crops in 5% unless told not to: without it deshake's mirrored edges show (#347)", () => {
+  expect(effectFilters([{ name: "stabilize" }], sized).video).toBe(
+    "deshake=rx=48:ry=48:edge=mirror,crop=950:476,scale=1000:500",
+  );
+  expect(effectFilters([{ name: "stabilize", zoom: 0 }], sized).video).toBe(
+    "deshake=rx=48:ry=48:edge=mirror",
+  );
+});
+
+test("compress takes attack and release, 10 and 150 ms as before, and denoise's amount maps to 12-40 dB (#347)", () => {
+  expect(effectFilters([{ name: "compress" }]).audio).toBe(
+    "acompressor=threshold=0.0631:ratio=3:attack=10:release=150",
+  );
+  expect(effectFilters([{ name: "compress", attack: 2, release: 400 }]).audio).toBe(
+    "acompressor=threshold=0.0631:ratio=3:attack=2:release=400",
+  );
+  expect(() => checkEffects([{ name: "compress", attack: 500 }], "fx")).toThrow("attack");
+  expect(effectFilters([{ name: "denoise", amount: 0 }]).audio).toContain("afftdn=nr=12:");
+  expect(effectFilters([{ name: "denoise", amount: 1 }]).audio).toContain("afftdn=nr=40:");
+});
+
 test("a masked effect is split off, given the mask as alpha and laid back", () => {
   const ctx = { width: 640, height: 360, length: 4, fps: 25 };
   const steps = pictureSteps(
