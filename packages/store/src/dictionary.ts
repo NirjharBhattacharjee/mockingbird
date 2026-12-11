@@ -40,16 +40,32 @@ export function parseDictionary(text: string): DictionaryEntry[] {
 const escapeForRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
+ * What a word is made of, in any script. `\b` knows only ASCII, and a Bangla
+ * vowel sign is a mark, not a letter, so without \p{M} কাজ would match inside
+ * কাজে. The last two join letters (ZWNJ, ZWJ).
+ */
+const IN_WORD = "[\\p{L}\\p{M}\\p{N}\\u200c\\u200d]";
+
+/** A word's letters and vowel signs: what two words are compared by when neither has a sound. */
+const lettersOf = (text: string) =>
+  text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}]/gu, "");
+
+/**
  * Applies the `heard => term` entries: the fix for a name mangled the same way
  * every time, which matching by sound can miss. Matching ignores case, and only at word boundaries, so
  * "cat puck" doesn't rewrite "cat pucker".
  */
 export function applyCorrections(text: string, entries: DictionaryEntry[]): string {
-  let out = text;
+  // NFC, so the same letters typed and transcribed two ways still match.
+  let out = text.normalize("NFC");
   for (const { heard, term } of entries) {
     if (!heard) continue;
+    const found = escapeForRegex(heard.normalize("NFC"));
     // A callback, so "$&" or "$1" in a term is written as is, not expanded.
-    out = out.replace(new RegExp(`\\b${escapeForRegex(heard)}\\b`, "gi"), () => term);
+    out = out.replace(new RegExp(`(?<!${IN_WORD})${found}(?!${IN_WORD})`, "giu"), () => term);
   }
   return out;
 }
@@ -123,8 +139,8 @@ export function correctNames(
 ): string {
   const terms = entries.filter(
     (e) =>
-      soundOf(e.term).length >= MIN_SOUND_LENGTH &&
-      e.term.replace(/[^\p{L}]/gu, "").length >= MIN_TERM_LETTERS,
+      (soundOf(e.term) || lettersOf(e.term)).length >= MIN_SOUND_LENGTH &&
+      lettersOf(e.term).length >= MIN_TERM_LETTERS,
   );
   if (terms.length === 0) return text;
 
@@ -139,7 +155,9 @@ export function correctNames(
     return found;
   };
   const like = (a: string, b: string) => {
-    const [x, y] = [sound(a), sound(b)];
+    let [x, y] = [sound(a), sound(b)];
+    // soundOf knows only Latin letters: other scripts are compared as written.
+    if (!x && !y) [x, y] = [lettersOf(a), lettersOf(b)];
     if (!x || !y) return 0;
     return 1 - distance(x, y) / Math.max(x.length, y.length);
   };
@@ -159,7 +177,7 @@ export function correctNames(
         if (end >= words.length || !isWord(end)) continue;
         const candidate = words.slice(i, end + 1).join("");
         // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
-        const trailing = /[^\p{L}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
+        const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
         const whole = like(candidate, term);
         const extra = Math.max(0, span - termWords);
         const score = whole - extra * EXTRA_WORD_PENALTY;

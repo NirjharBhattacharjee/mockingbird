@@ -41,6 +41,11 @@ CREATE TABLE dictionary (
 Adding a term that's already there (in any case) updates it, keeping a
 `heard` or `hint` the new entry leaves out. Listed alphabetically.
 
+`heard` is replaced only as a whole word in any script: no letter, vowel sign
+or digit may touch it. Matching by sound reads Latin letters alone, so a term
+in another script is compared by its letters, and transcripts match by sound
+only in English.
+
 ## 3. `settings`
 
 ```sql
