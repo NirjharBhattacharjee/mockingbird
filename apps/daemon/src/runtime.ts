@@ -367,13 +367,18 @@ export function ffmpegMissing(
 export function ffmpegMissingAsync(
   ffmpeg: string,
   list = async (what: "-encoders" | "-filters") => {
-    const probe = Bun.spawn([ffmpeg, "-hide_banner", what], {
-      stdout: "pipe",
-      stderr: "ignore",
-      timeout: 10_000,
-    });
-    const out = new Response(probe.stdout).text();
-    return (await probe.exited) === 0 ? await out : null;
+    try {
+      const probe = Bun.spawn([ffmpeg, "-hide_banner", what], {
+        stdout: "pipe",
+        stderr: "ignore",
+        timeout: 10_000,
+      });
+      const out = new Response(probe.stdout).text();
+      return (await probe.exited) === 0 ? await out : null;
+    } catch {
+      // The file can vanish after `which` found it: Bun.spawn throws, a failed listing.
+      return null;
+    }
   },
 ): Promise<string[]> {
   // A listing that failed (null) isn't kept: the next call tries again.

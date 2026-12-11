@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engineStatus } from "../src/cli.ts";
-import { FFMPEG_NEEDS } from "../src/runtime.ts";
+import { FFMPEG_NEEDS, ffmpegMissingAsync } from "../src/runtime.ts";
 
 /** A full ffmpeg's `-encoders` and `-filters` listing. */
 const lists = [...FFMPEG_NEEDS.encoders, ...FFMPEG_NEEDS.filters]
@@ -73,4 +73,14 @@ test("status doesn't block the event loop while ffmpeg answers (#338)", async ()
   // Blocked, nothing runs until both 0.5 s listings are done.
   expect(ticked).toBeLessThan(300);
   expect(performance.now() - started).toBeGreaterThan(450);
+});
+
+test("an ffmpeg that vanished after `which` degrades instead of throwing (#506)", async () => {
+  const { dir } = fixture();
+  // Gone (say, mid `brew upgrade`): the spawn fails, so nothing is listed as found.
+  const gone = join(dir, "ffmpeg");
+  await expect(ffmpegMissingAsync(gone)).resolves.toEqual(expect.any(Array));
+  // Back, with a full build: the earlier failure isn't kept, so this answer is fresh.
+  program(dir, "ffmpeg", join(dir, "log"), { out: lists });
+  expect(await ffmpegMissingAsync(gone)).toEqual([]);
 });
