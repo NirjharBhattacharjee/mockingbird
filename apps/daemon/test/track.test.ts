@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { pictureSteps } from "../src/effects/filters.ts";
 import { maskSteps } from "../src/effects/masks.ts";
-import { along, follow } from "../src/inspect/track.ts";
+import { along, follow, table } from "../src/inspect/track.ts";
 import { renderGraph } from "../src/mcp.ts";
 
 test("track follows a textured square across noisy frames (#200)", async () => {
@@ -149,4 +149,101 @@ test("along holds the first point before it, even one at 0 s", () => {
     (c: number, a: number, b: number) => (c ? a : b),
   );
   expect(value).toBe(10);
+});
+
+test("a summed-area table gives any box's sum and sum of squares (#325)", () => {
+  const [W, H] = [7, 5];
+  const img = Uint8Array.from({ length: W * H }, (_, k) => (k * 37) % 251);
+  const { sum, squares, stride } = table(img, W, H);
+  const at = (t: Float64Array, x: number, y: number, w: number, h: number) =>
+    (t[(y + h) * stride + x + w] as number) -
+    (t[y * stride + x + w] as number) -
+    (t[(y + h) * stride + x] as number) +
+    (t[y * stride + x] as number);
+  for (const [x, y, w, h] of [
+    [0, 0, 7, 5],
+    [2, 1, 3, 4],
+    [6, 4, 1, 1],
+  ] as const) {
+    let [s, q] = [0, 0];
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w; i++) {
+        const v = img[j * W + i] as number;
+        s += v;
+        q += v * v;
+      }
+    expect([at(sum, x, y, w, h), at(squares, x, y, w, h)]).toEqual([s, q]);
+  }
+});
+
+test("track picks the same boxes as summing every pixel of each one (#325)", async () => {
+  const [W, H] = [320, 180];
+  let seed = 11;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  // A big textured box drifting over a textured background, as in a real frame.
+  const bg = Uint8Array.from({ length: W * H }, () => 40 + rnd() * 60);
+  const texture = Array.from({ length: 64 }, () => rnd() * 255);
+  const list = Array.from({ length: 12 }, (_, k) => {
+    const img = bg.map((v) => v + rnd() * 10);
+    for (let j = 0; j < 60; j++)
+      for (let i = 0; i < 90; i++)
+        img[(40 + 2 * k + j) * W + 60 + 3 * k + i] = texture[(j >> 3) * 8 + (i >> 4)] as number;
+    return img;
+  });
+  // The search as it was before #325: each box's mean and spread summed pixel by pixel.
+  const naive = (box: { x: number; y: number; w: number; h: number }) => {
+    const [w, h] = [Math.round(box.w * W), Math.round(box.h * H)];
+    let [x, y] = [Math.round(box.x * W), Math.round(box.y * H)];
+    const patch = (img: Uint8Array, px: number, py: number) => {
+      const out = new Float32Array(w * h);
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++) out[j * w + i] = img[(py + j) * W + px + i] as number;
+      const mean = out.reduce((a, b) => a + b, 0) / out.length;
+      return out.map((v) => v - mean);
+    };
+    let template = patch(list[0] as Uint8Array, x, y);
+    const points = [{ x, y }];
+    for (const img of list.slice(1)) {
+      let best = { x, y, s: -2 };
+      const look = (cx: number, cy: number) => {
+        if (cx < 0 || cy < 0 || cx + w > W || cy + h > H) return;
+        let sum = 0;
+        for (let j = 0; j < h; j++)
+          for (let i = 0; i < w; i++) sum += img[(cy + j) * W + cx + i] as number;
+        const mean = sum / (w * h);
+        let [ab, aa, bb] = [0, 0, 0];
+        for (let j = 0; j < h; j++)
+          for (let i = 0; i < w; i++) {
+            const a = template[j * w + i] as number;
+            const b = (img[(cy + j) * W + cx + i] as number) - mean;
+            ab += a * b;
+            aa += a * a;
+            bb += b * b;
+          }
+        const s = ab / Math.sqrt(aa * bb || 1);
+        if (s > best.s) best = { x: cx, y: cy, s };
+      };
+      look(x, y);
+      const reach = Math.round(W / 6);
+      for (let dy = -reach; dy <= reach; dy += 3)
+        for (let dx = -reach; dx <= reach; dx += 3) look(x + dx, y + dy);
+      const coarse = { ...best };
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) look(coarse.x + dx, coarse.y + dy);
+      ({ x, y } = best);
+      points.push({ x, y });
+      if (best.s > 0.6) {
+        const now = patch(img, x, y);
+        template = template.map((v, k) => 0.9 * v + 0.1 * (now[k] as number));
+      }
+    }
+    return points;
+  };
+  const box = { x: 60 / W, y: 40 / H, w: 90 / W, h: 60 / H };
+  const { points } = await follow(list, W, H, box);
+  expect(points).toEqual(naive(box));
+  expect(points.at(-1)).toEqual({ x: 60 + 3 * 11, y: 40 + 2 * 11 });
 });

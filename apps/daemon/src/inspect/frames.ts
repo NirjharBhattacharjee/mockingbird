@@ -1,10 +1,54 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { toSdrFor } from "./hdr.ts";
-import { probe } from "./probe.ts";
+import { probe, quoted } from "./probe.ts";
+
+/**
+ * Stills this many seconds apart or closer, on 1080p, come from one ffmpeg
+ * reading the stretch once; further apart, each still seeks to its time, so
+ * a long video isn't decoded end to end (#326). One pass costs the same per
+ * second of video at any spacing, and a seek costs per still, so the
+ * break-even spacing falls as pictures get bigger: on a 60 s 4K HEVC clip,
+ * about 1.2 s (one pass 14.6 s against 18.8 s of seeks at 1 s, 17.7 s
+ * against 7.1 s at 2 s); on 1080p, 5 to 8 s. `denseLimit` scales this by
+ * the picture's pixel count.
+ */
+export const DENSE = 5;
+
+/** The widest spacing, in seconds, at which a `WxH` picture is read in one pass. */
+export function denseLimit(size: string): number {
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  return w * h > 0 ? Math.min(DENSE, (DENSE * 1920 * 1080) / (w * h)) : DENSE;
+}
+
+/**
+ * The filters for one pass from `-ss from`, a still every `every` seconds:
+ * each still is the first frame at or past its time, as a seek to it gives,
+ * and leaves with its still's number as its timestamp, printed to `list`.
+ */
+export function oncePass(every: number, list: string): string {
+  // ld(0) is the next still's number; each frame stores the one after its own time.
+  const next = `floor((t+1e-6)/${every})+1`;
+  return [
+    `select='gte(t,ld(0)*${every}-1e-6)*st(0,${next})'`,
+    `setpts='floor((T+1e-6)/${every})/TB'`,
+    "settb=1",
+    "metadata=add:still:1",
+    `metadata=print:file=${quoted(list)}`,
+  ].join(",");
+}
+
+/** ffmpeg, failing with what it said. */
+async function ffmpeg(path: string, args: string[]) {
+  const proc = Bun.spawn(["ffmpeg", "-nostdin", "-loglevel", "error", ...args], { stderr: "pipe" });
+  if ((await proc.exited) !== 0) {
+    const why = (await new Response(proc.stderr).text()).trim();
+    throw new Error(`ffmpeg couldn't read frames from ${path}: ${why}`);
+  }
+}
 
 /**
  * Stills from a video, one every `every` seconds, as JPEGs in a new temp
@@ -25,39 +69,49 @@ export async function frames(
   for (let t = from; t < end; t += every) times.push(t);
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-"));
-  const stills: string[] = [];
+  const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
+  const scale = `${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
+  const made: number[] = [];
   try {
-    for (const t of times) {
-      // Each still seeks straight to its time, so a long 4K video isn't decoded end to end.
-      const file = join(dir, `${String(stills.length + 1).padStart(4, "0")}.jpg`);
-      const proc = Bun.spawn(
-        [
-          ...[
-            "ffmpeg",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-hwaccel",
-            "auto",
-            "-ss",
-            String(t),
-            "-i",
-            path,
-          ],
-          ...["-frames:v", "1", "-vf", `${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`, file],
-        ],
-        { stderr: "pipe" },
-      );
-      if ((await proc.exited) !== 0) {
-        const why = (await new Response(proc.stderr).text()).trim();
-        throw new Error(`ffmpeg couldn't read frames from ${path}: ${why}`);
+    if (every <= denseLimit(source.size)) {
+      const list = join(dir, "stills.txt");
+      // No `-hwaccel auto` here, though the seeks below use it: on 60 s of 4K HEVC it took
+      // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was
+      // measured without it, so adding it means measuring the cutoff again.
+      await ffmpeg(path, [
+        ...["-ss", String(from), "-t", String(end - from), "-i", path],
+        ...["-vf", `${oncePass(every, list)},${scale}`, "-fps_mode", "passthrough"],
+        // A fixed quality, what a seek's still gets from HD footage: left to itself,
+        // the encoder lowers it still by still (55 KB to 19 KB over ten).
+        ...["-q:v", "5", join(dir, "pass-%d.jpg")],
+      ]);
+      const numbers = existsSync(list)
+        ? [...readFileSync(list, "utf8").matchAll(/ pts:(\d+)/g)].map((m) => Number(m[1]))
+        : [];
+      numbers.forEach((n, i) => {
+        renameSync(join(dir, `pass-${i + 1}.jpg`), name(n));
+        // A gap in the frames (a variable-rate recording) holds the stills
+        // before it, as each one's seek would land on this same frame.
+        for (let k = (made.at(-1) ?? -1) + 1; k < n; k++) {
+          copyFileSync(name(n), name(k));
+          made.push(k);
+        }
+        made.push(n);
+      });
+      rmSync(list, { force: true });
+    } else {
+      for (const [i, t] of times.entries()) {
+        await ffmpeg(path, [
+          ...["-hwaccel", "auto", "-ss", String(t), "-i", path],
+          ...["-frames:v", "1", "-vf", scale, name(i)],
+        ]);
+        // A time in the last moments, after the final frame, gives no still.
+        if (existsSync(name(i))) made.push(i);
       }
-      // A time in the last moments, after the final frame, gives no still.
-      if (readdirSync(dir).length > stills.length) stills.push(`[${clock(t * 1000)}] ${file}`);
     }
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
-  return stills.join("\n");
+  return made.map((i) => `[${clock((times[i] as number) * 1000)}] ${name(i)}`).join("\n");
 }

@@ -40,6 +40,7 @@ import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
 import { guide, PLUGIN, playbooks } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
+import { copyKeys } from "./inspect/keys.ts";
 import { even, probe, quoted } from "./inspect/probe.ts";
 import { along, type TrackPoint } from "./inspect/track.ts";
 import { area, fromTo, items, projectOnly, stretch, within } from "./mcp/args.ts";
@@ -886,45 +887,6 @@ export function pieces(
 }
 
 /**
- * The keyframes of `path`'s picture that a copy can start at, as frame
- * numbers at `fps` from the file's start: each one starts a closed group
- * (no picture after it in decode order shows before it), and every packet
- * sits on a whole frame, so a copied stretch keeps the output's rate.
- * Empty if the frames aren't evenly `fps` apart.
- */
-export async function copyKeys(path: string, fps: number): Promise<number[]> {
-  const proc = Bun.spawn(
-    [
-      ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
-      ...["-show_entries", "packet=pts_time,flags:format=start_time", "-of", "csv=p=0", path],
-    ],
-    { stderr: "ignore" },
-  );
-  const lines = (await new Response(proc.stdout).text()).trim().split("\n");
-  if ((await proc.exited) !== 0) return [];
-  // Packets in decode order, then the format's start time last.
-  const start = Number(lines.pop()) || 0;
-  const packets = lines.map((l) => {
-    const [pts = "", flags = ""] = l.split(",");
-    return { at: (Number(pts) - start) * fps, key: flags.startsWith("K") };
-  });
-  if (packets.some((p) => !Number.isFinite(p.at) || Math.abs(p.at - Math.round(p.at)) > 0.01))
-    return [];
-  const keys: number[] = [];
-  packets.forEach((p, i) => {
-    if (!p.key) return;
-    const frame = Math.round(p.at);
-    // A leading picture (an open group) shows before its keyframe but is decoded after it.
-    let open = false;
-    for (let j = i + 1; j < packets.length && !packets[j]?.key; j++) {
-      if ((packets[j]?.at ?? 0) < p.at) open = true;
-    }
-    if (!open) keys.push(frame);
-  });
-  return keys;
-}
-
-/**
  * Writes `unlevelled` (picture and unlevelled sound, as render's one pass
  * would) by copying the groups of pictures that need nothing done to them
  * and encoding only the rest: clip edges and reframed clips. The encoded
@@ -967,13 +929,9 @@ async function copyRender(
   ) {
     return false;
   }
-  const keys = await copyKeys(from, fps);
-  const plan = pieces(
-    clips,
-    fps,
-    () => keys,
-    (c) => (c.path ?? path) === from && (c.zoom ?? 1) === 1 && !c.moves?.length,
-  );
+  const can = (c: Clip) => (c.path ?? path) === from && (c.zoom ?? 1) === 1 && !c.moves?.length;
+  const keys = await copyKeys(from, fps, clips.filter(can));
+  const plan = pieces(clips, fps, () => keys, can);
   if (!plan.some((q) => q.copy)) return false;
   // A copied stretch keeps its source's colour tags, and the file takes the first piece's:
   // with HDR in the edit, everything is encoded so the file is tagged BT.709.
