@@ -17087,7 +17087,7 @@ function make53(ctx, t, m) {
       const bx = R(align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x));
       let by = R(Y(y) - px / 2 - 3);
       const box = () => hit(bx, bx + tw + 8, by, by + px + 6);
-      for (let o = box();o; o = box())
+      for (let o = box();o && o[3] + px + 8 <= h; o = box())
         by = o[3] + 2;
       tags.push([bx, bx + tw + 8, by, by + px + 6]);
       const col = tone === "ink" ? WHITE2 : TONE13[tone];
@@ -17208,8 +17208,9 @@ function make53(ctx, t, m) {
       let cx = R(X(x));
       const cy = R(Y(y));
       const under = hit(cx - r, cx + r, cy - r, cy + r);
-      if (under)
-        cx = under[1] + r + 2 <= w - r ? under[1] + r + 2 : Math.max(r, under[0] - r - 2);
+      const to = under && (under[1] + r + 2 <= w - r ? under[1] + r + 2 : under[0] - r - 2);
+      if (to && to >= r && !hit(to - r, to + r, cy - r, cy + r))
+        cx = to;
       const line = (pts, col, wid) => {
         c.strokeStyle = col;
         c.lineWidth = wid;
@@ -23380,11 +23381,14 @@ function make72(ctx, t, m) {
       const rx = r * 0.8;
       let cx = bx(x);
       const cy = by(y);
-      for (const s of spans)
-        if (Math.abs(Y(y) - s.y) < rh && (cx + rx) * cw * 0.5 > s.l && (cx - rx) * cw * 0.5 < s.r) {
-          const right = s.r / (cw * 0.5) + rx + 1;
-          cx = right + rx <= bw ? right : Math.max(rx, s.l / (cw * 0.5) - rx - 1);
-        }
+      const on = (at) => spans.find((s) => Math.abs(Y(y) - s.y) < rh && (at + rx) * cw * 0.5 > s.l && (at - rx) * cw * 0.5 < s.r);
+      const under = on(cx);
+      if (under) {
+        const right = under.r / (cw * 0.5) + rx + 1;
+        const to = right + rx <= bw ? right : under.l / (cw * 0.5) - rx - 1;
+        if (to >= rx && !on(to))
+          cx = to;
+      }
       if (kind === "check") {
         c.moveTo(cx - rx, cy);
         c.lineTo(cx - rx * 0.2, cy + r * 0.6);

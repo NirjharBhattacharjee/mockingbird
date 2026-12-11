@@ -20,9 +20,10 @@ const H = 540;
 const TEXTS = ["title", "Data", "Neural net", "92%", "Prediction", "Fix the error", "97%"];
 /**
  * A style's frames: 0 has none of its text; 1 to 7 each text alone; 8 to 14
- * each text alone without its letters; the last has all of it.
+ * each text alone without its letters; 15 has all of it; 16 is 0 without
+ * letters, which shows where the style's own words (a header, a readout) are.
  */
-const PER = TEXTS.length * 2 + 2;
+const PER = TEXTS.length * 2 + 3;
 /**
  * The least contrast a text may have with what's under it, as WCAG measures
  * it. 3:1 is WCAG's floor for large text, and on a phone these are all large.
@@ -68,12 +69,13 @@ const median = (values: number[]) => {
 
 /**
  * The WCAG contrast between a text's letters and what's under them: of the
- * pixels the letters changed inside the box the text drew in (so a header or
- * readout elsewhere doesn't count), the half they changed most (the strokes,
- * not their soft edges), with the median luminance of each frame there.
- * `null` when the text drew no letters, and 0 when it changed nothing at all.
+ * pixels the letters changed inside the box the text drew in, leaving out the
+ * style's own words (where `base` and `bare`, base without letters, differ),
+ * the half they changed most (the strokes, not their soft edges), with the
+ * median luminance of each frame there. `null` when the text drew no
+ * letters, and 0 when it changed nothing at all.
  */
-export function contrast(base: Frame, text: Frame, noLetters: Frame): number | null {
+export function contrast(base: Frame, bare: Frame, text: Frame, noLetters: Frame): number | null {
   let [x0, y0, x1, y1] = [W, H, -1, -1];
   for (let i = 0; i < W * H; i++) {
     if (moved(text, base, i) < CHANGED) continue;
@@ -84,8 +86,9 @@ export function contrast(base: Frame, text: Frame, noLetters: Frame): number | n
   const letters: [number, number][] = [];
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
-      const d = moved(text, noLetters, y * W + x);
-      if (d >= CHANGED) letters.push([d, y * W + x]);
+      const i = y * W + x;
+      const d = moved(text, noLetters, i);
+      if (d >= CHANGED && moved(base, bare, i) < CHANGED) letters.push([d, i]);
     }
   if (letters.length < 20) return null;
   const strokes = letters.sort((a, b) => b[0] - a[0]).slice(0, Math.ceil(letters.length / 2));
@@ -121,11 +124,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
         for (const key of Object.keys(globalThis)) if (key.startsWith("__")) delete globalThis[key];
         const full = style(${JSON.stringify(ids)}[Math.floor(m.frame / ${PER})], ctx, 9, m);
         const f = m.frame % ${PER};
-        const all = f === ${PER - 1};
-        const only = f > ${n} ? f - ${n} : f;
+        const all = f === ${PER - 2};
+        const only = f === ${PER - 1} ? 0 : f > ${n} ? f - ${n} : f;
         // A frame without letters goes without for all of it: some styles queue
         // their letters and draw them in finish().
-        globalThis.__noLetters = !all && f > ${n};
+        globalThis.__noLetters = (f > ${n} && f <= ${2 * n}) || f === ${PER - 1};
         let k = 0;
         const say = (draw) => (...a) => (all || ++k === only ? draw(...a) : undefined);
         const look = { ...full, title: say(full.title), label: say(full.label), stat: say(full.stat) };`,
@@ -159,67 +162,77 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("motion styles (integratio
     );
     const size = W * H * 3;
     const reader = ffmpeg.stdout.getReader();
+    // Bytes read past the end of the last style, which start the next one.
     let held = new Uint8Array(0);
     async function next(bytes: number): Promise<Uint8Array> {
-      while (held.length < bytes) {
+      const got = new Uint8Array(bytes);
+      let filled = Math.min(held.length, bytes);
+      got.set(held.subarray(0, filled));
+      held = held.subarray(filled);
+      while (filled < bytes) {
         const { value, done } = await reader.read();
-        if (done) throw new Error(`the render ended early, ${held.length} of ${bytes} bytes`);
-        const more = new Uint8Array(held.length + value.length);
-        more.set(held);
-        more.set(value, held.length);
-        held = more;
+        if (done) throw new Error(`the render ended early, ${filled} of ${bytes} bytes`);
+        const take = Math.min(value.length, bytes - filled);
+        got.set(value.subarray(0, take), filled);
+        filled += take;
+        held = value.subarray(take);
       }
-      const got = held.slice(0, bytes);
-      held = held.slice(bytes);
       return got;
     }
 
     const problems: string[] = [];
-    for (const id of ids) {
-      const style = await next(size * PER);
-      const frame = (f: number): Frame => style.subarray(f * size, (f + 1) * size);
-      const base = frame(0);
-      for (const [which, f] of [
-        ["without text", base],
-        ["with all its text", frame(PER - 1)],
-      ] as const)
-        if (spread(f) < 4) problems.push(`${id}: the frame ${which} is blank`);
-      for (const [k, name] of TEXTS.entries()) {
-        const c = contrast(base, frame(1 + k), frame(1 + n + k));
-        if (c === 0) problems.push(`${id}: "${name}" doesn't show`);
-        else if (c === null) {
-          // Only a style that builds this text from lines may draw no letters.
-          if (!LINE_TEXT[id]?.includes(name)) problems.push(`${id}: "${name}" drew no letters`);
-        } else if (c < MIN_CONTRAST) problems.push(`${id}: "${name}" contrast ${c.toFixed(1)}:1`);
+    try {
+      for (const id of ids) {
+        const style = await next(size * PER);
+        const frame = (f: number): Frame => style.subarray(f * size, (f + 1) * size);
+        const base = frame(0);
+        for (const [which, f] of [
+          ["without text", base],
+          ["with all its text", frame(PER - 2)],
+        ] as const)
+          if (spread(f) < 4) problems.push(`${id}: the frame ${which} is blank`);
+        for (const [k, name] of TEXTS.entries()) {
+          const c = contrast(base, frame(PER - 1), frame(1 + k), frame(1 + n + k));
+          if (c === 0) problems.push(`${id}: "${name}" doesn't show`);
+          else if (c === null) {
+            // Only a style that builds this text from lines may draw no letters.
+            if (!LINE_TEXT[id]?.includes(name)) problems.push(`${id}: "${name}" drew no letters`);
+          } else if (c < MIN_CONTRAST) problems.push(`${id}: "${name}" contrast ${c.toFixed(1)}:1`);
+        }
+        if (stills) {
+          mkdirSync(stills, { recursive: true });
+          const all = frame(PER - 2);
+          const png = Bun.spawn(
+            [
+              "ffmpeg",
+              "-v",
+              "error",
+              "-y",
+              "-f",
+              "rawvideo",
+              "-pix_fmt",
+              "rgb24",
+              "-s",
+              `${W}x${H}`,
+              "-i",
+              "-",
+              join(stills, `${id}.png`),
+            ],
+            { stdin: "pipe" },
+          );
+          png.stdin.write(all);
+          await png.stdin.end();
+          await png.exited;
+        }
       }
-      if (stills) {
-        mkdirSync(stills, { recursive: true });
-        const all = frame(PER - 1);
-        const png = Bun.spawn(
-          [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-s",
-            `${W}x${H}`,
-            "-i",
-            "-",
-            join(stills, `${id}.png`),
-          ],
-          { stdin: "pipe" },
-        );
-        png.stdin.write(all);
-        await png.stdin.end();
-        await png.exited;
-      }
+      expect(held.length).toBe(0);
+      expect((await reader.read()).done).toBe(true);
+    } catch (error) {
+      // A failure partway would leave ffmpeg blocked on its pipe.
+      ffmpeg.kill();
+      throw error;
     }
-    expect(held.length).toBe(0);
-    expect((await reader.read()).done).toBe(true);
+    expect(await ffmpeg.exited).toBe(0);
     expect(problems).toEqual([]);
   }, 600_000);
 });

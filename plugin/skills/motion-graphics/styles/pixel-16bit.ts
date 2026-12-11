@@ -217,10 +217,10 @@ function make(ctx: any, t: number, m: any): Look {
       const bx = R(
         align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x),
       );
-      // Slide down until clear of every tag, not just the first one hit.
+      // Slide down until clear of every tag, as long as it stays on the screen.
       let by = R(Y(y) - px / 2 - 3);
       const box = () => hit(bx, bx + tw + 8, by, by + px + 6);
-      for (let o = box(); o; o = box()) by = o[3] + 2;
+      for (let o = box(); o && o[3] + px + 8 <= h; o = box()) by = o[3] + 2;
       tags.push([bx, bx + tw + 8, by, by + px + 6]);
       const col = tone === "ink" ? WHITE : TONE[tone];
       for (const [fill, g] of [
@@ -339,9 +339,10 @@ function make(ctx: any, t: number, m: any): Look {
       const r = Math.max(4, R(size * u * 0.9 * (progress(t, at, dur) < 0.5 ? 1.4 : 1)));
       let cx = R(X(x));
       const cy = R(Y(y));
-      // Step right of any tag the mark would sit on, or left if right is off the edge.
+      // Off any tag it would sit on: to its right, else its left, if that spot is clear.
       const under = hit(cx - r, cx + r, cy - r, cy + r);
-      if (under) cx = under[1] + r + 2 <= w - r ? under[1] + r + 2 : Math.max(r, under[0] - r - 2);
+      const to = under && (under[1] + r + 2 <= w - r ? under[1] + r + 2 : under[0] - r - 2);
+      if (to && to >= r && !hit(to - r, to + r, cy - r, cy + r)) cx = to;
       const line = (pts: Pt[], col: string, wid: number) => {
         c.strokeStyle = col;
         c.lineWidth = wid;
