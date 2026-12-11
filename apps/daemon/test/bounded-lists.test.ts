@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clipsFrom, MAX_PAUSES, pauseReport } from "../src/inspect/pauses.ts";
+import { clipsFrom, MAX_PAUSES, type Pause, pauseReport } from "../src/inspect/pauses.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 
 const tool = (name: string) => {
@@ -51,6 +51,71 @@ describe("pauseReport (#355)", () => {
     const second = clipsOf(pauseReport(rest, next.start, 400, opts));
     expect(second[0]?.from).toBe(next.end - opts.margin);
     expect([...first, ...second]).toEqual(whole);
+  });
+
+  describe("page breaks that don't match the unpaged clips", () => {
+    const fromOf = (text: string) => text.match(/`from`: ([\d.]+) for the rest/)?.[1];
+    const clipsOf = (text: string) =>
+      JSON.parse(text.split("clips: ")[1] ?? "[]") as { from: number; to: number }[];
+    // Pages through `found` as the tool would: each call rescans from the `from` it was given.
+    const paged = (
+      found: Pause[],
+      pageOpts: { min: number; margin: number; shortest?: number },
+    ) => {
+      const clips: { from: number; to: number }[] = [];
+      let rest = found;
+      let from = 0;
+      for (let calls = 0; calls < 10; calls++) {
+        const text = pauseReport(rest, from, 400, pageOpts);
+        clips.push(...clipsOf(text));
+        const again = fromOf(text);
+        if (!again) return clips;
+        from = Number(again);
+        rest = rest.filter((p) => p.start >= from);
+      }
+      throw new Error("never finished");
+    };
+    const lead = some(MAX_PAUSES);
+    const later = Array.from({ length: 20 }, (_, i) => ({
+      start: 205 + i * 2,
+      end: 205.5 + i * 2,
+      length: 0.5,
+    }));
+
+    test("a boundary pause the rounded numbers make too short is not a break", () => {
+      // Raw 201.006-201.401 rounds to 201.01-201.4: length 0.4, but 0.39 apart.
+      const found = [...lead, { start: 201.01, end: 201.4, length: 0.4 }, ...later];
+      expect(paged(found, opts)).toEqual(clipsFrom(found, 0, 400, opts));
+    });
+
+    test("a short piece before the break is not cut off from the clip it joins", () => {
+      const found = [
+        ...some(MAX_PAUSES - 1),
+        { start: 200.4, end: 200.95, length: 0.55 },
+        { start: 201, end: 201.5, length: 0.5 },
+        ...later,
+      ];
+      expect(paged(found, opts)).toEqual(clipsFrom(found, 0, 400, opts));
+    });
+
+    test("a break pause so close to `shortest` that the rescan could miss it is skipped", () => {
+      const found = [...lead, { start: 201.01, end: 201.42, length: 0.41 }, ...later];
+      const text = pauseReport(found, 0, 400, { ...opts, shortest: 0.4 });
+      expect(Number(fromOf(text))).toBeLessThan(201);
+    });
+  });
+
+  test("no clip starts before `from`, with a pause shorter than the margin at the start", () => {
+    const clips = clipsFrom([{ start: 0, end: 0.1, length: 0.1 }], 0, 5, {
+      min: 0.05,
+      margin: 0.15,
+    });
+    expect(clips).toEqual([{ from: 0, to: 5 }]);
+  });
+
+  test("speech before a pause that starts a little after `from` is kept", () => {
+    const clips = clipsFrom([{ start: 0.04, end: 0.54, length: 0.5 }], 0, 5, opts);
+    expect(clips).toEqual([{ from: 0, to: 5 }]);
   });
 
   test("with no pauses it still says so and keeps the whole range as a clip", () => {

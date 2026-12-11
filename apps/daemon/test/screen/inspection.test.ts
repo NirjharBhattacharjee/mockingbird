@@ -96,4 +96,11 @@ describe("sample interval", () => {
     expect(() => interval({ every: 0.1 }, source, 24)).toThrow("Use `every` 0.7 or more");
     expect(interval({ every: 0.7 }, source, 24).times).toHaveLength(24);
   });
+
+  test("the suggestion is accepted when the span is a hair over a whole number of steps", () => {
+    const source = { duration: 30 } as VideoSource;
+    const call = (every: number) => interval({ to: 24.000001, every }, source, 120);
+    expect(() => call(0.1)).toThrow("Use `every` 0.3 or more");
+    expect(call(0.3).times).toHaveLength(81);
+  });
 });

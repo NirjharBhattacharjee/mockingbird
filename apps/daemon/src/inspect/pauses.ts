@@ -76,8 +76,11 @@ export function clipsFrom(
     if (end - start < min) continue;
     // A scan that opens in silence (a `from` inside a pause, as a page of
     // `pauses` does) finds that pause at `from`: skip its far side, don't
-    // hold a margin-long slice over and glue it onto the next clip.
-    if (start - from < 0.05 && at === from && pending === undefined) at = end - margin;
+    // hold a margin-long slice over and glue it onto the next clip. A start
+    // within rounding of `from` (hundredths, so 0.01 off, not a word's width)
+    // counts; the clip never starts before `from`.
+    if (start - from < 0.02 && at === from && pending === undefined)
+      at = Math.max(from, end - margin);
     else {
       keep(at, start + margin);
       at = end - margin;
@@ -200,6 +203,33 @@ export async function measure(path: string): Promise<string> {
 export const MAX_PAUSES = 100;
 
 /**
+ * How many pauses page 1 lists. The break is at a pause where the next call,
+ * which opens on that pause and skips to its far side, gives the clips the
+ * unpaged scan would: not one the rounded numbers make too short, or that
+ * would leave a short piece pending, or that the rescan could miss when it
+ * starts a hair into it (a pause within 0.015 s of `shortest`). Tried from
+ * MAX_PAUSES down; with none, MAX_PAUSES.
+ */
+function pageBreak(
+  found: Pause[],
+  from: number,
+  end: number,
+  opts: { min: number; margin: number; shortest?: number },
+): number {
+  const whole = JSON.stringify(clipsFrom(found, from, end, opts));
+  for (let k = MAX_PAUSES; k > 0; k--) {
+    const next = found[k];
+    if (!next || next.end - next.start - 0.015 < (opts.shortest ?? 0)) continue;
+    const joined = [
+      ...clipsFrom(found.slice(0, k), from, next.start + opts.margin, opts),
+      ...clipsFrom(found.slice(k), next.start, end, opts),
+    ];
+    if (JSON.stringify(joined) === whole) return k;
+  }
+  return MAX_PAUSES;
+}
+
+/**
  * The `pauses` tool's text: a header, one line a pause, then `render`'s clips.
  * Past MAX_PAUSES the list stops where the next pause starts and the clips
  * `margin` seconds into it; the text says the `from` to call again with, and
@@ -209,23 +239,24 @@ export function pauseReport(
   found: Pause[],
   from: number,
   end: number,
-  opts: { min: number; margin: number },
+  opts: { min: number; margin: number; shortest?: number },
 ): string {
   if (!found.length)
     return `no pauses\n\nclips: ${JSON.stringify(clipsFrom(found, from, end, opts))}`;
-  const next = found[MAX_PAUSES];
-  const shown = found.slice(0, MAX_PAUSES);
+  const k = found.length > MAX_PAUSES ? pageBreak(found, from, end, opts) : found.length;
+  const next = found[k];
+  const shown = found.slice(0, k);
   const stop = next ? next.start : end;
   // The page's last clip runs margin seconds into the next pause, as it would
   // unpaged; the next call opens on that pause and skips to its far side.
-  const clipEnd = next && next.length >= opts.min ? stop + opts.margin : stop;
+  const clipEnd = next && next.end - next.start >= opts.min ? stop + opts.margin : stop;
   const clips = clipsFrom(shown, from, clipEnd, opts);
   const lines = shown.map(
     (p) => `${p.start.toFixed(2)} ${p.end.toFixed(2)} ${p.length.toFixed(2)}`,
   );
   const total = `${found.length} pause${found.length === 1 ? "" : "s"}`;
   const left = next
-    ? `\n\n${found.length - MAX_PAUSES} more pauses left out, and the clips stop at ${stop.toFixed(2)} s. Call again with \`from\`: ${stop.toFixed(2)} for the rest.`
+    ? `\n\n${found.length - k} more pauses left out, and the clips stop at ${stop.toFixed(2)} s. Call again with \`from\`: ${stop.toFixed(2)} for the rest.`
     : "";
   return `${total}, start end length (s):\n${lines.join("\n")}${left}\n\nclips: ${JSON.stringify(clips)}`;
 }

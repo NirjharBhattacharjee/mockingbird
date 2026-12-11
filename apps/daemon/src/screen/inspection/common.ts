@@ -87,7 +87,13 @@ export function interval(
     if (i === max) {
       // The first `max` samples sit at from, from + every, ...: they reach `to` when every is (to - from) / max.
       // Rounded to a millionth first: 16.8 / 24 is 0.7000000000000001, which would ceil to 0.8.
-      const fits = Math.ceil(Math.round(((to - from) / max) * 1e6) / 1e5) / 10;
+      let fits = Math.ceil(Math.round(((to - from) / max) * 1e6) / 1e5) / 10;
+      // A span a hair over a whole number of steps (24.000001 s at 0.2) still needs the next tenth.
+      const reaches = (e: number) => {
+        const s = decimalRational(e);
+        return compareRationals(addRationals(first, { n: s.n * BigInt(max), d: s.d }), end) >= 0n;
+      };
+      while (!reaches(fits)) fits = Math.round((fits + 0.1) * 10) / 10;
       throw new Error(
         `Too many samples: ${from} to ${to} s every ${every} s is over ${max}. Use \`every\` ${fits} or more, or a narrower from/to.`,
       );

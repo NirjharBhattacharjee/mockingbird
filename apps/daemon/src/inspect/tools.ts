@@ -68,13 +68,15 @@ export const inspectTools: Tool[] = [
       const end = Math.min(seconds(a.to) ?? length, length);
       if (!(end > from))
         throw new Error(`Nothing to look at from ${from}s: ${file} is ${length}s.`);
+      const shortest = within(a.shortest, 0.01, 10, "shortest", 0.25);
       const found = await findPauses(file, {
         from,
         to: end,
         noise: within(a.noise, -90, 0, "noise", -35),
-        shortest: within(a.shortest, 0.01, 10, "shortest", 0.25),
+        shortest,
       });
       return pauseReport(found, from, end, {
+        shortest,
         min: within(a.minPause, 0.05, 30, "minPause", 0.4),
         margin: within(a.margin, 0, 5, "margin", 0.15),
       });
