@@ -52,6 +52,19 @@ describe("applyCorrections", () => {
     expect(applyCorrections("the cat pucker", dictionary)).toBe("the cat pucker");
   });
 
+  test("rewrites Bangla, whole words only (#362)", () => {
+    const bangla = parseDictionary("কাজ => কাজল");
+    expect(applyCorrections("আমি কাজ করি।", bangla)).toBe("আমি কাজল করি।");
+    // A vowel sign or another letter joined on makes it a different word.
+    expect(applyCorrections("কাজে অকাজ", bangla)).toBe("কাজে অকাজ");
+  });
+
+  test("an accented letter is part of its word, typed either way (#362)", () => {
+    const cafe = parseDictionary("caf => X");
+    expect(applyCorrections("caf\u00e9 au lait", cafe)).toBe("caf\u00e9 au lait");
+    expect(applyCorrections("cafe\u0301 au lait", cafe)).toBe("caf\u00e9 au lait");
+  });
+
   test("leaves text alone without corrections", () => {
     expect(applyCorrections("Hello there.", [{ term: "Ollama" }])).toBe("Hello there.");
   });
@@ -109,5 +122,13 @@ describe("correctNames", () => {
 
   test("does nothing without a dictionary", () => {
     expect(correctNames("Nurj Harbada Charjee", [])).toBe("Nurj Harbada Charjee");
+  });
+
+  test("matches a name in a script with no sound by its letters (#362)", () => {
+    const bangla = parseDictionary("নেহাল");
+    expect(correctNames("আমার নাম নেহল।", bangla)).toBe("আমার নাম নেহাল।");
+    // The vowel sign that ends a word isn't punctuation to put back after the name.
+    expect(correctNames("সে হলো নিহালী", parseDictionary("নিহালি"))).toBe("সে হলো নিহালি");
+    expect(correctNames("আমি কাজ করি", bangla)).toBe("আমি কাজ করি");
   });
 });

@@ -21,8 +21,8 @@ punchy reaction can be cut harder than an explanation. See
   least `minPause` seconds, keeping `margin` seconds into each pause. A
   stretch too short to stand alone is joined to the next, pause and all, so
   no word is lost. `from` and `to` keep it to one stretch.
-- `transcribe` with `words: true` gives each word's start and end. Keep it to
-  a few minutes per call.
+- `transcribe` with `words: true` gives each word's start and end, 400 words
+  a call. A longer stretch ends with the `from` to call again with.
 
 Cut from both. Whisper's word times smear across silences (a word's end runs
 into the pause after it), so pauses come from `pauses`, and the words tell

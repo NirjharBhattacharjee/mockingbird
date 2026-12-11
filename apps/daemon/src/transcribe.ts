@@ -8,7 +8,8 @@ Prints an audio or video file's speech as timestamped lines, names spelled
 the dictionary's way. Any format ffmpeg can read works.
 
 Options:
-  --words      each word with its start and end, to cut on
+  --words      each word with its start and end, to cut on; 400 a run,
+               and the last line gives the --from for the rest
   --from, --to only this stretch, in seconds
   --model      a Whisper model file in models/ (\`mockingbird models\` lists them)
   --language   what's spoken: a code like bn or de, or auto to detect it and

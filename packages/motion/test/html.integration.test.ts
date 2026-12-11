@@ -583,5 +583,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml (integration)"
     await expect(renderHtml(join(dir, "missing.html"), { ...options, out })).rejects.toThrow(
       "ERR_FILE_NOT_FOUND",
     );
+
+    // What the page logged comes with the error: the last 20 lines (#358).
+    const noisy = page(
+      "noisy.html",
+      `<script>for (let i = 0; i < 30; i++) console.log("line", i); mockingbird.draw = () => nope()</script>`,
+    );
+    const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 10}`).join("\n");
+    await expect(renderHtml(noisy, { ...options, out, duration: 0.1 })).rejects.toThrow(
+      `nope is not defined\nThe page's console, last lines:\n${lines}`,
+    );
   }, 60_000);
 });
