@@ -2,9 +2,10 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { findChrome, missingFonts } from "../models.ts";
 import {
-  ffmpegMissing,
+  ffmpegMissingAsync,
   findAsrModel,
   findWhisperServer,
+  keptProbe,
   mockingbirdHome,
   pinnedWhisper,
   savedModelFor,
@@ -36,27 +37,34 @@ export async function installStatus(
   home = mockingbirdHome(),
   which = (name: string) => Bun.which(name),
   env = process.env,
-  missing = ffmpegMissing,
+  missing: (ffmpeg: string) => string[] | Promise<string[]> = ffmpegMissingAsync,
   starts = wontStart,
 ) {
   const server = findWhisperServer(env, home, which);
+  const serverPath = server === undefined ? null : existsSync(server) ? server : which(server);
   // One that's there but can't run (no execute bit, a missing loader) says why,
-  // not "missing": installing another wouldn't fix an override.
-  const found = server !== undefined && (existsSync(server) || which(server) !== null);
-  const serverError = found ? ((await starts(server)) ?? null) : null;
+  // not "missing": installing another wouldn't fix an override. Only an answer
+  // that it starts is kept: a failure may be fixed without touching the file.
+  const serverError = serverPath
+    ? await keptProbe(serverPath, async () => {
+        const error = (await starts(serverPath)) ?? null;
+        return { value: error, kept: error === null };
+      })
+    : null;
   let words = 0;
   try {
     words = countWords(home);
   } catch {
     // An unreadable data.db shows as an empty dictionary here; transcribe says why.
   }
+  const ffmpeg = which("ffmpeg");
   return {
     transcriptionModel: activeModel(home, env),
     vadModel: existsSync(join(home, "models", "silero_vad.onnx")),
-    ffmpeg: which("ffmpeg") !== null,
+    ffmpeg: ffmpeg !== null,
     /** What the system's ffmpeg was built without, of what the engine uses. */
-    ffmpegMissing: which("ffmpeg") !== null ? missing() : [],
-    whisperServer: found && serverError === null,
+    ffmpegMissing: ffmpeg !== null ? await missing(ffmpeg) : [],
+    whisperServer: serverPath !== null && serverError === null,
     /** Why the whisper-server found won't start, if it won't. */
     whisperServerError: serverError,
     // Chrome and every pinned font: without one, a style draws in a fallback (#276).

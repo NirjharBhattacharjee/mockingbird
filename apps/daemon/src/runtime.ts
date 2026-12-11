@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { type AsrEngine, startWhisperServer } from "@mockingbird/asr";
@@ -108,20 +108,24 @@ export function findAsrModel(
 /** The setting `mockingbird models use` writes. */
 export const ASR_MODEL_SETTING = "asr_model";
 
-/** A setting from data.db, or undefined if there's none or data.db can't be read. */
-export function savedSetting(key: string, home = mockingbirdHome()): string | undefined {
-  if (!existsSync(join(home, "data.db"))) return undefined;
+/** Settings from data.db in one open; undefined for any that's unset, or all of them if data.db can't be read. */
+export function savedSettings(keys: string[], home = mockingbirdHome()): (string | undefined)[] {
+  if (!existsSync(join(home, "data.db"))) return keys.map(() => undefined);
   try {
     const store = openStore(join(home, "data.db"));
     try {
-      return store.setting(key);
+      return keys.map((key) => store.setting(key));
     } finally {
       store.close();
     }
   } catch {
-    return undefined;
+    return keys.map(() => undefined);
   }
 }
+
+/** A setting from data.db, or undefined if there's none or data.db can't be read. */
+export const savedSetting = (key: string, home = mockingbirdHome()) =>
+  savedSettings([key], home)[0];
 
 export type Engines = {
   detectSpeech(audio: PcmAudio): Promise<SpeechSegment[]>;
@@ -207,11 +211,17 @@ export function savedModelFor(
   home = mockingbirdHome(),
   models = join(home, "models"),
 ): string | undefined {
-  const own =
-    language === "auto" ? undefined : savedSetting(`${ASR_MODEL_SETTING}.${language}`, home);
+  // Both settings in one open of data.db.
+  const [own, general] = savedSettings(
+    [
+      language === "auto" ? ASR_MODEL_SETTING : `${ASR_MODEL_SETTING}.${language}`,
+      ASR_MODEL_SETTING,
+    ],
+    home,
+  );
   // One that's since been deleted gives way to the choice for every language.
-  const there = own && isWhisperFile(own) && existsSync(join(models, own));
-  return there ? own : savedSetting(ASR_MODEL_SETTING, home);
+  const there = language !== "auto" && own && isWhisperFile(own) && existsSync(join(models, own));
+  return there ? own : general;
 }
 
 /**
@@ -324,6 +334,16 @@ export const FFMPEG_NEEDS = {
   ],
 };
 
+/** What an ffmpeg lacks of FFMPEG_NEEDS, from its `-encoders` and `-filters` listings. */
+function lacking(encoders: string, filters: string): string[] {
+  // Each line is flags, a name, then a description: match the name as a word.
+  const has = (text: string, name: string) => new RegExp(`^\\s*\\S+\\s+${name}\\s`, "m").test(text);
+  return [
+    ...FFMPEG_NEEDS.encoders.filter((n) => !has(encoders, n)),
+    ...FFMPEG_NEEDS.filters.filter((n) => !has(filters, n)),
+  ];
+}
+
 /** What this ffmpeg lacks of FFMPEG_NEEDS, from its `-encoders` and `-filters` lists. */
 export function ffmpegMissing(
   list = (what: "-encoders" | "-filters") => {
@@ -335,14 +355,59 @@ export function ffmpegMissing(
     return probe.exitCode === 0 ? probe.stdout.toString() : "";
   },
 ): string[] {
-  // Each line is flags, a name, then a description: match the name as a word.
-  const has = (text: string, name: string) => new RegExp(`^\\s*\\S+\\s+${name}\\s`, "m").test(text);
-  const encoders = list("-encoders");
-  const filters = list("-filters");
-  return [
-    ...FFMPEG_NEEDS.encoders.filter((n) => !has(encoders, n)),
-    ...FFMPEG_NEEDS.filters.filter((n) => !has(filters, n)),
-  ];
+  return lacking(list("-encoders"), list("-filters"));
+}
+
+/**
+ * ffmpegMissing without blocking the event loop (the MCP server answers other
+ * calls meanwhile), with both listings read at once. The answer is kept for
+ * this process while the ffmpeg file is unchanged, so a second `status`
+ * doesn't spawn it again.
+ */
+export function ffmpegMissingAsync(
+  ffmpeg: string,
+  list = async (what: "-encoders" | "-filters") => {
+    const probe = Bun.spawn([ffmpeg, "-hide_banner", what], {
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: 10_000,
+    });
+    const out = new Response(probe.stdout).text();
+    return (await probe.exited) === 0 ? await out : null;
+  },
+): Promise<string[]> {
+  // A listing that failed (null) isn't kept: the next call tries again.
+  return keptProbe(ffmpeg, async () => {
+    const [encoders, filters] = await Promise.all([list("-encoders"), list("-filters")]);
+    return {
+      value: lacking(encoders ?? "", filters ?? ""),
+      kept: encoders !== null && filters !== null,
+    };
+  });
+}
+
+const probes = new Map<string, unknown>();
+
+/**
+ * `probe`'s answer for the program at `path`, kept for this process while that
+ * file (its path, size and modified time) is unchanged, so installing or
+ * upgrading it shows up on the next call. An answer with `kept: false`, like a
+ * program that won't start, is never kept: the cause may be fixed without
+ * touching the file.
+ */
+export async function keptProbe<T>(
+  path: string,
+  probe: () => Promise<{ value: T; kept: boolean }>,
+): Promise<T> {
+  let key: string | undefined;
+  try {
+    const { size, mtimeMs } = statSync(path);
+    key = `${path}\0${size}\0${mtimeMs}`;
+  } catch {}
+  if (key !== undefined && probes.has(key)) return probes.get(key) as T;
+  const { value, kept } = await probe();
+  if (key !== undefined && kept) probes.set(key, value);
+  return value;
 }
 
 /** The models saved for one language each, as [code, file] (`models use <file> --language`). */
