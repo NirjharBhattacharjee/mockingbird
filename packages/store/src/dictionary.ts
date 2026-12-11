@@ -54,21 +54,26 @@ const lettersOf = (text: string) =>
     .replace(/[^\p{L}\p{M}]/gu, "");
 
 /**
- * Applies the `heard => term` entries: the fix for a name mangled the same way
- * every time, which matching by sound can miss. Matching ignores case, and only at word boundaries, so
- * "cat puck" doesn't rewrite "cat pucker".
+ * The `heard => term` fixes, compiled once for a lot of text: the fix for a
+ * name mangled the same way every time, which matching by sound can miss.
+ * Matching ignores case, and only at word boundaries, so "cat puck" doesn't
+ * rewrite "cat pucker".
  */
-export function applyCorrections(text: string, entries: DictionaryEntry[]): string {
-  // NFC, so the same letters typed and transcribed two ways still match.
-  let out = text.normalize("NFC");
-  for (const { heard, term } of entries) {
-    if (!heard) continue;
+export function correctionsFor(entries: DictionaryEntry[]): (text: string) => string {
+  const fixes = entries.flatMap(({ heard, term }) => {
+    if (!heard) return [];
     const found = escapeForRegex(heard.normalize("NFC"));
-    // A callback, so "$&" or "$1" in a term is written as is, not expanded.
-    out = out.replace(new RegExp(`(?<!${IN_WORD})${found}(?!${IN_WORD})`, "giu"), () => term);
-  }
-  return out;
+    return [{ term, re: new RegExp(`(?<!${IN_WORD})${found}(?!${IN_WORD})`, "giu") }];
+  });
+  // NFC, so the same letters typed and transcribed two ways still match.
+  // A callback, so "$&" or "$1" in a term is written as is, not expanded.
+  return (text) =>
+    fixes.reduce((out, { term, re }) => out.replace(re, () => term), text.normalize("NFC"));
 }
+
+/** Applies the `heard => term` entries once; for a lot of text use `correctionsFor`. */
+export const applyCorrections = (text: string, entries: DictionaryEntry[]): string =>
+  correctionsFor(entries)(text);
 
 /**
  * A rough sound for a word: the consonant skeleton, with the spellings that
@@ -131,71 +136,85 @@ const EXTRA_WORD_PENALTY = 0.06;
  * the term itself. A name is usually misheard as a different number of words
  * than it has ("Nirjhar Bhattacharjee" as three), so each term is compared
  * against spans of one word fewer up to one word more than its own length.
+ * Each term's sound is worked out once, for a lot of text use `namesFor`.
  */
-export function correctNames(
+export const correctNames = (
   text: string,
   entries: DictionaryEntry[],
+  options: { threshold?: number } = {},
+): string => namesFor(entries, options)(text);
+
+/** `correctNames` with the terms' sounds worked out now, once, not on every call. */
+export function namesFor(
+  entries: DictionaryEntry[],
   { threshold = MATCH_THRESHOLD }: { threshold?: number } = {},
-): string {
-  const terms = entries.filter(
-    (e) =>
-      (soundOf(e.term) || lettersOf(e.term)).length >= MIN_SOUND_LENGTH &&
-      lettersOf(e.term).length >= MIN_TERM_LETTERS,
-  );
-  if (terms.length === 0) return text;
+): (text: string) => string {
+  const terms = entries
+    .filter(
+      (e) =>
+        (soundOf(e.term) || lettersOf(e.term)).length >= MIN_SOUND_LENGTH &&
+        lettersOf(e.term).length >= MIN_TERM_LETTERS,
+    )
+    .map(({ term }) => ({
+      term,
+      words: term.split(/\s+/).length,
+      sound: soundOf(term),
+      letters: lettersOf(term),
+    }));
+  if (terms.length === 0) return (text) => text;
+  return (text) => {
+    // Each span is compared with every term, so remember each span's sound.
+    const sounds = new Map<string, string>();
+    const sound = (s: string) => {
+      let found = sounds.get(s);
+      if (found === undefined) {
+        found = soundOf(s);
+        sounds.set(s, found);
+      }
+      return found;
+    };
+    const like = (a: string, t: (typeof terms)[number]) => {
+      let [x, y] = [sound(a), t.sound];
+      // soundOf knows only Latin letters: other scripts are compared as written.
+      if (!x && !y) [x, y] = [lettersOf(a), t.letters];
+      if (!x || !y) return 0;
+      return 1 - distance(x, y) / Math.max(x.length, y.length);
+    };
 
-  // Each span is compared with every term, so remember each string's sound.
-  const sounds = new Map<string, string>();
-  const sound = (s: string) => {
-    let found = sounds.get(s);
-    if (found === undefined) {
-      found = soundOf(s);
-      sounds.set(s, found);
-    }
-    return found;
-  };
-  const like = (a: string, b: string) => {
-    let [x, y] = [sound(a), sound(b)];
-    // soundOf knows only Latin letters: other scripts are compared as written.
-    if (!x && !y) [x, y] = [lettersOf(a), lettersOf(b)];
-    if (!x || !y) return 0;
-    return 1 - distance(x, y) / Math.max(x.length, y.length);
-  };
-
-  const words = text.split(/(\s+)/);
-  const isWord = (i: number) => i % 2 === 0 && words[i] !== "";
-  for (let i = 0; i < words.length; i += 2) {
-    if (!isWord(i)) continue;
-    let best: { term: string; score: number; end: number } | undefined;
-    for (const { term } of terms) {
-      const termWords = term.split(/\s+/).length;
-      const spans = [termWords - 1];
-      for (let extra = 0; extra <= MAX_EXTRA_WORDS; extra++) spans.push(termWords + extra);
-      for (const span of spans) {
-        if (span < 1) continue;
-        const end = i + 2 * (span - 1);
-        if (end >= words.length || !isWord(end)) continue;
-        const candidate = words.slice(i, end + 1).join("");
-        // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
-        const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
-        const whole = like(candidate, term);
-        const extra = Math.max(0, span - termWords);
-        const score = whole - extra * EXTRA_WORD_PENALTY;
-        if (score < threshold || (best && score <= best.score)) continue;
-        if (span > 1) {
-          // Every word in the span has to earn its place: if dropping the one
-          // at either end matches the term better, that word isn't part of the
-          // name ("and Siddharth Mukherjee").
-          const withoutFirst = like(words.slice(i + 2, end + 1).join(""), term);
-          const withoutLast = like(words.slice(i, end - 1).join(""), term);
-          if (whole < withoutFirst || whole < withoutLast) continue;
+    const words = text.split(/(\s+)/);
+    const isWord = (i: number) => i % 2 === 0 && words[i] !== "";
+    for (let i = 0; i < words.length; i += 2) {
+      if (!isWord(i)) continue;
+      let best: { term: string; score: number; end: number } | undefined;
+      for (const t of terms) {
+        const spans = [t.words - 1];
+        for (let extra = 0; extra <= MAX_EXTRA_WORDS; extra++) spans.push(t.words + extra);
+        for (const span of spans) {
+          if (span < 1) continue;
+          const end = i + 2 * (span - 1);
+          if (end >= words.length || !isWord(end)) continue;
+          const candidate = words.slice(i, end + 1).join("");
+          // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
+          const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
+          const whole = like(candidate, t);
+          const extra = Math.max(0, span - t.words);
+          const score = whole - extra * EXTRA_WORD_PENALTY;
+          if (score < threshold || (best && score <= best.score)) continue;
+          if (span > 1) {
+            // Every word in the span has to earn its place: if dropping the one
+            // at either end matches the term better, that word isn't part of the
+            // name ("and Siddharth Mukherjee").
+            const withoutFirst = like(words.slice(i + 2, end + 1).join(""), t);
+            const withoutLast = like(words.slice(i, end - 1).join(""), t);
+            if (whole < withoutFirst || whole < withoutLast) continue;
+          }
+          best = { term: t.term + trailing, score, end };
         }
-        best = { term: term + trailing, score, end };
+      }
+      if (best) {
+        words.splice(i, best.end - i + 1, best.term);
       }
     }
-    if (best) {
-      words.splice(i, best.end - i + 1, best.term);
-    }
-  }
-  return words.join("");
+    return words.join("");
+  };
 }

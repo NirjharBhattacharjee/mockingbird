@@ -1,6 +1,6 @@
 import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
-import { applyCorrections, correctNames } from "@mockingbird/store";
+import { correctionsFor, namesFor } from "@mockingbird/store";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
@@ -134,21 +134,29 @@ export function wordPage(words: AsrWord[]): { page: AsrWord[]; next?: number } {
 /**
  * Spells words the user's way: their `heard => term` corrections, then names
  * matched by sound, which only works for English (as dictation's cleanup
- * did). If data.db can't be read, words come out as heard.
+ * did). The dictionary is read from data.db once, and its patterns and sounds
+ * built once per language, however many words or sources are spelled with
+ * them (#334). If data.db can't be read, words come out as heard.
  */
-export function speller(log: (m: string) => void, language: string): (text: string) => string {
+export function spellers(log: (m: string) => void): (language: string) => (text: string) => string {
   let dictionary: ReturnType<typeof readDictionary> = [];
   try {
     dictionary = readDictionary();
   } catch (error) {
     log(`warning: couldn't read the dictionary from data.db: ${error}`);
   }
-  const english = language === "en";
-  return (text) => {
-    const fixed = applyCorrections(text, dictionary);
-    return english ? correctNames(fixed, dictionary) : fixed;
+  const corrections = correctionsFor(dictionary);
+  let names: ((text: string) => string) | undefined;
+  return (language) => {
+    if (language !== "en") return corrections;
+    names ??= namesFor(dictionary);
+    const find = names;
+    return (text) => find(corrections(text));
   };
 }
+
+/** `spellers` for one language. */
+export const speller = (log: (m: string) => void, language: string) => spellers(log)(language);
 
 /**
  * Whisper's words for `audio`, a piece at a time: VAD's speech, in chunks
