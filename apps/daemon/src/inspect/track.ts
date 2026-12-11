@@ -77,33 +77,62 @@ function patch(
   return out;
 }
 
-/** Zero-mean normalised cross-correlation of `t` with the image at (x, y). */
+/**
+ * Summed-area tables of `img`'s pixels and of their squares, `width` + 1
+ * wide with a zero first row and column, so any box's sum is four lookups
+ * (#325). Sums of whole pixels, so exact in doubles.
+ */
+export function table(img: Uint8Array, width: number, height: number) {
+  const stride = width + 1;
+  const sum = new Float64Array(stride * (height + 1));
+  const squares = new Float64Array(stride * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    let rowSquares = 0;
+    for (let x = 0; x < width; x++) {
+      const v = img[y * width + x] as number;
+      row += v;
+      rowSquares += v * v;
+      const at = (y + 1) * stride + x + 1;
+      sum[at] = (sum[at - stride] as number) + row;
+      squares[at] = (squares[at - stride] as number) + rowSquares;
+    }
+  }
+  return { sum, squares, stride };
+}
+
+type Table = ReturnType<typeof table>;
+
+/** The sum of `t`'s box at (x, y), `w`x`h`. */
+function inBox(t: Float64Array, stride: number, x: number, y: number, w: number, h: number) {
+  const [a, b] = [y * stride + x, (y + h) * stride + x];
+  return (t[b + w] as number) - (t[a + w] as number) - (t[b] as number) + (t[a] as number);
+}
+
+/**
+ * Zero-mean normalised cross-correlation of template `t` (its sum `tSum`
+ * and sum of squares `tt`) with the image at (x, y). The box's mean and
+ * spread come from `sat`; only the product with the template is summed.
+ */
 function score(
   img: Uint8Array,
   width: number,
-  t: Float32Array,
+  sat: Table,
+  { t, tSum, tt }: { t: Float32Array; tSum: number; tt: number },
   x: number,
   y: number,
   w: number,
   h: number,
 ) {
-  let sum = 0;
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) sum += img[(y + j) * width + x + i] as number;
+  const sum = inBox(sat.sum, sat.stride, x, y, w, h);
   const mean = sum / (w * h);
-  let ab = 0;
-  let aa = 0;
-  let bb = 0;
+  const bb = Math.max(0, inBox(sat.squares, sat.stride, x, y, w, h) - sum * mean);
+  let tv = 0;
   for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const a = t[j * w + i] as number;
-      const b = (img[(y + j) * width + x + i] as number) - mean;
-      ab += a * b;
-      aa += a * a;
-      bb += b * b;
-    }
+    const row = (y + j) * width + x;
+    for (let i = 0; i < w; i++) tv += (t[j * w + i] as number) * (img[row + i] as number);
   }
-  return ab / Math.sqrt(aa * bb || 1);
+  return (tv - mean * tSum) / Math.sqrt(tt * bb || 1);
 }
 
 /**
@@ -134,9 +163,15 @@ export async function follow(
   for (const [n, img] of list.slice(1).entries()) {
     if (n % RATE === RATE - 1) await new Promise((r) => setImmediate(r));
     let best = { x, y, s: -2 };
+    const sat = table(img, width, height);
+    const t = { t: template, tSum: 0, tt: 0 };
+    for (const v of template) {
+      t.tSum += v;
+      t.tt += v * v;
+    }
     const look = (cx: number, cy: number) => {
       if (cx < 0 || cy < 0 || cx + w > width || cy + h > height) return;
-      const s = score(img, width, template, cx, cy, w, h);
+      const s = score(img, width, sat, t, cx, cy, w, h);
       if (s > best.s) best = { x: cx, y: cy, s };
     };
     // Where it was first, since the 3 px grid below skips a box that hasn't moved.
