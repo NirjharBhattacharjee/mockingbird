@@ -153,5 +153,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render (characterization)
     for (const f of kept) rmSync(join(cache, f));
     expect(await tool("render").run({ project })).toContain("(00:04.");
     for (const f of kept) expect(Number(readFileSync(join(cache, f), "utf8"))).toBeGreaterThan(0);
+    // A file that isn't a length (Infinity, empty) is ignored: probed again, and rewritten.
+    for (const bad of ["Infinity", ""]) {
+      for (const f of kept) writeFileSync(join(cache, f), bad);
+      expect(await tool("render").run({ project })).toContain("(00:04.");
+      for (const f of kept) expect(Number(readFileSync(join(cache, f), "utf8"))).toBeGreaterThan(0);
+    }
   }, 120_000);
 });

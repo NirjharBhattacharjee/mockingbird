@@ -17,6 +17,16 @@ export const MAX_GAIN = 30;
 /** Under this a source is taken as having no speech, and `levelGains` leaves it alone. */
 const SKIP_UNDER = -60;
 
+/** The gain to bring `measured` to `target`, to 0.1 dB: what is applied and what is clamped are both this. */
+function neededDb(target: number, measured: number): number {
+  return Math.round((target - measured) * 10) / 10;
+}
+
+/** The last ten lines of a failed ffmpeg's log, which carries its whole info log without `-loglevel error`. */
+function tail(said: string): string {
+  return said.trim().split("\n").slice(-10).join("\n");
+}
+
 /**
  * The gain that brings each source among `paths` to `target` LUFS (#265),
  * measured once a source, kept within 30 dB either way. A source with no
@@ -35,7 +45,7 @@ export async function levelGains(
     if (!Number.isFinite(measured) || measured < SKIP_UNDER) continue;
     out.set(path, {
       measured,
-      db: Math.max(-30, Math.min(30, Math.round((target - measured) * 10) / 10)),
+      db: Math.max(-MAX_GAIN, Math.min(MAX_GAIN, neededDb(target, measured))),
     });
   }
   return out;
@@ -57,7 +67,7 @@ export function levelNote(
       const g = gains.get(p);
       return g ? [[p, g] as const] : [];
     })
-    .filter(([, g]) => Math.abs(target - g.measured) > 30)
+    .filter(([, g]) => Math.abs(neededDb(target, g.measured)) > MAX_GAIN)
     .map(
       ([p, g]) =>
         `${basename(p)} (${g.measured.toFixed(1)} LUFS, ${g.db > 0 ? "+" : ""}${g.db} dB)`,
@@ -80,7 +90,7 @@ export async function loudness(file: string, filter = ""): Promise<number> {
     { stderr: "pipe" },
   );
   const said = await new Response(proc.stderr).text();
-  if ((await proc.exited) !== 0) throw new Error(`ffmpeg couldn't measure ${file}: ${said.trim()}`);
+  if ((await proc.exited) !== 0) throw new Error(`ffmpeg couldn't measure ${file}: ${tail(said)}`);
   return integrated(said);
 }
 
@@ -105,7 +115,11 @@ export async function levelGain(
   const first = Math.min(MAX_GAIN, LUFS - measured);
   const after = await loudness(file, `volume=${first}dB,${LIMIT},`);
   const wanted = first + LUFS - after;
-  return { db: Math.min(MAX_GAIN, wanted), measured, clamped: wanted > MAX_GAIN };
+  return {
+    db: Math.min(MAX_GAIN, wanted),
+    measured,
+    clamped: Math.round(wanted * 10) / 10 > MAX_GAIN,
+  };
 }
 
 /** The loudness `level` found and reached, for render's result (#359). */
@@ -130,7 +144,7 @@ export async function level(file: string, out: string): Promise<Levelled> {
   );
   const said = await new Response(proc.stderr).text();
   if ((await proc.exited) !== 0) {
-    throw new Error(`ffmpeg couldn't bring ${out}'s sound to ${LUFS} LUFS: ${said.trim()}`);
+    throw new Error(`ffmpeg couldn't bring ${out}'s sound to ${LUFS} LUFS: ${tail(said)}`);
   }
   return { measured, reached: integrated(said), clamped };
 }

@@ -299,8 +299,8 @@ cut into segments of whole clips: one ends at the first clip edge once it's
 10 s long or holds `CLIPS_PER_PASS` clips, but never where a transition
 joins two clips or an insert plays across the edge (`segments`). Each
 segment is rendered on its own with its part of the captions and texts over
-it, in x264 CRF 18 with float sound, and kept in
-`~/.mockingbird/cache/segments/` under a key made of its clips (each
+it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` with its length
+in `<key>.seconds` in `~/.mockingbird/cache/segments/`. The key is made of its clips (each
 source by path, size and modified time), the captions and texts by their
 words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code of `mcp.ts`, `effects/` and the captions

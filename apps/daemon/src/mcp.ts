@@ -1090,9 +1090,12 @@ const ENGINE = createHash("sha256")
 async function segmentSeconds(file: string): Promise<number> {
   const kept = file.replace(/\.mkv$/, ".seconds");
   const stored = existsSync(kept) ? Number(readFileSync(kept, "utf8")) : Number.NaN;
-  if (stored > 0) return stored;
+  if (Number.isFinite(stored) && stored > 0) return stored;
   const { seconds } = await probe(file);
-  writeFileSync(kept, String(seconds));
+  // Its own temp name then a rename, as the .mkv is, so a reader never sees half a file.
+  const tmp = `${kept}.${process.pid}-${randomUUID()}.part`;
+  writeFileSync(tmp, String(seconds));
+  renameSync(tmp, kept);
   return seconds;
 }
 

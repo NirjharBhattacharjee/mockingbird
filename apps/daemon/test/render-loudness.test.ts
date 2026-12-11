@@ -22,3 +22,14 @@ test("a project's level names the sources it skipped or clamped (#359)", async (
   );
   expect(levelNote(["/a.mp4"], gains, -14)).toBe("");
 });
+
+test("a source needing 30 dB after rounding to 0.1 is not called clamped (#508)", async () => {
+  const measured: Record<string, number> = { "/just.mp4": -44.04, "/over.mp4": -44.06 };
+  const paths = ["/just.mp4", "/over.mp4"];
+  const gains = await levelGains(paths, -14, async (p) => measured[p] ?? -Infinity);
+  expect(gains.get("/just.mp4")?.db).toBe(30);
+  expect(levelNote(["/just.mp4"], gains, -14)).toBe("");
+  expect(levelNote(["/over.mp4"], gains, -14)).toBe(
+    "level gain clamped at 30 dB for over.mp4 (-44.1 LUFS, +30 dB)",
+  );
+});
