@@ -86,7 +86,8 @@ export function interval(
     if (compareRationals(t, end) >= 0n) break;
     if (i === max) {
       // The first `max` samples sit at from, from + every, ...: they reach `to` when every is (to - from) / max.
-      const fits = Math.ceil(((to - from) / max) * 10) / 10;
+      // Rounded to a millionth first: 16.8 / 24 is 0.7000000000000001, which would ceil to 0.8.
+      const fits = Math.ceil(Math.round(((to - from) / max) * 1e6) / 1e5) / 10;
       throw new Error(
         `Too many samples: ${from} to ${to} s every ${every} s is over ${max}. Use \`every\` ${fits} or more, or a narrower from/to.`,
       );

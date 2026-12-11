@@ -74,8 +74,14 @@ export function clipsFrom(
   };
   for (const { start, end } of joined) {
     if (end - start < min) continue;
-    keep(at, start + margin);
-    at = end - margin;
+    // A scan that opens in silence (a `from` inside a pause, as a page of
+    // `pauses` does) finds that pause at `from`: skip its far side, don't
+    // hold a margin-long slice over and glue it onto the next clip.
+    if (start - from < 0.05 && at === from && pending === undefined) at = end - margin;
+    else {
+      keep(at, start + margin);
+      at = end - margin;
+    }
   }
   if (pending !== undefined) at = pending;
   if (to - at > 0) clips.push({ from: hundredths(at), to: hundredths(to) });
@@ -195,8 +201,9 @@ export const MAX_PAUSES = 100;
 
 /**
  * The `pauses` tool's text: a header, one line a pause, then `render`'s clips.
- * Past MAX_PAUSES the list and the clips stop where the next pause starts, and
- * the text says the `from` to call again with.
+ * Past MAX_PAUSES the list stops where the next pause starts and the clips
+ * `margin` seconds into it; the text says the `from` to call again with, and
+ * the clips of the two calls join into the unpaged ones.
  */
 export function pauseReport(
   found: Pause[],
@@ -209,7 +216,10 @@ export function pauseReport(
   const next = found[MAX_PAUSES];
   const shown = found.slice(0, MAX_PAUSES);
   const stop = next ? next.start : end;
-  const clips = clipsFrom(shown, from, stop, opts);
+  // The page's last clip runs margin seconds into the next pause, as it would
+  // unpaged; the next call opens on that pause and skips to its far side.
+  const clipEnd = next && next.length >= opts.min ? stop + opts.margin : stop;
+  const clips = clipsFrom(shown, from, clipEnd, opts);
   const lines = shown.map(
     (p) => `${p.start.toFixed(2)} ${p.end.toFixed(2)} ${p.length.toFixed(2)}`,
   );

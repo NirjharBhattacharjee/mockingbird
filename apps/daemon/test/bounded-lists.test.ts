@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_PAUSES, pauseReport } from "../src/inspect/pauses.ts";
+import { clipsFrom, MAX_PAUSES, pauseReport } from "../src/inspect/pauses.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 
 const tool = (name: string) => {
@@ -35,7 +35,22 @@ describe("pauseReport (#355)", () => {
       `50 more pauses left out, and the clips stop at ${stop} s. Call again with \`from\`: ${stop} for the rest.`,
     );
     const clips = JSON.parse(text.split("clips: ")[1] ?? "[]") as { to: number }[];
-    expect(clips.at(-1)?.to).toBe(Number(stop));
+    expect(clips.at(-1)?.to).toBe(Number(stop) + opts.margin);
+  });
+
+  test("the clips of two pages join into the unpaged clips, none keeping a pause", () => {
+    const found = some(MAX_PAUSES + 50);
+    const clipsOf = (text: string) =>
+      JSON.parse(text.split("clips: ")[1] ?? "[]") as { from: number; to: number }[];
+    const whole = clipsFrom(found, 0, 400, opts);
+    const next = found[MAX_PAUSES];
+    if (!next) throw new Error("no next pause");
+    // What silencedetect finds scanning from next.start: that pause at the start, then the rest.
+    const rest = found.slice(MAX_PAUSES);
+    const first = clipsOf(pauseReport(found, 0, 400, opts));
+    const second = clipsOf(pauseReport(rest, next.start, 400, opts));
+    expect(second[0]?.from).toBe(next.end - opts.margin);
+    expect([...first, ...second]).toEqual(whole);
   });
 
   test("with no pauses it still says so and keeps the whole range as a clip", () => {

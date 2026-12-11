@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { hasEncodedPixelCoordinates, type VideoGeometry } from "@mockingbird/video";
+import {
+  hasEncodedPixelCoordinates,
+  type VideoGeometry,
+  type VideoSource,
+} from "@mockingbird/video";
+import { interval } from "../../src/screen/inspection/common.ts";
 import { privacyRows } from "../../src/screen/inspection/ocr-rows.ts";
 
 const geometry: VideoGeometry = {
@@ -81,5 +86,14 @@ describe("privacy OCR row classification", () => {
       80,
     );
     expect(windows.map((f) => f.types)).toEqual([["file_path"]]);
+  });
+});
+
+describe("sample interval", () => {
+  test("suggests the smallest every that fits, free of float rounding", () => {
+    // 16.8 / 24 is 0.7000000000000001 in floats, which used to suggest 0.8.
+    const source = { duration: 16.8 } as VideoSource;
+    expect(() => interval({ every: 0.1 }, source, 24)).toThrow("Use `every` 0.7 or more");
+    expect(interval({ every: 0.7 }, source, 24).times).toHaveLength(24);
   });
 });

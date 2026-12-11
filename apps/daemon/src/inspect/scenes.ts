@@ -23,13 +23,14 @@ export const MAX_CUTS = 100;
 /**
  * The lowest `threshold`: on testsrc2 and bench/fixtures/clip.mp4, 0.2 and
  * under logs ordinary motion as cuts (215 lines in 20 s at 0.1), 0.3 doesn't.
+ * 0.5 leaves headroom over that, so other footage isn't a hair from the same flood.
  */
 export const MIN_THRESHOLD = 0.5;
 
 /**
  * The shot changes in a video, from `from` to `to` seconds: ffmpeg's `scdet`
  * over each frame shrunk to 180 lines, which is plenty to see a cut and
- * quick to compare. `threshold` (0-100, default 10) is how different two
+ * quick to compare. `threshold` (0.5-100, default 10) is how different two
  * frames must be to count; a jump cut in one shot scores lower than a cut
  * to another shot. Decoded with the hardware when there's a decoder for it:
  * a minute of 4K HEVC from a phone took 21.6 s that way, 165.6 s without.

@@ -41,7 +41,8 @@ edit only once they approve it.
 
    That keeps everything but pauses over half a second, with 0.2 s either side
    (auto-editor's margin). It's gentler than a short's cut, because long-form
-   needs room to breathe.
+   needs room to breathe. A long file's clips come 100 pauses a call: call
+   again with the `from` it gives and join all the clips before `render`.
    Put those clips in a project with `edit` (`add` ops, one per clip, in one
    call). A long edit changes many times, and a project keeps it between
    calls: `split`, `remove` and `trim` change the cut without re-sending it,
