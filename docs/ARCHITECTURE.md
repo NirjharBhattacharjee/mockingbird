@@ -281,7 +281,8 @@ transition, a J or L cut or a speed, `render` copies what it can instead
 of encoding it. That needs a source in H.264 yuv420p at the output's size
 and rate, with every frame on that rate's grid. Each unzoomed clip keeps
 the whole groups of pictures inside it: from its first closed keyframe to
-its last, copied as they are. Only the frames before the first and after
+its last, copied as they are. ffprobe reads keyframes from the clips' spans
+only, not the whole source (#327). Only the frames before the first and after
 the last are encoded, with zoomed clips encoded whole. All of those are one
 x264 stream with an IDR forced at each piece, split there with the segment
 muxer. x264 numbers its parameter sets 1 (`sps-id=1`), so they never
@@ -291,8 +292,7 @@ levelled as before. Each piece's frame count is checked, and any failure
 falls back to encoding everything. Copies come from the first clip's source
 only. On the v2 edit (96 clips averaging 4 s, keyframes every 1.95 s), 57%
 of frames are copied: 72.5 to 90.9 s became 49.7 to 51.5 s on a loaded M3.
-Ten 35 s clips from the same recording went from 57.4 s to 12.4 s.
-Copied frames are bit-identical to the source.
+Ten 35 s clips from the same recording went from 57.4 s to 12.4 s. Copied frames are bit-identical to the source.
 
 **Segment cache (#165).** A project's render (`segmented` in `mcp.ts`) is
 cut into segments of whole clips: one ends at the first clip edge once it's
