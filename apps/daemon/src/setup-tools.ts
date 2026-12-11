@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { Check } from "./setup.ts";
 
 /** What setup and doctor do about the programs only some tools use (#319). */
@@ -54,3 +57,20 @@ export function offerTesseract({ which, run, ask, log }: Offer): void {
     );
   }
 }
+
+/** Whether Claude Code still has the mockingbird-studio plugin from before v0.4.2, whose playbooks no longer match the engine (#256). */
+export function oldPlugin(
+  env: Record<string, string | undefined> = process.env,
+  home = homedir(),
+): boolean {
+  const dir = env.CLAUDE_CONFIG_DIR || join(home, ".claude");
+  try {
+    const file = JSON.parse(readFileSync(join(dir, "plugins", "installed_plugins.json"), "utf8"));
+    return Object.keys(file.plugins ?? {}).some((k) => k.startsWith("mockingbird-studio@"));
+  } catch {
+    return false;
+  }
+}
+
+export const OLD_PLUGIN_FIX =
+  "in Claude Code, `/plugin uninstall mockingbird-studio`, then `/plugin marketplace add NirjharBhattacharjee/mockingbird` and `/plugin install mockingbird@mockingbird`";

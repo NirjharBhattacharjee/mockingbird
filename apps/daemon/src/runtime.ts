@@ -471,7 +471,7 @@ export function asrChoice(
   const language = spokenLanguage(env, log);
   const saved = savedModelFor(language, mockingbirdHome(env));
   const whisperModel = findAsrModel(models, env.MOCKINGBIRD_ASR_MODEL, log, saved);
-  return { whisperModel, language: spokenLanguage(env, log) };
+  return { whisperModel, language };
 }
 
 /**

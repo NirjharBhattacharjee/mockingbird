@@ -15,7 +15,8 @@ import { agents, codexMentions } from "../src/agents.ts";
 import { PLUGIN } from "../src/guide.ts";
 import { FONT_FILES, pinnedChrome } from "../src/models.ts";
 import { DEFAULT_ASR_MODEL, FFMPEG_NEEDS, pinnedWhisper } from "../src/runtime.ts";
-import { checks, commandPath, doctor, oldPlugin, setup } from "../src/setup.ts";
+import { checks, commandPath, doctor, setup } from "../src/setup.ts";
+import { oldPlugin } from "../src/setup-tools.ts";
 
 /** What a full ffmpeg prints for `-encoders` and `-filters`, less `without`. */
 const ffmpegLists = (without: string[] = []) =>

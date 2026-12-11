@@ -12,7 +12,7 @@ import {
   spokenLanguage,
   wontStart,
 } from "../runtime.ts";
-import { OLD_PLUGIN_FIX, oldPlugin } from "../setup.ts";
+import { OLD_PLUGIN_FIX, oldPlugin } from "../setup-tools.ts";
 
 /** The Whisper model transcription would load, as a name in models/ or the path it's at. */
 function activeModel(home: string, env: Record<string, string | undefined>): string | null {
