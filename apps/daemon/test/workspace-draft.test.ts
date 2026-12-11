@@ -314,6 +314,8 @@ test("a full video is copied to the folder the project is in when it finishes, a
   home = now;
   finish?.();
   await until(() => making.rendering("t1") === undefined);
+  // The copy doesn't hold the server, so it can still be writing once the render is done (#491).
+  await copiesDone();
   expect(readdirSync(join(now, "renders"))).toEqual(["Film.mp4"]);
   expect(told).toEqual([{ type: "library", project: "p1" }]);
 });
