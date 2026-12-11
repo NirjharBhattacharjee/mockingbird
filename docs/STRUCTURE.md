@@ -41,7 +41,7 @@ in a file at the root of `apps/daemon/src/`.
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
 | | look boards | look | moved: `motion/look.ts` | `D/motion/` |
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | mcp.ts | `D/render/` |
-| | loudness to −14 LUFS | | mcp.ts | `D/render/` |
+| | loudness to −14 LUFS | | moved: `render/loudness.ts` | `D/render/` |
 | | music beds | music | mcp.ts | `D/render/` |
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |

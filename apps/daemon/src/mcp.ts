@@ -51,6 +51,18 @@ import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
+import {
+  integrated,
+  LIMIT,
+  LUFS,
+  level,
+  levelGain,
+  levelGains,
+  levelledNote,
+  levelNote,
+  loudness,
+  MAX_GAIN,
+} from "./render/loudness.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -155,20 +167,6 @@ export type Area = { x: number; y: number; w: number; h: number };
 
 /** A sound laid under the speech, from `at` seconds into the finished video. */
 export type Sound = { at: number; volume: number; loop: boolean; duck: boolean };
-
-/** The loudness Shorts, Reels, TikTok and YouTube play at: EBU R128 integrated, in LUFS. */
-const LUFS = -14;
-
-/**
- * Holds peaks under -1.5 dBTP, oversampled 4x so the peaks between samples
- * are caught too, as a true-peak meter reads them. It limits at -2 dB, since
- * encoding to AAC afterwards adds about 0.3 dB to the peaks.
- */
-const LIMIT =
-  "aresample=192000,alimiter=limit=-2dB:level=false:attack=5:release=50,aresample=48000";
-
-/** The most gain `level` adds: past it is mostly the noise floor of a near-silent file. */
-const MAX_GAIN = 30;
 
 /**
  * Square pixels at the width the picture is shown at. Every clip starts with
@@ -699,50 +697,6 @@ async function ffmpeg(args: string[], what: string): Promise<void> {
   }
 }
 
-/** `file`'s integrated loudness in LUFS, through `filter` first if given. */
-/**
- * The gain that brings each source among `paths` to `target` LUFS (#265),
- * measured once a source, kept within 30 dB either way. A source with no
- * sound, or silence, gets none.
- */
-export async function levelGains(
-  paths: string[],
-  target: number,
-  measure: (path: string) => Promise<number>,
-): Promise<Map<string, { measured: number; db: number }>> {
-  const out = new Map<string, { measured: number; db: number }>();
-  // ponytail: measured every render; cache by path and mtime if long projects make it slow.
-  for (const path of new Set(paths)) {
-    const measured = await measure(path);
-    // No speech to level (silence, or a card with no sound): boosting it would only raise the hiss.
-    if (!Number.isFinite(measured) || measured < -60) continue;
-    out.set(path, {
-      measured,
-      db: Math.max(-30, Math.min(30, Math.round((target - measured) * 10) / 10)),
-    });
-  }
-  return out;
-}
-
-async function loudness(file: string, filter = ""): Promise<number> {
-  const proc = Bun.spawn(
-    [
-      ...["ffmpeg", "-nostdin", "-nostats", "-i", file, "-map", "0:a"],
-      ...["-af", `${filter}ebur128=framelog=quiet`, "-f", "null", "-"],
-    ],
-    { stderr: "pipe" },
-  );
-  const said = await new Response(proc.stderr).text();
-  if ((await proc.exited) !== 0) throw new Error(`ffmpeg couldn't measure ${file}: ${said.trim()}`);
-  return integrated(said);
-}
-
-/** The integrated loudness in an ebur128 log: its summary's "I:" line, the last one. */
-function integrated(said: string): number {
-  const found = [...said.matchAll(/^\s*I:\s+(-?[\d.]+|-inf) LUFS/gm)].at(-1)?.[1];
-  return found === undefined || found === "-inf" ? -Infinity : Number(found);
-}
-
 /**
  * The gain in dB that brings the speech to LUFS before sounds are mixed
  * under it (#212). Without it, a quiet recording (-31 LUFS is common) never
@@ -775,37 +729,6 @@ async function speechGain(input: string[], streams: string[]): Promise<number> {
   }
   const lufs = integrated(said);
   return lufs > -70 ? Math.min(MAX_GAIN, LUFS - lufs) : 0;
-}
-
-/**
- * The gain, in dB, that brings `file`'s sound to LUFS through LIMIT. The
- * limiter takes a little loudness off as it holds the peaks, so the sound is
- * measured as it is, then again through the limiter, and the gain corrected
- * once: within about half a dB (#127). Silence gets none.
- */
-async function levelGain(file: string): Promise<number> {
-  const before = await loudness(file);
-  if (!(before > -70)) return 0;
-  const first = Math.min(MAX_GAIN, LUFS - before);
-  const after = await loudness(file, `volume=${first}dB,${LIMIT},`);
-  return Math.min(MAX_GAIN, first + LUFS - after);
-}
-
-/**
- * `file` (render's or motion's, its sound not yet levelled) saved as the MP4
- * `out` with its sound at LUFS and its peaks held by LIMIT. The picture and
- * any subtitles are copied, not encoded again.
- */
-async function level(file: string, out: string): Promise<void> {
-  const gain = await levelGain(file);
-  await ffmpeg(
-    [
-      ...["-i", file, "-map", "0", "-c", "copy", "-c:s", "mov_text"],
-      ...["-af", `volume=${gain.toFixed(2)}dB,${LIMIT}`, "-c:a", "aac", "-b:a", "160k"],
-      ...["-movflags", "+faststart", out],
-    ],
-    `bring ${out}'s sound to ${LUFS} LUFS`,
-  );
 }
 
 /**
@@ -1351,6 +1274,7 @@ async function segmented(
       `join ${named}'s segments`,
     );
     target = outputFor(named, out, false, kind);
+    let loud = "";
     if (audio || sounds.length) {
       const unlevelled = join(dir, "unlevelled.mkv");
       const gain = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
@@ -1368,7 +1292,7 @@ async function segmented(
         ],
         `mix ${target}'s sound`,
       );
-      await level(unlevelled, target);
+      loud = levelledNote(await level(unlevelled, target));
     } else {
       await ffmpeg(
         ["-i", joined, "-map", "0", "-c", "copy", "-movflags", "+faststart", target],
@@ -1377,7 +1301,7 @@ async function segmented(
     }
     made = true;
     const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock(t0 * 1000)}), ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
+    return `${target} (${fineClock(t0 * 1000)})${loud}, ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
     if (!made && target) rmSync(target, { force: true });
     rmSync(dir, { recursive: true, force: true });
@@ -1717,8 +1641,8 @@ async function renderCut(
         );
       }
     }
-    if (hasSound) await level(unlevelled, target);
-    else {
+    const loud = hasSound ? levelledNote(await level(unlevelled, target)) : "";
+    if (!hasSound) {
       await ffmpeg(
         [
           "-i",
@@ -1742,11 +1666,11 @@ async function renderCut(
     made = true;
     const lost =
       texts.length && !images ? `; the text couldn't be drawn${why}, so it's left out` : "";
-    if (!text) return `${target} (${length})${lost}${unloaded(drawn)}`;
-    if (burn) return `${target} (${length}), captions burned in by ffmpeg${why}${lost}`;
+    if (!text) return `${target} (${length})${loud}${lost}${unloaded(drawn)}`;
+    if (burn) return `${target} (${length})${loud}, captions burned in by ffmpeg${why}${lost}`;
     if (!sidecar)
-      return `${target} (${length}), captions drawn on the picture${lost}${unloaded(drawn)}`;
-    return `${target} (${length}), captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here${why}; an editor such as CapCut can burn in the .srt.`;
+      return `${target} (${length})${loud}, captions drawn on the picture${lost}${unloaded(drawn)}`;
+    return `${target} (${length})${loud}, captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here${why}; an editor such as CapCut can burn in the .srt.`;
   } finally {
     // The claimed names stay only if the video and its .srt were both made.
     if (!made && target) {
@@ -1831,7 +1755,7 @@ async function music(
     if (!((await loudness(raw)) > -70)) throw new Error(`${script} made silence.`);
     // levelGain's one correction falls short on music with big hits (cinematic
     // drums: -14.9 LUFS). A bed is short, so measure through the limiter once more.
-    let gain = await levelGain(raw);
+    let gain = (await levelGain(raw)).db;
     gain = Math.min(MAX_GAIN, gain + LUFS - (await loudness(raw, `volume=${gain}dB,${LIMIT},`)));
     const levelled = join(work, "levelled.wav");
     await ffmpeg(
@@ -2105,6 +2029,7 @@ async function renderProject(
   const cut = compile(project, dirname(file));
   const first = cut.clips[0]?.path;
   if (!first) throw new Error(`${file} has no clips yet; add some with \`edit\`.`);
+  let levelled = "";
   if (project.level) {
     const gains = await levelGains(
       cut.clips.map((c) => c.path),
@@ -2115,6 +2040,11 @@ async function renderProject(
       log(
         `level: ${basename(path)} ${measured.toFixed(1)} LUFS, ${db >= 0 ? "+" : ""}${db.toFixed(1)} dB`,
       );
+    levelled = levelNote(
+      cut.clips.map((c) => c.path),
+      gains,
+      project.level.target,
+    );
     cut.clips = cut.clips.map((c) => {
       const db = gains.get(c.path)?.db;
       return db ? { ...c, effects: [...(c.effects ?? []), { name: "gain", db }] } : c;
@@ -2158,7 +2088,7 @@ async function renderProject(
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
   });
-  return `${done}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
+  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
 }
 
 /** An insert's box: an area, and the `path` `track` gives to move it with a subject. */

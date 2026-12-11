@@ -121,6 +121,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render (characterization)
     expect(streams(join(dir, "edit-render-2.mp4"))).toEqual(streams(out));
   }, 120_000);
 
+  test("the result says the loudness reached, and when the gain was clamped (#359)", async () => {
+    expect(await tool("render").run({ path: talk, clips })).toMatch(
+      /, sound -\d+\.\d LUFS, brought to -1[34]\.\d LUFS(,|$)/,
+    );
+    // A tone at about -56 LUFS: 42 dB short, more than the 30 dB render adds.
+    const quiet = join(dir, "quiet.mp4");
+    Bun.spawnSync([
+      ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+      ...["-i", "testsrc2=size=320x180:rate=30:duration=3"],
+      ...["-f", "lavfi", "-i", "sine=frequency=440:duration=3,volume=0.02"],
+      ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", quiet],
+    ]);
+    const said = await tool("render").run({ path: quiet, clips: [{ from: 0, to: 2 }] });
+    const reached = Number(
+      said.match(/brought to (-[\d.]+) LUFS \(gain clamped at \+30 dB\)/)?.[1],
+    );
+    expect(Math.abs(reached - lufs(join(dir, "quiet-short-1.mp4")))).toBeLessThanOrEqual(0.5);
+  }, 120_000);
+
   test("a cached segment's length is read from beside it, not probed (#329)", async () => {
     const project = join(dir, "edit.json");
     const cache = join(dir, "home", "cache", "segments");

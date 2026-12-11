@@ -1,0 +1,143 @@
+import { basename } from "node:path";
+
+/** The loudness Shorts, Reels, TikTok and YouTube play at: EBU R128 integrated, in LUFS. */
+export const LUFS = -14;
+
+/**
+ * Holds peaks under -1.5 dBTP, oversampled 4x so the peaks between samples
+ * are caught too, as a true-peak meter reads them. It limits at -2 dB, since
+ * encoding to AAC afterwards adds about 0.3 dB to the peaks.
+ */
+export const LIMIT =
+  "aresample=192000,alimiter=limit=-2dB:level=false:attack=5:release=50,aresample=48000";
+
+/** The most gain `level` adds: past it is mostly the noise floor of a near-silent file. */
+export const MAX_GAIN = 30;
+
+/** Under this a source is taken as having no speech, and `levelGains` leaves it alone. */
+const SKIP_UNDER = -60;
+
+/**
+ * The gain that brings each source among `paths` to `target` LUFS (#265),
+ * measured once a source, kept within 30 dB either way. A source with no
+ * sound, or silence, gets none.
+ */
+export async function levelGains(
+  paths: string[],
+  target: number,
+  measure: (path: string) => Promise<number>,
+): Promise<Map<string, { measured: number; db: number }>> {
+  const out = new Map<string, { measured: number; db: number }>();
+  // ponytail: measured every render; cache by path and mtime if long projects make it slow.
+  for (const path of new Set(paths)) {
+    const measured = await measure(path);
+    // No speech to level (silence, or a card with no sound): boosting it would only raise the hiss.
+    if (!Number.isFinite(measured) || measured < SKIP_UNDER) continue;
+    out.set(path, {
+      measured,
+      db: Math.max(-30, Math.min(30, Math.round((target - measured) * 10) / 10)),
+    });
+  }
+  return out;
+}
+
+/**
+ * What `levelGains` couldn't do for render's result (#359): the sources it
+ * skipped as silent and those the 30 dB cap kept from `target`. Empty if none.
+ */
+export function levelNote(
+  paths: string[],
+  gains: Map<string, { measured: number; db: number }>,
+  target: number,
+): string {
+  const used = [...new Set(paths)];
+  const skipped = used.filter((p) => !gains.has(p)).map((p) => basename(p));
+  const capped = used
+    .flatMap((p) => {
+      const g = gains.get(p);
+      return g ? [[p, g] as const] : [];
+    })
+    .filter(([, g]) => Math.abs(target - g.measured) > 30)
+    .map(
+      ([p, g]) =>
+        `${basename(p)} (${g.measured.toFixed(1)} LUFS, ${g.db > 0 ? "+" : ""}${g.db} dB)`,
+    );
+  return [
+    skipped.length ? `level skipped ${skipped.join(", ")}: silent or under ${SKIP_UNDER} LUFS` : "",
+    capped.length ? `level gain clamped at 30 dB for ${capped.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+}
+
+/** `file`'s integrated loudness in LUFS, through `filter` first if given. */
+export async function loudness(file: string, filter = ""): Promise<number> {
+  const proc = Bun.spawn(
+    [
+      ...["ffmpeg", "-nostdin", "-nostats", "-i", file, "-map", "0:a"],
+      ...["-af", `${filter}ebur128=framelog=quiet`, "-f", "null", "-"],
+    ],
+    { stderr: "pipe" },
+  );
+  const said = await new Response(proc.stderr).text();
+  if ((await proc.exited) !== 0) throw new Error(`ffmpeg couldn't measure ${file}: ${said.trim()}`);
+  return integrated(said);
+}
+
+/** The integrated loudness in an ebur128 log: its summary's "I:" line, the last one. */
+export function integrated(said: string): number {
+  const found = [...said.matchAll(/^\s*I:\s+(-?[\d.]+|-inf) LUFS/gm)].at(-1)?.[1];
+  return found === undefined || found === "-inf" ? -Infinity : Number(found);
+}
+
+/**
+ * The gain, in dB, that brings `file`'s sound to LUFS through LIMIT. The
+ * limiter takes a little loudness off as it holds the peaks, so the sound is
+ * measured as it is, then again through the limiter, and the gain corrected
+ * once: within about half a dB (#127). Silence gets none. `clamped` if
+ * MAX_GAIN held it short.
+ */
+export async function levelGain(
+  file: string,
+): Promise<{ db: number; measured: number; clamped: boolean }> {
+  const measured = await loudness(file);
+  if (!(measured > -70)) return { db: 0, measured, clamped: false };
+  const first = Math.min(MAX_GAIN, LUFS - measured);
+  const after = await loudness(file, `volume=${first}dB,${LIMIT},`);
+  const wanted = first + LUFS - after;
+  return { db: Math.min(MAX_GAIN, wanted), measured, clamped: wanted > MAX_GAIN };
+}
+
+/** The loudness `level` found and reached, for render's result (#359). */
+export type Levelled = { measured: number; reached: number; clamped: boolean };
+
+/**
+ * `file` (render's or motion's, its sound not yet levelled) saved as the MP4
+ * `out` with its sound at LUFS and its peaks held by LIMIT. The picture and
+ * any subtitles are copied, not encoded again. The loudness reached is
+ * measured in the same pass, after the limiter.
+ */
+export async function level(file: string, out: string): Promise<Levelled> {
+  const { db, measured, clamped } = await levelGain(file);
+  const proc = Bun.spawn(
+    [
+      ...["ffmpeg", "-nostdin", "-y", "-hide_banner", "-nostats", "-i", file],
+      ...["-map", "0", "-c", "copy", "-c:s", "mov_text"],
+      ...["-af", `volume=${db.toFixed(2)}dB,${LIMIT},ebur128=framelog=quiet`],
+      ...["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out],
+    ],
+    { stderr: "pipe" },
+  );
+  const said = await new Response(proc.stderr).text();
+  if ((await proc.exited) !== 0) {
+    throw new Error(`ffmpeg couldn't bring ${out}'s sound to ${LUFS} LUFS: ${said.trim()}`);
+  }
+  return { measured, reached: integrated(said), clamped };
+}
+
+/** How `level` went, as a clause for render's result. */
+export function levelledNote({ measured, reached, clamped }: Levelled): string {
+  if (!(measured > -70)) return ", no sound loud enough to level";
+  const sound = `sound ${measured.toFixed(1)} LUFS, brought to ${reached.toFixed(1)} LUFS`;
+  return clamped ? `, ${sound} (gain clamped at +${MAX_GAIN} dB)` : `, ${sound}`;
+}

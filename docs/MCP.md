@@ -101,7 +101,7 @@ with `MCP_TOOL_TIMEOUT` (milliseconds) if a long file stops partway.
 
 Every `from` and `to` is in seconds: of the source for `clips`, of the finished video for `texts`, `inserts` and `adjust`. A clip missing either says which, as `clips[1] has no \`from\``. With `project`, only `out`, `draft` and `soundOnly` apply: the project holds the rest, so `render` refuses any other option given with it and names them (#360).
 
-The sound comes out at −14 LUFS (within about half a dB), the loudness Shorts, Reels, TikTok and YouTube play at, with peaks under −1.5 dBTP, so a quiet phone recording doesn't sound weak next to everything else in the feed. The sound is measured, measured again through the peak limiter, and the gain corrected once; a single pass of ffmpeg's `loudnorm` fell 1 to 2 dB short on quiet recordings with loud peaks (#127). The gain stops at +30 dB, so a recording quieter than −44 LUFS comes out under −14, and silence is left as it is.
+The sound comes out at −14 LUFS (within about half a dB), the loudness Shorts, Reels, TikTok and YouTube play at, with peaks under −1.5 dBTP, so a quiet phone recording doesn't sound weak next to everything else in the feed. The sound is measured, measured again through the peak limiter, and the gain corrected once; a single pass of ffmpeg's `loudnorm` fell 1 to 2 dB short on quiet recordings with loud peaks (#127). The gain stops at +30 dB, so a recording quieter than −44 LUFS comes out under −14, and silence is left as it is. The result gives the loudness measured and reached (`sound -28.0 LUFS, brought to -14.0 LUFS`), and says `gain clamped at +30 dB` when the cap held it short (#359).
 
 ## Projects
 
@@ -152,8 +152,8 @@ call and changing the cut doesn't break the timing of what's laid over it
   way, so a quiet recording and a loud one meet in the middle. It keeps each
   speaker's own dynamics, and the finished video is still brought to −14 LUFS.
   The log says what it measured and the gain it set. A source quieter than
-  −60 LUFS (silence, a card) is left alone. On the seven D5 recordings, the
-  speakers' loudness spread went from 21.1 LU to 1.9 LU.
+  −60 LUFS (silence, a card) is left alone; the result names it, and any source
+  the 30 dB cap held short. D5's seven speakers' spread: 21.1 LU to 1.9 LU.
 - **`captions`** makes word-by-word captions for the cut as it is when it's
   rendered, as the `captions` tool does: `perCue`, `lit`, `upper`, and `y`
   (where their middle sits). Leave it out, or `null`, for none.
