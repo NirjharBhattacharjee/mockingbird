@@ -18,10 +18,19 @@ export function parseScenes(log: string, from = 0): { at: number; score: number 
   ); // At threshold 0, an unchanged frame is logged too.
 }
 
+/** The most cuts one call lists, so a low threshold can't print every frame (#355). */
+export const MAX_CUTS = 100;
+/**
+ * The lowest `threshold`: on testsrc2 and bench/fixtures/clip.mp4, 0.2 and
+ * under logs ordinary motion as cuts (215 lines in 20 s at 0.1), 0.3 doesn't.
+ * 0.5 leaves headroom over that, so other footage isn't a hair from the same flood.
+ */
+export const MIN_THRESHOLD = 0.5;
+
 /**
  * The shot changes in a video, from `from` to `to` seconds: ffmpeg's `scdet`
  * over each frame shrunk to 180 lines, which is plenty to see a cut and
- * quick to compare. `threshold` (0-100, default 10) is how different two
+ * quick to compare. `threshold` (0.5-100, default 10) is how different two
  * frames must be to count; a jump cut in one shot scores lower than a cut
  * to another shot. Decoded with the hardware when there's a decoder for it:
  * a minute of 4K HEVC from a phone took 21.6 s that way, 165.6 s without.
@@ -69,7 +78,15 @@ export async function scenes(
   const pace = length
     ? `, ${((cuts.length / length) * 60).toFixed(1)} a minute, ${(length / (cuts.length + 1)).toFixed(1)} s a shot`
     : "";
+  const shown = cuts.slice(0, MAX_CUTS);
+  const more = cuts[MAX_CUTS];
+  const left = more
+    ? `\n\n${cuts.length - MAX_CUTS} more cuts left out. Call again with \`from\`: ${more.at} for the rest, or a higher \`threshold\`.`
+    : "";
   const until = end === undefined ? "the end (its length is unknown)" : fineClock(end * 1000);
   const head = `${path}: ${cuts.length} cut${cuts.length === 1 ? "" : "s"} from ${fineClock(from * 1000)} to ${until}${pace}`;
-  return [head, ...cuts.map((c) => `[${fineClock(c.at * 1000)}] ${c.score.toFixed(1)}`)].join("\n");
+  return (
+    [head, ...shown.map((c) => `[${fineClock(c.at * 1000)}] ${c.score.toFixed(1)}`)].join("\n") +
+    left
+  );
 }

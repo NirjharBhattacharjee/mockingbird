@@ -88,6 +88,7 @@ export async function screenChanges(a: Record<string, unknown>): Promise<string>
   const samples = sampleFramesAt(source, coverage.times);
   const pixels = await decodeScaledFrames(source, samples, 160, 90, deadline);
   const events = [];
+  let belowThreshold = 0;
   for (let i = 1; i < samples.length; i++) {
     const previous = requireFrameData(samples[i - 1]);
     const sample = requireFrameData(samples[i]);
@@ -97,6 +98,7 @@ export async function screenChanges(a: Record<string, unknown>): Promise<string>
     for (let p = 0; p < before.length; p++)
       diff += Math.abs(before.readUInt8(p) - after.readUInt8(p));
     const score = (diff / before.length / 255) * 100;
+    if (score > 0 && score < threshold) belowThreshold++;
     if (score > 0 && score >= threshold)
       events.push({
         from: previous.requested,
@@ -115,5 +117,7 @@ export async function screenChanges(a: Record<string, unknown>): Promise<string>
     threshold,
     method: "mean absolute RGB pixel difference at sampled instants; events are not clicks",
     events,
+    // Changes the threshold left out, so a bare empty list isn't read as a still screen.
+    belowThreshold,
   });
 }

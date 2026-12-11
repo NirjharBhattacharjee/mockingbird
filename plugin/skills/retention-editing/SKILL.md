@@ -20,7 +20,9 @@ punchy reaction can be cut harder than an explanation. See
   Then it gives `render`'s `clips` as JSON: everything between pauses of at
   least `minPause` seconds, keeping `margin` seconds into each pause. A
   stretch too short to stand alone is joined to the next, pause and all, so
-  no word is lost. `from` and `to` keep it to one stretch.
+  no word is lost. `from` and `to` keep it to one stretch. The pauses and
+  clips come 100 pauses a call: join the clips across calls (call again with the
+  `from` it gives) before `render`.
 - `transcribe` with `words: true` gives each word's start and end, 400 words
   a call. A longer stretch ends with the `from` to call again with.
 
