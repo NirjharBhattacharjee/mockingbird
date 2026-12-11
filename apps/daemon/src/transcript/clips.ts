@@ -40,6 +40,16 @@ export async function clipWords(
   choice: ModelChoice = {},
 ) {
   const words: AsrWord[][] = clips.map(() => []);
+  // ffprobe each source once, however many clips it has.
+  const probed = new Map<string, Promise<boolean>>();
+  const hasAudio = (source: string) => {
+    let found = probed.get(source);
+    if (!found) {
+      found = probe(requireFile(source, "File")).then((p) => p.audio);
+      probed.set(source, found);
+    }
+    return found;
+  };
   // The language is detected from the opening clips (what's captioned
   // first), up to a minute of them, so an opening on a silent clip still
   // reaches speech. Only those seconds are decoded, never a whole recording.
@@ -48,7 +58,7 @@ export async function clipWords(
   for (const c of clips) {
     if (left <= 0) break;
     const source = c.path ?? path;
-    if (!(await probe(requireFile(source, "File"))).audio) continue;
+    if (!(await hasAudio(source))) continue;
     const seconds = Math.min(c.to - c.from, left);
     pieces.push((await loadAudio(source, { from: c.from, to: c.from + seconds })).samples);
     left -= seconds;
@@ -69,17 +79,18 @@ export async function clipWords(
   try {
     for (const source of new Set(clips.map((c) => c.path ?? path))) {
       const mine = clips.flatMap((c, i) => ((c.path ?? path) === source ? [{ c, i }] : []));
-      if (!(await probe(requireFile(source, "File"))).audio) continue;
-      const file = await loadAudio(source);
-      const rate = file.sampleRate;
+      if (!(await hasAudio(source))) continue;
       const stretches = spans(mine.map(({ c }) => c));
       const heard: AsrWord[][] = [];
       for (const { from, to } of stretches) {
-        const first = Math.round(from * rate);
-        const last = Math.min(file.samples.length, Math.round(to * rate));
-        const audio = { sampleRate: rate, samples: file.samples.subarray(first, last) };
+        // Only this stretch is decoded: a minute of an 8-hour source isn't 880 MiB of PCM (#332).
+        const audio = await loadAudio(source, { from, to });
         const said: AsrWord[] = [];
-        for await (const c of hear(audio, (first / rate) * 1000, engines)) {
+        for await (const c of hear(
+          audio,
+          (Math.round(from * audio.sampleRate) / audio.sampleRate) * 1000,
+          engines,
+        )) {
           for (const w of timedWords(c.heard, c.offsetMs)) said.push({ ...w, word: spell(w.word) });
         }
         heard.push(said);

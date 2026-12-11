@@ -3,6 +3,7 @@ import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { applyCorrections, correctNames } from "@mockingbird/store";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
+import { probe } from "../inspect/probe.ts";
 import {
   type Engines,
   languageCode,
@@ -196,18 +197,22 @@ export async function transcribe(
   choice: ModelChoice = {},
   progress?: Progress,
 ): Promise<string> {
-  const file: PcmAudio = await loadAudio(requireFile(path, "File"));
-  const rate = file.sampleRate;
-  const first = Math.max(0, Math.round((from ?? 0) * rate));
-  const last = Math.min(file.samples.length, Math.round((to ?? Infinity) * rate));
-  if (last <= first) {
-    const length = Math.round(file.samples.length / rate);
-    throw new Error(
+  requireFile(path, "File");
+  const nothing = async () => {
+    const length = Math.round((await probe(path)).seconds);
+    return new Error(
       `Nothing to transcribe from ${from ?? 0}s to ${to === undefined ? "the end" : `${to}s`}: ${path} is ${length}s.`,
     );
-  }
-  const audio = { sampleRate: rate, samples: file.samples.subarray(first, last) };
-  const startMs = (first / rate) * 1000;
+  };
+  if (to !== undefined && to <= (from ?? 0)) throw await nothing();
+  // Only the stretch asked for is decoded: an 8-hour file is about 920 MB of PCM (#332).
+  const audio: PcmAudio = await loadAudio(path, {
+    ...(from !== undefined && from > 0 ? { from } : {}),
+    ...(to === undefined ? {} : { to }),
+  });
+  const rate = audio.sampleRate;
+  if (!audio.samples.length) throw await nothing();
+  const startMs = (Math.max(0, Math.round((from ?? 0) * rate)) / rate) * 1000;
   // A whisper-server per call, since two requests can run at once.
   const picked = await enginesFor(audio, choice, log);
   const { engines } = picked;
@@ -219,7 +224,7 @@ export async function transcribe(
     // How long each language was heard for, in ms, when each piece is detected alone.
     const spoken = new Map<string, number>();
     const totalS = audio.samples.length / rate;
-    const lastMs = (last / rate) * 1000;
+    const lastMs = startMs + (audio.samples.length / rate) * 1000;
     for await (const { heard, offsetMs, endMs, language } of hear(audio, startMs, engines)) {
       progress?.((endMs - startMs) / 1000, totalS, `heard to ${clock(endMs)} of ${clock(lastMs)}`);
       if (language) spoken.set(language, (spoken.get(language) ?? 0) + endMs - offsetMs);
