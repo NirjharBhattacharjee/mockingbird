@@ -2,13 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DENSE, frames, oncePass } from "../src/inspect/frames.ts";
+import { DENSE, denseLimit, frames, oncePass } from "../src/inspect/frames.ts";
 
 test("close stills come from one pass that numbers each still (#326)", () => {
   expect(oncePass(2, "/t/stills.txt")).toBe(
     "select='gte(t,ld(0)*2-1e-6)*st(0,floor((t+1e-6)/2)+1)'," +
       "setpts='floor((T+1e-6)/2)/TB',settb=1,metadata=add:still:1,metadata=print:file=/t/stills.txt",
   );
+});
+
+test("the one-pass cutoff shrinks with the picture's pixel count (#326)", () => {
+  expect(denseLimit("1920x1080")).toBe(DENSE);
+  expect(denseLimit("1280x720")).toBe(DENSE);
+  expect(denseLimit("3840x2160")).toBeCloseTo(1.25, 6);
+  expect(denseLimit("0x0")).toBe(DENSE);
 });
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("frames (integration)", () => {

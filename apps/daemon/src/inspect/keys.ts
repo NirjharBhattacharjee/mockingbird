@@ -1,6 +1,8 @@
 /** Seconds read past a span's end, so a keyframe inside it has the packets after it read too. */
 const PAST = 1;
 
+const num = (n: number) => String(Number(n.toFixed(6)));
+
 /**
  * The stretches of a file to read packets from, as ffprobe's
  * `-read_intervals`: each span (seconds from the file's start, which is at
@@ -14,7 +16,8 @@ export function intervals(spans: { from: number; to: number }[], start = 0): str
     if (last && from <= last[1]) last[1] = Math.max(last[1], to + PAST);
     else merged.push([from, to + PAST]);
   }
-  return merged.map(([a, b]) => `${start + a}%${start + b}`).join(",");
+  // A tiny bound prints as 1e-17 or -6.9e-18, which ffprobe refuses: round it first.
+  return merged.map(([a, b]) => `${num(start + a)}%${num(start + b)}`).join(",");
 }
 
 /**

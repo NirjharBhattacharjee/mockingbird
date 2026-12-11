@@ -18,6 +18,13 @@ test("render reads only the clips' spans, merged, a second past each (#327)", ()
   expect(intervals([{ from: 1, to: 2 }], 10)).toBe("11%13");
 });
 
+test("a bound that float error leaves tiny prints as a plain number, not 1e-17 (#327)", () => {
+  // ffprobe refuses exponent form, and the copy then silently falls back to a full encode.
+  const read = intervals([{ from: -6.9e-18, to: 1e-17 }]);
+  expect(read).toBe("0%1");
+  expect(intervals([{ from: 0.1 + 0.2 - 0.3, to: 2.5 }], 1e-20)).toBe("0%3.5");
+});
+
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("copyKeys (integration)", () => {
   test("the keyframes in the spans are the ones a whole-file read finds (#327)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mockingbird-keys-"));

@@ -7,13 +7,22 @@ import { toSdrFor } from "./hdr.ts";
 import { probe, quoted } from "./probe.ts";
 
 /**
- * Stills this many seconds apart or closer come from one ffmpeg reading the
- * stretch once; further apart, each still seeks to its time, so a long 4K
- * video isn't decoded end to end (#326). On 1080p, one pass was faster up
- * to about 9 s apart with 1 s groups of pictures and 30 s with 8 s groups;
- * 5 leaves room for footage that's slower to decode.
+ * Stills this many seconds apart or closer, on 1080p, come from one ffmpeg
+ * reading the stretch once; further apart, each still seeks to its time, so
+ * a long video isn't decoded end to end (#326). One pass costs the same per
+ * second of video at any spacing, and a seek costs per still, so the
+ * break-even spacing falls as pictures get bigger: on a 60 s 4K HEVC clip,
+ * about 1.2 s (one pass 14.6 s against 18.8 s of seeks at 1 s, 17.7 s
+ * against 7.1 s at 2 s); on 1080p, 5 to 8 s. `denseLimit` scales this by
+ * the picture's pixel count.
  */
 export const DENSE = 5;
+
+/** The widest spacing, in seconds, at which a `WxH` picture is read in one pass. */
+export function denseLimit(size: string): number {
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  return w * h > 0 ? Math.min(DENSE, (DENSE * 1920 * 1080) / (w * h)) : DENSE;
+}
 
 /**
  * The filters for one pass from `-ss from`, a still every `every` seconds:
@@ -64,8 +73,11 @@ export async function frames(
   const scale = `${sdr ? `${sdr},` : ""}scale='min(1280,iw)':-2`;
   const made: number[] = [];
   try {
-    if (every <= DENSE) {
+    if (every <= denseLimit(source.size)) {
       const list = join(dir, "stills.txt");
+      // No `-hwaccel auto` here, though the seeks below use it: on 60 s of 4K HEVC it took
+      // the pass from 14.1 s to 9.7 s with the same stills, but the cutoff above was
+      // measured without it, so adding it means measuring the cutoff again.
       await ffmpeg(path, [
         ...["-ss", String(from), "-t", String(end - from), "-i", path],
         ...["-vf", `${oncePass(every, list)},${scale}`, "-fps_mode", "passthrough"],
