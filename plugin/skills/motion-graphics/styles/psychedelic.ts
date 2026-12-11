@@ -27,6 +27,8 @@ const TONE: Record<Tone, string> = {
   bad: "#FF3B1F",
   muted: "#F5A623",
 };
+// TONE for lettering: green deepened to read on the cream blob.
+const LETTER: Record<Tone, string> = { ...TONE, good: "#0B7F3C" };
 const BANDS: [number, number, number][] = [
   [255, 46, 136],
   [166, 226, 46],
@@ -205,7 +207,7 @@ function make(ctx: any, t: number, m: any): Look {
       rippled(cx, Y(y), at, () => {
         blob(cx, Y(y), w / 2, h / 2, x * 10 + y);
         ctx.font = font(size);
-        ctx.fillStyle = tone === "ink" ? INK : TONE[tone];
+        ctx.fillStyle = tone === "ink" ? INK : LETTER[tone];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, cx, Y(y) + 1 * u);
@@ -318,13 +320,11 @@ function make(ctx: any, t: number, m: any): Look {
       const { at = 0, dur = 1, count, size = 80, sub, tone = "accent" } = o;
       const str = count ? counting(t, at, dur, count) + s : s;
       const [cx, cy] = [X(x), Y(y)];
-      if (sub && t >= at) {
-        // a sunburst flower behind the big number
-        flower(cx, cy, size * 0.95 * u, at, TONE.muted, 2);
-      }
+      // a sunburst flower behind the big number
+      if (sub && t >= at) flower(cx, cy, size * 0.95 * u, at, TONE.muted, 2);
       rippled(cx, cy, at, () => {
         if (sub) blob(cx, cy, size * 1.25 * u, size * 0.85 * u, 5);
-        bulb(str, cx, cy - (sub ? size * 0.12 * u : 0), size * (sub ? 0.85 : 1), TONE[tone]);
+        bulb(str, cx, cy - (sub ? size * 0.12 * u : 0), size * (sub ? 0.85 : 1), LETTER[tone]);
         if (sub) {
           ctx.font = font(size * 0.28);
           ctx.fillStyle = INK;

@@ -116,7 +116,8 @@ function make(ctx: any, t: number, m: any): Look {
       const tw = crisp(s, px, D0).width;
       const bx = align === "center" ? X(x) - tw / 2 : align === "right" ? X(x) - tw : X(x);
       if (tone !== "ink" && tone !== "muted") panel(bx - 3, Y(y) - px / 2 - 3, tw + 6, px + 6);
-      say(s.slice(0, n), bx, Y(y), px, TONE[tone]);
+      // On a panel, every tone reads in the darkest shade; D1 on D3 is too faint.
+      say(s.slice(0, n), bx, Y(y), px, tone === "ink" || tone === "muted" ? TONE[tone] : D0);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "accent" } = o;

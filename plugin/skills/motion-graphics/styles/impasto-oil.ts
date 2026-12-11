@@ -62,6 +62,13 @@ function make(ctx: any, t: number, m: any): Look {
       c.fillStyle = "#1E3A7A";
       c.fillRect(0, 0, W, H);
       c.lineCap = "round";
+      /** One stroke through (x, y) along (dx, dy), moved by (ox, oy). */
+      const seg = (x: number, y: number, dx: number, dy: number, ox: number, oy: number) => {
+        c.beginPath();
+        c.moveTo(x - dx + ox, y - dy + oy);
+        c.lineTo(x + dx + ox, y + dy + oy);
+        c.stroke();
+      };
       const blues = ["#14265A", "#1D3A80", "#2A55A6", "#3A6CBE", "#6F9AD8", "#A9C8EC", "#E2EEFA"];
       const greens = ["#1E4A2C", "#2F6B3A", "#4C8A44", "#173A26", "#6FA455"];
       const n = Math.floor((W * H) / (150 * u * u));
@@ -84,21 +91,12 @@ function make(ctx: any, t: number, m: any): Look {
         const [dx, dy] = [(Math.cos(a) * l) / 2, (Math.sin(a) * l) / 2];
         c.lineWidth = w;
         c.strokeStyle = "rgba(10,18,40,0.45)";
-        c.beginPath();
-        c.moveTo(x - dx + w * 0.25, y - dy + w * 0.3);
-        c.lineTo(x + dx + w * 0.25, y + dy + w * 0.3);
-        c.stroke();
+        seg(x, y, dx, dy, w * 0.25, w * 0.3);
         c.strokeStyle = col;
-        c.beginPath();
-        c.moveTo(x - dx, y - dy);
-        c.lineTo(x + dx, y + dy);
-        c.stroke();
+        seg(x, y, dx, dy, 0, 0);
         c.lineWidth = w * 0.3;
         c.strokeStyle = "rgba(255,255,255,0.22)";
-        c.beginPath();
-        c.moveTo(x - dx - w * 0.2, y - dy - w * 0.25);
-        c.lineTo(x + dx - w * 0.2, y + dy - w * 0.25);
-        c.stroke();
+        seg(x, y, dx, dy, -w * 0.2, -w * 0.25);
       }
       cache.set(key, tile);
     }
@@ -150,7 +148,7 @@ function make(ctx: any, t: number, m: any): Look {
     x: number,
     y: number,
     size: number,
-    o: { at?: number; dur?: number; tone?: Tone; align?: Align } = {},
+    o: { at?: number; dur?: number; tone?: Tone; align?: Align; plate?: boolean } = {},
   ) {
     const { at = 0, tone = "accent", align = "left" } = o;
     const dur = o.dur ?? 0.03 * s.length + 0.2;
@@ -163,6 +161,14 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.textAlign = "left";
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+    if (o.plate) {
+      // A wash of dark paint under the letters, so the sky's bright bands never reach them.
+      const pad = size * 0.3 * u;
+      ctx.fillStyle = `rgba(14,22,52,${0.72 * Math.min(1, p * 2)})`;
+      ctx.beginPath();
+      ctx.roundRect(left - pad, y - size * 0.62 * u, w + pad * 2, size * 1.24 * u, pad);
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.rect(left - 10 * u, y - size * u, (w + 20 * u) * p, size * 2 * u);
     ctx.clip();
@@ -210,6 +216,7 @@ function make(ctx: any, t: number, m: any): Look {
         dur: o.dur,
         tone: o.tone === "accent" ? "accent" : (o.tone ?? "ink"),
         align: o.align ?? "center",
+        plate: true,
       });
     },
     node(x, y, r, o = {}) {
@@ -269,7 +276,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     store(x, y, w, h, o = {}) {
       // A stack of little painted canvases.
-      const { at = 0, dur = 0.8, tone = "accent" } = o;
+      const { at = 0, dur = 0.8 } = o;
       const n = 4;
       for (let i = 0; i < n; i++) {
         const a = at + (dur / n) * i;
@@ -288,7 +295,6 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fillStyle = "rgba(255,255,255,0.35)";
         ctx.fillRect(cx + 6 * u, cy + 6 * u, X(w) - 12 * u, 3 * u);
         ctx.restore();
-        void tone;
       }
     },
     stat(s, x, y, o = {}) {
@@ -326,20 +332,14 @@ function make(ctx: any, t: number, m: any): Look {
           { at, dur: 0.3, tone: o.tone ?? "good", width: 11 },
         );
       } else {
-        daub(
-          [
-            [cx - s * 0.5, cy - s * 0.5],
-            [cx + s * 0.5, cy + s * 0.5],
-          ],
-          { at, dur: 0.15, tone: o.tone ?? "bad", width: 11 },
-        );
-        daub(
-          [
-            [cx + s * 0.5, cy - s * 0.5],
-            [cx - s * 0.5, cy + s * 0.5],
-          ],
-          { at: at + 0.15, dur: 0.15, tone: o.tone ?? "bad", width: 11 },
-        );
+        for (const [i, f] of [1, -1].entries())
+          daub(
+            [
+              [cx - f * s * 0.5, cy - s * 0.5],
+              [cx + f * s * 0.5, cy + s * 0.5],
+            ],
+            { at: at + i * 0.15, dur: 0.15, tone: o.tone ?? "bad", width: 11 },
+          );
       }
     },
     finish() {

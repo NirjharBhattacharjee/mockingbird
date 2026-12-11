@@ -305,13 +305,13 @@ function make(ctx: any, t: number, m: any): Look {
       const value = count ? counting(t, at, dur, count) + s : s;
       write(value, x, y, { at, size, align: "center", dur: 0.25 });
       if (sub)
-        write(sub, x, y - (size * 0.8 * u) / H, {
+        write(sub, x, y - (size * 0.95 * u) / H, {
           at: at + 0.2,
           size: size * 0.34,
           align: "center",
         });
       if (size >= 80)
-        pencil(ellipse(X(x), Y(y), size * 1.7 * u, size * 0.85 * u, 44, -Math.PI * 0.7, 1.08), {
+        pencil(ellipse(X(x), Y(y), size * 1.5 * u, size * 0.58 * u, 44, -Math.PI * 0.7, 1.08), {
           at: at + dur,
           dur: 0.4,
           tone: "bad",

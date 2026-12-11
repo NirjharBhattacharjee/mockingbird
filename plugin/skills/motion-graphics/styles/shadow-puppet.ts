@@ -57,6 +57,13 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.restore();
   }
 
+  /** A filled round dot in the current fill colour. */
+  function disc(x: number, y: number, r: number) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   /** A black plaque with scalloped ends and serif text in lamplight colour. */
   function plaque(
     s: string,
@@ -81,19 +88,16 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.beginPath();
     ctx.roundRect(left, y - ph / 2, w, ph, ph * 0.15);
     ctx.fill();
-    for (const ex of [left, left + w]) {
-      ctx.beginPath();
-      ctx.arc(ex, y, ph * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    for (const ex of [left, left + w]) disc(ex, y, ph * 0.28);
     // A punched inner border.
     ctx.strokeStyle = alpha(GEL.ink, 0.55);
     ctx.lineWidth = Math.max(1, 1.5 * u);
     ctx.setLineDash([3 * u, 3 * u]);
     ctx.strokeRect(left + ph * 0.14, y - ph / 2 + ph * 0.14, w - ph * 0.28, ph * 0.72);
     ctx.setLineDash([]);
-    ctx.font = `italic 500 ${Math.round(size * u)}px ${SERIF}`;
-    ctx.fillStyle = o.tone && o.tone !== "ink" ? GEL[o.tone] : "#F2D9A2";
+    // Lettering takes a lighter red than the gel, so it reads on the black tag.
+    ctx.fillStyle =
+      o.tone === "bad" ? "#FF6A4D" : o.tone && o.tone !== "ink" ? GEL[o.tone] : "#F2D9A2";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(s, left + w / 2, y + size * 0.04 * u);
@@ -116,13 +120,9 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = GEL[tone];
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.62, 0, Math.PI * 2);
-    ctx.fill();
+    disc(0, 0, R * 0.62);
     ctx.fillStyle = BLACK;
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.22, 0, Math.PI * 2);
-    ctx.fill();
+    disc(0, 0, R * 0.22);
     ctx.lineWidth = R * 0.12;
     ctx.strokeStyle = BLACK;
     ctx.beginPath();
@@ -263,9 +263,7 @@ function make(ctx: any, t: number, m: any): Look {
           [x0 + bw * f, y0 - b / 2],
           [x0 + bw * f, y0 + bh + b / 2],
         ] as Pt[]) {
-          ctx.beginPath();
-          ctx.arc(px, py, 2.2 * u, 0, Math.PI * 2);
-          ctx.fill();
+          disc(px, py, 2.2 * u);
         }
       }
       ctx.restore();

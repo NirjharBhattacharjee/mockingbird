@@ -287,9 +287,9 @@ export async function renderHtml(
       );
       pictures = jpegs(decoder.stdout);
     }
-
-    const png = ["-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-"];
-    const inputs = video ? ["-i", video, ...png] : png;
+    // One graph for all frames, RGB or RGBA: rebuilding it on a switch gave black frames (#492).
+    const png = ["-reinit_filter", "0", "-f", "image2pipe", "-framerate", `${fps}`, "-c:v", "png"];
+    const inputs = [...(video ? ["-i", video] : []), ...png, "-i", "-"];
     // The page over the video, or over black, so a half-transparent pixel blends as it shows.
     const under =
       video && !drawsVideo

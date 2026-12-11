@@ -21,70 +21,54 @@ import {
 
 const LINE: Record<Tone, number> = { ink: 1, accent: 1, good: 1, bad: 1, muted: 0.55 };
 
-// A single-stroke capital font on a 4 x 6 grid: each glyph is strokes
-// separated by "|", each point two digits (x, y, y down).
-const GLYPH: Record<string, string> = {
-  A: "06 01 10 30 41 46|03 43",
-  B: "06 00 30 41 42 33 03|33 44 45 36 06",
-  C: "40 00 06 46",
-  D: "00 06 36 45 41 30 00",
-  E: "40 00 06 46|03 33",
-  F: "40 00 06|03 33",
-  G: "40 00 06 46 43 23",
-  H: "00 06|40 46|03 43",
-  I: "00 40|20 26|06 46",
-  J: "40 45 36 16 05",
-  K: "00 06|40 03 46",
-  L: "00 06 46",
-  M: "06 00 23 40 46",
-  N: "06 00 46 40",
-  O: "00 40 46 06 00",
-  P: "06 00 40 43 03",
-  Q: "00 40 46 06 00|24 46",
-  R: "06 00 40 43 03|13 46",
-  S: "40 00 03 43 46 06",
-  T: "00 40|20 26",
-  U: "00 06 46 40",
-  V: "00 26 40",
-  W: "00 06 23 46 40",
-  X: "00 46|40 06",
-  Y: "00 23 40|23 26",
-  Z: "00 40 06 46",
-  "0": "00 40 46 06 00",
-  "1": "10 20 26|06 46",
-  "2": "00 40 43 03 06 46",
-  "3": "00 40 46 06|03 43",
-  "4": "00 03 43|40 46",
-  "5": "40 00 03 43 46 06",
-  "6": "40 00 06 46 43 03",
-  "7": "00 40 46",
-  "8": "00 40 46 06 00|03 43",
-  "9": "43 03 00 40 46 06",
-  "%": "00 10 11 01 00|35 45 46 36 35|40 06",
-  "?": "01 00 40 43 23 24|25 26",
-  ".": "25 26",
-  ",": "25 27",
-  "!": "20 24|25 26",
-  "-": "03 43",
-};
+// A single-stroke capital font on a 4 x 6 grid: each glyph is one path of
+// points, two digits each (x, y, y down). The stylus never lifts, so a glyph
+// starts and ends on its bottom row or its left stem and retraces its own
+// lines instead of jumping.
+const GLYPH: Record<string, string> = Object.fromEntries(
+  `
+    A 06 01 10 30 41 46 41 43 03; B 06 00 30 41 42 33 03 33 44 45 36 06; C 46 06 00 40 00 06;
+    D 06 00 30 41 45 36 06; E 46 06 00 40 00 03 33 03 06; F 06 00 40 00 03 33 03 06;
+    G 06 00 40 00 06 46 43 23 43 46; H 06 00 03 43 40 43 46; I 06 46 26 20 00 40 20 26;
+    J 06 05 16 36 45 40 00 40 45 36; K 06 00 03 40 03 46; L 00 06 46; M 06 00 23 40 46;
+    N 06 00 46 40 46; O 06 00 40 46 06; P 06 00 40 43 03 06; Q 46 06 00 40 46 24 46;
+    R 06 00 40 43 03 13 46; S 06 46 43 03 00 40 00 03 43 46; T 26 20 00 40 20 26;
+    U 00 06 46 40 46; V 26 00 26 40 26; W 00 06 23 46 40 46; X 06 40 23 00 23 46;
+    Y 26 23 00 23 40 23 26; Z 06 46 06 40 00 40 06; 0 06 00 40 46 06; 1 06 46 26 20 11 20 26;
+    2 06 46 06 03 43 40 00 40 43 03 06; 3 06 46 43 03 43 40 00 40 46;
+    4 46 40 43 03 00 03 43 46; 5 06 46 43 03 00 40 00 03 43 46; 6 06 00 40 00 06 46 43 03 06;
+    7 26 40 00 40 26; 8 06 00 40 43 03 06 46 43; 9 06 46 40 00 03 43;
+    % 06 40 23 22 02 00 20 22 23 24 44 46 26 24; ? 26 23 43 40 00 01 00 40 43 23 26; . 25 26;
+    , 25 27; ! 26 20; - 06 03 43 03 06
+  `
+    .split(";")
+    .map((g) => g.trim())
+    .map((g) => [g[0], g.slice(2)]),
+);
 
 /** Turn every slanted step into a sideways move then a vertical one, `step` pixels at a time. */
 function stairs(points: Pt[], step: number): Pt[] {
   const out: Pt[] = [points[0] as Pt];
   for (let i = 1; i < points.length; i++) {
-    const [x0, y0] = points[i - 1] as Pt;
-    const [x1, y1] = points[i] as Pt;
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    if (Math.abs(dx) < 0.5 || Math.abs(dy) < 0.5) {
+    let [x0, y0] = points[i - 1] as Pt;
+    let [x1, y1] = points[i] as Pt;
+    if (Math.abs(x1 - x0) < 0.5 || Math.abs(y1 - y0) < 0.5) {
       out.push([x1, y1]);
       continue;
     }
+    // Build every slant left to right, so a line drawn back over itself lands on the same stairs.
+    const back = x1 < x0;
+    if (back) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+    const dx = x1 - x0;
+    const dy = y1 - y0;
     const n = Math.max(1, Math.round(Math.max(Math.abs(dx), Math.abs(dy)) / step));
+    const seg: Pt[] = [[x0, y0]];
     for (let k = 1; k <= n; k++) {
-      out.push([x0 + (dx * k) / n, y0 + (dy * (k - 1)) / n]);
-      out.push([x0 + (dx * k) / n, y0 + (dy * k) / n]);
+      seg.push([x0 + (dx * k) / n, y0 + (dy * (k - 1)) / n]);
+      seg.push([x0 + (dx * k) / n, y0 + (dy * k) / n]);
     }
+    if (back) seg.reverse();
+    out.push(...seg.slice(1));
   }
   return out;
 }
@@ -123,27 +107,27 @@ function make(ctx: any, t: number, m: any): Look {
     const w = text.length * adv - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + k * 0.8;
+    const base = y0 + h + k * 1.5;
     const pts: Pt[] = [[left, base]];
     // Between strokes the stylus drops to a line under the text, slides along it and climbs back up.
     const go = (p: Pt) => {
       const last = pts.at(-1) as Pt;
-      if (Math.abs(last[0] - p[0]) > 0.5 && Math.abs(last[1] - p[1]) > 0.5)
-        pts.push([last[0], base], [p[0], base]);
+      if (Math.hypot(last[0] - p[0], last[1] - p[1]) < 0.5) return;
+      if (last[1] !== base) pts.push([last[0], base]);
+      if (last[0] !== p[0]) pts.push([p[0], base]);
       pts.push(p);
     };
     for (const [i, ch] of [...text].entries()) {
       const g0 = GLYPH[ch];
       const ox = left + i * adv;
       if (!g0) continue;
-      for (const stroke of g0.split("|"))
-        for (const [j, pair] of stroke.split(" ").entries()) {
-          const p: Pt = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
-          j ? pts.push(p) : go(p);
-        }
+      for (const [j, pair] of g0.split(" ").entries()) {
+        const p: Pt = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
+        j ? pts.push(p) : go(p);
+      }
     }
     go([left + w, base]);
-    return { pts, w, left, h };
+    return { pts, w, left, h, base };
   }
 
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
@@ -232,12 +216,13 @@ function make(ctx: any, t: number, m: any): Look {
         const pad = 14 * u;
         const bx = X(x) - gw.w / 2 - pad;
         const by = Y(y) - gw.h / 2 - pad;
+        const bh = gw.base + pad - by;
         etch(
           [
             [bx, by],
             [bx + gw.w + pad * 2, by],
-            [bx + gw.w + pad * 2, by + gw.h + pad * 2],
-            [bx, by + gw.h + pad * 2],
+            [bx + gw.w + pad * 2, by + bh],
+            [bx, by + bh],
             [bx, by],
           ],
           { at, dur: 0.5 },

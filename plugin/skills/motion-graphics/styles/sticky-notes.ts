@@ -34,6 +34,8 @@ const PEN: Record<Tone, string> = {
   bad: "#D62828",
   muted: "#5A5A66",
 };
+// Marker on bare cork needs a deeper green and red than on a note.
+const INK = { ...PEN, good: "#0E4A1C", bad: "#7C0B0B" };
 const PIN = ["#D62828", "#2B6CD6", "#2EA44F", "#F2B705"];
 const HAND = '"Kalam", "Noto Color Emoji", cursive';
 
@@ -151,17 +153,9 @@ function make(ctx: any, t: number, m: any): Look {
     if (lined) {
       ctx.strokeStyle = "rgba(80,120,200,0.35)";
       ctx.lineWidth = 1.2 * u;
-      for (let ly = -h / 2 + h * 0.28; ly < h / 2; ly += 14 * u) {
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, ly);
-        ctx.lineTo(w / 2, ly);
-        ctx.stroke();
-      }
+      for (let ly = -h / 2 + h * 0.28; ly < h / 2; ly += 14 * u) ctx.strokeRect(-w / 2, ly, w, 0);
       ctx.strokeStyle = "rgba(220,60,60,0.5)";
-      ctx.beginPath();
-      ctx.moveTo(-w / 2, -h / 2 + h * 0.22);
-      ctx.lineTo(w / 2, -h / 2 + h * 0.22);
-      ctx.stroke();
+      ctx.strokeRect(-w / 2, -h / 2 + h * 0.22, w, 0);
     }
     ctx.restore();
     if (pinned && s > 0.6) pin(cx, cy - h / 2 + 10 * u, k);
@@ -251,7 +245,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 32, tone = "ink", align = "center" } = o;
-      pen(s, X(x), Y(y), size, PEN[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      pen(s, X(x), Y(y), size, INK[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;
@@ -342,7 +336,7 @@ function make(ctx: any, t: number, m: any): Look {
     stat(s, x, y, o = {}) {
       const { at = 0, dur = 1, count, size = 90, sub, tone = "accent" } = o;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "good" ? PEN.good : PEN.ink;
+      const color = tone === "good" ? INK.good : PEN.ink;
       if (sub) {
         const w = size * 2.6 * u;
         const h = size * 2.3 * u;

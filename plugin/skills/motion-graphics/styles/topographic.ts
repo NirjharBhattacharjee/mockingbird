@@ -30,9 +30,9 @@ const WATER = "#9CC3DA";
 const WATER_LINE = "#3E7DB0";
 const TONE: Record<Tone, string> = {
   ink: INK,
-  accent: WATER_LINE,
+  accent: "#1F5C8E", // deeper than WATER_LINE, for lettering on the map
   good: "#2F7A45",
-  bad: "#C2352B",
+  bad: "#A12A20",
   muted: "#8C8070",
 };
 const SERIF = '"Charis SIL", "Noto Color Emoji", serif';

@@ -287,8 +287,8 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.font = `400 ${Math.round(size * 0.26 * u)}px ${STENCIL}`;
         const sw = ctx.measureText(sub).width + 24 * u;
         ctx.restore();
-        squeegee(X(x) - sw / 2, Y(y) - size * u, sw, size * 0.4 * u, at + 0.1, () =>
-          stencil(sub, X(x), Y(y) - size * 0.78 * u, size * 0.26, BLACK),
+        squeegee(X(x) - sw / 2, Y(y) - size * 1.25 * u, sw, size * 0.4 * u, at + 0.1, () =>
+          stencil(sub, X(x), Y(y) - size * 1.05 * u, size * 0.26, BLACK),
         );
       }
       if (big && count) {
@@ -297,7 +297,7 @@ function make(ctx: any, t: number, m: any): Look {
           ctx.save();
           ctx.strokeStyle = BLACK;
           ctx.lineWidth = 4 * u;
-          trace(ctx, along(ellipse(X(x), Y(y), w * 0.68, h * 0.75, 40, -2.4, 1.05), q).points);
+          trace(ctx, along(ellipse(X(x), Y(y), w * 0.68, h * 0.7, 40, -2.4, 1.05), q).points);
           ctx.stroke();
           ctx.restore();
         }

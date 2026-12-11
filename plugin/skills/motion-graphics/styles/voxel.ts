@@ -78,7 +78,10 @@ function make(ctx: any, t: number, m: any): Look {
     return 1 - Math.sin(((p - 0.75) / 0.25) * Math.PI) * 0.06;
   }
 
-  /** Pixel lettering: drawn on Silkscreen's 8 px grid, then scaled up unsmoothed. */
+  /**
+   * Pixel lettering: drawn on Silkscreen's 8 px grid, then scaled up unsmoothed.
+   * Silkscreen's % is a blob that small, so it's redrawn by hand.
+   */
   function pixels(s: string, x: number, y: number, size: number, color: string, align = "center") {
     const scale = Math.max(1, Math.round((size * u) / 8));
     const key = `${s}|${scale}|${color}`;
@@ -94,6 +97,13 @@ function make(ctx: any, t: number, m: any): Look {
       c.fillStyle = color;
       c.textBaseline = "middle";
       c.fillText(s, 1, (fs + 4) / 2);
+      for (let i = s.indexOf("%"); i >= 0; i = s.indexOf("%", i + 1)) {
+        const x = 1 + Math.round(probe.measureText(s.slice(0, i)).width);
+        c.clearRect(x, 0, Math.round(probe.measureText("%").width), fs + 4);
+        c.fillRect(x, 3, 2, 2);
+        c.fillRect(x + 4, 6, 2, 2);
+        for (let j = 0; j < 5; j++) c.fillRect(x + 4 - j, 3 + j, 1, 1);
+      }
       // Snap to hard pixels.
       const img = c.getImageData(0, 0, tex.width, tex.height);
       for (let i = 3; i < img.data.length; i += 4)
@@ -206,20 +216,15 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const tone = o.tone ?? "ink";
-      const fill = tone === "ink" || tone === "muted" ? BROWN : CUBE[tone][1];
+      const fill = tone === "ink" || tone === "muted" ? BROWN : CUBE[tone][2];
       tag(s.toUpperCase(), X(x), Y(y), o.size ?? 28, fill, CREAM, o.at ?? 0, o.align ?? "center");
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;
       // Four cubes stacked into one chunky block, landing one by one.
       const s = r * u * 0.85;
-      const order: Pt[] = [
-        [0, 1],
-        [1, 1],
-        [0, 0],
-        [1, 0],
-      ];
-      for (const [i, [cx, cy]] of order.entries()) {
+      for (let i = 0; i < 4; i++) {
+        const [cx, cy] = [i % 2, 1 - (i >> 1)];
         const f = fall(at + i * 0.05, 0.3);
         if (f < 0) continue;
         ctx.save();
@@ -311,7 +316,8 @@ function make(ctx: any, t: number, m: any): Look {
       const w = Math.max(ctx.measureText(`${value}0`).width * 1.15, size * 2.4 * u);
       const h = size * 1.35 * u;
       const fill = tone === "ink" ? CREAM : CUBE[tone][1];
-      const ink = tone === "ink" ? BROWN : CREAM;
+      // Brown reads on the pale panels; the red one needs cream.
+      const ink = tone === "bad" ? CREAM : BROWN;
       ctx.fillStyle = CUBE[tone === "ink" ? "muted" : tone][2];
       ctx.fillRect(X(x) - w / 2 + 8 * u, cy - h / 2 + 8 * u, w, h);
       ctx.fillStyle = fill;
@@ -321,16 +327,8 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.strokeRect(X(x) - w / 2, cy - h / 2, w, h);
       ctx.restore();
       pixels(value, X(x), cy, size * 0.8, ink);
-      if (sub)
-        tag(
-          sub.toUpperCase(),
-          X(x),
-          cy - h / 2 - size * 0.25 * u,
-          size * 0.26,
-          BROWN,
-          CREAM,
-          at + 0.15,
-        );
+      const ty = cy - h / 2 - size * 0.25 * u;
+      if (sub) tag(sub.toUpperCase(), X(x), ty, size * 0.26, BROWN, CREAM, at + 0.15);
     },
     mark(kind, x, y, o = {}) {
       const s = ((o.size ?? 30) * u) / 3;

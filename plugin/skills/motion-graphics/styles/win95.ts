@@ -21,7 +21,7 @@ const NAVY = "#000080";
 const TONE: Record<Tone, string> = {
   ink: "#000000",
   accent: NAVY,
-  good: "#008000",
+  good: "#006000",
   bad: "#C00000",
   muted: "#808080",
 };

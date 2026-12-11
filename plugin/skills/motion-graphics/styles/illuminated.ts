@@ -40,15 +40,15 @@ function make(ctx: any, t: number, m: any): Look {
   const cache: Map<string, any> = g.__illum;
   let quill: Pt | null = null;
 
-  /** Burnished gold across a span, with a glint that travels along it. */
-  function gold(x0: number, y0: number, x1: number, y1: number) {
+  /** Burnished gold across a span, with a glint along it; `deep` is old gilt for numbers on vellum. */
+  function gold(x0: number, y0: number, x1: number, y1: number, deep = false) {
     const gr = ctx.createLinearGradient(x0, y0, x1, y1);
     const s = (t * 0.35) % 1;
-    gr.addColorStop(0, "#B8862B");
-    gr.addColorStop(Math.max(0, s - 0.15), "#D9AE4E");
-    gr.addColorStop(s, "#FFF1B8");
-    gr.addColorStop(Math.min(1, s + 0.15), "#D9AE4E");
-    gr.addColorStop(1, "#A9771F");
+    gr.addColorStop(0, deep ? "#7A520E" : "#B8862B");
+    gr.addColorStop(Math.max(0, s - 0.15), deep ? "#946414" : "#D9AE4E");
+    gr.addColorStop(s, deep ? "#D9AE4E" : "#FFF1B8");
+    gr.addColorStop(Math.min(1, s + 0.15), deep ? "#946414" : "#D9AE4E");
+    gr.addColorStop(1, deep ? "#6E480C" : "#A9771F");
     return gr;
   }
 
@@ -409,7 +409,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.globalAlpha = progress(t, at, 0.2);
-      ctx.fillStyle = gold(cx - size * u, cy - size * u, cx + size * u, cy + size * u);
+      ctx.fillStyle = gold(cx - size * u, cy - size * u, cx + size * u, cy + size * u, true);
       ctx.fillText(value, cx, cy);
       ctx.strokeStyle = "#5A3A10";
       ctx.lineWidth = 1.3 * u;

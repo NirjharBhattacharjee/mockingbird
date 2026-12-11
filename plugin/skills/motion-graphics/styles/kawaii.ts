@@ -32,6 +32,8 @@ const DEEP: Record<Tone, string> = {
   bad: "#E8506E",
   muted: "#9C86D6",
 };
+/** Letter shades: the same hues, dark enough to read on the pastels. */
+const TEXT = { ink: PLUM, accent: "#C42B72", good: "#1F6B4F", bad: "#A81E3C", muted: "#6E5AA8" };
 const ROUND = '"Nunito", "Noto Color Emoji", sans-serif';
 
 function make(ctx: any, t: number, m: any): Look {
@@ -63,6 +65,13 @@ function make(ctx: any, t: number, m: any): Look {
     draw();
     ctx.restore();
     if (sparkle) sparkles.push([cx, cy]);
+  }
+
+  /** A filled round dot in the current fill colour. */
+  function dot(x: number, y: number, r: number) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function outline(width = 5) {
@@ -108,9 +117,7 @@ function make(ctx: any, t: number, m: any): Look {
       const s = 34 * u;
       for (let row = 0, y = 0; y < H + s; row++, y += s) {
         for (let x = row % 2 ? s / 2 : 0; x < W + s; x += s) {
-          ctx.beginPath();
-          ctx.arc(x, y, 3.2 * u, 0, Math.PI * 2);
-          ctx.fill();
+          dot(x, y, 3.2 * u);
         }
       }
       // Soft clouds drifting.
@@ -122,15 +129,7 @@ function make(ctx: any, t: number, m: any): Look {
         const cy = (0.15 + 0.75 * hash(i * 7.3)) * H;
         const r = (50 + 40 * hash(i)) * u;
         for (let k = 0; k < 4; k++) {
-          ctx.beginPath();
-          ctx.arc(
-            cx + (k - 1.5) * r * 0.8,
-            cy + (k % 2 ? -r * 0.3 : 0),
-            r * (k % 2 ? 0.8 : 0.65),
-            0,
-            Math.PI * 2,
-          );
-          ctx.fill();
+          dot(cx + (k - 1.5) * r * 0.8, cy + (k % 2 ? -r * 0.3 : 0), r * (k % 2 ? 0.8 : 0.65));
         }
       }
     },
@@ -145,7 +144,7 @@ function make(ctx: any, t: number, m: any): Look {
         cx,
         Y(y),
         at,
-        () => sticker(s, cx, Y(y) + Math.sin(t * 2.5) * 2 * u, size, "#FF7EAD"),
+        () => sticker(s, cx, Y(y) + Math.sin(t * 2.5) * 2 * u, size, TEXT.accent),
         true,
       );
     },
@@ -159,10 +158,10 @@ function make(ctx: any, t: number, m: any): Look {
         const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
         ctx.beginPath();
         ctx.roundRect(left, Y(y) - h / 2, w, h, h / 2);
-        ctx.fillStyle = tone === "ink" ? "#FFFFFF" : FILL[tone];
+        ctx.fillStyle = FILL[tone];
         ctx.fill();
         outline(3.5);
-        ctx.fillStyle = tone === "ink" ? PLUM : DEEP[tone];
+        ctx.fillStyle = TEXT[tone];
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s, left + w / 2, Y(y) + 1 * u);
@@ -203,9 +202,7 @@ function make(ctx: any, t: number, m: any): Look {
           ctx.fill();
           if (!blink) {
             ctx.fillStyle = "#FFFFFF";
-            ctx.beginPath();
-            ctx.arc(ex - R * 0.04, ey - R * 0.07, R * 0.055, 0, Math.PI * 2);
-            ctx.fill();
+            dot(ex - R * 0.04, ey - R * 0.07, R * 0.055);
           }
           ctx.fillStyle = "rgba(255,120,150,0.55)";
           ctx.beginPath();
@@ -263,9 +260,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillStyle = color;
       for (let i = 0; i <= n * p; i++) {
         const [px, py] = along(pts, i / n).points.at(-1) as Pt;
-        ctx.beginPath();
-        ctx.arc(px, py, 3.6 * u, 0, Math.PI * 2);
-        ctx.fill();
+        dot(px, py, 3.6 * u);
       }
       if (p >= 1) {
         const end = pts.at(-1) as Pt;
@@ -346,8 +341,8 @@ function make(ctx: any, t: number, m: any): Look {
         Y(y),
         at,
         () => {
-          sticker(value, X(x), Y(y) - bounce, size, tone === "ink" ? "#FFFFFF" : DEEP[tone]);
-          if (sub) sticker(sub, X(x), Y(y) - size * 0.85 * u, size * 0.32, "#FF7EAD");
+          sticker(value, X(x), Y(y) - bounce, size, tone === "ink" ? "#FFFFFF" : TEXT[tone]);
+          if (sub) sticker(sub, X(x), Y(y) - size * 0.85 * u, size * 0.32, TEXT.accent);
         },
         true,
       );

@@ -216,7 +216,7 @@ function make(ctx: any, t0: number, m: any): Look {
           3.5,
         );
         ctx.font = font(size);
-        ctx.fillStyle = tone === "ink" || tone === "muted" ? INK : CREAM;
+        ctx.fillStyle = tone === "good" ? CREAM : INK;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(s.toUpperCase(), left + w / 2, Y(y) + 1 * u);

@@ -31,7 +31,7 @@ const LETTER: Record<Tone, string> = {
   ink: "#F7F2E8",
   accent: "#F07FA8",
   good: "#F2B83A",
-  bad: "#E8503E",
+  bad: "#F05A46",
   muted: "#9AD0DE",
 };
 const ROUND = '"Nunito", "Noto Color Emoji", sans-serif';
@@ -148,9 +148,9 @@ function make(ctx: any, t0: number, m: any): Look {
     x: number,
     y: number,
     size: number,
-    o: { at?: number; tone?: Tone; align?: Align; per?: number },
+    o: { at?: number; tone?: Tone; align?: Align; per?: number; plate?: boolean },
   ) {
-    const { at = 0, tone = "ink", align = "left", per = 0.05 } = o;
+    const { at = 0, tone = "ink", align = "left", per = 0.05, plate = false } = o;
     if (t < at) return 0;
     ctx.save();
     ctx.font = `700 ${Math.round(size * u)}px ${ROUND}`;
@@ -159,6 +159,11 @@ function make(ctx: any, t0: number, m: any): Look {
     const w = ctx.measureText(s).width;
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     const color = LETTER[tone];
+    if (plate) {
+      // A blob of dark clay under coloured letters, so they read on any ground.
+      const [mx, rx, ry] = [cx + w / 2, w / 2 + size * 0.5 * u, size * 0.62 * u];
+      popAround(mx, y, at, () => lump(blob(mx, y, rx, ry, x), "#162A2E", mx, y, rx, x));
+    }
     for (const [i, ch] of [...s].entries()) {
       const cw = ctx.measureText(ch).width;
       const sq = squash(at + i * per);
@@ -278,6 +283,7 @@ function make(ctx: any, t0: number, m: any): Look {
         tone: o.tone ?? "ink",
         align: o.align ?? "center",
         per: 0.03,
+        plate: !!o.tone && o.tone !== "ink",
       });
     },
     node(x, y, r, o = {}) {
@@ -321,17 +327,11 @@ function make(ctx: any, t0: number, m: any): Look {
         const end = pts.at(-1) as Pt;
         const prev = pts.at(-3) as Pt;
         const a = Math.atan2(end[1] - prev[1], end[0] - prev[0]);
-        const s = 20 * u;
-        coil(
-          [
-            [end[0] - Math.cos(a - 0.6) * s, end[1] - Math.sin(a - 0.6) * s],
-            end,
-            [end[0] - Math.cos(a + 0.6) * s, end[1] - Math.sin(a + 0.6) * s],
-          ],
-          1,
-          CLAY[tone],
-          13,
-        );
+        const wing = (d: number): Pt => [
+          end[0] - Math.cos(a + d) * 20 * u,
+          end[1] - Math.sin(a + d) * 20 * u,
+        ];
+        coil([wing(-0.6), end, wing(0.6)], 1, CLAY[tone], 13);
       }
     },
     store(x, y, w, h, o = {}) {
@@ -366,6 +366,7 @@ function make(ctx: any, t0: number, m: any): Look {
         tone: tone === "ink" ? "accent" : tone,
         align: "center",
         per: 0,
+        plate: tone !== "ink",
       });
       if (sub)
         letters(sub, X(x), Y(y) + size * 0.75 * u, size * 0.36, {
@@ -380,38 +381,34 @@ function make(ctx: any, t0: number, m: any): Look {
       const [cx, cy] = [X(x), Y(y)];
       const at = o.at ?? 0;
       const tone = o.tone ?? (kind === "check" ? "good" : "bad");
+      // Each stroke is a coil of [dx, dy] points in units of `s`.
+      const strokes: [number, number][][] =
+        kind === "check"
+          ? [
+              [
+                [-0.5, 0],
+                [-0.12, 0.4],
+                [0.6, -0.5],
+              ],
+            ]
+          : [
+              [
+                [-0.5, -0.5],
+                [0.5, 0.5],
+              ],
+              [
+                [0.5, -0.5],
+                [-0.5, 0.5],
+              ],
+            ];
       popAround(cx, cy, at, () => {
-        if (kind === "check")
+        for (const st of strokes)
           coil(
-            [
-              [cx - s * 0.5, cy],
-              [cx - s * 0.12, cy + s * 0.4],
-              [cx + s * 0.6, cy - s * 0.5],
-            ],
+            st.map(([dx, dy]) => [cx + dx * s, cy + dy * s] as Pt),
             1,
             CLAY[tone],
             11,
           );
-        else {
-          coil(
-            [
-              [cx - s * 0.5, cy - s * 0.5],
-              [cx + s * 0.5, cy + s * 0.5],
-            ],
-            1,
-            CLAY[tone],
-            11,
-          );
-          coil(
-            [
-              [cx + s * 0.5, cy - s * 0.5],
-              [cx - s * 0.5, cy + s * 0.5],
-            ],
-            1,
-            CLAY[tone],
-            11,
-          );
-        }
       });
     },
     finish() {

@@ -97,6 +97,11 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.restore();
   }
 
+  const oval = (cx: number, cy: number, rx: number, ry: number) => () => {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  };
+
   /** A fibre speckle pattern for felt. */
   function fuzz() {
     const key = `fuzz:${Math.round(u * 100)}`;
@@ -283,16 +288,7 @@ function make(ctx: any, t: number, m: any): Look {
       const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
       const cx = left + w / 2;
       const cy = Y(y);
-      felt(
-        () => {
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2);
-        },
-        FELT.ink,
-        cx,
-        cy,
-        at,
-      );
+      felt(oval(cx, cy, w / 2, h / 2), FELT.ink, cx, cy, at);
       const ring = Array.from({ length: 61 }, (_, i) => {
         const a = (i / 60) * Math.PI * 2;
         return [cx + Math.cos(a) * (w / 2 - 8 * u), cy + Math.sin(a) * (h / 2 - 8 * u)] as Pt;
@@ -445,8 +441,11 @@ function make(ctx: any, t: number, m: any): Look {
       const d = drop(at);
       if (!d) return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const color = tone === "ink" ? THREAD.ink : tone === "accent" ? "#E06A84" : FELT[tone];
+      const color = tone === "good" ? "#9A6A00" : THREAD[tone]; // numbers in thread shades, gold deepened
       const edge = tone === "good" ? THREAD.good : "#FBF5EA";
+      // An accent number sits on a cream felt patch so the pink reads on any print.
+      const [pw, ph] = [size * 2.6 * u, size * 1.3 * u];
+      if (tone === "accent") felt(oval(X(x), Y(y), pw / 2, ph / 2), FELT.ink, X(x), Y(y), at);
       ctx.save();
       ctx.globalAlpha = d.a;
       feltText(value, X(x), Y(y) - d.lift * 12 * u, size, color, "center", edge);

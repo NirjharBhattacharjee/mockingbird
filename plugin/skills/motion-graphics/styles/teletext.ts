@@ -49,6 +49,9 @@ function make(ctx: any, t: number, m: any): Look {
   const cw = W / COLS;
   const rh = H / rows;
   const words: (() => void)[] = [];
+  /** Where each label's text sits, so a mark can stand clear of it. */
+  const spans: { l: number; r: number; y: number }[] = [];
+  const marks: (() => void)[] = [];
   const snapX = (x: number) => Math.round(x / cw) * cw;
   const snapY = (y: number) => (Math.floor(y / rh) + 0.5) * rh;
 
@@ -124,7 +127,7 @@ function make(ctx: any, t: number, m: any): Look {
         ["Next", COL.yellow],
         ["More", COL.cyan],
       ];
-      for (const [i, [s, col]] of links.entries()) say(s, cw * (2 + i * 12), H - rh * 0.5, col);
+      for (const [i, [s, col]] of links.entries()) say(s, cw * (2 + i * 10), H - rh * 0.5, col);
     },
     title(text, o = {}) {
       const { x = 0.035, y = 0.06, at = 0, dur = 0.6 } = o;
@@ -141,6 +144,8 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
+      const left = snapX(leftOf(X(x), text.length * cw, align));
+      spans.push({ l: left, r: left + text.length * cw, y: snapY(Y(y)) });
       if (t < at) return;
       say(text, X(x), Y(y), TONE[tone === "ink" ? "muted" : tone], false, align);
     },
@@ -221,34 +226,49 @@ function make(ctx: any, t: number, m: any): Look {
       if (t < at) return;
       const s = count ? counting(t, at, dur, count) + text : text;
       const done = progress(t, at, dur) >= 1;
-      // Flash once counted: on and off twice a second.
-      if (done && Math.floor((t - at - dur) * 3) % 2 === 1 && t - at - dur < 2) return;
+      // Flash once counted, for a second: on and off. It's always on again after.
+      if (done && Math.floor((t - at - dur) * 3) % 2 === 1 && t - at - dur < 1) return;
       say(s, X(x), Y(y) - (sub ? rh * 0.5 : 0), TONE[tone], true, "center", undefined, !!sub);
       if (sub) say(sub, X(x), Y(y) + rh * 1.5, COL.white, false, "center");
     },
-    mark(kind, x, y, o = {}) {
-      const { at = 0, size = 40 } = o;
-      if (t < at) return;
-      const r = ((size * u) / H) * bh;
-      c.strokeStyle = kind === "check" ? COL.green : COL.red;
-      c.lineWidth = 1.8;
-      c.beginPath();
-      const cx = bx(x);
-      const cy = by(y);
-      const rx = r * 0.8;
-      if (kind === "check") {
-        c.moveTo(cx - rx, cy);
-        c.lineTo(cx - rx * 0.2, cy + r * 0.6);
-        c.lineTo(cx + rx, cy - r * 0.7);
-      } else {
-        c.moveTo(cx - rx, cy - r * 0.6);
-        c.lineTo(cx + rx, cy + r * 0.6);
-        c.moveTo(cx + rx, cy - r * 0.6);
-        c.lineTo(cx - rx, cy + r * 0.6);
-      }
-      c.stroke();
-    },
+    // In finish(), once every label has said where it is.
+    mark: (kind, x, y, o = {}) =>
+      void marks.push(() => {
+        const { at = 0, size = 40 } = o;
+        if (t < at) return;
+        const r = ((size * u) / H) * bh;
+        c.strokeStyle = kind === "check" ? COL.green : COL.red;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        const rx = r * 0.8;
+        let cx = bx(x);
+        const cy = by(y);
+        // Beside a label, not on top of it: to its right, else its left, if that spot is clear.
+        const on = (at: number) =>
+          spans.find(
+            (s) =>
+              Math.abs(Y(y) - s.y) < rh && (at + rx) * cw * 0.5 > s.l && (at - rx) * cw * 0.5 < s.r,
+          );
+        const under = on(cx);
+        if (under) {
+          const right = under.r / (cw * 0.5) + rx + 1;
+          const to = right + rx <= bw ? right : under.l / (cw * 0.5) - rx - 1;
+          if (to >= rx && !on(to)) cx = to;
+        }
+        if (kind === "check") {
+          c.moveTo(cx - rx, cy);
+          c.lineTo(cx - rx * 0.2, cy + r * 0.6);
+          c.lineTo(cx + rx, cy - r * 0.7);
+        } else {
+          c.moveTo(cx - rx, cy - r * 0.6);
+          c.lineTo(cx + rx, cy + r * 0.6);
+          c.moveTo(cx + rx, cy - r * 0.6);
+          c.lineTo(cx - rx, cy + r * 0.6);
+        }
+        c.stroke();
+      }),
     finish() {
+      for (const f of marks) f();
       // Hard eight-colour blocks: every channel fully on or off.
       const d = c.getImageData(0, 0, bw, bh);
       for (let i = 0; i < d.data.length; i += 4) {

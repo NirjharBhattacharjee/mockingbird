@@ -287,7 +287,7 @@ function make(ctx: any, t: number, m: any): Look {
           );
         }
         ctx.font = `800 ${Math.round(size * u)}px ${SANS}`;
-        const col = tone === "good" ? TONE.good : "#FFFFFF";
+        const col = tone === "good" ? "#C4FFE4" : "#FFFFFF"; // paler mint: TONE.good is too dim on the frost
         ctx.fillStyle = col;
         ctx.shadowColor = alpha(tone === "ink" ? "#FFFFFF" : TONE[tone], 0.6);
         ctx.shadowBlur = 20 * u;
