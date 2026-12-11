@@ -734,11 +734,11 @@ against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` ge
   from the page's folder, mixed in as `render`'s `audio` is: from `at`
   seconds, at `volume`, repeated with `loop`, dropped while the video's
   speech plays with `duck`, and the whole sound brought to −14 LUFS.
-- **Errors** say when they happened: `the page failed by 2.40 s (frame 72):
-  …`, or that it failed while loading, and nothing is saved. An uncaught
-  error or rejected promise fails the render, and so does a script, image
-  or stylesheet that doesn't load (`couldn't load file:///…/logo.png`).
-  Pages can share code with `<script type="module">` and relative imports.
+- **Errors** say when they happened (`the page failed by 2.40 s (frame 72): …`,
+  or while loading), end with the last 20 lines of the page's console, and save
+  nothing. An uncaught error or rejected promise fails the render, as does a
+  script, image or stylesheet that doesn't load (`couldn't load
+  file:///…/logo.png`). Pages share code with `<script type="module">` imports.
 - **Speed.** Several tabs capture frames at once, one per core up to 8. On
   an 8-core M3, 5 seconds of a title over a 1080x1920 video at 30 fps took
   2.2 to 2.6 seconds, with the sound mixed and levelled. The whole motion

@@ -19,7 +19,10 @@ export type Chrome = {
     timeout?: number,
   ) => Promise<T>;
   close: () => Promise<void>;
-  /** `error`, naming the first file the gate refused and the folders a page may read, if it refused one (#312). */
+  /**
+   * `error`, naming the first file the gate refused and the folders a page may read, if it refused one (#312),
+   * and ending with the last lines the page wrote to its console (#358).
+   */
   explain: (error: unknown) => unknown;
   /** Each file URL the gate refused, in order: Chrome sometimes fires no `error` for a refused image (#289). */
   refused: readonly string[];
@@ -35,6 +38,13 @@ export type Launch = {
 
 /** A paused request, as Fetch.requestPaused gives it. */
 type Paused = { requestId: string; request: { url: string } };
+
+/** One argument of a console call, as Runtime.consoleAPICalled gives it. */
+type Logged = { type: string; value?: unknown; unserializableValue?: string; description?: string };
+
+/** How much of a page's console an error carries: its last lines, each this long at most. */
+const CONSOLE_LINES = 20;
+const CONSOLE_CHARS = 300;
 
 /** Long enough for a heavy page to load, short of a page that never answers. */
 const COMMAND_TIMEOUT_MS = 60_000;
@@ -128,6 +138,17 @@ export async function launchChrome(
     fail(new Error(`Chrome stopped (${signal ?? `exit ${code}`}): ${said.trim().slice(-500)}`));
   });
 
+  // Each distinct line once: every tab of a render loads the page and logs the same.
+  const logged: string[] = [];
+  const log = (args: Logged[]) => {
+    const text = args.map((a) => a.value ?? a.unserializableValue ?? a.description ?? a.type);
+    for (const line of text.join(" ").split("\n").slice(-CONSOLE_LINES)) {
+      const kept = line.slice(0, CONSOLE_CHARS);
+      if (!logged.includes(kept)) logged.push(kept);
+    }
+    logged.splice(0, logged.length - CONSOLE_LINES);
+  };
+
   // A screenshot is one message of a megabyte or more: keep the pieces and join them once.
   let parts: Buffer[] = [];
   output.on("data", (chunk: Buffer) => {
@@ -139,6 +160,16 @@ export async function launchChrome(
       at = end + 1;
       if (message.method === "Fetch.requestPaused") {
         gate(message.params as Paused);
+        continue;
+      }
+      // A tab just attached: hear its console. This comes before the attach's own
+      // answer, so it's on before the page loads.
+      if (message.method === "Target.attachedToTarget") {
+        send("Runtime.enable", {}, message.params.sessionId).catch(() => {});
+        continue;
+      }
+      if (message.method === "Runtime.consoleAPICalled") {
+        log(message.params.args);
         continue;
       }
       const w = waiting.get(message.id);
@@ -190,12 +221,15 @@ export async function launchChrome(
   };
 
   const explain = (error: unknown) => {
-    if (!folders || !refused[0]) return error;
+    let added = "";
+    if (folders && refused[0]) {
+      const more = refused.length > 1 ? ` and ${refused.length - 1} more` : "";
+      added = ` (Chrome refused ${refused[0]}${more}: a page may read files only in ${folders.join(", ")}, so move what it loads into one of them)`;
+    }
+    if (logged.length) added += `\nThe page's console, last lines:\n${logged.join("\n")}`;
+    if (!added) return error;
     const message = error instanceof Error ? error.message : String(error);
-    const more = refused.length > 1 ? ` and ${refused.length - 1} more` : "";
-    return new Error(
-      `${message} (Chrome refused ${refused[0]}${more}: a page may read files only in ${folders.join(", ")}, so move what it loads into one of them)`,
-    );
+    return new Error(`${message}${added}`);
   };
 
   const close = async () => {
