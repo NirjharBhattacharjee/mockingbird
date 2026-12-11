@@ -108,10 +108,15 @@ export const EFFECTS: Record<string, Entry> = {
   stabilize: {
     kind: "video",
     about:
-      "Steadies a shaky handheld clip (ffmpeg's deshake), then zooms in a little so the moving edges stay out of frame",
+      "Steadies a shaky handheld clip (ffmpeg's deshake), then zooms in 5% by default so the filled-in moving edges stay out of frame; zoom 0 keeps the whole picture and shows those edges",
     params: {
       strength: { min: 0, max: 1, default: 0.5, about: "how far it searches for the shake" },
-      zoom: { min: 0, max: 0.2, default: 0.05, about: "how much to crop to hide the edges" },
+      zoom: {
+        min: 0,
+        max: 0.2,
+        default: 0.05,
+        about: "how much to crop to hide the edges; 0 is no crop",
+      },
     },
     build: (p, _, c) => {
       // deshake searches 16, 32, 48 or 64 pixels each way.
@@ -175,7 +180,7 @@ export const EFFECTS: Record<string, Entry> = {
   denoise: {
     kind: "audio",
     about:
-      "Takes out steady background noise (hiss, hum, fans). Set floor to the source's noise floor from audio_stats",
+      "Takes out steady background noise (hiss, hum, fans). Set floor to the source's noise floor from audio_stats. amount sets the reduction from 12 dB (0) to 40 dB (1)",
     params: {
       amount: { min: 0, max: 1, default: 0.5, about: "0 light, 1 strong" },
       floor: {
@@ -199,9 +204,11 @@ export const EFFECTS: Record<string, Entry> = {
     params: {
       threshold: { min: -60, max: 0, default: -24, about: "dB where it starts" },
       ratio: { min: 1, max: 20, default: 3, about: "how hard" },
+      attack: { min: 0.01, max: 200, default: 10, about: "ms before it clamps down" },
+      release: { min: 10, max: 2000, default: 150, about: "ms before it lets go" },
     },
     build: (p) =>
-      `acompressor=threshold=${f(10 ** ((p.threshold as number) / 20))}:ratio=${f(p.ratio as number)}:attack=10:release=150`,
+      `acompressor=threshold=${f(10 ** ((p.threshold as number) / 20))}:ratio=${f(p.ratio as number)}:attack=${f(p.attack as number)}:release=${f(p.release as number)}`,
   },
   deess: {
     kind: "audio",

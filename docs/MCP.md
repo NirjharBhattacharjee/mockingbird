@@ -458,12 +458,12 @@ framing, and a clip with effects is always encoded, never stream-copied.
 | `sharpen` | picture | `amount` |
 | `blur` | picture | `radius` |
 | `gain` | sound | `db`, −30 to 30: raise or lower the clip's sound; a project's `level` sets it per source (#265) |
-| `denoise` | sound | `amount`, and `floor`: where the noise sits in dBFS, from `audio_stats` on the source |
+| `denoise` | sound | `amount` (0 to 1: the reduction `afftdn` makes, 12 dB at 0 to 40 dB at 1), and `floor`: where the noise sits in dBFS, from `audio_stats` on the source |
 | `highpass` | sound | `frequency` (80 Hz suits speech) |
-| `compress` | sound | `threshold` (dB), `ratio` |
+| `compress` | sound | `threshold` (dB), `ratio`, `attack` (ms, default 10), `release` (ms, default 150) |
 | `deess` | sound | `amount` |
 | `chromakey` | picture | `color` (`#00ff00`), `similarity`, `blend`, `spill`; put it on an insert so the cut shows through |
-| `stabilize` | picture | `strength`, `zoom` (crops in to hide the moving edges); ffmpeg's `deshake` |
+| `stabilize` | picture | `strength`, `zoom` (default 0.05: crops in 5% to hide the moving edges, which deshake fills by mirroring and which show as doubled lines at the border when not cropped; 0 keeps the whole picture); ffmpeg's `deshake` |
 | `crop` | picture | `left`, `right`, `top`, `bottom`, each 0–0.5; on an insert the cut shows through |
 | `freeze` | picture | holds the clip's first frame for its length while the sound plays on |
 | `reverse` | picture and sound | plays the clip backwards; keep it short, it's held in memory |
