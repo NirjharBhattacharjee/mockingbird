@@ -10,6 +10,9 @@ const lists = [...FFMPEG_NEEDS.encoders, ...FFMPEG_NEEDS.filters]
   .map((n) => ` V..... ${n}  something`)
   .join("\n");
 
+// The fakes are `#!/bin/sh` scripts, which Windows can't run, so those tests skip there.
+const unix = test.skipIf(process.platform === "win32");
+
 /** A program that appends a line to `log` each time it runs, then prints `out` and exits `code`. */
 function program(dir: string, name: string, log: string, { out = "", code = 0, nap = 0 } = {}) {
   const file = join(dir, name);
@@ -33,7 +36,7 @@ function fixture() {
   return { dir, log, home };
 }
 
-test("status probes ffmpeg and whisper-server once per process (#338)", async () => {
+unix("status probes ffmpeg and whisper-server once per process (#338)", async () => {
   const { dir, log, home } = fixture();
   const ffmpeg = program(dir, "ffmpeg", log, { out: lists });
   const server = program(dir, "whisper-server", log);
@@ -52,16 +55,19 @@ test("status probes ffmpeg and whisper-server once per process (#338)", async ()
   expect(ran(log, "ffmpeg")).toBe(4);
 });
 
-test("a whisper-server that won't start is probed on every call, so fixing it shows (#338)", async () => {
-  const { dir, log, home } = fixture();
-  const server = program(dir, "whisper-server", log, { out: "no libc", code: 1 });
-  const env = { MOCKINGBIRD_WHISPER_SERVER: server };
-  expect((await engineStatus(home, () => null, env)).whisperServer).toBe(false);
-  expect((await engineStatus(home, () => null, env)).whisperServer).toBe(false);
-  expect(ran(log, "whisper-server")).toBe(2);
-});
+unix(
+  "a whisper-server that won't start is probed on every call, so fixing it shows (#338)",
+  async () => {
+    const { dir, log, home } = fixture();
+    const server = program(dir, "whisper-server", log, { out: "no libc", code: 1 });
+    const env = { MOCKINGBIRD_WHISPER_SERVER: server };
+    expect((await engineStatus(home, () => null, env)).whisperServer).toBe(false);
+    expect((await engineStatus(home, () => null, env)).whisperServer).toBe(false);
+    expect(ran(log, "whisper-server")).toBe(2);
+  },
+);
 
-test("status doesn't block the event loop while ffmpeg answers (#338)", async () => {
+unix("status doesn't block the event loop while ffmpeg answers (#338)", async () => {
   const { dir, log, home } = fixture();
   const ffmpeg = program(dir, "ffmpeg", log, { out: lists, nap: 0.5 });
   const started = performance.now();
@@ -75,7 +81,7 @@ test("status doesn't block the event loop while ffmpeg answers (#338)", async ()
   expect(performance.now() - started).toBeGreaterThan(450);
 });
 
-test("an ffmpeg that vanished after `which` degrades instead of throwing (#506)", async () => {
+unix("an ffmpeg that vanished after `which` degrades instead of throwing (#506)", async () => {
   const { dir } = fixture();
   // Gone (say, mid `brew upgrade`): the spawn fails, so nothing is listed as found.
   const gone = join(dir, "ffmpeg");
