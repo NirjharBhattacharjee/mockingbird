@@ -44,7 +44,8 @@ Adding a term that's already there (in any case) updates it, keeping a
 `heard` is replaced only as a whole word in any script: no letter, vowel sign
 or digit may touch it. Matching by sound reads Latin letters alone, so a term
 in another script is compared by its letters, and transcripts match by sound
-only in English.
+only in English, so the letter comparison doesn't run on a Bangla transcript
+yet: a name there is fixed only through a `heard` entry.
 
 ## 3. `settings`
 

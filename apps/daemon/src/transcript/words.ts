@@ -15,7 +15,7 @@ import {
   requireFile,
 } from "../runtime.ts";
 import { enginesFor } from "./engines.ts";
-import { hear, type Progress, speller, timedWords } from "./transcribe.ts";
+import { hear, type Progress, spellers, timedWords } from "./transcribe.ts";
 
 /** A stretch of a source, in seconds. */
 export type Span = { from: number; to: number };
@@ -191,6 +191,8 @@ export async function sourceWords(
     );
   };
   const out = new Map<string, { words: Word[]; gaps: Span[] }>();
+  // data.db's dictionary is read once for every source, not once each.
+  const spellerFor = spellers(log);
   let engines: Engines | undefined;
   try {
     for (const [source, spans] of sources) {
@@ -287,7 +289,7 @@ export async function sourceWords(
         }
       });
       // Names are fixed as English ones only when the words are English.
-      const spell = speller(log, heard.language ?? language);
+      const spell = spellerFor(heard.language ?? language);
       out.set(source, {
         words: heard.words.map((w) => ({ ...w, word: spell(w.word) })),
         gaps: heard.gaps,

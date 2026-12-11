@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { applyCorrections, correctNames, parseDictionary } from "../src/index.ts";
+import {
+  applyCorrections,
+  correctionsFor,
+  correctNames,
+  namesFor,
+  parseDictionary,
+} from "../src/index.ts";
 
 describe("parseDictionary", () => {
   test("reads one term per line", () => {
@@ -130,5 +136,34 @@ describe("correctNames", () => {
     // The vowel sign that ends a word isn't punctuation to put back after the name.
     expect(correctNames("সে হলো নিহালী", parseDictionary("নিহালি"))).toBe("সে হলো নিহালি");
     expect(correctNames("আমি কাজ করি", bangla)).toBe("আমি কাজ করি");
+  });
+});
+
+describe("one compiled dictionary for many words (#334)", () => {
+  const dictionary = parseDictionary(
+    "cat puck => Catppuccin\nNerj Herbata Chargy => Nirjhar\nNirjhar Bhattacharjee\nCatppuccin\nনেহাল",
+  );
+  const heard = "I use cat puck with Nurj Harbada Charjee, and Nerj Herbata Chargy. আমার নাম নেহল।";
+
+  test("fixes the same text as the per-call functions, word by word and on every call", () => {
+    const fix = correctionsFor(dictionary);
+    const names = namesFor(dictionary);
+    const spell = (text: string) => names(fix(text));
+    const expected = correctNames(applyCorrections(heard, dictionary), dictionary);
+    // What the code before #334 gave for this text, checked by running it.
+    expect(expected).toBe("Catppuccin with Nirjhar Bhattacharjee, and Nirjhar. আমার নাম নেহাল।");
+    // The patterns carry the /g flag: a second use must not start where the first stopped.
+    expect(spell(heard)).toBe(expected);
+    expect(spell(heard)).toBe(expected);
+    // Words one at a time, as a words call spells them: the corrections still apply.
+    expect(fix("cat puck")).toBe("Catppuccin");
+    expect(fix("cat puck")).toBe("Catppuccin");
+    expect(names("Nurj Harbada Charjee")).toBe("Nirjhar Bhattacharjee");
+    expect(names("hello")).toBe("hello");
+  });
+
+  test("an empty dictionary leaves text alone", () => {
+    expect(correctionsFor([])("cat puck")).toBe("cat puck");
+    expect(namesFor([])("Nurj Harbada Charjee")).toBe("Nurj Harbada Charjee");
   });
 });

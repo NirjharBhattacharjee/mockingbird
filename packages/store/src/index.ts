@@ -3,8 +3,10 @@ import type { DictionaryEntry } from "./dictionary.ts";
 
 export {
   applyCorrections,
+  correctionsFor,
   correctNames,
   type DictionaryEntry,
+  namesFor,
   parseDictionary,
   soundOf,
 } from "./dictionary.ts";
