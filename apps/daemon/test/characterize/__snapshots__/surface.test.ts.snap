@@ -494,6 +494,10 @@ exports[`every tool's name, description and input schema 1`] = `
           "description": "Mark the word being said (default true)",
           "type": "boolean",
         },
+        "maxSeconds": {
+          "description": "Start a new cue once its words span this long, 0.3-10 s (default 1.2)",
+          "type": "number",
+        },
         "model": {
           "description": "A Whisper model file in models/ for this call (\`mockingbird models\` lists them), e.g. a Bangla fine-tune for a Bangla video. Default: the one picked for the language.",
           "type": "string",
@@ -501,6 +505,10 @@ exports[`every tool's name, description and input schema 1`] = `
         "path": {
           "description": "Absolute path to the file",
           "type": "string",
+        },
+        "pauseSeconds": {
+          "description": "Start a new cue after a pause this long, 0.05-5 s (default 0.5)",
+          "type": "number",
         },
         "perCue": {
           "description": "Most words on screen at once, 1-8 (default 3)",
