@@ -73,12 +73,12 @@ jobs:
               go build -trimpath -ldflags "-s -w -X main.release=$TAG" -o "../../$name" .
           done
       # The Claude Desktop bundle (docs/MCPB.md §4.4). Its version is the tag
-      # without its `v`, or 0.0.0-staging.<sha7> for a staging build. The
+      # without its `v`, or 0.0.0-staging-<sha7> for a staging build. The
       # bundle test runs against this very file before it's uploaded.
       - name: Pack and test the Claude Desktop bundle
         run: |
           version="${TAG#v}"
-          [ "$GITHUB_REF_TYPE" = tag ] || version="0.0.0-staging.${GITHUB_SHA:0:7}"
+          [ "$GITHUB_REF_TYPE" = tag ] || version="0.0.0-staging-${GITHUB_SHA:0:7}"
           bun scripts/mcpb.ts "$version" "$PWD/mockingbird.mcpb"
           MOCKINGBIRD_MCPB="$PWD/mockingbird.mcpb" bun test scripts/mcpb.test.ts
       # Our own tarball rather than GitHub's generated one, so the sha256 the

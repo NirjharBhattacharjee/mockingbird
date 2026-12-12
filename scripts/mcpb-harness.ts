@@ -20,7 +20,7 @@ export type Env = Record<string, string | undefined>;
  */
 export async function installBundle(tmp: string): Promise<Server> {
   const made = process.env.MOCKINGBIRD_MCPB;
-  const bundle = made ?? join(tmp, "mockingbird.mcpb");
+  const bundle = made || join(tmp, "mockingbird.mcpb");
   if (!made) await pack("v1.2.3", bundle);
   // Desktop's extension folder has a space in it, which `cmd /c` has to survive.
   const dir = join(tmp, "with space");

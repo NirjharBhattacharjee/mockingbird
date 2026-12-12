@@ -195,7 +195,7 @@ Why each choice:
 - There's no `privacy_policies`. The field is for bundles that talk to a
   service, and this one talks to none.
 - `version` is the release tag without its `v`. A staging build is
-  `0.0.0-staging.<sha7>`, which is still semver.
+  `0.0.0-staging-<sha7>`, which is still semver.
 
 ### 4.3 Starting the server
 
