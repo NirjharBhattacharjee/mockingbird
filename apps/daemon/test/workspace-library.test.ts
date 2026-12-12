@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -16,6 +16,10 @@ import { dirname, join } from "node:path";
 import type { Imported, Library, State } from "@mockingbird/wire";
 import { PROBES_AT_ONCE } from "../src/workspace/files.ts";
 import { cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
+
+// Longer than until()'s 5 s, so a wait that runs long under load fails with
+// what it waited on, and a slow setup() on a busy machine still passes (#499).
+setDefaultTimeout(20_000);
 
 /** A project's library over the server's routes (#392). */
 

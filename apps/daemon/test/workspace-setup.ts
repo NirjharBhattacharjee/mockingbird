@@ -27,10 +27,15 @@ export async function cleanup() {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 }
 
+/**
+ * Waits for `check`, giving up after `ms` with the check's own code in the
+ * message, so a slow wait names itself instead of showing as Bun's bare
+ * per-test timeout (#499). That needs a per-test timeout longer than `ms`.
+ */
 export async function until(check: () => boolean | Promise<boolean>, ms = 5000) {
   const end = Date.now() + ms;
   while (!(await check())) {
-    if (Date.now() > end) throw new Error("timed out");
+    if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for ${check}`);
     await Bun.sleep(5);
   }
 }
