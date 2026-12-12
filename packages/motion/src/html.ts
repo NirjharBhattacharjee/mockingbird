@@ -1,9 +1,9 @@
-import { rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { pathToFileURL } from "node:url";
 import type { Subprocess } from "bun";
 import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import type { Cue } from "./index.ts";
+import { removeFile } from "./remove.ts";
 
 /** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
 export type PageScene = {
@@ -392,7 +392,7 @@ export async function renderHtml(
     // ffmpeg acts on SIGTERM only between writes, so a blocked one needs SIGKILL.
     encoder?.kill("SIGKILL");
     await encoder?.exited;
-    rmSync(out, { force: true });
+    await removeFile(out); // Windows may hold it (#515)
     throw chrome ? chrome.explain(error) : error;
   } finally {
     // A decoder cut short is blocked writing frames nobody reads.

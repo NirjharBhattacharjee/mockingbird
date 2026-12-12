@@ -51,3 +51,31 @@ test("jpegs joins a picture split over many chunks once, not on every chunk (#34
   expect(got).toHaveLength(1);
   expect(Buffer.compare(got[0] as Uint8Array, picture)).toBe(0);
 }, 1000);
+
+test("a render that fails reports its own error even when removing its output fails too (#515)", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { renderHtml } = await import("../src/html.ts");
+  // A folder where the video would go: removing it as a file fails, as
+  // removing a file something still holds does on Windows (EBUSY).
+  const out = mkdtempSync(join(tmpdir(), "html-out-"));
+  try {
+    // Chrome can't start, so the render fails and its catch removes `out`.
+    const failed = await renderHtml("/no/page.html", {
+      chrome: "/no/chrome",
+      out,
+      width: 32,
+      height: 32,
+      fps: 10,
+      duration: 1,
+    }).then(
+      () => undefined,
+      (error: Error) => error.message,
+    );
+    expect(failed).toBeString();
+    expect(failed).not.toContain("EISDIR");
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
