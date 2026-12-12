@@ -43,19 +43,51 @@ export function playbooks(plugin = PLUGIN): Playbook[] {
   ];
 }
 
-/** What `guide(topic)` returns: the playbook, with where its files are. */
-export function guide(topic: string, plugin = PLUGIN): string {
+/** A playbook's headings, outside code blocks: each one's level, title and line. */
+function headings(lines: string[]): { level: number; title: string; line: number }[] {
+  let fenced = false;
+  return lines.flatMap((text, line) => {
+    if (/^\s*(```|~~~)/.test(text)) fenced = !fenced;
+    const match = fenced ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
+    return match ? [{ level: match[1]?.length ?? 1, title: match[2] ?? "", line }] : [];
+  });
+}
+
+/**
+ * One section of a playbook (#356): the first heading whose title contains
+ * `section` (case ignored), down to the next heading at its level or above.
+ */
+function sectionOf(body: string, section: string, topic: string): string {
+  const lines = body.split("\n");
+  const all = headings(lines);
+  const want = section.trim().toLowerCase();
+  const at = all.findIndex((h) => h.title.toLowerCase().includes(want));
+  const start = all[at];
+  if (!want || !start) {
+    const list = all.map((h) => `${"#".repeat(h.level)} ${h.title}`).join("; ");
+    throw new Error(`No section "${section}" in ${topic}. Headings: ${list || "none"}.`);
+  }
+  const next = all.slice(at + 1).find((h) => h.level <= start.level);
+  return lines.slice(start.line, next?.line).join("\n");
+}
+
+/**
+ * What `guide(topic)` returns: the playbook, with where its files are. With
+ * `section`, only that heading's part of it, for a playbook too long to read whole.
+ */
+export function guide(topic: string, plugin = PLUGIN, section?: string): string {
   const all = playbooks(plugin);
   const found = all.find((p) => p.topic === topic);
   if (!found) {
     const topics = all.map((p) => p.topic).join(", ") || "none: the plugin folder is missing";
     throw new Error(`No playbook "${topic}". Topics: ${topics}.`);
   }
+  const body = found.body.trim();
   return [
     `Playbook: ${found.topic}. Its folder, for the scripts, kit and templates it names: ${found.folder}`,
     "Another playbook it mentions by name comes from `guide` too.",
     "",
-    found.body.trim(),
+    section === undefined ? body : sectionOf(body, section, found.topic).trim(),
   ].join("\n");
 }
 

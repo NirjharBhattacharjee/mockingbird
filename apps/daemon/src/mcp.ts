@@ -2384,10 +2384,17 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
         type: "object",
         properties: {
           topic: { type: "string", enum: playbooks().map((p) => p.topic) },
+          section: {
+            type: "string",
+            maxLength: 200,
+            description:
+              'Only the part under the first heading containing this, case ignored, e.g. "Never". Leave out for the whole playbook; a section it doesn\'t have lists its headings.',
+          },
         },
         required: ["topic"],
       },
-      run: async (a) => guide(String(a.topic)),
+      run: async (a) =>
+        guide(String(a.topic), PLUGIN, a.section === undefined ? undefined : String(a.section)),
     },
     {
       name: "status",
