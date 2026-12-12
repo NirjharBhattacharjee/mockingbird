@@ -552,8 +552,8 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
    required; [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows)
    lists what each OS skips.
 4. `transcribe-other` (Linux x64 and arm64, Windows): `models pull
-   whisper-server`, base.en and the transcribe integration tests. `bundle`
-   (all three OSes, not required): `status` and a render through the `.mcpb`.
+   whisper-server`, base.en, the whisper-server and transcribe tests.
+   `bundle` (all OSes, not required): a render through the `.mcpb`.
 5. `dco` (pull requests): every commit carries a `Signed-off-by` line for
    its author ([CONTRIBUTING.md §11](../CONTRIBUTING.md#11-contributor-licensing--dco-not-a-cla)).
 

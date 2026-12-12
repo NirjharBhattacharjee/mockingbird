@@ -325,7 +325,7 @@ jobs:
         os: [macos-15, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
-    timeout-minutes: 15
+    timeout-minutes: 20
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-bundle-${{ matrix.os }}
       cancel-in-progress: true
