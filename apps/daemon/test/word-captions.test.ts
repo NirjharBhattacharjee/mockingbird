@@ -105,4 +105,10 @@ describe("wordCaptions", () => {
     // "bye" ends 0.15 s before "hi" starts, but its clip ends at 1 s.
     expect(cues(srt)).toEqual(["00,500 --> 01,000 bye", "01,100 --> 01,600 hi"]);
   });
+
+  test("a lit cue marks the word without Whisper's leading space (#527)", () => {
+    const words = [w(" Hi.", 0, 0.3), w(" Watch", 1, 1.3), w(" this", 1.3, 1.6)];
+    const srt = wordCaptions([{ from: 0, to: 2 }], [words]);
+    expect(parseSrt(srt).map((c) => c.text)).toEqual(["*Hi*", "*Watch* this", "Watch *this*"]);
+  });
 });

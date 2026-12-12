@@ -116,79 +116,75 @@ exports[`sounds mixed under the speech 3`] = `
 exports[`captions for a cut: pages, lit words, speed and a J cut 1`] = `
 "1
 00:00:00,100 --> 00:00:01,250
- Hello <00:00:00,450> there <00:00:01,000> this
+Hello <00:00:00,450>there <00:00:01,000>this
 
 2
 00:00:01,250 --> 00:00:02,800
- is <00:00:01,450> a <00:00:01,550> test
+is <00:00:01,450>a <00:00:01,550>test
 
 3
 00:00:02,800 --> 00:00:03,950
- Second <00:00:03,150> clip <00:00:03,450> here"
+Second <00:00:03,150>clip <00:00:03,450>here"
 `;
 
 exports[`captions for a cut: pages, lit words, speed and a J cut 2`] = `
 "1
 00:00:00,100 --> 00:00:00,450
-*Hello*  there  this
+*Hello* there this
 
 2
 00:00:00,450 --> 00:00:01,000
-Hello  *there*  this
+Hello *there* this
 
 3
 00:00:01,000 --> 00:00:01,250
-Hello  there  *this*
+Hello there *this*
 
 4
 00:00:01,250 --> 00:00:01,450
-*is*  a  test
+*is* a test
 
 5
 00:00:01,450 --> 00:00:01,550
-is  *a*  test
+is *a* test
 
 6
 00:00:01,550 --> 00:00:02,800
-is  a  *test*
+is a *test*
 
 7
 00:00:02,800 --> 00:00:03,150
-*Second*  clip  here
+*Second* clip here
 
 8
 00:00:03,150 --> 00:00:03,450
-Second  *clip*  here
+Second *clip* here
 
 9
 00:00:03,450 --> 00:00:03,950
-Second  clip  *here*"
+Second clip *here*"
 `;
 
 exports[`captions for a cut: pages, lit words, speed and a J cut 3`] = `
 "1
 00:00:00,100 --> 00:00:01,000
- HELLO  THERE
+HELLO THERE
 
 2
-00:00:01,000 --> 00:00:01,250
- THIS
+00:00:01,000 --> 00:00:01,450
+THIS IS
 
 3
-00:00:01,250 --> 00:00:01,550
- IS  A
+00:00:01,450 --> 00:00:02,800
+A TEST
 
 4
-00:00:01,550 --> 00:00:02,800
- TEST
+00:00:02,800 --> 00:00:03,450
+SECOND CLIP
 
 5
-00:00:02,800 --> 00:00:03,450
- SECOND  CLIP
-
-6
 00:00:03,450 --> 00:00:03,950
- HERE"
+HERE"
 `;
 
 exports[`captions for a cut: pages, lit words, speed and a J cut 4`] = `

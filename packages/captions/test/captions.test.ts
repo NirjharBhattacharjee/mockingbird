@@ -37,6 +37,33 @@ describe("parseSrt", () => {
     ]);
   });
 
+  test("keeps word times inside the cue and in order (#527)", () => {
+    const inside = (srt: string) => {
+      const out = parseSrt(srt);
+      for (const [i, c] of out.entries()) {
+        expect(c.start).toBeGreaterThanOrEqual(1);
+        expect(c.end).toBeLessThanOrEqual(2);
+        if (i) expect(c.start).toBeGreaterThanOrEqual(out[i - 1]?.end ?? 0);
+      }
+      return out;
+    };
+    // After the end: the last word has no time left, the others keep theirs.
+    expect(inside("1\n00:00:01,000 --> 00:00:02,000\na <00:00:01,500>b <00:00:05,000>c")).toEqual([
+      { start: 1, end: 1.5, text: "*a* b c" },
+      { start: 1.5, end: 2, text: "a *b* c" },
+    ]);
+    // Before the start: the first word has no time left.
+    expect(inside("1\n00:00:01,000 --> 00:00:02,000\na <00:00:00,200>b <00:00:01,500>c")).toEqual([
+      { start: 1, end: 1.5, text: "a *b* c" },
+      { start: 1.5, end: 2, text: "a b *c*" },
+    ]);
+    // Out of order: the later tag can't go back before the earlier one.
+    expect(inside("1\n00:00:01,000 --> 00:00:02,000\na <00:00:01,600>b <00:00:01,200>c")).toEqual([
+      { start: 1, end: 1.6, text: "*a* b c" },
+      { start: 1.6, end: 2, text: "a b *c*" },
+    ]);
+  });
+
   test("leaves out cues it can't use", () => {
     const srt =
       "1\nno time here\n\n2\n00:00:02,000 --> 00:00:01,000\nbackwards\n\n3\n00:00:03,000 --> 00:00:04,000\n";

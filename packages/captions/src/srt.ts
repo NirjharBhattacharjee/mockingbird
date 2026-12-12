@@ -33,10 +33,15 @@ const WORD_TIME = /<(?:\d+:)?\d{1,2}:\d{1,2}[,.]\d{1,3}>/g;
  * A cue whose text times its words, `say <00:00:01,200>this`, as one cue a
  * word with the word being said written *like this* (#354): the first word
  * from the cue's start, each other from its time, the last until the cue's
- * end. A word already marked keeps its own marks.
+ * end. A time outside the cue, or before the one before it, is clamped
+ * into the cue and in order. A word already marked keeps its own marks.
  */
 function lit(start: number, end: number, text: string): Cue[] {
-  const times = [start, ...[...text.matchAll(WORD_TIME)].map((m) => srtTime(m[0]) ?? 0)];
+  // Each time stays inside the cue and never goes back, so the word cues never overlap.
+  const times = [start];
+  for (const m of text.matchAll(WORD_TIME)) {
+    times.push(Math.min(end, Math.max(times.at(-1) ?? start, srtTime(m[0]) ?? 0)));
+  }
   const words = text.split(WORD_TIME);
   return words.map((_, j) => ({
     start: times[j] ?? start,

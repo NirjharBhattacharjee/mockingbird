@@ -65,7 +65,8 @@ export function wordCaptions(
       // Half-open, so a word right on a cut between two clips shows once.
       const middle = (start + end) / 2;
       if (middle < from || middle >= to) continue;
-      const text = w.word.replace(/[,.;:]+$/, "");
+      // Whisper puts a space before most words; a lit cue marks a word as `*word*`, so trim it.
+      const text = w.word.trim().replace(/[,.;:]+$/, "");
       const said = {
         text: upper ? text.toLocaleUpperCase() : text,
         start: at(Math.max(start, from)),
