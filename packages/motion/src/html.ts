@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { pathToFileURL } from "node:url";
 import type { Subprocess } from "bun";
@@ -392,7 +392,7 @@ export async function renderHtml(
     // ffmpeg acts on SIGTERM only between writes, so a blocked one needs SIGKILL.
     encoder?.kill("SIGKILL");
     await encoder?.exited;
-    rmSync(out, { force: true });
+    await rm(out, { force: true, maxRetries: 5 }).catch(() => {}); // Windows may hold it (#515)
     throw chrome ? chrome.explain(error) : error;
   } finally {
     // A decoder cut short is blocked writing frames nobody reads.
