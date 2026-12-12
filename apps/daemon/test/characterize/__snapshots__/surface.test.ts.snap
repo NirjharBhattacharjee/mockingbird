@@ -739,7 +739,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "export",
   },
   {
-    "description": "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line. Each number comes with what a graded picture usually shows. \`from\`/\`to\` (seconds) measure one stretch; it samples up to 60 frames. Grade with \`effect\`s, render, and measure again.",
+    "description": "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line, each with its unit. \`targets: true\` adds what a graded talking head usually shows beside each number. \`from\`/\`to\` (seconds) measure one stretch; it samples up to 60 frames. Grade with \`effect\`s, render, and measure again.",
     "inputSchema": {
       "properties": {
         "every": {
@@ -753,6 +753,10 @@ exports[`every tool's name, description and input schema 1`] = `
         "path": {
           "description": "Absolute path to the file",
           "type": "string",
+        },
+        "targets": {
+          "description": "Print a graded talking head's usual range beside each number (default off)",
+          "type": "boolean",
         },
         "to": {
           "description": "End, in seconds (default the end)",

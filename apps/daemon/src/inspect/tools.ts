@@ -41,7 +41,7 @@ export const inspectTools: Tool[] = [
   {
     name: "scopes",
     description:
-      "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line. Each number comes with what a graded picture usually shows. `from`/`to` (seconds) measure one stretch; it samples up to 60 frames. Grade with `effect`s, render, and measure again.",
+      "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line, each with its unit. `targets: true` adds what a graded talking head usually shows beside each number. `from`/`to` (seconds) measure one stretch; it samples up to 60 frames. Grade with `effect`s, render, and measure again.",
     inputSchema: INPUT.scopes,
     run: async (a) => {
       const file = requireFile(resolve(String(a.path)), "File");
@@ -53,6 +53,7 @@ export const inspectTools: Tool[] = [
         to: Math.min(seconds(a.to) ?? info.seconds, info.seconds),
         every: within(a.every, 0.04, 600, "every", 1),
         sdr: toSdrFor(info.transfer),
+        targets: !!a.targets,
       });
     },
   },

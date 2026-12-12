@@ -36,6 +36,10 @@ export const INPUT = {
       from: { type: "number", description: "Start, in seconds from the start of the file" },
       to: { type: "number", description: "End, in seconds (default the end)" },
       every: { type: "number", description: "Seconds between frames (default 1)" },
+      targets: {
+        type: "boolean",
+        description: "Print a graded talking head's usual range beside each number (default off)",
+      },
     },
     required: ["path"],
   },

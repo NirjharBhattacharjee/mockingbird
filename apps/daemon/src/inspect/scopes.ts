@@ -92,31 +92,42 @@ export function measure(pixels: Uint8Array, width: number, height: number): Scop
 
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
-/** `s` as the tool's answer, each number beside what a graded picture usually shows. */
-export function report(s: Scopes, where: string): string {
+/**
+ * `s` as the tool's answer, each number with its unit. With `targets`, each
+ * also gets what a graded talking head usually shows (#349): most footage
+ * isn't one, so the targets are asked for, not assumed.
+ */
+export function report(s: Scopes, where: string, targets = false): string {
+  const aim = (text: string) => (targets ? ` (aim: ${text})` : "");
   const skin =
     s.skinOffset === undefined || s.skin < 0.01
       ? "skin: too little in frame to judge"
-      : `skin: ${pct(s.skin)} of the picture, its hue ${Math.abs(s.skinOffset).toFixed(1)}° ${s.skinOffset >= 0 ? "toward yellow" : "toward red"} of the skin-tone line (aim: within 5°)`;
+      : `skin: ${pct(s.skin)} of the picture, its hue ${Math.abs(s.skinOffset).toFixed(1)}° ${s.skinOffset >= 0 ? "toward yellow" : "toward red"} of the skin-tone line${aim("within 5°")}`;
   return [
     `${where}: ${s.frames} frames`,
-    `luma: mean ${s.luma.toFixed(2)}, 5th to 95th percentile ${s.low.toFixed(2)} to ${s.high.toFixed(2)} (aim: mean 0.40 to 0.60 for a talking head, 95th above 0.75)`,
-    `histogram: shadows ${pct(s.shadows)}, mids ${pct(s.mids)}, highlights ${pct(s.highlights)}`,
-    `crushed blacks ${pct(s.crushed)}, clipped whites ${pct(s.clipped)} (aim: each under 1%)`,
-    `saturation: mean ${s.saturation.toFixed(2)} (aim: about 0.15 to 0.35; under 0.08 looks washed out)`,
+    `luma (0-1 of the legal range): mean ${s.luma.toFixed(2)}, 5th to 95th percentile ${s.low.toFixed(2)} to ${s.high.toFixed(2)}${aim("mean 0.40 to 0.60 for a talking head, 95th above 0.75")}`,
+    `histogram (share of pixels): shadows ${pct(s.shadows)}, mids ${pct(s.mids)}, highlights ${pct(s.highlights)}`,
+    `crushed blacks ${pct(s.crushed)}, clipped whites ${pct(s.clipped)} of pixels${aim("each under 1%")}`,
+    `saturation (0-1): mean ${s.saturation.toFixed(2)}${aim("about 0.15 to 0.35; under 0.08 looks washed out")}`,
     skin,
   ].join("\n");
 }
 
 /**
  * Frames from `path` over `from`-`to` (one every `every` seconds, at most
- * 60), measured. `size` is the video's, `WxH`. `sdr` brings an HDR
+ * 60), measured; `targets` adds a talking head's. `size` is the video's, `WxH`. `sdr` brings an HDR
  * source to SDR first, so it's measured as render will show it.
  */
 export async function scopes(
   path: string,
   size: string,
-  { from = 0, to, every = 1, sdr }: { from?: number; to: number; every?: number; sdr?: string },
+  {
+    from = 0,
+    to,
+    every = 1,
+    sdr,
+    targets = false,
+  }: { from?: number; to: number; every?: number; sdr?: string; targets?: boolean },
 ): Promise<string> {
   const span = Math.max(0.04, to - from);
   const step = Math.max(every, span / 60);
@@ -145,5 +156,5 @@ export async function scopes(
   if (code !== 0) throw new Error(`ffmpeg couldn't read ${path}: ${why.trim()}`);
   const s = measure(new Uint8Array(bytes), width, height);
   if (!s.frames) throw new Error(`No frames in ${path} between ${from} s and ${to} s.`);
-  return report(s, `${path} ${from.toFixed(2)}-${to.toFixed(2)} s`);
+  return report(s, `${path} ${from.toFixed(2)}-${to.toFixed(2)} s`, targets);
 }
