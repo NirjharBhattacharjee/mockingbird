@@ -228,7 +228,7 @@ exports[`every tool's name, description and input schema 1`] = `
           ],
         },
         "captions": {
-          "description": "SRT text timed to the finished video, not the source: subtract each clip's start, and add the length of the clips before it. Drawn onto the picture, white with a black outline; a word written *like this* is drawn yellow, for word-by-word captions with the spoken word lit. If they can't be drawn here, a subtitle track and an .srt file beside the video.",
+          "description": "SRT text timed to the finished video, not the source: subtract each clip's start, and add the length of the clips before it. Drawn onto the picture, white with a black outline; a word written *like this* is drawn yellow, and in a cue whose words carry their start, \`so <00:00:00,320>this\`, as \`captions\` writes it, each word is drawn yellow from its time to the next's. If they can't be drawn here, a subtitle track and an .srt file beside the video.",
           "type": "string",
         },
         "captionsY": {
@@ -470,7 +470,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "render",
   },
   {
-    "description": "Word-by-word captions for the video \`render\` will make from these clips, or from an \`edit\` \`project\` (speed, transitions and J and L cuts included), as SRT timed to the finished video: up to \`perCue\` words a cue, the word being said marked *like this* so render draws it yellow. Edit the text if you like (fix a misheard word, mark a different word), then pass it to render's \`captions\`.",
+    "description": "Word-by-word captions for the video \`render\` will make from these clips, or from an \`edit\` \`project\` (speed, transitions and J and L cuts included), as SRT timed to the finished video: up to \`perCue\` words a cue, each word after the first with its start, \`so <00:00:00,320>this\`, so render draws each in turn yellow as it's said. Edit the text if you like (fix a misheard word, keep its time), then pass it to render's \`captions\`.",
     "inputSchema": {
       "properties": {
         "clips": {

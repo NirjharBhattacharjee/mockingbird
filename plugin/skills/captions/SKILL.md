@@ -28,8 +28,10 @@ The SRT is text; edit it before passing it on.
 - **Names**: check every name, product and jargon word against
   `dictionary_list`. Fix the SRT, and offer to `dictionary_add` the right
   spelling so the next transcription gets it (`"bhattacharyaji => Bhattacharjee"`).
-- **Marks**: with `lit`, the word being said is `*marked*`. You can move the
-  mark to the word that matters most in each cue instead. Keep each cue's
+- **Marks**: with `lit`, each word after a cue's first carries its start,
+  `so <00:00:00,320>this`, and render lights each word as it's said. Fixing
+  a word, keep its `<time>`. To light one word for the whole cue instead,
+  drop the cue's times and write that word `*like this*`. Keep each cue's
   marks paired.
 - **Keywords**: write a word `**like this**` and render draws it in the
   style's `keyword` colour, 15% bigger. One or two a short, not every line.

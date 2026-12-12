@@ -1,4 +1,5 @@
 import type { AsrWord } from "@mockingbird/asr";
+import { srtClock, toSrt } from "@mockingbird/captions";
 import { clipStarts, type compile, fixed } from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
@@ -11,15 +12,6 @@ export type CueClip = {
   speed?: number;
   transition?: { type: string; duration: number };
   sound?: { from: number; to: number };
-};
-
-/** An SRT time: `00:01:02,345`. */
-const srtClock = (seconds: number) => {
-  const ms = Math.round(seconds * 1000);
-  const hh = String(Math.floor(ms / 3_600_000)).padStart(2, "0");
-  const mm = String(Math.floor(ms / 60_000) % 60).padStart(2, "0");
-  const ss = String(Math.floor(ms / 1000) % 60).padStart(2, "0");
-  return `${hh}:${mm}:${ss},${String(ms % 1000).padStart(3, "0")}`;
 };
 
 /** Chinese and Japanese script and its punctuation (。、「」！？), written without spaces. */
@@ -38,8 +30,10 @@ const joined = (words: string[]) =>
 /**
  * Word-by-word captions as SRT, timed to the video `clips` make: `words`
  * holds each clip's words, timed in the source. A cue shows up to `perCue`
- * words with the one being said written *like this*, which render draws
- * yellow (`lit: false` shows the words without it). A new cue starts at a
+ * words; lit, each word after the first carries its start, `say
+ * <00:00:01,200>this`, and render draws the one being said yellow
+ * (`lit: false` shows the words without it). The page is written once, not
+ * again for every word (#354). A new cue starts at a
  * clip, after a sentence, after a pause of `pauseSeconds` (default half a
  * second), once its words span `maxSeconds` (default 1.2 s, how often
  * Remotion's TikTok template turns the page), or
@@ -95,7 +89,7 @@ export function wordCaptions(
   });
   const cues = pages
     .filter(({ words }) => words.length)
-    .flatMap(({ words: page, cut }, p, all) => {
+    .map(({ words: page, cut }, p, all) => {
       const next = all[p + 1]?.words[0]?.start ?? Number.POSITIVE_INFINITY;
       const last = page.at(-1) as Said;
       // Stays up into a pause too short to break on rather than flickering off. Across a
@@ -108,17 +102,12 @@ export function wordCaptions(
             ? next
             : Math.min(last.end + 0.2, next),
       );
-      if (!lit)
-        return [{ start: page[0]?.start ?? 0, end: until, text: joined(page.map((w) => w.text)) }];
-      return page.map((w, j) => ({
-        start: j ? w.start : (page[0]?.start ?? w.start),
-        end: page[j + 1]?.start ?? until,
-        text: joined(page.map((o, k) => (k === j ? `*${o.text}*` : o.text))),
-      }));
+      const said = page.map((w, j) => (lit && j ? `<${srtClock(w.start)}>${w.text}` : w.text));
+      // One word has no time to carry: it's marked as it's said.
+      const text = lit && page.length === 1 ? `*${said[0]}*` : joined(said);
+      return { start: page[0]?.start ?? 0, end: until, text };
     });
-  return cues
-    .map((c, i) => `${i + 1}\n${srtClock(c.start)} --> ${srtClock(c.end)}\n${c.text}`)
-    .join("\n\n");
+  return toSrt(cues);
 }
 
 /** Word-by-word captions for `clips` of one video, from its cached words. */

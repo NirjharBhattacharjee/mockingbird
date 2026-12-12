@@ -19,7 +19,7 @@ export function captionsTools(log: (m: string) => void): Tool[] {
     {
       name: "captions",
       description:
-        "Word-by-word captions for the video `render` will make from these clips, or from an `edit` `project` (speed, transitions and J and L cuts included), as SRT timed to the finished video: up to `perCue` words a cue, the word being said marked *like this* so render draws it yellow. Edit the text if you like (fix a misheard word, mark a different word), then pass it to render's `captions`.",
+        "Word-by-word captions for the video `render` will make from these clips, or from an `edit` `project` (speed, transitions and J and L cuts included), as SRT timed to the finished video: up to `perCue` words a cue, each word after the first with its start, `so <00:00:00,320>this`, so render draws each in turn yellow as it's said. Edit the text if you like (fix a misheard word, keep its time), then pass it to render's `captions`.",
       inputSchema: {
         type: "object",
         properties: {

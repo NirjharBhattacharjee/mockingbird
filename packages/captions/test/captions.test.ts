@@ -27,6 +27,16 @@ describe("parseSrt", () => {
     ]);
   });
 
+  test("lights each word of a cue whose words carry their start (#354)", () => {
+    const srt = "1\n00:00:01,000 --> 00:00:02,000\nsay <00:00:01,300>**this** <00:00:01,600>now";
+    expect(parseSrt(srt)).toEqual([
+      { start: 1, end: 1.3, text: "*say* **this** now" },
+      // A word already marked keeps its own marks.
+      { start: 1.3, end: 1.6, text: "say **this** now" },
+      { start: 1.6, end: 2, text: "say **this** *now*" },
+    ]);
+  });
+
   test("leaves out cues it can't use", () => {
     const srt =
       "1\nno time here\n\n2\n00:00:02,000 --> 00:00:01,000\nbackwards\n\n3\n00:00:03,000 --> 00:00:04,000\n";

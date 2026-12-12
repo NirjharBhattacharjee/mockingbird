@@ -2,6 +2,7 @@
 // so moving the render code can show it builds the same graph, byte for byte.
 // Don't update these snapshots in a refactor PR.
 import { expect, test } from "bun:test";
+import { parseSrt, toSrt } from "@mockingbird/captions";
 import { wordCaptions } from "../../src/captions/cues.ts";
 import { mixGraph, moving, renderGraph, seekClips, soundOf, timeline } from "../../src/mcp.ts";
 
@@ -300,6 +301,7 @@ test("captions for a cut: pages, lit words, speed and a J cut", () => {
     [w(" Second", 9.6, 10.2), w(" clip", 10.3, 10.8), w(" here.", 10.9, 11.5)],
   ];
   expect(wordCaptions(clips, words)).toMatchSnapshot();
+  expect(toSrt(parseSrt(wordCaptions(clips, words)))).toMatchSnapshot();
   expect(wordCaptions(clips, words, { perCue: 2, lit: false, upper: true })).toMatchSnapshot();
   const han = [..."今日は新しいカメラを試しました"].map((c, i) => w(c, i * 0.1, i * 0.1 + 0.1));
   expect(wordCaptions([{ from: 0, to: 2 }], [han], { lit: false })).toMatchSnapshot();
