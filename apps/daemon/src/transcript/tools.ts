@@ -22,7 +22,7 @@ export function transcriptTools(
     {
       name: "transcribe",
       description:
-        "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of English, longer for other languages, and sends progress as it goes when the call asks for it. `from`/`to` (seconds) transcribe one stretch only; `words: true` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, at most 400 words a call from a `path` (about three minutes of talk): the result then ends with the `from` to call again with. With `project` (an `edit` project file) instead of `path`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for `cut_words`; with `words: true`, one word a line with its clip and the seconds into the clip it's said at, as fix_word's `clip` and `at`. A project's sources are heard once and kept, so this is quick after the first time. `model` and `language` given with a project are kept on it, so cut_words, captions and render hear the same words.",
+        "Transcribe an audio or video file on this Mac (anything ffmpeg reads: m4a, mp3, wav, mp4, mov, mkv) with mockingbird's local Whisper. Returns the text in lines timestamped [mm:ss], with names fixed from the user's dictionary. Takes a few minutes for an hour of English, longer for other languages, and sends progress as it goes when the call asks for it. `from`/`to` (seconds) transcribe one stretch only; `words: true` gives every word's start and end ([mm:ss.cc-mm:ss.cc] word) to cut a clip on, at most 400 words a call from a `path` (about three minutes of talk): the result then ends with the `from` to call again with. With `project` (an `edit` project file) instead of `path`: the words in its cut, clip by clip, each line at its time in the finished video, to read the edit and choose words for `cut_words`; with `words: true`, one word a line with its clip and the seconds into the clip it's said at, as fix_word's `clip` and `at`. A project's sources are heard once and kept, so this is quick after the first time. `model`, `language` and `silence` given with a project are kept on it, so cut_words, captions and render hear the same words.",
       inputSchema: {
         type: "object",
         properties: {
@@ -43,6 +43,11 @@ export function transcriptTools(
             type: "string",
             description:
               "What's spoken, as a Whisper code (en, bn, de, hi, …) or auto. Default: the user's setting. On auto the result names every language heard, with minutes, and opens with a caution when it heard more than one: Whisper guesses or translates speech in a language it wasn't expecting, so don't cut on that transcript; call again with `language` and a `model` for it. Give it for mixed speech, like Bangla and English in one sentence, where detection guesses wrong.",
+          },
+          silence: {
+            type: "number",
+            description:
+              "With a project: the level in dBFS (-90 to -10, default -35) below which sound counts as a pause between words, for word times and the gaps cut_words lands in. Lower it (e.g. -50) for a quiet room, raise it (e.g. -25) over steady background noise; audio_stats reports the noise floor. Kept on the project with model and language.",
           },
         },
       },

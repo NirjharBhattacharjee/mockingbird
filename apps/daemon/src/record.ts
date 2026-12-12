@@ -172,8 +172,12 @@ export async function main(argv: string[], deps: RecordDeps = {}): Promise<numbe
     log(`Saved ${out}, but ffprobe can't read it: ${probe.stderr.toString().trim()}`);
     return 1;
   }
-  log(`Saved ${out} (${seconds.toFixed(1)} s).`);
-  if ((await loudest(out)) < -80) {
+  // Its peak, so the caller can judge the level (#351). Under -80 dBFS no mic reached it.
+  const peak = await loudest(out);
+  log(
+    `Saved ${out} (${seconds.toFixed(1)} s, loudest ${Number.isFinite(peak) ? peak.toFixed(1) : "-inf"} dBFS).`,
+  );
+  if (peak < -80) {
     log(
       "It's silent. If macOS didn't let this terminal use the microphone, allow it in System " +
         "Settings → Privacy & Security → Microphone, then record again. Or pick another input: --devices.",

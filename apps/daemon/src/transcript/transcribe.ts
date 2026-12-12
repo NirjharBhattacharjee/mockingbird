@@ -292,4 +292,5 @@ export async function transcribe(
 export const choiceOf = (a: Record<string, unknown>): ModelChoice => ({
   ...(a.model === undefined ? {} : { model: String(a.model) }),
   ...(a.language === undefined ? {} : { language: String(a.language).toLowerCase() }),
+  ...(a.silence === undefined ? {} : { silence: Number(a.silence) }),
 });

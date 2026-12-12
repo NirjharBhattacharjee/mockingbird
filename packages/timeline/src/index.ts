@@ -2,6 +2,7 @@ import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
 import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
+import { type Transcription, transcription } from "./transcription.ts";
 
 export { CAPTIONS_Y, TEXT_SIZE, type Text } from "./text.ts";
 
@@ -195,7 +196,7 @@ export type Project = {
    * with, when not the user's settings: `transcribe` with the project sets it,
    * so cut_words, captions and render hear what the transcript showed (#235).
    */
-  transcription?: { model?: string; language?: string };
+  transcription?: Transcription;
   /** Heard words corrected by hand, by source and when each is said in it (#408). */
   words?: Fix[];
   clips: Clip[];
@@ -240,7 +241,7 @@ function bool(v: unknown, what: string): boolean {
 }
 
 /** Drops absent fields, so a file keeps only what was set. */
-const clean = <T extends Obj>(o: T): T =>
+export const clean = <T extends Obj>(o: T): T =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
 function stretch(o: Obj, what: string) {
@@ -504,29 +505,6 @@ function captions(v: unknown, what: string): Captions | null {
     style: maybe(o.style, (v) => {
       captionStyle(v, `${what}.style`, "any");
       return v as Captions["style"];
-    }),
-  });
-}
-
-/**
- * The project's `transcription`: a model's file name in models/ (no folder)
- * and a Whisper language code or auto, checked for shape here; the engine
- * checks the model is there and the code is one Whisper knows.
- */
-function transcription(v: unknown): Project["transcription"] {
-  const o = obj(v, "transcription", ["model", "language"]);
-  return clean({
-    model: maybe(o.model, (m) => {
-      const file = str(m, "transcription.model");
-      if (!/^[^/\\]+\.bin$/.test(file))
-        fail(`transcription.model is a file name in models/, like ggml-large-v3.bin; got ${file}`);
-      return file;
-    }),
-    language: maybe(o.language, (l) => {
-      const code = str(l, "transcription.language");
-      if (!/^(auto|[a-z]{2,3})$/.test(code))
-        fail(`transcription.language is a Whisper code like en or de, or auto; got ${code}`);
-      return code;
     }),
   });
 }

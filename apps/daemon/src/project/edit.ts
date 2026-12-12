@@ -119,9 +119,9 @@ export async function projectTranscript(
   if (choice.model && !existsSync(join(models, choice.model))) {
     throw new Error(`${choice.model} isn't in ${models}; \`mockingbird models\` lists what is.`);
   }
-  // A model or language given here is kept on the project, over what it had,
-  // so cut_words, captions and render hear the words this transcript shows.
-  if (choice.model || choice.language) {
+  // A model, language or silence level given here is kept on the project, over
+  // what it had, so cut_words, captions and render hear the words this transcript shows.
+  if (choice.model || choice.language || choice.silence !== undefined) {
     // Saved on the project, so in a thread it's held to the thread's own
     // project files, as `edit` is (#400). Only reading them never is.
     editInThread(file);

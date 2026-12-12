@@ -43,7 +43,7 @@ describe.skipIf(!Bun.which("ffmpeg"))("recording (needs ffmpeg)", () => {
     const info = JSON.parse(probe.stdout.toString());
     expect(info.streams[0]).toMatchObject({ channels: 1, sample_rate: "48000" });
     expect(Number(info.format.duration)).toBeCloseTo(1, 1);
-    expect(lines.at(-1)).toBe(`Saved ${out} (1.0 s).`);
+    expect(lines.at(-1)).toBe(`Saved ${out} (1.0 s, loudest -18.1 dBFS).`);
   });
 
   test("Enter stops it, and the file is finished properly", async () => {
@@ -69,6 +69,7 @@ describe.skipIf(!Bun.which("ffmpeg"))("recording (needs ffmpeg)", () => {
     expect(
       await main([out, "--for", "0.5"], { input: hush, enter: never, log: (l) => lines.push(l) }),
     ).toBe(1);
+    expect(lines.at(-2)).toBe(`Saved ${out} (0.5 s, loudest -91.0 dBFS).`);
     expect(lines.at(-1)).toContain("Privacy & Security → Microphone");
   });
 });
