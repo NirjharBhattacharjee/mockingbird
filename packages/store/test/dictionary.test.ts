@@ -113,6 +113,9 @@ describe("correctNames", () => {
     expect(correctNames("and Siddharth Mukherjee today", dictionary)).toBe(
       "and Siddharth Mukherjee today",
     );
+    // Short words in front of a term add nothing to its sound, so they stay (#505).
+    expect(correctNames("I use Catppuccin daily", dictionary)).toBe("I use Catppuccin daily");
+    expect(correctNames("I use cat puck daily", dictionary)).toBe("I use Catppuccin daily");
   });
 
   test("leaves ordinary words that merely rhyme alone", () => {
@@ -150,8 +153,7 @@ describe("one compiled dictionary for many words (#334)", () => {
     const names = namesFor(dictionary);
     const spell = (text: string) => names(fix(text));
     const expected = correctNames(applyCorrections(heard, dictionary), dictionary);
-    // What the code before #334 gave for this text, checked by running it.
-    expect(expected).toBe("Catppuccin with Nirjhar Bhattacharjee, and Nirjhar. আমার নাম নেহাল।");
+    expect(expected).toBe("I use Catppuccin with Nirjhar Bhattacharjee, and Nirjhar. আমার নাম নেহাল।");
     // The patterns carry the /g flag: a second use must not start where the first stopped.
     expect(spell(heard)).toBe(expected);
     expect(spell(heard)).toBe(expected);

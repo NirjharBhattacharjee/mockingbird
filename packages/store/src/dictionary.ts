@@ -202,11 +202,12 @@ export function namesFor(
           if (score < threshold || (best && score <= best.score)) continue;
           if (span > 1) {
             // Every word in the span has to earn its place: if dropping the one
-            // at either end matches the term better, that word isn't part of the
-            // name ("and Siddharth Mukherjee").
+            // at either end matches the term as well or better, that word isn't
+            // part of the name ("and Siddharth Mukherjee"). A word with no sound,
+            // like "I", changes nothing, so it ties and stays out (#505).
             const withoutFirst = like(words.slice(i + 2, end + 1).join(""), t);
             const withoutLast = like(words.slice(i, end - 1).join(""), t);
-            if (whole < withoutFirst || whole < withoutLast) continue;
+            if (whole <= withoutFirst || whole <= withoutLast) continue;
           }
           best = { term: t.term + trailing, score, end };
         }
