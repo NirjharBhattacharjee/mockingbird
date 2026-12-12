@@ -98,7 +98,11 @@ type Heard = { covered: Span[]; words: Word[]; gaps: Span[]; language?: string; 
  * `noise` dBFS (default -35, or the project's `transcription.silence`, #351),
  * the gaps between words that a cut can land in.
  */
-export async function silences(source: string, { from, to }: Span, noise = -35): Promise<Span[]> {
+export async function silences(
+  source: string,
+  { from, to }: Span,
+  noise = DEFAULT_SILENCE_DB,
+): Promise<Span[]> {
   const proc = Bun.spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(to - from)],
@@ -136,6 +140,9 @@ export async function silences(source: string, { from, to }: Span, noise = -35):
   return out;
 }
 
+/** The level in dBFS below which sound counts as a pause, when none is set. */
+export const DEFAULT_SILENCE_DB = -35;
+
 /**
  * Where a source's words are kept: a file per source, model and language
  * under ~/.mockingbird/cache/words/. A source that changes on disk gets a new
@@ -154,7 +161,7 @@ export function heardFile(
     .update(
       JSON.stringify([
         ...[3, source, size, mtimeMs, resolve(model), language],
-        ...(silence === undefined ? [] : [silence]),
+        ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
       ]),
     )
     .digest("hex")

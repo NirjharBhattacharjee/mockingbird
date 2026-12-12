@@ -3,7 +3,7 @@ import { seconds } from "../mcp/args.ts";
 import type { Progress, Tool } from "../mcp/types.ts";
 import type { ModelChoice } from "../runtime.ts";
 import { addEntries, formatEntry, readDictionary } from "./dictionary.ts";
-import { choiceOf, transcribe } from "./transcribe.ts";
+import { choiceOf, pathChoiceOf, transcribe } from "./transcribe.ts";
 
 /**
  * transcribe and the dictionary. `project` reads a project's words from the
@@ -62,7 +62,7 @@ export function transcriptTools(
           log,
           { from: seconds(a.from), to: seconds(a.to) },
           !!a.words,
-          choiceOf(a),
+          pathChoiceOf(a),
           call?.progress,
         );
       },

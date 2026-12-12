@@ -129,7 +129,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | Command | Does |
 |---|---|
 | `mockingbird mcp` | Serves the editing tools to an agent over MCP. The agent starts it; you don't run it yourself. |
-| `mockingbird record <file>` | Records the microphone until Enter or Ctrl-C (or `--for <seconds>`), for a voiceover your agent builds a video around. `.wav` is 48 kHz mono, `.m4a` AAC. It says how long the take is and its loudest peak in dBFS, and exits 1 if that's under −80 (no sound reached it, often the mic permission). `--devices` lists the inputs, `--device` picks one. |
+| `mockingbird record <file>` | Records the microphone until Enter or Ctrl-C (or `--for <seconds>`), for a voiceover your agent builds a video around. `.wav` is 48 kHz mono, `.m4a` AAC. It says how long the take is and its loudest peak in dBFS, and exits 1 if that's under −80, a take so quiet it's almost certainly no sound at all (often the mic permission), though it can be a real, very quiet recording. `--devices` lists the inputs, `--device` picks one. |
 | `mockingbird transcribe <file>` | Prints a file's speech as `[mm:ss]` lines. `--words` gives each word's start and end, `--from`/`--to` (seconds) one stretch, `--model`/`--language` the model and language for this file. |
 | `mockingbird dictionary` | Lists the words it spells a particular way. `add "Nirjhar Bhattacharjee"`, `add "cat puck => Catppuccin"` (what it hears => what to write), `remove <term>`. |
 | `mockingbird setup` | Installs what's missing (ffmpeg, whisper-cpp, the models, and tesseract for `screen_privacy` if you say yes), then adds mockingbird to your coding agents. Asks before each step; `--yes` doesn't. |

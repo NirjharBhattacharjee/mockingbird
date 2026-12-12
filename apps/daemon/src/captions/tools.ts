@@ -2,7 +2,7 @@ import { dirname, resolve } from "node:path";
 import { compile, load } from "@mockingbird/timeline";
 import { items, stretch, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
-import { choiceOf } from "../transcript/transcribe.ts";
+import { pathChoiceOf } from "../transcript/transcribe.ts";
 import { clipCaptions, cutCaptions } from "./cues.ts";
 
 const path = { type: "string", description: "Absolute path to the file" };
@@ -101,7 +101,7 @@ export function captionsTools(log: (m: string) => void): Tool[] {
             upper: !!a.upper,
             ...breaks(a),
           },
-          choiceOf(a),
+          pathChoiceOf(a),
         );
       },
     },

@@ -292,5 +292,15 @@ export async function transcribe(
 export const choiceOf = (a: Record<string, unknown>): ModelChoice => ({
   ...(a.model === undefined ? {} : { model: String(a.model) }),
   ...(a.language === undefined ? {} : { language: String(a.language).toLowerCase() }),
-  ...(a.silence === undefined ? {} : { silence: Number(a.silence) }),
+  ...(a.silence == null ? {} : { silence: Number(a.silence) }),
 });
+
+/** `choiceOf` for a call with a `path`, which has nowhere to keep a `silence` level: refuses one. */
+export function pathChoiceOf(a: Record<string, unknown>): ModelChoice {
+  if (a.silence != null) {
+    throw new Error(
+      "`silence` goes with a `project`, which keeps it: give a `project`, or leave `silence` out.",
+    );
+  }
+  return choiceOf(a);
+}

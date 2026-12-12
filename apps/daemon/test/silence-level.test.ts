@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { check } from "@mockingbird/timeline";
 import { checkChoice } from "../src/runtime.ts";
+import { choiceOf, pathChoiceOf } from "../src/transcript/transcribe.ts";
 import { heardFile, silences } from "../src/transcript/words.ts";
 
 const project = (transcription: unknown) => ({
@@ -34,6 +35,15 @@ test("the default silence level keeps the word cache's old file names (#351)", (
     .slice(0, 32);
   expect(heardFile(source, "m.bin", "en")).toEndWith(`${old}.json`);
   expect(heardFile(source, "m.bin", "en", -50)).not.toEndWith(`${old}.json`);
+  // Giving the default level explicitly is the same words, so the same file.
+  expect(heardFile(source, "m.bin", "en", -35)).toEndWith(`${old}.json`);
+});
+
+test("a null silence is no silence, and a path call refuses a level it can't keep", () => {
+  expect(choiceOf({ silence: null })).toEqual({});
+  expect(choiceOf({ silence: -50 })).toEqual({ silence: -50 });
+  expect(pathChoiceOf({ silence: null, language: "en" })).toEqual({ language: "en" });
+  expect(() => pathChoiceOf({ silence: -50 })).toThrow("`silence` goes with a `project`");
 });
 
 describe.skipIf(!Bun.which("ffmpeg"))("silences (needs ffmpeg)", () => {

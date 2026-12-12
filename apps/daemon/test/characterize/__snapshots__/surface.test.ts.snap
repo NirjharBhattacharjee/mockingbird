@@ -284,7 +284,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "boolean",
         },
         "ducking": {
-          "description": "How \`duck\` sounds are turned down (ffmpeg's sidechaincompress): \`threshold\` 0-1 of the speech's level that starts it (default 0.04), \`ratio\` 1-20 (8), \`attack\` ms to go down (100), \`release\` ms to come back (500). The result says the values used.",
+          "description": "How \`duck\` sounds are turned down (ffmpeg's sidechaincompress): \`threshold\` 0.000976563-1 of the speech's level that starts it (default 0.04), \`ratio\` 1-20 (8), \`attack\` ms to go down (100), \`release\` ms to come back (500). The result says the values used.",
           "properties": {
             "attack": {
               "type": "number",
@@ -296,6 +296,8 @@ exports[`every tool's name, description and input schema 1`] = `
               "type": "number",
             },
             "threshold": {
+              "maximum": 1,
+              "minimum": 0.000976563,
               "type": "number",
             },
           },

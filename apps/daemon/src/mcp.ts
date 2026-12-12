@@ -1333,7 +1333,11 @@ async function segmented(
 async function render(...args: Parameters<typeof renderCut>): Promise<string> {
   const said = await renderCut(...args);
   const o = args[2] ?? {};
-  const ducked = o.sounds?.find((s) => s.duck);
+  // Ducking is a compressor keyed on the speech, so a cut with no sound has nothing to duck under.
+  const [path, clips] = args;
+  const files = new Set(clips.map((c) => c.path ?? path));
+  const speech = (await Promise.all([...files].map((f) => probe(f)))).some((p) => p.audio);
+  const ducked = speech ? o.sounds?.find((s) => s.duck) : undefined;
   return (
     said +
     duckNote(ducked && (ducked.ducking ?? DUCK)) +
@@ -2277,9 +2281,9 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           ducking: {
             type: "object",
             description:
-              "How `duck` sounds are turned down (ffmpeg's sidechaincompress): `threshold` 0-1 of the speech's level that starts it (default 0.04), `ratio` 1-20 (8), `attack` ms to go down (100), `release` ms to come back (500). The result says the values used.",
+              "How `duck` sounds are turned down (ffmpeg's sidechaincompress): `threshold` 0.000976563-1 of the speech's level that starts it (default 0.04), `ratio` 1-20 (8), `attack` ms to go down (100), `release` ms to come back (500). The result says the values used.",
             properties: {
-              threshold: { type: "number" },
+              threshold: { type: "number", minimum: 0.000976563, maximum: 1 },
               ratio: { type: "number" },
               attack: { type: "number" },
               release: { type: "number" },

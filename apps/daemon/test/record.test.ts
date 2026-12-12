@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codecFor, main, parseDevices } from "../src/record.ts";
+import { codecFor, loudest, main, parseDevices } from "../src/record.ts";
 
 /** A tone in place of the mic, and silence in place of a mic macOS kept from the terminal. */
 const tone = () => ["-f", "lavfi", "-i", "sine=frequency=220:duration=30"];
@@ -61,6 +61,25 @@ describe.skipIf(!Bun.which("ffmpeg"))("recording (needs ffmpeg)", () => {
       out,
     ]);
     expect(Number(probe.stdout.toString())).toBeGreaterThan(0.2);
+  });
+
+  test("a file ffmpeg can't read has no measurable peak, which isn't silence", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-record-"));
+    expect(await loudest(join(dir, "missing.wav"))).toBeUndefined();
+    const quiet = join(dir, "quiet.wav");
+    Bun.spawnSync([
+      "ffmpeg",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=r=8000",
+      "-t",
+      "0.5",
+      quiet,
+    ]);
+    expect(await loudest(quiet)).toBeLessThan(-80);
   });
 
   test("a silent recording says how to let the terminal use the microphone", async () => {

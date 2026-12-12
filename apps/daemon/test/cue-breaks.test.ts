@@ -28,4 +28,6 @@ test("cues break where maxSeconds and pauseSeconds say, the defaults as before (
   ]);
   // 0.09 s of quiet counts as a pause: one word a cue.
   expect(cues({ pauseSeconds: 0.09 })).toHaveLength(5);
+  // The 0.2 s hold into a pause stops where the next page starts, so two cues never overlap.
+  expect(cues({ pauseSeconds: 0.09 })[0]).toBe("00:00:00,000 --> 00:00:00,300 a");
 });

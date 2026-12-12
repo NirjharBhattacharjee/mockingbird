@@ -119,7 +119,11 @@ export function wordCaptions(
       // transition the next page can start before this one ends: end with it.
       const until = Math.min(
         cut,
-        next <= last.end ? last.end : next - last.end <= pauseSeconds ? next : last.end + 0.2,
+        next <= last.end
+          ? last.end
+          : next - last.end <= pauseSeconds
+            ? next
+            : Math.min(last.end + 0.2, next),
       );
       if (!lit)
         return [{ start: page[0]?.start ?? 0, end: until, text: joined(page.map((w) => w.text)) }];
