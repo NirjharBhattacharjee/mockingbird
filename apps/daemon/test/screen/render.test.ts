@@ -67,6 +67,20 @@ test("the page paints with the caller's look, and a request's look goes over it 
   expect(() => screenOptions({ look: { accent: "red" } }, SCREEN_DEFAULTS)).toThrow("#RRGGBB");
   expect(() => screenOptions({ look: { font: "a;b" } }, SCREEN_DEFAULTS)).toThrow("font");
   expect(() => screenOptions({ look: { glow: "#ffffff" } }, SCREEN_DEFAULTS)).toThrow("no glow");
+  // Inherited keys are not look keys.
+  expect(() => screenOptions({ look: { constructor: "#ffffff" } }, SCREEN_DEFAULTS)).toThrow(
+    "look has no constructor",
+  );
+});
+
+test("a blank font is refused, and a generic family is not quoted", () => {
+  expect(() => screenOptions({ look: { font: "   " } }, SCREEN_DEFAULTS)).toThrow("font");
+  const page = (font?: string) =>
+    screenPage(screenOptions(font ? { look: { font } } : {}, SCREEN_DEFAULTS));
+  expect(page()).toContain(`ctx.font=o.size+'px '+"\\"Inter\\"";`);
+  expect(page(" Space Grotesk ")).toContain(`+"\\"Space Grotesk\\"";`);
+  expect(page("monospace")).toContain(`ctx.font=o.size+'px '+"monospace";`);
+  expect(page("System-UI")).toContain(`+"System-UI";`);
 });
 
 test("normalization refuses an output longer than the renderer limit before encoding", async () => {

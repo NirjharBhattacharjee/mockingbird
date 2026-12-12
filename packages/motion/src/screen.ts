@@ -57,6 +57,15 @@ export function cameraAt(keys: CameraKey[], t: number, easing: "linear" | "smoot
   return keys.at(-1);
 }
 
+const GENERIC_FONTS = new Set([
+  "serif",
+  "sans-serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+]);
+
 /** `look` over the caller's: colours #RRGGBB (pill and shade may add AA), a font family name. */
 function screenLook(look: unknown, base: ScreenLook): ScreenLook {
   if (look === undefined) return base;
@@ -64,10 +73,10 @@ function screenLook(look: unknown, base: ScreenLook): ScreenLook {
     throw new Error("look must be an object");
   const out = { ...base };
   for (const [key, v] of Object.entries(look)) {
-    if (!(key in base)) throw new Error(`look has no ${key}`);
+    if (!Object.hasOwn(base, key)) throw new Error(`look has no ${key}`);
     const ok =
       key === "font"
-        ? /^[\w '-]{1,64}$/.test(String(v))
+        ? /^[\w '-]{1,64}$/.test(String(v).trim())
         : (key === "pill" || key === "shade"
             ? /^#[0-9a-f]{6}([0-9a-f]{2})?$/i
             : /^#[0-9a-f]{6}$/i
@@ -78,7 +87,7 @@ function screenLook(look: unknown, base: ScreenLook): ScreenLook {
           ? "look font must be a font family name"
           : `look ${key} must be #RRGGBB${key === "pill" || key === "shade" ? " or #RRGGBBAA" : ""}`,
       );
-    out[key as keyof ScreenLook] = v;
+    out[key as keyof ScreenLook] = key === "font" ? v.trim() : v;
   }
   return out;
 }
@@ -142,6 +151,10 @@ export function screenOptions(a: Record<string, unknown>, defaults: ScreenDefaul
 
 /** Literal data only; the page has no user-authored JavaScript or network input. */
 export function screenPage(options: ScreenOptions) {
+  // A generic family (monospace, serif…) is a keyword, so quoting it would name a font instead.
+  const family = GENERIC_FONTS.has(options.look.font.toLowerCase())
+    ? options.look.font
+    : `"${options.look.font}"`;
   const data = JSON.stringify(options).replaceAll("<", "\\u003c");
   return `<!doctype html><body style="margin:0"><canvas></canvas><script>
 const config=${data};
@@ -176,7 +189,7 @@ mockingbird.draw=(t,m)=>{
       const age=(t-o.from)/(o.to-o.from);ctx.globalAlpha=1-age;
       ctx.beginPath();ctx.arc(x,y,8+o.radius*age,0,Math.PI*2);ctx.stroke();
     }else if(o.kind==='text'){ // output pixels, fixed while the camera moves, like a caption
-      ctx.font=o.size+'px "'+look.font+'"';ctx.textBaseline='top';
+      ctx.font=o.size+'px '+${JSON.stringify(family)};ctx.textBaseline='top';
       const lines=o.text.split('\\n');
       lines.forEach((line,i)=>{const y=o.y+i*o.size*1.3;
         ctx.fillStyle=look.pill;ctx.fillRect(o.x-8,y-4,ctx.measureText(line).width+16,o.size*1.3);

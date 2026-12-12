@@ -14,14 +14,15 @@ export const RENDER_INPUT = {
         "Colours and font for everything a mark doesn't set itself. Colours are #RRGGBB; pill and shade may add AA for opacity.",
       properties: {
         background: { type: "string", description: "Around the footage; default #111111" },
-        accent: { type: "string", description: "box and click lines; default #ff397f" },
-        mask: { type: "string", description: "mask fill; default #000000" },
+        accent: { type: "string", description: "Box and click lines; default #ff397f" },
+        mask: { type: "string", description: "Mask fill; default #000000" },
         text: { type: "string", description: "Text colour; default #ffffff" },
         pill: { type: "string", description: "Behind each text line; default black at 80%" },
         shade: { type: "string", description: "Outside a spotlight; default black at 65%" },
         font: {
           type: "string",
-          description: "Text font family; default Inter. Chrome falls back to its own font if it lacks this one.",
+          description:
+            "Text font family; default Inter. Chrome falls back to its own font if it lacks this one.",
         },
       },
       additionalProperties: false,

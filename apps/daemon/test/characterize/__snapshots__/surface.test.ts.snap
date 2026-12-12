@@ -1195,7 +1195,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "description": "Colours and font for everything a mark doesn't set itself. Colours are #RRGGBB; pill and shade may add AA for opacity.",
           "properties": {
             "accent": {
-              "description": "box and click lines; default #ff397f",
+              "description": "Box and click lines; default #ff397f",
               "type": "string",
             },
             "background": {
@@ -1207,7 +1207,7 @@ exports[`every tool's name, description and input schema 1`] = `
               "type": "string",
             },
             "mask": {
-              "description": "mask fill; default #000000",
+              "description": "Mask fill; default #000000",
               "type": "string",
             },
             "pill": {
