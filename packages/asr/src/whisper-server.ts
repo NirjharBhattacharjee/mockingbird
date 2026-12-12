@@ -30,11 +30,12 @@ export function stripNonSpeech(text: string): string {
     .trim();
 }
 
-export function parseVerboseJson(body: VerboseJson): AsrResult {
+export function parseVerboseJson(body: VerboseJson, strip = true): AsrResult {
   const segments = body.segments ?? [];
   // Segments can split a word mid-token ("dict" / "ation"); each segment carries
   // its own leading space when it starts a new word, so join without a separator.
-  const text = stripNonSpeech(segments.map((s) => s.text).join(""));
+  const joined = segments.map((s) => s.text).join("");
+  const text = strip ? stripNonSpeech(joined) : joined;
 
   const words: AsrWord[] = segments.flatMap((s) =>
     (s.words ?? []).map((w) => ({
@@ -86,7 +87,7 @@ export class WhisperServerEngine implements AsrEngine {
 
   async transcribe(
     audio: PcmAudio,
-    { vocabulary, language }: TranscribeOptions = {},
+    { vocabulary, language, stripNonSpeech: strip = true }: TranscribeOptions = {},
   ): Promise<AsrResult> {
     const form = new FormData();
     form.append("file", new Blob([encodeWav(audio)], { type: "audio/wav" }), "segment.wav");
@@ -116,7 +117,7 @@ export class WhisperServerEngine implements AsrEngine {
       );
     }
     if (!res.ok) throw new AsrRequestError(`whisper-server ${res.status}: ${await res.text()}`);
-    return parseVerboseJson((await res.json()) as VerboseJson);
+    return parseVerboseJson((await res.json()) as VerboseJson, strip);
   }
 
   async health(): Promise<boolean> {

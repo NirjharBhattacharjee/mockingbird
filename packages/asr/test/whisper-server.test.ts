@@ -52,6 +52,22 @@ describe("parseVerboseJson", () => {
     });
   });
 
+  test("stripNonSpeech: false keeps the tags and pauses Whisper wrote (#352)", async () => {
+    const raw = " [MUSIC] so... we start\u2026 now.";
+    const segments = [{ text: raw }];
+    expect(parseVerboseJson({ segments }).text).toBe("so we start now.");
+    expect(parseVerboseJson({ segments }, false).text).toBe(raw);
+    const server = Bun.serve({ port: 0, fetch: () => Response.json({ segments }) });
+    const engine = new WhisperServerEngine(`http://127.0.0.1:${server.port}`, "m");
+    const audio = { samples: new Int16Array(160), sampleRate: 16_000 };
+    try {
+      expect((await engine.transcribe(audio)).text).toBe("so we start now.");
+      expect((await engine.transcribe(audio, { stripNonSpeech: false })).text).toBe(raw);
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("empty response yields empty text and zero confidence", () => {
     expect(parseVerboseJson({})).toEqual({ text: "", confidence: 0, words: [] });
   });
