@@ -51,6 +51,7 @@ import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
+import { DUCK, type Duck, duckFilter, duckNote } from "./render/duck.ts";
 import {
   integrated,
   LIMIT,
@@ -166,7 +167,18 @@ export function moving(clip: Clip, shape: string, fps: number): string {
 export type Area = { x: number; y: number; w: number; h: number };
 
 /** A sound laid under the speech, from `at` seconds into the finished video. */
-export type Sound = { at: number; volume: number; loop: boolean; duck: boolean };
+export type Sound = { at: number; volume: number; loop: boolean; duck: boolean; ducking?: Duck };
+
+/** render's `ducking` input, each setting inside sidechaincompress's range. */
+function duckFrom(given: unknown): Duck {
+  const d = (given ?? {}) as Record<string, unknown>;
+  return {
+    threshold: within(d.threshold, 0.000976563, 1, "ducking.threshold", DUCK.threshold),
+    ratio: within(d.ratio, 1, 20, "ducking.ratio", DUCK.ratio),
+    attack: within(d.attack, 0.01, 2000, "ducking.attack", DUCK.attack),
+    release: within(d.release, 0.01, 9000, "ducking.release", DUCK.release),
+  };
+}
 
 /**
  * Square pixels at the width the picture is shown at. Every clip starts with
@@ -506,16 +518,12 @@ export function mixGraph(
   const source = lift.length ? "[lifted]" : "[speech]";
   const speech = ducked ? "[voice]" : source;
   const keys = audio && ducked ? [`${source}asplit=${ducked + 1}${speech}${keyLabels}`] : [];
-  const mixed = sounds.flatMap(({ at, volume, loop, duck }, i) => {
+  const mixed = sounds.flatMap(({ at, volume, loop, duck, ducking }, i) => {
     // A looped sound plays to the end of the video; any other plays once.
     const trim = loop ? `atrim=duration=${Math.max(0, length - at)},` : "";
     const placed = `[${first + i}:a]${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
-    // auto-editor's defaults: down 85% while the speech is above 4%, in 100 ms, back in 500 ms.
     return audio && duck
-      ? [
-          `${placed}[s${i}]`,
-          `[s${i}][key${i}]sidechaincompress=threshold=0.04:ratio=8:attack=100:release=500[m${i}]`,
-        ]
+      ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking)}[m${i}]`]
       : [`${placed}[m${i}]`];
   });
   const tracks = [audio && speech, ...sounds.map((_, i) => `[m${i}]`)].filter(Boolean);
@@ -1325,7 +1333,12 @@ async function segmented(
 async function render(...args: Parameters<typeof renderCut>): Promise<string> {
   const said = await renderCut(...args);
   const o = args[2] ?? {};
-  return said + captionFontWarning(o.captions, o.captionStyle ?? captionStyle(undefined));
+  const ducked = o.sounds?.find((s) => s.duck);
+  return (
+    said +
+    duckNote(ducked && (ducked.ducking ?? DUCK)) +
+    captionFontWarning(o.captions, o.captionStyle ?? captionStyle(undefined))
+  );
 }
 
 async function renderCut(
@@ -2261,6 +2274,17 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
               required: ["path"],
             },
           },
+          ducking: {
+            type: "object",
+            description:
+              "How `duck` sounds are turned down (ffmpeg's sidechaincompress): `threshold` 0-1 of the speech's level that starts it (default 0.04), `ratio` 1-20 (8), `attack` ms to go down (100), `release` ms to come back (500). The result says the values used.",
+            properties: {
+              threshold: { type: "number" },
+              ratio: { type: "number" },
+              attack: { type: "number" },
+              release: { type: "number" },
+            },
+          },
           out: {
             type: "string",
             description: "Absolute path for the MP4. Default: <source>-short-N.mp4 beside it",
@@ -2332,6 +2356,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
               volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
               loop: !!t.loop,
               duck: !!t.duck,
+              ...(a.ducking === undefined ? {} : { ducking: duckFrom(a.ducking) }),
             })),
             out,
             draft: !!a.draft,
