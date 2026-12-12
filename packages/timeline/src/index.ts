@@ -669,7 +669,7 @@ export function findClip(p: Project, id: unknown): Clip {
 type PathPoint = { at: number; x: number; y: number };
 
 /** `path` with its first `cut` seconds gone: the point it had reached then, at 0, and the rest moved up. */
-export function rebase(path: PathPoint[], cut: number): PathPoint[] {
+function rebase(path: PathPoint[], cut: number): PathPoint[] {
   const next = path.findIndex((q) => q.at > cut);
   if (next < 0) return [{ ...(path.at(-1) as PathPoint), at: 0 }];
   const rest = path.slice(next).map((q) => ({ ...q, at: ms(q.at - cut) }));
