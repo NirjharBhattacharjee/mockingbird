@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
-import { maskSource } from "../src/effects/masks.ts";
+import { maskSource, maskSteps } from "../src/effects/masks.ts";
 import { measure } from "../src/inspect/scopes.ts";
 import { renderGraph } from "../src/mcp.ts";
 
@@ -160,6 +160,18 @@ test("a masked effect is split off, given the mask as alpha and laid back", () =
       ctx,
     ),
   ).toContain("(1-mod(");
+  // A mask that doesn't move is drawn on one frame and added to black, not by geq on every frame (#333).
+  const still = maskSteps({ shape: "ellipse", x: 0.2, y: 0.2, w: 0.5, h: 0.5 }, ctx, "[m]", "q");
+  expect(still[0]).toBe("color=c=black:s=640x360:r=25:d=4,format=gray[qmb]");
+  expect(still[1]).toStartWith(
+    "color=c=black:s=640x360:r=25:d=4,format=gray,trim=end_frame=1,geq=",
+  );
+  expect(still[2]).toBe("[qmb][qms]blend=all_mode=addition[m]");
+  const box = { x: 0, y: 0, w: 0.5, h: 0.5 };
+  expect(maskSteps({ shape: "rect", ...box, end: box }, ctx, "[m]", "q")).toHaveLength(3);
+  expect(
+    maskSteps({ shape: "rect", ...box, end: { ...box, x: 0.5 } }, ctx, "[m]", "q"),
+  ).toHaveLength(1);
   expect(() => checkEffects([{ name: "denoise", mask: { shape: "rect" } }], "fx")).toThrow(
     "only a picture effect",
   );

@@ -408,19 +408,19 @@ export async function renderHtml(
  * always followed by 0x00).
  */
 export async function* jpegs(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
-  let held = new Uint8Array(0);
+  // The picture's pieces, joined once at its end, not on every chunk (#340).
+  let held: Uint8Array[] = [];
+  let lastFF = false;
   for await (const chunk of stream) {
-    const joined = new Uint8Array(held.length + chunk.length);
-    joined.set(held);
-    joined.set(chunk, held.length);
     let start = 0;
-    for (let i = Math.max(1, held.length); i < joined.length; i++) {
-      if (joined[i - 1] === 0xff && joined[i] === 0xd9) {
-        yield joined.slice(start, i + 1);
-        start = i + 1;
-      }
+    for (let i = 0; i < chunk.length; i++) {
+      if (chunk[i] !== 0xd9 || !(i ? chunk[i - 1] === 0xff : lastFF)) continue;
+      yield Buffer.concat([...held, chunk.subarray(start, i + 1)]);
+      held = [];
+      start = i + 1;
     }
-    held = joined.slice(start);
+    if (start < chunk.length) held.push(chunk.slice(start)); // a copy: the stream may reuse it
+    if (chunk.length) lastFF = chunk[chunk.length - 1] === 0xff;
   }
 }
 

@@ -32,3 +32,22 @@ test("jpegs splits an MJPEG stream at each end-of-image marker, across chunks", 
   for await (const j of jpegs(stream)) got.push([...j]);
   expect(got).toEqual([a, b]);
 });
+
+test("jpegs joins a picture split over many chunks once, not on every chunk (#340)", async () => {
+  const { jpegs } = await import("../src/html.ts");
+  // 8 MB in 1 KB chunks: joining on every chunk copied about 32 GB and took 2.8 s; now 60 ms.
+  const size = 8 << 20;
+  const picture = new Uint8Array(size).fill(1);
+  picture.set([0xff, 0xd8]);
+  picture.set([0xff, 0xd9], size - 2);
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (let i = 0; i < size; i += 1024) c.enqueue(picture.subarray(i, i + 1024));
+      c.close();
+    },
+  });
+  const got: Uint8Array[] = [];
+  for await (const j of jpegs(stream)) got.push(j);
+  expect(got).toHaveLength(1);
+  expect(Buffer.compare(got[0] as Uint8Array, picture)).toBe(0);
+}, 1000);
