@@ -2,8 +2,8 @@
 
 > **Status:** plan, written 2026-12-12 for
 > [#311](https://github.com/NirjharBhattacharjee/mockingbird/issues/311).
-> Tasks 2 (the bundle, its packer and its test) and 3 (the `bundle` CI
-> job) are built; tasks 4 and 5 are not. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
+> Tasks 2 (the bundle, its packer and its test), 3 (the `bundle` CI
+> job) and 4 (`release.yml` attaches it) are built; task 5 is not. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
 > [MCP.md](./MCP.md) and [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Claude Desktop installs a local MCP server from a `.mcpb` file by
@@ -233,7 +233,8 @@ to unpack a bundle and work out its command, which the tests need
 ([§7](#7-test-plan)). It's MIT, it runs only in CI and on a contributor's
 computer, and nothing in `apps/` or `packages/` imports it.
 
-`release.yml` runs the script after it builds the Go command, adds the file
+`release.yml` runs the script after it builds the Go command, runs
+`scripts/mcpb.test.ts` against the packed file (`MOCKINGBIRD_MCPB`), adds it
 to `checksums.txt`, and uploads it with the other assets. That covers tags
 and staging pushes alike, so the owner can try the real file from a staging
 build before any release has it. The link for users is
