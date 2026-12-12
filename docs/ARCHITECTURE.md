@@ -456,9 +456,9 @@ mockingbird/
 │   └── store/               data.db, the dictionary's parsing and name matching
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
 │                            the motion kit, templates, sound effects, research
-├── .claude-plugin/          the marketplace file that points at plugin/
+├── .claude-plugin/ · mcpb/   the marketplace file that points at plugin/ · the Claude Desktop bundle's manifest and icon
 ├── bench/                   Whisper model comparison over a synthetic corpus
-├── scripts/                 install.sh, fixture generation
+├── scripts/                 install.sh, fixture generation, the bundle's packer
 └── .github/workflows/       ci.yml, release.yml
 ```
 

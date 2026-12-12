@@ -1,0 +1,30 @@
+{
+  "manifest_version": "0.3",
+  "name": "mockingbird",
+  "display_name": "mockingbird",
+  "version": "0.0.0",
+  "description": "Edit video on this computer: transcribe, cut, caption, frame and render.",
+  "author": { "name": "Nirjhar Bhattacharjee", "url": "https://github.com/NirjharBhattacharjee" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NirjharBhattacharjee/mockingbird.git"
+  },
+  "documentation": "https://github.com/NirjharBhattacharjee/mockingbird/blob/main/docs/MCP.md",
+  "support": "https://github.com/NirjharBhattacharjee/mockingbird/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "server": {
+    "type": "binary",
+    "entry_point": "launch",
+    "mcp_config": {
+      "command": "/bin/sh",
+      "args": ["${__dirname}/launch"],
+      "platform_overrides": {
+        "win32": { "command": "cmd", "args": ["/c", "${__dirname}\\launch.cmd"] }
+      }
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": { "platforms": ["darwin", "win32", "linux"] }
+}

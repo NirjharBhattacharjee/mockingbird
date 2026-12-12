@@ -19,9 +19,11 @@
     "bench:models": "bun bench/models.ts",
     "kit": "bun build plugin/skills/motion-graphics/kit.ts --no-bundle --target=browser --outfile plugin/skills/motion-graphics/kit.js && bun build plugin/skills/motion-graphics/styles/index.ts --target=browser --outfile plugin/skills/motion-graphics/styles.js",
     "styles": "bun scripts/styles-index.ts && bun run kit",
-    "build:web": "bun apps/web/build.ts"
+    "build:web": "bun apps/web/build.ts",
+    "mcpb": "bun scripts/mcpb.ts"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
     "@biomejs/biome": "2.5.14",
     "@types/bun": "1.4.2",
     "typescript": "7.0.2"
