@@ -65,9 +65,10 @@ export const TRANSITIONS = [
  * that source. Clips play in order with no gaps, unless one comes in with a
  * `transition` over the end of the one before. `speed` plays it faster or
  * slower (0.25 to 4), and `moves` change its framing as it plays. `lead`
- * moves the sound's cut away from the picture's: positive, its sound starts
- * that many seconds before its picture (a J cut); negative, the clip
- * before's sound carries on that long over its picture (an L cut).
+ * moves the sound's cut away from the picture's, in seconds of the finished
+ * video (after speed): positive, its sound starts that many seconds before
+ * its picture (a J cut); negative, the clip before's sound carries on that
+ * long over its picture (an L cut).
  */
 export type Clip = {
   id: string;
@@ -588,12 +589,17 @@ export function check(v: unknown): Project {
     if (c.transition)
       fail(`clips[${i}] has a transition and a lead; a transition already blends the sound`);
     // Each clip's sound runs from its own lead to the next clip's; it can't run out.
+    // So the lead has to stay between these, in finished seconds (after speed).
     const after = p.clips[i + 1]?.lead ?? 0;
-    if (
-      lengthOf(c) + c.lead - after <= 0 ||
-      lengthOf(before as Clip) - c.lead + (before?.lead ?? 0) <= 0
-    ) {
-      fail(`clips[${i}].lead is ${c.lead} s, more than ${c.id} or the clip before it lasts`);
+    const lowest = after - lengthOf(c);
+    const highest = lengthOf(before as Clip) + (before?.lead ?? 0);
+    if (c.lead <= lowest || c.lead >= highest) {
+      const short = c.lead >= highest ? (before as Clip).id : c.id;
+      fail(
+        `clips[${i}].lead is ${c.lead} s, but here it has to be more than ${ms(lowest)} and less than ${ms(highest)}: ` +
+          `${short}'s sound would run out. lead is in seconds of the finished video, after speed; ` +
+          `make it ${c.lead >= highest ? "smaller" : "larger"} or ${short} longer`,
+      );
     }
   }
   for (const [i, c] of p.clips.entries()) {

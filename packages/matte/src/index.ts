@@ -16,10 +16,13 @@ export function matteSize(width: number, height: number): { width: number; heigh
 }
 
 export class SubjectMatte {
-  private constructor(private readonly session: ort.InferenceSession) {}
+  private constructor(
+    private readonly session: ort.InferenceSession,
+    private readonly modelPath: string,
+  ) {}
 
   static async load(modelPath: string): Promise<SubjectMatte> {
-    return new SubjectMatte(await ort.InferenceSession.create(modelPath));
+    return new SubjectMatte(await ort.InferenceSession.create(modelPath), modelPath);
   }
 
   /** The matte of one frame: `rgb` is `width`x`height` RGB24 at matteSize. One byte a pixel back. */
@@ -34,7 +37,16 @@ export class SubjectMatte {
     const out = await this.session.run({
       [name]: new ort.Tensor("float32", input, [1, 3, height, width]),
     });
-    const alpha = out[this.session.outputNames[0] as string]?.data as Float32Array;
+    const output = this.session.outputNames[0];
+    const alpha = output === undefined ? undefined : out[output]?.data;
+    // A model that isn't MODNet (or a damaged download) gives no matte, or one the wrong size.
+    if (!(alpha instanceof Float32Array) || alpha.length < plane) {
+      throw new Error(
+        `${this.modelPath} gave no ${width}x${height} matte: expected output "${output ?? "(none)"}" ` +
+          `as ${plane} float32 values, got ${alpha === undefined ? "nothing" : `${alpha.length} ${alpha.constructor.name}`}. ` +
+          "It isn't the MODNet model masks need: run `mockingbird models pull modnet`.",
+      );
+    }
     const bytes = new Uint8Array(plane);
     for (let i = 0; i < plane; i++) {
       bytes[i] = Math.round(Math.min(1, Math.max(0, alpha[i] as number)) * 255);

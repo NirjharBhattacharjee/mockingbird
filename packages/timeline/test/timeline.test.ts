@@ -745,7 +745,7 @@ describe("J and L cuts", () => {
     expect(two(0.5, { transition: { type: "fade", duration: 0.5 } })).toThrow(
       "a transition and a lead",
     );
-    expect(two(2.5)).toThrow("more than c2 or the clip before it lasts");
+    expect(two(2.5)).toThrow("c1's sound would run out");
   });
 });
 

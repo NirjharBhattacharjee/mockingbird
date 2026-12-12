@@ -14,17 +14,27 @@ import {
 } from "../runtime.ts";
 import { OLD_PLUGIN_FIX, oldPlugin } from "../setup-tools.ts";
 
-/** The Whisper model transcription would load, as a name in models/ or the path it's at. */
-function activeModel(home: string, env: Record<string, string | undefined>): string | null {
+/**
+ * The Whisper model transcription would load, as a name in models/ or the path
+ * it's at; or, when there's none, the error transcribe would give, which says
+ * which file it looked for and what to run.
+ */
+function activeModel(
+  home: string,
+  env: Record<string, string | undefined>,
+): { model: string | null; error: string | null } {
   const models = join(home, "models");
   try {
     const saved = savedModelFor(spokenLanguage(env), home);
     const file = findAsrModel(models, env.MOCKINGBIRD_ASR_MODEL, () => {}, saved);
     // MOCKINGBIRD_ASR_MODEL can name a file anywhere, which listModels can't see.
     // resolve, so a path written with / on Windows still counts as in models/.
-    return resolve(dirname(file)) === resolve(models) ? basename(file) : file;
-  } catch {
-    return null;
+    return {
+      model: resolve(dirname(file)) === resolve(models) ? basename(file) : file,
+      error: null,
+    };
+  } catch (e) {
+    return { model: null, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
@@ -58,8 +68,17 @@ export async function installStatus(
     // An unreadable data.db shows as an empty dictionary here; transcribe says why.
   }
   const ffmpeg = which("ffmpeg");
+  const asr = activeModel(home, env);
+  // Chrome and every pinned font: without one, a style draws in a fallback (#276).
+  const chromeMissing = [
+    ...(findChrome(env, home) === undefined ? ["Chrome"] : []),
+    // A family is listed once, though its weights are separate files.
+    ...new Set(missingFonts(home)),
+  ];
   return {
-    transcriptionModel: activeModel(home, env),
+    transcriptionModel: asr.model,
+    /** Why there's no transcription model: the file looked for and what to run. */
+    transcriptionModelError: asr.error,
     vadModel: existsSync(join(home, "models", "silero_vad.onnx")),
     ffmpeg: ffmpeg !== null,
     /** What the system's ffmpeg was built without, of what the engine uses. */
@@ -67,8 +86,9 @@ export async function installStatus(
     whisperServer: serverPath !== null && serverError === null,
     /** Why the whisper-server found won't start, if it won't. */
     whisperServerError: serverError,
-    // Chrome and every pinned font: without one, a style draws in a fallback (#276).
-    chrome: findChrome(env, home) !== undefined && missingFonts(home).length === 0,
+    chrome: chromeMissing.length === 0,
+    /** What `chrome` is missing: "Chrome" and each pinned font not downloaded. */
+    chromeMissing,
     dictionaryWords: words,
     /** The mockingbird-studio plugin from before v0.4.2 is installed: tell the user to switch (#256). */
     oldPlugin: oldPlugin(env) ? OLD_PLUGIN_FIX : null,
@@ -78,9 +98,10 @@ export async function installStatus(
 /** `mockingbird status`: prints the report; 0 only when transcription can run. */
 export function printStatus(s: Awaited<ReturnType<typeof installStatus>>): number {
   const yes = (ok: boolean, missing: string) => (ok ? "installed" : `missing: ${missing}`);
-  console.log(
-    `transcription model: ${s.transcriptionModel ?? "missing: `mockingbird models pull`"}`,
-  );
+  // The error names the file it looked for and what to run, e.g. a MOCKINGBIRD_ASR_MODEL that isn't there.
+  const asrLine =
+    s.transcriptionModel ?? `missing: ${s.transcriptionModelError?.replace(/\n/g, " ")}`;
+  console.log(`transcription model: ${asrLine}`);
   console.log(`speech detection:    ${yes(s.vadModel, "`mockingbird models pull`")}`);
   const getFfmpeg =
     process.platform === "win32"
@@ -97,7 +118,9 @@ export function printStatus(s: Awaited<ReturnType<typeof installStatus>>): numbe
     ? `installed, but it won't start (${s.whisperServerError}): \`mockingbird doctor\` says how to fix it`
     : yes(s.whisperServer, getWhisper);
   console.log(`whisper-server:      ${whisperLine}`);
-  console.log(`chrome:              ${yes(s.chrome, "`mockingbird models pull chrome`")}`);
+  console.log(
+    `chrome:              ${yes(s.chrome, `${s.chromeMissing.join(", ")}: \`mockingbird models pull chrome\``)}`,
+  );
   console.log(`dictionary:          ${s.dictionaryWords} words`);
   if (s.oldPlugin)
     console.log(`old plugin:          mockingbird-studio is installed: ${s.oldPlugin}`);
