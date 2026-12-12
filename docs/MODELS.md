@@ -86,8 +86,12 @@ long silences keeps it from dropping or inventing passages.
   model per language.
 - **Padding matters.** Cutting silences out of the middle, or trimming tight
   to the speech, produced wrong words; keeping a second either side
-  produced clean sentences. `captions` pads each clip by two seconds, and
-  hears clips whose padding overlaps as one stretch (#127).
+  produced clean sentences. On a 57 s recording, `large-v3-turbo` with
+  700 ms either side dropped a whole 20 s passage, and with 1500 ms heard
+  all of it: Whisper decides per 30 s window whether there's speech, and
+  too little room around the words tips that the wrong way. `captions` pads
+  each clip by two seconds, and hears clips whose padding overlaps as one
+  stretch (#127).
 - **DTW for the word cache.** The words a project is cut on are heard with
   `--dtw <preset>` (`large.v3`, `large.v3.turbo`, `base.en` and so on, from
   the model's file name): a point inside each word from the alignment heads,
