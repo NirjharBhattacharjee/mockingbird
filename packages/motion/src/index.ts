@@ -9,6 +9,8 @@ export { type MusicParams, renderMusic } from "./music.ts";
 export {
   type CameraKey,
   cameraAt,
+  type ScreenDefaults,
+  type ScreenLook,
   type ScreenMark,
   type ScreenOptions,
   screenOptions,

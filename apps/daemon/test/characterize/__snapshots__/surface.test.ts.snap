@@ -1216,6 +1216,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "number",
         },
         "easing": {
+          "description": "Default smooth",
           "enum": [
             "linear",
             "smooth",
@@ -1224,6 +1225,41 @@ exports[`every tool's name, description and input schema 1`] = `
         },
         "fps": {
           "type": "number",
+        },
+        "look": {
+          "additionalProperties": false,
+          "description": "Colours and font for everything a mark doesn't set itself. Colours are #RRGGBB; pill and shade may add AA for opacity.",
+          "properties": {
+            "accent": {
+              "description": "Box and click lines; default #ff397f",
+              "type": "string",
+            },
+            "background": {
+              "description": "Around the footage; default #111111",
+              "type": "string",
+            },
+            "font": {
+              "description": "Text font family; default Inter. Chrome falls back to its own font if it lacks this one.",
+              "type": "string",
+            },
+            "mask": {
+              "description": "Mask fill; default #000000",
+              "type": "string",
+            },
+            "pill": {
+              "description": "Behind each text line; default black at 80%",
+              "type": "string",
+            },
+            "shade": {
+              "description": "Outside a spotlight; default black at 65%",
+              "type": "string",
+            },
+            "text": {
+              "description": "Text colour; default #ffffff",
+              "type": "string",
+            },
+          },
+          "type": "object",
         },
         "out": {
           "type": "string",
