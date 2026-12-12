@@ -118,6 +118,14 @@ export async function launchChrome(
     ],
     { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] },
   );
+  // A program that can't start (no file, no permission) has no pipes: say which one.
+  if (!proc.stdio[4]) {
+    proc.on("error", () => {}); // spawn reports the same failure later, with nobody left to hear it
+    rmSync(profile, { recursive: true, force: true });
+    throw new Error(
+      `Can't start Chrome at ${program}: it isn't there or can't run. Run \`mockingbird setup\` to download it, or point MOCKINGBIRD_CHROME at a Chrome that runs.`,
+    );
+  }
   const input = proc.stdio[3] as Writable;
   const output = proc.stdio[4] as Readable;
   let said = "";
