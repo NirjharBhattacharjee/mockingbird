@@ -195,6 +195,7 @@ PR, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 | Unit tests, all packages | `bun test` | yes |
 | Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | not yet — needs local models |
 | Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, macOS and Linux (`web`), not yet required |
+| Claude Desktop bundle: `status` and a render through the `.mcpb`, with ffmpeg | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, macOS, Linux and Windows (`bundle`), not yet required |
 | Build smoke test (macOS runner) | `bun build --compile` | not yet — no entry point to compile |
 | Go command: format, vet, tests | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
 

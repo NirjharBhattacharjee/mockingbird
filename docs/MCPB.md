@@ -2,8 +2,8 @@
 
 > **Status:** plan, written 2026-12-12 for
 > [#311](https://github.com/NirjharBhattacharjee/mockingbird/issues/311).
-> Task 2 (the bundle, its packer and its test) is built; tasks 3 to 5 are
-> not. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
+> Tasks 2 (the bundle, its packer and its test) and 3 (the `bundle` CI
+> job) are built; tasks 4 and 5 are not. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
 > [MCP.md](./MCP.md) and [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Claude Desktop installs a local MCP server from a `.mcpb` file by
