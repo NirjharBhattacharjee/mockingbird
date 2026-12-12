@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { inBatches } from "./batch.ts";
 
 /** The loudness Shorts, Reels, TikTok and YouTube play at: EBU R128 integrated, in LUFS. */
 export const LUFS = -14;
@@ -39,8 +40,14 @@ export async function levelGains(
 ): Promise<Map<string, { measured: number; db: number }>> {
   const out = new Map<string, { measured: number; db: number }>();
   // ponytail: measured every render; cache by path and mtime if long projects make it slow.
-  for (const path of new Set(paths)) {
-    const measured = await measure(path);
+  const unique = [...new Set(paths)];
+  const all: number[] = [];
+  // Each is a whole ebur128 pass over its source, four at a time (#330).
+  await inBatches(unique, 4, async (path, i) => {
+    all[i] = await measure(path);
+  });
+  for (const [i, path] of unique.entries()) {
+    const measured = all[i] as number;
     // No speech to level (silence, or a card with no sound): boosting it would only raise the hiss.
     if (!Number.isFinite(measured) || measured < SKIP_UNDER) continue;
     out.set(path, {
