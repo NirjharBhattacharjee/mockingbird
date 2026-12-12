@@ -434,7 +434,7 @@ export function languageModels(home = mockingbirdHome()): [string, string][] {
 }
 
 /** What one call asked for: a model file in models/, and a language code or "auto". */
-export type ModelChoice = { model?: string; language?: string };
+export type ModelChoice = { model?: string; language?: string; silence?: number };
 
 /** `env` with a call's model and language over the settings, as a transcription reads them. */
 export function choiceEnv<E extends Record<string, string | undefined>>(
@@ -448,7 +448,7 @@ export function choiceEnv<E extends Record<string, string | undefined>>(
   };
 }
 
-/** Throws unless `choice` names a file in models/ and a language Whisper knows. */
+/** Throws unless `choice` names a file in models/, a language Whisper knows and a silence level from -90 to -10 dB. */
 export function checkChoice(choice: ModelChoice): void {
   if (choice.model !== undefined && !isWhisperFile(choice.model)) {
     throw new Error(
@@ -463,6 +463,10 @@ export function checkChoice(choice: ModelChoice): void {
     throw new Error(
       `language takes a code Whisper knows, like en, bn or de, or auto; got ${choice.language}`,
     );
+  }
+  const { silence } = choice;
+  if (silence !== undefined && !(silence >= -90 && silence <= -10)) {
+    throw new Error(`silence takes a level in dB from -90 to -10; got ${silence}`);
   }
 }
 

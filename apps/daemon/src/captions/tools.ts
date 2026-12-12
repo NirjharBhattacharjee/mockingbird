@@ -2,10 +2,16 @@ import { dirname, resolve } from "node:path";
 import { compile, load } from "@mockingbird/timeline";
 import { items, stretch, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
-import { choiceOf } from "../transcript/transcribe.ts";
+import { pathChoiceOf } from "../transcript/transcribe.ts";
 import { clipCaptions, cutCaptions } from "./cues.ts";
 
 const path = { type: "string", description: "Absolute path to the file" };
+
+/** Where cues break (#350); absent keeps wordCaptions' defaults. */
+const breaks = (a: Record<string, unknown>) => ({
+  maxSeconds: within(a.maxSeconds, 0.3, 10, "maxSeconds", 1.2),
+  pauseSeconds: within(a.pauseSeconds, 0.05, 5, "pauseSeconds", 0.5),
+});
 
 /** The captions tool; `log` is where model downloads and transcription report. */
 export function captionsTools(log: (m: string) => void): Tool[] {
@@ -30,6 +36,14 @@ export function captionsTools(log: (m: string) => void): Tool[] {
           perCue: { type: "number", description: "Most words on screen at once, 1-8 (default 3)" },
           lit: { type: "boolean", description: "Mark the word being said (default true)" },
           upper: { type: "boolean", description: "In capitals (default false)" },
+          maxSeconds: {
+            type: "number",
+            description: "Start a new cue once its words span this long, 0.3-10 s (default 1.2)",
+          },
+          pauseSeconds: {
+            type: "number",
+            description: "Start a new cue after a pause this long, 0.05-5 s (default 0.5)",
+          },
           model: {
             type: "string",
             description:
@@ -68,6 +82,7 @@ export function captionsTools(log: (m: string) => void): Tool[] {
               perCue: Math.round(within(a.perCue, 1, 8, "perCue", set.perCue ?? 3)),
               lit: a.lit === undefined ? (set.lit ?? true) : !!a.lit,
               upper: a.upper === undefined ? (set.upper ?? false) : !!a.upper,
+              ...breaks(a),
             },
             project.transcription,
           );
@@ -84,8 +99,9 @@ export function captionsTools(log: (m: string) => void): Tool[] {
             perCue: Math.round(within(a.perCue, 1, 8, "perCue", 3)),
             lit: a.lit === undefined ? true : !!a.lit,
             upper: !!a.upper,
+            ...breaks(a),
           },
-          choiceOf(a),
+          pathChoiceOf(a),
         );
       },
     },

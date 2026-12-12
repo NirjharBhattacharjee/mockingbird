@@ -95,14 +95,28 @@ type Heard = { covered: Span[]; words: Word[]; gaps: Span[]; language?: string; 
 
 /**
  * The silences in `source` from `from` to `to` seconds: 80 ms or more under
- * -35 dBFS, the gaps between words that a cut can land in.
- * ponytail: a fixed level; from the recording's noise floor once audio_stats (#171) measures it.
+ * `noise` dBFS (default -35, or the project's `transcription.silence`, #351),
+ * the gaps between words that a cut can land in.
  */
-async function silences(source: string, { from, to }: Span): Promise<Span[]> {
+export async function silences(
+  source: string,
+  { from, to }: Span,
+  noise = DEFAULT_SILENCE_DB,
+): Promise<Span[]> {
   const proc = Bun.spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(to - from)],
-      ...["-i", source, "-map", "0:a:0", "-af", "silencedetect=n=-35dB:d=0.08", "-f", "null", "-"],
+      ...[
+        "-i",
+        source,
+        "-map",
+        "0:a:0",
+        "-af",
+        `silencedetect=n=${noise}dB:d=0.08`,
+        "-f",
+        "null",
+        "-",
+      ],
     ],
     { stderr: "pipe" },
   );
@@ -126,16 +140,30 @@ async function silences(source: string, { from, to }: Span): Promise<Span[]> {
   return out;
 }
 
+/** The level in dBFS below which sound counts as a pause, when none is set. */
+export const DEFAULT_SILENCE_DB = -35;
+
 /**
  * Where a source's words are kept: a file per source, model and language
  * under ~/.mockingbird/cache/words/. A source that changes on disk gets a new
  * one, so its old words are never used.
  */
-function heardFile(source: string, model: string, language: string): string {
+export function heardFile(
+  source: string,
+  model: string,
+  language: string,
+  silence?: number,
+): string {
   const { size, mtimeMs } = statSync(source);
   const key = createHash("sha256")
     // "3": words placed by DTW and the silences between them.
-    .update(JSON.stringify([3, source, size, mtimeMs, resolve(model), language]))
+    // A silence level is in the key only when one is set, so the default's files stay.
+    .update(
+      JSON.stringify([
+        ...[3, source, size, mtimeMs, resolve(model), language],
+        ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
+      ]),
+    )
     .digest("hex")
     .slice(0, 32);
   return join(mockingbirdHome(), "cache", "words", `${key}.json`);
@@ -188,6 +216,7 @@ export async function sourceWords(
       source,
       whisperModel,
       l === "auto" ? `auto ${JSON.stringify(languageModels())}` : l,
+      choice.silence,
     );
   };
   const out = new Map<string, { words: Word[]; gaps: Span[] }>();
@@ -246,7 +275,10 @@ export async function sourceWords(
             for (const s of todo) {
               // Silences either side too, for a cut at the stretch's edge to land in.
               const around = { from: Math.max(0, s.from - 2), to: s.to + 2 };
-              heard.gaps = union([...heard.gaps, ...(await silences(source, around))]);
+              heard.gaps = union([
+                ...heard.gaps,
+                ...(await silences(source, around, choice.silence)),
+              ]);
               // Only this stretch decoded: a minute of an 8-hour source isn't 880 MiB of PCM.
               const piece = await loadAudio(source, around);
               const using = await enginesHere(piece);

@@ -711,11 +711,11 @@ test("the render graph lays each caption image over the picture for its cue", ()
       `[c1][2:v]overlay=${at}:enable='gte(t,1.5)*lt(t,3)'[v]`,
   );
 });
-
 test("a motion script's sounds mix over the video's own, from input 1, cut to its length", () => {
+  const ducking = { threshold: 0.1, ratio: 4, attack: 20, release: 300 }; // render's own (#345)
   expect([
     "[0:a]anull[speech]",
-    ...mixGraph([{ at: 1, volume: 1, loop: false, duck: true }], {
+    ...mixGraph([{ at: 1, volume: 1, loop: false, duck: true, ducking }], {
       speech: true,
       length: 4,
       first: 1,
@@ -724,7 +724,7 @@ test("a motion script's sounds mix over the video's own, from input 1, cut to it
     "[0:a]anull[speech]",
     "[speech]asplit=2[voice][key0]",
     "[1:a]adelay=1000:all=1,volume=1[s0]",
-    "[s0][key0]sidechaincompress=threshold=0.04:ratio=8:attack=100:release=500[m0]",
+    "[s0][key0]sidechaincompress=threshold=0.1:ratio=4:attack=20:release=300[m0]",
     "[voice][m0]amix=inputs=2:duration=longest:normalize=0,atrim=duration=4[a]",
   ]);
   // A quiet recording is raised before the duck keys on it (#212).

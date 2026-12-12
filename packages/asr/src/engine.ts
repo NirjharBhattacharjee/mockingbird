@@ -30,6 +30,8 @@ export type TranscribeOptions = {
   vocabulary?: string;
   /** A Whisper language code for this request, over the engine's own. */
   language?: string;
+  /** Drop "..." and [BLANK_AUDIO]-style tags from `text` (default true, #352); `words` are never touched. */
+  stripNonSpeech?: boolean;
 };
 
 export interface AsrEngine {

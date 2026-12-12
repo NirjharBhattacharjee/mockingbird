@@ -46,16 +46,17 @@ export function parseDevices(listing: string): { index: number; name: string }[]
   }));
 }
 
-/** The loudest sample in `file`, in dB; -Infinity for silence. */
-async function loudest(file: string): Promise<number> {
+/** The loudest sample in `file`, in dB; -Infinity for silence, undefined when it couldn't be measured. */
+export async function loudest(file: string): Promise<number | undefined> {
   const proc = Bun.spawn(
     ["ffmpeg", "-nostdin", "-hide_banner", "-i", file, "-af", "volumedetect", "-f", "null", "-"],
     { stderr: "pipe" },
   );
   const said = await new Response(proc.stderr).text();
-  await proc.exited;
+  const code = await proc.exited;
   const found = said.match(/max_volume:\s*(-?[\d.]+|-inf) dB/)?.[1];
-  return found === undefined || found === "-inf" ? -Infinity : Number(found);
+  if (code !== 0 || found === undefined) return undefined;
+  return found === "-inf" ? -Infinity : Number(found);
 }
 
 export type RecordDeps = {
@@ -172,8 +173,16 @@ export async function main(argv: string[], deps: RecordDeps = {}): Promise<numbe
     log(`Saved ${out}, but ffprobe can't read it: ${probe.stderr.toString().trim()}`);
     return 1;
   }
-  log(`Saved ${out} (${seconds.toFixed(1)} s).`);
-  if ((await loudest(out)) < -80) {
+  // Its peak, so the caller can judge the level (#351). A peak under -80 dBFS is almost certainly no mic input.
+  const peak = await loudest(out);
+  if (peak === undefined) {
+    log(`Saved ${out} (${seconds.toFixed(1)} s), but its level couldn't be measured.`);
+    return 0;
+  }
+  log(
+    `Saved ${out} (${seconds.toFixed(1)} s, loudest ${Number.isFinite(peak) ? peak.toFixed(1) : "-inf"} dBFS).`,
+  );
+  if (peak < -80) {
     log(
       "It's silent. If macOS didn't let this terminal use the microphone, allow it in System " +
         "Settings → Privacy & Security → Microphone, then record again. Or pick another input: --devices.",

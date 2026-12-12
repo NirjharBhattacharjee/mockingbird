@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codecFor, main, parseDevices } from "../src/record.ts";
+import { codecFor, loudest, main, parseDevices } from "../src/record.ts";
 
 /** A tone in place of the mic, and silence in place of a mic macOS kept from the terminal. */
 const tone = () => ["-f", "lavfi", "-i", "sine=frequency=220:duration=30"];
@@ -43,7 +43,7 @@ describe.skipIf(!Bun.which("ffmpeg"))("recording (needs ffmpeg)", () => {
     const info = JSON.parse(probe.stdout.toString());
     expect(info.streams[0]).toMatchObject({ channels: 1, sample_rate: "48000" });
     expect(Number(info.format.duration)).toBeCloseTo(1, 1);
-    expect(lines.at(-1)).toBe(`Saved ${out} (1.0 s).`);
+    expect(lines.at(-1)).toBe(`Saved ${out} (1.0 s, loudest -18.1 dBFS).`);
   });
 
   test("Enter stops it, and the file is finished properly", async () => {
@@ -63,12 +63,32 @@ describe.skipIf(!Bun.which("ffmpeg"))("recording (needs ffmpeg)", () => {
     expect(Number(probe.stdout.toString())).toBeGreaterThan(0.2);
   });
 
+  test("a file ffmpeg can't read has no measurable peak, which isn't silence", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-record-"));
+    expect(await loudest(join(dir, "missing.wav"))).toBeUndefined();
+    const quiet = join(dir, "quiet.wav");
+    Bun.spawnSync([
+      "ffmpeg",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=r=8000",
+      "-t",
+      "0.5",
+      quiet,
+    ]);
+    expect(await loudest(quiet)).toBeLessThan(-80);
+  });
+
   test("a silent recording says how to let the terminal use the microphone", async () => {
     const out = join(mkdtempSync(join(tmpdir(), "mb-record-")), "quiet.wav");
     const lines: string[] = [];
     expect(
       await main([out, "--for", "0.5"], { input: hush, enter: never, log: (l) => lines.push(l) }),
     ).toBe(1);
+    expect(lines.at(-2)).toBe(`Saved ${out} (0.5 s, loudest -91.0 dBFS).`);
     expect(lines.at(-1)).toContain("Privacy & Security → Microphone");
   });
 });

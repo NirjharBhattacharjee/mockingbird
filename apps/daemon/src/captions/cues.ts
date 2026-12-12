@@ -57,8 +57,9 @@ const joined = (words: string[]) =>
  * holds each clip's words, timed in the source. A cue shows up to `perCue`
  * words with the one being said written *like this*, which render draws
  * yellow (`lit: false` shows the words without it). A new cue starts at a
- * clip, after a sentence, after a pause of half a second, once its words
- * span 1.2 s (how often Remotion's TikTok template turns the page), or
+ * clip, after a sentence, after a pause of `pauseSeconds` (default half a
+ * second), once its words span `maxSeconds` (default 1.2 s, how often
+ * Remotion's TikTok template turns the page), or
  * before it would show more than 20 characters a second (Netflix's limit).
  * Chinese and Japanese have no spaces: their words are joined without one,
  * and a cue holds about four characters for each of `perCue` (#276).
@@ -66,7 +67,7 @@ const joined = (words: string[]) =>
 export function wordCaptions(
   clips: CueClip[],
   words: AsrWord[][],
-  { perCue = 3, lit = true, upper = false } = {},
+  { perCue = 3, lit = true, upper = false, maxSeconds = 1.2, pauseSeconds = 0.5 } = {},
 ): string {
   type Said = { text: string; start: number; end: number; ends: boolean };
   // Each page with where its clip ends in the finished video: no caption outlasts its shot.
@@ -100,8 +101,8 @@ export function wordCaptions(
       const full =
         (cjk ? chars + said.text.length > perCue * 4 : page.length >= perCue) ||
         (page[0] && (chars + said.text.length) / Math.max(0.3, said.end - page[0].start) > 20) ||
-        (last && (last.ends || said.start - last.end >= 0.5)) ||
-        (page[0] && said.start - page[0].start >= 1.2);
+        (last && (last.ends || said.start - last.end >= pauseSeconds)) ||
+        (page[0] && said.start - page[0].start >= maxSeconds);
       if (full) {
         page = [];
         pages.push({ words: page, cut });
@@ -114,11 +115,15 @@ export function wordCaptions(
     .flatMap(({ words: page, cut }, p, all) => {
       const next = all[p + 1]?.words[0]?.start ?? Number.POSITIVE_INFINITY;
       const last = page.at(-1) as Said;
-      // Stays up into a short pause rather than flickering off. Across a
+      // Stays up into a pause too short to break on rather than flickering off. Across a
       // transition the next page can start before this one ends: end with it.
       const until = Math.min(
         cut,
-        next <= last.end ? last.end : next - last.end <= 0.5 ? next : last.end + 0.2,
+        next <= last.end
+          ? last.end
+          : next - last.end <= pauseSeconds
+            ? next
+            : Math.min(last.end + 0.2, next),
       );
       if (!lit)
         return [{ start: page[0]?.start ?? 0, end: until, text: joined(page.map((w) => w.text)) }];
@@ -153,7 +158,7 @@ export async function clipCaptions(
 export async function cutCaptions(
   cut: ReturnType<typeof compile>,
   log: (m: string) => void,
-  { perCue = 3, lit = true, upper = false }: { perCue?: number; lit?: boolean; upper?: boolean },
+  options: Parameters<typeof wordCaptions>[2],
   choice: ModelChoice = {},
 ): Promise<string> {
   const heard = await sourceWords(
@@ -178,6 +183,6 @@ export async function cutCaptions(
   return wordCaptions(
     cut.clips,
     cut.clips.map((c) => asr(c.path)),
-    { perCue, lit, upper },
+    options,
   );
 }
