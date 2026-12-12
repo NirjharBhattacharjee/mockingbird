@@ -39,7 +39,16 @@ export function maskSteps(m: Mask, ctx: Ctx, out: string, tag: string): string[]
     const soft = m.feather ? `,gblur=sigma=${f(m.feather * ctx.width)}` : "";
     return [`${m.source},format=gray${m.invert ? ",negate" : ""}${soft}${out}`];
   }
-  if (!m.path?.length) return [`${maskSource(m, ctx)}${out}`];
+  if (!m.path?.length) {
+    if (moves(m)) return [`${maskSource(m, ctx)}${out}`];
+    // A still mask is drawn on one frame and added to black on every frame (#333):
+    // geq on every pixel of every frame took 22 s for a 10 s 1080p ellipse.
+    return [
+      `${black(ctx)}[${tag}mb]`,
+      `${maskSource(m, ctx, true)}[${tag}ms]`,
+      `[${tag}mb][${tag}ms]blend=all_mode=addition${out}`,
+    ];
+  }
   const { width: W, height: H, fps, length, speed = 1 } = ctx;
   // The path is timed in the source; at a speed, output time t is source time t*speed.
   // Unrounded, as setpts has it: at 0.250049x a rounded speed puts the mask 44 px behind by 470 s.
@@ -59,12 +68,23 @@ export function maskSteps(m: Mask, ctx: Ctx, out: string, tag: string): string[]
   ];
 }
 
+const black = ({ width, height, fps, length }: Ctx) =>
+  `color=c=black:s=${width}x${height}:r=${fps}:d=${f(length)},format=gray`;
+
+/** Whether a rect or ellipse goes somewhere over the clip: an `end` that isn't its start. */
+const moves = (m: Mask) =>
+  !!m.end &&
+  (["x", "y", "w", "h"] as const).some(
+    (k) => m.end?.[k] !== (m[k] ?? (k === "x" || k === "y" ? 0 : 1)),
+  );
+
 /**
  * The mask as a grey picture as long as the clip, white where the effect
  * applies: drawn per frame by geq, so a moving box is exact on every frame.
+ * With `once`, only its first frame.
  */
-export function maskSource(m: Mask, ctx: Ctx): string {
-  const { width: W, height: H, fps, length } = ctx;
+export function maskSource(m: Mask, ctx: Ctx, once = false): string {
+  const { width: W, length } = ctx;
   const u = "(X/W)";
   const v = "(Y/H)";
   // A value moving from `a` to `b` over the clip.
@@ -98,7 +118,7 @@ export function maskSource(m: Mask, ctx: Ctx): string {
   }
   const value = m.invert ? `(1-${inside})` : inside;
   const soft = m.feather ? `,gblur=sigma=${f(m.feather * W)}` : "";
-  return `color=c=black:s=${W}x${H}:r=${fps}:d=${f(length)},format=gray,geq=lum='255*${value}'${soft}`;
+  return `${black(ctx)}${once ? ",trim=end_frame=1" : ""},geq=lum='255*${value}'${soft}`;
 }
 
 /** `v` checked as a path: [{at, x, y}], at rising, x and y 0-1. */
