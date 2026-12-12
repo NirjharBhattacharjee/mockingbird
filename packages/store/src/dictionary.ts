@@ -181,11 +181,17 @@ export function namesFor(
       return 1 - distance(x, y) / Math.max(x.length, y.length);
     };
 
+    // Breaks a tie on sound: how close a span's letters are to the term's.
+    const spelled = (a: string, t: (typeof terms)[number]) => {
+      const x = lettersOf(a);
+      return 1 - distance(x, t.letters) / Math.max(x.length, t.letters.length, 1);
+    };
+
     const words = text.split(/(\s+)/);
     const isWord = (i: number) => i % 2 === 0 && words[i] !== "";
     for (let i = 0; i < words.length; i += 2) {
       if (!isWord(i)) continue;
-      let best: { term: string; score: number; end: number } | undefined;
+      let best: { term: string; score: number; end: number; spelled: number } | undefined;
       for (const t of terms) {
         const spans = [t.words - 1];
         for (let extra = 0; extra <= MAX_EXTRA_WORDS; extra++) spans.push(t.words + extra);
@@ -199,16 +205,31 @@ export function namesFor(
           const whole = like(candidate, t);
           const extra = Math.max(0, span - t.words);
           const score = whole - extra * EXTRA_WORD_PENALTY;
-          if (score < threshold || (best && score <= best.score)) continue;
+          const close = spelled(candidate, t);
+          // A soundless last word ties with the span without it: spelling decides ("Socket IO").
+          if (
+            score < threshold ||
+            (best && (score < best.score || (score === best.score && close <= best.spelled)))
+          )
+            continue;
           if (span > 1) {
             // Every word in the span has to earn its place: if dropping the one
-            // at either end matches the term better, that word isn't part of the
-            // name ("and Siddharth Mukherjee").
-            const withoutFirst = like(words.slice(i + 2, end + 1).join(""), t);
-            const withoutLast = like(words.slice(i, end - 1).join(""), t);
-            if (whole < withoutFirst || whole < withoutLast) continue;
+            // at either end matches the term as well or better, that word isn't
+            // part of the name ("and Siddharth Mukherjee"). A word with no sound,
+            // like "I", changes nothing, so it ties (#505): then the spelling
+            // decides, keeping the "Eau" of "Eau Claire" but not the "I" of
+            // "I use Catppuccin".
+            const loses = (rest: string) => {
+              const without = like(rest, t);
+              return whole < without || (whole === without && close <= spelled(rest, t));
+            };
+            if (
+              loses(words.slice(i + 2, end + 1).join("")) ||
+              loses(words.slice(i, end - 1).join(""))
+            )
+              continue;
           }
-          best = { term: t.term + trailing, score, end };
+          best = { term: t.term + trailing, score, end, spelled: close };
         }
       }
       if (best) {

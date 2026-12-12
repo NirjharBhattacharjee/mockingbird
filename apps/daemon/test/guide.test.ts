@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { guide, INSTRUCTIONS, PLUGIN, playbooks } from "../src/guide.ts";
 import { handle } from "../src/mcp/server.ts";
@@ -33,6 +35,43 @@ test("a playbook comes with its folder, without its front matter", () => {
   expect(text).not.toContain("description:");
 });
 
+test("a section is only that heading's part of the playbook (#356)", () => {
+  const whole = guide("look");
+  const part = guide("look", PLUGIN, "settle the MOOD");
+  expect(part).toStartWith("Playbook: look. Its folder,");
+  expect(part).toContain("## 2. Settle the mood with the user");
+  // It stops at the next heading at its level, and takes its subheadings with it.
+  expect(part).not.toContain("## 3. Invent three looks");
+  expect(guide("look", PLUGIN, "Invent three")).toContain("### Never");
+  expect(part.length).toBeLessThan(whole.length / 4);
+  expect(() => guide("look", PLUGIN, "nothing like this")).toThrow(
+    'No section "nothing like this" in look. Headings: # Look; ## 1. Read the video;',
+  );
+});
+
+test("a heading inside a code block isn't a section", () => {
+  const dir = mkdtempSync(join(tmpdir(), "guide-"));
+  mkdirSync(join(dir, "skills", "demo"), { recursive: true });
+  writeFileSync(
+    join(dir, "skills", "demo", "SKILL.md"),
+    "---\nname: demo\n---\n# Demo\n## One\n```sh\n# a comment\n```\nstill one\n## Two\nlast\n",
+  );
+  expect(guide("demo", dir, "one")).toEndWith("## One\n```sh\n# a comment\n```\nstill one");
+  expect(() => guide("demo", dir, "a comment")).toThrow("Headings: # Demo; ## One; ## Two.");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a heading ending in # keeps it, and a ``` line inside ~~~ stays fenced", () => {
+  const dir = mkdtempSync(join(tmpdir(), "guide-"));
+  mkdirSync(join(dir, "skills", "demo"), { recursive: true });
+  writeFileSync(
+    join(dir, "skills", "demo", "SKILL.md"),
+    "---\nname: demo\n---\n# Demo ##\n## Using C#\n~~~\n```\n# not a heading\n~~~\n## Two\n",
+  );
+  expect(() => guide("demo", dir, "nothing")).toThrow("Headings: # Demo; ## Using C#; ## Two.");
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("an unknown topic names the ones there are", () => {
   expect(() => guide("color")).toThrow(
     'No playbook "color". Topics: brief, captions, cocktail, color-grade, faceless-tutorial, hooks,',
@@ -65,6 +104,7 @@ test("MCP clients can discover and read the product-demo playbook without media 
           inputSchema: expect.objectContaining({
             properties: {
               topic: { type: "string", enum: expect.arrayContaining(["product-demo"]) },
+              section: expect.objectContaining({ type: "string" }),
             },
           }),
         }),
@@ -86,6 +126,31 @@ test("MCP clients can discover and read the product-demo playbook without media 
     },
   });
   expect(reply).not.toHaveProperty("result.isError");
+  const part = await handle(
+    {
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "guide", arguments: { topic: "look", section: "Never" } },
+    },
+    tools,
+  );
+  expect(part).toMatchObject({
+    result: { content: [{ type: "text", text: expect.stringContaining("### Never") }] },
+  });
+  const whole = await handle(
+    {
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "guide", arguments: { topic: "look", section: null } },
+    },
+    tools,
+  );
+  expect(whole).toMatchObject({
+    result: { content: [{ type: "text", text: expect.stringContaining("# Look") }] },
+  });
+  expect(whole).not.toHaveProperty("result.isError");
 });
 
 test("every client is told to ask the vibe and get the look approved (#264)", () => {

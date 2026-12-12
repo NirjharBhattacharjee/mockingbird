@@ -981,6 +981,11 @@ exports[`every tool's name, description and input schema 1`] = `
     "description": "How to edit with these tools: one job's playbook, from mockingbird's plugin. Call it before an edit and follow it. Topics: <topics>.",
     "inputSchema": {
       "properties": {
+        "section": {
+          "description": "Only the part under the first heading containing this, case ignored, e.g. "Never". Leave out for the whole playbook; a section it doesn't have lists its headings.",
+          "maxLength": 200,
+          "type": "string",
+        },
         "topic": {
           "enum": [
             "<topics>",
