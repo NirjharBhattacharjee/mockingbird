@@ -118,6 +118,20 @@ describe("correctNames", () => {
     expect(correctNames("I use cat puck daily", dictionary)).toBe("I use Catppuccin daily");
   });
 
+  test("keeps a term's soundless first or last word once", () => {
+    const names = parseDictionary("Eau Claire\nAya Nakamura\nSocket IO\nSiddharth Mukherjee");
+    for (const sentence of [
+      "we went to Eau Claire today",
+      "Aya Nakamura sings",
+      "Socket IO works",
+      "Siddharth Mukherjee spoke",
+    ]) {
+      expect(correctNames(sentence, names)).toBe(sentence);
+    }
+    expect(correctNames("Socket Io works", names)).toBe("Socket IO works");
+    expect(correctNames("cat puck in is nice", dictionary)).toBe("Catppuccin is nice");
+  });
+
   test("leaves ordinary words that merely rhyme alone", () => {
     for (const sentence of [
       "The llama and the cat sat on a mat.",

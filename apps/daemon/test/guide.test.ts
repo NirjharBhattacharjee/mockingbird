@@ -61,6 +61,17 @@ test("a heading inside a code block isn't a section", () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("a heading ending in # keeps it, and a ``` line inside ~~~ stays fenced", () => {
+  const dir = mkdtempSync(join(tmpdir(), "guide-"));
+  mkdirSync(join(dir, "skills", "demo"), { recursive: true });
+  writeFileSync(
+    join(dir, "skills", "demo", "SKILL.md"),
+    "---\nname: demo\n---\n# Demo ##\n## Using C#\n~~~\n```\n# not a heading\n~~~\n## Two\n",
+  );
+  expect(() => guide("demo", dir, "nothing")).toThrow("Headings: # Demo; ## Using C#; ## Two.");
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("an unknown topic names the ones there are", () => {
   expect(() => guide("color")).toThrow(
     'No playbook "color". Topics: brief, captions, cocktail, color-grade, faceless-tutorial, hooks,',
@@ -127,6 +138,19 @@ test("MCP clients can discover and read the product-demo playbook without media 
   expect(part).toMatchObject({
     result: { content: [{ type: "text", text: expect.stringContaining("### Never") }] },
   });
+  const whole = await handle(
+    {
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "guide", arguments: { topic: "look", section: null } },
+    },
+    tools,
+  );
+  expect(whole).toMatchObject({
+    result: { content: [{ type: "text", text: expect.stringContaining("# Look") }] },
+  });
+  expect(whole).not.toHaveProperty("result.isError");
 });
 
 test("every client is told to ask the vibe and get the look approved (#264)", () => {

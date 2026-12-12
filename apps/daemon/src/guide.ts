@@ -45,10 +45,12 @@ export function playbooks(plugin = PLUGIN): Playbook[] {
 
 /** A playbook's headings, outside code blocks: each one's level, title and line. */
 function headings(lines: string[]): { level: number; title: string; line: number }[] {
-  let fenced = false;
+  let fence = ""; // the opening fence's character, while inside one
   return lines.flatMap((text, line) => {
-    if (/^\s*(```|~~~)/.test(text)) fenced = !fenced;
-    const match = fenced ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
+    const marker = /^\s*(```|~~~)/.exec(text)?.[1]?.[0] ?? "";
+    if (marker && (!fence || marker === fence)) fence = fence ? "" : marker;
+    // A closing run of #s is dropped only after a space: "## Using C#" keeps its #.
+    const match = fence || marker ? null : /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(text);
     return match ? [{ level: match[1]?.length ?? 1, title: match[2] ?? "", line }] : [];
   });
 }

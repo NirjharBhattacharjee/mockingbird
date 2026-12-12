@@ -2394,7 +2394,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
         required: ["topic"],
       },
       run: async (a) =>
-        guide(String(a.topic), PLUGIN, a.section === undefined ? undefined : String(a.section)),
+        guide(String(a.topic), PLUGIN, a.section == null ? undefined : String(a.section)),
     },
     {
       name: "status",
