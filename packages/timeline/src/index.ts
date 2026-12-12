@@ -598,7 +598,7 @@ export function check(v: unknown): Project {
       fail(
         `clips[${i}].lead is ${c.lead} s, but here it has to be more than ${ms(lowest)} and less than ${ms(highest)}: ` +
           `${short}'s sound would run out. lead is in seconds of the finished video, after speed; ` +
-          `make it smaller or ${short} longer`,
+          `make it ${c.lead >= highest ? "smaller" : "larger"} or ${short} longer`,
       );
     }
   }

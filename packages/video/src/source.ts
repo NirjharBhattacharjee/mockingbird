@@ -144,9 +144,11 @@ export async function probeVideoSource(
   if (metadata.width * metadata.height > 40_000_000)
     throw new Error("Video dimensions exceed 40 megapixels.");
   const reportedDuration = Number(formatTiming.duration);
-  // CSV, not JSON: about a sixth the size, so a two-hour 60 fps source stays
-  // well under runBoundedProcess's 64 MB cap and MAX_FRAMES is the real limit.
-  // Each line is pts,duration,width,height; `side_data=` leaves out a frame's side data.
+  // CSV, not JSON: about a third the size, so a two-hour 60 fps source stays under
+  // runBoundedProcess's 64 MB cap and MAX_FRAMES is the real limit.
+  // Each line is key=value pairs, parsed by key, because ffprobe leaves out an entry
+  // it doesn't know: before FFmpeg 6.0 a frame has pkt_duration and no duration.
+  // `side_data=` keeps side data off the line; a display matrix would otherwise span lines.
   const csv = (
     await runBoundedProcess(
       [
@@ -159,9 +161,9 @@ export async function probeVideoSource(
         "v:0",
         "-show_frames",
         "-show_entries",
-        "frame=pts,duration,width,height:side_data=",
+        "frame=pts,duration,pkt_duration,width,height:side_data=",
         "-of",
-        "csv=p=0",
+        "csv=p=0:nk=0",
         path,
       ],
       deadline,
@@ -174,12 +176,17 @@ export async function probeVideoSource(
       .split("\n")
       .filter((line) => line.trim())
       .map((line) => {
-        const [pts, duration, width, height] = line.split(",");
+        const f = new Map(
+          line.split(",").map((pair) => {
+            const i = pair.indexOf("=");
+            return [pair.slice(0, i), pair.slice(i + 1)];
+          }),
+        );
         return {
-          pts: field(pts),
-          duration: field(duration),
-          width: field(width),
-          height: field(height),
+          pts: field(f.get("pts")),
+          duration: field(f.get("duration")) ?? field(f.get("pkt_duration")),
+          width: field(f.get("width")),
+          height: field(f.get("height")),
         };
       }),
   };
