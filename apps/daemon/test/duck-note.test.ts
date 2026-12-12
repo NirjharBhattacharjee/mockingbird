@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,12 +34,15 @@ describe.skipIf(!Bun.which("ffmpeg"))("the ducking note (needs ffmpeg)", () => {
   const bed = join(dir, "bed.wav");
   const silent = join(dir, "silent.mp4");
   const spoken = join(dir, "spoken.mp4");
-  ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:duration=2", bed);
-  ffmpeg("-f", "lavfi", "-i", "testsrc=size=160x96:rate=10:duration=1", silent);
-  ffmpeg(
-    ...["-f", "lavfi", "-i", "testsrc=size=160x96:rate=10:duration=1"],
-    ...["-f", "lavfi", "-i", "sine=frequency=330:duration=1", "-shortest", spoken],
-  );
+  // In beforeAll, not the describe body: bun runs the body even when skipIf skips its tests.
+  beforeAll(() => {
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:duration=2", bed);
+    ffmpeg("-f", "lavfi", "-i", "testsrc=size=160x96:rate=10:duration=1", silent);
+    ffmpeg(
+      ...["-f", "lavfi", "-i", "testsrc=size=160x96:rate=10:duration=1"],
+      ...["-f", "lavfi", "-i", "sine=frequency=330:duration=1", "-shortest", spoken],
+    );
+  });
   const run = (path: string, out: string) =>
     render.run({
       path,
