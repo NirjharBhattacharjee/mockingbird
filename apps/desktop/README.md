@@ -24,6 +24,26 @@ from the repo two folders up. Bun is looked for on the `PATH`, then in
 `~/.bun/bin`. `MOCKINGBIRD_ENGINE` (a JSON array of argv) replaces the whole
 command.
 
+## Build the Mac app
+
+```sh
+bun run dist             # out/mockingbird-<version>-<arch>.dmg
+bun test/smoke.ts --packaged   # the smoke run on the built app
+```
+
+electron-builder packs the app from the Electron in `node_modules`, with
+`build/icon.png` (the logo on a rounded square) as its icon, and
+`build/sign.cjs` signs it ad hoc, because Apple Silicon won't open an app whose
+signature electron-builder broke. There's no Apple identity, no notarizing and
+no publishing. A dmg built on this Mac opens with a double-click; one
+downloaded from elsewhere needs right-click, Open the first time.
+
+The built app has no checkout around it, so it runs `mockingbird workspace
+--port 0 --json` instead, finding `mockingbird` on the `PATH` or in
+`~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`. It adds those folders
+to the engine's `PATH` too, since an app started from the Finder gets a short
+one. The command's checkout must have the workspace (it's on `staging`).
+
 Other scripts: `bun run typecheck`, and `bun run smoke`, which opens the
 window on a stub engine, waits for the page's ready signal, checks the desktop
 bridge, saves a screenshot with `--screenshot <file>`, and checks the engine
@@ -56,4 +76,4 @@ so the page only gets paths a person picked (`test/picks.test.ts` checks it).
 - No updater, no crash reporter, no analytics, no network call of its own.
 - No editing logic and no page of its own. If the engine can't start it shows
   a dialog with the end of the engine's log, and quits.
-- No packaging yet. Installers come in a later phase.
+- Only a Mac build so far. Windows, Linux and a CI build are #468.

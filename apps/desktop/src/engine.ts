@@ -21,16 +21,28 @@ export type Engine = {
 const START_TIMEOUT_MS = 30_000;
 const TAIL_LINES = 15;
 
-/** An app started from the Finder has a short PATH, so ~/.bun/bin is tried too. */
-function findBun(): string {
-  const exe = process.platform === "win32" ? "bun.exe" : "bun";
-  const dirs = [...(process.env.PATH ?? "").split(delimiter), join(homedir(), ".bun", "bin")];
-  for (const dir of dirs) if (dir && existsSync(join(dir, exe))) return join(dir, exe);
-  throw new Error("Bun isn't installed, or isn't on the PATH.");
+/** An app started from the Finder has a short PATH, so the usual install folders are tried too. */
+const home = homedir();
+const SEARCH = [
+  ...(process.env.PATH ?? "").split(delimiter),
+  join(home, ".bun", "bin"),
+  join(home, ".local", "bin"),
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+].filter(Boolean);
+
+function find(name: string, missing: string): string {
+  const exe = process.platform === "win32" ? `${name}.exe` : name;
+  for (const dir of SEARCH) if (existsSync(join(dir, exe))) return join(dir, exe);
+  throw new Error(missing);
 }
 
-/** MOCKINGBIRD_ENGINE, a JSON array of argv, replaces the command (the smoke test uses it). */
-function command(repo: string): string[] {
+/**
+ * MOCKINGBIRD_ENGINE, a JSON array of argv, replaces the command (the smoke test uses it).
+ * In development the engine is the checkout's; an installed app has no checkout around it,
+ * so it runs the installed `mockingbird` command, which finds its own.
+ */
+function command(repo: string | undefined): string[] {
   const override = process.env.MOCKINGBIRD_ENGINE;
   if (override) {
     const argv: unknown = JSON.parse(override);
@@ -39,14 +51,12 @@ function command(repo: string): string[] {
     }
     return argv;
   }
-  return [
-    findBun(),
-    join(repo, "apps", "daemon", "src", "cli.ts"),
-    "workspace",
-    "--port",
-    "0",
-    "--json",
-  ];
+  const tail = ["workspace", "--port", "0", "--json"];
+  if (!repo) {
+    return [find("mockingbird", "mockingbird isn't installed, or isn't on the PATH."), ...tail];
+  }
+  const bun = find("bun", "Bun isn't installed, or isn't on the PATH.");
+  return [bun, join(repo, "apps", "daemon", "src", "cli.ts"), ...tail];
 }
 
 /** The page may only be on this computer; a wrong line from the engine must not point the window elsewhere. */
@@ -61,13 +71,20 @@ function pageUrl(line: string): string {
 }
 
 /** Starts the engine and waits for the line that says where it listens. Rejects with a sentence and the stderr tail. */
-export function startEngine(repo: string): Promise<Engine> {
+/** `repo` is the checkout in development, undefined in an installed app. */
+export function startEngine(repo: string | undefined): Promise<Engine> {
   return new Promise((resolve, reject) => {
     let child: ChildProcess;
     try {
       const [file, ...args] = command(repo);
       // stdin stays an open pipe, never written to: the engine quits when it closes.
-      child = spawn(file as string, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      // The engine looks for bun and ffmpeg on the PATH, which the Finder keeps short.
+      const env = { ...process.env, PATH: SEARCH.join(delimiter) };
+      child = spawn(file as string, args, {
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
+      });
     } catch (e) {
       reject(new Error(e instanceof Error ? e.message : String(e)));
       return;
