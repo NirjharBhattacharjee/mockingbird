@@ -17,7 +17,7 @@ sources so an inspection rectangle cannot silently target different pixels.
 limits the source interval. The output keeps the source size and sound. A
 source over 4,096 pixels a side, or one whose frame size changes partway, is
 refused: normalize it first. Text is drawn in Inter, which
-`mockingbird models pull chrome` downloads.
+`mockingbird models pull chrome` downloads, unless `look` names another font.
 
 Every frame is drawn in Chrome, so this is slower than `render`, with no
 segment cache. With a mask, a box, text and a camera move, 1080p30 took 10.7 s
@@ -42,3 +42,13 @@ For `text`, x and y are output pixels. Supply literal `text`, optional `size`
 and `color` as #RRGGBB. Newlines are supported. The browser draws text without
 ffmpeg's drawtext filter. Text stays fixed while the camera moves. Make space
 for it in the frame; it is not an automatic caption layout engine.
+
+`look` sets the colours and font for whatever a mark doesn't set with its own
+`color`: `background` around the footage (default #111111), `accent` for box
+and click lines (#ff397f), `mask` (#000000), `text` (#ffffff), `pill` behind
+each text line (black at 80%), `shade` outside a spotlight (black at 65%), and
+`font` (Inter). Colours are #RRGGBB; `pill` and `shade` may add two digits of
+opacity, as #RRGGBBAA. A font Chrome doesn't have falls back to its default.
+These defaults live in the engine (`apps/daemon/src/screen/look.ts`); the motion
+package draws only what it's given. Leaving `look` out draws exactly what
+screen_render drew before it existed.

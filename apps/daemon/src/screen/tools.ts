@@ -7,6 +7,7 @@ import { MAX_SAMPLES, MAX_SECONDS } from "./inspection/common.ts";
 import { screenChanges, screenFrames } from "./inspection/frames.ts";
 import { screenPrivacy } from "./inspection/privacy.ts";
 import { screenWatch } from "./inspection/watch.ts";
+import { SCREEN_DEFAULTS } from "./look.ts";
 import { type Motion, normalizeRecording, probeRecording, renderRecording } from "./render.ts";
 import { NORMALIZE_INPUT, RENDER_INPUT } from "./screen.schema.ts";
 
@@ -35,7 +36,7 @@ async function render(motion: Motion, a: Record<string, unknown>) {
     (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0 || duration > 7200)
   )
     throw new Error("duration must be positive and at most 7200 seconds");
-  const options = screenOptions(a);
+  const options = screenOptions(a, SCREEN_DEFAULTS);
   const out = resolve(a.out);
   writeInThread("screen_render", { renders: [out] }, "Give `out`");
   const path = resolve(a.path);

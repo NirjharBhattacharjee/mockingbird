@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { renderHtml, screenOptions, screenPage } from "@mockingbird/motion";
 import { mcpTools } from "../../src/mcp/tools.ts";
 import { findChrome } from "../../src/models.ts";
+import { SCREEN_DEFAULTS } from "../../src/screen/look.ts";
 import { normalizeRecording } from "../../src/screen/render.ts";
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("source-pixel screen rendering", () => {
@@ -251,21 +252,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("source-pixel screen rende
       writeFileSync(
         script,
         screenPage(
-          screenOptions({
-            camera,
-            overlays: [
-              {
-                kind,
-                from: 0,
-                to: 2,
-                x: 460,
-                y: 170,
-                w: 40,
-                h: 20,
-                color: kind === "box" ? "#ff0000" : "#000000",
-              },
-            ],
-          }),
+          screenOptions(
+            {
+              camera,
+              overlays: [
+                {
+                  kind,
+                  from: 0,
+                  to: 2,
+                  x: 460,
+                  y: 170,
+                  w: 40,
+                  h: 20,
+                  color: kind === "box" ? "#ff0000" : "#000000",
+                },
+              ],
+            },
+            SCREEN_DEFAULTS,
+          ),
         ),
       );
       await renderHtml(script, {
