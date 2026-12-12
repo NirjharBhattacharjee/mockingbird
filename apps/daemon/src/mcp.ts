@@ -25,6 +25,7 @@ import {
   hanOrder,
   lineOf,
   parseSrt,
+  toSrt,
 } from "@mockingbird/captions";
 import type { MusicParams, PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
@@ -1572,7 +1573,8 @@ async function renderCut(
     sidecar = !!text && !images && !burn;
     target = outputFor(named, out, sidecar, kind, soundOnly ? ".m4a" : ".mp4");
     const srt = text && !images ? join(dir, CAPTIONS) : undefined;
-    if (srt) writeFileSync(srt, `${text}\n`);
+    // One cue a word for libass and other players, which can't light a word in a page (#354).
+    if (srt) writeFileSync(srt, `${toSrt(cues)}\n`);
     const gain =
       audio && sounds.length
         ? await speechGain(
@@ -2209,7 +2211,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           captions: {
             type: "string",
             description:
-              "SRT text timed to the finished video, not the source: subtract each clip's start, and add the length of the clips before it. Drawn onto the picture, white with a black outline; a word written *like this* is drawn yellow, for word-by-word captions with the spoken word lit. If they can't be drawn here, a subtitle track and an .srt file beside the video.",
+              "SRT text timed to the finished video, not the source: subtract each clip's start, and add the length of the clips before it. Drawn onto the picture, white with a black outline; a word written *like this* is drawn yellow, and in a cue whose words carry their start, `so <00:00:00,320>this`, as `captions` writes it, each word is drawn yellow from its time to the next's. If they can't be drawn here, a subtitle track and an .srt file beside the video.",
           },
           captionsY: {
             type: "number",

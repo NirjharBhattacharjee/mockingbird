@@ -6,43 +6,7 @@ import { type Line, linePage, wordsOf } from "./page.ts";
 
 export { CAPTION_FONTS, findFont, fontChoices, libraryFace, libraryFonts } from "./fonts.ts";
 export { type Line, lineOf, linePage, type Placed, pieces } from "./page.ts";
-
-/** One caption: its text, and when it shows, in seconds. */
-export type Cue = { start: number; end: number; text: string };
-
-/** `01:02:03,450` or `02:03.45` in seconds; undefined if it isn't a time. */
-function srtTime(text: string): number | undefined {
-  const m = /(?:(\d+):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})/.exec(text);
-  if (!m) return undefined;
-  const [, h = "0", min = "0", s = "0", ms = "0"] = m;
-  return Number(h) * 3600 + Number(min) * 60 + Number(s) + Number(ms.padEnd(3, "0")) / 1000;
-}
-
-/**
- * The cues in SRT text. A cue without a time line, without text, or that
- * ends before it starts is left out. Tags like `<i>` are dropped, since the
- * captions are drawn in one style.
- */
-export function parseSrt(srt: string): Cue[] {
-  return srt
-    .replace(/\r/g, "")
-    .split(/\n[ \t]*\n/)
-    .flatMap((block) => {
-      const lines = block.trim().split("\n");
-      const at = lines.findIndex((line) => line.includes("-->"));
-      const [from = "", to = ""] = (lines[at] ?? "").split("-->");
-      const start = srtTime(from);
-      const end = srtTime(to);
-      const text = lines
-        .slice(at + 1)
-        .join("\n")
-        .replace(/<[^>]*>/g, "")
-        .trim();
-      return at >= 0 && start !== undefined && end !== undefined && end > start && text
-        ? [{ start, end, text }]
-        : [];
-    });
-}
+export { type Cue, parseSrt, srtClock, toSrt } from "./srt.ts";
 
 /**
  * Chinese, Japanese and Korean share Han characters, drawn in each one's own
