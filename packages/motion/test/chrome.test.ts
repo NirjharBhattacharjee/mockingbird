@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readable } from "../src/chrome.ts";
+import { launchChrome, readable } from "../src/chrome.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "readable-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -43,4 +43,13 @@ test("only a local file, and any one when no folders are given (#157)", () => {
   expect(readable("file://127.0.0.1/etc/hosts")).toBe(false);
   expect(readable("http://127.0.0.1/", [own])).toBe(false);
   expect(readable("not a url", [own])).toBe(false);
+});
+
+test("a Chrome that isn't there is named, with the next step (#518)", async () => {
+  const missing = join(dir, "no-such-chrome");
+  const error = await launchChrome(missing).catch((e: Error) => e);
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).toContain(missing);
+  expect((error as Error).message).toContain("mockingbird setup");
+  expect((error as Error).message).toContain("MOCKINGBIRD_CHROME");
 });
