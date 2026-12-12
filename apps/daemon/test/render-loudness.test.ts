@@ -33,3 +33,21 @@ test("a source needing 30 dB after rounding to 0.1 is not called clamped (#508)"
     "level gain clamped at 30 dB for over.mp4 (-44.1 LUFS, +30 dB)",
   );
 });
+
+test("level measures up to four sources at once, each once, in order (#330)", async () => {
+  let running = 0;
+  let most = 0;
+  const asked: string[] = [];
+  const paths = ["/1.mp4", "/2.mp4", "/1.mp4", "/3.mp4", "/4.mp4", "/5.mp4", "/6.mp4"];
+  const gains = await levelGains(paths, -14, async (p) => {
+    asked.push(p);
+    most = Math.max(most, ++running);
+    await Bun.sleep(5);
+    running--;
+    return -20 - Number(p[1]);
+  });
+  expect(most).toBe(4);
+  expect(asked.sort()).toEqual(["/1.mp4", "/2.mp4", "/3.mp4", "/4.mp4", "/5.mp4", "/6.mp4"]);
+  expect([...gains.keys()]).toEqual(["/1.mp4", "/2.mp4", "/3.mp4", "/4.mp4", "/5.mp4", "/6.mp4"]);
+  expect(gains.get("/6.mp4")).toEqual({ measured: -26, db: 12 });
+});

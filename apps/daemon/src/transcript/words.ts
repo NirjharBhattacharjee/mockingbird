@@ -57,6 +57,18 @@ export function uncovered(needed: Span[], covered: Span[]): Span[] {
   return out.filter((s) => s.to - s.from > 0.01);
 }
 
+/** The index of the first of `sorted` that `past` holds for, as `past` goes false to true; its length if none. */
+function firstIndex<T>(sorted: T[], past: (t: T) => boolean): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (past(sorted[mid] as T)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
 /**
  * Each word's start and end from where DTW put it and the silences around
  * it: it starts where the last silence before its first point ends, and
@@ -74,8 +86,11 @@ export function align(words: (Word & { at?: [number, number] })[], gaps: Span[])
     const [first, last] = at;
     const prev = words[i - 1]?.at?.[1];
     const next = words[i + 1]?.at?.[0];
-    const before = gaps.filter((g) => g.to <= first && (prev === undefined || g.to >= prev)).at(-1);
-    const after = gaps.find((g) => g.from >= last && (next === undefined || g.from <= next));
+    // `gaps` are sorted and apart (from `union`), so a binary search finds each (#335).
+    const b = gaps[firstIndex(gaps, (g) => g.to > first) - 1];
+    const before = b && (prev === undefined || b.to >= prev) ? b : undefined;
+    const a = gaps[firstIndex(gaps, (g) => g.from >= last)];
+    const after = a && (next === undefined || a.from <= next) ? a : undefined;
     const from = before
       ? before.to
       : prev === undefined

@@ -1823,14 +1823,20 @@ const PROXY_OVER = 1080;
  * hour-long source isn't converted for a two-minute edit (#167).
  */
 async function proxied(clips: Clip[]): Promise<Clip[]> {
-  const sides = new Map<string, number>();
+  // Each source probed once and each proxy made once, two clips at a time (#330).
+  const sides = new Map<string, Promise<number>>();
+  const made = new Map<string, Promise<void>>();
   const out: Clip[] = [];
-  for (const c of clips) {
+  await inBatches(clips, 2, async (c, i) => {
     const path = c.path as string;
-    if (!sides.has(path)) sides.set(path, (await probe(path)).side);
-    if ((sides.get(path) ?? 0) <= PROXY_OVER) {
-      out.push(c);
-      continue;
+    if (!sides.has(path))
+      sides.set(
+        path,
+        probe(path).then((p) => p.side),
+      );
+    if (((await sides.get(path)) ?? 0) <= PROXY_OVER) {
+      out[i] = c;
+      return;
     }
     const { from, to } = opened(c);
     const { size, mtimeMs } = statSync(path);
@@ -1839,36 +1845,41 @@ async function proxied(clips: Clip[]): Promise<Clip[]> {
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
-    if (!existsSync(file)) {
-      mkdirSync(dirname(file), { recursive: true });
-      const temp = `${file}.${process.pid}.tmp.mp4`;
-      await ffmpeg(
-        [
-          ...["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", path],
-          ...[
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a:0?",
-            "-vf",
-            "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
-          ],
-          ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
-          ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
-        ],
-        `make a draft proxy of ${path}`,
-      );
-      renameSync(temp, file);
-    }
+    if (!made.has(file)) made.set(file, makeProxy(path, from, to, file));
+    await made.get(file);
     // The proxy starts where the clip's input opened, and can end a frame short of it.
     const length = (await probe(file)).seconds;
     const moved = (r: { from: number; to: number }) => ({
       from: r.from - from,
       to: Math.min(r.to - from, length),
     });
-    out.push({ ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) });
-  }
+    out[i] = { ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) };
+  });
   return out;
+}
+
+/** A 720-line H.264 proxy of `path` from `from` to `to` seconds at `file`, unless one is there. */
+async function makeProxy(path: string, from: number, to: number, file: string) {
+  if (existsSync(file)) return;
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp.mp4`;
+  await ffmpeg(
+    [
+      ...["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", path],
+      ...[
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-vf",
+        "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
+      ],
+      ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
+      ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
+    ],
+    `make a draft proxy of ${path}`,
+  );
+  renameSync(temp, file);
 }
 
 /**
