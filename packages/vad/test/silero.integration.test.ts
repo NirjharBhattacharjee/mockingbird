@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readWavFile } from "@mockingbird/audio";
-import { detectSpeech, SileroVad, trimToSpeech } from "../src/index.ts";
+import { detectSpeech, SileroVad } from "../src/index.ts";
 
 const modelsDir = join(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"), "models");
 const fixtures = join(import.meta.dir, "../../../bench/fixtures");
@@ -18,9 +18,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("SileroVad (integration)",
     const audio = await readWavFile(join(fixtures, "hello.wav"));
     const segments = await detectSpeech(vad, audio);
     expect(segments.length).toBeGreaterThan(0);
-    const trimmed = trimToSpeech(audio, segments);
-    expect(trimmed.samples.length).toBeGreaterThan(16000);
-    expect(trimmed.samples.length).toBeLessThanOrEqual(audio.samples.length);
   });
 
   test("finds nothing in silence", async () => {

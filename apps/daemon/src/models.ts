@@ -1062,7 +1062,7 @@ export type ModelsDeps = {
   env?: Record<string, string | undefined>;
 };
 
-const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+export const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /** `ggml-large-v3-turbo-q8_0.bin` → `large-v3-turbo Q8_0`. */
 export function speechName(file: string): string {

@@ -4,7 +4,7 @@ export {
   type NormalizeOptions,
   normalizeLoudness,
 } from "./normalize.ts";
-export { concatSamples, Pcm16Decoder, peak, rms } from "./pcm.ts";
+export { peak, rms } from "./pcm.ts";
 export {
   bandShare,
   beat,
@@ -16,7 +16,6 @@ export {
 export { tempo } from "./tempo.ts";
 export {
   decodeWav,
-  durationMs,
   encodeWav,
   type PcmAudio,
   readWavFile,

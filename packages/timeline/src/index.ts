@@ -669,7 +669,7 @@ export function findClip(p: Project, id: unknown): Clip {
 type PathPoint = { at: number; x: number; y: number };
 
 /** `path` with its first `cut` seconds gone: the point it had reached then, at 0, and the rest moved up. */
-export function rebase(path: PathPoint[], cut: number): PathPoint[] {
+function rebase(path: PathPoint[], cut: number): PathPoint[] {
   const next = path.findIndex((q) => q.at > cut);
   if (next < 0) return [{ ...(path.at(-1) as PathPoint), at: 0 }];
   const rest = path.slice(next).map((q) => ({ ...q, at: ms(q.at - cut) }));
@@ -1174,17 +1174,32 @@ export function apply(
   return { project: check(next), notes };
 }
 
-/** Each clip's start in the finished video, by id, and the video's length. */
-export function starts(p: Project): { at: Map<string, number>; length: number } {
-  const at = new Map<string, number>();
+/**
+ * Each clip's start in the finished video: a clip lasts its source stretch
+ * over its speed, and one with a transition starts that much before the
+ * clip ahead of it ends.
+ */
+export function clipStarts(
+  clips: { from: number; to: number; speed?: number; transition?: { duration: number } }[],
+): number[] {
+  const out: number[] = [];
   let length = 0;
-  for (const c of p.clips) {
-    // A transition starts the clip over the end of the one before.
+  for (const c of clips) {
     const start = Math.max(0, length - (c.transition?.duration ?? 0));
-    at.set(c.id, start);
+    out.push(start);
     length = start + lengthOf(c);
   }
-  return { at, length };
+  return out;
+}
+
+/** Each clip's start in the finished video, by id, and the video's length. */
+export function starts(p: Project): { at: Map<string, number>; length: number } {
+  const from = clipStarts(p.clips);
+  const last = p.clips.at(-1);
+  return {
+    at: new Map(p.clips.map((c, i) => [c.id, from[i] as number])),
+    length: last ? (from.at(-1) as number) + lengthOf(last) : 0,
+  };
 }
 
 /** `m:ss.cc`, to the hundredth of a second. */

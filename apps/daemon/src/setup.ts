@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { type Agent, agents } from "./agents.ts";
 import { playbooks } from "./guide.ts";
-import { findChrome, MODEL_FILES, missingFonts, pinnedChrome } from "./models.ts";
+import { findChrome, gb, MODEL_FILES, missingFonts, pinnedChrome } from "./models.ts";
 import {
   ASR_MODEL_SETTING,
   FFMPEG_NEEDS,
@@ -122,8 +122,6 @@ function modelThere(mb: string, file: string): boolean {
     return false;
   }
 }
-
-const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /** Every check, in the order `doctor` prints them. `needed` ones decide its exit code. */
 export function checks(deps: SetupDeps = {}): Check[] {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PLUGIN } from "../guide.ts";
@@ -165,11 +165,9 @@ export async function lookBoard(
       ["-i", target, "-vf", `fps=12/${length},scale=480:-2,tile=4x3`, "-frames:v", "1", sheet],
       "make the contact sheet",
     );
-    // Only a look that drew becomes the one the edit's pages import, swapped in
+    // Only a look that drew becomes the one the edit's pages import, moved in
     // whole so a render reading it never sees half a file.
-    const swap = `${module}.${stamp}.tmp`;
-    copyFileSync(mine, swap);
-    renameSync(swap, module);
+    renameSync(mine, module);
   } catch (error) {
     rmSync(sheet, { force: true });
     rmSync(target, { force: true });

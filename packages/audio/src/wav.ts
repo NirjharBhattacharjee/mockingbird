@@ -87,7 +87,3 @@ export function toFloat32(samples: Int16Array): Float32Array {
   for (let i = 0; i < samples.length; i++) out[i] = (samples[i] ?? 0) / 32768;
   return out;
 }
-
-export function durationMs({ sampleRate, samples }: PcmAudio): number {
-  return Math.round((samples.length / sampleRate) * 1000);
-}
