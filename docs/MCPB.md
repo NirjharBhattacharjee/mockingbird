@@ -2,15 +2,15 @@
 
 > **Status:** plan, written 2026-12-12 for
 > [#311](https://github.com/NirjharBhattacharjee/mockingbird/issues/311).
-> Nothing here is built yet. Each task in [§8](#8-tasks) updates this page in
-> the PR that builds it, and moves the facts that outlive the plan into
+> Task 2 (the bundle, its packer and its test) is built; tasks 3 to 5 are
+> not. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
 > [MCP.md](./MCP.md) and [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Claude Desktop installs a local MCP server from a `.mcpb` file by
 double-click. This page plans one for mockingbird, so a Desktop user no
 longer edits `claude_desktop_config.json` by hand.
 
-In short, the bundle is the plugin's launcher in a zip, about 10 KB, one file
+In short, the bundle is the plugin's launcher in a zip, about 43 KB (nearly all of it the icon), one file
 for every OS. It carries no engine. It starts the mockingbird the
 installer put on the computer, and when there isn't one it tells Claude how
 to install it. The reasons are in [§3](#3-the-issues-open-questions).
@@ -138,7 +138,7 @@ playbooks without the plugin.
 ```
 mockingbird.mcpb         a zip
 ├── manifest.json        from mcpb/manifest.json, with the version filled in
-├── icon.png             512x512, made from docs/assets/logo.png
+├── icon.png             512x512 256-colour PNG with transparency, made from docs/assets/logo.png
 ├── launch               plugin/launch, unchanged
 ├── launch.cmd           plugin/launch.cmd, unchanged
 └── launch.ps1           plugin/launch.ps1, unchanged
