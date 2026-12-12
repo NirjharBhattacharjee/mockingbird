@@ -4,13 +4,15 @@
 # it, it answers MCP itself with one tool, `install_mockingbird`, that says
 # how to install it, so the agent can help instead of seeing a server that
 # failed to start. POSIX sh and sed only: nothing else may be installed yet.
-for mb in "$(command -v mockingbird 2>/dev/null)" "$HOME/.local/bin/mockingbird" \
-  /opt/homebrew/bin/mockingbird /usr/local/bin/mockingbird; do
-  if [ -n "$mb" ] && [ -x "$mb" ]; then exec "$mb" mcp; fi
-done
+# A desktop app starts this with a bare PATH (launchd's has no Homebrew folder),
+# so the places the installers put mockingbird, ffmpeg and whisper-server are
+# added after the user's own, which keeps winning.
+PATH="${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+export PATH
+if command -v mockingbird >/dev/null 2>&1; then exec mockingbird mcp; fi
 
 guide="https://raw.githubusercontent.com/NirjharBhattacharjee/mockingbird/main/docs/AGENT_INSTALL.md"
-text="mockingbird isn't installed on this computer, so its editing tools aren't available yet. To install it, follow $guide (it says what it downloads, about 1.1 GB, and how to check each step; ask the person before running it). Or they can run: brew install nirjharbhattacharjee/mockingbird/mockingbird && mockingbird setup. Then restart this agent."
+text="mockingbird isn't installed on this computer, so its editing tools aren't available yet. To install it, follow $guide (it says what it downloads, about 1.1 GB, and how to check each step; ask the person before running it). Or they can run, in Terminal: curl -fsSL https://github.com/NirjharBhattacharjee/mockingbird/releases/latest/download/install.sh | bash. Then restart this agent."
 tool='{"name":"install_mockingbird","description":"mockingbird is not installed yet. Call this to learn how to install it.","inputSchema":{"type":"object","properties":{}}}'
 
 # A string field's value: the last `"$1": "..."` in $2.

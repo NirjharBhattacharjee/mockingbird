@@ -65,8 +65,10 @@ mockingbird's MCP server hands them the same playbooks through its `guide`
 tool. See [mockingbird's MCP.md](../docs/MCP.md).
 
 The plugin starts `mockingbird mcp` itself (`launch`, or `launch.cmd` on
-Windows). Installed before mockingbird is, it offers Claude one tool, `install_mockingbird`, that says
-how to install it. If you already added mockingbird with `claude mcp add` (or
+Windows). A desktop app starts it with a bare PATH, so `launch` adds
+`~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin` after your own. Installed
+before mockingbird is, it offers Claude one tool, `install_mockingbird`, that
+gives the install command. If you already added mockingbird with `claude mcp add` (or
 `mockingbird setup` did), remove that one (`claude mcp remove mockingbird`)
 so Claude doesn't see every tool twice.
 
