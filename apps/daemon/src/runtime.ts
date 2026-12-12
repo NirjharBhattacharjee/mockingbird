@@ -87,7 +87,7 @@ export function findAsrModel(
       // A path, with either separator (Windows writes C:\...), or a name in models/.
       /[\\/]/.test(configured) ? configured : join(models, configured),
       "Whisper model",
-      SETUP_HINT,
+      "\nMOCKINGBIRD_ASR_MODEL names it: point it at a ggml-*.bin model, or unset it to use the default.",
     );
   }
   if (saved) {

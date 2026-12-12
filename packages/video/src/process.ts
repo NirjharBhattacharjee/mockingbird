@@ -40,7 +40,9 @@ export async function runBoundedProcess(
       size += value.length;
       if (size > limit) {
         stop();
-        throw new Error(`${argv[0]} output exceeded the inspection limit.`);
+        throw new Error(
+          `${argv[0]} printed more than ${maxBytes / 1024 / 1024} MB, the inspection limit.`,
+        );
       }
       parts.push(Buffer.from(value));
     }

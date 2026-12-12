@@ -144,30 +144,51 @@ export async function probeVideoSource(
   if (metadata.width * metadata.height > 40_000_000)
     throw new Error("Video dimensions exceed 40 megapixels.");
   const reportedDuration = Number(formatTiming.duration);
-  const frames = JSON.parse(
-    (
-      await runBoundedProcess(
-        [
-          "ffprobe",
-          "-v",
-          "error",
-          "-protocol_whitelist",
-          "file,pipe",
-          "-select_streams",
-          "v:0",
-          "-show_frames",
-          "-show_entries",
-          "frame=pts,duration,width,height",
-          "-of",
-          "json",
-          path,
-        ],
-        deadline,
-      )
-    ).toString(),
-  ) as { frames?: { pts?: number; duration?: number; width?: number; height?: number }[] };
-  if (!frames.frames?.length || frames.frames.length > MAX_FRAMES)
-    throw new Error(`Video must have 1 to ${MAX_FRAMES} timestamped frames.`);
+  // CSV, not JSON: about a sixth the size, so a two-hour 60 fps source stays
+  // well under runBoundedProcess's 64 MB cap and MAX_FRAMES is the real limit.
+  // Each line is pts,duration,width,height; `side_data=` leaves out a frame's side data.
+  const csv = (
+    await runBoundedProcess(
+      [
+        "ffprobe",
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-select_streams",
+        "v:0",
+        "-show_frames",
+        "-show_entries",
+        "frame=pts,duration,width,height:side_data=",
+        "-of",
+        "csv=p=0",
+        path,
+      ],
+      deadline,
+    )
+  ).toString();
+  // ffprobe writes N/A for a value a frame doesn't have.
+  const field = (v: string | undefined) => (v === undefined || v === "N/A" ? undefined : Number(v));
+  const frames = {
+    frames: csv
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => {
+        const [pts, duration, width, height] = line.split(",");
+        return {
+          pts: field(pts),
+          duration: field(duration),
+          width: field(width),
+          height: field(height),
+        };
+      }),
+  };
+  if (!frames.frames.length) throw new Error("Video has no frames ffprobe can read.");
+  if (frames.frames.length > MAX_FRAMES)
+    throw new Error(
+      `Video has ${frames.frames.length} frames; screen tools read at most ${MAX_FRAMES}. ` +
+        "Cut it shorter, or lower its frame rate with screen_normalize's fps.",
+    );
   if (frames.frames.some((f) => !Number.isSafeInteger(f.pts)))
     throw new Error("Video frames have missing or unordered presentation timestamps.");
   // ffmpeg restarts its frame count when the size changes, so `eq(n, …)`

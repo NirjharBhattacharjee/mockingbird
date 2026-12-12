@@ -67,18 +67,24 @@ test("engineStatus says what's installed", async () => {
   const home = mkdtempSync(join(tmpdir(), "mb-status-"));
   expect(await engineStatus(home, () => null, { CLAUDE_CONFIG_DIR: home })).toEqual({
     transcriptionModel: null,
+    transcriptionModelError: expect.stringContaining("mockingbird models pull"),
     vadModel: false,
     ffmpeg: false,
     ffmpegMissing: [],
     whisperServer: false,
     whisperServerError: null,
     chrome: false,
+    chromeMissing: ["Chrome", ...new Set(FONT_FILES.map((f) => f.name))],
     dictionaryWords: 0,
     oldPlugin: null,
   });
   // Chrome alone isn't enough: a render needs every pinned font (#276).
   const chrome = { MOCKINGBIRD_CHROME: process.execPath };
   expect((await engineStatus(home, () => null, chrome)).chrome).toBe(false);
+  // It names what's missing, not just false (#361).
+  expect((await engineStatus(home, () => null, chrome)).chromeMissing).toEqual([
+    ...new Set(FONT_FILES.map((f) => f.name)),
+  ]);
   mkdirSync(join(home, "fonts"));
   for (const f of FONT_FILES) writeFileSync(join(home, "fonts", f.file), "");
   expect((await engineStatus(home, () => null, chrome)).chrome).toBe(true);
@@ -121,10 +127,15 @@ test("engineStatus says what's installed", async () => {
   expect(
     (await engineStatus(home, () => null, { MOCKINGBIRD_ASR_MODEL: elsewhere })).transcriptionModel,
   ).toBe(elsewhere);
+  // One named that isn't there says which file, so the fix is the setting, not a pull (#361).
   expect(
-    (await engineStatus(home, () => null, { MOCKINGBIRD_ASR_MODEL: "/no/ggml-x.bin" }))
-      .transcriptionModel,
-  ).toBeNull();
+    await engineStatus(home, () => null, { MOCKINGBIRD_ASR_MODEL: "/no/ggml-x.bin" }),
+  ).toMatchObject({
+    transcriptionModel: null,
+    transcriptionModelError: expect.stringContaining(
+      "/no/ggml-x.bin\nMOCKINGBIRD_ASR_MODEL names it",
+    ),
+  });
   // One that's there but can't run says why, not "missing".
   const noExec = join(home, "whisper-server");
   writeFileSync(noExec, "");
