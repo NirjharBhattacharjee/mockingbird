@@ -1,8 +1,8 @@
 // The bundle packed, unpacked and started the way Claude Desktop does it,
 // with the loader functions from @anthropic-ai/mcpb that its README says
 // Claude for macOS and Windows use (docs/MCPB.md §7).
-import { beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { getMcpConfigForManifest, unpackExtension } from "@anthropic-ai/mcpb";
@@ -11,9 +11,15 @@ import { pack } from "./mcpb.ts";
 const ROOT = join(import.meta.dir, "..");
 const WIN = process.platform === "win32";
 let server: { command: string; args: string[] };
+const temps: string[] = [];
+
+afterAll(() => {
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true });
+});
 
 beforeAll(async () => {
   const tmp = mkdtempSync(join(tmpdir(), "mb-mcpb-test-"));
+  temps.push(tmp);
   const bundle = join(tmp, "mockingbird.mcpb");
   await pack("v1.2.3", bundle);
   // Desktop's extension folder has a space in it, which `cmd /c` has to survive.
@@ -35,6 +41,7 @@ beforeAll(async () => {
 /** A home with nothing installed, and the env the server starts with. */
 function home(): { dir: string; env: Record<string, string | undefined> } {
   const dir = mkdtempSync(join(tmpdir(), "mb-mcpb-home-"));
+  temps.push(dir);
   const env = WIN
     ? {
         ...process.env,
@@ -73,6 +80,7 @@ async function talk(env: Record<string, string | undefined>, requests: object[])
     }
     if (replies.size === want) break;
   }
+  p.stdin.end();
   p.kill();
   if (replies.size < want) {
     throw new Error(`the server exited ${await p.exited}: ${await new Response(p.stderr).text()}`);
