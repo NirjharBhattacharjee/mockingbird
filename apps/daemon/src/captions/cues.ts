@@ -1,5 +1,5 @@
 import type { AsrWord } from "@mockingbird/asr";
-import { type compile, fixed, lengthOf } from "@mockingbird/timeline";
+import { clipStarts, type compile, fixed } from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
 import { sourceWords } from "../transcript/words.ts";
@@ -12,23 +12,6 @@ export type CueClip = {
   transition?: { type: string; duration: number };
   sound?: { from: number; to: number };
 };
-
-/**
- * Each clip's start in the finished video: a clip lasts its source stretch
- * over its speed, and one with a transition starts that much before the
- * clip ahead of it ends. ponytail: the same sum as render's `timeline`, kept
- * here because captions can't import render; one copy when render moves (#300).
- */
-function starts(clips: CueClip[]): number[] {
-  const out: number[] = [];
-  let length = 0;
-  for (const c of clips) {
-    const start = Math.max(0, length - (c.transition?.duration ?? 0));
-    out.push(start);
-    length = start + lengthOf(c);
-  }
-  return out;
-}
 
 /** An SRT time: `00:01:02,345`. */
 const srtClock = (seconds: number) => {
@@ -72,7 +55,7 @@ export function wordCaptions(
   type Said = { text: string; start: number; end: number; ends: boolean };
   // Each page with where its clip ends in the finished video: no caption outlasts its shot.
   const pages: { words: Said[]; cut: number }[] = [];
-  const offsets = starts(clips);
+  const offsets = clipStarts(clips);
   clips.forEach((clip, i) => {
     // Captions follow the sound, which a J or L cut moves off the picture.
     const { from, to } = clip.sound ?? clip;
