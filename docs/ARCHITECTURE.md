@@ -564,8 +564,8 @@ push to the `staging` branch (the `staging` environment, #205):
 2. Rerun the checks on the tagged commit.
 3. Build `apps/cli` for macOS (arm64, x64), Linux (x64, arm64) and
    Windows (x64), as `mockingbird-<os>-<arch>`, with the tag built in.
-4. Pack the source with `git archive`, and write the sha256 of it, the
-   binaries, `install.sh` and `install.ps1` to `checksums.txt`.
+4. Pack the source (`git archive`) and the tested `.mcpb`, and write the
+   sha256 of both, the binaries and both installers to `checksums.txt`.
 5. Create the GitHub Release with those files. A tag with a `-` is a
    prerelease, which the installer only takes with `MOCKINGBIRD_CHANNEL=beta`
    and the tap never does.

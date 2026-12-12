@@ -72,6 +72,15 @@ jobs:
             GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
               go build -trimpath -ldflags "-s -w -X main.release=$TAG" -o "../../$name" .
           done
+      # The Claude Desktop bundle (docs/MCPB.md §4.4). Its version is the tag
+      # without its `v`, or 0.0.0-staging-<sha7> for a staging build. The
+      # bundle test runs against this very file before it's uploaded.
+      - name: Pack and test the Claude Desktop bundle
+        run: |
+          version="${TAG#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || version="0.0.0-staging-${GITHUB_SHA:0:7}"
+          bun scripts/mcpb.ts "$version" "$PWD/mockingbird.mcpb"
+          MOCKINGBIRD_MCPB="$PWD/mockingbird.mcpb" bun test scripts/mcpb.test.ts
       # Our own tarball rather than GitHub's generated one, so the sha256 the
       # Homebrew formula pins is one we made and published.
       - name: Pack the source
@@ -82,7 +91,7 @@ jobs:
           git archive --format=tar.gz --prefix="mockingbird-$version/" -o "$archive" "$GITHUB_SHA"
           cp scripts/install.sh install.sh
           cp scripts/install.ps1 install.ps1
-          shasum -a 256 "$archive" mockingbird-darwin-* mockingbird-linux-* mockingbird-windows-* install.sh install.ps1 > checksums.txt
+          shasum -a 256 "$archive" mockingbird-darwin-* mockingbird-linux-* mockingbird-windows-* mockingbird.mcpb install.sh install.ps1 > checksums.txt
           sha="$(shasum -a 256 "$archive" | cut -d' ' -f1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
@@ -96,7 +105,7 @@ jobs:
         # latest release rather than main, so merging a PR doesn't change what
         # new users run. A prerelease is never "latest".
         run: |
-          assets=("mockingbird-$VERSION.tar.gz" mockingbird-darwin-* mockingbird-linux-* mockingbird-windows-* install.sh install.ps1 checksums.txt)
+          assets=("mockingbird-$VERSION.tar.gz" mockingbird-darwin-* mockingbird-linux-* mockingbird-windows-* mockingbird.mcpb install.sh install.ps1 checksums.txt)
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             prerelease=""
             case "$VERSION" in *-*) prerelease=--prerelease ;; esac

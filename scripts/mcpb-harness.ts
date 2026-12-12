@@ -14,17 +14,22 @@ export const WIN = process.platform === "win32";
 export type Server = { command: string; args: string[] };
 export type Env = Record<string, string | undefined>;
 
-/** Packs the bundle in `tmp`, unpacks it into a folder with a space in its name, and returns its command. */
+/**
+ * Unpacks the bundle into a folder with a space in its name and returns its command.
+ * It packs one in `tmp`, unless MOCKINGBIRD_MCPB names a file already made (release.yml's).
+ */
 export async function installBundle(tmp: string): Promise<Server> {
-  const bundle = join(tmp, "mockingbird.mcpb");
-  await pack("v1.2.3", bundle);
+  const made = process.env.MOCKINGBIRD_MCPB;
+  const bundle = made || join(tmp, "mockingbird.mcpb");
+  if (!made) await pack("v1.2.3", bundle);
   // Desktop's extension folder has a space in it, which `cmd /c` has to survive.
   const dir = join(tmp, "with space");
   if (!(await unpackExtension({ mcpbPath: bundle, outputDir: dir, silent: true }))) {
     throw new Error("the bundle didn't unpack");
   }
   const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
-  if (manifest.version !== "1.2.3") throw new Error(`manifest version ${manifest.version}`);
+  if (!made && manifest.version !== "1.2.3")
+    throw new Error(`manifest version ${manifest.version}`);
   const config = await getMcpConfigForManifest({
     manifest,
     extensionPath: dir,
