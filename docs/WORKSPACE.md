@@ -16,6 +16,12 @@ are and stay usable without it.
 
 ## 1. What a user sees
 
+- **The layout.** The list of projects on the left, the conversation, the
+  video panel beside it, and a dock under both with Review, Timeline and
+  Colour tabs. At 1024 px and wider every edge drags, the list folds to a
+  rail and the dock opens, and the page remembers sizes and what's open.
+  Narrower, the list is a drawer and the conversation and the video take
+  turns. How the shell works is in [WORKSPACE_SHELL.md](./WORKSPACE_SHELL.md).
 - **Projects.** A project is a folder holding one video or several, with the
   footage, assets and renders they use, and its versions in a hidden folder.
   Opening a folder that's already open goes to it. Archiving, asked first,

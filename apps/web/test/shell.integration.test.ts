@@ -1,0 +1,220 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, launch, type Page } from "./browser.ts";
+
+/**
+ * The shell (#534), in the pinned headless Chrome on the in-page fake server
+ * (`?fake`): each edge dragged, nudged with the arrows and put back with a
+ * double click, the list folded to a rail, the dock's tabs, and all of it
+ * kept over a reload. Below 1024 px none of it is there. With
+ * MOCKINGBIRD_SHOTS set to a folder, it saves the page with the list folded
+ * and the dock open.
+ */
+
+const edge = (label: string) =>
+  `document.querySelector('[role="separator"][aria-label="${label}"]')`;
+const LIST = edge("Resize the list");
+const PANEL = edge("Resize the video panel");
+const DOCK = edge("Resize the dock");
+const width = (page: Page, selector: string) =>
+  page.eval<number>(`document.querySelector(${JSON.stringify(selector)}).offsetWidth`);
+const height = (page: Page, selector: string) =>
+  page.eval<number>(`document.querySelector(${JSON.stringify(selector)}).offsetHeight`);
+const centre = (page: Page, expression: string) =>
+  page.eval<{ x: number; y: number }>(`(() => {
+    const b = ${expression}.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  })()`);
+
+/** Drags what `expression` finds by `dx`, `dy` px, in steps, and lets go. */
+async function drag(page: Page, expression: string, dx: number, dy = 0) {
+  const at = await centre(page, expression);
+  await page.mouse("move", at.x, at.y);
+  await page.mouse("down", at.x, at.y);
+  for (const step of [0.25, 0.5, 0.75, 1]) {
+    await page.mouse("move", at.x + dx * step, at.y + dy * step);
+  }
+  await page.mouse("up", at.x + dx, at.y + dy);
+}
+const key = (page: Page, on: string, init: string) =>
+  page.eval(`${on}.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...${init} }))`);
+/** Cmd on a Mac, Ctrl elsewhere, with `letter`. */
+const chord = (page: Page, letter: string) =>
+  key(
+    page,
+    "document",
+    `(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }), key: "${letter}"`,
+  );
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  /** Opens the fake's second thread with nothing saved, or `saved` as the page's settings. */
+  const open = async (size = { width: 1440, height: 900 }, saved = "{}") => {
+    const page = await chrome.open("about:blank");
+    await page.view(size);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    await page.eval(`localStorage.setItem("mockingbird:prefs", ${JSON.stringify(saved)})`);
+    await reload(page);
+    return page;
+  };
+  /** A real reload: going to the same address with its # only scrolls. */
+  const reload = async (page: Page) => {
+    await page.eval("window.stale = true; location.reload()");
+    await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
+    await page.until(`document.querySelector('[data-row="Clips"]')`);
+  };
+
+  test("each edge drags inside its limits, moves with the arrows and resets on a double click", async () => {
+    const page = await open();
+
+    // The list: 288 px, 220 to 480.
+    expect(await width(page, "#sidebar")).toBe(288);
+    await drag(page, LIST, 100);
+    expect(await width(page, "#sidebar")).toBe(388);
+    await drag(page, LIST, 400);
+    expect(await width(page, "#sidebar")).toBe(480);
+    await drag(page, LIST, -600);
+    expect(await width(page, "#sidebar")).toBe(220);
+    await page.eval(`${LIST}.focus()`);
+    await key(page, LIST, `{ key: "ArrowRight" }`);
+    expect(await width(page, "#sidebar")).toBe(236);
+    expect(await page.eval<string>(`${LIST}.getAttribute("aria-valuenow")`)).toBe("236");
+    await page.eval(`${LIST}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    expect(await width(page, "#sidebar")).toBe(288);
+
+    // The video panel: 42% of the main area, 360 px to 70%. Its edge grows it leftwards.
+    const area = 1440 - 288;
+    expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.42, -1);
+    const before = await width(page, "#review-panel");
+    await drag(page, PANEL, -100);
+    expect(await width(page, "#review-panel")).toBeCloseTo(before + 100, -1);
+    await drag(page, PANEL, 1000);
+    expect(await width(page, "#review-panel")).toBe(360);
+    await drag(page, PANEL, -1000);
+    expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.7, -1);
+    await page.eval(`${PANEL}.focus()`);
+    await key(page, PANEL, `{ key: "ArrowRight" }`);
+    expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.7 - 16, -1);
+    await page.eval(`${PANEL}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.42, -1);
+
+    // The dock: 320 px, 180 px to 70% of the window. Its edge grows it upwards.
+    await chord(page, "j");
+    await page.until(DOCK);
+    await page.until(`document.querySelector("#dock").offsetHeight === 320`);
+    await drag(page, DOCK, 0, -100);
+    expect(await height(page, "#dock")).toBe(420);
+    await drag(page, DOCK, 0, -1000);
+    expect(await height(page, "#dock")).toBe(630);
+    await drag(page, DOCK, 0, 1000);
+    expect(await height(page, "#dock")).toBe(180);
+    await page.eval(`${DOCK}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    expect(await height(page, "#dock")).toBe(320);
+  }, 30_000);
+
+  test("the list folds to a rail, the dock's tabs take their part from the panel, and a reload keeps it all", async () => {
+    const page = await open();
+    const inPanel = (selector: string) =>
+      page.eval<boolean>(`!!document.querySelector('#review-panel ${selector}')`);
+    const inDock = (selector: string) =>
+      page.eval<boolean>(`!!document.querySelector('#dock-panel ${selector}')`);
+
+    // Cmd+B and the button fold and unfold it.
+    await chord(page, "b");
+    await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
+    expect(await page.eval<boolean>(`!${LIST}`)).toBe(true);
+    await page.click("", '[aria-label="Unfold the list"]');
+    await page.until(`document.querySelector("#sidebar").offsetWidth === 288`);
+    await page.click("", '[aria-label="Fold the list"]');
+    await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
+
+    // Timeline first, with all its rows, and the panel without its timeline.
+    expect(await inPanel('[data-row="Clips"]')).toBe(true);
+    await chord(page, "j");
+    await page.until(`document.querySelector('#dock-panel [data-row="Sound"]')`);
+    expect(await inPanel('[data-row="Clips"]')).toBe(false);
+    expect(await inPanel("h2")).toBe(true);
+
+    const shots = process.env.MOCKINGBIRD_SHOTS;
+    if (shots) {
+      mkdirSync(shots, { recursive: true });
+      await page.shot(join(shots, "shell-rail-dock.png"));
+    }
+
+    // Review: the versions move to the dock, the timeline comes back to the panel.
+    await page.click("Review", '[role="tab"]');
+    await page.until(
+      `[...document.querySelectorAll("#dock-panel h2")].some((h) => h.textContent === "What changed")`,
+    );
+    expect(await inPanel('[data-row="Clips"]')).toBe(true);
+    expect(
+      await page.eval<boolean>(
+        `[...document.querySelectorAll("#review-panel h2")].some((h) => h.textContent === "What changed")`,
+      ),
+    ).toBe(false);
+
+    // Colour: an empty state, and the panel whole. Alt+3 picks it too.
+    await key(page, "document", `{ altKey: true, key: "3", code: "Digit3" }`);
+    await page.until(
+      `document.querySelector("#dock-tab-colour").getAttribute("aria-selected") === "true"`,
+    );
+    expect(await inDock("h3")).toBe(true);
+    expect(await inPanel('[data-row="Clips"]')).toBe(true);
+    if (shots) await page.shot(join(shots, "shell-colour.png"));
+
+    // After a reload: still folded, the dock open on Colour, and the list's width kept.
+    await page.click("", '[aria-label="Unfold the list"]');
+    await page.until(`document.querySelector("#sidebar").offsetWidth === 288`);
+    await drag(page, LIST, 50);
+    await page.click("", '[aria-label="Fold the list"]');
+    await reload(page);
+    await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
+    expect(
+      await page.eval<string>(
+        `document.querySelector("#dock-tab-colour").getAttribute("aria-selected")`,
+      ),
+    ).toBe("true");
+    await chord(page, "b");
+    await page.until(`document.querySelector("#sidebar").offsetWidth === 338`);
+    await chord(page, "j");
+    await page.until(`document.querySelector("#dock").offsetHeight === 0`);
+  }, 30_000);
+
+  test("below 1024 px the page is as it was", async () => {
+    const saved = { layout: { rail: true, dock: true, side: 400 } };
+    const page = await open({ width: 1000, height: 800 }, JSON.stringify(saved));
+    expect(await page.eval<number>(`document.querySelectorAll('[role="separator"]').length`)).toBe(
+      0,
+    );
+    expect(await width(page, "#sidebar")).toBe(288);
+    expect(await page.eval<boolean>(`!document.querySelector("#dock")`)).toBe(true);
+    await chord(page, "b");
+    await Bun.sleep(300);
+    expect(await width(page, "#sidebar")).toBe(288);
+  }, 30_000);
+});

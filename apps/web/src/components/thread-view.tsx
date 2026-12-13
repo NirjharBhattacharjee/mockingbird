@@ -5,11 +5,14 @@ import {
   LoaderCircle,
   Menu,
   MessageSquare,
+  PanelBottomClose,
+  PanelBottomOpen,
   PanelRightClose,
   PanelRightOpen,
   Plus,
 } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   type Ref,
   useEffect,
@@ -20,12 +23,16 @@ import {
 } from "react";
 import { useWorkspace } from "@/lib/context";
 import { storeDraft, storedDraft } from "@/lib/drafts";
+import { EditorProvider } from "@/lib/editor";
+import { DROPS, type Layout, REVIEW, type SetLayout } from "@/lib/layout";
 import { doing, elapsed, steps } from "@/lib/questions";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { boardFor } from "@/lib/video";
 import { Composer, type Draft, EMPTY } from "./composer";
+import { Dock } from "./dock/dock";
 import { ItemView } from "./items";
+import { Splitter } from "./shell/splitter";
 import { Button } from "./ui/button";
 import { VideoPanel } from "./video/panel";
 
@@ -42,8 +49,12 @@ export function ThreadView(props: {
   /** The button that shows the list on a phone, so focus can go back to it. */
   menu?: Ref<HTMLButtonElement>;
   onMenu: () => void;
+  layout: Layout;
+  setLayout: SetLayout;
+  /** At 1024 px and wider: the panels resize and the dock opens. */
+  wide: boolean;
 }) {
-  const { project, thread } = props;
+  const { project, thread, layout, setLayout, wide } = props;
   const w = useWorkspace();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   // What was being written before a reload comes back (#422).
@@ -57,9 +68,12 @@ export function ThreadView(props: {
   const video = useVideo(w.t, thread?.id, thread?.project);
   // On a wide window the panel sits beside the conversation and can be hidden; on a narrow
   // one the two take turns filling the window.
-  const [shown, setShown] = useState(true);
+  const shown = layout.panel;
   const [view, setView] = useState<"chat" | "video">("chat");
   const panel = !!thread && !video.missing;
+  const docked = wide && panel && layout.dock;
+  const area = useRef<HTMLDivElement>(null);
+  const areaWidth = () => area.current?.clientWidth ?? innerWidth;
 
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -103,8 +117,20 @@ export function ThreadView(props: {
               variant="ghost"
               size="sm"
               className="max-lg:hidden"
+              aria-pressed={layout.dock}
+              aria-controls="dock"
+              title="The dock (⌘J or Ctrl+J)"
+              onClick={() => setLayout((l) => ({ dock: !l.dock }))}
+            >
+              {layout.dock ? <PanelBottomClose /> : <PanelBottomOpen />}
+              {layout.dock ? "Hide dock" : "Show dock"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="max-lg:hidden"
               aria-pressed={shown}
-              onClick={() => setShown(!shown)}
+              onClick={() => setLayout((l) => ({ panel: !l.panel }))}
             >
               {shown ? <PanelRightClose /> : <PanelRightOpen />}
               {shown ? "Hide video" : "Show video"}
@@ -137,10 +163,22 @@ export function ThreadView(props: {
           </Button>
         </Empty>
       ) : (
-        <div className="flex min-h-0 flex-1">
+        // At 1024 px and wider a grid: the conversation and the review panel side by side, the dock under both.
+        <div
+          ref={area}
+          className="flex min-h-0 flex-1 lg:grid"
+          style={
+            {
+              gridTemplateColumns:
+                panel && shown ? "minmax(0, 1fr) var(--review)" : "minmax(0, 1fr)",
+              gridTemplateRows: "minmax(0, 1fr) auto",
+              "--review": `clamp(${REVIEW.min}px, ${layout.review * 100}%, ${REVIEW.max * 100}%)`,
+            } as CSSProperties
+          }
+        >
           <div
             className={cn(
-              "flex min-w-0 flex-1 flex-col",
+              "flex min-w-0 flex-1 flex-col lg:col-start-1 lg:row-start-1",
               panel && view === "video" && "max-lg:hidden",
             )}
           >
@@ -177,16 +215,39 @@ export function ThreadView(props: {
               />
             </div>
           </div>
-          {panel && (
-            <VideoPanel
-              thread={thread}
-              state={video}
-              className={cn(
-                "flex lg:w-[42%] lg:max-w-2xl lg:border-l max-lg:flex-1",
-                view === "chat" && "max-lg:hidden",
-                !shown && "lg:hidden",
-              )}
+          {panel && wide && shown && (
+            <Splitter
+              label="Resize the video panel"
+              axis="x"
+              grow={-1}
+              controls="review-panel"
+              className="z-10 col-start-2 row-start-1 -ml-1 w-2 justify-self-start"
+              size={() => document.getElementById("review-panel")?.offsetWidth ?? 0}
+              bounds={() => [REVIEW.min, areaWidth() * REVIEW.max]}
+              live={(px) => area.current?.style.setProperty("--review", `${px}px`)}
+              commit={(px) => setLayout({ review: px / areaWidth() })}
+              reset={() => setLayout({ review: REVIEW.initial })}
             />
+          )}
+          {panel && (
+            <EditorProvider thread={thread} state={video}>
+              <VideoPanel
+                state={video}
+                drop={docked ? DROPS[layout.tab] : undefined}
+                className={cn(
+                  "flex lg:col-start-2 lg:row-start-1 lg:border-l max-lg:flex-1",
+                  view === "chat" && "max-lg:hidden",
+                  !shown && "lg:hidden",
+                )}
+              />
+              {wide && (
+                <Dock
+                  layout={layout}
+                  set={setLayout}
+                  className="col-span-full row-start-2 data-[open=true]:border-t"
+                />
+              )}
+            </EditorProvider>
           )}
         </div>
       )}
