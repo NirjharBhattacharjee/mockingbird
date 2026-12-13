@@ -225,7 +225,9 @@ export function adoptProject(ws: Workspace, folder: string): WorkspaceProject {
   return ws.project(p.id) ?? p;
 }
 
-function adopt(ws: Workspace, folder: string): WorkspaceProject {
+function adopt(ws: Workspace, typed: string): WorkspaceProject {
+  // The page's dialog takes a path as it's typed, and no shell has read its `~` as the home folder.
+  const folder = typed.replace(/^~(?=$|[/\\])/, () => homedir());
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     throw new Error(`${folder} isn't a folder.`);
   }

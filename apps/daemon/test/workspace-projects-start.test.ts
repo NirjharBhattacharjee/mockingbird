@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { newThread } from "@mockingbird/versions";
 import {
@@ -78,4 +78,13 @@ test("a folder that couldn't be made a project is left as it was", () => {
   expect(() => createProject(ws, "Film", own)).toThrow("inside another repository");
   expect(readdirSync(own)).toEqual([".git"]);
   expect(ws.projects()).toEqual([]);
+});
+
+test("a typed ~ is the home folder, as a shell reads it", () => {
+  const ws = db(temp());
+  // Nothing is made in the real home: a folder that isn't there says where it was looked for.
+  const gone = join(homedir(), "mb-no-such-folder-559");
+  expect(() => adoptProject(ws, "~/mb-no-such-folder-559")).toThrow(`${gone} isn't a folder.`);
+  // Only at the start, and only on its own: ~name is someone else's home, which isn't read.
+  expect(() => adoptProject(ws, "~mb-559/x")).toThrow("~mb-559/x isn't a folder.");
 });
