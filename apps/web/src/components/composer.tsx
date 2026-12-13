@@ -2,6 +2,7 @@ import { kindOf, type Thread } from "@mockingbird/wire";
 import { ArrowUp, FolderPlus, LoaderCircle, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
+import { markSent } from "@/lib/sent";
 import { cn, composing, fileName, within } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -86,10 +87,12 @@ export function Composer(props: {
     const attached = files;
     going.current = true;
     update((d) => ({ ...d, text: "", files: [], sending: true }));
-    const sent = await w.run(async () => {
+    const sendIt = w.run(async () => {
       await w.t.send(thread.id, { text, ...(attached.length ? { files: attached } : {}) });
       return true;
     });
+    markSent(thread.id, sendIt.then(Boolean));
+    const sent = await sendIt;
     going.current = false;
     // The box is locked while a message is on its way, so putting a failed one
     // back writes over nothing. Only the desktop's file dialog can still add a file.

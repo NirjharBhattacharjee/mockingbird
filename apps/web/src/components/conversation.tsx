@@ -2,6 +2,7 @@ import type { Item, Output, Thread } from "@mockingbird/wire";
 import { LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { doing, elapsed, steps } from "@/lib/questions";
+import { takeSent } from "@/lib/sent";
 import { cn } from "@/lib/utils";
 import { boardFor } from "@/lib/video";
 import { ItemView } from "./items";
@@ -32,7 +33,7 @@ export function Conversation(props: {
   useLayoutEffect(() => {
     const el = box.current;
     const mine = props.items.findLast((i) => i.kind === "user")?.id;
-    if (mine && mine !== sent.current) following.current = true;
+    if (mine && mine !== sent.current && takeSent(props.thread.id)) following.current = true;
     sent.current = mine;
     if (el && following.current) el.scrollTop = el.scrollHeight;
   });

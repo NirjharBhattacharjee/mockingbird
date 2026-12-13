@@ -118,4 +118,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation (#559)",
       expect(links).toEqual(["web", "mail"]);
     });
   }, 60_000);
+
+  test("a message sent from another window leaves this one where it is, one sent here comes into view", async () => {
+    await session("scroll", { width: 1280, height: 500 }, async (page) => {
+      for (let i = 0; i < 7; i++) await say(page, `filler ${i}`, `Done: filler ${i}`);
+      const bottom = `${scroller}.scrollHeight - ${scroller}.scrollTop - ${scroller}.clientHeight < 48`;
+      expect(
+        await page.eval<boolean>(`${scroller}.scrollHeight > ${scroller}.clientHeight + 200`),
+      ).toBe(true);
+      await page.eval(`${scroller}.scrollTop = 0`);
+      // Another window: a send to the same thread that doesn't go through this page's box.
+      await page.eval(`(async () => {
+        const s = await (await fetch("/api/state")).json();
+        const id = s.projects[0].threads[0].id;
+        await fetch("/api/threads/" + id + "/send", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "from elsewhere" }),
+        });
+      })()`);
+      await page.until(`document.body.innerText.includes("Done: from elsewhere")`);
+      await Bun.sleep(200);
+      expect(await page.eval<number>(`${scroller}.scrollTop`)).toBe(0);
+      // What this window sends comes into view whatever was being read (#416).
+      await page.type("#message", "mine");
+      await page.click("Send", 'button[type="submit"]');
+      await page.until(`document.body.innerText.includes("Done: mine")`);
+      expect(await page.eval<boolean>(bottom)).toBe(true);
+    });
+  }, 90_000);
 });
