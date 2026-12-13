@@ -30,6 +30,27 @@ export function length(seconds: number): string {
   return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
+/**
+ * What a drop holds: the files to bring in, and the names of folders, which a
+ * browser can't read as bytes and the library can't take. Read as the drop
+ * happens: the browser empties the list once the handler has run.
+ */
+export function dropped(data: Pick<DataTransfer, "items">): { files: File[]; folders: string[] } {
+  const out = { files: [] as File[], folders: [] as string[] };
+  for (const item of Array.from(data.items)) {
+    if (item.kind !== "file") continue;
+    const entry = item.webkitGetAsEntry?.();
+    const file = item.getAsFile();
+    if (entry?.isDirectory) out.folders.push(entry.name);
+    else if (file) out.files.push(file);
+  }
+  return out;
+}
+
+/** Said of a dropped folder, in the place of an upload that could only fail. */
+export const folderSaid = (name: string) =>
+  `${name} is a folder, and a folder can't be added. Drop the files in it instead.`;
+
 /** What became of a file, with the name it had when it was picked. */
 export type Brought = Imported & { asked?: string };
 

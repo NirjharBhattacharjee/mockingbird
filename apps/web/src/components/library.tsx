@@ -2,7 +2,7 @@ import type { Library, Project } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { addingTo, type Brought, onTimeline, outcome } from "@/lib/library";
+import { addingTo, type Brought, dropped, folderSaid, onTimeline, outcome } from "@/lib/library";
 import { cn, fileName } from "@/lib/utils";
 import { LibraryGroups } from "./library-groups";
 import { Button } from "./ui/button";
@@ -50,8 +50,8 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
 
   // ponytail: one file at a time and counted in files, so a big file shows no movement until
   // it's in. fetch can't say how much of an upload has gone; XMLHttpRequest can, if that's missed.
-  const bring = async (things: (File | string)[]) => {
-    if (things.length === 0) return;
+  const bring = async (things: (File | string)[], folders: string[] = []) => {
+    if (things.length + folders.length === 0) return;
     if (busy) {
       // Dropped while others are still coming in: said, not swallowed.
       const error = "Wait for the files being added to finish, then add those again.";
@@ -60,7 +60,8 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
       );
     }
     const d = desktop();
-    setResults([]);
+    setResults(folders.map((name) => ({ file: name, error: folderSaid(name) })));
+    if (things.length === 0) return;
     setBusy({ done: 0, total: things.length });
     for (const [n, thing] of things.entries()) {
       const name = typeof thing === "string" ? fileName(thing) : thing.name;
@@ -124,7 +125,8 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          bring(Array.from(e.dataTransfer.files));
+          const { files, folders } = dropped(e.dataTransfer);
+          bring(files, folders);
         }}
       >
         <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 pr-12 pl-4 sm:pl-6">
