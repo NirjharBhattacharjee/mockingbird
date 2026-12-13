@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { typedNumber } from "@/lib/grade";
+import { decimal } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 
 /**
- * A number to type: Enter or leaving the field keeps it, Escape puts back
- * what was there, and the arrows nudge it (Shift by ten steps, Alt by a
- * tenth). What's typed outside the range is held to it.
+ * A number to type. What's typed shows as it is until Enter or leaving the
+ * field keeps it, and Escape puts back what was there. The arrows step what's
+ * in the field (Shift by ten steps, Alt by a tenth) and keep it the same way,
+ * so a run of presses is one change. What's typed outside the range is held
+ * to it, and what isn't a number is refused with a sentence.
  */
 export function NumberField(props: {
   label: string;
@@ -18,46 +22,69 @@ export function NumberField(props: {
 }) {
   const { value, min, max, step } = props;
   const shown = String(Math.round(value * 1000) / 1000);
-  const [text, setText] = useState(shown);
-  const [editing, setEditing] = useState(false);
+  // What's being typed; nothing when the field shows the saved number. The ref is the same
+  // text for the handler of the event after the one that changed it (Escape, then its blur).
+  const [typed, setTyped] = useState<string>();
+  const latest = useRef<string>(undefined);
+  const [refused, setRefused] = useState<string>();
+  const type = (s?: string) => {
+    latest.current = s;
+    setTyped(s);
+    setRefused(undefined);
+  };
   useEffect(() => {
-    if (!editing) setText(shown);
-  }, [shown, editing]);
-  const keep = (raw: string) => {
-    const v = Number(raw);
-    setEditing(false);
-    if (raw.trim() === "" || !Number.isFinite(v)) return setText(shown);
-    props.onCommit(Math.min(max, Math.max(min, v)));
+    if (!props.disabled) return;
+    latest.current = undefined;
+    setTyped(undefined);
+  }, [props.disabled]);
+  const keep = () => {
+    const raw = latest.current;
+    if (raw === undefined) return;
+    type();
+    const v = typedNumber(raw, min, max);
+    if (typeof v === "string") return setRefused(v);
+    if (v !== value) props.onCommit(v);
   };
   return (
-    <input
-      aria-label={props.label}
-      inputMode="decimal"
-      disabled={props.disabled}
-      value={text}
-      onFocus={(e) => {
-        setEditing(true);
-        e.currentTarget.select();
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={(e) => keep(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        else if (e.key === "Escape") {
-          setText(shown);
-          setEditing(false);
-          e.currentTarget.blur();
-        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-          e.preventDefault();
-          const by = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
-          const v = Math.min(max, Math.max(min, value + (e.key === "ArrowUp" ? by : -by)));
-          props.onCommit(Math.round(v * 1000) / 1000);
-        }
-      }}
-      className={cn(
-        "h-6 w-14 rounded-sm border border-transparent bg-transparent px-1 text-right font-mono text-(length:--text-secondary) tabular-nums outline-none transition-colors duration-(--dur-1) hover:border-border focus:border-ring focus:bg-background disabled:opacity-50",
-        props.className,
+    <span className="relative inline-flex">
+      <input
+        aria-label={props.label}
+        aria-invalid={refused !== undefined}
+        inputMode="decimal"
+        disabled={props.disabled}
+        value={typed ?? shown}
+        onFocus={(e) => {
+          setRefused(undefined);
+          e.currentTarget.select();
+        }}
+        onChange={(e) => type(e.target.value)}
+        onBlur={keep}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          else if (e.key === "Escape") {
+            type();
+            e.currentTarget.blur();
+          } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            const from = decimal(latest.current ?? shown);
+            if (from === undefined || Number.isNaN(from)) return;
+            e.preventDefault();
+            const by = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
+            type(String(typedNumber(String(from + (e.key === "ArrowUp" ? by : -by)), min, max)));
+          }
+        }}
+        className={cn(
+          "h-6 w-14 rounded-sm border border-transparent bg-transparent px-1 text-right font-mono text-(length:--text-secondary) tabular-nums outline-none transition-colors duration-(--dur-1) hover:border-border focus:border-ring focus:bg-background disabled:opacity-50 aria-invalid:border-destructive",
+          props.className,
+        )}
+      />
+      {refused && (
+        <span
+          role="alert"
+          className="absolute top-full right-0 z-10 mt-1 w-max max-w-52 rounded-md border border-border bg-popover px-2 py-1 text-(length:--text-label) text-popover-foreground shadow-md"
+        >
+          {refused}
+        </span>
       )}
-    />
+    </span>
   );
 }

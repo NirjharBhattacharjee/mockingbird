@@ -5,6 +5,7 @@ import {
   type GradeNumber,
   type HandOp,
 } from "@mockingbird/wire";
+import { decimal } from "./hand";
 
 /**
  * The colour tab's plain helpers: what a grade differs from the identity in,
@@ -31,6 +32,19 @@ export const clamp = (k: GradeNumber, v: number) => {
   const r = GRADE_RANGES[k];
   return Math.min(r.max, Math.max(r.min, v));
 };
+
+/**
+ * What's typed in a colour number field: the number held to the range, or the
+ * sentence for why it isn't one. A comma works as the decimal point, as in the
+ * timeline's fields (#423).
+ */
+export function typedNumber(typed: string, min: number, max: number): number | string {
+  const n = decimal(typed);
+  if (n === undefined || Number.isNaN(n)) {
+    return `That isn't a number. Type one from ${min} to ${max}.`;
+  }
+  return Math.round(Math.min(max, Math.max(min, n)) * 1000) / 1000;
+}
 
 /** A setting rounded to what's worth showing: three places, or two for wide ranges. */
 export const round = (k: GradeNumber, v: number) => {

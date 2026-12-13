@@ -11,6 +11,7 @@ import {
   rgbToPuck,
   sourceAt,
   stillAt,
+  typedNumber,
   wheelAt,
 } from "../src/lib/grade.ts";
 import { chroma, drawScope, luma } from "../src/lib/scopes.ts";
@@ -90,4 +91,15 @@ test("the still is of the moment under the playhead, to a tenth, inside the clip
   );
   // A still with no time (the fake's canned frame) is left alone.
   expect(stillAt("data:image/png;base64,AAAA", 5)).toBe("data:image/png;base64,AAAA");
+});
+
+test("a colour number field takes a decimal comma, holds it to the range, and says why it refuses", () => {
+  expect(typedNumber("1,5", -4, 4)).toBe(1.5);
+  expect(typedNumber(" .5 ", -4, 4)).toBe(0.5);
+  expect(typedNumber("9", -4, 4)).toBe(4);
+  expect(typedNumber("-9", -4, 4)).toBe(-4);
+  expect(typedNumber("0.12345", -4, 4)).toBe(0.123);
+  for (const bad of ["abc", "", "  ", "Infinity", "NaN", "1e3", "1,2,3"]) {
+    expect(typedNumber(bad, -4, 4)).toBe("That isn't a number. Type one from -4 to 4.");
+  }
 });

@@ -1,0 +1,117 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, launch, type Page } from "./browser.ts";
+
+/**
+ * The Colour tab's number fields (#559), in
+ * the pinned headless Chrome on the in-page fake server (`?fake`). The grade
+ * ops the page sends are read from `window.fakeGradeOps`.
+ */
+
+type Op = { op: string; id: string; grade: Record<string, unknown> | null };
+const ops = (page: Page) => page.eval<Op[]>("window.fakeGradeOps");
+const EXPOSURE = `document.querySelector('[aria-label="Exposure, as a number"]')`;
+const key = (page: Page, k: string) =>
+  page.eval(
+    `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "${k}" }))`,
+  );
+const field = (page: Page) => page.eval<string>(`${EXPOSURE}.value`);
+/** Focuses the Exposure number and types `text` over what's in it. */
+const typeIn = async (page: Page, text: string) => {
+  await page.eval(`${EXPOSURE}.focus()`);
+  await page.eval(`${EXPOSURE}.select()`);
+  await page.text(text);
+};
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number fields", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  const open = async (id: string) => {
+    const page = await chrome.open("about:blank");
+    await page.view({ width: 1600, height: 1000, dark: true });
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#${id}`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    await page.eval(
+      `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
+    );
+    await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
+    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.eval("window.fakeGradeOps = []");
+    return page;
+  };
+
+  test("the arrows show each step and save the last one when the field is left", async () => {
+    const page = await open("t2");
+    await page.eval(`${EXPOSURE}.focus()`);
+    const start = Number(await field(page));
+    for (let n = 1; n <= 3; n++) {
+      await key(page, "ArrowUp");
+      // 200 steps across the range of -5 to 5.
+      await page.until(`${EXPOSURE}.value === "${Math.round((start + n * 0.05) * 1000) / 1000}"`);
+    }
+    expect(await ops(page)).toEqual([]);
+    await page.eval(`${EXPOSURE}.blur()`);
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect(await ops(page)).toEqual([
+      { op: "grade", id: "c1", grade: { exposure: Math.round((start + 0.15) * 1000) / 1000 } },
+    ]);
+    await Bun.sleep(300);
+    expect(await ops(page)).toHaveLength(1);
+  }, 30_000);
+
+  test("Escape puts the saved number back and saves nothing", async () => {
+    const page = await open("t2");
+    await typeIn(page, "1");
+    await key(page, "Escape");
+    await Bun.sleep(300);
+    expect(await field(page)).toBe("0");
+    expect(await ops(page)).toEqual([]);
+  }, 30_000);
+
+  test("a decimal comma works, and a refusal says why", async () => {
+    const page = await open("t2");
+    await typeIn(page, "1,5");
+    await page.key("Enter");
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect((await ops(page))[0]?.grade).toEqual({ exposure: 1.5 });
+    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    for (const bad of ["abc", "", "Infinity"]) {
+      await typeIn(page, bad);
+      await page.key("Enter");
+      await page.until(`document.querySelector('#dock-panel [role="alert"]')`);
+      expect(
+        await page.eval<string>(`document.querySelector('#dock-panel [role="alert"]').innerText`),
+      ).toContain("That isn't a number.");
+      expect(await field(page)).toBe("1.5");
+      // Typing again clears the sentence.
+      await page.eval(`${EXPOSURE}.focus()`);
+      await page.text("1");
+      await page.until(`!document.querySelector('#dock-panel [role="alert"]')`);
+      await key(page, "Escape");
+    }
+    expect(await ops(page)).toHaveLength(1);
+  }, 30_000);
+});
