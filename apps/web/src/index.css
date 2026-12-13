@@ -1,32 +1,64 @@
 @import "tailwindcss" source("..");
+@import "./themes/catppuccin.css";
+@import "./themes/classic.css";
 
-/* shadcn's token approach: plain CSS variables, swapped for dark, mapped into Tailwind's theme. */
+/*
+ * The page's tokens, from the theme's palette (themes/catppuccin.css). On every
+ * element with a data-theme, so a swatch in the settings shows its own, and in
+ * :where() so Classic, which sets them itself, wins.
+ */
+:where(:root, [data-theme]) {
+  --background: var(--ctp-base);
+  --foreground: var(--ctp-text);
+  --card: var(--ctp-mantle);
+  --card-foreground: var(--ctp-text);
+  --popover: var(--ctp-mantle);
+  --popover-foreground: var(--ctp-text);
+  --primary: var(--ctp-mauve);
+  --primary-foreground: var(--ctp-base);
+  /* Latte's surface0 is too dark for muted text (3.2:1), so its muted surfaces are a step lighter. */
+  --secondary: var(--ctp-crust);
+  --secondary-foreground: var(--ctp-text);
+  --muted: var(--ctp-crust);
+  --muted-foreground: var(--ctp-subtext1);
+  --accent: var(--ctp-surface0);
+  --accent-foreground: var(--ctp-text);
+  --destructive: var(--ctp-red);
+  --warning: var(--ctp-yellow);
+  --success: var(--ctp-green);
+  --border: var(--ctp-surface0);
+  --input: var(--ctp-surface1);
+  --ring: var(--ctp-lavender);
+  --chart-1: var(--ctp-blue);
+  --sidebar: var(--ctp-mantle);
+  --dock: var(--ctp-crust);
+  color: var(--foreground);
+  color-scheme: light;
+}
+[data-theme="frappe"],
+[data-theme="macchiato"],
+[data-theme="mocha"] {
+  --secondary: var(--ctp-surface0);
+  --muted: var(--ctp-surface0);
+  --accent: var(--ctp-surface1);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --secondary: var(--ctp-surface0);
+    --muted: var(--ctp-surface0);
+    --accent: var(--ctp-surface1);
+    color-scheme: dark;
+  }
+}
+
+/* shadcn's token approach: plain CSS variables, swapped by the theme, mapped into Tailwind's theme. */
 :root {
-  --background: oklch(0.99 0.002 250);
-  --foreground: oklch(0.2 0.01 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.01 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.01 260);
-  --primary: oklch(0.45 0.12 255);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.955 0.006 255);
-  --secondary-foreground: oklch(0.25 0.01 260);
-  --muted: oklch(0.96 0.004 255);
-  --muted-foreground: oklch(0.48 0.015 260);
-  --accent: oklch(0.94 0.012 255);
-  --accent-foreground: oklch(0.22 0.01 260);
-  --destructive: oklch(0.53 0.2 27);
-  --warning: oklch(0.7 0.15 70);
-  --success: oklch(0.55 0.13 155);
-  --border: oklch(0.91 0.006 255);
-  --input: oklch(0.88 0.008 255);
-  --ring: oklch(0.55 0.13 255);
-  --chart-1: oklch(0.45 0.12 255);
-  --sidebar: oklch(0.975 0.004 255);
   --radius: 0.625rem;
   /* The picture's surround, near black in every theme: a grade is judged against it. */
   --viewer: #0b0b10;
+  /* The type the page is set in; the settings change it (lib/theme.ts). */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* Motion: only what the page does by itself moves, with no bounce. A drag follows the pointer. */
   --dur-1: 90ms; /* hover, press, focus ring */
@@ -63,35 +95,8 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.17 0.006 260);
-    --foreground: oklch(0.95 0.004 260);
-    --card: oklch(0.21 0.007 260);
-    --card-foreground: oklch(0.95 0.004 260);
-    --popover: oklch(0.22 0.008 260);
-    --popover-foreground: oklch(0.95 0.004 260);
-    --primary: oklch(0.72 0.12 255);
-    --primary-foreground: oklch(0.17 0.01 260);
-    --secondary: oklch(0.26 0.008 260);
-    --secondary-foreground: oklch(0.93 0.004 260);
-    --muted: oklch(0.24 0.007 260);
-    --muted-foreground: oklch(0.7 0.012 260);
-    --accent: oklch(0.28 0.01 260);
-    --accent-foreground: oklch(0.95 0.004 260);
-    --destructive: oklch(0.68 0.17 25);
-    --warning: oklch(0.8 0.14 75);
-    --success: oklch(0.72 0.13 155);
-    --border: oklch(0.3 0.008 260);
-    --input: oklch(0.34 0.01 260);
-    --ring: oklch(0.65 0.12 255);
-    --chart-1: oklch(0.68 0.12 255);
-    --sidebar: oklch(0.15 0.006 260);
-  }
-}
-
 @theme inline {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-ui);
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -115,6 +120,8 @@
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-sidebar: var(--sidebar);
+  --color-dock: var(--dock);
+  --color-viewer: var(--viewer);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -131,7 +138,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -304,4 +311,16 @@ html[data-dragging] body {
 .md th {
   background: var(--muted);
   font-weight: 600;
+}
+
+/* A theme change eases every colour for --dur-3; lib/theme.ts sets data-theming for that long.
+   Unlayered, so it wins over a utility's own transition while it lasts. */
+html[data-theming] *,
+html[data-theming] *::before,
+html[data-theming] *::after {
+  transition:
+    background-color var(--dur-3) var(--ease-out),
+    border-color var(--dur-3) var(--ease-out),
+    color var(--dur-3) var(--ease-out),
+    fill var(--dur-3) var(--ease-out);
 }

@@ -22,7 +22,9 @@ const listed = (page: Page) =>
   page.eval<string[]>(
     `${cards}.map((li) => [...li.firstElementChild.children].slice(0, -1).map((e) => e.innerText).join(" | "))`,
   );
-const nav = (page: Page) => page.eval<string>(`document.querySelector("nav").innerText`);
+/** What the list's Settled entry says: "Settled threads (2)". */
+const nav = (page: Page) =>
+  page.eval<string>(`document.querySelector('button[aria-label^="Settled threads"]').ariaLabel`);
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "keeping a thread's edit (integration)",
@@ -127,11 +129,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
 
       await settle(page, "Thread 1");
       await page.click("Settle", '[role="dialog"] button');
-      await page.until(`document.querySelector("nav").innerText.includes("Settled threads (1)")`);
+      await page.until(`document.querySelector('button[aria-label="Settled threads (1)"]')`);
 
       // Nothing of its own: nothing to lose, so no question.
       await settle(page, "Thread 2");
-      await page.until(`document.querySelector("nav").innerText.includes("Settled threads (2)")`);
+      await page.until(`document.querySelector('button[aria-label="Settled threads (2)"]')`);
       expect(await page.eval<boolean>(`!!document.querySelector('[role="dialog"]')`)).toBe(false);
     }, 60_000);
 
