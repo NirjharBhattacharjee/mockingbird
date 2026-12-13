@@ -36,8 +36,9 @@ export type TimelineKeys = {
 /**
  * Space plays and pauses, Left and Right step a frame, S splits the clip
  * under the player. They stay off while the person is typing, while a
- * dialog or a menu is open, with a modifier held, and for Space and the
- * arrows on a control that answers them itself.
+ * dialog or a menu is open, with a modifier held, and on a control (a
+ * button, a slider, a link) that has focus. S still works on the timeline's
+ * own bars and rows button, which a click leaves focused.
  */
 export function useTimelineKeys(keys: TimelineKeys, busy: string) {
   const now = useRef(keys);
@@ -56,7 +57,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
         player?.current?.pause();
         const to = time + (e.key === "ArrowRight" ? FRAME : -FRAME);
         onSeek(Math.min(Math.max(to, 0), tl.length));
-      } else if (e.key.toLowerCase() === "s") {
+      } else if (e.key.toLowerCase() === "s" && (!own || own.closest("[data-bar],[data-rows]"))) {
         if (working) say(busy);
         else {
           const clip = tl.clips.find((c) => time >= c.start && time < c.start + c.length);

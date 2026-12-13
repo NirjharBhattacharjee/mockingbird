@@ -123,3 +123,6 @@ export const echoes = (v: VersionInfo) => v.changes.length === 1 && v.changes[0]
 
 /** A render's address that saves it under its video's name rather than playing it (#427). */
 export const saveUrl = (url: string) => `${url}${url.includes("?") ? "&" : "?"}download`;
+
+/** A picture's shape, width over height, as a wipe's frame takes it: 16:9 until the picture has loaded. */
+export const shapeOf = (w: number, h: number) => (w > 0 && h > 0 ? w / h : 16 / 9);

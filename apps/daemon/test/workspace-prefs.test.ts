@@ -78,6 +78,16 @@ test("a project has one side chat, shown as side, never what a new window opens"
   expect(await make({ side: true })).toBe(side);
   expect(side).not.toBe(main);
 
+  // Settled, the side chat isn't the project's; asking for it brings that one back (#553).
+  const state = async () => ((await call("/api/state")).json as unknown as State).projects[0];
+  const mine = async () => (await state())?.threads.find((x) => x.id === side);
+  expect(
+    (await call(`/api/threads/${side}`, "POST", JSON.stringify({ archived: true }))).status,
+  ).toBe(200);
+  expect((await mine())?.archived).toBe(true);
+  expect(await make({ side: true })).toBe(side);
+  expect((await mine())?.archived).toBe(false);
+
   const ws = new WebSocket(`ws://127.0.0.1:${r.port}/api/ws`, {
     headers: { authorization: `Bearer ${r.token}` },
   } as unknown as string[]);

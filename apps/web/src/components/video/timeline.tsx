@@ -245,7 +245,7 @@ export function TimelineView(props: {
         </div>
       )}
       {!empty && (
-        <p role="status" className="min-h-4 text-[11px] text-muted-foreground">
+        <p role="status" className="min-h-4 text-(length:--text-label) text-muted-foreground">
           {notice ??
             "Space plays, ← → step a frame, S splits at the player, Ctrl or ⌘ and scroll zooms."}
         </p>
