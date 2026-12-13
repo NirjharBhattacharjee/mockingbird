@@ -2,16 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import {
-  changes,
-  goBack,
-  inVideo,
-  type Keeping,
-  keep,
-  keeping,
-  unsaved,
-  versions,
-} from "@mockingbird/versions";
+import { changes, goBack, keep, keeping, versions } from "@mockingbird/versions";
 import {
   type Changed,
   type GoBack,
@@ -23,6 +14,7 @@ import {
 } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
 import { stillGrade } from "./grade.ts";
+import { histories } from "./history.ts";
 import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
@@ -81,9 +73,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       };
     });
 
-  function threadVideo(t: WorkspaceThread): ThreadVideo {
+  const history = histories(SHOWN + 1);
+
+  async function threadVideo(t: WorkspaceThread): Promise<ThreadVideo> {
     const enc = encodeURIComponent;
-    const list = versions(t.dir, SHOWN + 1);
+    const past = await history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir);
+    const { list, dirty, keeping: k, inVideo: here } = past;
     const shown: VersionInfo[] = list.slice(0, SHOWN).map((v, i) => {
       let c = said.get(v.id);
       if (!c) {
@@ -156,15 +151,6 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     } catch {
       // A thread whose folder is gone has no videos to be damaged.
     }
-    const dirty = unsaved(t.dir);
-    let k: Keeping = { canKeep: false, current: false };
-    let here: string | undefined;
-    try {
-      k = keeping(t.dir, dirty);
-      here = inVideo(t.dir);
-    } catch {
-      // Without a project to compare with there's nothing to keep.
-    }
     let replaces: ThreadVideo["replaces"];
     const mine = list[0]?.id;
     if (k.replaces && mine) {
@@ -215,7 +201,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   return {
     async get(t: WorkspaceThread, what: string, req: Request, url: URL): Promise<Response> {
-      if (what === "video") return Response.json(threadVideo(t));
+      if (what === "video") return Response.json(await threadVideo(t));
       if (what === "output") {
         const name = url.searchParams.get("name");
         const path = within(t.dir, name);

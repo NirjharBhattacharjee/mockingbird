@@ -148,7 +148,11 @@ picked, until a newer render arrives; then the one the shown render is of;
 then the first video with clips, so an empty first video never hides a cut.
 The agent is told which videos the conversation already has, and to put
 the edit in one of them, even an empty one, unless the user asks for
-another video. A timeline also says where things sit in the
+another video. The versions and what keeping would do are read from git
+once for each state of the thread and its project (their latest version and
+unsaved work), and kept until one changes: every page asks again whenever
+anything changes anywhere, and reading them each time held the whole server
+for 100 ms (#559). A timeline also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in
