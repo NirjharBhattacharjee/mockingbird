@@ -24,6 +24,8 @@
   --accent: var(--ctp-surface0);
   --accent-foreground: var(--ctp-text);
   --destructive: var(--ctp-red);
+  /* White on the dark flavours' red is under 4.5:1; the page's base colour passes on all four. */
+  --destructive-foreground: var(--primary-foreground);
   --warning: var(--ctp-yellow);
   --success: var(--ctp-green);
   --border: var(--ctp-surface0);
@@ -113,6 +115,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-success: var(--success);
   --color-border: var(--border);

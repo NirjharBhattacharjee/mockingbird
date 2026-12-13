@@ -20,6 +20,8 @@ are and stay usable without it.
   video panel beside it, and a dock under both with Review, Timeline and
   Colour tabs. At 1024 px and wider every edge drags, the list folds to a
   rail and the dock opens, and the page remembers sizes and what's open.
+  The list's Chat tab is the project's side chat, which answers while the
+  open thread's agent works.
   Narrower, the list is a drawer and the conversation and the video take
   turns. How the shell works is in [WORKSPACE_SHELL.md](./WORKSPACE_SHELL.md).
 - **Projects.** A project is a folder holding one video or several, with the

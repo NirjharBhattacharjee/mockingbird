@@ -1,0 +1,100 @@
+import type { Project, Thread } from "@mockingbird/wire";
+import { LoaderCircle, MessagesSquare } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/lib/context";
+import { storeDraft, storedDraft } from "@/lib/drafts";
+import { useItems } from "@/lib/use-items";
+import { Composer, type Draft, EMPTY } from "./composer";
+import { Conversation } from "./conversation";
+
+const STARTERS = ["What has the agent changed so far?", "Suggest a title for this video"];
+
+/** The project the open thread is in, or the first one in the list. */
+function openProject(projects: Project[], current?: string) {
+  const live = projects.filter((p) => !p.archived);
+  return live.find((p) => p.threads.some((t) => t.id === current)) ?? live[0];
+}
+
+/**
+ * The sidebar's Chat tab: the open project's side chat (#540), a thread of
+ * its own that works while the open thread's agent does. It's made the first
+ * time the tab shows a project without one.
+ */
+export function SideChat() {
+  const w = useWorkspace();
+  const project = openProject(w.state.projects, w.current);
+  const side = project?.threads.find((t) => t.side);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!project || side || w.link !== "up" || asked.current.has(project.id)) return;
+    asked.current.add(project.id);
+    w.run(() => w.t.newThread(project.id, { side: true }));
+  }, [w, project, side]);
+
+  if (!project) {
+    return <p className="px-4 py-6 text-sm text-muted-foreground">Start a project to chat.</p>;
+  }
+  if (!side) {
+    return (
+      <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+        <LoaderCircle className="size-4 animate-spin" aria-hidden /> Opening the side chat
+      </p>
+    );
+  }
+  return <Chat key={side.id} thread={side} project={project} />;
+}
+
+function Chat({ thread, project }: { thread: Thread; project: Project }) {
+  const w = useWorkspace();
+  const items = useItems(w.t, thread.id);
+  // Kept by thread as the open thread's is, so switching tabs or reloading doesn't lose it.
+  const [draft, setDraft] = useState<Draft>(() => ({ ...EMPTY, text: storedDraft(thread.id) }));
+  useEffect(() => storeDraft(thread.id, draft.text), [thread.id, draft.text]);
+  return (
+    <section
+      aria-label={`Side chat in ${project.name}`}
+      className="flex min-h-0 flex-1 flex-col transition-opacity duration-(--dur-2) ease-(--ease-out) starting:opacity-0"
+    >
+      <Conversation
+        thread={thread}
+        items={items}
+        label="Side chat"
+        className="gap-3 px-3 py-3 md:px-3"
+      >
+        {items.length === 0 && (
+          <div className="grid gap-3 py-4 text-sm">
+            <div className="flex items-center gap-2 font-medium">
+              <MessagesSquare className="size-4 text-primary" aria-hidden />
+              Side chat · {project.name}
+            </div>
+            <p className="text-muted-foreground">
+              Ask anything while the agent works on your video. This chat has its own copy of the
+              edit, so it never changes the open thread's work.
+            </p>
+            <div className="grid gap-1.5">
+              {STARTERS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="rounded-md border bg-card px-3 py-1.5 text-left text-sm outline-none transition-colors duration-(--dur-1) ease-(--ease-out) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setDraft((d) => (d.sending ? d : { ...d, text: s }))}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </Conversation>
+      <div className="shrink-0 px-2 pb-2">
+        <Composer
+          thread={thread}
+          draft={draft}
+          update={setDraft}
+          id="side-message"
+          placeholder="Ask on the side"
+        />
+      </div>
+    </section>
+  );
+}

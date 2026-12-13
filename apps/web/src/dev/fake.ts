@@ -189,6 +189,9 @@ export function fake(
             undefined,
           );
       const mine = projects.find((p) => p.id === project)?.threads;
+      // As the server does, the project's one side chat, settled or not, once it's made.
+      const made = t.side && mine?.find((x) => x.side);
+      if (made) return { thread: made.id };
       const last =
         t.agent === undefined
           ? (used(mine ?? []) ?? used(projects.flatMap((p) => p.threads)))
@@ -208,6 +211,7 @@ export function fake(
         model,
         effort: effort ?? last?.effort,
         updatedAt: Date.now(),
+        ...(t.side && { side: true }),
       });
       mine?.push(row);
       emit({ type: "state", state: snapshot() });
