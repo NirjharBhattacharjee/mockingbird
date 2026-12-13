@@ -1,8 +1,22 @@
 import type { Bar } from "@mockingbird/wire";
 import { SplitSquareHorizontal } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+
+/** A clip's frame; nothing at all when it has none, rather than a broken-image icon. */
+function Frame(props: { src: string }) {
+  const [bad, setBad] = useState<string>();
+  if (bad === props.src) return null;
+  return (
+    <img
+      src={props.src}
+      alt=""
+      className="size-full object-cover"
+      onError={() => setBad(props.src)}
+    />
+  );
+}
 
 /** The video's clips as frames, a dot on each graded one. Picking one moves the playhead to it. */
 export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) => void }) {
@@ -28,7 +42,7 @@ export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) =>
                   on && "ring-2 ring-primary group-hover:ring-primary",
                 )}
               >
-                {c.still && <img src={c.still} alt="" className="size-full object-cover" />}
+                {c.still && <Frame src={c.still} />}
                 {c.grade && (
                   <span
                     className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-(--viewer)"

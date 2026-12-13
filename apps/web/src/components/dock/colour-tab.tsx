@@ -210,14 +210,16 @@ function Grading() {
             </Button>
           </span>
         </div>
-        {(hand.error || preview.error) && (
+        {(hand.error || preview.error || !clip.still) && (
           <p
             role="alert"
             className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
           >
             <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
             {hand.error ??
-              `The graded picture didn't come, so the last one is showing. ${preview.error}`}
+              (!clip.still || preview.missing
+                ? "This clip has no picture to show a grade on, so there is nothing to see here."
+                : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
           </p>
         )}
         <div className="flex min-h-0 flex-1 flex-wrap items-start gap-(--pad)">

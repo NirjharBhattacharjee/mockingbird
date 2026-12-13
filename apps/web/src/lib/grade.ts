@@ -104,11 +104,21 @@ export const stills = {
     const res = await fetch(stillUrl(still, g, w), { credentials: "same-origin", signal });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      throw new Error(body?.error ?? `The picture didn't come (${res.status}).`);
+      throw Object.assign(new Error(body?.error ?? `The picture didn't come (${res.status}).`), {
+        status: res.status,
+      });
     }
     return res.blob();
   },
 };
+
+/**
+ * Whether a failed still means the clip has no picture to take one from (an
+ * audio file, an empty or missing one, not a video): the engine's 404 for no
+ * frame and its 400 for a file that isn't there. Any other failure may pass.
+ */
+export const noPicture = (e: unknown) =>
+  [400, 404].includes((e as { status?: number } | undefined)?.status ?? 0);
 
 const WHEELS = ["lift", "gamma", "gain", "offset"] as const;
 export type WheelName = (typeof WHEELS)[number];

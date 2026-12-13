@@ -1,16 +1,18 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { GRADE_DEFAULTS } from "@mockingbird/wire";
 import {
   changed,
   curveAt,
   curveText,
   gradeOp,
+  noPicture,
   points,
   puckOf,
   puckToRgb,
   rgbToPuck,
   sourceAt,
   stillAt,
+  stills,
   typedNumber,
   wheelAt,
 } from "../src/lib/grade.ts";
@@ -102,4 +104,22 @@ test("a colour number field takes a decimal comma, holds it to the range, and sa
   for (const bad of ["abc", "", "  ", "Infinity", "NaN", "1e3", "1,2,3"]) {
     expect(typedNumber(bad, -4, 4)).toBe("That isn't a number. Type one from -4 to 4.");
   }
+});
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  Reflect.deleteProperty(globalThis, "location");
+});
+
+test("a still the engine has no frame for says the clip has no picture; other failures don't", async () => {
+  Object.assign(globalThis, { location: { origin: "http://x" } });
+  const fail = async (status: number) => {
+    globalThis.fetch = (async () =>
+      Response.json({ error: "No." }, { status })) as unknown as typeof fetch;
+    return stills.get("/api/threads/t/still?file=a.mp4&t=0", undefined, 160).catch((e) => e);
+  };
+  for (const status of [400, 404]) expect(noPicture(await fail(status))).toBe(true);
+  expect(noPicture(await fail(500))).toBe(false);
+  expect(noPicture(new Error("offline"))).toBe(false);
 });
