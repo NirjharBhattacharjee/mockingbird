@@ -125,7 +125,7 @@ export function Row(props: {
                 "absolute inset-x-0 truncate px-1.5 text-[11px] leading-5",
                 props.tall ? "bottom-0" : "top-1/2 -translate-y-1/2",
                 bar.still
-                  ? "bg-black/60 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+                  ? "bg-viewer/60 text-on-viewer opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
                   : "text-foreground",
               )}
             >

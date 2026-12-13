@@ -1,5 +1,5 @@
 import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
-import { History } from "lucide-react";
+import { CircleCheck, History } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { cn } from "@/lib/utils";
@@ -63,7 +63,12 @@ export const Versions = memo(function Versions(props: {
         </div>
       )}
       {video.current && (
-        <p role="status" className="text-sm text-muted-foreground">
+        // Just kept, it arrives softly, with a tick: the one confirmation a keep gets.
+        <p
+          role="status"
+          className="flex items-center gap-2 text-sm text-muted-foreground transition-[opacity,translate] duration-(--dur-3) ease-(--ease-out) starting:translate-y-0.5 starting:opacity-0"
+        >
+          <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
           This thread's edit is the video's current one.
         </p>
       )}
@@ -210,7 +215,7 @@ function Pictures(props: { change: Changed; onCompare?: () => void }) {
           <img
             src={p.src}
             alt={`${p.name}: ${text}`}
-            className="aspect-video w-full rounded-md bg-neutral-900 object-contain"
+            className="aspect-video w-full rounded-md bg-viewer object-contain"
           />
           <span className="text-xs text-muted-foreground">{p.name}</span>
         </span>

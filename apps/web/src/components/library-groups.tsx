@@ -200,7 +200,7 @@ export function LibraryGroups({
                 autoPlay
                 playsInline
                 aria-label={viewing.title}
-                className="max-h-[70vh] w-full rounded-md bg-neutral-950"
+                className="max-h-[70vh] w-full rounded-md bg-viewer"
                 onError={broken}
               />
             )}
@@ -268,7 +268,7 @@ function Tile(props: {
             <Icon className="size-6" aria-hidden />
           )}
           {props.video && (
-            <span className="absolute bottom-1.5 left-1.5 flex size-6 items-center justify-center rounded-full bg-black/60 text-white">
+            <span className="absolute bottom-1.5 left-1.5 flex size-6 items-center justify-center rounded-full bg-viewer/60 text-on-viewer">
               <Play className="size-3 fill-current" aria-hidden />
             </span>
           )}

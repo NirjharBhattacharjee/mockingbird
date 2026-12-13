@@ -77,7 +77,8 @@ const PAIRS: [string, string[]][] = [
     "foreground",
     ["background", "card", "popover", "sidebar", "dock", "muted", "secondary", "accent"],
   ],
-  ["muted-foreground", ["background", "card", "popover", "sidebar", "dock", "muted"]],
+  // On accent too: a hovered or picked row, and the focused item's hint in a select (#554).
+  ["muted-foreground", ["background", "card", "popover", "sidebar", "dock", "muted", "accent"]],
   ["accent-foreground", ["accent"]],
   ["primary-foreground", ["primary"]],
 ];

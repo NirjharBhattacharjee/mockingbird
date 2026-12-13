@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle, RotateCw } from "lucide-react";
+import { CircleAlert, RotateCw } from "lucide-react";
 import { useEditor } from "@/lib/editor";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -38,11 +38,7 @@ export function VideoPanel(props: {
           </div>
         )}
         {!editor ? (
-          !error && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" aria-hidden /> Loading the video
-            </p>
-          )
+          !error && <Loading />
         ) : (
           <>
             <EditorPlayer />
@@ -95,5 +91,28 @@ export function EditorTimeline() {
       hand={e.hand}
       player={e.player}
     />
+  );
+}
+
+/** The player and the timeline's shapes, shimmering, while the video loads. */
+function Loading() {
+  return (
+    <div role="status" aria-busy className="grid gap-4">
+      <span className="sr-only">Loading the video</span>
+      <div className="skeleton skeleton-dark aspect-video w-full rounded-lg" />
+      <div className="flex items-center gap-2">
+        <div className="skeleton h-3 w-24 rounded-full" />
+        <div className="skeleton ml-auto h-7 w-28 rounded-md" />
+        <div className="skeleton h-7 w-32 rounded-md" />
+      </div>
+      <div className="grid gap-2 pt-2">
+        <div className="skeleton h-3.5 w-20 rounded-full" />
+        <div className="flex h-12 gap-1">
+          {[18, 28, 8, 24, 16].map((w) => (
+            <div key={w} className="skeleton h-full rounded-md" style={{ flexGrow: w }} />
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
