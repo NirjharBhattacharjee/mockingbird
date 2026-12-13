@@ -1,8 +1,9 @@
 import type { Bar, HandOp, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { ChevronDown, CircleAlert, Images } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { spanOf } from "@/lib/hand";
+import { useTimelineKeys } from "@/lib/keys";
 import { CAPTIONS } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { damagedSaid } from "@/lib/video";
@@ -13,6 +14,10 @@ import { Inspector, type Kind } from "./inspector";
 import type { Hand } from "./picture";
 import { Row, Ruler } from "./row";
 import { TrimHandles } from "./trim-handles";
+
+const MAX_ZOOM = 32;
+const WORKING =
+  "The agent is working on the video. You can change it by hand once it has finished.";
 
 /** The rows under the clips, in the order they're drawn. */
 const ROWS: { kind: Kind; name: string; tone: string; of: (tl: Timeline) => Bar[] }[] = [
@@ -36,6 +41,8 @@ export function TimelineView(props: {
   time: number;
   onSeek: (seconds: number) => void;
   hand: Hand;
+  /** The player, for Space to play and pause it. */
+  player?: RefObject<HTMLVideoElement | null>;
 }) {
   const { thread, video, hand } = props;
   const w = useWorkspace();
@@ -49,10 +56,44 @@ export function TimelineView(props: {
   const left = useRef<string>(undefined);
   const working = thread.running || thread.waiting;
   const empty = !tl || !(tl.length > 0);
+  const [zoom, setZoom] = useState(1);
+  const [notice, say] = useState<string>();
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Where a zoom is anchored: the share of the timeline under the pointer, and how far in from the left edge it is. */
+  const anchor = useRef<{ share: number; inset: number }>(undefined);
   const barsOf = (kind: Kind | typeof CAPTIONS) =>
     !tl ? [] : kind === "clip" ? tl.clips : (ROWS.find((r) => r.kind === kind)?.of(tl) ?? []);
   const bar = open && picked ? barsOf(picked.kind).find((b) => b.id === picked.id) : undefined;
 
+  // Ctrl or Cmd with the wheel zooms about the pointer. It's a native listener because a React
+  // one is passive and can't stop the page zooming.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the scroller only exists once the timeline isn't empty.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const inset = e.clientX - el.getBoundingClientRect().left;
+      anchor.current = { share: (el.scrollLeft + inset) / el.scrollWidth, inset };
+      setZoom((z) => Math.min(Math.max(z * Math.exp(-e.deltaY * 0.01), 1), MAX_ZOOM));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [empty]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the zoom has been drawn.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && anchor.current)
+      el.scrollLeft = anchor.current.share * el.scrollWidth - anchor.current.inset;
+    anchor.current = undefined;
+  }, [zoom]);
+  // A notice is about the key just pressed, and goes after a few seconds.
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => say(undefined), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const row = { time: props.time, onSeek: props.onSeek };
 
   const edit = (ops: HandOp[]) => {
@@ -62,6 +103,10 @@ export function TimelineView(props: {
     hand.edit(tl.name, ops);
   };
   const pick = (kind: Kind | typeof CAPTIONS, id: string) => tl && hand.pick(tl.name, { kind, id });
+  useTimelineKeys(
+    { tl, time: props.time, player: props.player, onSeek: props.onSeek, working, onOps: edit, say },
+    WORKING,
+  );
   // The captions have no bar to select, so their row stands for them once they can be moved.
   const captions = !!tl?.captions && tl.captionsY !== undefined;
 
@@ -137,65 +182,73 @@ export function TimelineView(props: {
           </div>
         )
       ) : (
-        <div className="grid gap-1.5">
-          <Row
-            name="Clips"
-            tl={tl}
-            bars={tl.clips}
-            {...row}
-            tall
-            picked={picked?.kind === "clip" ? bar?.id : undefined}
-            // Selecting a clip opens the rows, where its controls are (#407).
-            onPick={(id) => pick("clip", id)}
-            // Dragged along the row, a clip moves to a new place in the cut (#407).
-            onMove={off ? undefined : edit}
-          >
-            {picked?.kind === "clip" && bar && (
-              <TrimHandles bar={bar} clip length={tl.length} disabled={off} onTrim={edit} />
-            )}
-          </Row>
-          {open && (
-            <>
-              {ROWS.map((r) => (
+        <div ref={scroller} className="overflow-x-auto" data-zoom={zoom.toFixed(2)}>
+          <div className="grid gap-1.5" style={{ width: `${zoom * 100}%` }}>
+            <Row
+              name="Clips"
+              tl={tl}
+              bars={tl.clips}
+              {...row}
+              tall
+              picked={picked?.kind === "clip" ? bar?.id : undefined}
+              // Selecting a clip opens the rows, where its controls are (#407).
+              onPick={(id) => pick("clip", id)}
+              // Dragged along the row, a clip moves to a new place in the cut (#407).
+              onMove={off ? undefined : edit}
+            >
+              {picked?.kind === "clip" && bar && (
+                <TrimHandles bar={bar} clip length={tl.length} disabled={off} onTrim={edit} />
+              )}
+            </Row>
+            {open && (
+              <>
+                {ROWS.map((r) => (
+                  <Row
+                    key={r.kind}
+                    name={r.name}
+                    tl={tl}
+                    bars={r.of(tl)}
+                    {...row}
+                    tone={r.tone}
+                    picked={picked?.kind === r.kind ? bar?.id : undefined}
+                    onPick={(id) => pick(r.kind, id)}
+                  >
+                    {/* A text's and an overlay's ends set when they show (#407). */}
+                    {r.kind !== "sound" && picked?.kind === r.kind && bar && (
+                      <TrimHandles
+                        bar={bar}
+                        clip={false}
+                        length={tl.length}
+                        disabled={off}
+                        onTrim={edit}
+                      />
+                    )}
+                  </Row>
+                ))}
                 <Row
-                  key={r.kind}
-                  name={r.name}
+                  name="Captions"
                   tl={tl}
-                  bars={r.of(tl)}
+                  bars={
+                    tl.captions
+                      ? [{ id: CAPTIONS, start: 0, length: tl.length, label: "Captions on" }]
+                      : []
+                  }
                   {...row}
-                  tone={r.tone}
-                  picked={picked?.kind === r.kind ? bar?.id : undefined}
-                  onPick={(id) => pick(r.kind, id)}
-                >
-                  {/* A text's and an overlay's ends set when they show (#407). */}
-                  {r.kind !== "sound" && picked?.kind === r.kind && bar && (
-                    <TrimHandles
-                      bar={bar}
-                      clip={false}
-                      length={tl.length}
-                      disabled={off}
-                      onTrim={edit}
-                    />
-                  )}
-                </Row>
-              ))}
-              <Row
-                name="Captions"
-                tl={tl}
-                bars={
-                  tl.captions
-                    ? [{ id: CAPTIONS, start: 0, length: tl.length, label: "Captions on" }]
-                    : []
-                }
-                {...row}
-                tone="bg-muted-foreground/20"
-                picked={picked?.kind === CAPTIONS ? CAPTIONS : undefined}
-                onPick={captions ? (id) => pick(CAPTIONS, id) : undefined}
-              />
-            </>
-          )}
-          <Ruler length={tl.length} />
+                  tone="bg-muted-foreground/20"
+                  picked={picked?.kind === CAPTIONS ? CAPTIONS : undefined}
+                  onPick={captions ? (id) => pick(CAPTIONS, id) : undefined}
+                />
+              </>
+            )}
+            <Ruler length={tl.length} />
+          </div>
         </div>
+      )}
+      {!empty && (
+        <p role="status" className="min-h-4 text-[11px] text-muted-foreground">
+          {notice ??
+            "Space plays, ← → step a frame, S splits at the player, Ctrl or ⌘ and scroll zooms."}
+        </p>
       )}
       {open && !empty && tl && (
         <>
@@ -205,11 +258,7 @@ export function TimelineView(props: {
               {hand.error}
             </p>
           )}
-          {working && (
-            <p className="text-xs text-muted-foreground">
-              The agent is working on the video. You can change it by hand once it has finished.
-            </p>
-          )}
+          {working && <p className="text-xs text-muted-foreground">{WORKING}</p>}
           {bar && picked && picked.kind !== CAPTIONS ? (
             <Inspector
               kind={picked.kind}

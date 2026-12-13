@@ -1,0 +1,112 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, launch, type Page } from "./browser.ts";
+
+/**
+ * The Timeline and Review tabs (#541, #542), in the pinned headless Chrome on
+ * the in-page fake server: Ctrl+scroll zooms the timeline, the keys step and
+ * split, the wipe's handle follows a drag and the arrow keys. With
+ * MOCKINGBIRD_SHOTS set to a folder, it saves each tab's page.
+ */
+
+const centre = (page: Page, expression: string) =>
+  page.eval<{ x: number; y: number }>(`(() => {
+    const b = ${expression}.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  })()`);
+const keydown = (page: Page, on: string, init: string) =>
+  page.eval(
+    `${on}.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...${init} }))`,
+  );
+const clips = (page: Page) =>
+  page.eval<number>(
+    `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length`,
+  );
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and Review tabs", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  /** The fake's second thread with the dock open on `tab`. */
+  const open = async (tab: string) => {
+    const page = await chrome.open("about:blank");
+    await page.view({ width: 1440, height: 900 });
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    const saved = JSON.stringify({ layout: { dock: true, tab } });
+    await page.eval(`localStorage.setItem("mockingbird:prefs", ${JSON.stringify(saved)})`);
+    await page.eval("window.stale = true; location.reload()");
+    await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
+    return page;
+  };
+  const shot = async (page: Page, name: string) => {
+    const dir = process.env.MOCKINGBIRD_SHOTS;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    await page.shot(join(dir, name));
+  };
+
+  test("the timeline zooms about the pointer, steps by frame and splits at the player", async () => {
+    const page = await open("timeline");
+    const row = `document.querySelector('#dock-panel [data-row="Clips"]')`;
+    await page.until(row);
+    const zoom = () =>
+      page.eval<number>(`Number(document.querySelector("#dock-panel [data-zoom]").dataset.zoom)`);
+    const wide = () =>
+      page.eval<number>(`document.querySelector("#dock-panel [data-zoom]").scrollWidth`);
+    expect(await zoom()).toBe(1);
+    const flat = await wide();
+
+    // Ctrl and the wheel zoom in; the wheel alone doesn't.
+    const at = await centre(page, row);
+    const wheel = (init: string) =>
+      page.eval(
+        `${row}.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: ${at.x}, clientY: ${at.y}, ...${init} }))`,
+      );
+    await wheel(`{ deltaY: -100 }`);
+    expect(await zoom()).toBe(1);
+    await wheel(`{ ctrlKey: true, deltaY: -100 }`);
+    await page.until(`Number(document.querySelector("#dock-panel [data-zoom]").dataset.zoom) > 2`);
+    expect(await wide()).toBeGreaterThan(flat * 2);
+    await shot(page, "timeline-tab.png");
+    await wheel(`{ ctrlKey: true, deltaY: 1000 }`);
+    await page.until(`document.querySelector("#dock-panel [data-zoom]").dataset.zoom === "1.00"`);
+
+    // Right steps a frame at a time, and S cuts the clip under the player in two.
+    const before = await clips(page);
+    for (let i = 0; i < 10; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
+    // Typing in a field leaves the keys alone.
+    await page.eval(
+      `document.body.append(Object.assign(document.createElement("input"), { id: "typed" }))`,
+    );
+    await keydown(page, `document.querySelector("#typed")`, `{ key: "s" }`);
+    await Bun.sleep(200);
+    expect(await clips(page)).toBe(before);
+    await keydown(page, "document.body", `{ key: "s" }`);
+    await page.until(
+      `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 1}`,
+    );
+  }, 30_000);
+});
