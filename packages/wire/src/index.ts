@@ -36,6 +36,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  anything else                  the page
  */
 
+export * from "@mockingbird/grade";
 export type * from "./agents.ts";
 export type * from "./captions.ts";
 export type * from "./library.ts";

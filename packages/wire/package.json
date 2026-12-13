@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@mockingbird/agents": "workspace:*"
+    "@mockingbird/agents": "workspace:*",
+    "@mockingbird/grade": "workspace:*"
   }
 }

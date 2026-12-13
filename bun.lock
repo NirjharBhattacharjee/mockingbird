@@ -76,6 +76,9 @@
         "@mockingbird/motion": "workspace:*",
       },
     },
+    "packages/grade": {
+      "name": "@mockingbird/grade",
+    },
     "packages/matte": {
       "name": "@mockingbird/matte",
       "dependencies": {
@@ -117,6 +120,7 @@
       "name": "@mockingbird/wire",
       "dependencies": {
         "@mockingbird/agents": "workspace:*",
+        "@mockingbird/grade": "workspace:*",
       },
     },
   },
@@ -204,6 +208,8 @@
     "@mockingbird/captions": ["@mockingbird/captions@workspace:packages/captions"],
 
     "@mockingbird/daemon": ["@mockingbird/daemon@workspace:apps/daemon"],
+
+    "@mockingbird/grade": ["@mockingbird/grade@workspace:packages/grade"],
 
     "@mockingbird/matte": ["@mockingbird/matte@workspace:packages/matte"],
 
