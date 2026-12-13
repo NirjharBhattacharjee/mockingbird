@@ -26,9 +26,11 @@ export function Strip(props: {
 }) {
   const { video, busy } = props;
   const [id, setId] = useState<string>();
-  const [which, setWhich] = useState<number>();
+  // The picked change belongs to the version it was picked in: a newer one has changes of its own.
+  const [picked, setPicked] = useState<{ of: string; n: number }>();
   const v = video.versions.find((x) => x.id === id) ?? video.versions[0];
   if (!v) return null;
+  const which = picked?.of === v.id ? picked.n : undefined;
   const first = v.changes.findIndex(both);
   const shown = v.changes[which ?? Math.max(first, 0)];
   const alone = shown && !both(shown) ? (shown.after ?? shown.before) : undefined;
@@ -50,7 +52,7 @@ export function Strip(props: {
                 )}
                 onClick={() => {
                   setId(x.id);
-                  setWhich(undefined);
+                  setPicked(undefined);
                 }}
               >
                 <span className="grid aspect-video place-items-center overflow-hidden rounded bg-(--viewer) text-muted-foreground">
@@ -101,7 +103,7 @@ export function Strip(props: {
                         "w-full rounded px-2 py-1 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                         c === shown && "bg-accent",
                       )}
-                      onClick={() => setWhich(n)}
+                      onClick={() => setPicked({ of: v.id, n })}
                     >
                       {c.text}
                     </button>
