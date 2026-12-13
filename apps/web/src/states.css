@@ -124,6 +124,7 @@
     border-color: var(--primary);
     box-shadow: 0 0 0 1px var(--primary);
   }
+  .tile[data-picked="true"]:focus-visible,
   .tile:has(:checked:focus-visible) {
     box-shadow: 0 0 0 2px var(--ring);
   }

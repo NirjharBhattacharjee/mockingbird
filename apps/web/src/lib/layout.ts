@@ -129,7 +129,7 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
  * aren't cut off.
  */
 export const dockHeightOf = (l: Layout) =>
-  colourTall(l) ? Math.min(DOCK.colour, Math.round(innerHeight * 0.52)) : l.dockHeight;
+  colourTall(l) ? `min(${DOCK.colour}px, 52vh)` : `${l.dockHeight}px`;
 
 /** The Colour tab is open at the default height, so it takes its own (at most about half a short window). */
 // ponytail: a drag that lands on exactly 320 px reads as the default here; per-tab heights if that matters.

@@ -33,8 +33,8 @@ export function SideChat() {
     if (failed === project.id) return;
     const id = project.id;
     asked.current.add(id);
-    w.run(() => w.t.newThread(id, { side: true })).then((made) => {
-      if (made) return;
+    // Not through w.run: a failure here is this tab's own, so it raises no app-wide error to outlive Try again.
+    w.t.newThread(id, { side: true }).catch(() => {
       asked.current.delete(id);
       setFailed(id);
     });

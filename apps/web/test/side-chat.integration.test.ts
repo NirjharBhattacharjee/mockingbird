@@ -147,6 +147,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side chat (integratio
         await page.click("Try again", "#sidebar button");
         await page.until(`document.querySelector("#side-message")`);
         expect(await page.eval<boolean>("window.failedOnce")).toBe(true);
+        // The failure was the tab's own: once it works, no error banner is left.
+        expect(await page.eval<boolean>(`!document.querySelector('[role="alert"]')`)).toBe(true);
       } finally {
         await chrome.close();
       }

@@ -23,7 +23,7 @@ export function Settings({
   onOpenChange: (o: boolean) => void;
 }) {
   const [look, setLook] = useState(lookOf);
-  // Counts saves, so each one replays the "Saved" note.
+  // Counts saves, so each one replays the "Applied" note.
   const [saves, setSaves] = useState(0);
   const put = (to: Partial<Look>) => {
     const next = { ...look, ...to };
@@ -43,7 +43,7 @@ export function Settings({
                 aria-live="polite"
                 className="saved flex items-center gap-1 text-xs text-muted-foreground"
               >
-                <Check className="size-3.5 text-success" aria-hidden /> Saved
+                <Check className="size-3.5 text-success" aria-hidden /> Applied
               </span>
             )}
           </div>
