@@ -59,15 +59,17 @@ export function stillUrl(still: string, g: Partial<Grade> | undefined, w = 640):
 /**
  * The moment of clip `c`'s source under the playhead at `time` (timeline
  * seconds), to a tenth of a second (each new moment is a new decode), kept
- * inside the clip.
+ * inside the clip: before `to`, or with none, inside its `length`.
  */
 export function sourceAt(
-  c: { start: number; from?: number; to?: number; speed?: number },
+  c: { start: number; from?: number; to?: number; speed?: number; length?: number },
   time: number,
 ): number {
   const from = c.from ?? 0;
-  const t = Math.round((from + (time - c.start) * (c.speed ?? 1)) * 10) / 10;
-  const last = c.to === undefined ? t : Math.floor((c.to - 0.05) * 10) / 10;
+  const speed = c.speed ?? 1;
+  const t = Math.round((from + (time - c.start) * speed) * 10) / 10;
+  const end = c.to ?? (c.length === undefined ? undefined : from + c.length * speed);
+  const last = end === undefined ? t : Math.floor((end - 0.05) * 10) / 10;
   return Math.max(from, Math.min(t, last));
 }
 

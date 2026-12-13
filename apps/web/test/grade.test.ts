@@ -82,6 +82,8 @@ test("the still is of the moment under the playhead, to a tenth, inside the clip
   expect(sourceAt(c, 2)).toBe(3);
   expect(sourceAt(c, 20)).toBe(7.9);
   expect(sourceAt({ start: 0 }, 1.26)).toBe(1.3);
+  // With no `to`, past the timeline's end it stays inside the clip's length.
+  expect(sourceAt({ start: 4, from: 1, length: 2 }, 9)).toBe(2.9);
   (globalThis as { location?: unknown }).location ??= { origin: "http://x" };
   expect(stillAt("/api/threads/t/still?file=a.mp4&t=3", 5.5)).toBe(
     "/api/threads/t/still?file=a.mp4&t=5.5",

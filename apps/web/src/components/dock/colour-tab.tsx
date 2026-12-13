@@ -62,7 +62,10 @@ function Grading() {
     tl.clips.find((c) => e.time >= c.start && e.time < c.start + c.length) ?? tl.clips[0];
   if (!clip) throw new Error("unreachable");
   const saved = clip.grade ?? GRADE_DEFAULTS;
-  const [g, setG] = useState<Grade>(saved);
+  // The grade being set, and the clip it's of: on the render that picks another clip, that
+  // clip's saved grade shows, so the first still asked for never carries the last clip's grade.
+  const [mine, setMine] = useState({ id: clip.id, g: saved });
+  const g = mine.id === clip.id ? mine.g : saved;
   const now = useRef(g);
   const [view, setView] = useState<View>("basic");
   const working = thread.running || thread.waiting;
@@ -73,12 +76,12 @@ function Grading() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for the clip, its grade and a no.
   useEffect(() => {
     now.current = saved;
-    setG(saved);
+    setMine({ id: clip.id, g: saved });
   }, [savedKey]);
 
   const live = (p: Partial<Grade>) => {
     now.current = { ...now.current, ...p };
-    setG(now.current);
+    setMine({ id: clip.id, g: now.current });
   };
   const commit = () => {
     if (off || same(now.current, saved)) return;
@@ -102,15 +105,16 @@ function Grading() {
   if (!playing) held.current = e.time;
   const at = Math.round(held.current * 10) / 10;
   const still = clip.still && stillAt(clip.still, sourceAt(clip, held.current));
-  const preview = usePreview(still, g, clip.id);
+  // Nothing is asked for while it plays: each clip it crosses would be a request.
+  const preview = usePreview(playing ? undefined : still, g, clip.id);
   const [compare, setCompare] = useState(false);
+  const graded = !same(g, GRADE_DEFAULTS);
   useEffect(() => {
-    viewer.set({ graded: preview.src, before: still, compare, at });
-  }, [preview.src, still, compare, at]);
+    viewer.set({ graded: preview.src, before: still, compare, at, plain: !graded });
+  }, [preview.src, still, compare, at, graded]);
   useEffect(() => () => viewer.clear(), []);
   const showing = compare ? still : preview.src;
 
-  const graded = !same(g, GRADE_DEFAULTS);
   const status = working
     ? "The agent is working. You can grade once it's done."
     : hand.busy

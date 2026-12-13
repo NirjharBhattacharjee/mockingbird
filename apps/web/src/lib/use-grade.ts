@@ -7,13 +7,15 @@ import { changed, stills } from "./grade";
  * the tab is open, the frame as shot while compare is held, and `at`, the
  * timeline's moment they're of. The player shows `before` over `graded`
  * when `compare` is on, and the video when neither is set or it's playing.
- * `playing` is the player's side: the tab holds its moment while it's on.
+ * `plain` when the clip has no grade. `playing` is the player's side: the
+ * tab holds its moment while it's on.
  */
 export type Shown = {
   graded?: string;
   before?: string;
   compare?: boolean;
   at?: number;
+  plain?: boolean;
   playing?: boolean;
 };
 

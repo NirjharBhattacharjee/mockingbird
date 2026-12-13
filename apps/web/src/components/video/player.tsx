@@ -1,6 +1,6 @@
 import type { Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { Check, ChevronDown, CircleAlert, Film } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
 import { useViewer, viewer } from "@/lib/use-grade";
@@ -60,6 +60,10 @@ export function Player(props: {
     (asked.busy && render ? { video: render, ...(full && { full: true }) } : undefined);
   const failed = asked.error ?? state.failed;
   const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
+  // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
+  const playingKey = shown && shown.url + shown.name;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
+  useEffect(() => () => viewer.set({ playing: false }), [playingKey]);
 
   const start = (whole: boolean) => {
     setFull(whole);
@@ -164,6 +168,8 @@ export function Player(props: {
             follow(e.currentTarget);
           }}
           onPause={() => viewer.set({ playing: false })}
+          onEnded={() => viewer.set({ playing: false })}
+          onEmptied={() => viewer.set({ playing: false })}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
         {!graded.playing && <Graded {...graded} controls />}
@@ -226,25 +232,26 @@ const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10
 /**
  * The colour tab's still over the video while that tab is open and the
  * video is paused: the engine's graded frame, or the frame as shot while
- * compare is held, and the moment it's of. It stops above the player's
- * own controls (`controls`) and lets the pointer through, so play and scrub
- * still work. Neither set, there's nothing over the video.
+ * compare is held, and the moment it's of. It takes the video's own box,
+ * so each graded pixel sits on the video's, and over the player's controls
+ * (`controls`) its bottom strip is cut away and the pointer goes through,
+ * so play and scrub still work. Neither set, there's nothing over the video.
+ * `plain` is a clip with no grade, which the badge says.
  */
 function Graded(props: {
   graded?: string;
   before?: string;
   compare?: boolean;
   at?: number;
+  plain?: boolean;
   controls: boolean;
 }) {
   const src = props.compare ? props.before : props.graded;
   if (!props.graded || !src) return null;
   return (
     <div
-      className={cn(
-        "pointer-events-none absolute inset-x-0 top-0 bg-(--viewer)",
-        props.controls ? "bottom-10" : "bottom-0",
-      )}
+      className="pointer-events-none absolute inset-0 bg-(--viewer)"
+      style={props.controls ? { clipPath: "inset(0 0 40px 0)" } : undefined}
     >
       <img
         src={src}
@@ -253,7 +260,7 @@ function Graded(props: {
         className="size-full object-contain"
       />
       <span className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase">
-        {props.compare ? "As shot" : "Graded"}
+        {props.compare ? "As shot" : props.plain ? "Ungraded" : "Graded"}
         {props.at !== undefined && <span data-graded-at> · {tenths(props.at)}</span>}
       </span>
     </div>
