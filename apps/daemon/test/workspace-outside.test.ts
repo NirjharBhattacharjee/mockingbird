@@ -134,11 +134,14 @@ test("in a thread, edit names footage from the project file, whatever path the a
       // Through the thread's own folder, and to where its link leads in the project's folder.
       { op: "add", type: "clip", path: join(one.dir, "footage", "a.mp4"), from: 0, to: 1 },
       { op: "add", type: "clip", path: join(folder, "footage", "a.mp4"), from: 1, to: 2 },
+      // From the thread's folder, as the agent lists it: render reads from the project file's.
+      { op: "add", type: "clip", path: "footage/a.mp4", from: 0, to: 1 },
       // A file that's in neither stays where the user has it.
       { op: "add", type: "clip", path: loose, from: 0, to: 1 },
     ],
   });
   expect(load(one.mine).project.clips.map((c) => c.path)).toEqual([
+    "../../footage/a.mp4",
     "../../footage/a.mp4",
     "../../footage/a.mp4",
     "../../footage/a.mp4",

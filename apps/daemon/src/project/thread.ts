@@ -178,11 +178,21 @@ function under(dir: string, path: string): string[] | undefined {
  * the edit: no stills there, and a broken video when the thread is deleted.
  * A path through another thread of the project, or to where a thread's link
  * leads in the project's folder, is the same file here and is named the same
- * way. Anything else, and any path outside a thread, stays as it came.
+ * way, and so is one written from the thread's folder (`footage/talk.mp4`),
+ * which `render` would look for beside the project file and not find.
+ * Anything else, and any path outside a thread, stays as it came.
  */
 export function portable(file: string, path: string): string {
   const thread = threadOf();
-  if (!thread || !isAbsolute(path)) return path;
+  if (!thread) return path;
+  if (!isAbsolute(path)) {
+    // `footage/talk.mp4`, as the agent sees it from the thread's folder, where it works.
+    // The project file reads a path from its own folder, where that one names nothing.
+    const mine = resolve(dirname(file), path);
+    const seen = join(thread, path);
+    if (existsSync(mine) || !existsSync(seen)) return path;
+    return relative(dirname(file), seen).split(sep).join("/");
+  }
   const full = resolve(path);
   const here = (parts?: string[]) =>
     parts && existsSync(join(thread, ...parts)) ? parts : undefined;
