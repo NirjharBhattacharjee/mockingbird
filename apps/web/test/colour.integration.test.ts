@@ -157,6 +157,37 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     ).toBeGreaterThan(300);
   }, 60_000);
 
+  test("a render swapped in mid-play doesn't leave the player thinking it plays", async () => {
+    const page = await open("t2");
+    await page.until(`document.querySelector('img[data-graded="after"]')`);
+    // The graded picture sits on the video's own box, its controls' strip cut away.
+    const box = await page.eval<boolean>(`(() => {
+      const a = document.querySelector("video").getBoundingClientRect();
+      const b = document.querySelector('img[data-graded="after"]').getBoundingClientRect();
+      return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
+    })()`);
+    expect(box).toBe(true);
+    // An ungraded clip's badge says so.
+    expect(
+      await page.eval<string>(
+        `document.querySelector("[data-graded-at]").parentElement.textContent`,
+      ),
+    ).toContain("Ungraded");
+    // It plays, so the still steps aside for the video.
+    await page.eval(`document.querySelector("video").dispatchEvent(new Event("play"))`);
+    await page.until(`!document.querySelector('img[data-graded]')`);
+    // Another render is picked while it plays: the old video never says it paused.
+    // The menu opens on a real press, not a scripted click.
+    const menu = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = [...document.querySelectorAll("button")].find((b) => b.innerText.startsWith("Other renders")).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    await page.mouse("down", menu.x, menu.y);
+    await page.mouse("up", menu.x, menu.y);
+    await page.until(`document.querySelectorAll('[role="menuitem"]').length === 2`);
+    await page.eval(`document.querySelectorAll('[role="menuitem"]')[1].click()`);
+    await page.until(`document.querySelector('img[data-graded="after"]')`);
+  }, 30_000);
+
   test("a slider moves with the arrows and sends its op on the key's release", async () => {
     const page = await open("t2");
     await page.until(`!document.querySelector("#dock-panel [role=status]")`);

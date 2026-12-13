@@ -9,6 +9,8 @@ import {
   puckOf,
   puckToRgb,
   rgbToPuck,
+  sourceAt,
+  stillAt,
   wheelAt,
 } from "../src/lib/grade.ts";
 import { chroma, drawScope, luma } from "../src/lib/scopes.ts";
@@ -70,4 +72,22 @@ test("a scope puts a pixel where its level says", () => {
   // Grey has no colour; red leans to +Cr.
   expect(chroma(128, 128, 128).map((v) => Math.abs(v) < 1e-9)).toEqual([true, true]);
   expect(chroma(255, 0, 0)[1]).toBeGreaterThan(0.4);
+});
+
+test("the still is of the moment under the playhead, to a tenth, inside the clip", () => {
+  const c = { start: 10, from: 3, to: 8, speed: 2 };
+  expect(sourceAt(c, 10)).toBe(3);
+  expect(sourceAt(c, 11.234)).toBe(5.5);
+  // Before the clip, or past its end, it stays on the clip's own frames.
+  expect(sourceAt(c, 2)).toBe(3);
+  expect(sourceAt(c, 20)).toBe(7.9);
+  expect(sourceAt({ start: 0 }, 1.26)).toBe(1.3);
+  // With no `to`, past the timeline's end it stays inside the clip's length.
+  expect(sourceAt({ start: 4, from: 1, length: 2 }, 9)).toBe(2.9);
+  (globalThis as { location?: unknown }).location ??= { origin: "http://x" };
+  expect(stillAt("/api/threads/t/still?file=a.mp4&t=3", 5.5)).toBe(
+    "/api/threads/t/still?file=a.mp4&t=5.5",
+  );
+  // A still with no time (the fake's canned frame) is left alone.
+  expect(stillAt("data:image/png;base64,AAAA", 5)).toBe("data:image/png;base64,AAAA");
 });
