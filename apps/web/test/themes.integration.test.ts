@@ -60,6 +60,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("themes", () => {
 
   test("the logo is top left, and the folded rail shows the bird alone", async () => {
     const page = await open();
+    // The bird is drawn once its file has loaded, which a slow machine hasn't done yet.
+    await page.until(`document.querySelector("#sidebar img")?.naturalHeight > 0`);
     const brand = await page.eval<{ src: string; h: number; text: string }>(`(() => {
       const img = document.querySelector("#sidebar img");
       return { src: img.src, h: img.naturalHeight, text: img.parentElement.innerText };
