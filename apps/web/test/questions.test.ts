@@ -165,16 +165,33 @@ describe("a conversation's steps", () => {
     );
   });
 
-  test("a failure counts as retried only when the next call of that tool worked", () => {
+  test("a run of failures before a call that worked are all retries", () => {
+    const edit = (state: string, output?: string) => tool("Edit", state, output);
+    const [one, two, works] = [edit("failed", "a"), edit("failed", "b"), edit("done")];
+    const s = steps([item({ kind: "user", text: "go" }), one, two, works]);
+    expect(s.get(one.id)).toEqual({ state: "retried" });
+    expect(s.get(two.id)).toEqual({ state: "retried" });
+    // It stops at a call that worked: the failure before that one has its own success.
+    const [early, ok, late, ok2] = [
+      edit("failed", "x"),
+      edit("done"),
+      edit("failed", "y"),
+      edit("done"),
+    ];
+    const t = steps([item({ kind: "user", text: "go" }), early, ok, late, ok2]);
+    expect(t.get(early.id)).toEqual({ state: "retried" });
+    expect(t.get(late.id)).toEqual({ state: "retried" });
+  });
+
+  test("a failure counts as retried only when a later call of that tool worked", () => {
     const render = (state: string, output?: string) =>
       tool("mcp__mockingbird__render", state, output);
     const first = render("failed", "no captions\nmore");
     const second = render("failed", "still no captions");
     const works = render("done");
     const s = steps([item({ kind: "user", text: "go" }), first, second, works]);
-    // The second try worked; the first one's next call failed too, so its reason stays.
     expect(s.get(second.id)).toEqual({ state: "retried" });
-    expect(s.get(first.id)).toEqual({ state: "failed", why: "no captions" });
+    expect(s.get(first.id)).toEqual({ state: "retried" });
     // A success of some other tool is no retry.
     const bash = tool("Bash", "done");
     expect(steps([first, bash]).get(first.id)?.state).toBe("failed");

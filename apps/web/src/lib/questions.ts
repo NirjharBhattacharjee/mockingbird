@@ -108,10 +108,11 @@ export function steps(items: Item[]): Map<string, Step> {
           ? { state: "failed", why: clip(why, 160) }
           : { state: item.state },
       );
-      // The next call of the same tool that worked makes the failure before it a retry.
+      // A call of the same tool that worked makes the failures just before it retries, however many.
       if (item.state === "done") {
-        const before = turn.slice(0, -1).findLast((t) => t.kind === "tool" && t.name === item.name);
-        if (before?.kind === "tool" && before.state === "failed") {
+        const calls = turn.slice(0, -1).filter((t) => t.kind === "tool" && t.name === item.name);
+        for (const before of calls.reverse()) {
+          if (before.kind !== "tool" || before.state !== "failed") break;
           out.set(before.id, { state: "retried" });
         }
       }
