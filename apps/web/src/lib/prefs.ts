@@ -26,6 +26,11 @@ let remote: Remote | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Names this window changed since its last save to the engine. Only these go up. */
 const dirty = new Set<string>();
+/** How many times each name has been set, so a save can tell a name changed while it was in flight. */
+const rev = new Map<string, number>();
+let sending = false;
+/** The last write to storage was refused, so storage's copy is older than ours. */
+let refused = false;
 
 function stored(): Prefs | undefined {
   try {
@@ -47,8 +52,10 @@ function keep(all: Prefs) {
   held = all;
   try {
     local()?.setItem(KEY, JSON.stringify(all));
+    refused = false;
   } catch {
     // Full or switched off: the copy lasts as long as the page does.
+    refused = true;
   }
 }
 
@@ -63,17 +70,32 @@ globalThis.addEventListener?.("storage", (e) => {
  * engine can't be asked, nothing is sent and the names wait for the next save.
  */
 async function send() {
-  if (!remote || dirty.size === 0) return;
+  if (!remote || dirty.size === 0 || sending) return;
+  sending = true;
   const names = [...dirty];
+  const at = names.map((n) => rev.get(n));
+  let sent = false;
   try {
     const merged: Prefs = { ...(await remote.prefs()) };
     for (const n of names) merged[n] = read()[n];
     await remote.savePrefs(merged);
-    for (const n of names) dirty.delete(n);
+    // A name set again while the save was in flight keeps its newer value and its mark.
+    names.forEach((n, i) => {
+      if (rev.get(n) === at[i]) dirty.delete(n);
+      else merged[n] = read()[n];
+    });
     keep({ ...read(), ...merged });
+    sent = true;
   } catch {
     // The engine is away: the names stay dirty.
   }
+  sending = false;
+  if (sent && dirty.size > 0) schedule();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(send, SAVE_AFTER);
 }
 
 /** The saved value, or undefined. What comes back is unchecked: the caller checks its shape. */
@@ -82,11 +104,11 @@ export function getPref(name: string): unknown {
 }
 
 export function setPref(name: string, value: unknown): void {
-  keep({ ...(stored() ?? read()), [name]: value });
+  keep({ ...((refused ? undefined : stored()) ?? read()), [name]: value });
   if (!remote) return;
   dirty.add(name);
-  clearTimeout(timer);
-  timer = setTimeout(send, SAVE_AFTER);
+  rev.set(name, (rev.get(name) ?? 0) + 1);
+  schedule();
 }
 
 /**
@@ -112,5 +134,8 @@ export function resetPrefs(): void {
   held = undefined;
   remote = undefined;
   dirty.clear();
+  rev.clear();
+  sending = false;
+  refused = false;
   clearTimeout(timer);
 }
