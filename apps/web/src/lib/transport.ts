@@ -63,6 +63,10 @@ export type Transport = {
   upload(file: File): Promise<string>;
   /** The user's agents and what they used. */
   agents(): Promise<AgentsReport>;
+  /** The page's saved settings, `{}` before any. */
+  prefs(): Promise<Record<string, unknown>>;
+  /** Replaces the saved settings with `p`, at most 16 KB of JSON. */
+  savePrefs(p: Record<string, unknown>): Promise<void>;
   /** Each change in whether the page can reach mockingbird; returns the way to stop listening. */
   link(fn: (l: Link) => void): () => void;
   /** Every message from the server; returns the way to stop listening. */
@@ -178,6 +182,13 @@ export function http(): Transport {
         })
       ).path,
     agents: () => call<AgentsReport>("/api/agents"),
+    prefs: () => call<Record<string, unknown>>("/api/prefs"),
+    savePrefs: async (p) =>
+      void (await call("/api/prefs", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(p),
+      })),
     link: (fn) => {
       linked.add(fn);
       return () => linked.delete(fn);

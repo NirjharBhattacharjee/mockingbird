@@ -73,9 +73,11 @@ export function fake(
         thread("t4", "p2", "Trim the intro", 7_200_000),
         thread("t5", "p2", "A short from the middle", 10_800_000),
         thread("t6", "p2", "Titles for the episode", 14_400_000, { running: true, waiting: true }),
+        thread("t7", "p2", "Cold open, first try", 172_800_000, { archived: true }),
       ],
     },
   ];
+  let prefs: Record<string, unknown> = {};
   const items = new Map<string, Item[]>([
     ["t1", conversation(now - 600_000)],
     ["t6", looking(now - 300_000)],
@@ -273,6 +275,12 @@ export function fake(
     changeFile: (project, what, file) => library.changeFile(project, what, file),
     upload: async (file) => `/uploads/${file.name}`,
     agents: async () => fakeAgents(AGENTS),
+    // As the server does: the whole object, replaced, at most 16 KB.
+    prefs: async () => structuredClone(prefs),
+    savePrefs: async (p) => {
+      if (JSON.stringify(p).length > 16_384) throw new Error("Settings are at most 16 KB.");
+      prefs = structuredClone(p);
+    },
     // The fake is in the page itself, so it can't be out of reach.
     link: () => () => {},
     subscribe: (fn) => {

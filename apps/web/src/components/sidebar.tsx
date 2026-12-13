@@ -1,20 +1,15 @@
-import {
-  Bot,
-  Clapperboard,
-  FolderOpen,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  X,
-} from "lucide-react";
+import { Archive, Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
 import { nameHint } from "@/lib/names";
 import { AgentsView } from "./agents";
+import { Brand } from "./brand";
 import { Confirm, failed } from "./confirm";
 import { NameDialog } from "./name-dialog";
 import { type Ask, ProjectSection, Toggle } from "./project-section";
+import { Settings } from "./settings";
+import { Settled } from "./settled";
 import { Button } from "./ui/button";
 
 /** What opening a folder does to it, said before it's picked in either way (#410). */
@@ -40,6 +35,8 @@ export function Sidebar({
   const [ask, setAsk] = useState<Ask>();
   const [agents, setAgents] = useState(false);
   const [archived, setArchived] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [settings, setSettings] = useState(false);
   const projects = w.state.projects.filter((p) => !p.archived);
   const put = w.state.projects.filter((p) => p.archived);
   const close = (o: boolean) => !o && setAsk(undefined);
@@ -69,13 +66,17 @@ export function Sidebar({
           off={w.link !== "up"}
           onProject={() => setAsk({ kind: "project" })}
           onFolder={addFolder}
+          onSettled={() => {
+            setSettled(true);
+            onRail?.();
+          }}
           onAgents={() => setAgents(true)}
+          onSettings={() => setSettings(true)}
         />
       ) : (
         <>
           <div className="flex h-14 items-center gap-2 px-4">
-            <Clapperboard className="size-5 text-primary" aria-hidden />
-            <span className="font-semibold tracking-tight">mockingbird</span>
+            <Brand />
             {onRail && (
               <Button
                 variant="ghost"
@@ -146,22 +147,35 @@ export function Sidebar({
               </section>
             )}
           </nav>
-          <div className="border-t p-3">
-            <Button
-              variant="ghost"
-              className="w-full justify-start"
-              onClick={() => {
-                setAgents(true);
-                // On a phone the list is a drawer, and the view opens over the page, not over it.
-                onClose();
-              }}
-            >
-              <Bot /> Agents
-            </Button>
+          <div className="grid gap-1 border-t p-3">
+            <Settled open={settled} onToggle={() => setSettled((s) => !s)} onAsk={setAsk} />
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                className="flex-1 justify-start"
+                onClick={() => {
+                  setAgents(true);
+                  // On a phone the list is a drawer, and the view opens over the page, not over it.
+                  onClose();
+                }}
+              >
+                <Bot /> Agents
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Settings"
+                title="Settings"
+                onClick={() => setSettings(true)}
+              >
+                <Settings2 />
+              </Button>
+            </div>
           </div>
         </>
       )}
       {agents && <AgentsView onClose={() => setAgents(false)} />}
+      {settings && <Settings open onOpenChange={setSettings} />}
       <NameDialog
         open={ask?.kind === "project"}
         onOpenChange={close}
@@ -276,13 +290,15 @@ export function Sidebar({
   );
 }
 
-/** The folded list: unfold, the two ways to start, and Agents at the foot. */
+/** The folded list: the bird, which unfolds it, the two ways to start, and at the foot Settled, Agents and Settings. */
 function Rail(props: {
   onRail?: () => void;
   off: boolean;
   onProject: () => void;
   onFolder: () => void;
+  onSettled: () => void;
   onAgents: () => void;
+  onSettings: () => void;
 }) {
   const icon = (
     label: string,
@@ -302,19 +318,24 @@ function Rail(props: {
     </Button>
   );
   return (
-    <nav aria-label="List" className="flex h-full flex-col items-center gap-1 py-2">
+    <nav aria-label="List" className="flex h-full flex-col items-center gap-1 bg-dock py-2">
       <Button
         variant="ghost"
         size="icon"
+        className="mb-1"
         aria-label="Unfold the list"
         title={`Unfold the list ${FOLD}`}
         onClick={props.onRail}
       >
-        <PanelLeftOpen />
+        <Brand bird />
       </Button>
       {icon("New project", props.onProject, <Plus />, props.off)}
       {icon("Open a folder", props.onFolder, <FolderOpen />, props.off)}
-      <div className="mt-auto">{icon("Agents", props.onAgents, <Bot />)}</div>
+      <div className="mt-auto grid gap-1">
+        {icon("Settled threads", props.onSettled, <Archive />)}
+        {icon("Agents", props.onAgents, <Bot />)}
+        {icon("Settings", props.onSettings, <Settings2 />)}
+      </div>
     </nav>
   );
 }

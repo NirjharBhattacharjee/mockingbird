@@ -81,13 +81,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     })()`);
     await page.until(`document.querySelector("#message")`);
     await Bun.sleep(300);
-    // Numbered after the project's three (#410).
-    expect(await rows(page, "New thread 4")).toBe(1);
-    expect(await rows(page, "New thread 5")).toBe(0);
+    // Numbered after the project's four, its settled one counted (#410).
+    expect(await rows(page, "New thread 5")).toBe(1);
+    expect(await rows(page, "New thread 6")).toBe(0);
     // Once the first is made, another can be, with the next number.
     await press(page, "New thread in Podcast episode 12");
     await page.until(
-      `${NAV}.filter((b) => b.querySelector("span")?.innerText === "New thread 5").length === 1`,
+      `${NAV}.filter((b) => b.querySelector("span")?.innerText === "New thread 6").length === 1`,
     );
   }, 30_000);
 

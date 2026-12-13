@@ -1,7 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { fake } from "./dev/fake";
+import { loadPrefs } from "./lib/prefs";
+import { applyLook, lookOf, watchSystem } from "./lib/theme";
 import { http } from "./lib/transport";
+
+// This browser's copy of the look first, before anything is drawn, so the page never flashes another.
+applyLook(lookOf());
+watchSystem();
 
 // A browser test sets window.holdFake to look at a reply before it has all arrived.
 const hold = () => "holdFake" in window;
@@ -9,4 +15,8 @@ const hold = () => "holdFake" in window;
 const save = () => Number((window as { slowFake?: number }).slowFake ?? 0);
 const transport = new URLSearchParams(location.search).has("fake") ? fake({ hold, save }) : http();
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App transport={transport} />);
+// Then the engine's settings, which win: the layout is read once, as the page is first drawn.
+loadPrefs(transport).then(() => {
+  applyLook(lookOf());
+  if (root) createRoot(root).render(<App transport={transport} />);
+});
