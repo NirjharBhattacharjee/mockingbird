@@ -1,14 +1,19 @@
 /**
  * Changes by hand an editor left to send when it closed, because another
  * conversation was opened mid-save (#429). Per conversation: each is one
- * chain, in order, that ends with the sentence of a refusal, if there was one.
- * A no stops the changes behind it, as it does while the editor is open. The
- * next editor of that conversation waits for the chain, so two never send at
- * once, and is told the no, since nobody else was left to hear it.
+ * chain, in order, that ends with the sentences of what was refused, if
+ * anything was. A no doesn't stop the changes behind it, as it doesn't while
+ * the editor is open (`use-change.ts`). The next editor of that conversation
+ * waits for the chain, so two never send at once, and is told each no, since
+ * nobody else was left to hear it.
  */
 const chains = new Map<string, Promise<string | undefined>>();
 
-const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** What was refused so far and one more no, each sentence once. */
+export function refused(nos: string | undefined, e: unknown): string {
+  const no = e instanceof Error ? e.message : String(e);
+  return !nos ? no : nos.includes(no) ? nos : `${nos} ${no}`;
+}
 
 /** Sends `rest` once `out`, the change still in flight, is in; `thread` is the conversation they were for. */
 export function leave(
@@ -18,13 +23,14 @@ export function leave(
 ): void {
   const earlier = chains.get(thread);
   const chain = (async () => {
-    // A no nobody has heard yet stays until a newer one replaces it.
+    // A no nobody has heard yet stays, and a newer one is said after it.
     let no = await earlier;
-    try {
-      await out;
-      for (const call of rest) await call();
-    } catch (e) {
-      no = said(e);
+    for (const call of [() => out, ...rest]) {
+      try {
+        await call();
+      } catch (e) {
+        no = refused(no, e);
+      }
     }
     return no;
   })();

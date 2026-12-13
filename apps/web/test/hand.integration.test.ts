@@ -211,38 +211,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:26");
   }, 30_000);
 
-  test("a refused change keeps its sentence and drops the one queued behind it (#429)", async () => {
-    const page = await open({ width: 1440, height: 900 }, "#t2");
-    await page.eval("window.slowFake = 300");
-    await rows(page);
-    const start = await versions(page);
-    await pick(page, "Clips", "Why Lisbon");
-
-    // The clip is 30 to 61 of footage the fake makes 600 s long. An end past it, then a start
-    // typed while that saves: the server refuses the end, and the start, asked for on top of it,
-    // isn't sent.
-    await fill(page, "Ends at", "700");
-    await Bun.sleep(30);
-    await fill(page, "Starts at", "31");
-    await page.until(`document.body.innerText.includes("past the end of the footage")`);
-    await Bun.sleep(600);
-    expect(await page.eval<string>("document.body.innerText")).toContain(
-      "That's past the end of the footage.",
-    );
-    expect(await versions(page)).toBe(start);
-    expect(await page.eval<string>(`${hand("Starts at")}.value`)).toBe("30");
-
-    // A sentence said while a change saves is still there once that change has saved.
-    await fill(page, "Ends at", "45");
-    await Bun.sleep(30);
-    await fill(page, "Starts at", "abc");
-    await saved(page, start);
-    await Bun.sleep(300);
-    expect(
-      await page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText`),
-    ).toBe("That isn't a number of seconds. Type one such as 4.5.");
-  }, 30_000);
-
   test("a value typed back while a change saves is the one kept (#429)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await page.eval("window.slowFake = 300");

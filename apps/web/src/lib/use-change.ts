@@ -1,6 +1,6 @@
 import type { ThreadVideo } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
-import { leave, settled } from "./leftover";
+import { leave, refused, settled } from "./leftover";
 
 const BEFORE = "Something you asked for before you left this conversation wasn't done.";
 
@@ -9,8 +9,11 @@ const BEFORE = "Something you asked for before you left this conversation wasn't
  * server's yes until the video has been fetched again, so the next change is
  * never sent before the timeline is up to date. A change asked for while
  * busy waits and goes next (#424), never dropped. A no leaves its sentence
- * in `error` and nothing else changed, and drops the changes waiting: they
- * were asked for on the understanding that it would be made. Changes still
+ * in `error` and nothing else changed, and the changes waiting are still
+ * sent (#559). The page draws no change before the server's yes, so each of
+ * them was worked out, and checked by its field, on the video without the
+ * one refused: none can need it. The sentence stays while they're made, and
+ * goes when a change is asked for with none going. Changes still
  * waiting when the editor goes (another conversation opened mid-save) are
  * sent anyway, in order, after the one out (#429). `thread` names what they're
  * for: a no to one of those is said when that conversation is opened again,
@@ -33,7 +36,6 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
   const go = async (call: () => Promise<unknown>) => {
     out.current = true;
     setHeld(true);
-    setError(undefined);
     try {
       // A conversation reopened while the last editor's changes are still going waits for them.
       sending.current = settled(thread).then(call);
@@ -41,11 +43,13 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
       setHeld(latest.current);
       reload();
     } catch (e) {
-      // Here, not in the effect: `held` may never have shown as busy, so the effect wouldn't run.
-      waiting.current = [];
+      setError((nos) => refused(nos, e));
+      // Nothing changed, so there's no video to wait for: the next one goes now. Here, not in
+      // the effect: `held` may never have shown as busy, so the effect wouldn't run.
+      const next = waiting.current.shift();
+      if (next) return void go(next);
       out.current = false;
       setHeld(undefined);
-      setError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -72,8 +76,10 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
   );
 
   const run = (call: () => Promise<unknown>) => {
-    if (busy || out.current) waiting.current.push(call);
-    else go(call);
+    if (busy || out.current) return void waiting.current.push(call);
+    // A new change with none going: what was refused before isn't about it.
+    setError(undefined);
+    go(call);
   };
   /** Forgets the last no, as when the person moves on to something else. */
   const clear = () => setError(undefined);
