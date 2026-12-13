@@ -151,6 +151,11 @@ export function newThread(dir: string, name: string, home: string, from?: string
   if (!projectOf(main)) throw new Error(`${dir} isn't a project.`);
   const path = join(home, slot(main), checkName(name));
   if (existsSync(path)) throw new Error(`There's already a thread called ${JSON.stringify(name)}.`);
+  // A thread starts from a version. A folder opened with only footage in it has none, since
+  // footage isn't versioned, so the project gets a first one here with nothing in it.
+  if (!headOf(main)) {
+    must(main, ["commit", "-q", "--no-verify", "--allow-empty", "-m", "Added to mockingbird"]);
+  }
   mkdirSync(dirname(path), { recursive: true });
   must(from ?? main, ["worktree", "add", "-q", "-b", name, path]);
   linkLibrary(main, path);
