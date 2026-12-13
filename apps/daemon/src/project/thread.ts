@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { threadDir } from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
@@ -160,4 +160,68 @@ export function writeInThread(
   throw new Error(
     `This folder is a conversation in mockingbird's workspace, and \`${tool}\` writes only in this folder, where the user sees what it makes, and ${outside} isn't in it. ${use} in ${join(thread, "videos", "<name>")}.`,
   );
+}
+
+/** `path` from `dir`, folder by folder, compared as written; nothing when it isn't inside it. */
+function under(dir: string, path: string): string[] | undefined {
+  const rel = relative(dir, path);
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
+  return rel.split(sep);
+}
+
+/**
+ * How a thread's project file `file` should name the source `path` (#559):
+ * from its own folder (`../../footage/talk.mp4`) when the source is in the
+ * thread. An agent names footage by its whole path through the thread's
+ * folder, and a project file that kept that would name the thread's folder
+ * in the project's own copy and in every other thread once the user keeps
+ * the edit: no stills there, and a broken video when the thread is deleted.
+ * A path through another thread of the project, or to where a thread's link
+ * leads in the project's folder, is the same file here and is named the same
+ * way. Anything else, and any path outside a thread, stays as it came.
+ */
+export function portable(file: string, path: string): string {
+  const thread = threadOf();
+  if (!thread || !isAbsolute(path)) return path;
+  const full = resolve(path);
+  const here = (parts?: string[]) =>
+    parts && existsSync(join(thread, ...parts)) ? parts : undefined;
+  let main: string | undefined;
+  try {
+    main = threadDir(thread, "");
+  } catch {
+    // A thread made some other way, or no git: only its own folder is known.
+  }
+  const parts =
+    under(thread, full) ??
+    under(real(thread), full) ??
+    here(under(dirname(thread), full)?.slice(1)) ??
+    here(under(real(dirname(thread)), full)?.slice(1)) ??
+    here(main ? within(main, real(full)) : undefined);
+  if (!parts || parts.length === 0) return path;
+  return relative(dirname(file), join(thread, ...parts))
+    .split(sep)
+    .join("/");
+}
+
+/**
+ * `ops` for the thread's project file `file`, with every source named as
+ * `portable` names it, and a `set` first for each source the file already
+ * names another way, so one edit mends an older project.
+ */
+export function portableOps(
+  file: string,
+  ops: unknown[],
+  items: { id: string; path?: string }[],
+): unknown[] {
+  if (!threadOf() || ops.length === 0) return ops;
+  const mended = items.flatMap((x) => {
+    const to = x.path === undefined ? undefined : portable(file, x.path);
+    return to === undefined || to === x.path ? [] : [{ op: "set", id: x.id, path: to }];
+  });
+  const named = ops.map((o) => {
+    const path = (o as { path?: unknown } | null)?.path;
+    return typeof path === "string" ? { ...(o as object), path: portable(file, path) } : o;
+  });
+  return [...mended, ...named];
 }

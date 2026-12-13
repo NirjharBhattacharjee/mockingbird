@@ -156,7 +156,9 @@ the picture. The video has `captionsY` when its captions are on. A text or
 captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most; with
-no ffmpeg the page shows none. A change whose before and after are the
+no ffmpeg the page shows none. A source outside the thread's folder (a
+file attached to a message, say) has a still too, by an address the server
+signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
 same frame of the same file, such as a title's words or an overlay's
 place, has its sentence and no pictures (#425): a frame of the source
 can't show what the render draws over it. A render made before its

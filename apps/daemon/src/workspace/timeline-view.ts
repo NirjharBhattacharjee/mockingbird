@@ -1,3 +1,4 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
@@ -15,14 +16,33 @@ import { captioned } from "./words.ts";
 const cut = (text: string, max = 40) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const secs = (n: number) => String(Number(n.toFixed(3)));
 
-/** A still's address for `path` (from `base`) at `t`, when its file is in the thread's folder. */
+/** Signs a still's address for a file outside the thread's folder; new each start, like the token. */
+const KEY = randomBytes(32);
+const sign = (thread: string, file: string) =>
+  createHmac("sha256", KEY).update(`${thread}\0${file}`).digest("hex");
+
+/** Whether `k` is this server's own signature for a still of `file` in `thread`. */
+export function signedStill(thread: string, file: string, k: string): boolean {
+  const want = Buffer.from(sign(thread, file));
+  const got = Buffer.from(k);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
+/**
+ * A still's address for `path` (from `base`) at `t`. A file in the thread's
+ * folder is named from it. One anywhere else, such as a file attached to a
+ * message and cut from where it is (#559), is named whole and signed: the
+ * still route reads outside the thread's folder only what a project file
+ * named, never what a page asks for by itself.
+ */
 export const stillOf = (t: WorkspaceThread, base: string, path: string, at: number) => {
   const full = resolve(base, path);
-  const rel = relative(t.dir, full);
-  if (rel.startsWith("..") || isAbsolute(rel)) return;
   if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return;
-  const file = encodeURIComponent(rel.split(sep).join("/"));
-  return `/api/threads/${encodeURIComponent(t.id)}/still?file=${file}&t=${secs(at)}`;
+  const rel = relative(t.dir, full);
+  const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+  const file = encodeURIComponent(outside ? full : rel.split(sep).join("/"));
+  const k = outside ? `&k=${sign(t.id, full)}` : "";
+  return `/api/threads/${encodeURIComponent(t.id)}/still?file=${file}&t=${secs(at)}${k}`;
 };
 
 export function timeline(t: WorkspaceThread, name: string, file: string, p: Project): Timeline {

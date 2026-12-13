@@ -27,7 +27,7 @@ import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
-import { fontsOf, stillOf, timeline } from "./timeline-view.ts";
+import { fontsOf, signedStill, stillOf, timeline } from "./timeline-view.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
@@ -225,7 +225,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const type = TYPES[extname(path).toLowerCase()] ?? "video/mp4";
         return send(path, type, req, saving(url, name as string));
       }
-      const path = within(t.dir, url.searchParams.get("file"));
+      // A file outside the thread's folder that one of its project files names (#559): the
+      // address is the server's own, signed when the video was listed.
+      const file = url.searchParams.get("file");
+      const named = !!file && signedStill(t.id, file, url.searchParams.get("k") ?? "");
+      const path = named ? file : within(t.dir, file);
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);
@@ -241,7 +245,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const roots = [t.dir, ctx.ws.project(t.projectId)?.dir ?? t.dir].map((d) =>
           realpathSync.native(d),
         );
-        if (!roots.some((r) => real.startsWith(r + sep))) throw new Error();
+        if (!named && !roots.some((r) => real.startsWith(r + sep))) throw new Error();
         if (!statSync(real).isFile()) throw new Error();
       } catch {
         throw new Refuse(400, "That file isn't part of this thread's video.");
