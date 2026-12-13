@@ -142,7 +142,19 @@ the pinned Chrome.
 
 ## 4. Side chat
 
-Not built yet (task 7).
+The list has two tabs, Projects and Chat. Chat is the side chat of the open
+thread's project (or the first project when no thread is open): the
+project's thread with `side: true`, asked for with `newThread(project, {
+side: true })` the first time the tab shows that project. It has its own
+message box and agent picker, so it answers while the open thread's agent
+works, and a question its agent asks is answered in it. The folded rail's
+chat button unfolds the list to it.
+
+Both conversations use `components/conversation.tsx` for their messages and
+`lib/use-items.ts` for the stream: one socket watches both threads. The
+side thread never shows in a project's thread list, in Settled or as what a
+new window opens (`lib/last.ts`), and it's called the side chat, never by
+its numbered title. Its draft is kept per thread like any other.
 
 ## 5. Timeline tab
 

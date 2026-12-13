@@ -27,8 +27,11 @@ export function Composer(props: {
   thread: Thread;
   draft: Draft;
   update: (to: (d: Draft) => Draft) => void;
+  /** The box's id, so two boxes on the page (the side chat's) don't share one. */
+  id?: string;
+  placeholder?: string;
 }) {
-  const { thread, draft, update } = props;
+  const { thread, draft, update, id = "message" } = props;
   const { files, uploading, sending } = draft;
   const w = useWorkspace();
   const [dragging, setDragging] = useState(false);
@@ -209,11 +212,11 @@ export function Composer(props: {
             : "The agent is still working. Wait for it to finish, or stop it, then send."}
         </p>
       )}
-      <label htmlFor="message" className="sr-only">
+      <label htmlFor={id} className="sr-only">
         Message
       </label>
       <textarea
-        id="message"
+        id={id}
         ref={area}
         rows={1}
         value={draft.text}
@@ -228,7 +231,7 @@ export function Composer(props: {
             send();
           }
         }}
-        placeholder="Tell the agent what to do with your video"
+        placeholder={props.placeholder ?? "Tell the agent what to do with your video"}
         className="block max-h-60 w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] outline-none placeholder:text-muted-foreground"
       />
       <input

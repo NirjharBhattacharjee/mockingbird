@@ -42,3 +42,9 @@ test("the conversation opened last wins over one an agent moved since", () => {
     ]),
   ).toBe("read");
 });
+
+test("a project's side chat is never what a new window opens (#540)", () => {
+  const side = { ...thread("side", 9, false, 9), side: true as const };
+  expect(lastUsed([project("a", [thread("main", 1), side])])).toBe("main");
+  expect(lastUsed([project("a", [side])])).toBeUndefined();
+});

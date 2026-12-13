@@ -1,8 +1,9 @@
-import { Archive, Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-react";
+import { useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
 import { nameHint } from "@/lib/names";
+import { cn } from "@/lib/utils";
 import { AgentsView } from "./agents";
 import { Brand } from "./brand";
 import { Confirm, failed } from "./confirm";
@@ -10,16 +11,17 @@ import { NameDialog } from "./name-dialog";
 import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
+import { SideChat } from "./side-chat";
+import { FOLD, Rail } from "./sidebar-rail";
 import { Button } from "./ui/button";
 
 /** What opening a folder does to it, said before it's picked in either way (#410). */
 const FOLDER =
   "A folder that already holds an edit. Its versions are kept in a hidden folder inside it.";
 
-const FOLD = "(⌘B or Ctrl+B)";
-
 /**
- * The list of projects and threads. `rail` folds it to a 48 px column of
+ * The list of projects and threads, and in its Chat tab the open project's
+ * side chat. `rail` folds it to a 48 px column of
  * buttons at 1024 px and wider; `onRail` folds and unfolds it.
  */
 export function Sidebar({
@@ -37,6 +39,7 @@ export function Sidebar({
   const [archived, setArchived] = useState(false);
   const [settled, setSettled] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [tab, setTab] = useState<"projects" | "chat">("projects");
   const projects = w.state.projects.filter((p) => !p.archived);
   const put = w.state.projects.filter((p) => p.archived);
   const close = (o: boolean) => !o && setAsk(undefined);
@@ -66,7 +69,12 @@ export function Sidebar({
           off={w.link !== "up"}
           onProject={() => setAsk({ kind: "project" })}
           onFolder={addFolder}
+          onChat={() => {
+            setTab("chat");
+            onRail?.();
+          }}
           onSettled={() => {
+            setTab("projects");
             setSettled(true);
             onRail?.();
           }}
@@ -99,7 +107,29 @@ export function Sidebar({
               <X />
             </Button>
           </div>
-          <div className="grid gap-1 px-3 pb-3">
+          <div
+            role="tablist"
+            aria-label="Sidebar"
+            className="mx-3 mb-3 flex rounded-md bg-muted p-0.5"
+          >
+            {(["projects", "chat"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                className={cn(
+                  "flex-1 rounded px-3 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 pointer-coarse:h-11",
+                  tab === t && "bg-background text-foreground shadow-sm",
+                )}
+                onClick={() => setTab(t)}
+              >
+                {t === "projects" ? "Projects" : "Chat"}
+              </button>
+            ))}
+          </div>
+          {tab === "chat" && <SideChat />}
+          <div className={cn("grid gap-1 px-3 pb-3", tab === "chat" && "hidden")}>
             <Button
               className="justify-start"
               disabled={w.link !== "up"}
@@ -116,7 +146,10 @@ export function Sidebar({
               <FolderOpen /> Open a folder
             </Button>
           </div>
-          <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+          <nav
+            aria-label="Projects"
+            className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-4", tab === "chat" && "hidden")}
+          >
             {projects.map((p) => (
               <ProjectSection key={p.id} project={p} onAsk={setAsk} onFind={addFolder} />
             ))}
@@ -147,7 +180,7 @@ export function Sidebar({
               </section>
             )}
           </nav>
-          <div className="grid gap-1 border-t p-3">
+          <div className={cn("grid gap-1 border-t p-3", tab === "chat" && "hidden")}>
             <Settled open={settled} onToggle={() => setSettled((s) => !s)} onAsk={setAsk} />
             <div className="flex gap-1">
               <Button
@@ -287,55 +320,5 @@ export function Sidebar({
         was never kept. The project's own edit and its library stay.
       </Confirm>
     </div>
-  );
-}
-
-/** The folded list: the bird, which unfolds it, the two ways to start, and at the foot Settled, Agents and Settings. */
-function Rail(props: {
-  onRail?: () => void;
-  off: boolean;
-  onProject: () => void;
-  onFolder: () => void;
-  onSettled: () => void;
-  onAgents: () => void;
-  onSettings: () => void;
-}) {
-  const icon = (
-    label: string,
-    onClick: (() => void) | undefined,
-    child: ReactNode,
-    off = false,
-  ) => (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      disabled={off}
-      onClick={onClick}
-    >
-      {child}
-    </Button>
-  );
-  return (
-    <nav aria-label="List" className="flex h-full flex-col items-center gap-1 bg-dock py-2">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="mb-1"
-        aria-label="Unfold the list"
-        title={`Unfold the list ${FOLD}`}
-        onClick={props.onRail}
-      >
-        <Brand bird />
-      </Button>
-      {icon("New project", props.onProject, <Plus />, props.off)}
-      {icon("Open a folder", props.onFolder, <FolderOpen />, props.off)}
-      <div className="mt-auto grid gap-1">
-        {icon("Settled threads", props.onSettled, <Archive />)}
-        {icon("Agents", props.onAgents, <Bot />)}
-        {icon("Settings", props.onSettings, <Settings2 />)}
-      </div>
-    </nav>
   );
 }

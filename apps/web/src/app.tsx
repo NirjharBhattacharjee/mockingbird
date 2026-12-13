@@ -1,4 +1,4 @@
-import { apply, type Item, READY, type State } from "@mockingbird/wire";
+import { READY, type State } from "@mockingbird/wire";
 import { CircleAlert, Info, LoaderCircle, Unplug, X } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectLibrary } from "./components/library";
@@ -11,6 +11,7 @@ import { lastUsed } from "./lib/last";
 import { SIDE, useFolding, useLayout, useLayoutKeys, useWide } from "./lib/layout";
 import { pageTitle } from "./lib/questions";
 import { DOWN, EXPIRED, type Link, type Transport } from "./lib/transport";
+import { useItems } from "./lib/use-items";
 import { cn } from "./lib/utils";
 
 /** The open thread lives in the address's #, so a reload opens it again. */
@@ -25,7 +26,7 @@ function fromHash(): string | undefined {
 export function App({ transport: t }: { transport: Transport }) {
   const [state, setState] = useState<State>();
   const [current, setCurrent] = useState(fromHash);
-  const [items, setItems] = useState<Item[]>([]);
+  const items = useItems(t, current);
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
   const [link, setLink] = useState<Link>("up");
@@ -67,9 +68,7 @@ export function App({ transport: t }: { transport: Transport }) {
 
   useEffect(() => {
     const off = t.subscribe((m) => {
-      if (m.type === "state") return setState(m.state);
-      const thread = watched.current;
-      if (thread) setItems((now) => apply(now, thread, m));
+      if (m.type === "state") setState(m.state);
     });
     // What failed while mockingbird couldn't be reached isn't left over once it can be.
     const unlink = t.link((l) => {
@@ -93,11 +92,7 @@ export function App({ transport: t }: { transport: Transport }) {
       const hash = current ? `#${encodeURIComponent(current)}` : "";
       history.pushState(null, "", `${location.pathname}${location.search}${hash}`);
     }
-    setItems([]);
-    if (!current) return;
-    t.watch(current);
-    return () => t.unwatch(current);
-  }, [t, current]);
+  }, [current]);
 
   // Back and forward, and another conversation's address pasted over this one, open that conversation.
   useEffect(() => {

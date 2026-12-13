@@ -1,8 +1,7 @@
-import type { Item, Output, Project, Thread } from "@mockingbird/wire";
+import type { Item, Project, Thread } from "@mockingbird/wire";
 import {
   Clapperboard,
   Film,
-  LoaderCircle,
   Menu,
   MessageSquare,
   PanelBottomClose,
@@ -11,27 +10,16 @@ import {
   PanelRightOpen,
   Plus,
 } from "lucide-react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  type Ref,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type Ref, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { storeDraft, storedDraft } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
 import { DROPS, type Layout, REVIEW, type SetLayout } from "@/lib/layout";
-import { doing, elapsed, steps } from "@/lib/questions";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { boardFor } from "@/lib/video";
 import { Composer, type Draft, EMPTY } from "./composer";
+import { Conversation, Empty } from "./conversation";
 import { Dock } from "./dock/dock";
-import { ItemView } from "./items";
 import { Splitter } from "./shell/splitter";
 import { Button } from "./ui/button";
 import { VideoPanel } from "./video/panel";
@@ -251,94 +239,6 @@ export function ThreadView(props: {
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function Conversation(props: {
-  thread: Thread;
-  items: Item[];
-  /** The thread's renders, newest first: a look board goes on the question about it. */
-  outputs?: Output[];
-  children?: ReactNode;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
-  /** The person's latest message as of the last look, so a new one can be told from one that was there. */
-  const sent = useRef<string>(undefined);
-  const last = props.items.length - 1;
-  const rows = useMemo(() => steps(props.items), [props.items]);
-  const ticking = props.thread.running && !props.thread.waiting;
-  // Keep the newest words in view, unless the user has scrolled up to read. What they've just
-  // sent comes into view whatever they were reading (#416).
-  useLayoutEffect(() => {
-    const el = box.current;
-    const mine = props.items.findLast((i) => i.kind === "user")?.id;
-    if (mine && mine !== sent.current) following.current = true;
-    sent.current = mine;
-    if (el && following.current) el.scrollTop = el.scrollHeight;
-  });
-
-  return (
-    <div
-      ref={box}
-      className="min-h-0 flex-1 overflow-y-auto"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-      }}
-    >
-      <div
-        role="log"
-        aria-live="polite"
-        aria-label="Conversation"
-        className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-6 md:px-6"
-      >
-        {props.items.map((item, n) => (
-          <ItemView
-            key={item.id}
-            item={item}
-            thread={props.thread.id}
-            streaming={props.thread.running && n === last && item.kind === "text"}
-            step={rows.get(item.id)}
-            board={boardFor(item, props.outputs)}
-          />
-        ))}
-        {ticking && (
-          // Until the turn ends: a model thinking or a render running can be quiet for minutes.
-          // The log around it already reads changes aloud, so no role="status" of its own.
-          <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            <span>
-              {doing(props.items)}… <Elapsed items={props.items} />
-            </span>
-          </p>
-        )}
-        {props.children}
-      </div>
-    </div>
-  );
-}
-
-/** The turn's time so far. It ticks here, so the conversation doesn't re-render every second (#422). */
-function Elapsed(props: { items: Item[] }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const every = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(every);
-  }, []);
-  return <span className="tabular-nums">{elapsed(props.items, now)}</span>;
-}
-
-function Empty(props: { icon: ReactNode; title: string; text: string; children?: ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-secondary text-primary [&_svg]:size-6">
-        {props.icon}
-      </div>
-      <h2 className="text-lg font-semibold">{props.title}</h2>
-      <p className="max-w-md text-sm text-muted-foreground">{props.text}</p>
-      {props.children}
     </div>
   );
 }
