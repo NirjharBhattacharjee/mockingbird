@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ago, echoes } from "@/lib/video";
 import { Button } from "../ui/button";
+import { Badge } from "./badge";
 import { Wipe } from "./compare";
 
 /** As tall as the dock leaves room for, under its tabs and the strip. */
@@ -87,7 +88,8 @@ export function Strip(props: {
         <div className="grid min-w-48 flex-1 content-start gap-2">
           <div className="flex min-w-0 items-baseline gap-2">
             <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{v.title}</h3>
-            {v.id === video.inVideo && <span className="text-xs text-primary">In the video</span>}
+            {v === video.versions[0] && <Badge>Latest</Badge>}
+            {v.id === video.inVideo && <Badge>In the video</Badge>}
           </div>
           {!echoes(v) && (
             <ul className="grid gap-1">

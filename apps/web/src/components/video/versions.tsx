@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { ago, echoes, UNSAVED } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
+import { Badge } from "./badge";
 import { Compare } from "./compare";
 import { BUSY, Strip } from "./strip";
 
@@ -42,14 +43,6 @@ export const Versions = memo(function Versions(props: {
   return (
     <div className="grid gap-3">
       <h2 className={cn("text-sm font-semibold", props.strip && "sr-only")}>What changed</h2>
-      {/* The pictures come first, then the words about them. */}
-      {props.strip && (
-        <Strip
-          video={video}
-          busy={busy}
-          onBack={(version) => setAsking({ kind: "back", version })}
-        />
-      )}
       {video.canKeep && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary/60 px-3 py-2.5 text-sm">
           <p className="min-w-0 flex-1">
@@ -61,6 +54,14 @@ export const Versions = memo(function Versions(props: {
             Keep this version
           </Button>
         </div>
+      )}
+      {/* The pictures, under the keep banner: below them, a short dock would cut the banner off. */}
+      {props.strip && (
+        <Strip
+          video={video}
+          busy={busy}
+          onBack={(version) => setAsking({ kind: "back", version })}
+        />
       )}
       {video.current && (
         // Just kept, it arrives softly, with a tick: the one confirmation a keep gets.
@@ -193,12 +194,6 @@ function Card(props: {
     </li>
   );
 }
-
-const Badge = (props: { children: ReactNode }) => (
-  <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-    {props.children}
-  </span>
-);
 
 /** A change's stills, before the words. A pair opens the larger comparison, where there is one. */
 function Pictures(props: { change: Changed; onCompare?: () => void }) {

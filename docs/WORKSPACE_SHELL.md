@@ -222,8 +222,9 @@ Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
 - **The strip** (`components/video/strip.tsx`) is the versions, newest
   first, as a row of pictures with a title and a time under each. The first
   of the picked version's changes with a before and after is shown in a
-  wipe, and the others in the list beside it pick theirs. The pictures come
-  before the words, and the wipe is as tall as the dock leaves room for
+  wipe, and the others in the list beside it pick theirs. The version's
+  title carries the "Latest" and "In the video" chips. The keep banner is
+  above the pictures, which come before the words, and the wipe is as tall as the dock leaves room for
   under its tabs and the strip (it reads `--dock-h`). A change with only
   one still shows it alone. "Go back to this" and the notes about keeping
   are the list's own.
