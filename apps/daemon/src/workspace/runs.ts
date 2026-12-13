@@ -76,12 +76,12 @@ export { plainText };
 /** A thread's title until its first message names it. */
 export const UNNAMED = /^New thread( \d+)?$/;
 
-/** A thread's title from what the user wrote: the first line, cut at a word when it's long. */
+/** A thread's title from what the user wrote: the first line, cut at a word when it's long, never inside an emoji. */
 export function titleOf(text: string, max = 60): string {
   const line = plainText(text).trim().split("\n")[0]?.replace(/\s+/g, " ") ?? "";
-  if (line.length <= max) return line;
-  const cut = line.slice(0, max);
-  return `${cut.slice(0, cut.lastIndexOf(" ") > max / 2 ? cut.lastIndexOf(" ") : max)}…`;
+  const end = [...new Intl.Segmenter().segment(line)][max]?.index; // characters as read: an emoji is one
+  const space = line.lastIndexOf(" ", (end ?? 0) - 1);
+  return end === undefined ? line : `${line.slice(0, space > max / 2 ? space : end)}…`;
 }
 
 /** How often text still arriving is saved, in ms: a crash loses at most this much of it. */

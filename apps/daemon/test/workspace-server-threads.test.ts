@@ -6,6 +6,7 @@ import { scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage, State } from "@mockingbird/wire";
 import { FOLDER_GONE } from "../src/workspace/projects.ts";
+import { titleOf } from "../src/workspace/runs.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
 /** Starting a thread through the server, as the QA pass of #559 found it. */
@@ -84,4 +85,15 @@ test("the side chat takes no number, so the threads in the list count 1, 2", asy
   expect(titles.get(second as string)).toBe("New thread 2");
   // Still unnamed, so its first message names it as it does any thread.
   expect(titles.get(chat as string)).toBe("New thread");
+});
+
+test("a long title is cut between characters, never inside an emoji or a flag", () => {
+  const start = "a".repeat(59);
+  // The clapperboard is two units of a string and one character: the 60th, so it stays whole.
+  expect(titleOf(`${start}\u{1F3AC} rest of the words`)).toBe(`${start}\u{1F3AC}\u2026`);
+  // A flag is two code points that read as one.
+  expect(titleOf(`${start}\u{1F1E7}\u{1F1E9} and more`)).toBe(`${start}\u{1F1E7}\u{1F1E9}\u2026`);
+  // Still cut at a word when one ends in the second half, and left alone when it fits.
+  expect(titleOf(`${"word ".repeat(12)}\u{1F3AC}`)).toBe(`${"word ".repeat(11)}word\u2026`);
+  expect(titleOf(`${start}\u{1F3AC}`)).toBe(`${start}\u{1F3AC}`);
 });
