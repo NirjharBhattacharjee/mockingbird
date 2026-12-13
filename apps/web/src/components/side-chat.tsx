@@ -24,7 +24,7 @@ function openProject(projects: Project[], current?: string) {
 export function SideChat() {
   const w = useWorkspace();
   const project = openProject(w.state.projects, w.current);
-  const side = project?.threads.find((t) => t.side);
+  const side = project?.threads.find((t) => t.side && !t.archived);
   const asked = useRef(new Set<string>());
   // The project whose side chat couldn't be made, until Try again asks once more.
   const [failed, setFailed] = useState<string>();

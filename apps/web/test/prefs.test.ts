@@ -85,3 +85,68 @@ test("an engine that answers after the wait is merged onto, not overwritten", as
   await later(SAVE_AFTER + 150);
   expect(held).toEqual({ theme: "mocha", layout: { side: 300 }, font: "mono" });
 });
+
+test("a change made while a save is in flight is kept, and saved next (#553)", async () => {
+  const puts: Record<string, unknown>[] = [];
+  let release = () => {};
+  const e = {
+    prefs: async () => ({}),
+    savePrefs: async (p: Record<string, unknown>) => {
+      puts.push({ ...p });
+      if (puts.length === 1) await new Promise<void>((r) => (release = r));
+    },
+  };
+  await loadPrefs(e);
+  setPref("layout", "old");
+  await later(SAVE_AFTER + 50);
+  expect(puts).toEqual([{ layout: "old" }]);
+  setPref("layout", "new");
+  release();
+  await later(50);
+  expect(getPref("layout")).toBe("new");
+  await later(SAVE_AFTER + 50);
+  expect(puts.at(-1)).toEqual({ layout: "new" });
+  expect(getPref("layout")).toBe("new");
+});
+
+test("storage that reads but refuses writes doesn't drop a pending value (#553)", () => {
+  const store = new Map<string, string>([["mockingbird:prefs", '{"theme":"mocha"}']]);
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: () => {
+      throw new Error("quota");
+    },
+  };
+  try {
+    setPref("a", 1);
+    setPref("b", 2);
+    expect(getPref("a")).toBe(1);
+    expect(getPref("b")).toBe(2);
+    expect(getPref("theme")).toBe("mocha");
+  } finally {
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});
+
+test("a second setting changed during a save keeps its new value and is sent next", async () => {
+  const puts: Record<string, unknown>[] = [];
+  let held: Record<string, unknown> = { a: "old", b: "old" };
+  let release = () => {};
+  const e = {
+    prefs: async () => ({ ...held }),
+    savePrefs: async (p: Record<string, unknown>) => {
+      puts.push({ ...p });
+      held = { ...p };
+      if (puts.length === 1) await new Promise<void>((r) => (release = r));
+    },
+  };
+  await loadPrefs(e);
+  setPref("a", "new");
+  await later(SAVE_AFTER + 50); // the save starts and waits in savePrefs
+  setPref("b", "new");
+  release();
+  await later(50);
+  expect(getPref("b")).toBe("new");
+  await later(SAVE_AFTER + 50);
+  expect(puts.at(-1)).toEqual({ a: "new", b: "new" });
+});

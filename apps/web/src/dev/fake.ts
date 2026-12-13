@@ -189,9 +189,12 @@ export function fake(
             undefined,
           );
       const mine = projects.find((p) => p.id === project)?.threads;
-      // As the server does, the project's one side chat, settled or not, once it's made.
+      // As the server does, the project's one side chat once it's made, back from Settled if it was there.
       const made = t.side && mine?.find((x) => x.side);
-      if (made) return { thread: made.id };
+      if (made) {
+        if (made.archived) change(made.id, { archived: false });
+        return { thread: made.id };
+      }
       const last =
         t.agent === undefined
           ? (used(mine ?? []) ?? used(projects.flatMap((p) => p.threads)))

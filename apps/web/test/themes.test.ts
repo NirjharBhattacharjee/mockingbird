@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { flavour, installed, lookOf, stackOf } from "../src/lib/theme.ts";
+import { resetPrefs, setPref } from "../src/lib/prefs.ts";
+import { flavour, installed, lookOf, saveLook, stackOf } from "../src/lib/theme.ts";
 
 /** The themes' colours (#537): Catppuccin's exact values, and text that can be read on every surface it sits on. */
 
@@ -149,6 +150,30 @@ test("a look falls back to System for anything it doesn't know", () => {
   expect(flavour("system", true)).toBe("mocha");
   expect(flavour("system", false)).toBe("latte");
   expect(flavour("frappe", false)).toBe("frappe");
+});
+
+test("picking a theme saves only the theme, and a font only the font (#553)", () => {
+  resetPrefs();
+  const none = () => {};
+  const base = { theme: "latte", font: "system", custom: "" } as const;
+  setPref("font", "serif"); // another window's pick, already here
+  saveLook({ ...base, theme: "mocha" }, base, none);
+  expect(lookOf()).toEqual({ theme: "mocha", font: "serif", custom: "" });
+  setPref("theme", "frappe"); // and another window's theme
+  saveLook({ ...base, font: "mono" }, base, none);
+  expect(lookOf()).toEqual({ theme: "frappe", font: "mono", custom: "" });
+  resetPrefs();
+});
+
+test("a pick another window has since changed still saves when picked again (#556)", () => {
+  resetPrefs();
+  const none = () => {};
+  setPref("font", "serif"); // this window picked serif
+  saveLook({ theme: "system", font: "serif", custom: "" }, undefined, none);
+  setPref("font", "mono"); // another window picked mono; this one reads it fresh
+  saveLook({ theme: "system", font: "serif", custom: "" }, undefined, none);
+  expect(lookOf().font).toBe("serif");
+  resetPrefs();
 });
 
 test("a custom font is used only when this computer has it", () => {

@@ -24,6 +24,7 @@ import { prefs } from "./prefs.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
+import { sideChat } from "./side-chat.ts";
 import { video } from "./video.ts";
 import { captionWords, wordFixes } from "./words.ts";
 
@@ -185,8 +186,8 @@ export function api(
       const project = findProject(threadsPath[1] as string);
       const n = b as NewThread;
       const side = n.side === true;
-      const had = side && ws.threads(project.id).find((x) => x.side);
-      if (had) return { thread: had.id };
+      const had = side ? sideChat(ws, project.id, ctx.changed) : undefined;
+      if (had) return { thread: had };
       const s = settings(n.agent === undefined ? { ...inherited(project.id), ...n } : n);
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;

@@ -91,12 +91,17 @@ export function applyLook(look: Look, ease = false): void {
   html.style.setProperty("--font-ui", stackOf(look));
 }
 
-/** Saves a look and puts it on the page. */
-export function saveLook(look: Look): void {
-  setPref("theme", look.theme);
-  setPref("font", look.font);
-  setPref("fontName", look.custom);
-  applyLook(look, true);
+/**
+ * Saves a look and puts it on the page. Only the fields that differ from
+ * `was` (the settings as they are now, read at save time) are saved, so a
+ * theme picked here can't write this window's old font over one picked in
+ * another window, and a pick another window has since changed still saves.
+ */
+export function saveLook(look: Look, was: Look = lookOf(), apply = applyLook): void {
+  if (look.theme !== was.theme) setPref("theme", look.theme);
+  if (look.font !== was.font) setPref("font", look.font);
+  if (look.custom !== was.custom) setPref("fontName", look.custom);
+  apply(lookOf(), true);
 }
 
 /** Follows the computer's light and dark while the theme is System. */
