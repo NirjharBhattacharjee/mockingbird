@@ -1,6 +1,6 @@
 import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
 import { History } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { cn } from "@/lib/utils";
 import { ago, echoes, UNSAVED } from "@/lib/video";
@@ -11,8 +11,11 @@ import { BUSY, Strip } from "./strip";
 
 const SHOWN = 3;
 
-/** What each version changed, newest first, with a way back to any of them. */
-export function Versions(props: {
+/**
+ * What each version changed, newest first, with a way back to any of them.
+ * It doesn't read the editor, so the player's time passing doesn't draw it again.
+ */
+export const Versions = memo(function Versions(props: {
   thread: Thread;
   video: ThreadVideo;
   reload: () => void;
@@ -141,7 +144,7 @@ export function Versions(props: {
       </Dialog>
     </div>
   );
-}
+});
 
 function Card(props: {
   version: VersionInfo;

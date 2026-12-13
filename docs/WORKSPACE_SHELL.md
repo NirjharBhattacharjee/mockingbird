@@ -81,6 +81,11 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
   arrows on a button, link, slider, separator, tab or the player's own
   controls, which answer them already.
 
+- **The same check** (`typing` and `overlayOpen` in `lib/keys.ts`) guards
+  the shell's keys in `lib/layout.ts`: none fire while a dialog or a menu
+  is open, and Alt+1, 2 and 3 leave a field alone, where Option+digit types
+  a character on a Mac.
+
 ## 6. Review tab
 
 Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
@@ -101,3 +106,5 @@ Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
   the share of the before picture): the arrows move it 2, Shift 10, Home
   and End to either side. The larger comparison in a dialog uses the same
   wipe.
+- **The panel's list** is as it was. `Versions` is memoised, so it doesn't
+  draw again each time the player's time moves.

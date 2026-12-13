@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { overlayOpen, typing } from "./keys";
 import { getPref, setPref } from "./prefs";
 
 /** Sizes in px, except the review panel's, which is a share of the main area. */
@@ -90,18 +91,28 @@ export function useWide(): boolean {
 /**
  * Cmd+B (Ctrl+B off a Mac) folds the list to a rail, Cmd+J opens the dock,
  * and Alt+1, 2 and 3 pick its tab. Below 1024 px the page has neither, so
- * the keys do nothing there.
+ * the keys do nothing there, nor while a dialog or a menu is open. Alt+digit
+ * also stays out of a field, where it types.
  */
 export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
   useEffect(() => {
     if (!wide) return;
     const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
     const key = (e: KeyboardEvent) => {
+      // A dialog or a menu has the keyboard until it's closed.
+      if (overlayOpen()) return;
       const mod = (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey;
       const letter = e.key.toLowerCase();
       if (mod && letter === "b") setLayout((l) => ({ rail: !l.rail }));
       else if (mod && letter === "j") setLayout((l) => ({ dock: !l.dock }));
-      else if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-3]$/.test(e.code)) {
+      // Option+digit types a character on a Mac (# on a UK layout), so it's left alone in a field.
+      else if (
+        e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !typing(e.target) &&
+        /^Digit[1-3]$/.test(e.code)
+      ) {
         setLayout({ dock: true, tab: TABS[Number(e.code.slice(5)) - 1] });
       } else return;
       e.preventDefault();
