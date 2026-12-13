@@ -84,6 +84,8 @@ async function send() {
       if (rev.get(n) === at[i]) dirty.delete(n);
       else merged[n] = read()[n];
     });
+    // A name changed during the save (not among `names`) keeps its local value too.
+    for (const n of dirty) merged[n] = read()[n];
     keep({ ...read(), ...merged });
     sent = true;
   } catch {

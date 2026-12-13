@@ -91,19 +91,16 @@ export function applyLook(look: Look, ease = false): void {
   html.style.setProperty("--font-ui", stackOf(look));
 }
 
-/** The look this window last saved: what its settings dialog is showing, so a pick is judged against it. */
-let last: Look | undefined;
-
 /**
  * Saves a look and puts it on the page. Only the fields that differ from
- * `was` are saved, so a theme picked here can't write this window's old font
- * over one picked in another window.
+ * `was` (the settings as they are now, read at save time) are saved, so a
+ * theme picked here can't write this window's old font over one picked in
+ * another window, and a pick another window has since changed still saves.
  */
-export function saveLook(look: Look, was: Look = last ?? lookOf(), apply = applyLook): void {
+export function saveLook(look: Look, was: Look = lookOf(), apply = applyLook): void {
   if (look.theme !== was.theme) setPref("theme", look.theme);
   if (look.font !== was.font) setPref("font", look.font);
   if (look.custom !== was.custom) setPref("fontName", look.custom);
-  last = look;
   apply(lookOf(), true);
 }
 

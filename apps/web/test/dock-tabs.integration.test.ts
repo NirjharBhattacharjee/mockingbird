@@ -111,9 +111,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
     await keydown(page, `document.querySelector("#own")`, `{ key: "s" }`);
     await Bun.sleep(200);
     expect(await clips(page)).toBe(before);
+    await page.eval(`document.querySelector("#own").setAttribute("role", "slider")`);
+    await keydown(page, `document.querySelector("#own")`, `{ key: "s" }`);
+    await Bun.sleep(200);
+    expect(await clips(page)).toBe(before);
     await keydown(page, "document.body", `{ key: "s" }`);
     await page.until(
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 1}`,
+    );
+
+    // A clicked clip bar keeps focus, and S still splits; so again at a new playhead.
+    const bar = `document.querySelector('#dock-panel [data-row="Clips"] [data-bar]')`;
+    await page.eval(`${bar}.focus()`);
+    for (let i = 0; i < 10; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
+    await keydown(page, bar, `{ key: "s" }`);
+    await page.until(
+      `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 2}`,
+    );
+    for (let i = 0; i < 10; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
+    await keydown(page, `document.querySelector("#dock-panel [data-rows]")`, `{ key: "s" }`);
+    await page.until(
+      `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 3}`,
     );
   }, 30_000);
 

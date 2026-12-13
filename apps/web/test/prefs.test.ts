@@ -127,3 +127,26 @@ test("storage that reads but refuses writes doesn't drop a pending value (#553)"
     delete (globalThis as { localStorage?: unknown }).localStorage;
   }
 });
+
+test("a second setting changed during a save keeps its new value and is sent next", async () => {
+  const puts: Record<string, unknown>[] = [];
+  let held: Record<string, unknown> = { a: "old", b: "old" };
+  let release = () => {};
+  const e = {
+    prefs: async () => ({ ...held }),
+    savePrefs: async (p: Record<string, unknown>) => {
+      puts.push({ ...p });
+      held = { ...p };
+      if (puts.length === 1) await new Promise<void>((r) => (release = r));
+    },
+  };
+  await loadPrefs(e);
+  setPref("a", "new");
+  await later(SAVE_AFTER + 50); // the save starts and waits in savePrefs
+  setPref("b", "new");
+  release();
+  await later(50);
+  expect(getPref("b")).toBe("new");
+  await later(SAVE_AFTER + 50);
+  expect(puts.at(-1)).toEqual({ a: "new", b: "new" });
+});

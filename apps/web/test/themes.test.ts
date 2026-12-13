@@ -143,6 +143,17 @@ test("picking a theme saves only the theme, and a font only the font (#553)", ()
   resetPrefs();
 });
 
+test("a pick another window has since changed still saves when picked again (#556)", () => {
+  resetPrefs();
+  const none = () => {};
+  setPref("font", "serif"); // this window picked serif
+  saveLook({ theme: "system", font: "serif", custom: "" }, undefined, none);
+  setPref("font", "mono"); // another window picked mono; this one reads it fresh
+  saveLook({ theme: "system", font: "serif", custom: "" }, undefined, none);
+  expect(lookOf().font).toBe("serif");
+  resetPrefs();
+});
+
 test("a custom font is used only when this computer has it", () => {
   // A family that isn't there draws in the fallback, at the fallback's width.
   const widths = (has: string) => (family: string) =>
