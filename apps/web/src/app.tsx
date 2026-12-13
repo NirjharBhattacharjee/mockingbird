@@ -1,12 +1,14 @@
 import { apply, type Item, READY, type State } from "@mockingbird/wire";
 import { CircleAlert, Info, LoaderCircle, Unplug, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectLibrary } from "./components/library";
+import { Splitter } from "./components/shell/splitter";
 import { Sidebar } from "./components/sidebar";
 import { ThreadView } from "./components/thread-view";
 import { Button } from "./components/ui/button";
 import { type Workspace, WorkspaceContext } from "./lib/context";
 import { lastUsed } from "./lib/last";
+import { SIDE, useFolding, useLayout, useLayoutKeys, useWide } from "./lib/layout";
 import { pageTitle } from "./lib/questions";
 import { DOWN, EXPIRED, type Link, type Transport } from "./lib/transport";
 import { cn } from "./lib/utils";
@@ -42,6 +44,12 @@ export function App({ transport: t }: { transport: Transport }) {
   const making = useRef(new Set<string>());
   const side = useRef<HTMLElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
+  const [layout, setLayout] = useLayout();
+  const wide = useWide();
+  const rail = wide && layout.rail;
+
+  useLayoutKeys(wide, setLayout);
+  useFolding(side, rail);
 
   const run = useCallback(async <T,>(call: () => Promise<T>) => {
     try {
@@ -235,12 +243,33 @@ export function App({ transport: t }: { transport: Transport }) {
         )}
         <aside
           ref={side}
+          id="sidebar"
+          style={{ "--side": `${rail ? SIDE.rail : layout.side}px` } as CSSProperties}
           className={cn(
             "fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] border-r bg-sidebar transition-transform md:static md:visible md:translate-x-0",
+            "lg:relative lg:w-(--side) lg:shrink-0 lg:max-w-none",
             drawer ? "translate-x-0" : "invisible -translate-x-full",
           )}
         >
-          <Sidebar onClose={() => setDrawer(false)} />
+          <Sidebar
+            onClose={() => setDrawer(false)}
+            rail={rail}
+            onRail={wide ? () => setLayout((l) => ({ rail: !l.rail })) : undefined}
+          />
+          {wide && !rail && (
+            <Splitter
+              label="Resize the list"
+              axis="x"
+              grow={1}
+              controls="sidebar"
+              className="absolute inset-y-0 -right-1 w-2"
+              size={() => layout.side}
+              bounds={() => [SIDE.min, SIDE.max]}
+              live={(px) => side.current?.style.setProperty("--side", `${px}px`)}
+              commit={(px) => setLayout({ side: px })}
+              reset={() => setLayout({ side: SIDE.initial })}
+            />
+          )}
         </aside>
         <main className="relative flex min-w-0 flex-1 flex-col">
           {link !== "up" && (
@@ -298,6 +327,9 @@ export function App({ transport: t }: { transport: Transport }) {
               items={items}
               menu={menu}
               onMenu={() => setDrawer(true)}
+              layout={layout}
+              setLayout={setLayout}
+              wide={wide}
             />
           </div>
         </main>

@@ -1,0 +1,133 @@
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { getPref, setPref } from "./prefs";
+
+/** Sizes in px, except the review panel's, which is a share of the main area. */
+export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
+export const REVIEW = { initial: 0.42, min: 360, max: 0.7 };
+export const DOCK = { initial: 320, min: 180, max: 0.7 };
+/** How far an arrow key moves a focused edge. */
+export const STEP = 16;
+
+export const TABS = ["review", "timeline", "colour"] as const;
+export type Tab = (typeof TABS)[number];
+
+export type Layout = {
+  side: number;
+  /** The sidebar is folded to a rail. */
+  rail: boolean;
+  review: number;
+  /** The review panel shows ("Hide video" hides it). */
+  panel: boolean;
+  dock: boolean;
+  tab: Tab;
+  dockHeight: number;
+};
+
+export const INITIAL: Layout = {
+  side: SIDE.initial,
+  rail: false,
+  review: REVIEW.initial,
+  panel: true,
+  dock: false,
+  tab: "timeline",
+  dockHeight: DOCK.initial,
+};
+
+export const clamp = (n: number, lo: number, hi: number) =>
+  Math.min(Math.max(n, lo), Math.max(lo, hi));
+
+const num = (v: unknown, lo: number, hi: number, or: number) =>
+  typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : or;
+
+/** A saved layout, with anything missing, mistyped or out of range put back to its default. */
+export function layoutOf(saved: unknown): Layout {
+  const s = (saved && typeof saved === "object" ? saved : {}) as Record<string, unknown>;
+  return {
+    side: num(s.side, SIDE.min, SIDE.max, INITIAL.side),
+    rail: typeof s.rail === "boolean" ? s.rail : INITIAL.rail,
+    review: num(s.review, 0.05, REVIEW.max, INITIAL.review),
+    panel: typeof s.panel === "boolean" ? s.panel : INITIAL.panel,
+    dock: typeof s.dock === "boolean" ? s.dock : INITIAL.dock,
+    tab: TABS.includes(s.tab as Tab) ? (s.tab as Tab) : INITIAL.tab,
+    dockHeight: num(s.dockHeight, DOCK.min, 4000, INITIAL.dockHeight),
+  };
+}
+
+/** The page's panel sizes and what's open, kept between visits. */
+export function useLayout() {
+  const [layout, setLayout] = useState(() => layoutOf(getPref("layout")));
+  const set = useCallback((to: Partial<Layout> | ((l: Layout) => Partial<Layout>)) => {
+    setLayout((l) => {
+      const next = { ...l, ...(typeof to === "function" ? to(l) : to) };
+      setPref("layout", next);
+      return next;
+    });
+  }, []);
+  return [layout, set] as const;
+}
+export type SetLayout = ReturnType<typeof useLayout>[1];
+
+const WIDE = "(min-width: 64rem)";
+const watchWide = (changed: () => void) => {
+  const m = matchMedia(WIDE);
+  m.addEventListener("change", changed);
+  return () => m.removeEventListener("change", changed);
+};
+
+/** At 1024 px and wider the panels can be resized, folded and docked. Narrower, the page is as it was. */
+export function useWide(): boolean {
+  return useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches);
+}
+
+/**
+ * Cmd+B (Ctrl+B off a Mac) folds the list to a rail, Cmd+J opens the dock,
+ * and Alt+1, 2 and 3 pick its tab. Below 1024 px the page has neither, so
+ * the keys do nothing there.
+ */
+export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
+  useEffect(() => {
+    if (!wide) return;
+    const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+    const key = (e: KeyboardEvent) => {
+      const mod = (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey;
+      const letter = e.key.toLowerCase();
+      if (mod && letter === "b") setLayout((l) => ({ rail: !l.rail }));
+      else if (mod && letter === "j") setLayout((l) => ({ dock: !l.dock }));
+      else if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-3]$/.test(e.code)) {
+        setLayout({ dock: true, tab: TABS[Number(e.code.slice(5)) - 1] });
+      } else return;
+      e.preventDefault();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [wide, setLayout]);
+}
+
+/** The part of the review panel each dock tab shows instead, so nothing is on the page twice. */
+export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;
+
+/**
+ * Marks `el` with `data-folding` for as long as it takes to fold or unfold
+ * (the list to its rail, the dock shut), so only that eases. A drag, an
+ * arrow key or a reset moves an edge at once.
+ */
+export function useFolding(el: RefObject<HTMLElement | null>, folded: boolean) {
+  const was = useRef(folded);
+  useLayoutEffect(() => {
+    const node = el.current;
+    if (was.current === folded || !node) return;
+    was.current = folded;
+    node.dataset.folding = "";
+    const ms = Number.parseFloat(getComputedStyle(node).getPropertyValue("--dur-3")) || 0;
+    const done = setTimeout(() => delete node.dataset.folding, ms + 50);
+    return () => clearTimeout(done);
+  }, [el, folded]);
+}

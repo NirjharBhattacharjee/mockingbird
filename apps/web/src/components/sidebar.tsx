@@ -1,5 +1,13 @@
-import { Bot, Clapperboard, FolderOpen, Plus, X } from "lucide-react";
-import { useState } from "react";
+import {
+  Bot,
+  Clapperboard,
+  FolderOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  X,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
 import { nameHint } from "@/lib/names";
@@ -13,7 +21,21 @@ import { Button } from "./ui/button";
 const FOLDER =
   "A folder that already holds an edit. Its versions are kept in a hidden folder inside it.";
 
-export function Sidebar({ onClose }: { onClose: () => void }) {
+const FOLD = "(⌘B or Ctrl+B)";
+
+/**
+ * The list of projects and threads. `rail` folds it to a 48 px column of
+ * buttons at 1024 px and wider; `onRail` folds and unfolds it.
+ */
+export function Sidebar({
+  onClose,
+  rail,
+  onRail,
+}: {
+  onClose: () => void;
+  rail?: boolean;
+  onRail?: () => void;
+}) {
   const w = useWorkspace();
   const [ask, setAsk] = useState<Ask>();
   const [agents, setAgents] = useState(false);
@@ -41,78 +63,104 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center gap-2 px-4">
-        <Clapperboard className="size-5 text-primary" aria-hidden />
-        <span className="font-semibold tracking-tight">mockingbird</span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto md:hidden"
-          onClick={onClose}
-          aria-label="Close the list"
-        >
-          <X />
-        </Button>
-      </div>
-      <div className="grid gap-1 px-3 pb-3">
-        <Button
-          className="justify-start"
-          disabled={w.link !== "up"}
-          onClick={() => setAsk({ kind: "project" })}
-        >
-          <Plus /> New project
-        </Button>
-        <Button
-          variant="ghost"
-          className="justify-start"
-          disabled={w.link !== "up"}
-          onClick={addFolder}
-        >
-          <FolderOpen /> Open a folder
-        </Button>
-      </div>
-      <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        {projects.map((p) => (
-          <ProjectSection key={p.id} project={p} onAsk={setAsk} onFind={addFolder} />
-        ))}
-        {put.length > 0 && (
-          <section className="mt-3" aria-label="Archived projects">
-            <Toggle open={archived} onClick={() => setArchived((a) => !a)}>
-              Archived projects ({put.length})
-            </Toggle>
-            {archived && (
-              <ul className="ml-2 grid gap-0.5 border-l pl-2">
-                {put.map((p) => (
-                  <li key={p.id} className="flex min-w-0 items-center gap-1 pl-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate text-muted-foreground">{p.name}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Bring back ${p.name}`}
-                      onClick={() => w.run(() => w.t.changeProject(p.id, { archived: false }))}
-                    >
-                      Bring back
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+      {rail ? (
+        <Rail
+          onRail={onRail}
+          off={w.link !== "up"}
+          onProject={() => setAsk({ kind: "project" })}
+          onFolder={addFolder}
+          onAgents={() => setAgents(true)}
+        />
+      ) : (
+        <>
+          <div className="flex h-14 items-center gap-2 px-4">
+            <Clapperboard className="size-5 text-primary" aria-hidden />
+            <span className="font-semibold tracking-tight">mockingbird</span>
+            {onRail && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="ml-auto max-lg:hidden"
+                onClick={onRail}
+                aria-label="Fold the list"
+                title={`Fold the list ${FOLD}`}
+              >
+                <PanelLeftClose />
+              </Button>
             )}
-          </section>
-        )}
-      </nav>
-      <div className="border-t p-3">
-        <Button
-          variant="ghost"
-          className="w-full justify-start"
-          onClick={() => {
-            setAgents(true);
-            // On a phone the list is a drawer, and the view opens over the page, not over it.
-            onClose();
-          }}
-        >
-          <Bot /> Agents
-        </Button>
-      </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="ml-auto md:hidden"
+              onClick={onClose}
+              aria-label="Close the list"
+            >
+              <X />
+            </Button>
+          </div>
+          <div className="grid gap-1 px-3 pb-3">
+            <Button
+              className="justify-start"
+              disabled={w.link !== "up"}
+              onClick={() => setAsk({ kind: "project" })}
+            >
+              <Plus /> New project
+            </Button>
+            <Button
+              variant="ghost"
+              className="justify-start"
+              disabled={w.link !== "up"}
+              onClick={addFolder}
+            >
+              <FolderOpen /> Open a folder
+            </Button>
+          </div>
+          <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+            {projects.map((p) => (
+              <ProjectSection key={p.id} project={p} onAsk={setAsk} onFind={addFolder} />
+            ))}
+            {put.length > 0 && (
+              <section className="mt-3" aria-label="Archived projects">
+                <Toggle open={archived} onClick={() => setArchived((a) => !a)}>
+                  Archived projects ({put.length})
+                </Toggle>
+                {archived && (
+                  <ul className="ml-2 grid gap-0.5 border-l pl-2">
+                    {put.map((p) => (
+                      <li key={p.id} className="flex min-w-0 items-center gap-1 pl-2 text-sm">
+                        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                          {p.name}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Bring back ${p.name}`}
+                          onClick={() => w.run(() => w.t.changeProject(p.id, { archived: false }))}
+                        >
+                          Bring back
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </nav>
+          <div className="border-t p-3">
+            <Button
+              variant="ghost"
+              className="w-full justify-start"
+              onClick={() => {
+                setAgents(true);
+                // On a phone the list is a drawer, and the view opens over the page, not over it.
+                onClose();
+              }}
+            >
+              <Bot /> Agents
+            </Button>
+          </div>
+        </>
+      )}
       {agents && <AgentsView onClose={() => setAgents(false)} />}
       <NameDialog
         open={ask?.kind === "project"}
@@ -225,5 +273,48 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         was never kept. The project's own edit and its library stay.
       </Confirm>
     </div>
+  );
+}
+
+/** The folded list: unfold, the two ways to start, and Agents at the foot. */
+function Rail(props: {
+  onRail?: () => void;
+  off: boolean;
+  onProject: () => void;
+  onFolder: () => void;
+  onAgents: () => void;
+}) {
+  const icon = (
+    label: string,
+    onClick: (() => void) | undefined,
+    child: ReactNode,
+    off = false,
+  ) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      disabled={off}
+      onClick={onClick}
+    >
+      {child}
+    </Button>
+  );
+  return (
+    <nav aria-label="List" className="flex h-full flex-col items-center gap-1 py-2">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Unfold the list"
+        title={`Unfold the list ${FOLD}`}
+        onClick={props.onRail}
+      >
+        <PanelLeftOpen />
+      </Button>
+      {icon("New project", props.onProject, <Plus />, props.off)}
+      {icon("Open a folder", props.onFolder, <FolderOpen />, props.off)}
+      <div className="mt-auto">{icon("Agents", props.onAgents, <Bot />)}</div>
+    </nav>
   );
 }
