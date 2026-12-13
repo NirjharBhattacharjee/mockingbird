@@ -223,8 +223,10 @@ in the thread's folder, are ever removed; `render`, `motion` and
 `screen_normalize` refuse to give anything else such a name.
 
 When something is missing or damaged (#415, #428). `State` marks a project
-whose folder can't be found as `missing`, and its library, keeping and
-going back answer with a sentence that says so rather than git's words.
+whose folder can't be found as `missing`, and its library, keeping, going
+back and a new thread answer with a sentence that says so rather than git's
+words. A new thread refused this way sends every open page the state, so
+the list shows the project as missing without a reload.
 A thread whose own folder is gone says that too. `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to.

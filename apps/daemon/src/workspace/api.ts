@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { existsSync } from "node:fs";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { newThread } from "@mockingbird/versions";
 import type {
@@ -21,10 +20,11 @@ import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
 import { hand, type Probe } from "./hand.ts";
 import { prefs } from "./prefs.ts";
-import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
+import { adoptProject, createProject, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { sideChat } from "./side-chat.ts";
+import { upload } from "./upload.ts";
 import { video } from "./video.ts";
 import { captionWords, wordFixes } from "./words.ts";
 
@@ -188,6 +188,11 @@ export function api(
       const side = n.side === true;
       const had = side ? sideChat(ws, project.id, ctx.changed) : undefined;
       if (had) return { thread: had };
+      if (!existsSync(project.dir)) {
+        // Found gone only now: the open pages are told, so the list says so without a reload.
+        ctx.changed();
+        throw new Refuse(404, FOLDER_GONE);
+      }
       const s = settings(n.agent === undefined ? { ...inherited(project.id), ...n } : n);
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;
@@ -279,33 +284,6 @@ export function api(
     throw new Refuse(404, "There's nothing at that address.");
   }
 
-  /** Saves an uploaded file under `<home>/uploads/<random>/`, keeping only its name's last part. */
-  async function upload(req: Request, url: URL): Promise<{ path: string }> {
-    const given = url.searchParams.get("name") ?? "";
-    const name = basename(given.replaceAll("\\", "/"))
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters can't be in a file name.
-      .replace(/[\u0000-\u001f:*?"<>|]+/g, " ")
-      .replace(/^[.\s]+|\s+$/g, "");
-    if (!name) throw new Refuse(400, "Give the file a name.");
-    const folder = join(ctx.home, "uploads", randomBytes(8).toString("hex"));
-    const path = join(folder, name);
-    const inside = relative(folder, path);
-    if (inside !== name) throw new Refuse(400, "That file name can't be used. Rename the file.");
-    mkdirSync(folder, { recursive: true });
-    const out = Bun.file(path).writer();
-    try {
-      // Streamed to disk: a video can be bigger than memory.
-      for await (const chunk of req.body ?? []) out.write(chunk);
-      await out.end();
-    } catch (error) {
-      // A send cut off part way leaves nothing behind (#426).
-      await Promise.resolve(out.end()).catch(() => {});
-      rmSync(folder, { recursive: true, force: true });
-      throw error;
-    }
-    return { path };
-  }
-
   return {
     state,
     async handle(req: Request, url: URL): Promise<Response> {
@@ -328,7 +306,9 @@ export function api(
           return await library.get(findProject(held[1] as string), held[2] ?? "", req, url);
         }
         if (req.method !== "POST") throw new Refuse(405, "There's nothing to get at that address.");
-        if (url.pathname === "/api/uploads") return Response.json(await upload(req, url));
+        if (url.pathname === "/api/uploads") {
+          return Response.json(await upload(ctx.home, req, url));
+        }
         let body: unknown;
         try {
           body = await req.json();
