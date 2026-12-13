@@ -11,7 +11,7 @@ import { NameDialog } from "./name-dialog";
 import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
-import { SideChat } from "./side-chat";
+import { NeedsYou, SideChat, sideWaiting } from "./side-chat";
 import { FOLD, Rail } from "./sidebar-rail";
 import { Button } from "./ui/button";
 import { Segmented } from "./ui/segmented";
@@ -45,6 +45,7 @@ export function Sidebar({
   const [tab, setTab] = useState<"projects" | "chat">("projects");
   const projects = w.state.projects.filter((p) => !p.archived);
   const put = w.state.projects.filter((p) => p.archived);
+  const sideAsks = sideWaiting(w.state.projects, w.current);
   const close = (o: boolean) => !o && setAsk(undefined);
 
   /** Opens a folder; one that's open already is gone to, and said so (#410). */
@@ -70,6 +71,7 @@ export function Sidebar({
         <Rail
           onRail={onRail}
           off={w.link !== "up"}
+          sideAsks={sideAsks}
           onProject={() => setAsk({ kind: "project" })}
           onFolder={addFolder}
           onChat={() => {
@@ -115,7 +117,16 @@ export function Sidebar({
             tabs={SIDEBAR_TABS}
             value={tab}
             onChange={setTab}
-            name={(t) => (t === "projects" ? "Projects" : "Chat")}
+            name={(t) =>
+              t === "projects" ? (
+                "Projects"
+              ) : (
+                <>
+                  Chat
+                  {sideAsks && <NeedsYou />}
+                </>
+              )
+            }
             className="mx-3 mb-3"
           />
           {tab === "chat" && <SideChat />}

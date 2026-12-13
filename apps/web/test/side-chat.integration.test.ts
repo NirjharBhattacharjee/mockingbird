@@ -72,11 +72,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side chat (integratio
         await page.click("Send", 'section[aria-label^="Side chat"] button');
         await page.until(`${SIDE}.innerText.includes("Go ahead with Ask me?")`);
         expect(await page.eval<string>(`${MAIN}.innerText`)).not.toContain("Ask me");
+        // The page's title says it needs you, so the Chat tab says where, from the other tab too.
+        const chatTab = `document.querySelector('#sidebar [data-tab="chat"]').textContent`;
+        expect(await page.eval<string>("document.title")).toContain("Needs you");
+        await page.click("Projects", '[role="tab"]');
+        expect(await page.eval<string>(chatTab)).toContain("needs you");
+        await page.click("Chat", '[role="tab"]');
         await page.click(
           "Allow",
           'section[aria-label^="Side chat"] section[aria-label="A question for you"] button',
         );
         await page.until(`${SIDE}.innerText.includes("Went ahead.")`);
+        expect(await page.eval<string>(chatTab)).not.toContain("needs you");
         expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
 
         // Settled, the side chat is still in neither the thread list nor Settled.

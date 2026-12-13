@@ -16,6 +16,18 @@ function openProject(projects: Project[], current?: string) {
   return live.find((p) => p.threads.some((t) => t.id === current)) ?? live[0];
 }
 
+/** The open project's side chat is waiting on an answer. */
+export const sideWaiting = (projects: Project[], current?: string) =>
+  !!openProject(projects, current)?.threads.some((t) => t.side && !t.archived && t.waiting);
+
+/** A mark that something waits on you, for a tab or a button that holds it. */
+export const NeedsYou = ({ className = "ml-1.5 inline-block" }: { className?: string }) => (
+  <>
+    <span className={`${className} size-1.5 rounded-full bg-warning`} aria-hidden />
+    <span className="sr-only"> needs you</span>
+  </>
+);
+
 /**
  * The sidebar's Chat tab: the open project's side chat (#540), a thread of
  * its own that works while the open thread's agent does. It's made the first

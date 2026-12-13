@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,7 +11,7 @@ export function Segmented<T extends string>(props: {
   tabs: readonly T[];
   value: T;
   onChange: (t: T) => void;
-  name: (t: T) => string;
+  name: (t: T) => ReactNode;
   /** Each tab's element id and the panel it controls, when there's one panel per tab list. */
   id?: (t: T) => string;
   controls?: string;
