@@ -212,7 +212,10 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
   input, a textarea, a select or an editable element, while a dialog or a
   menu is open, with Ctrl, Cmd, Alt or Shift held, and for Space and the
   arrows on a button, link, slider, separator, tab or the player's own
-  controls, which answer them already.
+  controls, which answer them already. A clip or the rows button that a
+  click left focused isn't one of those: Space and the arrows work there
+  until Tab is pressed, and from then Space presses the button it's on
+  (#559).
 
 - **The same check** (`typing` and `overlayOpen` in `lib/keys.ts`) guards
   the shell's keys in `lib/layout.ts`: none fire while a dialog or a menu
