@@ -5,11 +5,13 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  * and one pure function, with nothing from Bun or the browser in it, so the
  * server, the page and their tests all read the same file.
  *
- * HTTP, all JSON. A change is a POST with `content-type: application/json`,
+ * HTTP, all JSON. A change is a POST (a PUT for prefs) with `content-type: application/json`,
  * answered with its reply or, on a 4xx, `{ error: "a sentence for the user" }`.
  * Every request carries the token (WORKSPACE.md §2).
  *
  *   GET  /api/state                     → State
+ *   GET  /api/prefs                     → Prefs, {} until one is saved
+ *   PUT  /api/prefs                     Prefs, at most 16 KB → {}
  *   POST /api/projects                  NewProject      → { project: id, already?: true }
  *   POST /api/projects/:id              ProjectChange   → {}
  *   POST /api/projects/:id/threads      NewThread       → { thread: id }
@@ -73,6 +75,8 @@ export type Thread = {
   updatedAt: number;
   /** When it was last opened in a window: a new window opens the latest (#410). */
   openedAt?: number;
+  /** The project's side chat (#536): out of the thread list, never what a new window opens. */
+  side?: true;
 };
 
 export type Project = {
@@ -123,7 +127,16 @@ export type Item =
 
 export type NewProject = { name: string } | { folder: string };
 export type ProjectChange = { name?: string; archived?: boolean };
-export type NewThread = { title?: string; agent?: string; model?: string; effort?: Effort };
+/** `side: true` answers the project's side chat, made the first time it's asked for. */
+export type NewThread = {
+  title?: string;
+  agent?: string;
+  model?: string;
+  effort?: Effort;
+  side?: boolean;
+};
+/** The page's saved settings (theme, font, layout): the engine keeps them and doesn't read them. */
+export type Prefs = Record<string, unknown>;
 /** A `null` model or effort puts it back to the agent's own default. */
 export type ThreadChange = {
   title?: string;

@@ -16,6 +16,9 @@ export const INSTRUCTIONS = `You are working inside mockingbird's workspace, in 
 - The user watches your renders in the app, beside this conversation. After an edit, render a quick draft of the project (render with draft: true) unless they said not to, and say in one sentence what changed. They see each render beside this conversation, so never say where its file is or what it's called.
 - When you need a decision from the user, ask one short question. When they say no to a look, ask what should change before drawing another.`;
 
+/** What a project's side chat's agent is told besides (#536). */
+export const SIDE = `- This is the project's side chat: a quick conversation the user keeps open beside their main thread, often while that thread's agent is working. Keep answers short. This conversation has its own copy of the edit, so nothing you change here reaches the main thread: when the user wants a change made to the video they're working on, tell them to ask for it in that thread.`;
+
 /** The tool servers, each told the thread's folder, so the engine keeps its renders there (#397). */
 export const inThread = (servers: Record<string, ToolServer>, dir: string) =>
   Object.fromEntries(
@@ -35,7 +38,7 @@ export const startOptions = (
   model: row.model,
   effort: row.effort as Effort | undefined,
   servers: inThread(servers, row.dir),
-  instructions: `${INSTRUCTIONS}\n${already(row.dir)}`,
+  instructions: `${INSTRUCTIONS}\n${already(row.dir)}${row.side ? `\n${SIDE}` : ""}`,
 });
 
 /**

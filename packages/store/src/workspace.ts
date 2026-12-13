@@ -43,6 +43,13 @@ const MIGRATIONS: Migration[] = [
   usageMigration,
   // The conversation the user opened last, which a new window opens on (#410).
   "ALTER TABLE thread ADD COLUMN opened_at INTEGER",
+  // The page's saved settings, and each project's one side chat (#536).
+  `CREATE TABLE setting (
+     key    TEXT PRIMARY KEY,
+     value  TEXT NOT NULL
+   );
+   ALTER TABLE thread ADD COLUMN side INTEGER NOT NULL DEFAULT 0;
+   CREATE UNIQUE INDEX thread_side ON thread (project_id) WHERE side = 1`,
 ];
 
 export type WorkspaceProject = {
@@ -76,6 +83,8 @@ export type WorkspaceThread = {
   /** When the user last opened it in a window. */
   openedAt?: number;
   archivedAt?: number;
+  /** The project's side chat, beside its threads. */
+  side?: true;
 };
 
 /** What can change about a thread. null clears a field. */
@@ -115,6 +124,7 @@ export type Workspace = UsageStore & {
     agent: string;
     model?: string;
     effort?: string;
+    side?: boolean;
   }): WorkspaceThread;
   changeThread(id: string, c: ThreadChange): void;
   /** Deletes a thread and its conversation. What its agent used stays in the usage totals. */
@@ -127,6 +137,9 @@ export type Workspace = UsageStore & {
   items(threadId: string): { id: string }[];
   /** Adds an item, or replaces the one with its id where it stands. */
   putItem<T extends { id: string }>(threadId: string, item: T): void;
+  /** A saved setting, as the JSON it was saved as. */
+  setting(key: string): string | undefined;
+  setSetting(key: string, value: string): void;
   close(): void;
 };
 
@@ -163,6 +176,7 @@ type ThreadRow = {
   updated_at: number;
   opened_at: number | null;
   archived_at: number | null;
+  side: number;
 };
 
 const fromThreadRow = (r: ThreadRow): WorkspaceThread => ({
@@ -180,6 +194,7 @@ const fromThreadRow = (r: ThreadRow): WorkspaceThread => ({
   updatedAt: r.updated_at,
   ...(r.opened_at !== null && { openedAt: r.opened_at }),
   ...(r.archived_at !== null && { archivedAt: r.archived_at }),
+  ...(r.side === 1 && { side: true as const }),
 });
 
 /** Opens `workspace.db`, creating it and bringing its schema up to date. */
@@ -248,8 +263,8 @@ export function openWorkspace(path: string): Workspace {
     addThread: (t) => {
       const now = Date.now();
       db.run(
-        `INSERT INTO thread (id, project_id, name, dir, title, agent, model, effort, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)`,
+        `INSERT INTO thread (id, project_id, name, dir, title, agent, model, effort, created_at, updated_at, side)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10)`,
         [
           t.id,
           t.projectId,
@@ -260,6 +275,7 @@ export function openWorkspace(path: string): Workspace {
           t.model ?? null,
           t.effort ?? null,
           now,
+          t.side ? 1 : 0,
         ],
       );
       const row = db.query<ThreadRow, [string]>("SELECT * FROM thread WHERE id = ?").get(t.id);
@@ -310,6 +326,15 @@ export function openWorkspace(path: string): Workspace {
          VALUES (?1, ?2, (SELECT COALESCE(MAX(seq), 0) + 1 FROM item WHERE thread_id = ?1), ?3)
          ON CONFLICT (thread_id, id) DO UPDATE SET json = excluded.json`,
         [threadId, item.id, JSON.stringify(item)],
+      );
+    },
+    setting: (key) =>
+      db.query<{ value: string }, [string]>("SELECT value FROM setting WHERE key = ?").get(key)
+        ?.value,
+    setSetting: (key, value) => {
+      db.run(
+        "INSERT INTO setting (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+        [key, value],
       );
     },
     close: () => db.close(),

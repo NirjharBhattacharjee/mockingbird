@@ -147,6 +147,9 @@ test("a thread whose saved totals can't be read doesn't stop the upgrade", () =>
   withThread(path).close();
   const old = new Database(path);
   old.run("DROP TABLE usage");
+  old.run("DROP TABLE setting");
+  old.run("DROP INDEX thread_side");
+  old.run("ALTER TABLE thread DROP COLUMN side");
   old.run("ALTER TABLE thread DROP COLUMN opened_at");
   old.run("UPDATE thread SET usage = 'not json'");
   old.run("PRAGMA user_version = 2");
@@ -189,5 +192,27 @@ test("opening a conversation marks it the latest opened, and leaves when it move
   ws.openThread("t1");
   expect(ws.thread("t1")?.openedAt).toBeGreaterThan(first);
   expect(ws.thread("t1")?.updatedAt).toBe(moved);
+  ws.close();
+});
+
+test("an older workspace.db gains settings and side chats, one per project (#536)", () => {
+  const path = dbPath();
+  withThread(path).close();
+  const old = new Database(path);
+  old.run("DROP INDEX thread_side");
+  old.run("ALTER TABLE thread DROP COLUMN side");
+  old.run("DROP TABLE setting");
+  old.run("PRAGMA user_version = 4");
+  old.close();
+
+  const ws = openWorkspace(path);
+  expect(ws.thread("t1")?.side).toBeUndefined();
+  expect(ws.setting("prefs")).toBeUndefined();
+  ws.setSetting("prefs", '{"theme":"latte"}');
+  ws.setSetting("prefs", '{"theme":"mocha"}');
+  expect(ws.setting("prefs")).toBe('{"theme":"mocha"}');
+  const side = { projectId: "p1", dir: "/threads/s", title: "Side", agent: "claude", side: true };
+  expect(ws.addThread({ id: "s1", name: "s1", ...side }).side).toBe(true);
+  expect(() => ws.addThread({ id: "s2", name: "s2", ...side })).toThrow();
   ws.close();
 });

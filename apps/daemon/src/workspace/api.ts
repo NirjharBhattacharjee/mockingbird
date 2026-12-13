@@ -20,6 +20,7 @@ import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
 import { hand, type Probe } from "./hand.ts";
+import { prefs } from "./prefs.ts";
 import { adoptProject, createProject, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
@@ -62,6 +63,7 @@ export function api(
     archived: t.archivedAt !== undefined,
     updatedAt: t.updatedAt,
     ...(t.openedAt !== undefined && { openedAt: t.openedAt }),
+    ...(t.side && { side: t.side }),
   });
 
   const state = (): State => ({
@@ -182,6 +184,9 @@ export function api(
     if (threadsPath) {
       const project = findProject(threadsPath[1] as string);
       const n = b as NewThread;
+      const side = n.side === true;
+      const had = side && ws.threads(project.id).find((x) => x.side);
+      if (had) return { thread: had.id };
       const s = settings(n.agent === undefined ? { ...inherited(project.id), ...n } : n);
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;
@@ -191,7 +196,7 @@ export function api(
       let k = taken.size + 1;
       while (taken.has(`New thread ${k}`)) k++;
       const title = str(n.title) ? titleOf(n.title) : `New thread ${k}`;
-      ws.addThread({ id: name, projectId: project.id, name, dir, title, ...s });
+      ws.addThread({ id: name, projectId: project.id, name, dir, title, side, ...s });
       ws.touchThread(name);
       ctx.changed();
       return { thread: name };
@@ -305,6 +310,7 @@ export function api(
     async handle(req: Request, url: URL): Promise<Response> {
       try {
         if (req.method === "GET" && url.pathname === "/api/state") return Response.json(state());
+        if (url.pathname === "/api/prefs") return Response.json(await prefs(ws, req));
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
