@@ -108,7 +108,8 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
       }
       return `Changed ${name}.`;
     }
-    if (!clip || op.op === "set") throw new Error("That can't be changed this way.");
+    if (!clip || op.op === "set" || op.op === "grade")
+      throw new Error("That can't be changed this way.");
     if (op.op === "trim") {
       if ((op.to ?? 0) > SOURCE) throw new Error("That's past the end of the footage.");
       Object.assign(clip, { from: op.from ?? clip.from, to: op.to ?? clip.to });

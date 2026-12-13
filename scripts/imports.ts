@@ -12,13 +12,14 @@ export const PACKAGES: Record<string, string[]> = {
   matte: [],
   motion: [],
   agents: [],
+  grade: [],
   asr: ["audio"],
   vad: ["audio"],
   video: ["audio"],
   captions: ["motion"],
   timeline: ["captions"],
   versions: ["timeline"],
-  wire: ["agents"],
+  wire: ["agents", "grade"],
 };
 
 /** Which domain folders under apps/daemon/src each one may import. Files at the root are legacy and open to all. */

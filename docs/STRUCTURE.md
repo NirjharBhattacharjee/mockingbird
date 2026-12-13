@@ -79,10 +79,11 @@ The row may import the column:
 
 Tests may import anything.
 
-**Package graph.** `audio`, `store`, `matte`, `motion` and `agents` import no package.
+**Package graph.** `audio`, `store`, `matte`, `motion`, `agents` and `grade` import no package.
 `asr`, `vad` and `video` may import `audio`; `captions` may import
 `motion`; `timeline` may import `captions`; `versions` may import `timeline`;
-`wire` may import `agents`, for the types an agent's events share with the page.
+`wire` may import `agents`, for the types an agent's events share with the page, and
+`grade`, for the settings of a clip's grade.
 
 **The workspace's page and window.** `apps/web` and `apps/desktop` are not
 the engine. They import `packages/wire` and nothing else of ours: no other

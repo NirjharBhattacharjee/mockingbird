@@ -1,3 +1,4 @@
+import type { Grade, GradeLook } from "@mockingbird/grade";
 import type { Captioned, FixWord } from "./captions.ts";
 
 /**
@@ -30,6 +31,8 @@ export type ThreadVideo = {
   damaged?: string[];
   /** Changes no version has (#428, #415): a save that failed, or a file changed elsewhere. The latest version can be gone back to. */
   unsaved?: true;
+  /** The names a grade's `look` can take, in the order to show them. Absent while the engine has no grade. */
+  looks?: GradeLook[];
 };
 
 /** A draft, or the `full` video (#427), on its way: which video, and how far along from 0 to 1. */
@@ -112,6 +115,8 @@ export type Bar = {
   font?: string;
   box?: Area;
   follows?: true;
+  /** A clip's grade, every setting filled in (`checkGrade`); absent when it has none. */
+  grade?: Grade;
 };
 
 /**
@@ -147,6 +152,8 @@ export type HandOp =
       font?: string;
       box?: Area;
     }
+  /** A clip's grade: the settings given, the rest as the identity (`checkGrade`). `null` takes the grade off. */
+  | { op: "grade"; id: string; grade: Partial<Grade> | null }
   /** Moves the captions up or down. Refused when the video has none. */
   | { op: "captions"; y: number }
   /** The library's footage called `name`, whole, at the end; a thread with no video gets one called `video` (#407). */
