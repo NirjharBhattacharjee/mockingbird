@@ -192,4 +192,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
     // Nothing but the thread was added to the address.
     expect(await page.eval<string>("location.search + location.hash")).toBe("?fake#t2");
   }, 30_000);
+
+  test("Back after the open thread is deleted goes to the one before, not to the deleted one (#559)", async () => {
+    const page = await open({ width: 1280, height: 820 }, "#t4");
+    await page.click("A short from the middle");
+    await page.until(`location.hash === "#t5"`);
+    // Opened with a real press, as a menu needs.
+    const at = await page.eval<{ x: number; y: number }>(`(() => {
+      const r = document.querySelector('button[aria-label="More for A short from the middle"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    await page.until(`document.querySelector('[role="menuitem"]')`);
+    await page.eval(
+      `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes("Delete")).click()`,
+    );
+    await page.click("Delete", '[role="dialog"] button');
+    await page.until(`location.hash === ""`);
+    await page.eval("history.back()");
+    await page.until(`document.querySelector("h1")?.innerText === "Trim the intro"`);
+    expect(await page.eval<string>("location.hash")).toBe("#t4");
+  }, 30_000);
 });
