@@ -45,7 +45,7 @@ export type Grade = {
   curveG: string;
   curveB: string;
   /** One of `GRADE_LOOKS`, or `""`. */
-  look: string;
+  look: GradeLook | "";
   /** How much of the look, 0 to 1. */
   lookMix: number;
 } & Wheel<"lift"> &
@@ -129,7 +129,7 @@ export function checkGrade(raw: unknown): GradeCheck {
   const grade: Record<string, unknown> = { ...GRADE_DEFAULTS };
   for (const [key, value] of Object.entries(raw)) {
     if (value === undefined) continue;
-    const range = (GRADE_RANGES as Record<string, Range | undefined>)[key];
+    const range = Object.hasOwn(GRADE_RANGES, key) ? GRADE_RANGES[key as GradeNumber] : undefined;
     if (range) {
       if (typeof value !== "number" || !Number.isFinite(value))
         return fail(`${key} must be a number`);

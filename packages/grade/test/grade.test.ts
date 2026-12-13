@@ -39,6 +39,9 @@ test.each([
   [{ curveG: "0/0 1.5/1" }, "curveG"],
   [{ curveR: Array.from({ length: 17 }, (_, i) => `${i / 20}/0.5`).join(" ") }, "curveR"],
   [{ exposur: 1 }, "exposur"],
+  [{ toString: 1 }, "toString"],
+  [{ constructor: 2 }, "constructor"],
+  [JSON.parse('{"__proto__": 3}'), "__proto__"],
   [null, "object"],
 ])("%j is refused", (raw, word) => {
   const r = checkGrade(raw);

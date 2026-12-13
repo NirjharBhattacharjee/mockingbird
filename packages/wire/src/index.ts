@@ -2,7 +2,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
 
 /**
  * What the workspace's server and its page say to each other (#376). Types
- * and one pure function, with nothing from Bun or the browser in it, so the
+ * and one pure function, plus the grade contract's values re-exported, with nothing from Bun or the browser in it, so the
  * server, the page and their tests all read the same file.
  *
  * HTTP, all JSON. A change is a POST with `content-type: application/json`,
