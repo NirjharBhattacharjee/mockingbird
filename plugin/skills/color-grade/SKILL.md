@@ -1,14 +1,42 @@
 ---
 name: color-grade
-description: Grade a video's colour by measuring it. Correct exposure, white balance and skin with `color`, match the shots so cuts don't jump, then add a look from five free LUTs (clean, punchy, warm-film, teal-orange, faded). Use on every edit before the final render, when the user asks for a look or a grade, or when the reviewer fails a video on colour.
+description: Grade a video's colour by measuring it, log footage included. Set the camera's log input, correct exposure, white balance and skin with one `grade` effect per clip, match the shots so cuts don't jump, then mix in a look from five free LUTs (clean, punchy, warm-film, teal-orange, faded). Use on every edit before the final render, when the user asks for a look or a grade, or when the reviewer fails a video on colour.
 ---
 
 # Colour grade
 
 You can't judge colour from a few stills, so grade by numbers: `scopes`
-reads the picture the way a colourist reads the scopes, `color` and `lut`
-change it, and `scopes` on the render says whether it worked. Look at
-`frames` last, to catch what the numbers miss.
+reads the picture the way a colourist reads the scopes, one `grade` effect
+per clip changes it, and `scopes` with that `grade` says whether it worked
+before you save it. Look at `frames` last, to catch what the numbers miss.
+
+`grade` is every setting in one effect, baked into one LUT (docs/COLOUR.md):
+`input`, `exposure`, `temperature`, `tint`, `lift`/`gamma`/`gain`/`offset`
+with an `R`, `G`, `B` or `M` (master) after each, `contrast` and `pivot`,
+`curve`/`curveR`/`curveG`/`curveB`, `saturation`, `look` and `lookMix`.
+`effects` lists their ranges. The person can change the same grade by hand
+in the workspace's colour tab, so read the clip's effects before you change
+it, and keep what they set unless asked. `color` and `lut` still work on old
+projects; don't add them to a new one.
+
+`edit`'s `set` replaces a clip's whole `effects`, so send its other effects
+along with the grade:
+
+```json
+{ "op": "set", "id": "c1", "effects": [
+  { "name": "denoise", "amount": 0.5 },
+  { "name": "grade", "input": "slog3", "exposure": 0.3, "saturation": 1.1, "look": "clean", "lookMix": 0.6 }
+] }
+```
+
+## 0. Log footage
+
+Flat, grey footage from a camera's log profile needs its `input` first, or
+every other number is read off the wrong picture. Ask the user which camera
+and profile if the file doesn't say (nothing guesses it): `slog3` (Sony
+S-Log3, S-Gamut3.Cine), `vlog` (Panasonic), `clog3` (Canon Log 3), `logc3`
+(ARRI LogC3, EI 800), `applelog` (iPhone Apple Log). Anything else is
+`rec709`. Measure with `scopes` and `grade: {input}` before anything else.
 
 An HDR source from a phone is brought to SDR before anything else
 (MCP.md, HDR sources), so grade the picture `scopes` reports. Don't
@@ -49,21 +77,24 @@ one, and leave the screen's colours alone.
 
 ## 2. Correct
 
-One `color` effect per clip, set from its numbers. Change one thing, render
-a few seconds (`clips` with just that stretch, or a project's `preview`),
-and measure again. These are steps that measured well, not formulas:
+One `grade` per clip, set from its numbers. Change one thing and measure
+again with `scopes` and the new `grade`; render a few seconds when it's
+close. The steps below were measured with `color`; `grade`'s `exposure` is
+stops in linear light too, its `contrast` and `saturation` read the same,
+and for white balance use `temperature` (above 0 warms, below cools) and
+`tint`. These are steps that measured well, not formulas:
 
 - **Exposure.** Mean luma low: `exposure` up in steps of 0.3 stops. Stop
   when clipped whites pass 1%. On a talking head darkened 1.5 stops, +1.7
   brought the mean from 0.16 back to 0.51 with nothing clipped.
 - **Contrast.** Spread under 0.6: `contrast` 1.1 to 1.2. Crushed blacks
-  over 1%: `gamma` 1.1 to 1.2 lifts them, or lower `contrast`.
-- **White balance.** Skin more than 5° toward yellow: raise `temperature`,
-  which cools the picture. More than 5° toward red: lower it, which warms
-  it. Don't read it as the kelvin the shot was lit at: ffmpeg's filter
-  turns grey blue at 8000 and orange at 3000. On the #252 vlog, 5000 K moved skin
-  2.2° toward yellow and 8000 K moved it 2.7° toward red, about 1° per
-  600 K.
+  over 1%: `gammaM` 1.1 to 1.2 or `liftM` 0.02 to 0.05 lifts them, or lower
+  `contrast`.
+- **White balance.** Skin more than 5° toward yellow: lower `temperature`
+  below 0, which cools the picture. More than 5° toward red: raise it, which
+  warms it. A green or magenta cast is `tint`. (With the old `color`, its
+  kelvin `temperature` runs the other way: raising it cools; on the #252
+  vlog about 1° of skin per 600 K.)
 - **Saturation.** Under 0.15: `saturation` 1.1 to 1.4, more the lower it
   is (1.8 took 0.08 to 0.19 on the vlog below). Raise exposure first,
   since a dark picture reads as less saturated.
@@ -81,15 +112,12 @@ toward it. Two cameras or two lighting setups usually need their own
 
 ## 4. Add a look
 
-One look for the whole video: the same `lut` on every clip, after `color`
-in the same `effects` list. The files are in this playbook's folder, under
-`luts/` (`guide` names the folder):
+One look for the whole video: the same `look` in every clip's `grade`, with
+`lookMix` below 1 to take some of it back. It's applied last, after the
+correction, from this playbook's `luts/` files:
 
 ```json
-{ "effects": [
-  { "name": "color", "exposure": 0.3, "saturation": 1.2 },
-  { "name": "lut", "file": "<folder>/luts/warm-film.cube" }
-] }
+{ "name": "grade", "exposure": 0.3, "saturation": 1.2, "look": "warm-film", "lookMix": 0.8 }
 ```
 
 Measured on a 6 s clip from the #252 vlog (iPhone HLG, a face in daylight;
@@ -108,8 +136,8 @@ The looks keep exposure and move skin by 2° at most, so correct first:
 a look on a picture that's off makes it worse. `warm-film` and
 `teal-orange` push skin toward yellow, so start them with skin at 1° or
 less. `faded` takes saturation down by about a third, so it fails the
-reviewer's 0.08 on a picture under 0.12; raise `saturation` in `color`
-first. A `vignette` of 0.2 to 0.3 suits a face; leave it off screens and
+reviewer's 0.08 on a picture under 0.12; raise `saturation` in the
+grade first. A `vignette` of 0.2 to 0.3 suits a face; leave it off screens and
 slides.
 
 Which look, by format (**brief** picks the format):

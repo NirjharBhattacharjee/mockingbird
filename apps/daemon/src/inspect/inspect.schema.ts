@@ -40,6 +40,11 @@ export const INPUT = {
         type: "boolean",
         description: "Print a graded talking head's usual range beside each number (default off)",
       },
+      grade: {
+        type: "object",
+        description:
+          "Measure the picture through this grade: the `grade` effect's settings, without its name",
+      },
     },
     required: ["path"],
   },

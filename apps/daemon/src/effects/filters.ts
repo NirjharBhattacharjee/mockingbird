@@ -13,6 +13,13 @@ export function checkEffects(effects: unknown, what: string): Effect[] {
     if (!entry) {
       throw new Error(`${at}.name must be one of ${Object.keys(EFFECTS).join(", ")}; got ${name}`);
     }
+    if (entry.check) {
+      const { mask, ...settings } = given;
+      const why = entry.check(settings);
+      if (why) throw new Error(`${at}: ${why}`);
+      if (mask !== undefined) checkMask(mask, `${at}.mask`);
+      return { name: String(name), ...given };
+    }
     for (const [key, value] of Object.entries(given)) {
       if (key === "mask") {
         if (entry.kind !== "video") throw new Error(`${at}: only a picture effect takes a mask`);
@@ -71,8 +78,13 @@ function built(
   }
   const strings: Record<string, string> = {
     ...entry.colors,
+    ...entry.texts,
     ...Object.fromEntries(
-      [...(entry.files ?? []), ...Object.keys(entry.colors ?? {})]
+      [
+        ...(entry.files ?? []),
+        ...Object.keys(entry.colors ?? {}),
+        ...Object.keys(entry.texts ?? {}),
+      ]
         .filter((k) => given[k] !== undefined)
         .map((k) => [k, String(given[k])]),
     ),

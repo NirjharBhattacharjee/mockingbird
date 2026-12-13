@@ -18,6 +18,7 @@ injection, the cleanup model, the launchd agent) is in git:
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | The grade (#538): a clip's colour is one `grade` effect, baked by `packages/grade` into one `.cube` from the camera's published log formula, used by `render`, `scopes` and the workspace's still alike; see [COLOUR.md](./COLOUR.md). |
 | 2026-12-08 | The workspace is allowed (#368): one UI served by the engine, a desktop shell on Electron that holds no editing logic, a server on this computer, and remote access the user turns on. Its design and rules are in [WORKSPACE.md](./WORKSPACE.md); its server, page and desktop window are built (#376 to #378). |
 | 2026-11-19 | Subject masks (#260): a mask's `shape: "subject"` is MODNet's matte of each frame, run on onnxruntime in a new `packages/matte` and fetched only by `models pull modnet` (26 MB, Apache-2.0). render makes it before the graph, caches it, and reads it back with `movie=` through the clip's own framing. |
 | 2026-11-18 | Camera and light for motion pages (#274, #275): the kit's `view()` is a 2.5D camera with depth, named presets on the spring and seeded-noise shakes; `page(draw, { blur: true })` averages four sub-frame draws for motion blur. A theme names one `light` that sets shadows, rims and sweeps. Six three.js add-ons (RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, BokehPass, OutputPass) ship in `vendor/three-addons.min.js` for `from "THREE_ADDONS"`, bundled from the same npm 0.187.0, nothing fetched at render time. |
@@ -597,8 +598,7 @@ From [#134](https://github.com/NirjharBhattacharjee/mockingbird/issues/134), eac
 
 1. ~~Delete dictation~~ (#135).
 2. Render speed on today's engine: hardware encoding, parallel segments.
-3. Plugin and install: mockingbird-studio moves into `plugin/`; `setup`,
-   `doctor`, `record`, `guide` over MCP; model and language per call.
+3. Plugin and install: mockingbird-studio moves into `plugin/`; `setup`, `doctor`, `record`, `guide` over MCP; model and language per call.
 4. Linux and Windows.
 5. The timeline: `project.json` and edit verbs.
 6. Render pipeline: segment cache, smart stream copy, proxies.

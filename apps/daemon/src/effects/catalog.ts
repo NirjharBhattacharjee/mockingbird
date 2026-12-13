@@ -4,6 +4,9 @@
  * names its parameters with their ranges and builds the ffmpeg filter that
  * render puts on a clip's picture or sound.
  */
+import { checkGrade, GRADE_DEFAULTS, GRADE_RANGES, type Grade } from "@mockingbird/grade";
+import { graded } from "@mockingbird/grade/bake";
+import { LOOKS } from "../guide.ts";
 import { quoted } from "../inspect/probe.ts";
 
 type Param = { min: number; max: number; default: number; about: string };
@@ -18,6 +21,10 @@ type Entry = {
   files?: string[];
   /** Colours it takes as #rrggbb, with their defaults. */
   colors?: Record<string, string>;
+  /** Words it takes, with their defaults; `check` says which are allowed. */
+  texts?: Record<string, string>;
+  /** Checks all its settings at once, instead of one by one; why they're wrong, or undefined. */
+  check?: (given: Record<string, unknown>) => string | undefined;
   build: (p: Record<string, number>, strings: Record<string, string>, ctx: Ctx) => string;
   /** For a picture effect that changes the sound too (reverse). */
   sound?: (p: Record<string, number>) => string;
@@ -31,7 +38,34 @@ export type Effect = { name: string } & Record<string, unknown>;
 
 export const f = (n: number) => String(Math.round(n * 10000) / 10000);
 
+const GRADE_ABOUT: Record<string, string> = {
+  exposure: "stops in linear light; +1 doubles it",
+  temperature: "warmer above 0, cooler below",
+  tint: "magenta above 0, green below",
+  contrast: "about pivot; 1 leaves it",
+  pivot: "the level contrast turns about",
+  saturation: "0 is black and white",
+  lookMix: "how much of the look",
+};
+
 export const EFFECTS: Record<string, Entry> = {
+  grade: {
+    kind: "video",
+    about:
+      'The whole grade baked into one LUT (docs/COLOUR.md): input is the camera\'s log ("rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), then exposure, temperature, tint, lift/gamma/gain/offset (R, G, B and M for master), contrast, curves, saturation and a look. curve, curveR, curveG, curveB: up to 16 points "x/y" from 0 to 1, rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. Anything left out is the identity',
+    params: Object.fromEntries(
+      Object.entries(GRADE_RANGES).map(([k, r]) => [
+        k,
+        { ...r, about: GRADE_ABOUT[k] ?? (k.endsWith("M") ? "all channels" : "one channel") },
+      ]),
+    ),
+    texts: { input: "rec709", curve: "", curveR: "", curveG: "", curveB: "", look: "" },
+    check: (given) => {
+      const r = checkGrade(given);
+      return r.ok ? undefined : r.error;
+    },
+    build: (p, s) => graded({ ...GRADE_DEFAULTS, ...p, ...s } as Grade, LOOKS),
+  },
   color: {
     kind: "video",
     about: "Exposure, contrast, saturation, gamma and white balance, in one pass",
@@ -229,7 +263,12 @@ export function catalog(): string {
       const colors = Object.entries(e.colors ?? {}).map(
         ([k, d]) => `    ${k}: a colour like "#00ff00", default ${d}`,
       );
-      return [`${name} (${e.kind}): ${e.about}`, ...files, ...colors, ...params].join("\n");
+      const texts = Object.entries(e.texts ?? {}).map(
+        ([k, d]) => `    ${k}: a string, default ${JSON.stringify(d)}`,
+      );
+      return [`${name} (${e.kind}): ${e.about}`, ...files, ...colors, ...texts, ...params].join(
+        "\n",
+      );
     })
     .join("\n")
     .concat(

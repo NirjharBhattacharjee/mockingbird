@@ -4,6 +4,7 @@ import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
+import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
 /**
@@ -32,16 +33,20 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
   return {
     name,
     length,
-    clips: p.clips.map((c) => ({
-      id: c.id,
-      start: at.get(c.id) ?? 0,
-      length: lengthOf(c),
-      label: basename(c.path, extname(c.path)),
-      still: stillOf(t, base, c.path, c.from),
-      from: c.from,
-      to: c.to,
-      ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
-    })),
+    clips: p.clips.map((c) => {
+      const grade = gradeOf(c);
+      return {
+        id: c.id,
+        start: at.get(c.id) ?? 0,
+        length: lengthOf(c),
+        label: basename(c.path, extname(c.path)),
+        still: stillOf(t, base, c.path, c.from),
+        from: c.from,
+        to: c.to,
+        ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
+        ...(grade && { grade }),
+      };
+    }),
     texts: p.texts.map((x) => ({
       id: x.id,
       start: origin(x.clip) + x.from,

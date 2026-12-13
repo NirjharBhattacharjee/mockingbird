@@ -753,7 +753,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "export",
   },
   {
-    "description": "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line, each with its unit. \`targets: true\` adds what a graded talking head usually shows beside each number. \`from\`/\`to\` (seconds) measure one stretch; it samples up to 60 frames. Grade with \`effect\`s, render, and measure again.",
+    "description": "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line, each with its unit. \`targets: true\` adds what a graded talking head usually shows beside each number. \`from\`/\`to\` (seconds) measure one stretch; it samples up to 60 frames. \`grade\` (the \`grade\` effect's settings) measures the picture as that grade leaves it, before you save it.",
     "inputSchema": {
       "properties": {
         "every": {
@@ -763,6 +763,10 @@ exports[`every tool's name, description and input schema 1`] = `
         "from": {
           "description": "Start, in seconds from the start of the file",
           "type": "number",
+        },
+        "grade": {
+          "description": "Measure the picture through this grade: the \`grade\` effect's settings, without its name",
+          "type": "object",
         },
         "path": {
           "description": "Absolute path to the file",
@@ -2476,7 +2480,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
     "reply": {
       "content": [
         {
-          "text": "clips[0].effects[0].name must be one of color, lut, vignette, sharpen, blur, chromakey, stabilize, crop, freeze, interpolate, reverse, gain, denoise, highpass, compress, deess; got nope",
+          "text": "clips[0].effects[0].name must be one of grade, color, lut, vignette, sharpen, blur, chromakey, stabilize, crop, freeze, interpolate, reverse, gain, denoise, highpass, compress, deess; got nope",
           "type": "text",
         },
       ],
@@ -2750,7 +2754,37 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
 `;
 
 exports[`the tools that need no arguments 1`] = `
-"color (video): Exposure, contrast, saturation, gamma and white balance, in one pass
+"grade (video): The whole grade baked into one LUT (docs/COLOUR.md): input is the camera's log ("rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), then exposure, temperature, tint, lift/gamma/gain/offset (R, G, B and M for master), contrast, curves, saturation and a look. curve, curveR, curveG, curveB: up to 16 points "x/y" from 0 to 1, rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. Anything left out is the identity
+    input: a string, default "rec709"
+    curve: a string, default ""
+    curveR: a string, default ""
+    curveG: a string, default ""
+    curveB: a string, default ""
+    look: a string, default ""
+    exposure: -5 to 5, default 0 (stops in linear light; +1 doubles it)
+    temperature: -100 to 100, default 0 (warmer above 0, cooler below)
+    tint: -100 to 100, default 0 (magenta above 0, green below)
+    contrast: 0 to 3, default 1 (about pivot; 1 leaves it)
+    pivot: 0 to 1, default 0.5 (the level contrast turns about)
+    saturation: 0 to 3, default 1 (0 is black and white)
+    liftR: -1 to 1, default 0 (one channel)
+    liftG: -1 to 1, default 0 (one channel)
+    liftB: -1 to 1, default 0 (one channel)
+    liftM: -1 to 1, default 0 (all channels)
+    gammaR: 0.2 to 5, default 1 (one channel)
+    gammaG: 0.2 to 5, default 1 (one channel)
+    gammaB: 0.2 to 5, default 1 (one channel)
+    gammaM: 0.2 to 5, default 1 (all channels)
+    gainR: 0 to 4, default 1 (one channel)
+    gainG: 0 to 4, default 1 (one channel)
+    gainB: 0 to 4, default 1 (one channel)
+    gainM: 0 to 4, default 1 (all channels)
+    offsetR: -0.5 to 0.5, default 0 (one channel)
+    offsetG: -0.5 to 0.5, default 0 (one channel)
+    offsetB: -0.5 to 0.5, default 0 (one channel)
+    offsetM: -0.5 to 0.5, default 0 (all channels)
+    lookMix: 0 to 1, default 1 (how much of the look)
+color (video): Exposure, contrast, saturation, gamma and white balance, in one pass
     exposure: -3 to 3, default 0 (stops; +1 doubles the light)
     contrast: 0 to 3, default 1 (1 leaves it)
     saturation: 0 to 3, default 1 (0 is black and white)
