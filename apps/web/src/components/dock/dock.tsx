@@ -9,6 +9,7 @@ import {
   TABS,
   type Tab,
   useFolding,
+  useRefocus,
 } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { Splitter } from "../shell/splitter";
@@ -24,6 +25,8 @@ const BODY: Record<Tab, () => ReactNode> = {
   timeline: () => <TimelineTab />,
   colour: () => <ColourTab />,
 };
+
+const shown = () => document.querySelector<HTMLElement>('button[aria-controls="dock"]');
 
 /** The window's height share the dock may take, in px. */
 const most = () => innerHeight * DOCK.max;
@@ -41,6 +44,8 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
   // Opening, shutting and the Colour tab taking its own height all ease: each changes this.
   // A drag doesn't: it changes none.
   useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
+  // Closed from inside, the keyboard goes to the header's button that opens it again.
+  useRefocus(open, shown);
 
   return (
     <section

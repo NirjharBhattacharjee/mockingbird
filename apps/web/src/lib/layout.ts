@@ -160,6 +160,20 @@ export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === 
 export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;
 
 /**
+ * When `state` changes and the keyboard has been dropped on the page (the control that had it was
+ * folded away with its panel), moves it to the control `find` gives, the one that undoes the change.
+ * A change made while the keyboard is elsewhere leaves it there.
+ */
+export function useRefocus(state: unknown, find: () => HTMLElement | null) {
+  const was = useRef(state);
+  useLayoutEffect(() => {
+    if (was.current === state) return;
+    was.current = state;
+    if (document.activeElement === document.body) find()?.focus();
+  }, [state, find]);
+}
+
+/**
  * Marks `el` with `data-folding` for as long as it takes to fold or unfold
  * (the list to its rail, the dock shut, or the dock taking a tab's height),
  * whenever `state` changes, so only that eases. A drag, an arrow key or a

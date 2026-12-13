@@ -30,7 +30,10 @@ size when let go. The arrows move a focused edge 16 px, Home and End take
 it to its limits, a double click puts it back.
 
 **Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens the dock,
-Alt+1, 2 and 3 pick its tab, and the arrows move between tabs.
+Alt+1, 2 and 3 pick its tab, and the arrows move between tabs. When a fold or a
+close removes the control that had the keyboard, the keyboard goes to the one
+that undoes it (Unfold or Fold the list, Show dock); a change made with the
+keyboard elsewhere leaves it there.
 
 **Motion.** Only folding the list, opening or closing the dock and the
 Colour tab taking its own height ease (`--dur-3`, `--ease-out` arriving,

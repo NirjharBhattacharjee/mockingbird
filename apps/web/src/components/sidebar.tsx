@@ -2,6 +2,7 @@ import { Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-reac
 import { useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
+import { useRefocus } from "@/lib/layout";
 import { nameHint } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import { AgentsView } from "./agents";
@@ -15,6 +16,11 @@ import { NeedsYou, SideChat, sideWaiting } from "./side-chat";
 import { FOLD, Rail } from "./sidebar-rail";
 import { Button } from "./ui/button";
 import { Segmented } from "./ui/segmented";
+
+const unfold = () =>
+  document.querySelector<HTMLElement>(
+    '#sidebar [aria-label="Unfold the list"], #sidebar [aria-label="Fold the list"]',
+  );
 
 const SIDEBAR_TABS = ["projects", "chat"] as const;
 
@@ -37,6 +43,8 @@ export function Sidebar({
   onRail?: () => void;
 }) {
   const w = useWorkspace();
+  // Folded or unfolded from the keyboard, it goes to the button that undoes it, which is a new one.
+  useRefocus(rail, unfold);
   const [ask, setAsk] = useState<Ask>();
   const [agents, setAgents] = useState(false);
   const [archived, setArchived] = useState(false);

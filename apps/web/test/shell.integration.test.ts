@@ -205,6 +205,43 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.until(`document.querySelector("#dock").offsetHeight === 0`);
   }, 30_000);
 
+  test("folding the list or closing the dock leaves the keyboard on the control that undoes it (#559)", async () => {
+    const page = await open();
+    const on = () =>
+      page.eval<string>(
+        `document.activeElement.getAttribute("aria-label") ?? document.activeElement.tagName`,
+      );
+    const press = async (label: string) => {
+      // Enter on a focused button is a click on it.
+      await page.eval(`(() => {
+        const b = document.querySelector('[aria-label="${label}"]');
+        b.focus();
+        b.click();
+      })()`);
+      await Bun.sleep(300);
+    };
+    await press("Fold the list");
+    expect(await on()).toBe("Unfold the list");
+    await press("Unfold the list");
+    expect(await on()).toBe("Fold the list");
+    // Cmd+B from a button in the list, which the fold removes.
+    await page.eval(`document.querySelector("#sidebar nav button").focus()`);
+    await chord(page, "b");
+    await Bun.sleep(300);
+    expect(await on()).toBe("Unfold the list");
+    await chord(page, "b");
+
+    await chord(page, "j");
+    await page.until(`document.querySelector('[aria-label="Close the dock"]')`);
+    await press("Close the dock");
+    expect(await page.eval<string>(`document.activeElement.textContent.trim()`)).toBe("Show dock");
+    // A fold from somewhere else leaves the keyboard where it is.
+    await page.eval(`document.querySelector("#message").focus()`);
+    await chord(page, "b");
+    await Bun.sleep(300);
+    expect(await page.eval<string>(`document.activeElement.id`)).toBe("message");
+  }, 30_000);
+
   /** The panel's width with the window `px` wide: 42% of the main area would be under its 360 px floor. */
   const panelAt = async (px: number) => {
     const page = await open({ width: px, height: 800 });
