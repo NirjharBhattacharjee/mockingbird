@@ -105,7 +105,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
     await Bun.sleep(200);
     expect(await clips(page)).toBe(before);
     // So does a control with focus: S on a button or a slider splits nothing.
-    await page.eval(`document.body.append(Object.assign(document.createElement("button"), { id: "own" }))`);
+    await page.eval(
+      `document.body.append(Object.assign(document.createElement("button"), { id: "own" }))`,
+    );
     await keydown(page, `document.querySelector("#own")`, `{ key: "s" }`);
     await Bun.sleep(200);
     expect(await clips(page)).toBe(before);
@@ -125,6 +127,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
       await page.eval<number>(`document.querySelectorAll("#dock-panel [data-version]").length`),
     ).toBeGreaterThan(1);
     await shot(page, "review-tab.png");
+
+    // The frame is the picture's shape, so a vertical video's wipe isn't drawn in a wide box.
+    const frame = `${handle}.parentElement`;
+    await page.until(
+      `(() => { const i = ${frame}.querySelector("img"); return i.complete && i.naturalWidth > 0; })()`,
+    );
+    const shapes = await page.eval<number[]>(`(() => {
+      const f = ${frame}, i = f.querySelector("img"), b = f.getBoundingClientRect();
+      return [b.width / b.height, i.naturalWidth / i.naturalHeight];
+    })()`);
+    expect(shapes[0]).toBeCloseTo(shapes[1] ?? 0, 1);
 
     // The handle follows the pointer, in steps, until it's let go.
     const at = await centre(page, handle);

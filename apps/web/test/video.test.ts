@@ -12,6 +12,7 @@ import {
   kindSaid,
   madeWhen,
   refreshes,
+  shapeOf,
   shownOf,
   timelineOf,
   wait,
@@ -219,4 +220,10 @@ test("the fake's thread asking about a look is running and waiting, as the engin
     .flatMap((p) => p.threads)
     .find((x) => x.id === "t6");
   expect(t6).toMatchObject({ running: true, waiting: true });
+});
+
+test("a wipe's frame takes the picture's shape, 16:9 until it has one (#553)", () => {
+  expect(shapeOf(0, 0)).toBeCloseTo(16 / 9);
+  expect(shapeOf(1920, 1080)).toBeCloseTo(16 / 9);
+  expect(shapeOf(1080, 1920)).toBeCloseTo(9 / 16);
 });

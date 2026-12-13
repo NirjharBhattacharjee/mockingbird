@@ -1,7 +1,8 @@
 import type { Changed } from "@mockingbird/wire";
 import { ChevronsLeftRight } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { shapeOf } from "@/lib/video";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 
 const clamp = (n: number) => Math.min(Math.max(n, 0), 100);
@@ -13,6 +14,8 @@ const clamp = (n: number) => Math.min(Math.max(n, 0), 100);
  */
 export function Wipe(props: { before: string; after: string; text: string; className?: string }) {
   const [at, setAt] = useState(50);
+  // The frame takes the picture's shape, so the handle travels across the picture, not bars beside it.
+  const [shape, setShape] = useState(shapeOf(0, 0));
   const frame = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   const to = (x: number) => {
@@ -45,6 +48,7 @@ export function Wipe(props: { before: string; after: string; text: string; class
         props.className,
       )}
       data-wipe={share}
+      style={{ aspectRatio: shape, "--shape": shape } as CSSProperties}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -58,6 +62,9 @@ export function Wipe(props: { before: string; after: string; text: string; class
         alt={`After: ${props.text}`}
         draggable={false}
         className="absolute inset-0 size-full object-contain"
+        onLoad={(e) =>
+          setShape(shapeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
+        }
       />
       <img
         src={props.before}
@@ -124,7 +131,7 @@ export function Compare(props: { change?: Changed; onClose: () => void }) {
             before={c.before}
             after={c.after}
             text={c.text}
-            className="mx-auto aspect-video max-h-[60vh] w-full"
+            className="mx-auto w-[min(100%,calc(60vh*var(--shape)))]"
           />
         )}
       </DialogContent>

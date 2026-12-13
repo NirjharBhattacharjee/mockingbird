@@ -8,7 +8,7 @@ import { Wipe } from "./compare";
 
 /** As tall as the dock leaves room for, under its tabs and the strip. */
 const PICTURE =
-  "aspect-video h-[max(8rem,calc(var(--dock-h,320px)-10rem))] max-w-full shrink-0 rounded-md bg-(--viewer)";
+  "h-[max(8rem,calc(var(--dock-h,320px)-10rem))] max-w-full shrink-0 rounded-md bg-(--viewer)";
 export const BUSY = "You can go back or keep a version once the agent has finished.";
 const both = (c: Changed): c is Changed & { before: string; after: string } =>
   !!(c.before && c.after);
