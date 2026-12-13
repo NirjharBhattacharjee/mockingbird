@@ -83,7 +83,28 @@ const PAIRS: [string, string[]][] = [
   ["primary-foreground", ["primary"]],
 ];
 
+/** `top` over `under` at `share`, as a hex colour (a ghost button's hover tints the text colour over its surface). */
+function tint(top: string, under: string, share: number): string {
+  const [t, u] = [rgb(top), rgb(under)];
+  const hex = t.map((v, i) =>
+    Math.round(255 * (v * share + (u[i] ?? 0) * (1 - share)))
+      .toString(16)
+      .padStart(2, "0"),
+  );
+  return `#${hex.join("")}`;
+}
+
 function checkAll(name: string, tokens: Record<string, string>) {
+  // A ghost button's hover (`hover:bg-foreground/8`) shows on the surfaces it sits on, including the
+  // rail, which is the accent's own colour, and the words a hover turns to (accent-foreground) still read on it.
+  for (const on of ["background", "sidebar", "dock", "muted"]) {
+    const [fg, surface] = [tokens.foreground ?? "", tokens[on] ?? ""];
+    const hover = tint(fg, surface, 0.08);
+    if (hover === tint(surface, surface, 1)) throw new Error(`${name}: no hover on ${on}`);
+    const ratio = contrast(tokens["accent-foreground"] ?? "", hover);
+    if (ratio < 4.5)
+      throw new Error(`${name}: accent-foreground on a hovered ${on} is ${ratio.toFixed(2)}:1`);
+  }
   for (const [fg, on] of PAIRS) {
     for (const bg of on) {
       const ratio = contrast(tokens[fg] ?? "", tokens[bg] ?? "");

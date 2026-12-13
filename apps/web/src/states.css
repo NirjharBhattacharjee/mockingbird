@@ -113,9 +113,11 @@
     border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
     background: var(--accent);
   }
-  .tile:active,
-  .press:active:not(:disabled) {
-    transform: scale(0.98);
+  @media (prefers-reduced-motion: no-preference) {
+    .tile:active,
+    .press:active:not(:disabled) {
+      transform: scale(0.98);
+    }
   }
   .tile[data-picked="true"],
   .tile:has(:checked) {

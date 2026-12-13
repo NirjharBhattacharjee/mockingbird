@@ -59,9 +59,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
   });
 
   /** The fake's thread `id` with the dock open on Colour. */
-  const open = async (id: string, dark = true) => {
+  const open = async (id: string, dark = true, size = { width: 1600, height: 1000 }) => {
     const page = await chrome.open("about:blank");
-    await page.view({ width: 1600, height: 1000, dark });
+    await page.view({ ...size, dark });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#${id}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     // Alt+3 opens the dock on Colour.
@@ -138,6 +138,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(`window.fakeGradeOps.length === 4`);
     expect((await ops(page))[3]).toEqual({ op: "grade", id: "c1", grade: null });
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line"]')`);
+  }, 60_000);
+
+  test("at 1440 x 900 Basic, Wheels and Curves show whole, with no scrollbar", async () => {
+    const page = await open("t2", true, { width: 1440, height: 900 });
+    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    for (const view of ["Basic", "Wheels", "Curves"]) {
+      await page.click(view, '#dock-panel [role="tab"]');
+      await Bun.sleep(300);
+      const [scroll, client] = await page.eval<number[]>(
+        `(() => { const p = document.querySelector("#dock-panel"); return [p.scrollHeight, p.clientHeight]; })()`,
+      );
+      expect({ view, scroll }).toEqual({ view, scroll: client as number });
+    }
+    // The player above keeps a sensible height.
+    expect(
+      await page.eval<number>(`document.querySelector("#dock").getBoundingClientRect().top`),
+    ).toBeGreaterThan(300);
   }, 60_000);
 
   test("a slider moves with the arrows and sends its op on the key's release", async () => {

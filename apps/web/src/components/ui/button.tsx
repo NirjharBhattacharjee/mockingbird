@@ -14,7 +14,8 @@ const buttonVariants = cva(
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline: "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
+        // A tint of the text colour, so it shows on the rail, which is the same colour as accent.
+        ghost: "hover:bg-foreground/8 hover:text-accent-foreground",
       },
       size: {
         default: "h-9 px-4 py-2",

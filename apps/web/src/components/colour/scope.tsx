@@ -17,6 +17,8 @@ const LONG: Record<Kind, string> = {
 };
 const W = 248;
 const H = 168;
+/** How wide each is shown: a column of two beside the wheels, so Wheels needs no scrolling at 1440 x 900. */
+const SHOWN = 208;
 
 /** The pixels of the picture at `src`, read at 256 px across: plenty for a scope, and quick. */
 async function pixels(src: string) {
@@ -84,7 +86,7 @@ export function Scopes(props: { src?: string }) {
   const [kind, setKind] = useState<Kind>("waveform");
   const [more, setMore] = useState<Kind>("vectorscope");
   return (
-    <div className="flex shrink-0 flex-wrap content-start gap-3">
+    <div className="flex shrink-0 flex-col gap-3">
       <ScopeView src={props.src} kind={kind} onKind={setKind} label="First scope" />
       <ScopeView src={props.src} kind={more} onKind={setMore} label="Second scope" />
     </div>
@@ -118,7 +120,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     };
   }, [src, kind]);
   return (
-    <figure className="grid gap-1" style={{ width: W }}>
+    <figure className="grid gap-1" style={{ width: SHOWN }}>
       <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
         {SCOPES.map((k) => (
           <button
@@ -141,8 +143,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
         role="img"
         aria-label={`${LONG[kind]} of the picture in the player`}
         data-scope={kind}
-        className="rounded-md bg-black ring-1 ring-border"
-        style={{ width: W, height: H }}
+        className="aspect-[248/168] w-full rounded-md bg-black ring-1 ring-border"
       />
     </figure>
   );

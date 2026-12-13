@@ -32,9 +32,9 @@ it to its limits, a double click puts it back.
 **Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens the dock,
 Alt+1, 2 and 3 pick its tab, and the arrows move between tabs.
 
-**Motion.** Only folding the list and opening or closing the dock ease
-(`--dur-3`, `--ease-out` arriving, `--ease-in` leaving). A drag, an arrow
-key or a reset moves an edge at once. Under `prefers-reduced-motion` every
+**Motion.** Only folding the list, opening or closing the dock and the
+Colour tab taking its own height ease (`--dur-3`, `--ease-out` arriving,
+`--ease-in` leaving). A drag, an arrow key or a reset moves an edge at once. Under `prefers-reduced-motion` every
 duration is 0. The motion, size and type tokens are on `:root` in
 `index.css`.
 
@@ -81,11 +81,11 @@ element with a `data-theme` gets its theme's tokens, so a swatch can show a
 flavour inside a page in another. `--dock` (crust) colours the rail.
 
 **States.** Every row and card that can be picked shares one set of states
-in `index.css`: `.row` (the list's threads, Library and toggles) and `.tile`
+in `states.css`: `.row` (the list's threads, Library and toggles) and `.tile`
 (starter prompts, a question's options, the theme and font cards). Hover
 puts it on the accent, a press settles it (98%), the keyboard's focus rings
 it in `--ring`, and a picked one (`data-picked`, or a checked radio inside)
-keeps the accent with a primary bar or border. Buttons press the same way.
+keeps the accent with a primary bar or border. Buttons press the same way (not under reduced motion), and a ghost button's hover is a tint of the text colour, since the accent is the rail's own colour.
 Motion is `--dur-1` and `--dur-2`, so none under reduced motion. The
 sidebar's Projects and Chat and the dock's tabs are one switch,
 `components/ui/segmented.tsx`, whose thumb slides to the picked tab.

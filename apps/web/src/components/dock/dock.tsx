@@ -38,9 +38,9 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
   const { dock: open, tab } = layout;
   const box = useRef<HTMLElement>(null);
   const height = dockHeightOf(layout);
-  // Opening and shutting ease, and so does the Colour tab taking its own height.
-  // A drag doesn't: it changes neither.
-  useFolding(box, open && colourTall(layout));
+  // Opening, shutting and the Colour tab taking its own height all ease: each changes this.
+  // A drag doesn't: it changes none.
+  useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
 
   return (
     <section
