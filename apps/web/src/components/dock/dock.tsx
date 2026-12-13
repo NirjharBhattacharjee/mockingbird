@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useRef } from "react";
 import {
+  colourTall,
   DOCK,
   dockHeightOf,
   type Layout,
@@ -39,7 +40,7 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
   const height = dockHeightOf(layout);
   // Opening and shutting ease, and so does the Colour tab taking its own height.
   // A drag doesn't: it changes neither.
-  useFolding(box, open && height === DOCK.colour);
+  useFolding(box, open && colourTall(layout));
 
   return (
     <section

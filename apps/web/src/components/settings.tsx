@@ -40,7 +40,7 @@ export function Settings({
             {saves > 0 && (
               <span
                 key={saves}
-                role="status"
+                aria-live="polite"
                 className="saved flex items-center gap-1 text-xs text-muted-foreground"
               >
                 <Check className="size-3.5 text-success" aria-hidden /> Saved

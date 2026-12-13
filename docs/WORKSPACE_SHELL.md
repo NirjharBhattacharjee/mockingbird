@@ -14,7 +14,7 @@ At 1024 px and wider:
 |---|---|---|---|
 | List (`#sidebar`) | 288 px | 220 to 480 px | a 48 px rail: the bird (unfolds it), New project, Open a folder, Settled threads, Agents, Settings |
 | Video panel (`#review-panel`) | 42% of the main area | 360 px to 70% | hidden by Hide video |
-| Dock (`#dock`) | 320 px, closed at first; 460 px on the Colour tab until it's dragged | 180 px to 70% of the window | folded to nothing, and can't be tabbed into |
+| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window | folded to nothing, and can't be tabbed into |
 
 The main area is a grid: the conversation and the video panel side by
 side, the dock under both. The dock's tabs are Review (the versions),

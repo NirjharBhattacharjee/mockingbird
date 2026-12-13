@@ -129,8 +129,11 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
  * aren't cut off.
  */
 export const dockHeightOf = (l: Layout) =>
-  // ponytail: a drag that lands on exactly 320 px reads as the default here; per-tab heights if that matters.
-  l.tab === "colour" && l.dockHeight === DOCK.initial ? DOCK.colour : l.dockHeight;
+  colourTall(l) ? Math.min(DOCK.colour, Math.round(innerHeight * 0.52)) : l.dockHeight;
+
+/** The Colour tab is open at the default height, so it takes its own (at most about half a short window). */
+// ponytail: a drag that lands on exactly 320 px reads as the default here; per-tab heights if that matters.
+export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === DOCK.initial;
 
 /** The part of the review panel each dock tab shows instead, so nothing is on the page twice. */
 export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;
