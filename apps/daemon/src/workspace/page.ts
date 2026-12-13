@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
 /** The repository's root, where `bun apps/web/build.ts` runs. */
@@ -14,9 +14,35 @@ const NOT_BUILT = `<!doctype html>
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-let building: Promise<unknown> | undefined;
+/** What the page is built from: its own source, and the package it shares with the server. */
+const SOURCES = [
+  ...["src", "index.html", "build.ts", "package.json"].map((n) => join(ROOT, "apps", "web", n)),
+  join(ROOT, "packages", "wire", "src"),
+];
 
-/** Builds the page once, for a checkout where nobody has yet. Its output goes to stderr, never stdout. */
+/**
+ * Whether any of `sources` (files, or folders looked through) changed after
+ * the page at `index` was built, or there's no page yet. A checkout that took
+ * new code would otherwise go on serving the page it built before (#559).
+ */
+export function stale(index: string, sources = SOURCES): boolean {
+  const built = statSync(index, { throwIfNoEntry: false })?.mtimeMs;
+  if (built === undefined) return true;
+  const newer = (path: string): boolean => {
+    const s = statSync(path, { throwIfNoEntry: false });
+    if (!s) return false;
+    return s.isDirectory()
+      ? readdirSync(path).some((n) => newer(join(path, n)))
+      : s.mtimeMs > built;
+  };
+  return sources.some(newer);
+}
+
+let building: Promise<unknown> | undefined;
+/** Checked once a start: the source doesn't change under a running engine that anyone should see. */
+let checked = false;
+
+/** Builds the page once, for a checkout where nobody has yet or one that changed since. Its output goes to stderr, never stdout. */
 function build(): Promise<unknown> {
   building ??= Bun.spawn([process.execPath, "apps/web/build.ts"], {
     cwd: ROOT,
@@ -44,7 +70,10 @@ export async function page(dir: string, pathname: string): Promise<Response> {
     return new Response(Bun.file(file));
   }
   const index = join(dir, "index.html");
-  if (!existsSync(index) && dir === PAGE) await build();
+  if (dir === PAGE && !checked) {
+    checked = true;
+    if (stale(index)) await build();
+  }
   if (isFile(index)) return new Response(Bun.file(index));
   return new Response(NOT_BUILT, { headers: { "content-type": "text/html; charset=utf-8" } });
 }

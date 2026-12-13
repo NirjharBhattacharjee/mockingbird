@@ -421,8 +421,9 @@ cd apps/desktop && bun install && bun run start    # the desktop window
 `--port` names one, until Ctrl+C. The link it prints carries the token.
 `--json` prints `{"url","port","token"}` as one line and stops when its
 standard input closes: that's how the desktop app starts it and stops it.
-The page is built the first time it's asked for (`bun run build:web`
-builds it by hand).
+The page is built the first time it's asked for, and again at a start
+that finds its source newer than the build, as after taking new code
+(`bun run build:web` builds it by hand).
 
 The desktop app (`apps/desktop`) is its own package, outside the engine's
 workspace, so installing the engine never downloads Electron. There is no
