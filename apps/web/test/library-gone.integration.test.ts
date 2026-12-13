@@ -59,4 +59,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
     );
     expect(await page.eval<number>("window.asked.upload")).toBe(0);
   }, 30_000);
+
+  const tiles = () =>
+    page.eval<number>(`${LIB}.querySelectorAll('[data-group="Footage"] li').length`);
+
+  test("a file that has gone from the disk says so in the viewer, and leaves the list", async () => {
+    await open();
+    expect(await tiles()).toBe(1);
+    await page.eval("window.vanish()");
+    await page.eval(`${LIB}.querySelector('[data-group="Footage"] button').click()`);
+    await page.until(`${DIALOGS}.some((d) => d.querySelector('[role="alert"]'))`);
+    const said = await page.eval<string>(
+      `${DIALOGS}.find((d) => d.querySelector('[role="alert"]')).innerText`,
+    );
+    expect(said).toContain("This file is gone.");
+    expect(said).not.toContain("kind of file");
+    expect(await tiles()).toBe(0);
+  }, 30_000);
+
+  test("a file the browser can't play still says it's a kind that can't be shown", async () => {
+    await open();
+    await page.eval(`${LIB}.querySelector('[data-group="Footage"] button').click()`);
+    await page.until(`${DIALOGS}.some((d) => d.querySelector('[role="alert"]'))`);
+    await page.until("window.asked.library >= 2");
+    expect(await page.eval<string>(`${DIALOGS}.at(-1).innerText`)).toContain("kind of file");
+    expect(await tiles()).toBe(1);
+  }, 30_000);
+
+  test("a change the server refuses reloads the list", async () => {
+    await open();
+    await page.eval("window.vanish()");
+    const at = await page.eval<{ x: number; y: number }>(
+      `(() => { const r = ${LIB}.querySelector('button[aria-label="More for talk.mp4"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("up", at.x, at.y);
+    const remove = `[...document.querySelectorAll('[role="menuitem"]')].find((m) => m.innerText.includes("Remove"))`;
+    await page.until(remove);
+    await page.eval(`${remove}.click()`);
+    await page.until(`${DIALOGS}.some((d) => d.innerText.includes("Remove talk.mp4?"))`);
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.innerText === "Remove").click()`,
+    );
+    await page.until("window.asked.changes === 1");
+    await page.until(`window.asked.library >= 2`);
+    await page.until(`!${LIB}.innerText.includes("talk.mp4")`);
+  }, 30_000);
 });

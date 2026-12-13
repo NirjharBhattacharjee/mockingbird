@@ -229,10 +229,13 @@ export function ProjectLibrary({ project, onClose }: { project: Project; onClose
               dir={project.dir}
               add={add}
               working={!!here && (here.running || here.waiting)}
+              missing={load}
               change={async (what, file) => {
                 try {
                   await w.t.changeFile(project.id, what, file);
                 } catch (e) {
+                  // Refused because the file is gone, or used: either way the list may be out of date.
+                  load();
                   return e instanceof Error ? e.message : String(e);
                 }
                 load();
