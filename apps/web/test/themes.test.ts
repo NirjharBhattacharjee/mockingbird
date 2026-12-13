@@ -138,6 +138,7 @@ test("a custom font is used only when this computer has it", () => {
   expect(installed("  ", widths(""))).toBe(false);
   const look = { theme: "latte", font: "custom", custom: 'Evil"; }' } as const;
   expect(stackOf(look, () => true)).toStartWith('"Evil "');
+  expect(stackOf({ ...look, custom: "Evil\\" }, () => true)).toStartWith('"Evil"');
   expect(stackOf(look, () => false)).toStartWith("system-ui");
   expect(stackOf({ ...look, font: "mono" })).toStartWith("ui-monospace");
 });

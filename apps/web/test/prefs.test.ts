@@ -44,3 +44,44 @@ test("an engine that's away or slow leaves the page on its own copy", async () =
   );
   expect(getPref("theme")).toBe("macchiato");
 });
+
+/** Two windows, one engine: each save carries only what its window changed (#547). */
+test("a save of one setting leaves another window's other settings alone", async () => {
+  let held: Record<string, unknown> = { theme: "mocha" };
+  const e = {
+    prefs: async () => structuredClone(held),
+    savePrefs: async (p: Record<string, unknown>) => {
+      held = structuredClone(p);
+    },
+  };
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  };
+  try {
+    // Window B loaded before A moved the sidebar, so B's copy has no layout.
+    await loadPrefs(e);
+    // Window A saves layout straight to the engine.
+    held = { ...held, layout: { side: 420 } };
+    setPref("theme", "latte");
+    await later(SAVE_AFTER + 50);
+    expect(held).toEqual({ theme: "latte", layout: { side: 420 } });
+  } finally {
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});
+
+test("an engine that answers after the wait is merged onto, not overwritten", async () => {
+  let held: Record<string, unknown> = { theme: "mocha", layout: { side: 300 } };
+  const e = {
+    prefs: () => later(60).then(() => structuredClone(held)),
+    savePrefs: async (p: Record<string, unknown>) => {
+      held = structuredClone(p);
+    },
+  };
+  await loadPrefs(e, 10);
+  setPref("font", "mono");
+  await later(SAVE_AFTER + 150);
+  expect(held).toEqual({ theme: "mocha", layout: { side: 300 }, font: "mono" });
+});

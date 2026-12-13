@@ -47,7 +47,7 @@ export const flavour = (theme: Theme, dark: boolean) =>
   theme === "system" ? (dark ? "mocha" : "latte") : theme;
 
 /** A family name as CSS reads it, quoted, with nothing in it that could end the quote. */
-export const quoted = (name: string) => `"${name.trim().replace(/[";{}<>]/g, "")}"`;
+export const quoted = (name: string) => `"${name.trim().replace(/[";{}<>\\]/g, "")}"`;
 
 function width(family: string): number {
   const c = document.createElement("canvas").getContext("2d");
