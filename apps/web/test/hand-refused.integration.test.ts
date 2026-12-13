@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { buildPage, launch } from "./browser.ts";
-import { fill, hand, pick, q, rows, saved, versions } from "./hand-page.ts";
+import { BAR, fill, hand, pick, q, rows, saved, versions } from "./hand-page.ts";
 
 /**
  * What the page says when a change by hand isn't made, and what becomes of
@@ -78,5 +78,31 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a change by hand that's r
     ).toBe("That isn't a number of seconds. Type one such as 4.5.");
     // The change after the refusal was a new one, so the sentence about the end has gone.
     expect(await page.eval<string>("document.body.innerText")).not.toContain("past the end");
+  }, 30_000);
+
+  test("the sentence about a number that can't be used stays when the video is only read again (#559)", async () => {
+    const page = await open(0);
+    const start = await versions(page);
+    const why = () =>
+      page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText ?? ""`);
+    const BEFORE = "That's before it starts. Make the end 30.2 or later.";
+
+    // The clip is 30 to 61. An end before its start is refused on the page, with a sentence.
+    await fill(page, "Ends at", "0");
+    await page.until(q('section[aria-label^="Clip:"] [role="alert"]'));
+    expect(await why()).toBe(BEFORE);
+    // A preview is made, as after any change: the page reads the video again when it's asked
+    // for, as it goes and when it's done. The clip is the same in each answer, and so is the sentence.
+    await page.click("Render a preview", '[aria-label="Video"] button');
+    await page.until(BAR);
+    await page.until(`!${BAR}`);
+    await Bun.sleep(1300);
+    expect(await why()).toBe(BEFORE);
+    expect(await versions(page)).toBe(start);
+
+    // A change to the clip itself is what the sentence waits for.
+    await fill(page, "Starts at", "31");
+    await saved(page, start);
+    await page.until(`!${q('section[aria-label^="Clip:"] [role="alert"]')}`);
   }, 30_000);
 });

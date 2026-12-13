@@ -65,9 +65,12 @@ export function Inspector(props: {
    * reload of the bar, which isn't a new change.
    */
   const [why, setWhy] = useState<{ on: string; text: string; id: string; saving: boolean }>();
+  // What the bar is, not which object it is: each read of the video makes new ones (#559).
+  const is = JSON.stringify(bar);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `is` stands for the bar.
   useEffect(
     () => setWhy((w) => (w?.saving && w.id === bar.id ? { ...w, saving: false } : undefined)),
-    [bar],
+    [is],
   );
   // What's typed during a save is checked against the bar as it was before that save lands, a
   // known limit: the server still refuses a change that turns out bad once it does. It's sent
