@@ -3,6 +3,7 @@ import { Check, ChevronDown, CircleAlert, Film } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
+import { useViewer } from "@/lib/use-grade";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { emptied, kindSaid, madeWhen } from "@/lib/video";
@@ -39,6 +40,7 @@ export function Player(props: {
   const { thread, state, render, hand, shown } = props;
   const { outputs } = props.video;
   const w = useWorkspace();
+  const graded = useViewer();
   const asked = useChange(props.video, state.reload, `${thread.id}/preview`);
   const working = thread.running || thread.waiting;
   // The last render's shape holds the player's size while the next one loads, so a new
@@ -145,7 +147,8 @@ export function Player(props: {
           onPlay={(e) => follow(e.currentTarget)}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
-        {of && (
+        <Graded {...graded} />
+        {of && !graded.graded && (
           <Picture
             player={props.player}
             render={shown.url + shown.name}
@@ -194,6 +197,29 @@ export function Player(props: {
         </span>
       </div>
       {alert}
+    </div>
+  );
+}
+
+/**
+ * The colour tab's still over the video while that tab is open: the engine's
+ * graded frame, or the frame as shot while compare is held. Neither set,
+ * there's nothing over the video.
+ */
+function Graded(props: { graded?: string; before?: string; compare?: boolean }) {
+  const src = props.compare ? props.before : props.graded;
+  if (!props.graded || !src) return null;
+  return (
+    <div className="absolute inset-0 bg-(--viewer)">
+      <img
+        src={src}
+        alt={props.compare ? "The frame as shot" : "The frame with the grade"}
+        data-graded={props.compare ? "before" : "after"}
+        className="size-full object-contain"
+      />
+      <span className="pointer-events-none absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-white uppercase">
+        {props.compare ? "As shot" : "Graded"}
+      </span>
     </div>
   );
 }

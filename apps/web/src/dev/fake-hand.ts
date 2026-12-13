@@ -1,5 +1,6 @@
 import type { Bar, HandEdit, HandOp, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { SIZE } from "@/lib/hand";
+import { gradeClip } from "./fake-grade";
 
 /** How long the fake takes every source file to be, so an end past it can be refused. */
 const SOURCE = 600;
@@ -108,8 +109,8 @@ export function applyOps(tl: Timeline, ops: HandOp[]): string[] {
       }
       return `Changed ${name}.`;
     }
-    if (!clip || op.op === "set" || op.op === "grade")
-      throw new Error("That can't be changed this way.");
+    if (!clip || op.op === "set") throw new Error("That can't be changed this way.");
+    if (op.op === "grade") return gradeClip(clip, op);
     if (op.op === "trim") {
       if ((op.to ?? 0) > SOURCE) throw new Error("That's past the end of the footage.");
       Object.assign(clip, { from: op.from ?? clip.from, to: op.to ?? clip.to });
