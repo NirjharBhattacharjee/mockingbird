@@ -57,6 +57,29 @@ export function stillUrl(still: string, g: Partial<Grade> | undefined, w = 640):
 }
 
 /**
+ * The moment of clip `c`'s source under the playhead at `time` (timeline
+ * seconds), to a tenth of a second (each new moment is a new decode), kept
+ * inside the clip.
+ */
+export function sourceAt(
+  c: { start: number; from?: number; to?: number; speed?: number },
+  time: number,
+): number {
+  const from = c.from ?? 0;
+  const t = Math.round((from + (time - c.start) * (c.speed ?? 1)) * 10) / 10;
+  const last = c.to === undefined ? t : Math.floor((c.to - 0.05) * 10) / 10;
+  return Math.max(from, Math.min(t, last));
+}
+
+/** A clip's still (`Bar.still`) of the moment `t` of its source; an address with no `t` stays as it is. */
+export function stillAt(still: string, t: number): string {
+  if (!/[?&]t=/.test(still)) return still;
+  const url = new URL(still, location.origin);
+  url.searchParams.set("t", String(t));
+  return url.pathname + url.search;
+}
+
+/**
  * How a graded still is fetched. The page's fake server (`dev/fake-grade.ts`)
  * swaps `get` for one that tints the canned frame in the page.
  */

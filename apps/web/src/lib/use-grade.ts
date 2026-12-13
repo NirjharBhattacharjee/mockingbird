@@ -4,11 +4,18 @@ import { changed, stills } from "./grade";
 
 /**
  * What the colour tab puts in the player: the engine's graded still while
- * the tab is open, and the frame as shot while compare is held. The player
- * shows `before` over `graded` when `compare` is on, and the video when
- * neither is set.
+ * the tab is open, the frame as shot while compare is held, and `at`, the
+ * timeline's moment they're of. The player shows `before` over `graded`
+ * when `compare` is on, and the video when neither is set or it's playing.
+ * `playing` is the player's side: the tab holds its moment while it's on.
  */
-export type Shown = { graded?: string; before?: string; compare?: boolean };
+export type Shown = {
+  graded?: string;
+  before?: string;
+  compare?: boolean;
+  at?: number;
+  playing?: boolean;
+};
 
 let shown: Shown = {};
 const heard = new Set<() => void>();
@@ -20,7 +27,7 @@ export const viewer = {
     for (const fn of heard) fn();
   },
   clear() {
-    shown = {};
+    shown = { playing: shown.playing };
     for (const fn of heard) fn();
   },
   subscribe(fn: () => void) {
@@ -36,17 +43,30 @@ export const useViewer = () => useSyncExternalStore(viewer.subscribe, viewer.get
  * The graded still of `still` for `g`, asked of the engine one request at a
  * time. A grade that moves on while one is out waits, and only the newest
  * waiting goes next, so the picture never steps back to an older grade. A
- * failure keeps the last good picture and says so in `error`.
+ * failure keeps the last good picture and says so in `error`. A new `clip`
+ * takes the last one's picture down at once, so it's never shown as this one.
  */
-export function usePreview(still: string | undefined, g: Grade) {
+export function usePreview(still: string | undefined, g: Grade, clip?: string) {
   const [src, setSrc] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const out = useRef(false);
-  const next = useRef<{ still: string; key: string; grade: Partial<Grade> }>(undefined);
+  const next = useRef<{ still: string; key: string; grade: Partial<Grade>; clip?: string }>(
+    undefined,
+  );
+  const clipNow = useRef(clip);
+  clipNow.current = clip;
   const lastKey = useRef("");
   const urls = useRef<string[]>([]);
   const alive = useRef(true);
+  const [of, setOf] = useState(clip);
+  if (of !== clip) {
+    setOf(clip);
+    // Coming back to a clip asks for its picture again.
+    lastKey.current = "";
+    setSrc(undefined);
+    setError(undefined);
+  }
 
   const pump = async () => {
     if (out.current || !next.current) return;
@@ -56,7 +76,8 @@ export function usePreview(still: string | undefined, g: Grade) {
     setBusy(true);
     try {
       const blob = await stills.get(ask.still, ask.grade, 640);
-      if (!alive.current) return;
+      // One of a clip that's no longer the one picked isn't shown.
+      if (!alive.current || ask.clip !== clipNow.current) return;
       const url = URL.createObjectURL(blob);
       urls.current.push(url);
       // Keep the one shown and the one before, which may still be painting.
@@ -65,7 +86,9 @@ export function usePreview(still: string | undefined, g: Grade) {
       setSrc(url);
       setError(undefined);
     } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : String(e));
+      if (alive.current && ask.clip === clipNow.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       out.current = false;
       if (alive.current) setBusy(!!next.current);
@@ -78,7 +101,7 @@ export function usePreview(still: string | undefined, g: Grade) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the still and the grade.
   useEffect(() => {
     if (!still || key === lastKey.current) return;
-    next.current = { still, key, grade };
+    next.current = { still, key, grade, clip };
     void pump();
   }, [key]);
 

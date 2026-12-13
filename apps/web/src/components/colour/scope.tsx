@@ -101,7 +101,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     if (!cv || !c) return;
     cv.width = W;
     cv.height = H;
-    c.fillStyle = "#000";
+    c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#000";
     c.fillRect(0, 0, W, H);
     if (!src) return graticule(c, kind);
     void pixels(src)
@@ -141,7 +141,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
         role="img"
         aria-label={`${LONG[kind]} of the picture in the player`}
         data-scope={kind}
-        className="rounded-md bg-black ring-1 ring-border"
+        className="rounded-md bg-(--viewer) ring-1 ring-border"
         style={{ width: W, height: H }}
       />
     </figure>

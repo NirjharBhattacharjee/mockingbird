@@ -2,8 +2,8 @@ import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Palette, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "@/lib/editor";
-import { gradeOp, same, WHEELS } from "@/lib/grade";
-import { usePreview, viewer } from "@/lib/use-grade";
+import { gradeOp, same, sourceAt, stillAt, WHEELS } from "@/lib/grade";
+import { usePreview, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Clips, Compare } from "../colour/bar";
 import { Curves } from "../colour/curves";
@@ -96,13 +96,19 @@ function Grading() {
     );
   };
 
-  const preview = usePreview(clip.still, g);
+  // The frame under the playhead while paused; while it plays, the moment it was paused at.
+  const { playing } = useViewer();
+  const held = useRef(e.time);
+  if (!playing) held.current = e.time;
+  const at = Math.round(held.current * 10) / 10;
+  const still = clip.still && stillAt(clip.still, sourceAt(clip, held.current));
+  const preview = usePreview(still, g, clip.id);
   const [compare, setCompare] = useState(false);
   useEffect(() => {
-    viewer.set({ graded: preview.src, before: clip.still, compare });
-  }, [preview.src, clip.still, compare]);
+    viewer.set({ graded: preview.src, before: still, compare, at });
+  }, [preview.src, still, compare, at]);
   useEffect(() => () => viewer.clear(), []);
-  const showing = compare ? clip.still : preview.src;
+  const showing = compare ? still : preview.src;
 
   const graded = !same(g, GRADE_DEFAULTS);
   const status = working

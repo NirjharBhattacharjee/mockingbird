@@ -74,10 +74,18 @@ typed. Sliders snap to their default. On a focused curve, `[` and `]` pick
 a point, the arrows move it and Delete takes it off. Its points can also be
 typed as `x/y` pairs.
 
-While a control moves, the player shows the engine's graded still in place
-of the video: `GET /api/threads/<id>/still?file=…&t=…&w=640&grade=<JSON>`,
-which is the clip's `Bar.still` with a width and what the grade changes
-(`lib/grade.ts`). One request is out at a time. A move made while one is
+While the tab is open and the video is paused, the player shows the
+engine's graded still in place of the video:
+`GET /api/threads/<id>/still?file=…&t=…&w=640&grade=<JSON>`, which is the
+clip's `Bar.still` with a width and what the grade changes (`lib/grade.ts`).
+It's of the frame under the playhead: `t = from + (time − start) × speed`,
+to a tenth of a second, so each new moment is one new decode. The badge
+over it says the moment, as in "Graded · 0:02.0". While the video plays,
+the still steps aside and holds the moment it was paused at. It stops above
+the player's own controls and lets the pointer through, so play and scrub
+work with the tab open. Before anything is rendered it fills the empty
+player, with the render buttons under it. Picking another clip takes the
+last clip's still and scopes down at once. One request is out at a time. A move made while one is
 out waits, and only the newest waiting move goes next, so the picture never
 steps back. A failed request leaves the last picture and says so. Two
 scopes beside the controls are drawn from that same still
@@ -97,8 +105,17 @@ controls are shut and say why. With no clips, or an engine that sends no
 
 The page's fake server (`dev/fake-grade.ts`) saves the op as the engine
 would and tints the canned frame in the page, so the tab can be tried and
-tested without the engine. `test/colour.integration.test.ts` drives it in
-the pinned Chrome.
+tested without the engine. It swaps the still's fetch only on `?fake`: the
+page always loads that file, and on the real server every graded still is
+the engine's. `test/colour.integration.test.ts` drives the tab on the fake
+in the pinned Chrome. `test/colour-engine.integration.test.ts` drives it on
+the real server and engine with a synthetic S-Log3 clip: input, look,
+wheel, a reload, the frame two seconds in, a full render, and a grade the
+scripted agent sets with `edit`.
+
+The scopes, the curve's graph and the picture surrounds use `--viewer`,
+which stays dark in every theme. The channel and hue colours, and the
+white marks on a wheel's hue disc, are fixed.
 
 ## 4. Side chat
 
