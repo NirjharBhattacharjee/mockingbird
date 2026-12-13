@@ -6,8 +6,28 @@ import { buildPage, launch, type Page } from "./browser.ts";
 /**
  * The Review tab on the in-page fake server in the pinned headless Chrome
  * (#559): the newest version is marked and the Keep banner is in sight in the
- * default dock.
+ * default dock, and the chips' text reads at 4.5:1 in every theme.
  */
+
+/** Each chip's text colour against its tint over the surface it sits on, as the browser draws them. */
+const CHIPS = `(() => {
+  const px = (c) => {
+    const k = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    return (fill) => { k.clearRect(0, 0, 1, 1); for (const f of fill) { k.fillStyle = f; k.fillRect(0, 0, 1, 1); } return [...k.getImageData(0, 0, 1, 1).data]; };
+  };
+  const draw = px();
+  const lin = (v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const surface = (el) => { const under = []; for (let e = el; e; e = e.parentElement) { const b = getComputedStyle(e).backgroundColor; under.unshift(b); if (!/\\/|rgba\\(.*, 0\\)|transparent/.test(b)) break; } return under; };
+  return [...document.querySelectorAll("span")]
+    .filter((s) => ["Latest", "In the video"].includes(s.textContent.trim()) && s.getBoundingClientRect().width > 0)
+    .map((s) => {
+      const bg = draw(surface(s.parentElement).concat(getComputedStyle(s).backgroundColor));
+      const fg = draw(surface(s.parentElement).concat(getComputedStyle(s).backgroundColor, getComputedStyle(s).color));
+      const [a, b] = [lum(bg), lum(fg)].sort((x, y) => y - x);
+      return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+    });
+})()`;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -61,4 +81,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
     })()`);
     expect(fits).toBe(true);
   }, 30_000);
+
+  test.each([
+    ["in the dock's strip", true, "#dock-panel"],
+    ["in the panel's list", false, "section[aria-label=Video]"],
+  ])(
+    "the chips' text reads at 4.5:1 in every theme, %s",
+    async (_, dock, where) => {
+      const page = await open(dock);
+      // Kept, the newest version is the one in the video too, so both chips show.
+      await page.click("Keep this version", `${where} button`);
+      await page.click("Keep it", '[role="dialog"] button');
+      await page.until(`document.querySelector("${where}").innerText.includes("In the video")`);
+      for (const theme of ["latte", "frappe", "macchiato", "mocha"]) {
+        await page.eval(`document.documentElement.dataset.theme = "${theme}"`);
+        const ratios = await page.eval<number[]>(CHIPS);
+        expect(ratios.length).toBeGreaterThanOrEqual(2);
+        for (const r of ratios) expect([theme, r >= 4.5]).toEqual([theme, true]);
+      }
+    },
+    30_000,
+  );
 });
