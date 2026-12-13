@@ -1,12 +1,12 @@
 import type { Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { Check, ChevronDown, CircleAlert, Film } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
-import { useViewer } from "@/lib/use-grade";
+import { useViewer, viewer } from "@/lib/use-grade";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { emptied, kindSaid, madeWhen } from "@/lib/video";
+import { clock, emptied, kindSaid, madeWhen } from "@/lib/video";
 import { SaveCopy } from "../save-copy";
 import { Button } from "../ui/button";
 import {
@@ -60,6 +60,10 @@ export function Player(props: {
     (asked.busy && render ? { video: render, ...(full && { full: true }) } : undefined);
   const failed = asked.error ?? state.failed;
   const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
+  // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
+  const playingKey = shown && shown.url + shown.name;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
+  useEffect(() => () => viewer.set({ playing: false }), [playingKey]);
 
   const start = (whole: boolean) => {
     setFull(whole);
@@ -97,23 +101,38 @@ export function Player(props: {
 
   const none = emptied(shown, props.tl);
   if (!shown || none) {
+    // Before anything is rendered, the colour tab's still is the only picture there is, and
+    // what the box said moves under it.
+    const still = !none && !!graded.graded;
+    const progress = making ? (
+      <span className="grid h-8 content-center gap-1.5 text-xs max-lg:h-10 pointer-coarse:h-10">
+        <Making {...making} bar={still ? "w-40 bg-muted" : "w-40 bg-neutral-700"} />
+      </span>
+    ) : (
+      render && (
+        <span className={cn("flex flex-wrap gap-2", still ? "justify-end" : "justify-center")}>
+          {buttons}
+        </span>
+      )
+    );
     return (
       <div className="grid gap-2">
-        <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg bg-neutral-900 px-6 text-center text-neutral-300">
-          <Film className="size-7 text-neutral-500" aria-hidden />
-          <p className="max-w-xs text-sm text-balance">
-            {none
-              ? "This video has no clips yet, so there's nothing to preview."
-              : "Your video will show here once the agent renders it."}
-          </p>
-          {making ? (
-            <span className="grid h-8 content-center gap-1.5 text-xs max-lg:h-10 pointer-coarse:h-10">
-              <Making {...making} bar="w-40 bg-neutral-700" />
-            </span>
+        <div className="relative flex aspect-video flex-col items-center justify-center gap-3 overflow-hidden rounded-lg bg-neutral-900 px-6 text-center text-neutral-300">
+          {still ? (
+            <Graded {...graded} controls={false} />
           ) : (
-            render && <span className="flex flex-wrap justify-center gap-2">{buttons}</span>
+            <>
+              <Film className="size-7 text-neutral-500" aria-hidden />
+              <p className="max-w-xs text-sm text-balance">
+                {none
+                  ? "This video has no clips yet, so there's nothing to preview."
+                  : "Your video will show here once the agent renders it."}
+              </p>
+              {progress}
+            </>
           )}
         </div>
+        {still && progress}
         {alert}
       </div>
     );
@@ -144,10 +163,16 @@ export function Player(props: {
             props.onLoaded(!!shown.video && shown.video === last.current);
             last.current = shown.video;
           }}
-          onPlay={(e) => follow(e.currentTarget)}
+          onPlay={(e) => {
+            viewer.set({ playing: true });
+            follow(e.currentTarget);
+          }}
+          onPause={() => viewer.set({ playing: false })}
+          onEnded={() => viewer.set({ playing: false })}
+          onEmptied={() => viewer.set({ playing: false })}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
-        <Graded {...graded} />
+        {!graded.playing && <Graded {...graded} controls />}
         {of && !graded.graded && (
           <Picture
             player={props.player}
@@ -201,24 +226,42 @@ export function Player(props: {
   );
 }
 
+/** Timeline seconds to a tenth: 61.5 → "1:01.5". */
+const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10}`;
+
 /**
- * The colour tab's still over the video while that tab is open: the engine's
- * graded frame, or the frame as shot while compare is held. Neither set,
- * there's nothing over the video.
+ * The colour tab's still over the video while that tab is open and the
+ * video is paused: the engine's graded frame, or the frame as shot while
+ * compare is held, and the moment it's of. It takes the video's own box,
+ * so each graded pixel sits on the video's, and over the player's controls
+ * (`controls`) its bottom strip is cut away and the pointer goes through,
+ * so play and scrub still work. Neither set, there's nothing over the video.
+ * `plain` is a clip with no grade, which the badge says.
  */
-function Graded(props: { graded?: string; before?: string; compare?: boolean }) {
+function Graded(props: {
+  graded?: string;
+  before?: string;
+  compare?: boolean;
+  at?: number;
+  plain?: boolean;
+  controls: boolean;
+}) {
   const src = props.compare ? props.before : props.graded;
   if (!props.graded || !src) return null;
   return (
-    <div className="absolute inset-0 bg-(--viewer)">
+    <div
+      className="pointer-events-none absolute inset-0 bg-(--viewer)"
+      style={props.controls ? { clipPath: "inset(0 0 40px 0)" } : undefined}
+    >
       <img
         src={src}
         alt={props.compare ? "The frame as shot" : "The frame with the grade"}
         data-graded={props.compare ? "before" : "after"}
         className="size-full object-contain"
       />
-      <span className="pointer-events-none absolute top-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-white uppercase">
-        {props.compare ? "As shot" : "Graded"}
+      <span className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase">
+        {props.compare ? "As shot" : props.plain ? "Ungraded" : "Graded"}
+        {props.at !== undefined && <span data-graded-at> · {tenths(props.at)}</span>}
       </span>
     </div>
   );

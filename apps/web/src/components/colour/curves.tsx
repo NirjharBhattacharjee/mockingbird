@@ -40,7 +40,8 @@ export function Curves(props: {
     const px = SIZE * devicePixelRatio;
     cv.width = cv.height = px;
     c.scale(devicePixelRatio, devicePixelRatio);
-    c.fillStyle = "#0b0b10";
+    // The viewer's surround, dark in every theme, as a scope is.
+    c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#0b0b10";
     c.fillRect(0, 0, SIZE, SIZE);
     c.strokeStyle = "rgba(255,255,255,0.08)";
     c.lineWidth = 1;
@@ -155,6 +156,8 @@ export function Curves(props: {
             let i = near(p);
             if (i < 0) {
               if (ps.length >= CURVE_POINTS) return;
+              // The engine refuses two points at one x: none closer than the gap a drag keeps.
+              if (ps.some(([x]) => Math.abs(x - p[0]) < 0.01)) return;
               const next = [...ps, p].sort((a, b) => a[0] - b[0]);
               i = next.indexOf(p);
               put(next);
@@ -189,7 +192,7 @@ export function Curves(props: {
             key={i}
             className={cn(
               "pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2",
-              i === sel ? "bg-white" : "bg-[#0b0b10]",
+              i === sel ? "bg-white" : "bg-(--viewer)",
             )}
             style={{ left: `${x * 100}%`, top: `${(1 - y) * 100}%`, borderColor: colour }}
             aria-hidden

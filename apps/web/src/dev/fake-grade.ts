@@ -76,4 +76,8 @@ async function fakeStill(still: string, raw: Partial<Grade> | undefined, w: numb
   );
 }
 
-if (typeof document !== "undefined") stills.get = fakeStill;
+// Only on the fake server (`?fake`, as main.tsx picks it): the page always loads this file,
+// and on the real one the engine makes every graded still.
+if (typeof document !== "undefined" && new URLSearchParams(location.search).has("fake")) {
+  stills.get = fakeStill;
+}

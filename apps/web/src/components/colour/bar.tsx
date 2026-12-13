@@ -31,7 +31,7 @@ export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) =>
                 {c.still && <img src={c.still} alt="" className="size-full object-cover" />}
                 {c.grade && (
                   <span
-                    className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-black/40"
+                    className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-(--viewer)"
                     aria-hidden
                   />
                 )}

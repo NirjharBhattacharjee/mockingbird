@@ -101,15 +101,40 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   every change by hand. `Bar.grade` gives the page a clip's grade with
   every setting filled in, and `ThreadVideo.looks` the looks' names.
 - **The still route** is the clip's `still` address with `&grade=<JSON>`
-  (and `w`, up to 1280): one frame through the grade's filter at full size,
-  then scaled and made a JPEG in BT.601 full range, as a JPEG wants. It's
-  kept in `<home>/cache/stills/` by the frame and the filter, which names
-  the LUT's hash. A bad grade is a 400.
+  (and `w`, up to 1280): the frame through the grade's filter, then scaled
+  and made a JPEG in BT.601 full range, as a JPEG wants. The frame is
+  decoded once for each clip, time and width (`workspace/stills.ts`
+  `frame`): made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
+  `w` (or the source's width if that's less) and kept as a one-frame FFV1
+  `.mkv` beside the stills. Each new grade of that moment then runs only the
+  LUT and the scale on it, not the seek and the decode. The JPEGs are kept
+  in `<home>/cache/stills/` by the frame and the filter, which names the
+  LUT's hash. A bad grade is a 400.
 
 ## 6. How close the still is
 
 `apps/daemon/test/grade.integration.test.ts` grades colour bars with the
 contrast taken out (`input: slog3`, a few settings, `warm-film`) through
 `render` and through the still, and fails if they differ by a mean of more
-than 2 in 255. They differed by 1.43. Grading the frame before scaling it
-matters: scaling first gave 1.9 on the identity grade, grading first 0.57.
+than 2 in 255. They differed by 1.43 grading the full frame, and 1.45 from
+the kept frame at 1.5 times the still's width. At the still's own width it
+was 2.23: the filter's 4:2:0 step halves the colour of a small picture, so
+the kept frame stays larger than the still. Grading the frame before
+scaling it matters: scaling first gave 1.9 on the identity grade, grading
+first 0.57.
+
+`apps/web/test/colour-engine.integration.test.ts` reads the picture the
+page shows off its canvas and compares it with a frame of a full render
+from the same page: 1.73.
+
+A new grade's still, measured through `still()` on this Mac (Apple
+Silicon), the median of 11 grades after the first:
+
+| Source | Before (seek, decode, grade at full size) | Kept frame |
+|---|---|---|
+| 1080p H.264 | 127 ms | 62 ms |
+| 2160p 10-bit HEVC | 407 ms | 75 ms |
+
+About 40 ms of what's left is ffmpeg starting (20 ms) and reading the
+`.cube` (20 ms). The first still of a moment also decodes it, so it costs
+what it did before.
