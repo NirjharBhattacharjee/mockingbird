@@ -14,7 +14,7 @@ At 1024 px and wider:
 |---|---|---|---|
 | List (`#sidebar`) | 288 px | 220 to 480 px | a 48 px rail: the bird (unfolds it), New project, Open a folder, Settled threads, Agents, Settings |
 | Video panel (`#review-panel`) | 42% of the main area | 360 px to 70% | hidden by Hide video |
-| Dock (`#dock`) | 320 px, closed at first | 180 px to 70% of the window | folded to nothing, and can't be tabbed into |
+| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window | folded to nothing, and can't be tabbed into |
 
 The main area is a grid: the conversation and the video panel side by
 side, the dock under both. The dock's tabs are Review (the versions),
@@ -32,9 +32,9 @@ it to its limits, a double click puts it back.
 **Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens the dock,
 Alt+1, 2 and 3 pick its tab, and the arrows move between tabs.
 
-**Motion.** Only folding the list and opening or closing the dock ease
-(`--dur-3`, `--ease-out` arriving, `--ease-in` leaving). A drag, an arrow
-key or a reset moves an edge at once. Under `prefers-reduced-motion` every
+**Motion.** Only folding the list, opening or closing the dock and the
+Colour tab taking its own height ease (`--dur-3`, `--ease-out` arriving,
+`--ease-in` leaving). A drag, an arrow key or a reset moves an edge at once. Under `prefers-reduced-motion` every
 duration is 0. The motion, size and type tokens are on `:root` in
 `index.css`.
 
@@ -69,14 +69,29 @@ CSS is Latte or Mocha (by the system's light or dark) before any is set.
 catppuccin/palette 1.8.0, as `--ctp-*`, with the MIT licence beside it in
 `themes/CATPPUCCIN_LICENSE`. `index.css` maps the page's tokens onto them
 as the plan's table says, with one change: muted text is `subtext1`, not
-`subtext0`, and in Latte the muted and secondary surfaces are `crust` and
-the accent `surface0`, a step lighter than in the dark flavours. That keeps
-body and muted text at 4.5:1 or better on every surface they're drawn on
-(`subtext0` on `surface0` is 3.2:1 in Latte). `test/themes.test.ts` checks
+`subtext0`, and the muted, secondary and accent surfaces are one colour:
+`crust` in Latte and `surface0` in the dark flavours. That keeps body and
+muted text at 4.5:1 or better on every surface they're drawn on, a hovered
+or picked row included (`subtext0` on `surface0` is 3.2:1 in Latte, and
+`subtext1` on Frappé's `surface1` 3.92:1). A picked row is told apart by a
+bar in the primary colour as well. `test/themes.test.ts` checks
 the 104 values against the plan and every pair the page draws, in the four
 flavours and Classic. `themes/classic.css` sets the tokens itself. Every
 element with a `data-theme` gets its theme's tokens, so a swatch can show a
 flavour inside a page in another. `--dock` (crust) colours the rail.
+
+**States.** Every row and card that can be picked shares one set of states
+in `states.css`: `.row` (the list's threads, Library and toggles) and `.tile`
+(starter prompts, a question's options, the theme and font cards). Hover
+puts it on the accent, a press settles it (98%), the keyboard's focus rings
+it in `--ring`, and a picked one (`data-picked`, or a checked radio inside)
+keeps the accent with a primary bar or border. Buttons press the same way (not under reduced motion), and a ghost button's hover is a tint of the text colour, since the accent is the rail's own colour.
+Motion is `--dur-1` and `--dur-2`, so none under reduced motion. The
+sidebar's Projects and Chat and the dock's tabs are one switch,
+`components/ui/segmented.tsx`, whose thumb slides to the picked tab.
+Pictures sit on `--viewer`, and words or rings drawn over one use
+`--on-viewer`; a dialog's backdrop is `--scrim`. Both are the same in every
+theme.
 
 **Fonts.** System, Rounded, Serif, Mono (`system-ui`, `ui-rounded`,
 `ui-serif`, `ui-monospace`) or Custom, a family installed on this
@@ -165,7 +180,8 @@ project's thread with `side: true`, asked for with `newThread(project, {
 side: true })` the first time the tab shows that project. It has its own
 message box and agent picker, so it answers while the open thread's agent
 works, and a question its agent asks is answered in it. The folded rail's
-chat button unfolds the list to it.
+chat button unfolds the list to it. If it can't be made, the tab says so
+with Try again, which asks once more.
 
 Both conversations use `components/conversation.tsx` for their messages and
 `lib/use-items.ts` for the stream: one socket watches both threads. The

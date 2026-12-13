@@ -109,4 +109,51 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the side chat (integratio
       await server.stop();
     }
   }, 60_000);
+
+  test("a side chat that couldn't be opened can be tried again from the tab (#554)", async () => {
+    process.env.MOCKINGBIRD_PROJECTS = join(root, "projects-retry");
+    const { startServer } = await import("../../daemon/src/workspace/server.ts");
+    const { scripted } = await import("../../../packages/agents/src/index.ts");
+    const server = await startServer({
+      home: join(root, "home-retry"),
+      agents: [scripted(script)],
+      page: buildPage(),
+    });
+    try {
+      const chrome = await launch();
+      try {
+        const page = await chrome.open(server.url);
+        await page.view({ width: 1280, height: 800 });
+        await page.until(`document.documentElement.dataset.ready === "true"`);
+        await page.click("New project");
+        await page.type('[role="dialog"] input', "Retry film");
+        await page.click("Create", '[role="dialog"] button');
+        await page.until(`document.body.innerText.includes("What should we do with your video?")`);
+        // The first ask to make the side chat fails, as a server that's away would.
+        await page.eval(`(() => {
+          const real = window.fetch;
+          window.fetch = (url, o) => {
+            if (!window.failedOnce && String(url).endsWith("/threads") && String(o?.body).includes('"side":true')) {
+              window.failedOnce = true;
+              return Promise.reject(new TypeError("Failed to fetch"));
+            }
+            return real(url, o);
+          };
+        })()`);
+        await page.click("Chat", '[role="tab"]');
+        await page.until(
+          `document.querySelector('#sidebar [role="alert"]')?.innerText.includes("couldn't be opened")`,
+        );
+        await page.click("Try again", "#sidebar button");
+        await page.until(`document.querySelector("#side-message")`);
+        expect(await page.eval<boolean>("window.failedOnce")).toBe(true);
+        // The failure was the tab's own: once it works, no error banner is left.
+        expect(await page.eval<boolean>(`!document.querySelector('[role="alert"]')`)).toBe(true);
+      } finally {
+        await chrome.close();
+      }
+    } finally {
+      await server.stop();
+    }
+  }, 60_000);
 });

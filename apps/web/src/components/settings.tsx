@@ -23,16 +23,30 @@ export function Settings({
   onOpenChange: (o: boolean) => void;
 }) {
   const [look, setLook] = useState(lookOf);
+  // Counts saves, so each one replays the "Applied" note.
+  const [saves, setSaves] = useState(0);
   const put = (to: Partial<Look>) => {
     const next = { ...look, ...to };
     setLook(next);
     saveLook(next);
+    setSaves((n) => n + 1);
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100vh-2rem)] max-w-2xl gap-6 overflow-y-auto">
         <div className="grid gap-1">
-          <DialogTitle>Settings</DialogTitle>
+          <div className="flex items-center gap-2">
+            <DialogTitle>Settings</DialogTitle>
+            {saves > 0 && (
+              <span
+                key={saves}
+                aria-live="polite"
+                className="saved flex items-center gap-1 text-xs text-muted-foreground"
+              >
+                <Check className="size-3.5 text-success" aria-hidden /> Applied
+              </span>
+            )}
+          </div>
           <DialogDescription>
             How the workspace looks on this computer. A change shows at once.
           </DialogDescription>
@@ -127,13 +141,7 @@ function Choice(props: {
   children: React.ReactNode;
 }) {
   return (
-    <label
-      className={cn(
-        "relative grid cursor-pointer gap-2 rounded-lg border p-1.5 transition-[border-color,box-shadow] duration-(--dur-1)",
-        "hover:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring",
-        props.checked && "border-primary ring-1 ring-primary",
-      )}
-    >
+    <label className="tile relative grid cursor-pointer gap-2 p-1.5">
       <input
         type="radio"
         name={props.name}
@@ -143,7 +151,7 @@ function Choice(props: {
       />
       {props.children}
       {props.checked && (
-        <span className="absolute top-2.5 right-2.5 grid size-4 place-items-center rounded-full bg-primary text-primary-foreground">
+        <span className="absolute top-2.5 right-2.5 grid size-4 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-(--dur-2) ease-(--ease-out) starting:scale-0">
           <Check className="size-3" strokeWidth={3} aria-hidden />
         </span>
       )}

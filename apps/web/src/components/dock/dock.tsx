@@ -1,9 +1,19 @@
 import { X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useRef } from "react";
-import { DOCK, type Layout, type SetLayout, TABS, type Tab, useFolding } from "@/lib/layout";
+import {
+  colourTall,
+  DOCK,
+  dockHeightOf,
+  type Layout,
+  type SetLayout,
+  TABS,
+  type Tab,
+  useFolding,
+} from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { Splitter } from "../shell/splitter";
 import { Button } from "../ui/button";
+import { Segmented } from "../ui/segmented";
 import { ColourTab } from "./colour-tab";
 import { ReviewTab } from "./review-tab";
 import { TimelineTab } from "./timeline-tab";
@@ -27,12 +37,10 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
   const { layout, set } = props;
   const { dock: open, tab } = layout;
   const box = useRef<HTMLElement>(null);
-  useFolding(box, open);
-  const go = (to: number) => {
-    const next = TABS[(TABS.indexOf(tab) + to + TABS.length) % TABS.length];
-    set({ tab: next });
-    document.getElementById(`dock-tab-${next}`)?.focus();
-  };
+  const height = dockHeightOf(layout);
+  // Opening, shutting and the Colour tab taking its own height all ease: each changes this.
+  // A drag doesn't: it changes none.
+  useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
 
   return (
     <section
@@ -41,7 +49,7 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
       aria-label="Dock"
       inert={!open}
       data-open={open}
-      style={{ "--dock-h": `${layout.dockHeight}px` } as CSSProperties}
+      style={{ "--dock-h": height } as CSSProperties}
       className={cn("dock relative flex min-h-0 flex-col bg-sidebar", props.className)}
     >
       {open && (
@@ -59,34 +67,16 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
             reset={() => set({ dockHeight: DOCK.initial })}
           />
           <div className="flex h-(--tabs) shrink-0 items-center gap-1 border-b px-2">
-            <div
-              role="tablist"
-              aria-label="Dock"
-              className="flex h-full items-stretch gap-1"
-              onKeyDown={(e) => {
-                if (e.key === "ArrowRight") go(1);
-                else if (e.key === "ArrowLeft") go(-1);
-                else return;
-                e.preventDefault();
-              }}
-            >
-              {TABS.map((t, n) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  id={`dock-tab-${t}`}
-                  aria-selected={tab === t}
-                  aria-controls="dock-panel"
-                  tabIndex={tab === t ? 0 : -1}
-                  title={`${NAMES[t]} (Alt+${n + 1})`}
-                  className="dock-tab"
-                  onClick={() => set({ tab: t })}
-                >
-                  {NAMES[t]}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Dock"
+              tabs={TABS}
+              value={tab}
+              onChange={(t) => set({ tab: t })}
+              name={(t) => NAMES[t]}
+              id={(t) => `dock-tab-${t}`}
+              controls="dock-panel"
+              title={(t, n) => `${NAMES[t]} (Alt+${n + 1})`}
+            />
             <Button
               variant="ghost"
               size="icon-sm"

@@ -13,7 +13,8 @@ import { getPref, setPref } from "./prefs";
 /** Sizes in px, except the review panel's, which is a share of the main area. */
 export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
 export const REVIEW = { initial: 0.42, min: 360, max: 0.7 };
-export const DOCK = { initial: 320, min: 180, max: 0.7 };
+/** `colour` is the Colour tab's default: its Basic controls and clips need about 450 px to show whole. */
+export const DOCK = { initial: 320, colour: 460, min: 180, max: 0.7 };
 /** How far an arrow key moves a focused edge. */
 export const STEP = 16;
 
@@ -122,23 +123,36 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
   }, [wide, setLayout]);
 }
 
+/**
+ * The dock's height for its open tab. One height is kept for every tab, but
+ * while it's still the default the Colour tab opens taller, so its controls
+ * aren't cut off.
+ */
+export const dockHeightOf = (l: Layout) =>
+  colourTall(l) ? `min(${DOCK.colour}px, 52vh)` : `${l.dockHeight}px`;
+
+/** The Colour tab is open at the default height, so it takes its own (at most about half a short window). */
+// ponytail: a drag that lands on exactly 320 px reads as the default here; per-tab heights if that matters.
+export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === DOCK.initial;
+
 /** The part of the review panel each dock tab shows instead, so nothing is on the page twice. */
 export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;
 
 /**
  * Marks `el` with `data-folding` for as long as it takes to fold or unfold
- * (the list to its rail, the dock shut), so only that eases. A drag, an
- * arrow key or a reset moves an edge at once.
+ * (the list to its rail, the dock shut, or the dock taking a tab's height),
+ * whenever `state` changes, so only that eases. A drag, an arrow key or a
+ * reset moves an edge at once.
  */
-export function useFolding(el: RefObject<HTMLElement | null>, folded: boolean) {
-  const was = useRef(folded);
+export function useFolding(el: RefObject<HTMLElement | null>, state: unknown) {
+  const was = useRef(state);
   useLayoutEffect(() => {
     const node = el.current;
-    if (was.current === folded || !node) return;
-    was.current = folded;
+    if (was.current === state || !node) return;
+    was.current = state;
     node.dataset.folding = "";
     const ms = Number.parseFloat(getComputedStyle(node).getPropertyValue("--dur-3")) || 0;
     const done = setTimeout(() => delete node.dataset.folding, ms + 50);
     return () => clearTimeout(done);
-  }, [el, folded]);
+  }, [el, state]);
 }

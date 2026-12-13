@@ -95,11 +95,13 @@ export function Empty(props: {
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-secondary text-primary [&_svg]:size-6">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center transition-[opacity,translate] duration-(--dur-4) ease-(--ease-out) starting:translate-y-1 starting:opacity-0">
+      <div className="mb-1 flex size-14 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/20 [&_svg]:size-6">
         {props.icon}
       </div>
-      <h2 className="text-lg font-semibold">{props.title}</h2>
+      <h2 className="text-(length:--text-welcome) font-semibold tracking-[-0.01em]">
+        {props.title}
+      </h2>
       <p className="max-w-md text-sm text-muted-foreground">{props.text}</p>
       {props.children}
     </div>

@@ -1,11 +1,12 @@
 import type { Project, Thread } from "@mockingbird/wire";
-import { LoaderCircle, MessagesSquare } from "lucide-react";
+import { LoaderCircle, MessagesSquare, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { storeDraft, storedDraft } from "@/lib/drafts";
 import { useItems } from "@/lib/use-items";
 import { Composer, type Draft, EMPTY } from "./composer";
 import { Conversation } from "./conversation";
+import { Button } from "./ui/button";
 
 const STARTERS = ["What has the agent changed so far?", "Suggest a title for this video"];
 
@@ -25,14 +26,32 @@ export function SideChat() {
   const project = openProject(w.state.projects, w.current);
   const side = project?.threads.find((t) => t.side && !t.archived);
   const asked = useRef(new Set<string>());
+  // The project whose side chat couldn't be made, until Try again asks once more.
+  const [failed, setFailed] = useState<string>();
   useEffect(() => {
     if (!project || side || w.link !== "up" || asked.current.has(project.id)) return;
-    asked.current.add(project.id);
-    w.run(() => w.t.newThread(project.id, { side: true }));
-  }, [w, project, side]);
+    if (failed === project.id) return;
+    const id = project.id;
+    asked.current.add(id);
+    // Not through w.run: a failure here is this tab's own, so it raises no app-wide error to outlive Try again.
+    w.t.newThread(id, { side: true }).catch(() => {
+      asked.current.delete(id);
+      setFailed(id);
+    });
+  }, [w, project, side, failed]);
 
   if (!project) {
     return <p className="px-4 py-6 text-sm text-muted-foreground">Start a project to chat.</p>;
+  }
+  if (!side && failed === project.id) {
+    return (
+      <div role="alert" className="grid justify-items-start gap-2 px-4 py-6 text-sm">
+        <p className="text-muted-foreground">The side chat couldn't be opened.</p>
+        <Button variant="outline" size="sm" onClick={() => setFailed(undefined)}>
+          <RotateCcw /> Try again
+        </Button>
+      </div>
+    );
   }
   if (!side) {
     return (
@@ -76,7 +95,7 @@ function Chat({ thread, project }: { thread: Thread; project: Project }) {
                 <button
                   key={s}
                   type="button"
-                  className="rounded-md border bg-card px-3 py-1.5 text-left text-sm outline-none transition-colors duration-(--dur-1) ease-(--ease-out) hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  className="tile px-3 py-1.5 text-left text-sm"
                   onClick={() => setDraft((d) => (d.sending ? d : { ...d, text: s }))}
                 >
                   {s}

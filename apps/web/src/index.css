@@ -1,6 +1,7 @@
 @import "tailwindcss" source("..");
 @import "./themes/catppuccin.css";
 @import "./themes/classic.css";
+@import "./states.css";
 
 /*
  * The page's tokens, from the theme's palette (themes/catppuccin.css). On every
@@ -21,7 +22,9 @@
   --secondary-foreground: var(--ctp-text);
   --muted: var(--ctp-crust);
   --muted-foreground: var(--ctp-subtext1);
-  --accent: var(--ctp-surface0);
+  /* A hovered or picked row, the same as muted: a step darker leaves muted text under 4.5:1 (Latte's
+     surface0 4.05:1, Frappé's surface1 3.92:1), so a picked row also gets the primary bar (.row). */
+  --accent: var(--ctp-crust);
   --accent-foreground: var(--ctp-text);
   --destructive: var(--ctp-red);
   /* White on the dark flavours' red is under 4.5:1; the page's base colour passes on all four. */
@@ -42,14 +45,14 @@
 [data-theme="mocha"] {
   --secondary: var(--ctp-surface0);
   --muted: var(--ctp-surface0);
-  --accent: var(--ctp-surface1);
+  --accent: var(--ctp-surface0);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --secondary: var(--ctp-surface0);
     --muted: var(--ctp-surface0);
-    --accent: var(--ctp-surface1);
+    --accent: var(--ctp-surface0);
     color-scheme: dark;
   }
 }
@@ -59,6 +62,9 @@
   --radius: 0.625rem;
   /* The picture's surround, near black in every theme: a grade is judged against it. */
   --viewer: #0b0b10;
+  /* Words and rings drawn on a picture, and the veil behind a dialog: the same in every theme. */
+  --on-viewer: #f5f5f7;
+  --scrim: rgb(11 11 16 / 0.5);
   /* The type the page is set in; the settings change it (lib/theme.ts). */
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
@@ -125,6 +131,8 @@
   --color-sidebar: var(--sidebar);
   --color-dock: var(--dock);
   --color-viewer: var(--viewer);
+  --color-on-viewer: var(--on-viewer);
+  --color-scrim: var(--scrim);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -190,33 +198,6 @@ body {
   .dock[data-open="true"] {
     height: clamp(180px, var(--dock-h), 70vh);
     overflow: visible;
-  }
-  .dock-tab {
-    display: flex;
-    align-items: center;
-    padding: 0 8px;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    font-size: var(--text-label);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-    outline: none;
-    transition:
-      color var(--dur-2) var(--ease-out),
-      border-color var(--dur-2) var(--ease-out);
-  }
-  .dock-tab:hover {
-    color: var(--foreground);
-  }
-  .dock-tab[aria-selected="true"] {
-    color: var(--foreground);
-    border-bottom-color: var(--primary);
-  }
-  .dock-tab:focus-visible {
-    border-radius: 4px;
-    box-shadow: inset 0 0 0 2px var(--ring);
   }
 }
 

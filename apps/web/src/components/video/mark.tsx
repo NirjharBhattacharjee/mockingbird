@@ -183,8 +183,8 @@ export function MarkButton(props: {
           "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-sm outline-offset-1",
           // A light line beside a dark or coloured one, so it shows on any picture.
           selected
-            ? "bg-primary/10 outline-2 outline-primary ring-1 ring-white group-focus-visible:outline-4"
-            : "outline-white group-hover:outline-2 group-hover:ring-1 group-hover:ring-black/70 group-hover:outline-dashed group-focus-visible:outline-2 group-focus-visible:ring-1 group-focus-visible:ring-black/70",
+            ? "bg-primary/10 outline-2 outline-primary ring-1 ring-on-viewer group-focus-visible:outline-4"
+            : "outline-on-viewer group-hover:outline-2 group-hover:ring-1 group-hover:ring-viewer/70 group-hover:outline-dashed group-focus-visible:outline-2 group-focus-visible:ring-1 group-focus-visible:ring-viewer/70",
         )}
         style={{ width: a.w * pic.w, height: a.h * pic.h }}
       >
@@ -199,7 +199,7 @@ export function MarkButton(props: {
                 : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
             )}
           >
-            <span className="size-3 translate-1/4 rounded-xs bg-primary ring-1 ring-white" />
+            <span className="size-3 translate-1/4 rounded-xs bg-primary ring-1 ring-on-viewer" />
           </span>
         )}
       </span>

@@ -14,6 +14,9 @@ import { Settled } from "./settled";
 import { SideChat } from "./side-chat";
 import { FOLD, Rail } from "./sidebar-rail";
 import { Button } from "./ui/button";
+import { Segmented } from "./ui/segmented";
+
+const SIDEBAR_TABS = ["projects", "chat"] as const;
 
 /** What opening a folder does to it, said before it's picked in either way (#410). */
 const FOLDER =
@@ -107,27 +110,14 @@ export function Sidebar({
               <X />
             </Button>
           </div>
-          <div
-            role="tablist"
-            aria-label="Sidebar"
-            className="mx-3 mb-3 flex rounded-md bg-muted p-0.5"
-          >
-            {(["projects", "chat"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                className={cn(
-                  "flex-1 rounded px-3 py-1 text-xs font-medium text-muted-foreground outline-none transition-colors duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 pointer-coarse:h-11",
-                  tab === t && "bg-background text-foreground shadow-sm",
-                )}
-                onClick={() => setTab(t)}
-              >
-                {t === "projects" ? "Projects" : "Chat"}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Sidebar"
+            tabs={SIDEBAR_TABS}
+            value={tab}
+            onChange={setTab}
+            name={(t) => (t === "projects" ? "Projects" : "Chat")}
+            className="mx-3 mb-3"
+          />
           {tab === "chat" && <SideChat />}
           <div className={cn("grid gap-1 px-3 pb-3", tab === "chat" && "hidden")}>
             <Button

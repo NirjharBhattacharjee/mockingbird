@@ -9,7 +9,7 @@ export function Brand({ bird, className }: { bird?: boolean; className?: string 
       <img
         src={logo}
         alt={bird ? "mockingbird" : ""}
-        className="h-7 w-auto shrink-0"
+        className="h-7 w-auto shrink-0 origin-bottom-left transition-transform duration-(--dur-3) ease-(--ease-out) motion-safe:hover:-translate-y-0.5 motion-safe:hover:-rotate-6"
         draggable={false}
       />
       {!bird && (

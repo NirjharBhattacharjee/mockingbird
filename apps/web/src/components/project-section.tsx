@@ -12,7 +12,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/context";
-import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -51,7 +50,7 @@ export function Toggle({
       type="button"
       aria-expanded={open}
       aria-label={label}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="row flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm text-muted-foreground"
       onClick={onClick}
     >
       <Chevron className="size-4 shrink-0" aria-hidden /> {children}
@@ -117,7 +116,7 @@ export function ProjectSection({
       )}
       <button
         type="button"
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="row flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm text-muted-foreground"
         aria-label={`Library of ${project.name}`}
         onClick={() => w.library(project.id)}
       >
@@ -139,13 +138,8 @@ function ThreadRow({ thread, onAsk }: { thread: Thread; onAsk: (a: Ask) => void 
   const w = useWorkspace();
   const active = w.current === thread.id;
   return (
-    <li
-      className={cn(
-        // min-w-0: a grid's rows are as wide as their words unless told otherwise, and a long title must be cut.
-        "group flex min-w-0 items-center rounded-md hover:bg-accent",
-        active && "bg-accent text-accent-foreground",
-      )}
-    >
+    // min-w-0: a grid's rows are as wide as their words unless told otherwise, and a long title must be cut.
+    <li className="row group flex min-w-0 items-center" data-picked={active}>
       <button
         type="button"
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"

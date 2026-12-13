@@ -232,7 +232,7 @@ export function App({ transport: t }: { transport: Transport }) {
           <button
             type="button"
             aria-label="Close the list"
-            className="fixed inset-0 z-30 bg-black/40 md:hidden"
+            className="fixed inset-0 z-30 bg-scrim md:hidden"
             onClick={() => setDrawer(false)}
           />
         )}

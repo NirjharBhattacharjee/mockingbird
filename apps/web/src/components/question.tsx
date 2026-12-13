@@ -50,7 +50,7 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
             playsInline
             preload="metadata"
             aria-label="Look board"
-            className="max-h-64 w-full rounded-md bg-neutral-950 object-contain"
+            className="max-h-64 w-full rounded-md bg-viewer object-contain"
           />
           <figcaption className="text-xs text-muted-foreground">
             The look board, also in the video panel.
@@ -121,10 +121,10 @@ function Choices(props: {
                     type="button"
                     disabled={props.disabled}
                     aria-pressed={instant ? undefined : on}
+                    data-picked={on}
                     onClick={() => pick(c, o.label)}
                     className={cn(
-                      "grid gap-0.5 rounded-lg border bg-background px-3 py-2 text-left text-sm outline-none hover:border-primary/60 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                      on && "border-primary bg-primary/5",
+                      "tile grid gap-0.5 px-3 py-2 text-left text-sm disabled:pointer-events-none disabled:opacity-50",
                     )}
                   >
                     <span className="font-medium">{o.label}</span>

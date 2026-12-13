@@ -182,7 +182,7 @@ export function ThreadView(props: {
                       <button
                         key={e}
                         type="button"
-                        className="rounded-lg border bg-card px-3 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        className="tile px-3 py-2 text-left text-sm"
                         onClick={() =>
                           change(thread.id, (d) => (d.sending ? d : { ...d, text: e }))
                         }
