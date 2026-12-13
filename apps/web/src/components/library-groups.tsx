@@ -108,11 +108,12 @@ export function LibraryGroups({
         </ul>
       </Group>
       <Group {...GROUPS.music} count={music.length}>
-        <ul className="grid gap-2">
+        {/* minmax(0, 1fr): an auto column grows to a long name instead of cutting it. */}
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {music.map((i) => (
             <li
               key={i.name}
-              className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 sm:flex-nowrap"
+              className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 sm:flex-nowrap"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{i.name}</p>
