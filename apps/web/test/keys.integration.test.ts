@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { buildPage, launch, type Page } from "./browser.ts";
-import { q } from "./hand-page.ts";
+import { PANEL, q, versions } from "./hand-page.ts";
 
 /**
  * The timeline's keys where a person's hands really are (#559): on a clip
- * they have just clicked. In the pinned headless Chrome on the in-page fake
- * server (`?fake`).
+ * they have just clicked, and on S pressed more than once. In the pinned
+ * headless Chrome on the in-page fake server (`?fake`).
  */
 
 const ROW = q('[data-row="Clips"]');
@@ -16,6 +16,7 @@ const LENGTH = 96;
 /** Where the player is, in seconds, read off the red marker on the clips' row. */
 const playhead = (page: Page) =>
   page.eval<number>(`parseFloat(${ROW}.lastElementChild.style.left) / 100 * ${LENGTH}`);
+const clips = (page: Page) => page.eval<number>(`${ROW}.querySelectorAll("[data-bar]").length`);
 /** A key pressed wherever the keyboard's focus is. False when the page took it. */
 const keydown = (page: Page, key: string) =>
   page.eval<boolean>(
@@ -101,5 +102,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline's keys", () 
     expect(await keydown(page, " ")).toBe(true);
     expect(await keydown(page, "ArrowRight")).toBe(true);
     expect(await page.eval<number>("window.plays")).toBe(1);
+  }, 30_000);
+
+  test("S pressed again while its split is saving makes one split and no error", async () => {
+    const page = await open();
+    await page.eval("window.slowFake = 300");
+    const start = await versions(page);
+    const before = await clips(page);
+    // The player goes inside the second clip, and the keyboard's focus is on nothing.
+    await click(page, `${ROW}.querySelectorAll("[data-bar]")[1]`);
+    await page.eval("document.activeElement.blur()");
+
+    for (let i = 0; i < 3; i++) {
+      await keydown(page, "s");
+      await Bun.sleep(60);
+    }
+    await page.until(`${ROW}.querySelectorAll("[data-bar]").length > ${before}`);
+    await Bun.sleep(1200);
+    expect(await clips(page)).toBe(before + 1);
+    expect(await versions(page)).toBe(start + 1);
+    expect(await page.eval<number>(`${PANEL}.querySelectorAll('[role="alert"]').length`)).toBe(0);
   }, 30_000);
 });

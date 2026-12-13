@@ -30,6 +30,8 @@ export type TimelineKeys = {
   onSeek: (seconds: number) => void;
   /** The agent is working, so nothing can be changed by hand. */
   working: boolean;
+  /** A change by hand is being saved, and the timeline here is the one from before it. */
+  saving: boolean;
   onOps: (ops: HandOp[]) => void;
   /** A line to tell the person, or nothing to clear it. */
   say: (text?: string) => void;
@@ -37,7 +39,9 @@ export type TimelineKeys = {
 
 /**
  * Space plays and pauses, Left and Right step a frame, S splits the clip
- * under the player. They stay off while the person is typing, while a
+ * under the player. S pressed while a change is saving does nothing, as the
+ * inspector's buttons don't: its split would be of the timeline as it was
+ * (#559). They stay off while the person is typing, while a
  * dialog or a menu is open, with a modifier held, and on a control (a
  * button, a slider, a link) that has focus. S still works on the timeline's
  * own bars and rows button, which a click leaves focused. So do Space and
@@ -57,7 +61,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Tab") tabbed.current = true;
-      const { tl, time, player, onSeek, working, onOps, say } = now.current;
+      const { tl, time, player, onSeek, working, saving, onOps, say } = now.current;
       if (!tl || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       if (typing(e.target) || overlayOpen()) return;
       const own = e.target instanceof Element && e.target.closest(OWN);
@@ -72,7 +76,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
         onSeek(Math.min(Math.max(to, 0), tl.length));
       } else if (e.key.toLowerCase() === "s" && (!own || own.closest(TIMELINE))) {
         if (working) say(busy);
-        else {
+        else if (!saving) {
           const clip = tl.clips.find((c) => time >= c.start && time < c.start + c.length);
           const ops = clip ? split(clip, time) : [];
           if (ops.length) onOps(ops);

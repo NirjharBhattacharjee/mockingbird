@@ -208,7 +208,8 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
   Right step one frame (1/30 s: a timeline doesn't carry its frame rate),
   S splits the clip under the player through the same `split` hand op the
   inspector uses. While the agent works S changes nothing and a line under
-  the rows says why. The keys stay off while the person is typing in an
+  the rows says why. While a change by hand is saving, S does nothing, as
+  the inspector's buttons don't (#559). The keys stay off while the person is typing in an
   input, a textarea, a select or an editable element, while a dialog or a
   menu is open, with Ctrl, Cmd, Alt or Shift held, and for Space and the
   arrows on a button, link, slider, separator, tab or the player's own
