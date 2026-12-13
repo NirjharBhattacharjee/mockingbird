@@ -50,7 +50,10 @@ export function Conversation(props: {
         role="log"
         aria-live="polite"
         aria-label={props.label ?? "Conversation"}
-        className={cn("mx-auto grid w-full max-w-3xl gap-4 px-4 py-6 md:px-6", props.className)}
+        className={cn(
+          "mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 md:px-6",
+          props.className,
+        )}
       >
         {props.items.map((item, n) => (
           <ItemView

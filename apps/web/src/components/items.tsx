@@ -58,9 +58,10 @@ function UserMessage({ item }: { item: Of<"user"> }) {
           {item.files.map((f) => (
             <li
               key={f}
-              className="flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground"
+              className="flex min-w-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground"
             >
-              <Paperclip className="size-3" aria-hidden /> {fileName(f)}
+              <Paperclip className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{fileName(f)}</span>
             </li>
           ))}
         </ul>
