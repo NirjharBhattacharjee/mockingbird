@@ -1,15 +1,12 @@
-import type { Thread } from "@mockingbird/wire";
 import { Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/context";
 import { type Ask, Toggle } from "./project-section";
 import { Button } from "./ui/button";
 
-/** A project's side chat is never settled by hand, and never listed with the threads. */
-const side = (t: Thread) => "side" in t && Boolean(t.side);
-
 /**
  * Every project's settled threads, in one place at the list's foot (#537):
- * a settled thread waits here until it's brought back or deleted.
+ * a settled thread waits here until it's brought back or deleted. A
+ * project's side chat is never listed.
  */
 export function Settled({
   open,
@@ -23,7 +20,7 @@ export function Settled({
   const w = useWorkspace();
   const groups = w.state.projects
     .filter((p) => !p.archived)
-    .map((p) => ({ project: p, threads: p.threads.filter((t) => t.archived && !side(t)) }))
+    .map((p) => ({ project: p, threads: p.threads.filter((t) => t.archived && !t.side) }))
     .filter((g) => g.threads.length > 0);
   const count = groups.reduce((n, g) => n + g.threads.length, 0);
   return (

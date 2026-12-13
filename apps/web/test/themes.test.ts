@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flavour, installed, lookOf, stackOf } from "../src/lib/theme.ts";
 
@@ -23,10 +23,8 @@ const palette = (f: string) => {
   return Object.fromEntries(Object.entries(b).map(([k, v]) => [k.replace(/^ctp-/, ""), v]));
 };
 
-const PLAN = join(import.meta.dir, "../../../docs/WORKSPACE_DEMO_PLAN.md");
-// The plan is on staging; a branch cut before it landed has none to check against.
-test.skipIf(!existsSync(PLAN))("all 104 Catppuccin values are the plan's table", () => {
-  const plan = readFileSync(PLAN, "utf8");
+test("all 104 Catppuccin values are the plan's table", () => {
+  const plan = read("../../docs/WORKSPACE_DEMO_PLAN.md");
   const rows = [
     ...plan.matchAll(/^\| ([a-z0-9]+) \| (#\w{6}) \| (#\w{6}) \| (#\w{6}) \| (#\w{6}) \|$/gm),
   ];

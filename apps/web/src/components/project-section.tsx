@@ -70,7 +70,7 @@ export function ProjectSection({
   onFind: () => void;
 }) {
   const w = useWorkspace();
-  const live = project.threads.filter((t) => !t.archived);
+  const live = project.threads.filter((t) => !t.archived && !t.side);
   return (
     <section className="mt-3" aria-label={project.name}>
       <div className="group flex items-center gap-1 py-1 pl-2">
