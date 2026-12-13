@@ -9,6 +9,8 @@ import { join } from "node:path";
 
 /** The plugin, beside the engine's code in a checkout or a release. */
 export const PLUGIN = join(import.meta.dir, "..", "..", "..", "plugin");
+/** The color-grade playbook's looks, one `.cube` each. */
+export const LOOKS = join(PLUGIN, "skills", "color-grade", "luts");
 
 export type Playbook = { topic: string; description: string; folder: string; body: string };
 

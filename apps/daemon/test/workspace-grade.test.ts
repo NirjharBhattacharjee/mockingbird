@@ -1,0 +1,78 @@
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { type Script, scripted } from "@mockingbird/agents";
+import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
+import { load } from "@mockingbird/timeline";
+import { CLIP, cleanup, setup } from "./workspace-setup.ts";
+
+afterEach(cleanup);
+
+const FIRST = [
+  { op: "add", type: "clip", path: CLIP, from: 0, to: 4 },
+  { op: "set", id: "c1", effects: [{ name: "color", saturation: 0.5 }] },
+];
+
+test("a grade by hand is one version, keeps the clip's other effects, and null clears it", async () => {
+  const { hand, file, video } = await setup({ first: FIRST });
+  const versions = (await video()).versions.length;
+  const res = await hand([{ op: "grade", id: "c1", grade: { input: "slog3", gainR: 1.1 } }]);
+  expect([res.status, res.json]).toEqual([200, {}]);
+  expect(load(file).project.clips[0]?.effects).toEqual([
+    { name: "color", saturation: 0.5 },
+    { name: "grade", input: "slog3", gainR: 1.1 },
+  ]);
+  const v = await video();
+  expect(v.versions.length).toBe(versions + 1);
+  expect(v.looks).toEqual([...GRADE_LOOKS]);
+  expect(v.timelines[0]?.clips[0]?.grade).toEqual({
+    ...GRADE_DEFAULTS,
+    input: "slog3",
+    gainR: 1.1,
+  });
+
+  expect((await hand([{ op: "grade", id: "c1", grade: null }])).status).toBe(200);
+  expect(load(file).project.clips[0]?.effects).toEqual([{ name: "color", saturation: 0.5 }]);
+  expect((await video()).timelines[0]?.clips[0]?.grade).toBeUndefined();
+});
+
+test("a grade that isn't one, or on no clip, changes nothing", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const before = readFileSync(file, "utf8");
+  const bad = await hand([{ op: "grade", id: "c1", grade: { input: "dlog" } }]);
+  expect(bad.status).toBe(400);
+  expect(String(bad.json.error)).toMatch(/^That grade can't be used: input must be one of/);
+  expect((await hand([{ op: "grade", id: "c9", grade: {} }])).status).toBe(400);
+  expect((await hand([{ op: "grade", id: "c1", grade: {}, x: 1 }])).status).toBe(400);
+  expect((await hand([{ op: "grade", id: "c1" }])).status).toBe(400);
+  expect(readFileSync(file, "utf8")).toBe(before);
+});
+
+test("a grade by hand is refused while the agent works", async () => {
+  const long: Script = () =>
+    Array.from({ length: 50 }, (_, i) => ({ type: "text" as const, id: "t", delta: `${i} ` }));
+  const { call, thread, hand, file } = await setup({
+    first: FIRST,
+    agents: [scripted(long, { delay: 10 })],
+  });
+  const before = readFileSync(file, "utf8");
+  await call(`/api/threads/${thread}/send`, { text: "go" });
+  const res = await hand([{ op: "grade", id: "c1", grade: { exposure: 1 } }]);
+  expect([res.status, res.json.error]).toEqual([
+    409,
+    "Wait for the agent to finish before changing the video by hand.",
+  ]);
+  expect(readFileSync(file, "utf8")).toBe(before);
+  await call(`/api/threads/${thread}/stop`, {});
+});
+
+test("the still route refuses a grade that isn't one", async () => {
+  const { base, thread, r } = await setup({ first: FIRST });
+  const get = (q: string) =>
+    fetch(`${base}/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0&${q}`, {
+      headers: { authorization: `Bearer ${r.token}` },
+    });
+  expect((await get("grade=nope")).status).toBe(400);
+  expect((await get(`grade=${encodeURIComponent('{"input":"dlog"}')}`)).status).toBe(400);
+  // Footage ffmpeg can't read is no picture, graded or not.
+  expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(404);
+});

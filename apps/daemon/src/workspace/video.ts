@@ -12,8 +12,17 @@ import {
   unsaved,
   versions,
 } from "@mockingbird/versions";
-import type { Changed, GoBack, Output, ThreadVideo, VersionInfo, Video } from "@mockingbird/wire";
+import {
+  type Changed,
+  type GoBack,
+  GRADE_LOOKS,
+  type Output,
+  type ThreadVideo,
+  type VersionInfo,
+  type Video,
+} from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
+import { stillGrade } from "./grade.ts";
 import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
@@ -180,6 +189,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       versions: shown,
       timelines,
       fonts: fontsOf(t),
+      looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
@@ -216,6 +226,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return send(path, type, req, saving(url, name as string));
       }
       const path = within(t.dir, url.searchParams.get("file"));
+      // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
+      const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);
       const w = Math.round(Number(url.searchParams.get("w") ?? 480));
       if (!Number.isFinite(at) || at < 0 || !(w >= 64 && w <= 1280)) {
@@ -234,7 +246,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       } catch {
         throw new Refuse(400, "That file isn't part of this thread's video.");
       }
-      const jpg = await still(ctx.home, real, at, w);
+      const jpg = await still(ctx.home, real, at, w, grade);
       if (!jpg) throw new Refuse(404, "There's no picture of that moment.");
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
     },

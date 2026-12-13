@@ -59,23 +59,27 @@ export function trim(folder: string, max = LIMIT): void {
   }
 }
 
+const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc`;
+
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
 const making = new Map<string, Promise<string | undefined>>();
 
 /**
  * The still of `real` (a file's real path) at `t` seconds, `w` pixels wide,
- * under `<home>/cache/stills/`. Undefined when ffmpeg isn't installed or
- * can't read it: the page then shows no picture.
+ * through the filter `grade` if given, under `<home>/cache/stills/`.
+ * Undefined when ffmpeg isn't installed or can't read it: the page then
+ * shows no picture.
  */
 export function still(
   home: string,
   real: string,
   t: number,
   w: number,
+  grade?: string,
 ): Promise<string | undefined> {
   const { size, mtimeMs } = statSync(real);
   const key = createHash("sha256")
-    .update(JSON.stringify([real, size, mtimeMs, t, w]))
+    .update(JSON.stringify([real, size, mtimeMs, t, w, grade]))
     .digest("hex");
   const folder = join(home, "cache", "stills");
   const file = join(folder, `${key}.jpg`);
@@ -95,7 +99,9 @@ export function still(
         // from files.
         ...["-protocol_whitelist", "file", "-format_whitelist", FORMATS],
         ...["-ss", String(t), "-i", real],
-        ...["-frames:v", "1", "-vf", `scale=${w}:-2`, "-q:v", "4", part],
+        // A graded one is graded whole, as render does, then made a JPEG's BT.601 full range.
+        ...["-frames:v", "1", "-vf", grade ? `${grade},${toJpeg(w)}` : `scale=${w}:-2`],
+        ...["-q:v", grade ? "2" : "4", part],
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
     );

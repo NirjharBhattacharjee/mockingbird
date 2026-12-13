@@ -6,6 +6,7 @@ import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
+import { gradeOp } from "./hand-grade.ts";
 import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
@@ -19,8 +20,7 @@ import type { WordFixes } from "./words.ts";
  * of the project, its look's approval least of all, can be set from here.
  */
 
-/** How long measuring a clip's footage may take, in ms. */
-const PROBE_MS = 5000;
+const PROBE_MS = 5000; // how long measuring a clip's footage may take, in ms
 /** The most operations one change may carry. */
 export const MAX_OPS = 50;
 const MAX_TEXT = 2000;
@@ -106,6 +106,7 @@ function fits({ y, x, size, box }: { y?: number; x?: number; size?: number; box?
 /** `raw`, a `HandOp`, as the edit tool's operation for the project `p`, or a 400. */
 function handOp(raw: unknown, p: Project, t: WorkspaceThread): unknown {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Refuse(400, UNREAD);
+  if ((raw as { op?: unknown }).op === "grade") return gradeOp(raw, p);
   const { op, ...fields } = raw as Record<string, unknown>;
   const shape = typeof op === "string" && Object.hasOwn(SHAPES, op) ? SHAPES[op] : undefined;
   if (!shape) throw new Refuse(400, UNREAD);
