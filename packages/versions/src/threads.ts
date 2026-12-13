@@ -130,10 +130,15 @@ export function libraryFolders(dir: string): string[] {
     .map((folder) => realpathSync.native(folder));
 }
 
-/** The folder name a project's threads are kept under: its own name and its id. */
+/**
+ * The folder name a project's threads are kept under: its own name and its
+ * id. A name as long as a folder's can be is cut to leave room for the id,
+ * which is what tells two projects apart.
+ */
 function slot(main: string): string {
   const id = projectId(main) || "0";
-  return `${basename(main).replace(/[^A-Za-z0-9._-]+/g, "-")}-${id}`;
+  const name = basename(main).replace(/[^A-Za-z0-9._-]+/g, "-");
+  return `${name.slice(0, 254 - id.length)}-${id}`;
 }
 
 /**
