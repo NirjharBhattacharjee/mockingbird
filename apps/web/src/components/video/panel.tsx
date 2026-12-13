@@ -93,6 +93,7 @@ export function EditorTimeline() {
       time={e.time}
       onSeek={e.seek}
       hand={e.hand}
+      player={e.player}
     />
   );
 }

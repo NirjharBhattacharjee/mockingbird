@@ -205,6 +205,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.until(`document.querySelector("#dock").offsetHeight === 0`);
   }, 30_000);
 
+  /** The panel's width with the window `px` wide: 42% of the main area would be under its 360 px floor. */
+  const panelAt = async (px: number) => {
+    const page = await open({ width: px, height: 800 });
+    expect(
+      await page.eval<number>(`document.querySelectorAll('[role="separator"]').length`),
+    ).toBeGreaterThan(0);
+    return width(page, "#review-panel");
+  };
+
+  test("just over 1024 px the video panel is at least 360 px wide", async () => {
+    expect(await panelAt(1025)).toBeGreaterThanOrEqual(360);
+  }, 30_000);
+
+  // Known: the pinned Chrome matches Tailwind's `max-lg` (width < 64rem - .001px) at exactly
+  // 1024 px, so thread-view.tsx hides the panel while the shell thinks the window is wide.
+  // `not-lg:` there would fix it. Drop `.failing` once it does.
+  test.failing("at exactly 1024 px the video panel is at least 360 px wide", async () => {
+    expect(await panelAt(1024)).toBeGreaterThanOrEqual(360);
+  }, 30_000);
+
   test("below 1024 px the page is as it was", async () => {
     const saved = { layout: { rail: true, dock: true, side: 400 } };
     const page = await open({ width: 1000, height: 800 }, JSON.stringify(saved));

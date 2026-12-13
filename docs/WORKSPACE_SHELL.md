@@ -106,10 +106,48 @@ Not built yet (task 7).
 
 ## 5. Timeline tab
 
-Not built yet (task 8). `components/dock/timeline-tab.tsx` shows the
-timeline as it is.
+Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
+`components/dock/timeline-tab.tsx` shows the timeline with its rows open.
+
+- **Zoom.** Ctrl (Cmd on a Mac) with the scroll wheel zooms the rows from
+  1x to 32x about the pointer: the moment under it stays under it. The
+  rows scroll sideways inside one box (`data-zoom` on it holds the zoom),
+  so a clip's drag and a click that seeks still read the row's own
+  rectangle. The wheel alone scrolls as it did.
+- **Keys** (`lib/keys.ts`). Space plays and pauses the player, Left and
+  Right step one frame (1/30 s: a timeline doesn't carry its frame rate),
+  S splits the clip under the player through the same `split` hand op the
+  inspector uses. While the agent works S changes nothing and a line under
+  the rows says why. The keys stay off while the person is typing in an
+  input, a textarea, a select or an editable element, while a dialog or a
+  menu is open, with Ctrl, Cmd, Alt or Shift held, and for Space and the
+  arrows on a button, link, slider, separator, tab or the player's own
+  controls, which answer them already.
+
+- **The same check** (`typing` and `overlayOpen` in `lib/keys.ts`) guards
+  the shell's keys in `lib/layout.ts`: none fire while a dialog or a menu
+  is open, and Alt+1, 2 and 3 leave a field alone, where Option+digit types
+  a character on a Mac.
 
 ## 6. Review tab
 
-Not built yet (task 9). `components/dock/review-tab.tsx` shows the
-versions as they are.
+Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
+`components/dock/review-tab.tsx` shows `Versions` with `strip`.
+
+- **The strip** (`components/video/strip.tsx`) is the versions, newest
+  first, as a row of pictures with a title and a time under each. The first
+  of the picked version's changes with a before and after is shown in a
+  wipe, and the others in the list beside it pick theirs. The pictures come
+  before the words, and the wipe is as tall as the dock leaves room for
+  under its tabs and the strip (it reads `--dock-h`). A change with only
+  one still shows it alone. "Go back to this" and the notes about keeping
+  are the list's own.
+- **The wipe** (`Wipe` in `components/video/compare.tsx`) is the picture
+  with the before cut to the left of a handle. A press anywhere in the
+  frame takes the handle there and a drag follows the pointer, with
+  pointer capture and no easing. The handle is a `role="slider"` (0 to 100,
+  the share of the before picture): the arrows move it 2, Shift 10, Home
+  and End to either side. The larger comparison in a dialog uses the same
+  wipe.
+- **The panel's list** is as it was. `Versions` is memoised, so it doesn't
+  draw again each time the player's time moves.

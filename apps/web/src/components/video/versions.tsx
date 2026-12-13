@@ -1,17 +1,27 @@
 import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wire";
 import { History } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { cn } from "@/lib/utils";
 import { ago, echoes, UNSAVED } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Compare } from "./compare";
+import { BUSY, Strip } from "./strip";
 
 const SHOWN = 3;
-const BUSY = "You can go back or keep a version once the agent has finished.";
 
-/** What each version changed, newest first, with a way back to any of them. */
-export function Versions(props: { thread: Thread; video: ThreadVideo; reload: () => void }) {
+/**
+ * What each version changed, newest first, with a way back to any of them.
+ * It doesn't read the editor, so the player's time passing doesn't draw it again.
+ */
+export const Versions = memo(function Versions(props: {
+  thread: Thread;
+  video: ThreadVideo;
+  reload: () => void;
+  /** A strip of the versions' pictures with the picked one's before and after, in place of the list. */
+  strip?: boolean;
+}) {
   const { thread, video } = props;
   const w = useWorkspace();
   const [asking, setAsking] = useState<{ kind: "back"; version: VersionInfo } | { kind: "keep" }>();
@@ -31,7 +41,15 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
 
   return (
     <div className="grid gap-3">
-      <h2 className="text-sm font-semibold">What changed</h2>
+      <h2 className={cn("text-sm font-semibold", props.strip && "sr-only")}>What changed</h2>
+      {/* The pictures come first, then the words about them. */}
+      {props.strip && (
+        <Strip
+          video={video}
+          busy={busy}
+          onBack={(version) => setAsking({ kind: "back", version })}
+        />
+      )}
       {video.canKeep && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary/60 px-3 py-2.5 text-sm">
           <p className="min-w-0 flex-1">
@@ -60,30 +78,32 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
           No versions yet. Each edit the agent saves shows up here.
         </p>
       )}
-      <ol className="grid gap-3">
-        {video.versions.map((v, n) => (
-          <Card
-            key={v.id}
-            version={v}
-            latest={n === 0}
-            inVideo={v.id === video.inVideo}
-            onCompare={setComparing}
-          >
-            {/* The newest too, when there are changes since: going back to it saves them first. */}
-            {(n > 0 || video.unsaved) && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                title={busy ? BUSY : undefined}
-                onClick={() => setAsking({ kind: "back", version: v })}
-              >
-                <History /> Go back to this
-              </Button>
-            )}
-          </Card>
-        ))}
-      </ol>
+      {!props.strip && (
+        <ol className="grid gap-3">
+          {video.versions.map((v, n) => (
+            <Card
+              key={v.id}
+              version={v}
+              latest={n === 0}
+              inVideo={v.id === video.inVideo}
+              onCompare={setComparing}
+            >
+              {/* The newest too, when there are changes since: going back to it saves them first. */}
+              {(n > 0 || video.unsaved) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  title={busy ? BUSY : undefined}
+                  onClick={() => setAsking({ kind: "back", version: v })}
+                >
+                  <History /> Go back to this
+                </Button>
+              )}
+            </Card>
+          ))}
+        </ol>
+      )}
       <Compare change={comparing} onClose={() => setComparing(undefined)} />
       <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(undefined)}>
         <DialogContent>
@@ -124,7 +144,7 @@ export function Versions(props: { thread: Thread; video: ThreadVideo; reload: ()
       </Dialog>
     </div>
   );
-}
+});
 
 function Card(props: {
   version: VersionInfo;
