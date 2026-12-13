@@ -71,10 +71,13 @@ function UserMessage({ item }: { item: Of<"user"> }) {
 }
 
 /**
- * A link in a reply opens in a tab of its own, so the workspace stays where it was (#416). The
- * page it opens gets no hold on this one, and isn't told where it came from.
+ * A web or mail link in a reply opens in a tab of its own, so the workspace stays where it was
+ * (#416). The page it opens gets no hold on this one, and isn't told where it came from. Any other
+ * link (a path in a project, a script) goes nowhere the browser can show, and would open the
+ * workspace again in a new tab: its words stay as plain text.
  */
 function Link({ node: _, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  if (!/^(https?:|mailto:)/i.test(props.href ?? "")) return <span>{props.children}</span>;
   return <a {...props} target="_blank" rel="noopener noreferrer" />;
 }
 

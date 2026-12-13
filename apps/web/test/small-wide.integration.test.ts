@@ -108,4 +108,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation (#559)",
       });
     }, 60_000);
   }
+
+  test("a link that isn't a web or mail address goes nowhere", async () => {
+    await session("links", { width: 1280, height: 800 }, async (page) => {
+      await say(page, "links", "rel js");
+      const links = await page.eval<string[]>(
+        `[...document.querySelectorAll('.md a')].map((a) => a.textContent)`,
+      );
+      expect(links).toEqual(["web", "mail"]);
+    });
+  }, 60_000);
 });
