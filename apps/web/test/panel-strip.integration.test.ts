@@ -4,7 +4,7 @@ import { launch, type Page } from "./browser.ts";
 
 /**
  * The Review tab's strip alone in the pinned headless Chrome (#559): what
- * shows when a newer version arrives.
+ * shows when a newer version arrives, and the wipe's keys after a press.
  */
 
 const SLIDER = `document.querySelector('[role="slider"]')`;
@@ -48,6 +48,28 @@ test.skipIf(!on)(
       await page.eval("window.newest(2)");
       await page.until(`document.querySelector("h3")?.textContent === "One trim"`);
       expect(await page.eval<boolean>(`!!${SLIDER}`)).toBe(true);
+    }),
+  60_000,
+);
+
+test.skipIf(!on)(
+  "the wipe's arrow keys work right after a press on the picture",
+  () =>
+    strip(async (page) => {
+      const at = await page.eval<{ x: number; y: number }>(`(() => {
+        const b = ${SLIDER}.parentElement.getBoundingClientRect();
+        return { x: b.left + b.width * 0.3, y: b.top + b.height / 2 };
+      })()`);
+      await page.mouse("down", at.x, at.y);
+      await page.mouse("up", at.x, at.y);
+      const value = () => page.eval<number>(`Number(${SLIDER}.getAttribute("aria-valuenow"))`);
+      const pressed = await value();
+      expect(pressed).not.toBe(50);
+      expect(await page.eval<boolean>(`document.activeElement === ${SLIDER}`)).toBe(true);
+      await page.eval(
+        `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))`,
+      );
+      expect(await value()).toBe(pressed - 2);
     }),
   60_000,
 );

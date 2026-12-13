@@ -51,6 +51,8 @@ export function Wipe(props: { before: string; after: string; text: string; class
       style={{ aspectRatio: shape, "--shape": shape } as CSSProperties}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
+        // The press's own focus change would take the focus from the handle, which the keys need.
+        e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
         to(e.clientX);
         handle.current?.focus({ preventScroll: true });
