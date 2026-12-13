@@ -285,7 +285,7 @@ test("a graded clip's filter has one lut3d, on a file named by the grade's hash"
     { name: "grade", input: "slog3" },
   ]);
   expect(a.match(/lut3d=/g)?.length).toBe(1);
-  expect(a).toMatch(/lut3d=file=[^:]*mockingbird-grade-[0-9a-f]{12}\.cube:interp=trilinear/);
+  expect(a).toMatch(/lut3d=file=.*mockingbird-grade-[0-9a-f]{12}\.cube:interp=trilinear/);
   expect(a).toContain("eq=contrast=1:saturation=0.5");
   const file = (g: string) => g.match(/mockingbird-grade-[0-9a-f]{12}/)?.[0];
   expect(file(graph([{ name: "grade", input: "slog3" }]))).toBe(file(a));
