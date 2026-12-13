@@ -40,8 +40,8 @@ are and stay usable without it.
 - **Versions.** Every save is a version. The user sees before and after as
   stills, can go back to any version, and can keep a thread's version as the
   video's current one.
-- **The preview.** A caption, text, b-roll or clip can be selected in the
-  picture and changed there.
+- **The preview.** A caption, text or b-roll can be selected in the
+  picture and changed there. A clip is selected on the timeline.
 - **The timeline.** A thin strip under the preview that expands to a full
   view: add from the library, trim, split, reorder, delete.
 - **The library.** Each project's footage, pictures, music, fonts and
