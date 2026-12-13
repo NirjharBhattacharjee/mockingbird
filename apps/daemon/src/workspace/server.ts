@@ -130,7 +130,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
         if (m.type === "unwatch") socket.unsubscribe(topic(m.thread));
         if (m.type !== "watch") return;
         // A page watches the conversation the user opened in it; one reconnecting opened nothing.
-        if (m.again !== true) ctx.ws.openThread(m.thread);
+        // The side chat is watched beside the open one, so it's never what a new window opens (#536).
+        if (m.again !== true && !ctx.ws.thread(m.thread)?.side) ctx.ws.openThread(m.thread);
         // The snapshot and the subscription in one step, so no message falls between them.
         const items = turns.items(m.thread);
         socket.send(
@@ -154,7 +155,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
       return srv.upgrade(req) ? undefined : plain(400, "Connect with a WebSocket.");
     }
     if (url.pathname.startsWith("/api/")) {
-      if (req.method === "POST") {
+      if (req.method === "POST" || req.method === "PUT") {
         const wrongType = changeType(req, url);
         if (wrongType) return wrongType;
       }
