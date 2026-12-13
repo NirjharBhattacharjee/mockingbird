@@ -54,8 +54,51 @@ Not built yet (task 4).
 
 ## 3. Colour tab
 
-Not built yet (task 6). `components/dock/colour-tab.tsx` shows an empty
-state until then.
+The dock's Colour tab grades the clip under the playhead
+(`components/dock/colour-tab.tsx`, the controls in `components/colour/`).
+Down its left side are the video's clips, with a dot on each graded one.
+Picking one moves the playhead to it. Three views share one grade:
+
+- **Basic**: what the footage was shot in (Rec.709, S-Log3, V-Log, C-Log3,
+  LogC3, Apple Log), exposure, contrast, temperature, tint and saturation,
+  and the five looks as thumbnails of this frame, with a mix. Picking the
+  input and a look is two clicks.
+- **Wheels**: lift, gamma, gain and offset, each a colour wheel with a
+  master slider and its red, green and blue as numbers.
+- **Curves**: luma, red, green and blue, up to 16 points each.
+
+Every control has a label and works from the keyboard. Sliders and wheels
+follow the pointer 1:1. Shift drags finely, a double click resets, and the
+arrows nudge (Shift by ten steps, Alt by a tenth). Every number can be
+typed. Sliders snap to their default. On a focused curve, `[` and `]` pick
+a point, the arrows move it and Delete takes it off. Its points can also be
+typed as `x/y` pairs.
+
+While a control moves, the player shows the engine's graded still in place
+of the video: `GET /api/threads/<id>/still?file=…&t=…&w=640&grade=<JSON>`,
+which is the clip's `Bar.still` with a width and what the grade changes
+(`lib/grade.ts`). One request is out at a time. A move made while one is
+out waits, and only the newest waiting move goes next, so the picture never
+steps back. A failed request leaves the last picture and says so. Two
+scopes beside the controls are drawn from that same still
+(`lib/scopes.ts`): a waveform, an RGB parade, a vectorscope with the skin
+line, or a histogram. Holding the compare button, or `\`, shows the frame
+as shot.
+
+Letting go sends one `grade` op through `POST /api/threads/<id>/edit`:
+`{ video, ops: [{ op: "grade", id, grade }] }`, where `grade` holds only the
+settings away from their defaults, or `null` when there are none. The
+controls then take what the server saved, and they do the same when the
+agent's turn ends with a grade it set. Reset puts back the open view's
+settings but keeps the input. Reset all sends `null`. Apply to every clip
+sends one op per clip in a single edit. While the agent works, the
+controls are shut and say why. With no clips, or an engine that sends no
+`looks`, the tab says what it's for instead.
+
+The page's fake server (`dev/fake-grade.ts`) saves the op as the engine
+would and tints the canned frame in the page, so the tab can be tried and
+tested without the engine. `test/colour.integration.test.ts` drives it in
+the pinned Chrome.
 
 ## 4. Side chat
 

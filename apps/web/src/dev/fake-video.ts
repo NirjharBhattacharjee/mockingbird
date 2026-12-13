@@ -1,11 +1,12 @@
-import type {
-  Bar,
-  Changed,
-  HandEdit,
-  ServerMessage,
-  ThreadVideo,
-  Timeline,
-  VersionInfo,
+import {
+  type Bar,
+  type Changed,
+  GRADE_LOOKS,
+  type HandEdit,
+  type ServerMessage,
+  type ThreadVideo,
+  type Timeline,
+  type VersionInfo,
 } from "@mockingbird/wire";
 import { PINNED } from "../lib/fonts";
 import { applyOps, videoFor } from "./fake-hand";
@@ -266,6 +267,7 @@ export function fakeVideo(o: {
       { name: "Short", length: 30, clips: [], texts: [], inserts: [], sound: [], captions: false },
     ],
     fonts: FONTS,
+    looks: [...GRADE_LOOKS],
     canKeep: true, // and the video was kept from another thread since (#421)
     replaces: {
       title: "Kept: Tighter intro",

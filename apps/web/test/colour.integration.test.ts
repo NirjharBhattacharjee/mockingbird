@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, launch, type Page } from "./browser.ts";
+
+/**
+ * The Colour tab (#539), in the pinned headless Chrome on the in-page fake
+ * server (`?fake`): picking the input and a look, dragging a wheel, the
+ * graded still in the player and the scopes drawn from it, hold to compare,
+ * reset, and the controls shut while the agent works. Each `grade` op the
+ * page sends is read from `window.fakeGradeOps`. With MOCKINGBIRD_SHOTS set
+ * to a folder, it saves the tab's three views.
+ */
+
+type Op = { op: string; id: string; grade: Record<string, unknown> | null };
+const ops = (page: Page) => page.eval<Op[]>("window.fakeGradeOps");
+const centre = (page: Page, selector: string) =>
+  page.eval<{ x: number; y: number }>(`(() => {
+    const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  })()`);
+/** How many of a scope's pixels aren't black, from its canvas. */
+const lit = (page: Page, kind: string) =>
+  page.eval<number>(`(() => {
+    const c = document.querySelector('canvas[data-scope="${kind}"]');
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
+    return n;
+  })()`);
+const press = (page: Page, init: string, type = "keydown") =>
+  page.eval(`document.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, ...${init} }))`);
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+  const shots = process.env.MOCKINGBIRD_SHOTS;
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+    if (shots) mkdirSync(shots, { recursive: true });
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  /** The fake's thread `id` with the dock open on Colour. */
+  const open = async (id: string, dark = true) => {
+    const page = await chrome.open("about:blank");
+    await page.view({ width: 1600, height: 1000, dark });
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#${id}`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    // Alt+3 opens the dock on Colour.
+    await page.eval(
+      `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
+    );
+    await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
+    await page.eval("window.fakeGradeOps = []");
+    return page;
+  };
+
+  test("the input and a look grade a clip, a wheel's drag sends one op, and the scopes follow the still", async () => {
+    const page = await open("t2");
+    // The player shows the engine's still, and the scopes are drawn from it.
+    await page.until(`document.querySelector('img[data-graded="after"]')`);
+    await page.until(`document.querySelector('canvas[data-scope="waveform"]')`);
+    await Bun.sleep(300);
+    const flat = await lit(page, "waveform");
+    expect(flat).toBeGreaterThan(100);
+    expect(await lit(page, "vectorscope")).toBeGreaterThan(10);
+
+    // Two clicks: what it was shot in, then a look.
+    await page.click("S-Log3", "#dock-panel button");
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect(await ops(page)).toEqual([{ op: "grade", id: "c1", grade: { input: "slog3" } }]);
+    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.click("Warm film", "#dock-panel button");
+    await page.until(`window.fakeGradeOps.length === 2`);
+    expect((await ops(page))[1]).toEqual({
+      op: "grade",
+      id: "c1",
+      grade: { input: "slog3", look: "warm-film" },
+    });
+    // The server's grade comes back: the clip is marked graded.
+    await page.until(`document.querySelector('[aria-label="Clip 1, Opening line, graded"]')`);
+    if (shots) await page.shot(join(shots, "colour-basic.png"));
+
+    // A wheel: dragging the gain puck towards red sends one op when it's let go.
+    await page.click("Wheels", '#dock-panel [role="tab"]');
+    await page.until(`document.querySelector('[data-wheel="gain"]')`);
+    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    const at = await centre(page, '[data-wheel="gain"]');
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    for (const dx of [10, 20, 30, 40]) await page.mouse("move", at.x + dx, at.y);
+    expect((await ops(page)).length).toBe(2);
+    await page.mouse("up", at.x + 40, at.y);
+    await page.until(`window.fakeGradeOps.length === 3`);
+    const wheel = (await ops(page))[2] as Op;
+    expect(wheel).toMatchObject({ op: "grade", id: "c1" });
+    const g = wheel.grade as Record<string, number>;
+    expect(g.input).toBe("slog3");
+    expect(g.look).toBe("warm-film");
+    expect(g.gainR).toBeGreaterThan(1);
+    expect(g.gainG).toBeLessThan(1);
+    expect(g.gainB).toBeLessThan(1);
+    expect(g.gainG).toBeCloseTo(g.gainB as number, 3);
+    // What the server saved is what the numbers say.
+    await page.until(`document.querySelector('[aria-label="Gain red"]').value === "${g.gainR}"`);
+    if (shots) await page.shot(join(shots, "colour-wheels.png"));
+
+    // Hold \ to see it as shot; let go for the grade again.
+    await press(page, `{ key: "\\\\" }`);
+    await page.until(`document.querySelector('img[data-graded="before"]')`);
+    await press(page, `{ key: "\\\\" }`, "keyup");
+    await page.until(`document.querySelector('img[data-graded="after"]')`);
+
+    await page.click("Curves", '#dock-panel [role="tab"]');
+    await page.until(`document.querySelector('[aria-label="Luma curve points"]')`);
+    if (shots) await page.shot(join(shots, "colour-curves.png"));
+
+    // Reset all takes the grade off.
+    await page.click("Reset all", "#dock-panel button");
+    await page.until(`window.fakeGradeOps.length === 4`);
+    expect((await ops(page))[3]).toEqual({ op: "grade", id: "c1", grade: null });
+    await page.until(`document.querySelector('[aria-label="Clip 1, Opening line"]')`);
+  }, 60_000);
+
+  test("a slider moves with the arrows and sends its op on the key's release", async () => {
+    const page = await open("t2");
+    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.eval(`document.querySelector('[role="slider"][aria-label="Exposure"]').focus()`);
+    const key = (type: string) =>
+      page.eval(
+        `document.activeElement.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, key: "ArrowRight", shiftKey: true }))`,
+      );
+    await key("keydown");
+    await key("keyup");
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect((await ops(page))[0]).toEqual({ op: "grade", id: "c1", grade: { exposure: 0.5 } });
+  }, 30_000);
+
+  test("while the agent works the controls are shut and say why", async () => {
+    const page = await open("t1");
+    await page.until(`document.querySelector("#dock-panel [role=status]")`);
+    expect(
+      await page.eval<string>(`document.querySelector("#dock-panel [role=status]").textContent`),
+    ).toContain("The agent is working");
+    expect(
+      await page.eval<string>(
+        `document.querySelector('[role="slider"][aria-label="Exposure"]').getAttribute("aria-disabled")`,
+      ),
+    ).toBe("true");
+  }, 30_000);
+});
