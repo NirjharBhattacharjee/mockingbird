@@ -44,14 +44,26 @@ export function shotAt(p: Project, t: number): Shot | undefined {
   return shot;
 }
 
-/** The fields of `a` and `b` that differ, as "zoom 1 → 1.3, moves changed". */
+/** A source as the user knows it: its file's name, never the folders it's in (#559). */
+const fileOf = (v: unknown) => (typeof v === "string" ? basename(v) : val(v));
+
+/**
+ * The fields of `a` and `b` that differ, as "zoom 1 → 1.3, moves changed". A
+ * source is said by its file's name, and one file named by another path
+ * isn't said at all.
+ */
 function fields(a: object, b: object, skip: string[] = ["id"]): string {
   const A = a as Record<string, unknown>;
   const B = b as Record<string, unknown>;
   return [...new Set([...Object.keys(A), ...Object.keys(B)])]
     .filter((k) => !skip.includes(k) && JSON.stringify(A[k]) !== JSON.stringify(B[k]))
+    .filter((k) => k !== "path" || fileOf(A[k]) !== fileOf(B[k]))
     .map((k) =>
-      typeof (A[k] ?? B[k]) === "object" ? `${k} changed` : `${k} ${val(A[k])} → ${val(B[k])}`,
+      k === "path"
+        ? `file ${fileOf(A[k])} → ${fileOf(B[k])}`
+        : typeof (A[k] ?? B[k]) === "object"
+          ? `${k} changed`
+          : `${k} ${val(A[k])} → ${val(B[k])}`,
     )
     .join(", ");
 }

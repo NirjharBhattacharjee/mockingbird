@@ -298,3 +298,18 @@ test("a nested path shows only its file name (#405)", () => {
   for (const text of said) expect(text).not.toContain("/");
   expect(said.join("\n")).toContain("take.mp4");
 });
+
+test("a source is said by its file's name, never its folders (#559)", () => {
+  const file = base();
+  const a = load(file).project;
+  edit(file, [
+    { op: "set", id: "c1", path: "/Users/me/.mockingbird/threads/show/one/footage/talk.mp4" },
+  ]);
+  const b = load(file).project;
+  expect(describe(a, b).map((c) => c.text)).toEqual([
+    "Clip 1 (talk.mp4) at 0:00.0 changed: file a.mp4 → talk.mp4",
+  ]);
+  // The same file named another way is no news of its own.
+  edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
+  expect(describe(b, load(file).project)).toEqual([]);
+});
