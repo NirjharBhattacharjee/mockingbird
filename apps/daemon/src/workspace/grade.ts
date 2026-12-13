@@ -1,7 +1,7 @@
 import { checkGrade, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
-import { LOOKS } from "../guide.ts";
+import { LOOKS, userLuts } from "../guide.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -42,5 +42,5 @@ export function stillGrade(url: URL): string | undefined {
   }
   const r = checkGrade(parsed);
   if (!r.ok) throw new Refuse(400, `That grade can't be used: ${r.error}.`);
-  return graded(r.grade, LOOKS);
+  return graded(r.grade, LOOKS, { luts: userLuts() });
 }

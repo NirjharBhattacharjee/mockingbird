@@ -27,8 +27,20 @@ their ranges; `packages/grade/src/index.ts` (`GRADE_RANGES`) is the source.
 | `offsetR/G/B/M` | −0.5 to 0.5, 0 | Adds: `v + offset` |
 | `contrast`, `pivot` | 0 to 3, 1; 0 to 1, 0.5 | `(v − pivot) × contrast + pivot` |
 | `curve`, `curveR/G/B` | up to 16 points, `""` | `"0/0 0.5/0.58 1/1"`, x rising, as ffmpeg's `curves` writes them. A smooth curve through the points that never overshoots (Fritsch-Butland). The master curve runs before each channel's |
+| `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat` | 0 to 4, 1; −1 to 1, 0; 0.1 to 4, 1; 0 to 4, 1 | ASC CDL v1.2: `(v × slope + offset)^power`, then saturation about Rec.709 luma |
+| `highlights`, `shadows`, `whites`, `blacks` | −100 to 100, 0 | Lumetri's tone sliders, on luma, the picture's ends kept by highlights and shadows |
+| `shadowA/B`, `midA/B`, `highA/B`, `zoneBalance` | −0.1 to 0.1, 0; −1 to 1, 0 | Colour wheels for three soft zones of Oklab L, as Oklab a and b offsets; split toning is the shadow and highlight wheels |
+| `hueHue`, `hueSat`, `hueLuma`, `lumaSat`, `satSat` | up to 16 points, `""` | Resolve's secondary curves in OkLCh. y 0.5 is no change; hue curves wrap round |
+| `vibrance` | −100 to 100, 0 | Saturation that favours dull colours and spares skin |
 | `saturation` | 0 to 3, 1 | About Rec.709 luma; 0 is black and white |
+| `lut`, `lutMix` | `""` or a library name; 0 to 1, 1 | A `.cube` from `<home>/luts`: imported with `color_lut`, or a match's |
 | `look`, `lookMix` | `""` or `clean`, `punchy`, `warm-film`, `teal-orange`, `faded`; 0 to 1, 1 | One of the color-grade playbook's LUTs, mixed in |
+| `grain`, `halation`, `bloom`, `vignette`, `diffusion`, `sharpen` and their shape settings | see `effects` | Finishing, after the LUT (§7). 0 turns each off |
+
+`GRADE_ABOUT` in `packages/grade/src/about.ts` says what each one does in a
+line. The exact maths of the new settings is in
+[COLOUR_PLAN.md F2](./COLOUR_PLAN.md#f2-grade-maths-in-the-lut-562) until
+#562 writes it here.
 
 M is master. A wheel's channel and its master add (lift, offset) or
 multiply (gamma, gain).
@@ -44,9 +56,16 @@ Fixed, with no nodes:
 3. The display transform, for a log input only: `x(1 + x/36)/(1 + x)`, so
    scene light 6 (5 stops over grey) is white, then gamma 1/2.4. Grey comes
    out at 0.46. A `rec709` input goes straight back with gamma 1/2.4.
-4. Lift, gain, gamma, offset, then contrast about the pivot.
-5. Curves, then saturation, then everything is clipped to 0 to 1.
-6. The look, sampled from its `.cube` and mixed by `lookMix`.
+4. The ASC CDL.
+5. Lift, gain, gamma, offset, then contrast about the pivot.
+6. Highlights, shadows, whites and blacks.
+7. Curves, then the colour wheels, then the hue and saturation curves.
+8. Vibrance, then saturation, then everything is clipped to 0 to 1.
+9. The library LUT, mixed by `lutMix`, then the look, mixed by `lookMix`.
+10. The finishing filters, after the LUT (§7).
+
+Steps 1 to 9 are the LUT. A new setting slots in between the old ones, so
+a grade made before #560 bakes the same file it did.
 
 A setting at its default is skipped, so the identity grade bakes an exact
 identity LUT (a test checks it point by point).
@@ -138,3 +157,23 @@ Silicon), the median of 11 grades after the first:
 About 40 ms of what's left is ffmpeg starting (20 ms) and reading the
 `.cube` (20 ms). The first still of a moment also decodes it, so it costs
 what it did before.
+
+## 7. Finishing
+
+Built in #563 ([COLOUR_PLAN.md F3](./COLOUR_PLAN.md#f3-film-finishing-563)).
+
+## 8. Reference match
+
+Built in #561 ([COLOUR_PLAN.md F1](./COLOUR_PLAN.md#f1-reference-match-engine-561)).
+
+## 9. Scopes and match metrics
+
+Built in #564 ([COLOUR_PLAN.md F4](./COLOUR_PLAN.md#f4-scopes-and-match-metrics-564)).
+
+## 10. The LUT library and interchange files
+
+Built in #565 ([COLOUR_PLAN.md F5](./COLOUR_PLAN.md#f5-agent-surface-565)).
+
+## 11. The colour tab
+
+Built in #566 ([COLOUR_PLAN.md F6](./COLOUR_PLAN.md#f6-colour-tab-566)).

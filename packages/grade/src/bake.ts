@@ -12,7 +12,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Grade } from "./index.ts";
+import { finishFilter } from "./finish.ts";
+import { FINISH_KEYS, type Grade } from "./index.ts";
 import { apply, DECODE, TO_709, type V3 } from "./inputs.ts";
 
 /** A parsed `.cube`: `size` points a side, red changing fastest. */
@@ -212,18 +213,40 @@ const quoted = (path: string) =>
 /**
  * The filters that apply a grade's LUT: the picture to RGB with its YUV
  * matrix spelled out (Rec.2020 for Apple Log, Rec.709 for the rest), the
- * LUT, and back to BT.709 YUV, labelled so.
+ * LUT, `finish` (the finishing filters, on the same 16-bit RGB), and back to
+ * BT.709 YUV, labelled so.
  */
-export function gradeFilter(lut: string, input: Grade["input"]): string {
+export function gradeFilter(lut: string, input: Grade["input"], finish = ""): string {
   return [
     `scale=in_color_matrix=${input === "applelog" ? "bt2020" : "bt709"}`,
     "format=gbrp16le",
     `lut3d=file=${quoted(lut)}:interp=trilinear`,
+    finish,
     "scale=out_color_matrix=bt709:out_range=tv",
     "format=yuv420p",
     "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
-  ].join(",");
+  ]
+    .filter(Boolean)
+    .join(",");
 }
 
-/** The filters for grade `g`, its LUT baked if it isn't yet. */
-export const graded = (g: Grade, looks?: string) => gradeFilter(gradeLut(g, looks), g.input);
+export type GradedOptions = {
+  /** The user's LUT library, where `g.lut` is found (`<home>/luts`). */
+  luts?: string;
+  /** The picture's width where the filters run, for the finishing radii; 1920 if not given. */
+  width?: number;
+  /** Keeps the finishing's graph labels apart between clips in one graph. */
+  tag?: string;
+};
+
+/** The filters for grade `g`, its LUT baked if it isn't yet, then its finishing. */
+export function graded(g: Grade, looks?: string, opts: GradedOptions = {}): string {
+  const finish = finishFilter(
+    Object.fromEntries(FINISH_KEYS.map((k) => [k, g[k]])) as Pick<
+      Grade,
+      (typeof FINISH_KEYS)[number]
+    >,
+    { width: opts.width ?? 1920, tag: opts.tag ?? "g" },
+  );
+  return gradeFilter(gradeLut(g, looks), g.input, finish);
+}

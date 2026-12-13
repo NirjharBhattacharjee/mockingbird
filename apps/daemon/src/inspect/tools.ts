@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { checkGrade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
-import { LOOKS } from "../guide.ts";
+import { LOOKS, userLuts } from "../guide.ts";
 import { items, seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { requireFile } from "../runtime.ts";
@@ -53,7 +53,10 @@ export const inspectTools: Tool[] = [
       const from = seconds(a.from) ?? 0;
       const g = a.grade === undefined ? undefined : checkGrade(a.grade);
       if (g && !g.ok) throw new Error(`grade: ${g.error}`);
-      const sdr = [toSdrFor(info.transfer), g?.ok && graded(g.grade, LOOKS)].filter(Boolean);
+      const sdr = [
+        toSdrFor(info.transfer),
+        g?.ok && graded(g.grade, LOOKS, { luts: userLuts() }),
+      ].filter(Boolean);
       return scopes(file, info.size, {
         from,
         to: Math.min(seconds(a.to) ?? info.seconds, info.seconds),

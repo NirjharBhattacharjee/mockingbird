@@ -4,9 +4,16 @@
  * names its parameters with their ranges and builds the ffmpeg filter that
  * render puts on a clip's picture or sound.
  */
-import { checkGrade, GRADE_DEFAULTS, GRADE_RANGES, type Grade } from "@mockingbird/grade";
+import {
+  checkGrade,
+  GRADE_ABOUT,
+  GRADE_DEFAULTS,
+  GRADE_RANGES,
+  GRADE_TEXT_DEFAULTS,
+  type Grade,
+} from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
-import { LOOKS } from "../guide.ts";
+import { LOOKS, userLuts } from "../guide.ts";
 import { quoted } from "../inspect/probe.ts";
 
 type Param = { min: number; max: number; default: number; about: string };
@@ -38,33 +45,27 @@ export type Effect = { name: string } & Record<string, unknown>;
 
 export const f = (n: number) => String(Math.round(n * 10000) / 10000);
 
-const GRADE_ABOUT: Record<string, string> = {
-  exposure: "stops in linear light; +1 doubles it",
-  temperature: "warmer above 0, cooler below",
-  tint: "magenta above 0, green below",
-  contrast: "about pivot; 1 leaves it",
-  pivot: "the level contrast turns about",
-  saturation: "0 is black and white",
-  lookMix: "how much of the look",
-};
-
 export const EFFECTS: Record<string, Entry> = {
   grade: {
     kind: "video",
     about:
-      'The whole grade baked into one LUT (docs/COLOUR.md): input is the camera\'s log ("rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), then exposure, temperature, tint, lift/gamma/gain/offset (R, G, B and M for master), contrast, curves, saturation and a look. curve, curveR, curveG, curveB: up to 16 points "x/y" from 0 to 1, rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. Anything left out is the identity',
+      'The whole grade (docs/COLOUR.md), in a fixed order: input (the camera\'s log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gamma/gain/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, saturation, a library LUT (lut, lutMix) and a look, all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity',
     params: Object.fromEntries(
       Object.entries(GRADE_RANGES).map(([k, r]) => [
         k,
-        { ...r, about: GRADE_ABOUT[k] ?? (k.endsWith("M") ? "all channels" : "one channel") },
+        { ...r, about: GRADE_ABOUT[k as keyof Grade] },
       ]),
     ),
-    texts: { input: "rec709", curve: "", curveR: "", curveG: "", curveB: "", look: "" },
+    texts: { ...GRADE_TEXT_DEFAULTS },
     check: (given) => {
       const r = checkGrade(given);
       return r.ok ? undefined : r.error;
     },
-    build: (p, s) => graded({ ...GRADE_DEFAULTS, ...p, ...s } as Grade, LOOKS),
+    build: (p, s, c) =>
+      graded({ ...GRADE_DEFAULTS, ...p, ...s } as Grade, LOOKS, {
+        luts: userLuts(),
+        width: c.width,
+      }),
   },
   color: {
     kind: "video",
