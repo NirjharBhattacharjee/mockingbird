@@ -218,10 +218,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(await panelAt(1025)).toBeGreaterThanOrEqual(360);
   }, 30_000);
 
-  // Known: the pinned Chrome matches Tailwind's `max-lg` (width < 64rem - .001px) at exactly
-  // 1024 px, so thread-view.tsx hides the panel while the shell thinks the window is wide.
-  // `not-lg:` there would fix it. Drop `.failing` once it does.
-  test.failing("at exactly 1024 px the video panel is at least 360 px wide", async () => {
+  // The pinned Chrome matched Tailwind's `max-lg` (width < 64rem - .001px) at exactly 1024 px, so
+  // the panel was hidden while the shell thought the window wide. index.css now defines `max-lg`
+  // as the opposite of the JS query.
+  test("at exactly 1024 px the video panel is at least 360 px wide", async () => {
     expect(await panelAt(1024)).toBeGreaterThanOrEqual(360);
   }, 30_000);
 
