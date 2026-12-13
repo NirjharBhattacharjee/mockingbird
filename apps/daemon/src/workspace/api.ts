@@ -197,11 +197,13 @@ export function api(
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;
       const dir = newThread(project.dir, name, threadsHome(ctx.home));
-      // Numbered, so two started in a row can be told apart (#410).
-      const taken = new Set(ws.threads(project.id).map((x) => x.title));
+      // Numbered, so two started in a row can be told apart (#410). The side chat isn't in
+      // the list: it takes no number and isn't counted, so the ones listed never skip one.
+      const listed = ws.threads(project.id).filter((x) => !x.side);
+      const taken = new Set(listed.map((x) => x.title));
       let k = taken.size + 1;
       while (taken.has(`New thread ${k}`)) k++;
-      const title = str(n.title) ? titleOf(n.title) : `New thread ${k}`;
+      const title = str(n.title) ? titleOf(n.title) : side ? "New thread" : `New thread ${k}`;
       ws.addThread({ id: name, projectId: project.id, name, dir, title, side, ...s });
       ws.touchThread(name);
       ctx.changed();

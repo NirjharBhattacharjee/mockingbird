@@ -71,3 +71,17 @@ test("a thread started in a project whose folder is gone says so, and the open p
   await until(() => states.at(-1)?.projects[0]?.missing === true);
   expect(states.at(-1)?.projects[0]?.threads).toEqual([]);
 });
+
+test("the side chat takes no number, so the threads in the list count 1, 2", async () => {
+  const { call, project, states, until } = await start();
+  const threads = `/api/projects/${project}/threads`;
+  const first = (await call(threads, {})).json.thread;
+  const chat = (await call(threads, { side: true })).json.thread;
+  const second = (await call(threads, {})).json.thread;
+  await until(() => states.at(-1)?.projects[0]?.threads.length === 3);
+  const titles = new Map(states.at(-1)?.projects[0]?.threads.map((t) => [t.id, t.title]));
+  expect(titles.get(first as string)).toBe("New thread 1");
+  expect(titles.get(second as string)).toBe("New thread 2");
+  // Still unnamed, so its first message names it as it does any thread.
+  expect(titles.get(chat as string)).toBe("New thread");
+});
