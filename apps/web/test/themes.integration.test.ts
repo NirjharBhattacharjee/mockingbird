@@ -53,8 +53,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("themes", () => {
     await page.until(`document.documentElement.dataset.ready === "true"`);
     // What an earlier test saved, such as a folded list, is forgotten.
     await page.eval(`localStorage.clear()`);
-    await page.eval("location.reload()");
-    await page.until(`document.documentElement.dataset.ready === "true"`);
+    // The old page is marked, so the wait can't be answered by it before the reload starts.
+    await page.eval("window.old = true; location.reload()");
+    await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
     return page;
   };
 
