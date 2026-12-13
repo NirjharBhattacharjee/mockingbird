@@ -104,6 +104,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
     await keydown(page, `document.querySelector("#typed")`, `{ key: "s" }`);
     await Bun.sleep(200);
     expect(await clips(page)).toBe(before);
+    // So does a control with focus: S on a button or a slider splits nothing.
+    await page.eval(`document.body.append(Object.assign(document.createElement("button"), { id: "own" }))`);
+    await keydown(page, `document.querySelector("#own")`, `{ key: "s" }`);
+    await Bun.sleep(200);
+    expect(await clips(page)).toBe(before);
     await keydown(page, "document.body", `{ key: "s" }`);
     await page.until(
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 1}`,
