@@ -45,7 +45,9 @@ because the desktop app starts the engine on a new port each launch and a
 browser keeps local storage per port. A change is sent 400 ms after the
 last one, so a drag is one save. Local storage keeps a copy, read before
 anything is drawn so the theme doesn't flash; the engine's object wins
-once it answers, and the page waits at most a second for it.
+once it answers, and the page waits at most a second for it. The layout
+is one setting per field (`layout.side`, `layout.dock`, and so on), so a
+window with an old copy saves only the field it changed.
 
 **One editor.** `lib/editor.tsx` holds what the player, the timeline and
 the versions share (where the player is, what's selected, the one change
