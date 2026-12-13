@@ -83,5 +83,21 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
 
 ## 6. Review tab
 
-Not built yet (task 9). `components/dock/review-tab.tsx` shows the
-versions as they are.
+Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
+`components/dock/review-tab.tsx` shows `Versions` with `strip`.
+
+- **The strip** (`components/video/strip.tsx`) is the versions, newest
+  first, as a row of pictures with a title and a time under each. The first
+  of the picked version's changes with a before and after is shown in a
+  wipe, and the others in the list beside it pick theirs. The pictures come
+  before the words, and the wipe is as tall as the dock leaves room for
+  under its tabs and the strip (it reads `--dock-h`). A change with only
+  one still shows it alone. "Go back to this" and the notes about keeping
+  are the list's own.
+- **The wipe** (`Wipe` in `components/video/compare.tsx`) is the picture
+  with the before cut to the left of a handle. A press anywhere in the
+  frame takes the handle there and a drag follows the pointer, with
+  pointer capture and no easing. The handle is a `role="slider"` (0 to 100,
+  the share of the before picture): the arrows move it 2, Shift 10, Home
+  and End to either side. The larger comparison in a dialog uses the same
+  wipe.

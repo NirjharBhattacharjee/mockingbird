@@ -87,10 +87,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(text).toContain("Show all 5 changes");
 
     await page.eval(`${PANEL}.querySelector('button[aria-label^="Compare"]').click()`);
-    await page.until(`document.querySelector('[role="dialog"] input[type="range"]')`);
-    expect(await page.eval<string>(`document.querySelector('[role="dialog"] input').value`)).toBe(
-      "50",
-    );
+    await page.until(`document.querySelector('[role="dialog"] [role="slider"]')`);
+    expect(
+      await page.eval<string>(
+        `document.querySelector('[role="dialog"] [role="slider"]').getAttribute("aria-valuenow")`,
+      ),
+    ).toBe("50");
     await shot(page, "compare");
     await page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
     await page.until(`!document.querySelector('[role="dialog"]')`);

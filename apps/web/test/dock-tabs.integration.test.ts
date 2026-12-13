@@ -109,4 +109,41 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 1}`,
     );
   }, 30_000);
+
+  test("a version's before and after wipe with the handle, and with the arrow keys", async () => {
+    const page = await open("review");
+    const handle = `document.querySelector('#dock-panel [role="slider"]')`;
+    await page.until(handle);
+    const value = () => page.eval<number>(`Number(${handle}.getAttribute("aria-valuenow"))`);
+    expect(await value()).toBe(50);
+    expect(
+      await page.eval<number>(`document.querySelectorAll("#dock-panel [data-version]").length`),
+    ).toBeGreaterThan(1);
+    await shot(page, "review-tab.png");
+
+    // The handle follows the pointer, in steps, until it's let go.
+    const at = await centre(page, handle);
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    for (const dx of [20, 40, 60]) await page.mouse("move", at.x + dx, at.y);
+    await page.mouse("up", at.x + 60, at.y);
+    expect(await value()).toBeGreaterThan(55);
+    const dragged = await value();
+
+    // The arrows move it 2%, Shift 10%, End to the far side.
+    await page.eval(`${handle}.focus()`);
+    await keydown(page, handle, `{ key: "ArrowLeft" }`);
+    expect(await value()).toBe(dragged - 2);
+    await keydown(page, handle, `{ key: "ArrowLeft", shiftKey: true }`);
+    expect(await value()).toBe(dragged - 12);
+    await keydown(page, handle, `{ key: "End" }`);
+    expect(await value()).toBe(100);
+
+    // Another version, another picture to compare.
+    await page.eval(`document.querySelector('#dock-panel [data-version="v2"]').click()`);
+    await page.until(
+      `document.querySelector('#dock-panel [data-version="v2"]').getAttribute("aria-pressed") === "true"`,
+    );
+    expect(await value()).toBe(50);
+  }, 30_000);
 });
