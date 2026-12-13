@@ -26,7 +26,9 @@ are and stay usable without it.
   turns. How the shell works is in [WORKSPACE_SHELL.md](./WORKSPACE_SHELL.md).
 - **Projects.** A project is a folder holding one video or several, with the
   footage, assets and renders they use, and its versions in a hidden folder.
-  Opening a folder that's already open goes to it. Archiving, asked first,
+  Opening a folder that's already open goes to it. A folder with projects
+  inside it is refused before anything is written there, and one that can't
+  be versioned is left as it was. Archiving, asked first,
   takes a project off the list until Archived projects brings it back. One
   whose folder moved says so, and Find its folder opens it where it is now.
 - **Threads.** A conversation with an agent about a video, on its own copy of

@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
@@ -58,6 +66,15 @@ export const projectsHome = () =>
 /** The most bytes a file system takes in one folder's name. */
 const NAME_MAX = 255;
 const TOO_LONG = "That name is too long. Use a shorter one.";
+
+/** Takes away what a project that couldn't be made left. One that won't go never hides why it couldn't. */
+const undo = (path: string) => {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch {
+    // Still there: the reason the project wasn't made is what the user is told.
+  }
+};
 
 const isA = (path: string, what: "isFile" | "isDirectory") =>
   statSync(path, { throwIfNoEntry: false })?.[what]() ?? false;
@@ -151,14 +168,17 @@ export function createProject(
   }
   try {
     for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
+    const top = initProject(dir);
+    addVideo(top, clean);
+    return ws.addProject({ id: projectId(top), name: clean, dir: top });
   } catch (error) {
+    // Nothing was there before, so a project that couldn't be made leaves nothing: a folder
+    // left half made would hold the name, and the next try would be told it's taken.
+    undo(dir);
     // A short name can still make a path longer than the system takes.
     if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") throw new Refuse(400, TOO_LONG);
     throw error;
   }
-  const top = initProject(dir);
-  addVideo(top, clean);
-  return ws.addProject({ id: projectId(top), name: clean, dir: top });
 }
 
 /**
@@ -191,7 +211,8 @@ function anchor(file: string, top: string): void {
 /**
  * Adds a folder that already holds an edit as a project: versions it as it
  * is, and lists it. Nothing in it moves. Refuses what `initProject` refuses
- * (a folder in someone's own repository, Desktop or Documents themselves).
+ * (a folder in someone's own repository, one with projects in it, Desktop or
+ * Documents themselves), and one that can't be versioned is left as it was.
  * A project whose folder was moved or renamed is the same project at its
  * new place; a copy of one that's still there is a project of its own.
  * An archived project whose folder is added again is back in the list.
@@ -208,6 +229,8 @@ function adopt(ws: Workspace, folder: string): WorkspaceProject {
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     throw new Error(`${folder} isn't a folder.`);
   }
+  const real = realpathSync.native(folder);
+  const fresh = !existsSync(join(real, ".git"));
   const top = initProject(folder);
   // A thread's folder keeps its versions in its project's, so its `.git` is a file (#443).
   if (isA(join(top, ".git"), "isFile")) {
@@ -225,9 +248,16 @@ function adopt(ws: Workspace, folder: string): WorkspaceProject {
     return ws.moveProject(id, top);
   }
   if (twin) id = ownCopy(top);
-  for (const { file } of videos(top)) anchor(file, top);
-  saveNow(top, "Added to mockingbird");
-  return ws.addProject({ id, name: basename(top), dir: top });
+  try {
+    for (const { file } of videos(top)) anchor(file, top);
+    saveNow(top, "Added to mockingbird");
+    return ws.addProject({ id, name: basename(top), dir: top });
+  } catch (error) {
+    // Versions were started in this folder just now, and it didn't become a project. Left
+    // there, they'd make every folder inside it part of a project that isn't in the list.
+    if (fresh && top === real) undo(join(top, ".git"));
+    throw error;
+  }
 }
 
 /** The project `which` names: its id, its folder, or its name. */

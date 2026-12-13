@@ -1,9 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newThread } from "@mockingbird/versions";
-import { createProject, threadsHome, workspaceDb } from "../src/workspace/projects.ts";
+import {
+  adoptProject,
+  createProject,
+  threadsHome,
+  workspaceDb,
+} from "../src/workspace/projects.ts";
 
 /** Starting a project and its first threads, as the QA pass of #559 found them broken. */
 
@@ -21,6 +26,8 @@ const db = (home: string) => {
   open.push(ws);
   return ws;
 };
+/** A repository of someone's own, with nothing saved in it. */
+const repository = (dir: string) => Bun.spawnSync(["git", "init", "-q", dir]);
 afterEach(() => {
   for (const ws of open.splice(0)) ws.close();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -37,3 +44,38 @@ test.skipIf(process.platform === "win32")(
     expect(existsSync(join(dir, "videos", p.name, "project.json"))).toBe(true);
   },
 );
+
+test("a folder that holds projects is never made one, and nothing is written into it", () => {
+  const home = temp();
+  const ws = db(home);
+  const parent = temp();
+  const one = createProject(ws, "One", parent);
+  const HOLDS = "already has projects in it. Open one of them instead.";
+  expect(() => adoptProject(ws, parent)).toThrow(HOLDS);
+  expect(existsSync(join(parent, ".git"))).toBe(false);
+  // Made one, it would be the project every new one in that folder is refused for being inside.
+  expect(createProject(ws, "Two", parent).name).toBe("Two");
+  // Where mockingbird keeps the threads, and its own folder around that, hold projects' edits too.
+  newThread(one.dir, "t-1", threadsHome(home));
+  for (const folder of [threadsHome(home), home]) {
+    expect(() => adoptProject(ws, folder)).toThrow(HOLDS);
+    expect(existsSync(join(folder, ".git"))).toBe(false);
+  }
+  expect(ws.projects().map((p) => p.name)).toEqual(["Two", "One"]);
+});
+
+test("a folder that couldn't be made a project is left as it was", () => {
+  const ws = db(temp());
+  // A repository of someone's own inside it, with nothing saved yet, is what stops the first version.
+  const folder = join(temp(), "Trip");
+  mkdirSync(join(folder, "notes"), { recursive: true });
+  repository(join(folder, "notes"));
+  expect(() => adoptProject(ws, folder)).toThrow("couldn't keep versions there");
+  expect(readdirSync(folder)).toEqual(["notes"]);
+  // And a new project that can't be made leaves no folder with its name taken.
+  const own = temp();
+  repository(own);
+  expect(() => createProject(ws, "Film", own)).toThrow("inside another repository");
+  expect(readdirSync(own)).toEqual([".git"]);
+  expect(ws.projects()).toEqual([]);
+});
