@@ -4,13 +4,14 @@ import { join } from "node:path";
 import { buildPage, launch, type Page } from "./browser.ts";
 
 /**
- * The Colour tab's number fields (#559), in
+ * The Colour tab's number fields and its controls shut mid-change (#559), in
  * the pinned headless Chrome on the in-page fake server (`?fake`). The grade
  * ops the page sends are read from `window.fakeGradeOps`.
  */
 
 type Op = { op: string; id: string; grade: Record<string, unknown> | null };
 const ops = (page: Page) => page.eval<Op[]>("window.fakeGradeOps");
+const SLIDER = `document.querySelector('[role="slider"][aria-label="Exposure"]')`;
 const EXPOSURE = `document.querySelector('[aria-label="Exposure, as a number"]')`;
 const key = (page: Page, k: string) =>
   page.eval(
@@ -113,5 +114,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
       await key(page, "Escape");
     }
     expect(await ops(page)).toHaveLength(1);
+  }, 30_000);
+
+  test("a change started when the agent starts working is put back, not left on screen", async () => {
+    const page = await open("t2");
+    const box = await page.eval<{ x: number; y: number; w: number }>(`(() => {
+      const b = ${SLIDER}.getBoundingClientRect();
+      return { x: b.left, y: b.top + b.height / 2, w: b.width };
+    })()`);
+    await page.mouse("move", box.x + box.w / 2, box.y);
+    await page.mouse("down", box.x + box.w / 2, box.y);
+    await page.mouse("move", box.x + box.w * 0.8, box.y);
+    await page.until(`${SLIDER}.getAttribute("aria-valuenow") !== "0"`);
+    // The agent starts, as a message sent in the middle of the drag does.
+    await page.type("#message", "Make it warmer");
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Send").click()`,
+    );
+    await page.until(`${SLIDER}.getAttribute("aria-disabled") === "true"`);
+    await page.mouse("move", box.x + box.w * 0.9, box.y);
+    await page.mouse("up", box.x + box.w * 0.9, box.y);
+    await Bun.sleep(300);
+    expect(await page.eval<string>(`${SLIDER}.getAttribute("aria-valuenow")`)).toBe("0");
+    expect(await field(page)).toBe("0");
+    expect(await ops(page)).toEqual([]);
   }, 30_000);
 });

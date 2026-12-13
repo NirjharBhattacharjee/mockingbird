@@ -71,15 +71,17 @@ function Grading() {
   const working = thread.running || thread.waiting;
   const off = working;
 
-  // What the server saved (or the agent set) shows as soon as it comes, and on a no.
-  const savedKey = `${clip.id}|${JSON.stringify(saved)}|${hand.error ?? ""}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for the clip, its grade and a no.
+  // What the server saved (or the agent set) shows as soon as it comes, and on a no. When
+  // the agent starts, a change still being made is dropped, as it can't be saved.
+  const savedKey = `${clip.id}|${JSON.stringify(saved)}|${hand.error ?? ""}|${off}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for the clip, its grade, a no and `off`.
   useEffect(() => {
     now.current = saved;
     setMine({ id: clip.id, g: saved });
   }, [savedKey]);
 
   const live = (p: Partial<Grade>) => {
+    if (off) return;
     now.current = { ...now.current, ...p };
     setMine({ id: clip.id, g: now.current });
   };
