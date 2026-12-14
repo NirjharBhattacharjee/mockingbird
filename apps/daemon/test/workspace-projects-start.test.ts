@@ -62,6 +62,11 @@ test("a folder that holds projects is never made one, and nothing is written int
     expect(existsSync(join(folder, ".git"))).toBe(false);
   }
   expect(ws.projects().map((p) => p.name)).toEqual(["Two", "One"]);
+  // A project in the list is found however deep it is, past where the folders are looked through.
+  const far = temp();
+  createProject(ws, "Deep", join(far, "a", "b", "c"));
+  expect(() => adoptProject(ws, far)).toThrow(HOLDS);
+  expect(existsSync(join(far, ".git"))).toBe(false);
 });
 
 test("a folder that couldn't be made a project is left as it was", () => {

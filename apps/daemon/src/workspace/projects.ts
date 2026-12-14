@@ -150,12 +150,12 @@ export function createProject(
   // Said here, in words, before the file system says it with the whole path (#412).
   if (Buffer.byteLength(clean) > NAME_MAX) throw new Refuse(400, TOO_LONG);
   const dir = join(parent, clean);
-  if (existsSync(dir)) {
-    throw new Refuse(
+  const taken = () =>
+    new Refuse(
       400,
       `There's already a folder called ${clean}. Pick another name, or open that folder.`,
     );
-  }
+  if (existsSync(dir)) throw taken();
   // A folder inside a project is part of that project, so a new one there would change it.
   let exists = parent;
   while (!existsSync(exists) && dirname(exists) !== exists) exists = dirname(exists);
@@ -165,6 +165,17 @@ export function createProject(
       400,
       `That folder is inside the project ${basename(around)}. Pick a folder that isn't in a project.`,
     );
+  }
+  try {
+    // Made here or not at all: a folder someone else made since the look above is theirs,
+    // and a failure below must never take it away.
+    mkdirSync(parent, { recursive: true });
+    mkdirSync(dir);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "EEXIST") throw taken();
+    if (code === "ENAMETOOLONG") throw new Refuse(400, TOO_LONG);
+    throw error;
   }
   try {
     for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
@@ -227,11 +238,18 @@ export function adoptProject(ws: Workspace, folder: string): WorkspaceProject {
 
 function adopt(ws: Workspace, typed: string): WorkspaceProject {
   // The page's dialog takes a path as it's typed, and no shell has read its `~` as the home folder.
-  const folder = typed.replace(/^~(?=$|[/\\])/, () => homedir());
+  // Joined, so on Windows the rest takes the home folder's separators.
+  const folder = /^~(?=$|[/\\])/.test(typed) ? join(homedir(), typed.slice(1)) : typed;
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     throw new Error(`${folder} isn't a folder.`);
   }
   const real = realpathSync.native(folder);
+  // A project in the list, however deep in the folder: `initProject` looks three folders down.
+  const holds = ws.projects(true).some((p) => {
+    const inner = relative(real, p.dir);
+    return inner !== "" && !/^\.\.([\\/]|$)/.test(inner) && !isAbsolute(inner) && existsSync(p.dir);
+  });
+  if (holds) throw new Error(`${folder} already has projects in it. Open one of them instead.`);
   const fresh = !existsSync(join(real, ".git"));
   const top = initProject(folder);
   // A thread's folder keeps its versions in its project's, so its `.git` is a file (#443).
