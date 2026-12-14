@@ -309,7 +309,7 @@ export function renderGraph(
       : "";
     const [width, height] = size.split("x").map(Number) as [number, number];
     const ctx = { width, height, fps, length: lengthOf(clip), speed: clip.speed ?? 1 };
-    const fx = effectFilters(clip.effects, ctx);
+    const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });
     // A subject mask's video goes through the clip's own speed and framing, so
     // it stays on the person through a crop, a punch-in or a move (#260).
     const effects = (clip.effects ?? []).map((e) => {

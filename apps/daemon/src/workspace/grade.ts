@@ -42,5 +42,11 @@ export function stillGrade(url: URL): string | undefined {
   }
   const r = checkGrade(parsed);
   if (!r.ok) throw new Refuse(400, `That grade can't be used: ${r.error}.`);
-  return graded(r.grade, LOOKS, { luts: userLuts() });
+  // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
+  const w = Math.round(Number(url.searchParams.get("w") ?? 480));
+  return graded(r.grade, LOOKS, {
+    luts: userLuts(),
+    width: Math.round((w * 1.5) / 2) * 2,
+    tag: "s",
+  });
 }

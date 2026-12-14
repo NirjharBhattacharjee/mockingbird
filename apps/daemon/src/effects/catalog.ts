@@ -19,7 +19,15 @@ import { quoted } from "../inspect/probe.ts";
 type Param = { min: number; max: number; default: number; about: string };
 /** What an effect is put on: the picture's size, and how long it lasts in the finished video. */
 /** `speed` is the clip's (default 1): a tracked path's times are the source's, the graph's the output's. */
-export type Ctx = { width: number; height: number; length: number; fps: number; speed?: number };
+export type Ctx = {
+  width: number;
+  height: number;
+  length: number;
+  fps: number;
+  speed?: number;
+  /** Keeps an effect's graph labels apart from other clips' and effects' (the grade's finishing has some); stable across runs. */
+  tag?: string;
+};
 type Entry = {
   kind: "video" | "audio";
   about: string;
@@ -65,6 +73,7 @@ export const EFFECTS: Record<string, Entry> = {
       graded({ ...GRADE_DEFAULTS, ...p, ...s } as Grade, LOOKS, {
         luts: userLuts(),
         width: c.width,
+        tag: c.tag,
       }),
   },
   color: {

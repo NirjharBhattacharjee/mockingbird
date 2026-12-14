@@ -220,7 +220,39 @@ what it did before.
 
 ## 7. Finishing
 
-Built in #563 ([COLOUR_PLAN.md F3](./COLOUR_PLAN.md#f3-film-finishing-563)).
+`packages/grade/src/finish.ts` builds these as ffmpeg filters that go inside
+the grade's filter, right after `lut3d`, on its 16-bit RGB (section 4). Each
+effect is off at amount 0, and with all six off the filter is the one it was
+before finishing existed, byte for byte. In order:
+
+| Effect | What it does | Radius or size |
+|---|---|---|
+| Halation | the light above `halationThreshold`, blurred wider in red (1.4) than green (1) and blue (0.7), tinted from red toward yellow by `halationHue`, added back | `halationRadius` x width |
+| Bloom | the light above `bloomThreshold` through Gaussians at 1, 2 and 4 sigma, weighted 1, 0.5, 0.25, screened on | `bloomRadius` x width |
+| Diffusion | the picture mixed toward a blur of itself, most where it's bright | `diffusionRadius` x width |
+| Vignette | the picture times a gain in light, so `(1 + amount x mask)^(1/2.4)` on the signal; the mask is a closed form of the pixel's place, drawn at an eighth of the size | `vignetteSize`, `vignetteFeather`, `vignetteRoundness` |
+| Grain | fixed-seed noise round grey, blurred to the grain's size, added in proportion to 4x(1-x) | `grainSize` px at 1080p, scaled by width |
+| Sharpen | an unsharp mask on the luma, last | kernel scales with width |
+
+Amount 1 of grain is a standard deviation of 0.1 at mid grey, and 0.19 of
+that at levels 0.05 and 0.95. `grainColor` shifts it from luma noise (the same
+in all three channels) to colour noise at the same total.
+
+Every graph label starts with the caller's tag (`c0g0` for clip 0's first
+effect; `s` for the workspace's still), so two clips in one graph never share
+one, and nothing changes between runs: two renders of a project give
+identical frames. The width a radius goes by is the picture's: the clip's
+size for a render, and 1.5 times the still's width for the workspace's still.
+
+Measured on 10 s of 1080p (a Blender open-movie clip, x264 veryfast), time
+added to the 3.4 s the plain grade takes, at each effect's strongest:
+
+| Halation | Bloom | Diffusion | Vignette | Grain | Sharpen | All six, middle |
+|---|---|---|---|---|---|---|
+| 2.9 s | 8.3 s | 4.6 s | 2.6 s | 5.9 s | 2.2 s | 22.4 s |
+
+`blend`'s expressions run about 100 times slower than its modes, so the
+vignette and the grain use multiply, addition and subtract.
 
 ## 8. Reference match
 
