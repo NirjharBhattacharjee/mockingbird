@@ -81,6 +81,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     ]);
     await Bun.sleep(300);
     expect(await ops(page)).toHaveLength(1);
+    // A fine step up and back down again is a number, never the sentence for a bad one.
+    await page.eval(`${EXPOSURE}.focus()`);
+    const fine = (key: string) =>
+      page.eval(
+        `${EXPOSURE}.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", altKey: true, bubbles: true, cancelable: true }))`,
+      );
+    for (let n = 0; n < 3; n++) await fine("ArrowUp");
+    for (let n = 0; n < 3; n++) await fine("ArrowDown");
+    expect(Number(await field(page))).toBeCloseTo(start + 0.15, 6);
   }, 30_000);
 
   test("Escape puts the saved number back and saves nothing", async () => {

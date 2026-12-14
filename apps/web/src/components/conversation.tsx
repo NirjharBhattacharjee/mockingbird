@@ -24,7 +24,7 @@ export function Conversation(props: {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
-  const sent = useRef<string>(undefined);
+  const sent = useRef(props.items.findLast((i) => i.kind === "user")?.id);
   const last = props.items.length - 1;
   const rows = useMemo(() => steps(props.items), [props.items]);
   const ticking = props.thread.running && !props.thread.waiting;

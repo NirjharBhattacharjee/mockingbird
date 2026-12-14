@@ -69,7 +69,11 @@ export function NumberField(props: {
             if (from === undefined || Number.isNaN(from)) return;
             e.preventDefault();
             const by = step * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
-            type(String(typedNumber(String(from + (e.key === "ArrowUp" ? by : -by)), min, max)));
+            // Rounded: a step back to nought can leave a sum like -8.7e-19, which isn't a
+            // number as anyone types one.
+            const to = Math.round((from + (e.key === "ArrowUp" ? by : -by)) * 1e6) / 1e6;
+            const kept = typedNumber(String(to), min, max);
+            if (typeof kept === "number") type(String(kept));
           }
         }}
         className={cn(
