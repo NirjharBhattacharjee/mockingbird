@@ -307,6 +307,19 @@ look as the reference, a match took 7 to 8 s. About 4 s of that is the
 before and after `compare` (section 9). The sliced distance to the
 reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 
+The test that matters is a different film's look on a different clip. The
+reference is 10 s of Tears of Steel as it is, and the clips are a NASA
+interview (public domain, Wikimedia Commons) and the colour-bars fixture. Left
+to right, reference, before, after:
+
+![A NASA interview matched to Tears of Steel](assets/colour/match-nasa.png)
+![The colour-bars fixture matched to Tears of Steel](assets/colour/match-fixture.png)
+
+The interview went from 11.6 to 1.8 JNDs in 4.4 s; the bars from 18.9 to 3.1
+in 6.6 s. The interview's blue flight suit turns grey, because the reference
+has no saturated blue to match, and lifting its near-black backdrop shows the
+source's 8-bit banding. Check both by eye.
+
 ## 9. Scopes and match metrics
 
 Built in #564 ([COLOUR_PLAN.md F4](./COLOUR_PLAN.md#f4-scopes-and-match-metrics-564)).
