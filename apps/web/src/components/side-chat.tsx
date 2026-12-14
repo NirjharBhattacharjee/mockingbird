@@ -87,6 +87,7 @@ function Chat({ thread, project }: { thread: Thread; project: Project }) {
       className="flex min-h-0 flex-1 flex-col transition-opacity duration-(--dur-2) ease-(--ease-out) starting:opacity-0"
     >
       <Conversation
+        key={thread.id}
         thread={thread}
         items={items}
         label="Side chat"

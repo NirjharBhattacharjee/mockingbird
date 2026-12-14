@@ -170,7 +170,13 @@ export function ThreadView(props: {
               panel && view === "video" && "max-lg:hidden",
             )}
           >
-            <Conversation thread={thread} items={props.items} outputs={video.video?.outputs}>
+            <Conversation
+              // New for each thread: where one was scrolled to says nothing about the next.
+              key={thread.id}
+              thread={thread}
+              items={props.items}
+              outputs={video.video?.outputs}
+            >
               {props.items.length === 0 && (
                 <Empty
                   icon={<Film />}

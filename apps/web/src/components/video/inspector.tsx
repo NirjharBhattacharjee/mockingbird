@@ -72,6 +72,11 @@ export function Inspector(props: {
     () => setWhy((w) => (w?.saving && w.id === bar.id ? { ...w, saving: false } : undefined)),
     [is],
   );
+  // A save that left this bar as it was ends too: after the effect above, so one that did
+  // change it has kept the sentence first. The next change to the bar then clears it.
+  useEffect(() => {
+    if (!disabled) setWhy((w) => (w?.saving ? { ...w, saving: false } : w));
+  }, [disabled]);
   // What's typed during a save is checked against the bar as it was before that save lands, a
   // known limit: the server still refuses a change that turns out bad once it does. It's sent
   // even when it matches that bar (`again`), since the save may be what it changes back.

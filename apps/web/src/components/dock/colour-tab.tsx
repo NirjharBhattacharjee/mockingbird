@@ -227,7 +227,8 @@ function Grading() {
             role="tabpanel"
             aria-label={VIEW_NAMES[view]}
             className="flex min-w-0 flex-1 flex-wrap gap-3"
-            key={view}
+            // New for each clip too: a number half typed for one clip is never saved to the next.
+            key={`${view}|${clip.id}`}
           >
             {view === "basic" && (
               <Easy

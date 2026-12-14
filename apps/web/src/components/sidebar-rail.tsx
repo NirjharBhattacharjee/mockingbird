@@ -51,7 +51,8 @@ export function Rail(props: {
       {icon("New project", props.onProject, <Plus />, props.off)}
       {icon("Open a folder", props.onFolder, <FolderOpen />, props.off)}
       {icon(
-        "Side chat",
+        // The name is all a screen reader says of the button, so the dot is in it.
+        props.sideAsks ? "Side chat needs you" : "Side chat",
         props.onChat,
         <span className="relative flex">
           <MessagesSquare />
