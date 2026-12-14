@@ -818,6 +818,155 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "scopes",
   },
   {
+    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also \`residual\` (ΔE2000 between the settings alone and the full match: small means the settings are the match), \`confidence\` of each estimate (low where the reference's shots disagree, so check those by eye), \`checks\` of the LUT, and \`before\` and \`after\` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. Measure the result with \`scopes\` (its \`grade\`, and \`reference\`) before you save it. \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds.",
+    "inputSchema": {
+      "properties": {
+        "base": {
+          "description": "The clip's \`grade\` now (its settings, no \`name\`). Its input, exposure, temperature, tint and finishing are kept. Default: the identity",
+          "type": "object",
+        },
+        "clip": {
+          "description": "The footage to give that look: a video stretch or a still",
+          "properties": {
+            "from": {
+              "description": "Start, in seconds of the file",
+              "type": "number",
+            },
+            "path": {
+              "description": "Absolute path to the file",
+              "type": "string",
+            },
+            "to": {
+              "description": "End, in seconds of the file",
+              "type": "number",
+            },
+          },
+          "required": [
+            "path",
+          ],
+          "type": "object",
+        },
+        "contentTolerance": {
+          "description": "0 to 1 (default 0.5): 0 matches the reference's whole picture, content and all; 1 keeps only what every shot agrees on",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number",
+        },
+        "mode": {
+          "description": "\`editable\` (default): grade settings you can change, with what they can't say kept in a LUT. \`exact\`: the whole match as one LUT, no settings",
+          "enum": [
+            "editable",
+            "exact",
+          ],
+          "type": "string",
+        },
+        "reference": {
+          "description": "The look to match: a video (its shots are read) or a still",
+          "properties": {
+            "from": {
+              "description": "Start, in seconds of the file",
+              "type": "number",
+            },
+            "path": {
+              "description": "Absolute path to the file",
+              "type": "string",
+            },
+            "to": {
+              "description": "End, in seconds of the file",
+              "type": "number",
+            },
+          },
+          "required": [
+            "path",
+          ],
+          "type": "object",
+        },
+        "skinLock": {
+          "description": "0 to 30 (default 4): degrees skin's hue may move",
+          "maximum": 30,
+          "minimum": 0,
+          "type": "number",
+        },
+        "smoothness": {
+          "description": "0 to 1 (default 0.5): 0 follows the samples, 1 is stiff",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number",
+        },
+        "strength": {
+          "description": "0 to 1 (default 1): how much of the match, the LUT's \`lutMix\` and the settings scaled toward none",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number",
+        },
+      },
+      "required": [
+        "reference",
+        "clip",
+      ],
+      "type": "object",
+    },
+    "name": "color_match",
+  },
+  {
+    "description": "The LUT library and colour files. \`list\`: the library's names (a grade's \`lut\` takes one). \`import {path, name?}\`: a .cube (Resolve's 1D shaper and DOMAIN_MIN/MAX too), .3dl or Hald CLUT image (.png, .tif) is saved to the library as a 33-point .cube, replacing one of that name; a CDL (.cdl, .cc, .ccc, or an .edl's *ASC_SOP and *ASC_SAT lines) comes back as \`cdl*\` settings for each correction by its id, to put in a clip's \`grade\`. \`export {grade, path, format}\`: \`cube\` is the grade's colour part (not its finishing) at \`size\` points, \`cdl\` its CDL, refused with the reason when the grade sets more than slope, offset, power and saturation unless \`force\`. \`hald {path, level?}\`: an identity Hald CLUT image, for the user to grade in another app (Photoshop, Lightroom, a phone) and \`import\` back.",
+    "inputSchema": {
+      "properties": {
+        "force": {
+          "description": "export cdl: write the CDL part of a grade that sets more than a CDL holds",
+          "type": "boolean",
+        },
+        "format": {
+          "description": "export: the file's kind",
+          "enum": [
+            "cube",
+            "cdl",
+          ],
+          "type": "string",
+        },
+        "grade": {
+          "description": "export: the \`grade\` effect's settings, no \`name\`",
+          "type": "object",
+        },
+        "level": {
+          "description": "hald: the level, \`level\`³ pixels a side (default 8: 512 by 512, 64 points a channel)",
+          "maximum": 12,
+          "minimum": 2,
+          "type": "integer",
+        },
+        "name": {
+          "description": "import: the library name (lower case, digits, dashes). Default: from the file's name",
+          "type": "string",
+        },
+        "op": {
+          "description": "list: the library's names. import: a .cube, .3dl or Hald CLUT image into the library, or a CDL (.cdl, .cc, .ccc, .edl) as grade settings. export: a grade as a .cube or a CDL. hald: an identity Hald CLUT image to grade in another app",
+          "enum": [
+            "list",
+            "import",
+            "export",
+            "hald",
+          ],
+          "type": "string",
+        },
+        "path": {
+          "description": "import: the file to read. export and hald: the file to write (.cube; .cc, .ccc or .cdl; .png)",
+          "type": "string",
+        },
+        "size": {
+          "description": "export cube: points a side (default 33)",
+          "maximum": 65,
+          "minimum": 2,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "op",
+      ],
+      "type": "object",
+    },
+    "name": "color_lut",
+  },
+  {
     "description": "Measure a file's sound, since you can't listen to it: integrated loudness (aim for -14 LUFS), loudness range, true and sample peak (clipping), and noise floor. With speech: how much of it is speech, and how far under the voice the sound between phrases sits (music under speech: 18 to 24 dB under) and how much of the 1 to 4 kHz speech band it fills. The beat (tempo and where beats fall, to cut on) when there's a steady one: measure the music file itself, since speech over it hides the beat; and the sections where the energy changes for a while. \`from\`/\`to\` (seconds) measure one stretch; times come back from the start of the file.",
     "inputSchema": {
       "properties": {
@@ -1838,6 +1987,72 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
       "content": [
         {
           "text": "File not found at /nonexistent/x.mp4",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {},
+    "name": "color_match",
+    "reply": {
+      "content": [
+        {
+          "text": "reference needs a \`path\`.",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {
+      "path": "/nonexistent/x.mp4",
+      "paths": [
+        "/nonexistent/a.mp4",
+        "/nonexistent/b.mp4",
+      ],
+      "project": "/nonexistent/p.json",
+    },
+    "name": "color_match",
+    "reply": {
+      "content": [
+        {
+          "text": "reference needs a \`path\`.",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {},
+    "name": "color_lut",
+    "reply": {
+      "content": [
+        {
+          "text": "op must be list, import, export or hald.",
+          "type": "text",
+        },
+      ],
+      "isError": true,
+    },
+  },
+  {
+    "args": {
+      "path": "/nonexistent/x.mp4",
+      "paths": [
+        "/nonexistent/a.mp4",
+        "/nonexistent/b.mp4",
+      ],
+      "project": "/nonexistent/p.json",
+    },
+    "name": "color_lut",
+    "reply": {
+      "content": [
+        {
+          "text": "op must be list, import, export or hald.",
           "type": "text",
         },
       ],

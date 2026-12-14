@@ -346,7 +346,40 @@ each averaged over the measured frames with `tmix`, to a new temp folder.
 
 ## 10. The LUT library and interchange files
 
-Built in #565 ([COLOUR_PLAN.md F5](./COLOUR_PLAN.md#f5-agent-surface-565)).
+`color_lut` (`apps/daemon/src/colour/files.ts`) is the way in and out. The
+maths on text is `packages/grade/src/interchange.ts`. The library is
+`<home>/luts/<name>.cube`, a name being lower case, digits and dashes; a
+grade's `lut` names one. A match saves its LUT there as `match-<hash>`.
+
+| File | Reads as | Notes |
+|---|---|---|
+| `.cube` | 33-point `.cube` in the library | Resolve's 1D shaper then the 3D table, `DOMAIN_MIN/MAX`, `LUT_1D_INPUT_RANGE`, a 1D-only file; any size, resampled by trilinear interpolation |
+| `.3dl` | the same | Autodesk's: blue changes fastest. A header line of grid points is optional; the bit depth is the `Mesh in out` line's, else the largest value's (10, 12 or 16). A 12-bit file that never reaches 1023 reads as 10-bit |
+| Hald CLUT `.png`, `.tif` | the same | Level `L` is `L³` pixels a side, `L²` points a channel, red fastest. `hald` writes the identity at level 8 (512 by 512) |
+| `.cdl`, `.cc`, `.ccc`, `.edl` | `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat`, one set per correction by its id | ASC CDL XML in any namespace (`urn:ASC:CDL:v1.2` and the older ones are read by their element names); an EDL's `*ASC_SOP` and `*ASC_SAT` lines are keyed by the event number. Values outside the settings' ranges are refused, naming the id |
+
+An import to the library replaces a LUT of the same name. A CDL is returned,
+not saved: put its settings in a clip's `grade`. `export` writes a grade's
+colour part as a `.cube` (`size` 2 to 65, default 33; the finishing isn't in
+it, and the reply lists what was left out), or its CDL as `.cc`, `.ccc` or
+`.cdl`. A CDL holds only the ten CDL numbers, so a grade that sets anything
+else is refused, naming it, unless `force: true` writes the CDL part alone.
+
+**Hald round trip.** The identity image is 8-bit and made by us: ffmpeg's
+`haldclutsrc` rounds some points down a step, so it isn't the identity at
+8 bits. A Hald image that's 8-bit is read with each point at the value it was
+made from, not at `k / (L² − 1)`. A strong grade (exposure, temperature,
+contrast, saturation and gain) baked to `.cube`, put through ffmpeg's
+`lut3d` on the 8-bit identity image and imported back, against the grade's
+own 33-point `.cube`, over its 35,937 points:
+
+| Reading each point at | ΔE2000 mean | p95 | max |
+|---|---|---|---|
+| `k / (L² − 1)` | 0.47 | 0.71 | 1.47 |
+| the 8-bit value it was made from | 0.15 | 0.28 | 0.85 |
+
+What's left is the 8-bit output. Resampling the 64-point table to 33 points
+costs 0.016 mean and 0.46 max on its own.
 
 ## 11. The colour tab
 

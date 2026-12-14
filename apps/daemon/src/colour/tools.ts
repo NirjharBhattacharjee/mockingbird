@@ -1,8 +1,131 @@
+import { resolve } from "node:path";
+import { checkGrade, MATCH_MODES, MATCH_RANGES, type MatchMode } from "@mockingbird/grade";
+import { userLuts } from "../guide.ts";
+import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
+import { requireFile } from "../runtime.ts";
+import { INPUT } from "./colour.schema.ts";
+import { exportGrade, haldFile, importFile } from "./files.ts";
+import { listLuts } from "./library.ts";
+import { type MatchRequest, matchFiles, type Source } from "./match.ts";
+import { metricWords } from "./report.ts";
 
-/**
- * The colour tools (#565, docs/COLOUR_PLAN.md F5): `color_match`, a
- * reference to a grade, and `color_lut`, the LUT library and interchange
- * files. Empty until F5 lands.
- */
-export const colourTools: Tool[] = [];
+/** A `reference` or `clip` argument: a file and, for a video, the stretch of it. */
+function source(value: unknown, what: string): Source {
+  const a = (value ?? {}) as Record<string, unknown>;
+  if (typeof a.path !== "string" || !a.path) throw new Error(`${what} needs a \`path\`.`);
+  const [from, to] = [seconds(a.from), seconds(a.to)];
+  if (from !== undefined && to !== undefined && !(from < to))
+    throw new Error(`${what} needs from < to, in seconds; got ${from} to ${to}`);
+  return { path: requireFile(resolve(a.path), what), from, to };
+}
+
+/** A grade argument, checked, with a leading `name: "grade"` (an effect pasted whole) let go. */
+function gradeArg(value: unknown, what: string) {
+  const { name, ...rest } = (value ?? {}) as Record<string, unknown>;
+  if (name !== undefined && name !== "grade")
+    throw new Error(`${what} is a grade, not a "${name}" effect.`);
+  const g = checkGrade(rest);
+  if (!g.ok) throw new Error(`${what}: ${g.error}`);
+  return g.grade;
+}
+
+const json = (v: unknown) => JSON.stringify(v, null, 2);
+
+/** The colour tools, with the match that `color_match` runs given, so a test can stand in for it. */
+export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof matchFiles>): Tool[] {
+  return [
+    {
+      name: "color_match",
+      description:
+        "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Nothing is saved to the project: the reply's `effect` is the clip's new `grade`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also `residual` (ΔE2000 between the settings alone and the full match: small means the settings are the match), `confidence` of each estimate (low where the reference's shots disagree, so check those by eye), `checks` of the LUT, and `before` and `after` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. Measure the result with `scopes` (its `grade`, and `reference`) before you save it. `strength` below 1 takes some of it back; `contentTolerance` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds.",
+      inputSchema: INPUT.color_match,
+      run: async (a) => {
+        const mode = (a.mode ?? "editable") as MatchMode;
+        if (!MATCH_MODES.includes(mode))
+          throw new Error(`mode must be one of ${MATCH_MODES.join(", ")}`);
+        const options = {
+          mode,
+          ...Object.fromEntries(
+            (Object.keys(MATCH_RANGES) as (keyof typeof MATCH_RANGES)[]).flatMap((k) =>
+              a[k] === undefined
+                ? []
+                : [[k, within(a[k], MATCH_RANGES[k].min, MATCH_RANGES[k].max, k)]],
+            ),
+          ),
+        };
+        const r = await match({
+          reference: source(a.reference, "reference"),
+          clip: source(a.clip, "clip"),
+          base: a.base === undefined ? undefined : gradeArg(a.base, "base"),
+          options,
+        });
+        return json({
+          effect: { name: "grade", ...r.grade },
+          lut: r.grade.lut ? { name: r.grade.lut, path: r.lutPath } : undefined,
+          residual: r.residual,
+          confidence: r.confidence,
+          checks: r.checks,
+          before: metricWords(r.before),
+          after: metricWords(r.after),
+        });
+      },
+    },
+    {
+      name: "color_lut",
+      description:
+        "The LUT library and colour files. `list`: the library's names (a grade's `lut` takes one). `import {path, name?}`: a .cube (Resolve's 1D shaper and DOMAIN_MIN/MAX too), .3dl or Hald CLUT image (.png, .tif) is saved to the library as a 33-point .cube, replacing one of that name; a CDL (.cdl, .cc, .ccc, or an .edl's *ASC_SOP and *ASC_SAT lines) comes back as `cdl*` settings for each correction by its id, to put in a clip's `grade`. `export {grade, path, format}`: `cube` is the grade's colour part (not its finishing) at `size` points, `cdl` its CDL, refused with the reason when the grade sets more than slope, offset, power and saturation unless `force`. `hald {path, level?}`: an identity Hald CLUT image, for the user to grade in another app (Photoshop, Lightroom, a phone) and `import` back.",
+      inputSchema: INPUT.color_lut,
+      run: async (a) => {
+        const needPath = () => {
+          if (typeof a.path !== "string" || !a.path) throw new Error(`${a.op} needs a \`path\`.`);
+          return resolve(a.path);
+        };
+        switch (a.op) {
+          case "list":
+            return json({ luts: listLuts(), folder: userLuts() });
+          case "import": {
+            const r = await importFile(
+              requireFile(needPath(), "File"),
+              a.name === undefined ? undefined : String(a.name),
+            );
+            return json(
+              r.kind === "lut"
+                ? { ...r, use: `{name: "grade", lut: "${r.name}"}, with lutMix to take some back` }
+                : {
+                    ...r,
+                    use: "each one's settings in a clip's grade effect: edit {op:'set', id, effects:[..., {name:'grade', ...settings}]}",
+                  },
+            );
+          }
+          case "export": {
+            if (a.format !== "cube" && a.format !== "cdl")
+              throw new Error("export needs `format`: cube or cdl.");
+            if (a.grade === undefined) throw new Error("export needs the `grade` to write.");
+            const done = exportGrade(gradeArg(a.grade, "grade"), needPath(), a.format, {
+              size: Math.round(within(a.size, 2, 65, "size", 33)),
+              force: a.force === true,
+            });
+            return json({
+              wrote: done.path,
+              ...(done.left.length ? { left_out: done.left } : {}),
+            });
+          }
+          case "hald": {
+            const level = Math.round(within(a.level, 2, 12, "level", 8));
+            return json({
+              wrote: haldFile(needPath(), level),
+              level,
+              how: "Grade this image in another app with the look you want, save it as a PNG at the same size with no scaling or compression artefacts, then `import` it.",
+            });
+          }
+          default:
+            throw new Error("op must be list, import, export or hald.");
+        }
+      },
+    },
+  ];
+}
+
+/** `color_match`, a reference to a grade, and `color_lut`, the LUT library and interchange files (#565). */
+export const colourTools: Tool[] = colourToolsWith(matchFiles);
