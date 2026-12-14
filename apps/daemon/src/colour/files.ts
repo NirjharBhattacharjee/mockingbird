@@ -132,12 +132,13 @@ export async function importFile(path: string, name?: string, dir = userLuts()):
   return { kind: "lut", name: target, path: file, format: ext.slice(1), from };
 }
 
-/** `grade`'s colour part as a `.cube`'s text: everything the LUT holds, without the finishing. */
+/** `grade`'s colour part as a `.cube`'s text: everything the LUT holds, its library LUT included, without the finishing. */
 export const gradeCube = (grade: Grade, size = CANONICAL): string =>
   cube(
     grade,
     grade.look ? parseCube(readFileSync(`${LOOKS}/${grade.look}.cube`, "utf8")) : undefined,
     size,
+    grade.lut ? parseCube(readFileSync(lutPath(grade.lut, userLuts()), "utf8")) : undefined,
   );
 
 /**

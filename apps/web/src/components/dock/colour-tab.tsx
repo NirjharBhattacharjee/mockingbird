@@ -164,16 +164,18 @@ function Grading() {
         over && "outline-2 outline-primary outline-dashed",
       )}
       onDragOver={(ev) => {
-        if (!files(ev) || off) return;
+        if (!files(ev)) return;
+        // Always claim a file, or the browser opens it in place of the workspace.
         ev.preventDefault();
-        setOver(true);
+        if (!off) setOver(true);
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(ev) => {
         setOver(false);
-        const file = ev.dataTransfer.files[0];
-        if (!files(ev) || !file || off) return;
+        if (!files(ev)) return;
         ev.preventDefault();
+        const file = ev.dataTransfer.files[0];
+        if (!file || off) return;
         setView("match");
         void col.drop(file);
       }}

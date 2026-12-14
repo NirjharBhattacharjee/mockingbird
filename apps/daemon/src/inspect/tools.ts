@@ -53,7 +53,9 @@ export const inspectTools: Tool[] = [
       const from = seconds(a.from) ?? 0;
       const g = a.grade === undefined ? undefined : checkGrade(a.grade);
       if (g && !g.ok) throw new Error(`grade: ${g.error}`);
-      const grade = g?.ok ? graded(g.grade, LOOKS, { luts: userLuts() }) : undefined;
+      // Finishing sizes its grain and glow by the picture's width, as render does.
+      const width = Number(info.size.split("x")[0]) || undefined;
+      const grade = g?.ok ? graded(g.grade, LOOKS, { luts: userLuts(), width }) : undefined;
       const sdr = [toSdrFor(info.transfer), grade].filter(Boolean).join(",") || undefined;
       const to = Math.min(seconds(a.to) ?? info.seconds, info.seconds);
       const every = within(a.every, 0.04, 600, "every", 1);

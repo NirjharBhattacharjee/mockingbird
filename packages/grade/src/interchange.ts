@@ -114,7 +114,9 @@ export function read3dl(text: string): Lut {
   const size = Math.round(Math.cbrt(body.length));
   if (size < 2 || size ** 3 !== body.length || body.some((r) => r.length !== 3))
     throw new Error(`A .3dl has a cube of rows (size³); this has ${body.length}.`);
-  const top = Math.max(...body.flat(), header ? ((nums[0] as number[]).at(-1) ?? 0) : 0);
+  const top = body
+    .flat()
+    .reduce((a, v) => Math.max(a, v), header ? ((nums[0] as number[]).at(-1) ?? 0) : 0);
   const bits = mesh?.[2];
   const full =
     bits && bits > 0 && bits <= 16

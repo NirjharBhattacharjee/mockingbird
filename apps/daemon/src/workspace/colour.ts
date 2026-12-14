@@ -64,19 +64,32 @@ const usable = (name: string) => {
 /** `work`'s answer as JSON, a space every few seconds while it's out, so the server doesn't drop it. */
 function slow(work: Promise<unknown>): Response {
   const bytes = new TextEncoder();
+  let beat: ReturnType<typeof setInterval> | undefined;
+  let open = true;
+  // The page may go away mid-match: a write after that throws, and nothing catches it.
+  const send = (c: ReadableStreamDefaultController<Uint8Array>, text: string, end = false) => {
+    if (!open) return;
+    try {
+      c.enqueue(bytes.encode(text));
+      if (end) c.close();
+    } catch {
+      open = false;
+    }
+    if (end || !open) clearInterval(beat);
+  };
   const body = new ReadableStream<Uint8Array>({
     start(c) {
-      const beat = setInterval(() => c.enqueue(bytes.encode(" ")), BEAT_MS);
+      beat = setInterval(() => send(c, " "), BEAT_MS);
       work
         .then(
           (answer) => answer,
           (error) => ({ error: sentence(error) }),
         )
-        .then((answer) => {
-          clearInterval(beat);
-          c.enqueue(bytes.encode(JSON.stringify(answer)));
-          c.close();
-        });
+        .then((answer) => send(c, JSON.stringify(answer), true));
+    },
+    cancel() {
+      open = false;
+      clearInterval(beat);
     },
   });
   return new Response(body, { headers: { "content-type": "application/json" } });

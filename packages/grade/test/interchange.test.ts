@@ -75,6 +75,16 @@ test(".3dl is read with blue fastest, checked against a hand-written file", () =
   near(f([1, 1, 1]), [1, 1, 1]);
 });
 
+test("a 64-point .3dl (786k values) reads without overflowing the stack", () => {
+  const n = 64;
+  const rows: string[] = [];
+  for (let i = 0; i < n ** 3; i++) {
+    const [r, g, b] = [Math.floor(i / n ** 2), Math.floor(i / n) % n, i % n];
+    rows.push([r, g, b].map((v) => Math.round((v * 4095) / (n - 1))).join(" "));
+  }
+  expect(read3dl(rows.join("\n")).size).toBe(n);
+});
+
 test(".3dl without a header or with a Mesh line takes the bit depth from the file", () => {
   const body = HAND.split("\n").slice(1).join("\n");
   near(lutFn(read3dl(body))([0, 0, 1]), [1, 0, 0]);
