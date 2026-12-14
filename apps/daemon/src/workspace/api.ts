@@ -295,7 +295,9 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
-        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output|captions)$/);
+        const seen = url.pathname.match(
+          /^\/api\/threads\/([^/]+)\/(video|still|output|captions|colour)$/,
+        );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
@@ -308,9 +310,8 @@ export function api(
           return await library.get(findProject(held[1] as string), held[2] ?? "", req, url);
         }
         if (req.method !== "POST") throw new Refuse(405, "There's nothing to get at that address.");
-        if (url.pathname === "/api/uploads") {
-          return Response.json(await upload(ctx.home, req, url));
-        }
+        if (url.pathname === "/api/uploads") return Response.json(await upload(ctx.home, req, url));
+        const col = url.pathname.match(/^\/api\/threads\/([^/]+)\/colour\/(reference|match)$/);
         let body: unknown;
         try {
           body = await req.json();
@@ -320,6 +321,11 @@ export function api(
         // Every change is an object; JSON that's null, a string, a number or a list isn't one (#428).
         if (body === null || typeof body !== "object" || Array.isArray(body)) {
           throw new Refuse(400, UNREAD);
+        }
+        if (col) {
+          const t = findThread(decodeURIComponent(col[1] as string));
+          gone.check(t.id);
+          return await side.colour(t, col[2] as string, body);
         }
         return Response.json(await change(url.pathname, body));
       } catch (error) {

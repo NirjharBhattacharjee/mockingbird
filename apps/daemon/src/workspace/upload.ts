@@ -3,11 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { Refuse } from "./runs.ts";
 
-/**
- * Saves a file the page sent under `<home>/uploads/<random>/`, keeping only
- * its name's last part. A page in a plain browser can't give a file's path,
- * so it sends the file itself.
- */
+/** Saves an uploaded file under `<home>/uploads/<random>/`, keeping only its name's last part. */
 export async function upload(home: string, req: Request, url: URL): Promise<{ path: string }> {
   const given = url.searchParams.get("name") ?? "";
   const name = basename(given.replaceAll("\\", "/"))

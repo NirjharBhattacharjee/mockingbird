@@ -1,23 +1,36 @@
 ---
 name: color-grade
-description: Grade a video's colour by measuring it, log footage included. Set the camera's log input, correct exposure, white balance and skin with one `grade` effect per clip, match the shots so cuts don't jump, then mix in a look from five free LUTs (clean, punchy, warm-film, teal-orange, faded). Use on every edit before the final render, when the user asks for a look or a grade, or when the reviewer fails a video on colour.
+description: Grade a video's colour by measuring it, as a colourist does, log footage included. Balance each shot (set the camera's log input, exposure, white balance, tone, skin), match the shots so cuts don't jump, match a reference film frame or still with `color_match`, then add a look from the LUT library or five free LUTs (clean, punchy, warm-film, teal-orange, faded) and finish with grain and glow. Use on every edit before the final render, when the user asks for a look or a grade or gives a reference, or when the reviewer fails a video on colour.
 ---
 
 # Colour grade
 
-You can't judge colour from a few stills, so grade by numbers: `scopes`
-reads the picture the way a colourist reads the scopes, one `grade` effect
-per clip changes it, and `scopes` with that `grade` says whether it worked
-before you save it. Look at `frames` last, to catch what the numbers miss.
+You can't judge colour from a few stills, so grade by numbers. A colourist
+works in four passes, and so do you: **balance** each shot, **match** the
+shots to each other, give the whole a **look**, then **finish** it. `scopes`
+reads the picture, one `grade` effect per clip changes it, `scopes` with that
+`grade` says whether it worked before you save it, and `frames` is last, to
+catch what the numbers miss.
 
 `grade` is every setting in one effect, baked into one LUT (docs/COLOUR.md):
-`input`, `exposure`, `temperature`, `tint`, `lift`/`gamma`/`gain`/`offset`
-with an `R`, `G`, `B` or `M` (master) after each, `contrast` and `pivot`,
-`curve`/`curveR`/`curveG`/`curveB`, `saturation`, `look` and `lookMix`.
-`effects` lists their ranges. The person can change the same grade by hand
-in the workspace's colour tab, so read the clip's effects before you change
-it, and keep what they set unless asked. `color` and `lut` still work on old
-projects; don't add them to a new one.
+
+| Group | Settings | A colourist's name |
+|---|---|---|
+| Input | `input` | camera log to Rec.709 |
+| Light | `exposure`, `temperature`, `tint` | primary correction |
+| Tone | `contrast`, `pivot`, `highlights`, `shadows`, `whites`, `blacks`, `curve`, `curveR/G/B` | Lumetri's basic tab and curves |
+| Wheels | `lift`, `gamma`, `gain`, `offset` (each `R`, `G`, `B`, `M`), `shadowA/B`, `midA/B`, `highA/B`, `zoneBalance` | colour wheels, split toning |
+| CDL | `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat` | the ASC CDL |
+| Secondaries | `hueHue`, `hueSat`, `hueLuma`, `lumaSat`, `satSat` | Resolve's hue and saturation curves |
+| Colour | `vibrance`, `saturation` | |
+| LUTs | `lut`, `lutMix` (a library LUT), `look`, `lookMix` (a free look) | |
+| Finishing | `grain`, `halation`, `bloom`, `vignette`, `diffusion`, `sharpen`, with their shape settings | film finishing |
+
+`effects` lists every setting with its range and default. The person can
+change the same grade by hand in the workspace's colour tab, so read the
+clip's effects before you change it, and keep what they set unless asked.
+`color` and `lut` effects still work on old projects; don't add them to a
+new one.
 
 `edit`'s `set` replaces a clip's whole `effects`, so send its other effects
 along with the grade:
@@ -50,6 +63,8 @@ One number over a whole edit hides a dark shot between two bright ones. If the
 edit crops (`vertical`, `zoom`), render it once ungraded and measure each
 clip's span in that instead: a face that fills a 9:16 frame reads darker
 than the wide shot it came from (0.36 against 0.48 on the #252 vlog).
+Add `detail: true` to see each channel's 1st and 99th percentile (a cast in
+the blacks or the whites), each zone's colour and the colour by hue.
 Write down, per clip:
 
 | Number | In range |
@@ -60,6 +75,7 @@ Write down, per clip:
 | crushed blacks, clipped whites | each under 1% |
 | saturation | 0.15 to 0.35; under 0.08 looks washed out |
 | skin | within 5° of the skin-tone line |
+| blacks and whites' tint (`detail`) | the three channels' 1st percentiles close together, and the 99th too, unless the look wants a tint |
 
 `skin` counts every skin-coloured pixel. With no face in the `frames`,
 it's reading wood, sand or a brown sign, so ignore it for that shot. With
@@ -67,7 +83,7 @@ a face and a lot of brown behind it, the number mixes the two: treat it as
 a rough guide, and judge the face in `frames`.
 
 Low saturation can be the brief: black and white, night, or the `faded`
-look. Then keep it, skip the saturation range here and in step 5, and
+look. Then keep it, skip the saturation range here and in step 2, and
 grade the rest as usual.
 
 Slides, screen recordings and white product shots are mostly white on
@@ -75,46 +91,119 @@ purpose: clipped whites and low saturation there are the page, not a
 fault, and there's often no skin to read. Grade the webcam or the face in them, if there is
 one, and leave the screen's colours alone.
 
-## 2. Correct
+## 2. Balance
 
-One `grade` per clip, set from its numbers. Change one thing and measure
-again with `scopes` and the new `grade`; render a few seconds when it's
-close. The steps below were measured with `color`; `grade`'s `exposure` is
-stops in linear light too, its `contrast` and `saturation` read the same,
-and for white balance use `temperature` (above 0 warms, below cools) and
-`tint`. These are steps that measured well, not formulas:
+One `grade` per clip, set from its numbers, in the order a colourist works:
+light, then tone, then colour. Change one thing and measure again with
+`scopes` and the new `grade`; render a few seconds when it's close. The
+exposure, white balance and contrast steps were measured on the #252 vlog;
+the rest are where to start, so measure each. None is a formula:
 
-- **Exposure.** Mean luma low: `exposure` up in steps of 0.3 stops. Stop
-  when clipped whites pass 1%. On a talking head darkened 1.5 stops, +1.7
-  brought the mean from 0.16 back to 0.51 with nothing clipped.
+- **Exposure.** Mean luma low: `exposure` up in steps of 0.3 stops (in
+  linear light, so +1 doubles it). Stop when clipped whites pass 1%. On a
+  talking head darkened 1.5 stops, +1.7 brought the mean from 0.16 back to
+  0.51 with nothing clipped.
+- **White balance.** Skin more than 5° toward yellow: lower `temperature`
+  below 0, which cools the picture. More than 5° toward red: raise it, which
+  warms it. A green or magenta cast is `tint`. A cast only in the blacks or
+  only in the whites (`detail`'s tint) is not white balance: take it out
+  with `shadowA/B` or `highA/B`, a few hundredths against the cast. (With
+  the old `color`, its kelvin `temperature` runs the other way: raising it
+  cools; on the #252 vlog about 1° of skin per 600 K.)
 - **Contrast.** Spread under 0.6: `contrast` 1.1 to 1.2. Crushed blacks
   over 1%: `gammaM` 1.1 to 1.2 or `liftM` 0.02 to 0.05 lifts them, or lower
   `contrast`.
-- **White balance.** Skin more than 5° toward yellow: lower `temperature`
-  below 0, which cools the picture. More than 5° toward red: raise it, which
-  warms it. A green or magenta cast is `tint`. (With the old `color`, its
-  kelvin `temperature` runs the other way: raising it cools; on the #252
-  vlog about 1° of skin per 600 K.)
-- **Saturation.** Under 0.15: `saturation` 1.1 to 1.4, more the lower it
-  is (1.8 took 0.08 to 0.19 on the vlog below). Raise exposure first,
-  since a dark picture reads as less saturated.
+- **Tone.** The four sliders move one end of the picture and leave the
+  hue alone. `shadows` +100 lifts a level-0.2 pixel by about 0.05 to 0.12 and
+  a level-0.8 one by under a quarter of that; `highlights` is its mirror, so
+  −40 recovers a bright sky without touching the faces. `blacks` and
+  `whites` move the picture's black and white points by up to 0.1 with a soft
+  knee. Use them for a window that's blown or a face in shadow, before a
+  curve.
+- **Saturation.** Under 0.15: `vibrance` 20 to 40 first (it favours dull
+  colours and spares skin), then `saturation` 1.1 to 1.4 if it's still low
+  (1.8 took 0.08 to 0.19 on the vlog below). Raise exposure first, since a
+  dark picture reads as less saturated.
+
+For a handoff from another colourist, `color_lut` `import` reads their
+`.cdl`, `.cc`, `.ccc` or an EDL's CDL lines as `cdlSlope*`, `cdlOffset*`,
+`cdlPower*` and `cdlSat`, one set for each correction by its id; put the
+one for the shot into its `grade`.
 
 ## 3. Match the shots
 
-Measure each corrected clip again. Next to each other, two shots of the
+Measure each balanced clip again. Next to each other, two shots of the
 same scene (the same place and light, the same camera or a second angle on
 it) should be within about 0.05 in mean luma, 0.03 in saturation and 3° in
 skin. A cut to a different picture on purpose (a screen, slides, b-roll, a
-card) keeps its own look. Past
-that, the cut jumps. Move the odd one toward the others, not the others
-toward it. Two cameras or two lighting setups usually need their own
-`temperature`.
+card) keeps its own look. Past that, the cut jumps. Move the odd one toward
+the others, not the others toward it. Two cameras or two lighting setups
+usually need their own `temperature`.
 
-## 4. Add a look
+When setting by hand doesn't close the gap, let `color_match` do it: the
+hero shot is the `reference`, the odd shot is the `clip`, `contentTolerance`
+0.8 (the shots show different things in the same light) and `strength`
+0.7 to 1. Check with `scopes` and `reference` on the hero shot.
+
+## 4. Match a reference
+
+The user gives a frame, a still or a video that has the look they want
+("make it look like this film"). Only measure it; never copy its footage.
+
+1. **Pick the reference frames.** A still is one frame. For a video, `scenes`
+   finds its shots and `frames` shows them: choose the stretch that has the
+   look and leave out titles, credits and black. Give that stretch as the
+   reference's `from` and `to`. `color_match` reads up to 60 frames across
+   its shots, so a trailer's cuts all count.
+2. **Read both.** `scopes` on the clip and on the reference with `detail:
+   true`, or once on the clip with `reference` set, which says in words how
+   far each zone is. The numbers to move are the ones that are out.
+3. **Match.** `color_match {reference, clip, base}` with `base` the clip's
+   grade now (its `input` and exposure are kept; log footage needs its
+   `input` set first). The reply's `effect` is the whole new `grade`.
+   Nothing is saved yet.
+4. **Read the reply.**
+   - `before` and `after`: the first line is the distance in JNDs (a
+     just-noticeable difference, 0.02 in Oklab). Under 1 it isn't noticeable.
+   - `residual`: ΔE2000 between the settings alone and the full match.
+     Under 1, the settings are the match and the LUT adds little. Over
+     about 3, much of the look is in the LUT: fine, but the person can't tune
+     that part by hand.
+   - `confidence`: each estimate from 0 to 1, low where the reference's shots
+     disagree (a trailer cutting between a blue night and an orange
+     interior). Look at the low ones in `frames`, and use `strength` below 1
+     rather than trust them.
+   - `checks`: `folds` over 0 or `monotone: false` means the LUT bends the
+     picture; raise `smoothness` and match again.
+5. **Adjust.** `contentTolerance` up when the reference shows other things
+   than the clip (a green field in the reference makes the clip's grass too
+   green at 0, and ignores it at 1); `skinLock` (degrees skin's hue may move,
+   default 4) down for a face you can't let drift; `strength` 0.6 to 0.8 when
+   it's too much; `mode: exact` for one LUT and no settings.
+6. **Save and re-measure.** Send the `effect` with `edit`'s `set`, then
+   `scopes` with `grade` set to it and `reference` set. Done when the
+   distance is under 1 JND (`scopes` aims under 2 with content balanced),
+   skin is within 5° of the line and nothing clips; then `frames` to look.
+   On a Tears of Steel shot (ungraded) matched to another shot of it through
+   `warm-film`, the distance went from 3.0 to 0.7 JND in a 7.5 s match, with
+   the skin still 9° off the reference's: check skin by eye and `skinLock`. Match one shot, then match the others to
+   it as in step 3.
+
+A film look is mostly where it puts the blacks and whites, the tint of its
+shadows and highlights, and the saturation of a few hues. Those are
+settings (`blacks`, the zone wheels, `hueSat`), so the person can keep them,
+and what settings can't say stays in the LUT, which the library keeps as
+`match-<hash>`. `color_lut` `export` writes the grade as a `.cube` or a
+CDL, and `hald` makes an image to grade in an app like Photoshop and
+`import` back.
+
+## 5. Add a look
 
 One look for the whole video: the same `look` in every clip's `grade`, with
-`lookMix` below 1 to take some of it back. It's applied last, after the
-correction, from this playbook's `luts/` files:
+`lookMix` below 1 to take some of it back. A LUT of your own in the library
+(`color_lut` `list`, `import`) is `lut` and `lutMix` the same way, and goes
+before the look. Both are applied last, after the correction. The free
+looks are this playbook's `luts/` files:
 
 ```json
 { "name": "grade", "exposure": 0.3, "saturation": 1.2, "look": "warm-film", "lookMix": 0.8 }
@@ -154,7 +243,23 @@ Which look, by format (**brief** picks the format):
 If **style-match** measured a reference, its luma, spread and saturation
 set the target instead of the table in step 1.
 
-## 5. Render and check
+## 6. Finish
+
+After the look, the picture gets the texture of film. These are spatial, so
+they run after the LUT and `scopes` reads them little; set them last and
+judge them in `frames`. Starting points, not measured:
+
+- `grain` 0.1 to 0.3 (`grainSize` 1, `grainColor` 0.3) on a vlog or a film
+  look; none on a screen recording.
+- `halation` 0.2 to 0.4 and `bloom` 0.1 to 0.3 on a cinematic look, where
+  bright lights glow; none on slides.
+- `vignette` −0.2 to −0.3 on a face; none on screens. `diffusion` 0.1 to
+  0.2 softens skin on a close-up. `sharpen` 0.3 to 0.6 on a webcam clip that
+  looks soft.
+
+Subtle is the rule: a viewer shouldn't be able to say what was done.
+
+## 7. Render and check
 
 The #252 vlog cut as a vertical short, three shots (a face to camera, a
 sign, a bird in grass), `punchy`, in three rounds:

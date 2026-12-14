@@ -153,8 +153,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.click("", '[aria-label="Fold the list"]');
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
 
-    // Timeline first, with all its rows, and the panel without its timeline.
-    expect(await inPanel('[data-row="Clips"]')).toBe(true);
+    // Timeline first, with all its rows, and the panel without its timeline. The rows come
+    // once the thread's video has loaded, which can be after the list has folded.
+    await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
     await chord(page, "j");
     await page.until(`document.querySelector('#dock-panel [data-row="Sound"]')`);
     expect(await inPanel('[data-row="Clips"]')).toBe(false);

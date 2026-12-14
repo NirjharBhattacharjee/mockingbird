@@ -135,6 +135,15 @@ thread's folder holds links to the project's `footage/` and `assets/`
 finds the same file from any thread, and a file imported later is in every
 thread at once. Imported files are read-only.
 
+The Colour tab (#566) edits the open clip's grade by hand, one control for
+every grade setting, with a wipe against the clip as shot or a reference.
+Dropping a picture or video on it and pressing Match shows the clip matched
+to it at once; Keep saves that as one version. The routes are
+`GET /api/threads/:id/colour` (library LUTs and the references a match can
+use), `POST .../colour/reference` (moves an upload into the project's
+`references/`) and `POST .../colour/match`; the match is refused while the
+agent works. How it works is in [COLOUR.md §11](./COLOUR.md#11-the-colour-tab).
+
 Beside the conversation the page shows the thread's video (#382), from
 `GET /api/threads/:id/video`: its renders (the `render` tool writes
 `<project>-render-N.mp4` beside the project file, and a draft

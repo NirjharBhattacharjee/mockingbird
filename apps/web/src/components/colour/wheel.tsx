@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { NumberField } from "./number";
 import { Slider } from "./slider";
 
-const SIZE = 124;
+export const SIZE = 124;
 const NAMES: Record<WheelName, string> = {
   lift: "Lift",
   gamma: "Gamma",
@@ -41,30 +41,36 @@ function paintWheel(canvas: HTMLCanvasElement) {
 }
 
 /**
- * One of the four colour wheels. Drag the puck to push the picture's colour
- * that way (Shift for fine), double-click to centre it, or use the arrows
- * (Shift by ten steps, Alt by a tenth). The master slider and the four
- * numbers under it set the same settings.
+ * A colour wheel's disc and puck, for any pair of settings: drag the puck (Shift for fine),
+ * double-click to centre it, or use the arrows (Shift by ten steps, Alt by a tenth). `x` and `y`
+ * are where it sits, the rim at 1, and `onMove` is told where it's put, kept inside the disc.
  */
-export function Wheel(props: {
-  name: WheelName;
-  g: Grade;
-  onLive: (p: Partial<Grade>) => void;
+export function Puck(props: {
+  label: string;
+  /** What the page's tests and styles call it. */
+  name: string;
+  x: number;
+  y: number;
+  /** Said to a screen reader: the settings in words. */
+  said: string;
+  paint: (canvas: HTMLCanvasElement) => void;
+  onMove: (x: number, y: number) => void;
+  onReset: () => void;
   onCommit: () => void;
   disabled?: boolean;
 }) {
-  const { name, g } = props;
+  const { x, y } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number; px: number; py: number; fine: boolean } | null>(null);
+  const { paint } = props;
   useEffect(() => {
-    if (canvas.current) paintWheel(canvas.current);
-  }, []);
-  const [x, y] = puckOf(g, name);
-  const clampDisc = (a: number, b: number): [number, number] => {
+    if (canvas.current) paint(canvas.current);
+  }, [paint]);
+  const to = (a: number, b: number) => {
     const d = Math.hypot(a, b);
-    return d > 1 ? [a / d, b / d] : [a, b];
+    if (d > 1) props.onMove(a / d, b / d);
+    else props.onMove(a, b);
   };
-  const to = (a: number, b: number) => props.onLive(wheelAt(name, ...clampDisc(a, b)));
   const fromPointer = (cx: number, cy: number, fine: boolean) => {
     const box = canvas.current?.getBoundingClientRect();
     if (!box) return;
@@ -72,10 +78,6 @@ export function Wheel(props: {
     const d = drag.current;
     if (fine && d) to(d.px + (cx - d.x) / r / 10, d.py - (cy - d.y) / r / 10);
     else to((cx - box.left - r) / r, (box.top + r - cy) / r);
-  };
-  const reset = () => {
-    const d = GRADE_RANGES[`${name}R`].default;
-    props.onLive({ [`${name}R`]: d, [`${name}G`]: d, [`${name}B`]: d } as Partial<Grade>);
   };
   const key = (e: KeyboardEvent) => {
     const by = 0.02 * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
@@ -87,86 +89,119 @@ export function Wheel(props: {
     };
     const m = moves[e.key];
     if (m) to(x + m[0], y + m[1]);
-    else if (e.key === "Delete" || e.key === "Backspace") reset();
+    else if (e.key === "Delete" || e.key === "Backspace") props.onReset();
     else return;
     e.preventDefault();
   };
-  const label = `${NAMES[name]} wheel`;
-  const said = (["R", "G", "B"] as const).map((c) => `${c} ${g[`${name}${c}`]}`).join(", ");
   const moved = Math.hypot(x, y) > 0.001;
+
+  return (
+    <div
+      role="slider"
+      tabIndex={props.disabled ? -1 : 0}
+      aria-label={props.label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(Math.hypot(x, y) * 100)}
+      aria-valuetext={props.said}
+      aria-disabled={props.disabled}
+      title={`${props.label}: drag the dot, Shift for fine, double-click to centre`}
+      data-wheel={props.name}
+      className={cn(
+        "relative cursor-crosshair touch-none rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
+        props.disabled && "pointer-events-none opacity-50",
+      )}
+      style={{ width: SIZE, height: SIZE }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, y: e.clientY, px: x, py: y, fine: e.shiftKey };
+        if (!e.shiftKey) fromPointer(e.clientX, e.clientY, false);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        if (e.shiftKey !== d.fine) {
+          drag.current = { x: e.clientX, y: e.clientY, px: x, py: y, fine: e.shiftKey };
+        } else fromPointer(e.clientX, e.clientY, e.shiftKey);
+      }}
+      onPointerUp={() => {
+        if (!drag.current) return;
+        drag.current = null;
+        props.onCommit();
+      }}
+      onDoubleClick={() => {
+        props.onReset();
+        props.onCommit();
+      }}
+      onKeyDown={key}
+      onKeyUp={(e) => {
+        if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
+      }}
+    >
+      <canvas ref={canvas} className="size-full rounded-full" aria-hidden />
+      {/* The crosshair at the centre, and a ring for half way. */}
+      <span
+        className="pointer-events-none absolute inset-[25%] rounded-full border border-white/15"
+        aria-hidden
+      />
+      <span
+        className="pointer-events-none absolute top-1/2 left-1/2 h-px w-3 -translate-1/2 bg-white/40"
+        aria-hidden
+      />
+      <span
+        className="pointer-events-none absolute top-1/2 left-1/2 h-3 w-px -translate-1/2 bg-white/40"
+        aria-hidden
+      />
+      <span
+        className={cn(
+          "pointer-events-none absolute size-3.5 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.6),0_2px_6px_rgba(0,0,0,0.5)]",
+          moved ? "bg-white/30" : "bg-transparent",
+        )}
+        style={{ left: `${50 + x * 50}%`, top: `${50 - y * 50}%` }}
+        aria-hidden
+      />
+    </div>
+  );
+}
+
+/**
+ * One of the four colour wheels. Drag the puck to push the picture's colour
+ * that way. The master slider and the four numbers under it set the same
+ * settings.
+ */
+export function Wheel(props: {
+  name: WheelName;
+  g: Grade;
+  onLive: (p: Partial<Grade>) => void;
+  onCommit: () => void;
+  disabled?: boolean;
+}) {
+  const { name, g } = props;
+  const [x, y] = puckOf(g, name);
+  const reset = () => {
+    const d = GRADE_RANGES[`${name}R`].default;
+    props.onLive({ [`${name}R`]: d, [`${name}G`]: d, [`${name}B`]: d } as Partial<Grade>);
+  };
+  const said = (["R", "G", "B"] as const).map((c) => `${c} ${g[`${name}${c}`]}`).join(", ");
 
   return (
     <div className="grid w-[9.5rem] shrink-0 justify-items-center gap-1.5">
       <span className="text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground">
         {NAMES[name]}
       </span>
-      <div
-        role="slider"
-        tabIndex={props.disabled ? -1 : 0}
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(Math.hypot(x, y) * 100)}
-        aria-valuetext={said}
-        aria-disabled={props.disabled}
-        title={`${label}: drag the dot, Shift for fine, double-click to centre`}
-        data-wheel={name}
-        className={cn(
-          "relative cursor-crosshair touch-none rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
-          props.disabled && "pointer-events-none opacity-50",
-        )}
-        style={{ width: SIZE, height: SIZE }}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX, y: e.clientY, px: x, py: y, fine: e.shiftKey };
-          if (!e.shiftKey) fromPointer(e.clientX, e.clientY, false);
-        }}
-        onPointerMove={(e) => {
-          const d = drag.current;
-          if (!d) return;
-          if (e.shiftKey !== d.fine) {
-            const [px, py] = puckOf(g, name);
-            drag.current = { x: e.clientX, y: e.clientY, px, py, fine: e.shiftKey };
-          } else fromPointer(e.clientX, e.clientY, e.shiftKey);
-        }}
-        onPointerUp={() => {
-          if (!drag.current) return;
-          drag.current = null;
-          props.onCommit();
-        }}
-        onDoubleClick={() => {
-          reset();
-          props.onCommit();
-        }}
-        onKeyDown={key}
-        onKeyUp={(e) => {
-          if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
-        }}
-      >
-        <canvas ref={canvas} className="size-full rounded-full" aria-hidden />
-        {/* The crosshair at the centre, and a ring for half way. */}
-        <span
-          className="pointer-events-none absolute inset-[25%] rounded-full border border-white/15"
-          aria-hidden
-        />
-        <span
-          className="pointer-events-none absolute top-1/2 left-1/2 h-px w-3 -translate-1/2 bg-white/40"
-          aria-hidden
-        />
-        <span
-          className="pointer-events-none absolute top-1/2 left-1/2 h-3 w-px -translate-1/2 bg-white/40"
-          aria-hidden
-        />
-        <span
-          className={cn(
-            "pointer-events-none absolute size-3.5 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.6),0_2px_6px_rgba(0,0,0,0.5)]",
-            moved ? "bg-white/30" : "bg-transparent",
-          )}
-          style={{ left: `${50 + x * 50}%`, top: `${50 - y * 50}%` }}
-          aria-hidden
-        />
-      </div>
+      <Puck
+        label={`${NAMES[name]} wheel`}
+        name={name}
+        x={x}
+        y={y}
+        said={said}
+        paint={paintWheel}
+        onMove={(a, b) => props.onLive(wheelAt(name, a, b))}
+        onReset={reset}
+        onCommit={props.onCommit}
+        disabled={props.disabled}
+      />
       <div className="w-full">
         <Slider
           bare

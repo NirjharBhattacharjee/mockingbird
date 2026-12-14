@@ -32,9 +32,10 @@ Then with mockingbird:
   Note words per caption, case, colour of the spoken word, caption height,
   title use, how often b-roll appears, whether there's music.
 - **Hook**: what happens in its first 3 s (short) or 30 s (long-form).
-- **Colour**: `scopes` on it, over the whole video and over two or three
-  shots. Note mean luma, the 5th to 95th percentile spread (its contrast),
-  saturation and where skin sits.
+- **Colour**: `scopes` on it with `detail: true`, over the whole video and
+  over two or three shots. Note mean luma, the 5th to 95th percentile spread
+  (its contrast), saturation, where skin sits, and the tint of its blacks
+  and whites.
 
 ## Match
 
@@ -45,7 +46,8 @@ Then with mockingbird:
 | Caption height | `captionsY` |
 | B-roll every N seconds | `inserts` spacing (only where the speech supports it) |
 | Loudness | nothing: mockingbird renders at −14 LUFS regardless |
-| Luma, spread, saturation | the grade's targets in **color-grade**: correct to land within about 0.05 of its mean luma and spread and 0.03 of its saturation, then pick the look nearest it (a low spread and saturation is `faded`, a high one `punchy`) |
+| Colour | `color_match` with the reference as `reference` and each clip as `clip`: it fits the clip's `grade` to the reference's look, content aside (**color-grade**, "Match a reference"). Send its `effect` with `edit`, then check with `scopes` and `reference` set: under 1 JND is a match. For a reference that is only numbers, correct to land within about 0.05 of its mean luma and spread and 0.03 of its saturation, then pick the look nearest it (a low spread and saturation is `faded`, a high one `punchy`) |
 
-Render, run `measure`, `scenes` and `scopes` on your render, and compare. Within about 20% on
+Render, run `measure`, `scenes` and `scopes` (with `reference` set to the
+reference video) on your render, and compare. Within about 20% on
 seconds per shot is close enough; the content decides the rest.

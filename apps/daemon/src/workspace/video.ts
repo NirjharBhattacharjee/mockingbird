@@ -12,6 +12,7 @@ import {
   type VersionInfo,
   type Video,
 } from "@mockingbird/wire";
+import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
 import { stillGrade } from "./grade.ts";
 import { histories } from "./history.ts";
@@ -59,6 +60,7 @@ function textOf(file: string): string {
 }
 
 export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
+  const tab = colour(ctx, turns);
   /** Changes with the stills of each before and after that the thread's folder has. */
   const pictured = (t: WorkspaceThread, c: Change[]): Changed[] =>
     c.map((x) => {
@@ -202,6 +204,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
   return {
     async get(t: WorkspaceThread, what: string, req: Request, url: URL): Promise<Response> {
       if (what === "video") return Response.json(threadVideo(t));
+      if (what === "colour") return await tab.get(t, url);
       if (what === "output") {
         const name = url.searchParams.get("name");
         const path = within(t.dir, name);
@@ -239,6 +242,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       const jpg = await still(ctx.home, real, at, w, grade);
       if (!jpg) throw new Refuse(404, "There's no picture of that moment.");
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
+    },
+
+    /** The colour tab's two POSTs: a reference moved in from an upload, and the match. */
+    async colour(t: WorkspaceThread, what: string, body: unknown): Promise<Response> {
+      if (what === "reference") return Response.json(await tab.drop(t, body));
+      return tab.match(t, body);
     },
 
     back(t: WorkspaceThread, body: unknown): object {

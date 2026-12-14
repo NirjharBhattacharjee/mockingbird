@@ -65,12 +65,20 @@ does not make a landscape demo a vertical social short.
      apart in mean luma, 0.03 in saturation or 3° in skin, so the cut
      jumps. A cut to a different picture on purpose (the face to a screen
      or slides, b-roll, a graphic card) doesn't count.
+   - a cast in the blacks or whites: `scopes` with `detail: true` gives each
+     channel's 1st and 99th percentile; one clearly apart from the other two
+     is a tint, a fail unless the look or the brief wants it;
+   - when the brief gave a reference: `scopes` with `reference` set to it
+     reports the distance in JNDs and, per zone, how far the colour is in
+     words. Over 2 JNDs "with content balanced" (its aim) is a fail, and
+     report the zone it names first.
    - Slides, screen recordings and white product backgrounds are white on
      purpose: skip saturation and clipping for those shots.
 
-   Report the numbers. The fix is in **color-grade**: a clip's `color`
-   setting (`temperature` to 7500 on clip 2; `saturation` 1.3 on every
-   clip), or a different look.
+   Report the numbers. The fix is in **color-grade**: a clip's `grade`
+   (`temperature` 10 on clip 2, `vibrance` 30 or `saturation` 1.3 on every
+   clip, `color_match` to bring a clip to its neighbour or to a reference),
+   or a different look.
 6. **Ending.** The last still: a finished sentence, not cut mid-word or on a
    frozen face.
 7. **Look.** For a render of an `edit` project with titles or graphics, read

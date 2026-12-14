@@ -20,8 +20,13 @@ export function Slider(props: {
   disabled?: boolean;
   /** Hides the label, for a slider whose name is said beside it. */
   bare?: boolean;
+  /** What the setting does, for the tooltip. */
+  about?: string;
+  /** What a screen reader calls it, when the label alone isn't enough. */
+  name?: string;
 }) {
   const { range, value, label } = props;
+  const name = props.name ?? label;
   const { min, max } = range;
   const span = max - min;
   const step = span / 200;
@@ -82,12 +87,12 @@ export function Slider(props: {
         ref={bar}
         role="slider"
         tabIndex={props.disabled ? -1 : 0}
-        aria-label={label}
+        aria-label={name}
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
         aria-disabled={props.disabled}
-        title={`${label}: drag, Shift for fine, double-click to reset`}
+        title={`${name}${props.about ? `, ${props.about}` : ""}: drag, Shift for fine, double-click to reset`}
         className={cn(
           "group relative h-7 cursor-ew-resize touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
           props.disabled && "pointer-events-none opacity-50",
@@ -138,7 +143,7 @@ export function Slider(props: {
         />
       </div>
       <NumberField
-        label={`${label}, as a number`}
+        label={`${name}, as a number`}
         value={value}
         min={min}
         max={max}

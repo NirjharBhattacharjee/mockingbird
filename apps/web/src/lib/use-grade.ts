@@ -1,6 +1,6 @@
-import type { Grade } from "@mockingbird/wire";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { changed, noPicture, stills } from "./grade";
+import type { ColourInfo, Grade, Matched } from "@mockingbird/wire";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { changed, colour, noPicture, stills } from "./grade";
 
 /**
  * What the colour tab puts in the player: the engine's graded still while
@@ -154,4 +154,87 @@ export function useLookThumbs(still: string | undefined, input: Grade["input"], 
     };
   }, [still, input, joined]);
   return thumbs;
+}
+
+const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * The colour tab's side of a match: what the project can be matched against and the LUTs
+ * in the library, the reference picked, a file dropped, and the match of `clip` (of `video`
+ * in thread `thread`). A match's answer is only kept for the clip it was asked of.
+ */
+export function useColour(thread: string, video: string, clip: string) {
+  const [info, setInfo] = useState<ColourInfo>();
+  const [picked, setPicked] = useState<string>();
+  const [busy, setBusy] = useState<"drop" | "match">();
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState<{ key: string; m: Matched }>();
+  const alive = useRef(true);
+  // Two videos can each have a clip c1, so a match belongs to the video and the clip.
+  const key = `${video}\n${clip}`;
+  const keyNow = useRef(key);
+  keyNow.current = key;
+
+  const load = useCallback(async () => {
+    try {
+      const got = await colour.info(thread);
+      if (alive.current) setInfo(got);
+    } catch {
+      // Without a list the pickers are empty, and a match still says what's wrong.
+    }
+  }, [thread]);
+  useEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+
+  /** Sends `file` to be kept with the project and picks it. */
+  const drop = async (file: File) => {
+    setBusy("drop");
+    setError(undefined);
+    try {
+      const r = await colour.reference(thread, file);
+      await load();
+      if (alive.current) setPicked(r.path);
+    } catch (e) {
+      if (alive.current) setError(said(e));
+    } finally {
+      if (alive.current) setBusy(undefined);
+    }
+  };
+
+  /** Matches the clip to the reference picked, at `strength`; the answer, or undefined if there's none to use. */
+  const run = async (strength: number): Promise<Matched | undefined> => {
+    if (!picked) return;
+    const asked = key;
+    setBusy("match");
+    setError(undefined);
+    try {
+      const m = await colour.match(thread, { video, clip, reference: picked, strength });
+      if (!alive.current || keyNow.current !== asked) return;
+      setDone({ key: asked, m });
+      void load();
+      return m;
+    } catch (e) {
+      if (alive.current) setError(said(e));
+    } finally {
+      if (alive.current) setBusy(undefined);
+    }
+  };
+
+  return {
+    luts: info?.luts ?? [],
+    references: info?.references ?? [],
+    picked,
+    pick: setPicked,
+    busy,
+    error,
+    drop,
+    run,
+    result: done?.key === key ? done.m : undefined,
+    forget: () => setDone(undefined),
+  };
 }

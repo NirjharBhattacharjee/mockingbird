@@ -45,6 +45,26 @@ export const INPUT = {
         description:
           "Measure the picture through this grade: the `grade` effect's settings, without its name",
       },
+      detail: {
+        type: "boolean",
+        description:
+          "Add RGB 1st/99th percentiles, each zone's mean in Oklab and 12 hue sectors (default off)",
+      },
+      reference: {
+        type: "object",
+        description: "Compare the picture with this video or still, in words to act on",
+        properties: {
+          path,
+          from: { type: "number", description: "Start, in seconds from the start of the file" },
+          to: { type: "number", description: "End, in seconds (default the end)" },
+        },
+        required: ["path"],
+      },
+      images: {
+        type: "boolean",
+        description:
+          "Write the waveform, RGB parade, vectorscope and histogram as PNGs (default off)",
+      },
     },
     required: ["path"],
   },
