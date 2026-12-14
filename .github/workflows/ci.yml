@@ -1,8 +1,21 @@
 name: ci
 
+# A push to a PR branch runs once, as pull_request. push runs only for main
+# and staging, so every merge commit gets its own result.
 on:
   push:
+    branches: [main, staging]
   pull_request:
+
+# A newer push to a PR cancels the run it replaces, queued macOS jobs
+# included. Each push to main or staging has its own group and finishes.
+#
+# The account runs 5 macOS jobs at once, and agents push several PRs at a
+# time, so a PR run has one macOS job (`check`). The macOS legs of desktop,
+# web and bundle run on the push to staging after the merge.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -10,6 +23,7 @@ permissions:
 jobs:
   check:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -31,6 +45,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -51,8 +66,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -95,6 +111,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -129,6 +146,7 @@ jobs:
   # (Gyan's build, as winget installs on a PC).
   edit-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -167,6 +185,7 @@ jobs:
   # installed with its defaults.
   plugin-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -203,12 +222,10 @@ jobs:
           if ($tools -notmatch '"render"') { Write-Host $tools; exit 1 }
           Write-Host "tools/list has render"
 
+  # Windows; `cli` covers Linux. No -race here: on Windows it needs cgo.
   cli-other:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
+    timeout-minutes: 30
     continue-on-error: true
     defaults:
       run:
@@ -226,12 +243,10 @@ jobs:
 
   # A motion page can't reach the network on any OS (#157): the pinned
   # Chrome, and the test that a page's fetch never reaches a local server.
+  # macOS and Linux run it in `web`, which has the same setup.
   motion-network:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -244,59 +259,26 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - run: bun apps/daemon/src/cli.ts models pull chrome
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
-      - if: runner.os == 'Windows'
-        run: choco install ffmpeg -y --no-progress
-      - if: runner.os == 'macOS'
-        run: brew install ffmpeg
+      - run: choco install ffmpeg -y --no-progress
       - run: MOCKINGBIRD_INTEGRATION=1 bun test packages/motion/test/html.integration.test.ts -t "network|slow to load|WebRTC|file URL|any tab"
 
-  # Bengali and CJK drawn with the shipped fonts (#156), on a Linux runner
-  # that has no font for either and on macOS; the stills are kept as an
-  # artifact.
-  fonts:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    env:
-      MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
-      MOCKINGBIRD_STILLS: ${{ github.workspace }}/stills
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
-      - if: runner.os == 'macOS'
-        run: brew install ffmpeg
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
-      - run: bun apps/daemon/src/cli.ts models pull chrome
-      - run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/fonts.integration.test.ts
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: font-stills-${{ matrix.os }}
-          path: stills
-
   # The workspace page's Chrome tests (#465), on the pinned Chrome and a
-  # throwaway home. Not required yet.
+  # throwaway home. Not required yet. The fonts (#156) and motion-network
+  # (#157) tests ride along, since they need the same ffmpeg and Chrome: one
+  # macOS job instead of three, as macOS runners are the scarce ones. Bengali
+  # and CJK are drawn with the shipped fonts on a Linux runner that has no
+  # font for either, and on macOS; the stills are kept as an artifact.
   web:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["macos-15","ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-web-${{ matrix.os }}
-      cancel-in-progress: true
+    timeout-minutes: 25
     env:
       MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
       MOCKINGBIRD_PROJECTS: ${{ github.workspace }}/.mb-projects
+      MOCKINGBIRD_STILLS: ${{ github.workspace }}/stills
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -311,8 +293,21 @@ jobs:
         run: brew install ffmpeg
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
-      - run: bun apps/daemon/src/cli.ts models pull chrome
+      - id: chrome
+        run: bun apps/daemon/src/cli.ts models pull chrome
       - run: MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test
+      # Each runs even when an earlier test failed, so one red test doesn't
+      # hide the others, but not when setup failed.
+      - if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
+        run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/fonts.integration.test.ts
+      - if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
+        run: MOCKINGBIRD_INTEGRATION=1 bun test packages/motion/test/html.integration.test.ts -t "network|slow to load|WebRTC|file URL|any tab"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: font-stills-${{ matrix.os }}
+          path: stills
+          if-no-files-found: ignore
 
   # The Claude Desktop bundle (#524, docs/MCPB.md §7): packed, unpacked and
   # started with Desktop's own loader, then `status` and one `render` from
@@ -322,13 +317,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     timeout-minutes: 20
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-bundle-${{ matrix.os }}
-      cancel-in-progress: true
     defaults:
       run:
         shell: bash
@@ -350,8 +342,11 @@ jobs:
         run: brew install ffmpeg
       - run: MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts
 
+  # On Linux: the Go command has no macOS-only code, and macOS runners are
+  # the scarce ones. The name stays, since main requires it.
   cli:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/cli
@@ -370,6 +365,7 @@ jobs:
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

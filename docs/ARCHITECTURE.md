@@ -542,16 +542,16 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 
 ## 14. CI/CD pipeline
 
-**`ci.yml`**, on every push and pull request:
+**`ci.yml`**, on pull requests and pushes to `main` and `staging` (a newer
+push cancels a PR's older run; macOS runners are scarce, so a PR gets one):
 
 1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
    `bun run lint` (Biome), `bun test`. `web` (macOS, Linux; not yet required)
-   runs the page's Chrome tests; the other integration tests need local
-   models, so they run with `bun run test:integration`.
-2. `cli` (macOS): `gofmt`, `go vet`, `go test -race` in `apps/cli`.
-3. `check-other`, `cli-other` (Linux, Windows): the same checks, not yet
-   required; [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows)
-   lists what each OS skips.
+   runs the page's Chrome, fonts and motion-network tests; the others need
+   local models (`bun run test:integration`).
+2. `cli` (Linux): `gofmt`, `go vet`, `go test -race` in `apps/cli`.
+3. `check-other` (Linux, Windows), `cli-other` (Windows): the same checks, not
+   required; [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows) lists what each OS skips.
 4. `transcribe-other` (Linux x64 and arm64, Windows): `models pull
    whisper-server`, base.en, the whisper-server and transcribe tests.
    `bundle` (all OSes, not required): a render through the `.mcpb`.
