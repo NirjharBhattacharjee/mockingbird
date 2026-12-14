@@ -1,7 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { scripted } from "@mockingbird/agents";
 import { edit, load } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
@@ -202,4 +211,32 @@ test("another thread's own file of the same name keeps its path, and a folder th
   } finally {
     chmodSync(join(one.dir, "videos", "Film"), 0o755);
   }
+});
+
+test("a project file named through a link gets a short path, and a source with fixed words keeps its own", async () => {
+  const { one, two } = await setup();
+  process.env.MOCKINGBIRD_THREAD = one.dir;
+  // The same project file by another spelling: a link to the folder the thread is in.
+  const link = join(temp(), "by a link");
+  symlinkSync(join(one.dir, ".."), link, "junction");
+  const spelled = join(link, basename(one.dir), "videos", "Film", "project.json");
+  await editTool().run({
+    project: spelled,
+    ops: [{ op: "add", type: "clip", path: join(one.dir, "footage", "a.mp4"), from: 0, to: 1 }],
+  });
+  expect(load(one.mine).project.clips[1]?.path).toBe("../../footage/a.mp4");
+
+  // An older project: a source named through thread one, with a word fixed on that path.
+  const through = join(one.dir, "footage", "a.mp4");
+  edit(two.mine, [{ op: "set", id: "c1", path: through }]);
+  const was = JSON.parse(readFileSync(two.mine, "utf8"));
+  writeFileSync(
+    two.mine,
+    JSON.stringify({ ...was, words: [{ path: through, at: 0.2, word: "Gemini" }] }),
+  );
+  process.env.MOCKINGBIRD_THREAD = two.dir;
+  await editTool().run({ project: two.mine, ops: [{ op: "trim", id: "c1", to: 0.5 }] });
+  const now = load(two.mine).project;
+  expect(now.clips[0]).toMatchObject({ path: through, to: 0.5 });
+  expect(now.words).toEqual([{ path: through, at: 0.2, word: "Gemini" }]);
 });

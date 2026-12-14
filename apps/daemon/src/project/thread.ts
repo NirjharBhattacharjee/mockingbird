@@ -184,6 +184,18 @@ function under(dir: string, path: string): string[] | undefined {
 }
 
 /**
+ * `inside`, a path in `thread`, as the project file `file` names it from its own folder. The
+ * file's folder and the thread are read through any link on the way first: the file as the
+ * agent wrote it and the thread as mockingbird knows it can be two spellings (`/tmp` and
+ * `/private/tmp`), and the path between those climbs to the root and back down through the
+ * thread's folder. `inside` is left as written: `footage/` is a link, and is named as one.
+ */
+const between = (file: string, thread: string, inside: string) =>
+  relative(real(dirname(file)), join(real(thread), inside))
+    .split(sep)
+    .join("/");
+
+/**
  * How a thread's project file `file` should name the source `path` (#559):
  * from its own folder (`../../footage/talk.mp4`) when the source is in the
  * thread. An agent names footage by its whole path through the thread's
@@ -205,7 +217,7 @@ export function portable(file: string, path: string): string {
     const mine = resolve(dirname(file), path);
     const seen = join(thread, path);
     if (existsSync(mine) || !existsSync(seen)) return path;
-    return relative(dirname(file), seen).split(sep).join("/");
+    return between(file, thread, path);
   }
   // A network share is left as it came, and never looked at: that would be a call out.
   if (process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(path)) return path;
@@ -232,9 +244,7 @@ export function portable(file: string, path: string): string {
     here(under(real(dirname(thread)), full)?.slice(1)) ??
     here(main ? within(main, real(full)) : undefined);
   if (!parts || parts.length === 0) return path;
-  return relative(dirname(file), join(thread, ...parts))
-    .split(sep)
-    .join("/");
+  return between(file, thread, join(...parts));
 }
 
 /**
