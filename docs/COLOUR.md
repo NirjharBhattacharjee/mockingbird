@@ -230,6 +230,39 @@ Built in #561 ([COLOUR_PLAN.md F1](./COLOUR_PLAN.md#f1-reference-match-engine-56
 
 Built in #564 ([COLOUR_PLAN.md F4](./COLOUR_PLAN.md#f4-scopes-and-match-metrics-564)).
 
+`read(samples)` and `compare(clip, reference, paired)` in
+`packages/grade/src/metrics.ts` measure in Oklab. Each set of samples is
+cut to at most 65,536 pixels, drawn with seed 1, so the same frames give
+the same numbers; 60 + 30 frames of 256-wide 720p film compare in about
+2.1 s on an M4 Mac.
+
+| Metric | How |
+|---|---|
+| `sw`, `swTone`, `swColour` | Sliced W2 over 64 Fibonacci-sphere directions (64 over half the circle for a, b), 256 quantiles each, times √dim so a whole cloud moved by d reads d; in JNDs of ΔE_OK 0.02 |
+| `swGrade` | The same after a systematic resample that gives each k-means cluster (k 12, seed 1) the square root of its share |
+| `tone` | W1 and Kolmogorov-Smirnov on L; `curveDist` is W1 with the medians lined up |
+| `zones` | Means under `zoneWeights`; Δhue is counter-clockwise positive |
+| `skin` | Pixels `isSkin` picks, 1% of the picture at least in both |
+| `palette` | k-means k 6, seed 1; EMD solved exactly (successive shortest paths) with ΔE2000 cost; unmatched over ΔE2000 10 |
+| `colourfulness` | Hasler and Süsstrunk's M on 0-1 display RGB |
+| `de00` | Paired only: ΔE2000 per pixel over the same draw |
+
+Six colours summarise footage well but not colour bars: on the fixture
+clip, k-means splits eight bars differently in each picture, and the
+palette reads 16 ΔE2000 apart where pixel by pixel it's 4.
+
+`scopes` takes three more arguments; without them its answer is
+unchanged. `detail: true` adds each RGB channel's 1st and 99th percentile
+with where blacks and whites lean, `read`'s tone line and zone means, and
+twelve 30° OkLCh hue sectors (pixels under 0.01 chroma left out).
+`reference: { path, from?, to? }` reads 60 frames of a video or a still
+and prints `compare` in words: per zone the hue turn toward a named hue
+(when both sides have 0.02 chroma), chroma, a as greener or more magenta,
+b as yellower or bluer, and L, each left out under a small threshold; with
+the aims from COLOUR_RESEARCH.md §8. `images: true` writes waveform, RGB
+parade, vectorscope with the skin-tone line at 123°, and histogram PNGs,
+each averaged over the measured frames with `tmix`, to a new temp folder.
+
 ## 10. The LUT library and interchange files
 
 Built in #565 ([COLOUR_PLAN.md F5](./COLOUR_PLAN.md#f5-agent-surface-565)).
