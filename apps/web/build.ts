@@ -1,11 +1,14 @@
 // Bundles the workspace's page into apps/web/dist: index.html with hashed,
 // minified JS and CSS beside it. The server serves that folder, so every file
 // is same-origin and nothing is fetched from the network.
-import { rmSync } from "node:fs";
+import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import tailwind from "bun-plugin-tailwind";
 
-const outdir = join(import.meta.dir, "dist");
+// Built beside the page being served and swapped in once it's whole: a build that fails
+// leaves the old page, which the engine goes on serving.
+const dist = join(import.meta.dir, "dist");
+const outdir = join(dist, "..", "dist.new");
 rmSync(outdir, { recursive: true, force: true });
 
 const started = performance.now();
@@ -22,8 +25,11 @@ const result = await Bun.build({
 if (!result.success) {
   for (const log of result.logs) console.error(log);
   console.error("apps/web: build failed");
+  rmSync(outdir, { recursive: true, force: true });
   process.exit(1);
 }
+rmSync(dist, { recursive: true, force: true });
+renameSync(outdir, dist);
 const bytes = result.outputs.reduce((sum, o) => sum + o.size, 0);
 console.log(
   `apps/web: ${result.outputs.length} files, ${Math.round(bytes / 1024)} KB, in ${Math.round(performance.now() - started)} ms`,
