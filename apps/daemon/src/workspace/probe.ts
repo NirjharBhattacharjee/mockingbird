@@ -45,13 +45,12 @@ export function read(path: string): Promise<Probed> {
   const key = keyOf(path);
   let got = probed.get(key);
   if (!got) {
-    got = probeTurn(() => probe(path))
-      .catch(() => undefined)
-      .then((r) => {
-        // A failure isn't kept: ffprobe may be installed, or quicker, the next time (#580).
-        if (!r) probed.delete(key);
-        return r;
-      });
+    got = probeTurn(() => probe(path)).catch((e: { code?: string }) => {
+      // Only a failed spawn has a `code` (ENOENT): ffprobe couldn't be run, so it's tried again
+      // (#580). A timeout or a bad file is kept, or one hanging file would stall every listing.
+      if (e.code && probed.get(key) === got) probed.delete(key);
+      return undefined;
+    });
     probed.set(key, got);
   }
   return got;

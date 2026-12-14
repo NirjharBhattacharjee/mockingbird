@@ -35,8 +35,8 @@ async function start() {
   return { project, list, add, tmp };
 }
 
-/** A stand-in ffprobe in `bin` that logs when it starts and ends, and takes `ms`. */
-function fakeFfprobe(bin: string, ms = 0) {
+/** A stand-in ffprobe in `bin` that logs when it starts and ends, takes `ms` and exits `code`. */
+function fakeFfprobe(bin: string, ms = 0, code = 0) {
   const log = join(bin, "log");
   writeFileSync(log, "");
   const fake = join(bin, "probe.ts");
@@ -46,7 +46,8 @@ function fakeFfprobe(bin: string, ms = 0) {
 appendFileSync(${JSON.stringify(log)}, "s");
 await Bun.sleep(${ms});
 appendFileSync(${JSON.stringify(log)}, "e");
-console.log('{"streams":[{"codec_type":"video"}],"format":{"duration":"2"}}');`,
+console.log('{"streams":[{"codec_type":"video"}],"format":{"duration":"2"}}');
+process.exit(${code});`,
   );
   const bun = JSON.stringify(process.execPath);
   if (process.platform === "win32") {
@@ -78,7 +79,7 @@ test("a big library is read by a few ffprobes at a time, not one per file at onc
   expect(most).toBeLessThanOrEqual(PROBES_AT_ONCE);
 });
 
-test("a probe that failed is tried again, so an ffprobe installed later is used (#580)", async () => {
+test("an ffprobe that couldn't be run is tried again, so one installed later is used (#580)", async () => {
   const { list, tmp } = await start();
   const bin = tmp();
   process.env.PATH = bin; // no ffprobe anywhere
@@ -87,6 +88,16 @@ test("a probe that failed is tried again, so an ffprobe installed later is used 
   process.env.PATH = `${bin}${delimiter}${PATH}`;
   expect((await list()).items[0]?.seconds).toBe(2);
   expect((await list()).items[0]?.seconds).toBe(2);
+  expect(fake.runs()).toBe(1);
+});
+
+test("a file ffprobe can't read isn't probed again (#580)", async () => {
+  const { list, tmp } = await start();
+  const bin = tmp();
+  const fake = fakeFfprobe(bin, 0, 1);
+  process.env.PATH = `${bin}${delimiter}${PATH}`;
+  expect((await list()).items[0]?.seconds).toBeUndefined();
+  expect((await list()).items[0]?.seconds).toBeUndefined();
   expect(fake.runs()).toBe(1);
 });
 
