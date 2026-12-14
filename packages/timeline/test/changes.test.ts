@@ -311,5 +311,11 @@ test("a source is said by its file's name, never its folders (#559)", () => {
   ]);
   // The same file named another way is no news of its own.
   edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
-  expect(describe(b, load(file).project)).toEqual([]);
+  const c = load(file).project;
+  expect(describe(b, c)).toEqual([]);
+  // Another file of the same name is a change, said without its folders.
+  edit(file, [{ op: "set", id: "c1", path: "../../takes/talk.mp4" }]);
+  expect(describe(c, load(file).project).map((x) => x.text)).toEqual([
+    "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
+  ]);
 });

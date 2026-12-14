@@ -48,6 +48,20 @@ export function shotAt(p: Project, t: number): Shot | undefined {
 const fileOf = (v: unknown) => (typeof v === "string" ? basename(v) : val(v));
 
 /**
+ * Whether two paths can be one file named two ways: the same from the last
+ * folder back, as `/threads/a/footage/talk.mp4` and `../../footage/talk.mp4`
+ * are. `cameraA/take.mp4` and `cameraB/take.mp4` aren't.
+ */
+function oneFile(a: unknown, b: unknown): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const tail = (p: string) => p.replaceAll("\\", "/").replace(/^(\.{1,2}\/)+/, "");
+  const [x, y] = [tail(a), tail(b)];
+  // A bare name says too little: `take.mp4` beside the project file isn't `cameraB/take.mp4`.
+  const ends = (long: string, short: string) => short.includes("/") && long.endsWith(`/${short}`);
+  return x === y || ends(x, y) || ends(y, x);
+}
+
+/**
  * The fields of `a` and `b` that differ, as "zoom 1 → 1.3, moves changed". A
  * source is said by its file's name, and one file named by another path
  * isn't said at all.
@@ -57,10 +71,12 @@ function fields(a: object, b: object, skip: string[] = ["id"]): string {
   const B = b as Record<string, unknown>;
   return [...new Set([...Object.keys(A), ...Object.keys(B)])]
     .filter((k) => !skip.includes(k) && JSON.stringify(A[k]) !== JSON.stringify(B[k]))
-    .filter((k) => k !== "path" || fileOf(A[k]) !== fileOf(B[k]))
+    .filter((k) => k !== "path" || !oneFile(A[k], B[k]))
     .map((k) =>
       k === "path"
-        ? `file ${fileOf(A[k])} → ${fileOf(B[k])}`
+        ? fileOf(A[k]) === fileOf(B[k])
+          ? `file changed (${fileOf(B[k])})`
+          : `file ${fileOf(A[k])} → ${fileOf(B[k])}`
         : typeof (A[k] ?? B[k]) === "object"
           ? `${k} changed`
           : `${k} ${val(A[k])} → ${val(B[k])}`,
