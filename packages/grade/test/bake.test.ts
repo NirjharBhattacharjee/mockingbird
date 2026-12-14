@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cube, curveOf, gradeFilter, gradeLut, gradePixel, parseCube } from "../src/bake.ts";
@@ -10,11 +11,77 @@ const grade = (g: Partial<Grade>): Grade => ({ ...GRADE_DEFAULTS, ...g });
 /** A 10-bit video-range code value as the 0-1 lut3d sees. */
 const cv = (n: number) => (n - 64) / 876;
 
-test("the identity grade bakes an exact identity LUT", () => {
-  const lut = parseCube(cube(GRADE_DEFAULTS, undefined, 9));
-  for (let i = 0; i < 9 ** 3; i++) {
-    const want = [i % 9, Math.floor(i / 9) % 9, Math.floor(i / 81)].map((k) => k / 8);
-    expect([...lut.data.slice(i * 3, i * 3 + 3)]).toEqual(want);
+const LOOKS = join(import.meta.dir, "..", "..", "..", "plugin", "skills", "color-grade", "luts");
+
+test("the identity grade bakes an exact identity LUT at every size", () => {
+  for (const n of [2, 9, 17, 33, 65]) {
+    const lut = parseCube(cube(GRADE_DEFAULTS, undefined, n));
+    for (let i = 0; i < n ** 3; i++) {
+      const want = [i % n, Math.floor(i / n) % n, Math.floor(i / n ** 2)].map((k) => k / (n - 1));
+      for (let c = 0; c < 3; c++)
+        if (lut.data[i * 3 + c] !== Number((want[c] as number).toFixed(6)))
+          throw new Error(`size ${n}, point ${i}`);
+    }
+  }
+});
+
+test("a grade made before #560 bakes the same file", () => {
+  // Hashes of these grades' text baked on the foundation commit (d798a2a).
+  const look = parseCube(readFileSync(join(LOOKS, "warm-film.cube"), "utf8"));
+  const old = grade({
+    ...{ input: "slog3", exposure: 0.3, temperature: 12, tint: -5, liftM: 0.02, gainR: 1.05 },
+    ...{ gammaB: 1.1, offsetG: -0.01, contrast: 1.2, pivot: 0.45, curve: "0/0 0.5/0.58 1/1" },
+    ...{ curveB: "0/0.02 1/0.97", saturation: 1.1, look: "warm-film", lookMix: 0.8 },
+  });
+  const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+  expect(sha(cube(old, look))).toBe(
+    "17a528913f55b4c2de44fd281d234d58a0c324a3ff1a549b50adc309f9c54fe0",
+  );
+  expect(sha(cube(grade({ gainR: 1.2, curve: "0/0 0.5/0.6 1/1" }), undefined, 17))).toBe(
+    "08d1c5950fc4880fd08c0d1b6b3fd2176bc2f2792914718d7a3941c29f3ce5b2",
+  );
+});
+
+test("a library LUT loads at any size, mixes by lutMix and fails loudly when missing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "grade-"));
+  const luts = join(dir, "luts");
+  const out = join(dir, "out");
+  try {
+    for (const d of [luts, out]) mkdirSync(d);
+    // An inverting LUT, 5 points a side.
+    const rows = [];
+    for (let b = 0; b < 5; b++)
+      for (let g = 0; g < 5; g++)
+        for (let r = 0; r < 5; r++) rows.push([r, g, b].map((k) => 1 - k / 4).join(" "));
+    writeFileSync(join(luts, "invert.cube"), `LUT_3D_SIZE 5\n${rows.join("\n")}\n`);
+    const at = (g: Partial<Grade>) =>
+      parseCube(readFileSync(gradeLut(grade(g), LOOKS, out, luts), "utf8"));
+    expect([...at({ lut: "invert" }).data.slice(0, 3)]).toEqual([1, 1, 1]);
+    const half = at({ lut: "invert", lutMix: 0.25 });
+    expect(half.data[0]).toBeCloseTo(0.25, 6);
+    // The library LUT runs before the look.
+    const both = gradePixel(
+      [0, 0, 0],
+      grade({ lut: "invert", look: "faded" }),
+      parseCube(readFileSync(join(LOOKS, "faded.cube"), "utf8")),
+      at({ lut: "invert" }),
+    );
+    expect(both[0]).toBeLessThan(1);
+    // Saved again under the same name, it bakes again.
+    const first = gradeLut(grade({ lut: "invert" }), LOOKS, out, luts);
+    const identity = ["0 0 0", "1 0 0", "0 1 0", "1 1 0", "0 0 1", "1 0 1", "0 1 1", "1 1 1"];
+    writeFileSync(join(luts, "invert.cube"), `LUT_3D_SIZE 2\n${identity.join("\n")}\n`);
+    expect(gradeLut(grade({ lut: "invert" }), LOOKS, out, luts)).not.toBe(first);
+    expect(at({ lut: "invert" }).data[3]).toBeCloseTo(1 / 32, 6);
+    // The finishing isn't in the LUT.
+    expect(gradeLut(grade({ lut: "invert", grain: 0.5 }), LOOKS, out, luts)).toBe(
+      gradeLut(grade({ lut: "invert" }), LOOKS, out, luts),
+    );
+    expect(() => gradeLut(grade({ lut: "gone" }), LOOKS, out, luts)).toThrow(/"gone".*gone\.cube/);
+    expect(() => gradeLut(grade({ lut: "invert" }), LOOKS, out)).toThrow(/"invert"/);
+    expect(() => gradeLut(grade({ lut: "../x" }), LOOKS, out, luts)).toThrow(/isn't a LUT name/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -70,7 +137,7 @@ test("a curve passes through its points without overshooting", () => {
 
 test("a look is mixed in by lookMix, and the LUT's file is named by its hash", () => {
   const dir = mkdtempSync(join(tmpdir(), "grade-"));
-  const looks = join(import.meta.dir, "..", "..", "..", "plugin", "skills", "color-grade", "luts");
+  const looks = LOOKS;
   try {
     const none = gradeLut(grade({ look: "faded", lookMix: 0 }), looks, dir);
     expect(readFileSync(none, "utf8")).toBe(cube(GRADE_DEFAULTS));

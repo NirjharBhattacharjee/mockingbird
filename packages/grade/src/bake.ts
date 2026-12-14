@@ -1,5 +1,5 @@
 /**
- * A grade baked into one 33-point `.cube` (docs/COLOUR.md), the way
+ * A grade baked into one `.cube`, 33 points a side or 65 (docs/COLOUR.md), the way
  * `inspect/hdr.ts` bakes its HDR LUT: plain TypeScript, a file in the temp
  * folder named by the hash of what's in it, no network. `render`, `scopes`
  * and the page's still all apply it with the one filter `gradeFilter` makes,
@@ -12,9 +12,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cdl, cdlOff } from "./cdl.ts";
 import { finishFilter } from "./finish.ts";
-import { FINISH_KEYS, type Grade } from "./index.ts";
+import { FINISH_KEYS, type Grade, LUT_NAME } from "./index.ts";
 import { apply, DECODE, TO_709, type V3 } from "./inputs.ts";
+import { oklabOff, oklabStages } from "./secondary.ts";
+import { tone, toneCurve, toneOff } from "./tone.ts";
 
 /** A parsed `.cube`: `size` points a side, red changing fastest. */
 export type Lut = { size: number; data: Float64Array };
@@ -97,14 +100,42 @@ const filmic = (x: number) => (x <= 0 ? 0 : (x * (1 + x / WHITE ** 2)) / (1 + x)
 const C = [0, 1, 2] as const;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
+/** What `gradePixel` builds once a grade: each stage's function, absent when it's at its default. */
+type Stages = {
+  cdl: boolean;
+  tone?: (y: number) => number;
+  master?: (x: number) => number;
+  curves: (((x: number) => number) | undefined)[];
+  oklab?: (c: V3) => V3;
+};
+const built = new WeakMap<Grade, Stages>();
+function stagesOf(g: Grade): Stages {
+  let s = built.get(g);
+  if (!s) {
+    s = {
+      cdl: !cdlOff(g),
+      tone: toneOff(g) ? undefined : toneCurve(g),
+      master: curveOf(g.curve),
+      curves: [curveOf(g.curveR), curveOf(g.curveG), curveOf(g.curveB)],
+      oklab: oklabOff(g) ? undefined : oklabStages(g),
+    };
+    built.set(g, s);
+  }
+  return s;
+}
+
 /**
- * One colour (0-1 RGB as lut3d sees it) through `g`, in the fixed order:
- * input to scene light, exposure, temperature and tint, the display
- * transform (log inputs only), lift, gamma, gain and offset, contrast about
- * the pivot, curves, saturation, the look. A setting at its default is
- * skipped, so the identity grade is exactly the identity.
+ * One colour (0-1 RGB as lut3d sees it) through `g`, in the fixed order of
+ * docs/COLOUR.md §2: input to scene light, exposure, temperature and tint,
+ * the display transform (log inputs only), the CDL, lift, gamma, gain and
+ * offset, contrast about the pivot, the tone sliders, curves, the colour
+ * wheels, the hue and saturation curves, vibrance, saturation, the clip, the
+ * library LUT (`lib`), the look. A setting at its default is skipped, so the
+ * identity grade is exactly the identity. `g` is read once: don't change it
+ * between calls.
  */
-export function gradePixel(rgb: V3, g: Grade, look?: Lut): V3 {
+export function gradePixel(rgb: V3, g: Grade, look?: Lut, lib?: Lut): V3 {
+  const st = stagesOf(g);
   let c: V3 = [...rgb];
   const log = g.input !== "rec709";
   const light = g.exposure !== 0 || g.temperature !== 0 || g.tint !== 0;
@@ -122,6 +153,7 @@ export function gradePixel(rgb: V3, g: Grade, look?: Lut): V3 {
     }
     c = c.map((v) => (log ? filmic(v) : Math.max(0, v)) ** (1 / 2.4)) as V3;
   }
+  if (st.cdl) c = cdl(c, g);
   const ch = ["R", "G", "B"] as const;
   c = C.map((i) => {
     let v = c[i];
@@ -136,65 +168,106 @@ export function gradePixel(rgb: V3, g: Grade, look?: Lut): V3 {
     if (g.contrast !== 1) v = (v - g.pivot) * g.contrast + g.pivot;
     return v;
   }) as V3;
-  const master = curveOf(g.curve);
-  const curves = [curveOf(g.curveR), curveOf(g.curveG), curveOf(g.curveB)];
+  if (st.tone) c = tone(c, st.tone);
+  const { master, curves } = st;
   if (master || curves.some(Boolean))
     c = C.map((i) => {
       const v = master ? master(clamp(c[i])) : c[i];
       const f = curves[i];
       return f ? f(clamp(v)) : v;
     }) as V3;
+  if (st.oklab) c = st.oklab(c);
   if (g.saturation !== 1) {
     const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     c = c.map((v) => y + g.saturation * (v - y)) as V3;
   }
   c = c.map(clamp) as V3;
-  if (look && g.lookMix) {
-    const l = sample(look, c);
-    c = C.map((i) => c[i] + g.lookMix * (l[i] - c[i])) as V3;
-  }
+  for (const [lut, mix] of [
+    [lib, g.lutMix],
+    [look, g.lookMix],
+  ] as const)
+    if (lut && mix) {
+      const l = sample(lut, c);
+      c = C.map((i) => c[i] + mix * (l[i] - c[i])) as V3;
+    }
   return c;
 }
 
-/** `g` as a `.cube`'s text, `size` points a side. */
-export function cube(g: Grade, look?: Lut, size = 33): string {
+/** `g` as a `.cube`'s text, `size` points a side; `lib` is its library LUT, read. */
+export function cube(g: Grade, look?: Lut, size = 33, lib?: Lut): string {
   const lines = ['TITLE "mockingbird grade"', `LUT_3D_SIZE ${size}`];
   const n = size - 1;
   for (let b = 0; b <= n; b++)
     for (let gr = 0; gr <= n; gr++)
       for (let r = 0; r <= n; r++)
         lines.push(
-          gradePixel([r / n, gr / n, b / n], g, look)
+          gradePixel([r / n, gr / n, b / n], g, look, lib)
             .map((v) => v.toFixed(6))
             .join(" "),
         );
   return `${lines.join("\n")}\n`;
 }
 
-/** Looks read once a process, by path. */
+/** `.cube`s read this process, by the hash of their text. */
 const parsed = new Map<string, Lut>();
-/** Files already made this process, by grade and look. */
+/** Files already made this process, by grade and LUTs. */
 const made = new Map<string, string>();
+
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** A `.cube` read and parsed, with the hash of its text; parsed once per content. */
+function readLut(file: string): { lut: Lut; hash: string } {
+  const text = readFileSync(file, "utf8");
+  const hash = sha(text);
+  let lut = parsed.get(hash);
+  if (!lut) {
+    lut = parseCube(text);
+    if (parsed.size > 100) parsed.clear();
+    parsed.set(hash, lut);
+  }
+  return { lut, hash };
+}
+
+/** `g`'s library LUT, `<luts>/<g.lut>.cube`, or an error naming what's missing. */
+function libraryLut(g: Grade, luts?: string): { lut: Lut; hash: string } | undefined {
+  if (!g.lut) return;
+  if (!LUT_NAME.test(g.lut)) throw new Error(`"${g.lut}" isn't a LUT name`);
+  if (!luts) throw new Error(`the grade's LUT "${g.lut}" needs the LUT library`);
+  const file = join(luts, `${g.lut}.cube`);
+  if (!existsSync(file))
+    throw new Error(`the grade's LUT "${g.lut}" isn't in the library: ${file}`);
+  return readLut(file);
+}
+
+/**
+ * Whether `g` needs the fine LUT, 65 points a side read with tetrahedral
+ * interpolation: a curve against hue changes colour faster than 33 points
+ * can follow (p99 ΔE2000 2.6 for narrow ones, docs/COLOUR.md §4). Every
+ * other grade stays 33 points, trilinear, so an old render doesn't change.
+ * ponytail: any hue curve counts, broad ones too (0.85 at 33); judge each
+ * curve's steepness if the 400 ms bake bites.
+ */
+export const fine = (g: Grade) => Boolean(g.hueHue.trim() || g.hueSat.trim() || g.hueLuma.trim());
 
 /**
  * `g`'s LUT as a file in `dir`, named by the hash of its text, so a change
- * to the maths makes a new file. `looks` is the folder of the looks' `.cube`s.
+ * to the maths makes a new file. `looks` is the folder of the looks' `.cube`s,
+ * `luts` the user's library. A grade is baked once a process: by its colour
+ * settings (not the finishing, which isn't in the LUT) and its library LUT's
+ * contents, so a LUT saved again under the same name bakes again.
  * ponytail: files stay in the temp folder (about 1 MB each, one per grade
  * the page drags through) for the system to clear; prune them if that bites.
  */
-export function gradeLut(g: Grade, looks?: string, dir = tmpdir()): string {
+export function gradeLut(g: Grade, looks?: string, dir = tmpdir(), luts?: string): string {
   const lookFile = g.look && looks ? join(looks, `${g.look}.cube`) : undefined;
-  const key = JSON.stringify([g, lookFile, dir]);
+  const lib = libraryLut(g, luts);
+  const colour = Object.entries(g).filter(([k]) => !(FINISH_KEYS as string[]).includes(k));
+  const key = JSON.stringify([colour, lookFile, lib?.hash, dir]);
   const known = made.get(key);
   if (known && existsSync(known)) return known;
-  let look: Lut | undefined;
-  if (lookFile) {
-    look = parsed.get(lookFile) ?? parseCube(readFileSync(lookFile, "utf8"));
-    parsed.set(lookFile, look);
-  }
-  const text = cube(g, look);
-  const hash = createHash("sha256").update(text).digest("hex").slice(0, 12);
-  const file = join(dir, `mockingbird-grade-${hash}.cube`);
+  const look = lookFile ? readLut(lookFile).lut : undefined;
+  const text = cube(g, look, fine(g) ? 65 : 33, lib?.lut);
+  const file = join(dir, `mockingbird-grade-${sha(text).slice(0, 12)}.cube`);
   if (!existsSync(file)) {
     // Its own temp name, so two makers at once don't write one file.
     const part = `${file}.${process.pid}-${Date.now()}.part`;
@@ -213,14 +286,19 @@ const quoted = (path: string) =>
 /**
  * The filters that apply a grade's LUT: the picture to RGB with its YUV
  * matrix spelled out (Rec.2020 for Apple Log, Rec.709 for the rest), the
- * LUT, `finish` (the finishing filters, on the same 16-bit RGB), and back to
- * BT.709 YUV, labelled so.
+ * LUT read with `interp`, `finish` (the finishing filters, on the same
+ * 16-bit RGB), and back to BT.709 YUV, labelled so.
  */
-export function gradeFilter(lut: string, input: Grade["input"], finish = ""): string {
+export function gradeFilter(
+  lut: string,
+  input: Grade["input"],
+  finish = "",
+  interp: "trilinear" | "tetrahedral" = "trilinear",
+): string {
   return [
     `scale=in_color_matrix=${input === "applelog" ? "bt2020" : "bt709"}`,
     "format=gbrp16le",
-    `lut3d=file=${quoted(lut)}:interp=trilinear`,
+    `lut3d=file=${quoted(lut)}:interp=${interp}`,
     finish,
     "scale=out_color_matrix=bt709:out_range=tv",
     "format=yuv420p",
@@ -248,5 +326,6 @@ export function graded(g: Grade, looks?: string, opts: GradedOptions = {}): stri
     >,
     { width: opts.width ?? 1920, tag: opts.tag ?? "g" },
   );
-  return gradeFilter(gradeLut(g, looks), g.input, finish);
+  const interp = fine(g) ? "tetrahedral" : "trilinear";
+  return gradeFilter(gradeLut(g, looks, tmpdir(), opts.luts), g.input, finish, interp);
 }

@@ -3,7 +3,8 @@
 A clip's colour is one effect, `grade`, in its `effects` in `project.json`.
 The agent sets it with `edit` and the person with the workspace's colour tab,
 so both edit the same grade, and every change is a version. `packages/grade`
-bakes the whole grade into one 33-point `.cube`, and `render`, `scopes` and
+bakes the whole grade into one `.cube` (33 points a side, 65 with a hue
+curve), and `render`, `scopes` and
 the page's still all apply that file with the same filter. What the page
 shows is what the render makes.
 
@@ -27,20 +28,53 @@ their ranges; `packages/grade/src/index.ts` (`GRADE_RANGES`) is the source.
 | `offsetR/G/B/M` | −0.5 to 0.5, 0 | Adds: `v + offset` |
 | `contrast`, `pivot` | 0 to 3, 1; 0 to 1, 0.5 | `(v − pivot) × contrast + pivot` |
 | `curve`, `curveR/G/B` | up to 16 points, `""` | `"0/0 0.5/0.58 1/1"`, x rising, as ffmpeg's `curves` writes them. A smooth curve through the points that never overshoots (Fritsch-Butland). The master curve runs before each channel's |
-| `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat` | 0 to 4, 1; −1 to 1, 0; 0.1 to 4, 1; 0 to 4, 1 | ASC CDL v1.2: `(v × slope + offset)^power`, then saturation about Rec.709 luma |
-| `highlights`, `shadows`, `whites`, `blacks` | −100 to 100, 0 | Lumetri's tone sliders, on luma, the picture's ends kept by highlights and shadows |
-| `shadowA/B`, `midA/B`, `highA/B`, `zoneBalance` | −0.1 to 0.1, 0; −1 to 1, 0 | Colour wheels for three soft zones of Oklab L, as Oklab a and b offsets; split toning is the shadow and highlight wheels |
-| `hueHue`, `hueSat`, `hueLuma`, `lumaSat`, `satSat` | up to 16 points, `""` | Resolve's secondary curves in OkLCh. y 0.5 is no change; hue curves wrap round |
-| `vibrance` | −100 to 100, 0 | Saturation that favours dull colours and spares skin |
+| `cdlSlopeR/G/B`, `cdlOffsetR/G/B`, `cdlPowerR/G/B`, `cdlSat` | 0 to 4, 1; −1 to 1, 0; 0.1 to 4, 1; 0 to 4, 1 | ASC CDL v1.2, clamped: `clamp(v × slope + offset)^power`, then `clamp(y + sat × (v − y))` about Rec.709 luma `y` |
+| `highlights`, `shadows`, `whites`, `blacks` | −100 to 100, 0 | Lumetri's tone sliders: one curve `T` on Rec.709 luma (below) |
+| `shadowA/B`, `midA/B`, `highA/B`, `zoneBalance` | −0.1 to 0.1, 0; −1 to 1, 0 | Colour wheels: `a += Σ w·zoneA`, `b += Σ w·zoneB` in Oklab, L kept, `w` the zones' weights `(1 − x)², 2x(1 − x), x²` with `x = L^(2^−zoneBalance)`. Split toning is the shadow and highlight wheels |
+| `hueHue`, `hueSat`, `hueLuma`, `lumaSat`, `satSat` | up to 16 points, `""` | Resolve's secondary curves in OkLCh (below). y 0.5 is no change; hue curves wrap round |
+| `vibrance` | −100 to 100, 0 | OkLCh chroma `C × (1 + v/100 × (1 − min(1, C/0.32))² × (1 − 0.7 s))`, `s = max(0, 1 − |hue − 45°|/25°)`: dull colours most, skin's hue at 30% |
 | `saturation` | 0 to 3, 1 | About Rec.709 luma; 0 is black and white |
-| `lut`, `lutMix` | `""` or a library name; 0 to 1, 1 | A `.cube` from `<home>/luts`: imported with `color_lut`, or a match's |
+| `lut`, `lutMix` | `""` or a library name; 0 to 1, 1 | A `.cube` of any size from `<home>/luts`: imported with `color_lut`, or a match's. A missing one is an error naming it |
 | `look`, `lookMix` | `""` or `clean`, `punchy`, `warm-film`, `teal-orange`, `faded`; 0 to 1, 1 | One of the color-grade playbook's LUTs, mixed in |
 | `grain`, `halation`, `bloom`, `vignette`, `diffusion`, `sharpen` and their shape settings | see `effects` | Finishing, after the LUT (§7). 0 turns each off |
 
 `GRADE_ABOUT` in `packages/grade/src/about.ts` says what each one does in a
-line. The exact maths of the new settings is in
-[COLOUR_PLAN.md F2](./COLOUR_PLAN.md#f2-grade-maths-in-the-lut-562) until
-#562 writes it here.
+line.
+
+**The tone curve** (`tone.ts`) is three monotone maps one after the other,
+so it's monotone at every setting: `t = y + 0.9s·y(1 − y)³ + 0.9h·y³(1 − y)`
+(shadows `s`, highlights `h`, each ±1 at ±100; the ends kept, at most
+±0.095, slope at least 0.1), then `t + b(1 − t)³` and `t + w·t³` (blacks
+`b`, whites `w`, ±0.1 at ±100: the end moves by up to 0.1, y 0.5 by an
+eighth of that). A colour is scaled by `T(y)/y`, which keeps its hue
+exactly; below luma 0.05 it blends to `c + T(y) − y`, so blacks can lift
+black.
+
+**The secondary curves** (`secondary.ts`) all read the colour as it came
+in, `L₀, C₀, h₀`, with `f(x)` the curve and x 0 to 1:
+`h = h₀ + (hueHue(h₀/360) − 0.5) × 120°`,
+`C = C₀ × 2hueSat(h₀/360) × 2lumaSat(L₀) × 2satSat(min(1, C₀/0.32))`,
+`L = L₀ + (hueLuma(h₀/360) − 0.5) × 0.4 × min(1, C₀/0.1)`. Hue curves are
+the points repeated one turn either side through the same never-overshooting
+curve. The wheels, these curves and vibrance are one trip into Oklab: the
+colour goes in clipped to 0–1, and one pushed out of gamut comes back with
+its chroma bisected down until it fits, its hue kept.
+
+Measured on a dull orange (OkLCh 0.58, 0.023, 61°) scaled to luma y, each
+setting at its strong end:
+
+| Setting | Δ luma at y 0.1 / 0.5 / 0.9 | Hue shift at 0.5 |
+|---|---|---|
+| `shadows` ±100 | ±0.066 / ±0.056 / ±0.001 | 0.00° |
+| `highlights` ±100 | ±0.001 / ±0.056 / +0.055, −0.066 | 0.00° |
+| `blacks` ±100 | ±0.073 / ±0.012 / 0.000 | 0.00° |
+| `whites` ±100 | 0.000 / ±0.012 / +0.061, −0.073 | 0.00° |
+| `cdlSat` 0 / 4 | 0.000 / 0.000 / 0.000, −0.044 | grey / −2.5° |
+| `shadowB` ±0.1 | ΔE2000 3.7–16.1 / 5.0–6.1 / 0.2 | +12.6°, −48.6° |
+| `highB` ±0.1 | ΔE2000 0.5 / 8.6–11.1 / 9.8–20.3 | +17.1°, −109.5° |
+| `vibrance` ±100 | ΔE2000 1.0 / 4.1–4.7 / 3.0–6.0 | 0.00° |
+| `hueHue` y 0 / 1 | ≤ 0.007 | −60° / +60° |
+| `hueLuma` y 0 / 1 | −0.010, +0.010 / ∓0.050 / −0.091, +0.096 | 0.00° |
 
 M is master. A wheel's channel and its master add (lift, offset) or
 multiply (gamma, gain).
@@ -61,6 +95,8 @@ Fixed, with no nodes:
 6. Highlights, shadows, whites and blacks.
 7. Curves, then the colour wheels, then the hue and saturation curves.
 8. Vibrance, then saturation, then everything is clipped to 0 to 1.
+   The wheels, the hue and saturation curves and vibrance are one trip
+   through Oklab, with the gamut fitted on the way out.
 9. The library LUT, mixed by `lutMix`, then the look, mixed by `lookMix`.
 10. The finishing filters, after the LUT (§7).
 
@@ -94,12 +130,34 @@ constants, and can come later.
 
 `gradeLut` writes the `.cube` to the temp folder as
 `mockingbird-grade-<hash>.cube`, the hash of its text, so a change to the
-maths makes a new file. A grade is baked once a process. It takes about
-55 ms. The files are about 1 MB each and stay for the system to clear.
+maths makes a new file. A grade is baked once a process, keyed by its
+colour settings (not the finishing, which isn't in the LUT) and its library
+LUT's contents, so a LUT saved again under its name bakes again. The files
+are about 1 MB each (8 MB at 65 points) and stay for the system to clear.
 
 `gradeFilter` puts it on the picture with the YUV matrix spelled out
-(Rec.2020 for `applelog`, Rec.709 for the rest), at 16 bits a channel with
-trilinear interpolation, and back to BT.709 YUV, labelled so. An HDR source
+(Rec.2020 for `applelog`, Rec.709 for the rest), at 16 bits a channel, and
+back to BT.709 YUV, labelled so. A grade with a hue curve (`hueHue`,
+`hueSat` or `hueLuma`) bakes 65 points a side, read with tetrahedral
+interpolation; every other grade bakes 33, trilinear, so a render made
+before #560 doesn't change.
+
+How far the LUT is from `gradePixel` itself, ΔE2000 over 10⁵ seeded random
+colours (p99, max), and the bake on this Mac (Apple Silicon):
+
+| Grade | 33³ trilinear | 33³ tetrahedral | 65³ trilinear | 65³ tetrahedral | Bake 33³, 65³ |
+|---|---|---|---|---|---|
+| Narrow hue curves (bumps 0.05 wide) | 2.59, 7.7 | 1.96, 8.1 | 1.09, 4.6 | **0.74**, 4.7 | 63, 402 ms |
+| Broad hue curves | **0.85**, 5.6 | 0.81, 5.6 | 0.30, 5.3 | 0.29, 5.3 | 56, 407 ms |
+| Every other new stage, `rec709` | **0.76**, 4.7 | 0.79, 4.7 | 0.31, 3.2 | 0.31, 3.5 | 94, 560 ms |
+| Strong wheels and vibrance | **0.81**, 2.9 | 0.70, 2.8 | 0.31, 2.2 | 0.26, 2.2 | 65, 467 ms |
+| Old `rec709` grade (gain, contrast, curve) | **0.39**, 1.7 | 0.37, 1.7 | 0.16, 0.8 | 0.14, 0.8 | 21, 161 ms |
+| Every stage on, `slog3` | **6.19**, 22.9 | 5.19, 24.0 | 3.08, 14.4 | 2.26, 12.5 | 83, 526 ms |
+
+A `hueLuma` bump of 0.4 stays over 1 at 33 points even 0.2 wide (1.18), so
+any hue curve takes the fine LUT. A log input is over 1 at every size: its
+decode is steep in the dark corner of the cube that random colours fill
+and footage rarely reaches. The old `slog3` grade alone is 5.89 at 33³. An HDR source
 is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade it with
 `input: rec709`.
 
@@ -140,7 +198,9 @@ the kept frame at 1.5 times the still's width. At the still's own width it
 was 2.23: the filter's 4:2:0 step halves the colour of a small picture, so
 the kept frame stays larger than the still. Grading the frame before
 scaling it matters: scaling first gave 1.9 on the identity grade, grading
-first 0.57.
+first 0.57. A second grade with every new group (CDL, tone, wheels, a hue
+curve and so the 65-point tetrahedral LUT, vibrance and a library LUT)
+differs by 1.14.
 
 `apps/web/test/colour-engine.integration.test.ts` reads the picture the
 page shows off its canvas and compares it with a frame of a full render
