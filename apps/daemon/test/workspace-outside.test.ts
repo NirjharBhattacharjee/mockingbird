@@ -90,7 +90,7 @@ const editTool = () => {
 };
 
 test("a clip cut from a file outside the thread has a still, and only by the server's own address", async () => {
-  const { get, one, loose } = await setup();
+  const { get, one, two, loose } = await setup();
   edit(one.mine, [{ op: "add", type: "clip", path: loose, from: 1, to: 2 }]);
   saveVersion(one.dir);
   const v = await one.seen();
@@ -109,6 +109,7 @@ test("a clip cut from a file outside the thread has a still, and only by the ser
     (await get(still.replace(encodeURIComponent(loose), encodeURIComponent(other)))).status,
   ).toBe(400);
   expect((await get(`${bare}&k=${"0".repeat(64)}`)).status).toBe(400);
+  expect((await get(still.replace(one.id, two.id))).status).toBe(400);
 });
 
 test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
