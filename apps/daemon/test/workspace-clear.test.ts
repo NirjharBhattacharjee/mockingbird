@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { trim } from "../src/workspace/stills.ts";
+import { trim, trimSoon } from "../src/workspace/stills.ts";
 import { aged, MP4 } from "./workspace-previews.test.ts";
 import { cleanup, setup, until } from "./workspace-setup.ts";
 
@@ -102,6 +102,37 @@ test("the stills folder is held to its size, the oldest going first", () => {
     writeFileSync(join(folder, "x.jpg.123.part.jpg"), new Uint8Array(1000));
     trim(folder, 2500);
     expect(readdirSync(folder).sort()).toEqual(["mid.jpg", "new.jpg", "x.jpg.123.part.jpg"]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a half-written still is swept once it's an hour old, not before", () => {
+  const folder = mkdtempSync(join(tmpdir(), "mb-stills-"));
+  try {
+    writeFileSync(join(folder, "a.jpg.1.part.jpg"), new Uint8Array(10));
+    writeFileSync(join(folder, "b.mkv.2.part.mkv"), new Uint8Array(10));
+    aged(join(folder, "a.jpg.1.part.jpg"), 2 * 60 * 60 * 1000);
+    trim(folder);
+    expect(readdirSync(folder)).toEqual(["b.mkv.2.part.mkv"]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a folder is scanned once in a window, however many stills are made (#579)", () => {
+  const folder = mkdtempSync(join(tmpdir(), "mb-stills-"));
+  try {
+    const add = (n: string) => writeFileSync(join(folder, n), new Uint8Array(1000));
+    add("a.jpg");
+    trimSoon(folder, 0, 1_000_000);
+    expect(readdirSync(folder)).toEqual([]);
+    // A second still in the same window passes the cap until the window is over.
+    add("b.jpg");
+    trimSoon(folder, 0, 1_000_000 + 29_000);
+    expect(readdirSync(folder)).toEqual(["b.jpg"]);
+    trimSoon(folder, 0, 1_000_000 + 31_000);
+    expect(readdirSync(folder)).toEqual([]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

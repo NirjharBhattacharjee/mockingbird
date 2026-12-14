@@ -139,8 +139,8 @@ failing.
 - `data.db` is unencrypted SQLite holding the dictionary and settings
   ([DATABASE.md](./DATABASE.md)). Nothing in it expires.
 - Stills go to `mkdtemp` folders under the system temp directory. The
-  workspace's stills stay in `~/.mockingbird/cache/stills/` until it's
-  removed.
+  workspace's stills stay in `~/.mockingbird/cache/stills/` and `cache/frames/` until
+  they're removed.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes `~/.mockingbird`, the code and the
   command, after offering to copy the dictionary out.
