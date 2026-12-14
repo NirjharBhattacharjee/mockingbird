@@ -268,7 +268,8 @@ says when a file came in under another name. The desktop app gives the page a fi
 browser uploads it first, and that copy is removed once the file is in or refused (`keep: true`
 keeps a refused one for the message it's attached to). The copy into the library, like one to
 `renders/`, is a clone on one disk, doesn't hold the server from another, and is hidden until
-whole (a crash's leftover goes at a start an hour on). A listing runs a few ffprobes at a time.
+whole (a crash's leftover goes at a start an hour on). A listing runs a few ffprobes at a time,
+reads an imported clip once, and tries a read again when ffprobe couldn't be run.
 
 Every thread reads the project's `footage/` and `assets/` through links,
 so a file is in each of them as soon as it's in. A project opened from a

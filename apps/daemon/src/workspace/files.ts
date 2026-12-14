@@ -5,10 +5,11 @@ import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@
 import { DRAFT } from "../runtime.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
+import { type Probed, read, seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
 import { renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
-import { still, turns } from "./stills.ts";
+import { still } from "./stills.ts";
 import { usedBy, usedNow } from "./uses.ts";
 
 /**
@@ -67,46 +68,6 @@ const LISTED = /^(?:footage|assets\/(?:pictures|music|fonts))\/([^/\\]+)$/;
 
 /** The full renders under a folder, newest first. A draft isn't a finished video. */
 const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
-
-/** Whether ffprobe found a picture or a sound in a file, and how long it plays. */
-type Probed = { streams: boolean; seconds: number } | undefined;
-
-/** Undefined when ffprobe can't read it, or isn't there. */
-async function probe(path: string): Promise<Probed> {
-  const proc = Bun.spawn(
-    ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:format=duration"].concat([
-      "-of",
-      "json",
-      path,
-    ]),
-    // The PATH as it is now, as `Bun.which` reads it, not as the server started with.
-    { stdin: "ignore", stderr: "ignore", timeout: 10_000, env: process.env },
-  );
-  const out = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return undefined;
-  const { streams = [], format } = JSON.parse(out) as {
-    streams?: { codec_type?: string }[];
-    format?: { duration?: string };
-  };
-  return {
-    streams: streams.some((s) => s.codec_type === "video" || s.codec_type === "audio"),
-    seconds: Number(format?.duration ?? 0) || 0,
-  };
-}
-
-/** What ffprobe made of a file, by its path, size and time, so a listing reads each file once. */
-const probed = new Map<string, Promise<Probed>>();
-/** A new library of hundreds of files is read this many at a time, not all at once (#458). */
-export const PROBES_AT_ONCE = 4;
-const probeTurn = turns(PROBES_AT_ONCE);
-// ponytail: the map only grows. Fine for a person's library.
-function read(path: string): Promise<Probed> {
-  const s = statSync(path, { throwIfNoEntry: false });
-  const key = `${path}\0${s?.size}\0${s?.mtimeMs}`;
-  const got = probed.get(key) ?? probeTurn(() => probe(path)).catch(() => undefined);
-  probed.set(key, got);
-  return got;
-}
 
 /** "a, b and c" */
 const and = (names: string[]) =>
@@ -302,8 +263,9 @@ export function files(ctx: Context & { home: string }) {
         if (stat.size === 0)
           return { file: source, error: `${name} is empty, so it wasn't added.` };
         // Without ffprobe a file is let in unread: degrade, don't break.
+        let seen: Probed;
         if (kind === "footage" && Bun.which("ffprobe")) {
-          const seen = await read(source);
+          seen = await read(source);
           if (!seen?.streams) {
             return {
               file: source,
@@ -313,6 +275,7 @@ export function files(ctx: Context & { home: string }) {
         }
         try {
           const done = await importFile(p.dir, source);
+          if (seen) seed(join(p.dir, done.path), seen);
           const already = had.has(done.path);
           had.add(done.path);
           return {
