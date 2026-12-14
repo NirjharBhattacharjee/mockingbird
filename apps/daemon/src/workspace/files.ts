@@ -221,6 +221,7 @@ export function files(ctx: Context & { home: string }) {
     // Asked again after the wait for older versions: an edit here may have used the file in it.
     const used =
       (await usedBy(p.dir, threads, path as string)) ?? usedNow(p.dir, threads, path as string);
+    file(p, path); // gone during that wait, in another page or by the user's own hand: said as not there
     if (used) {
       const { users, one, many } = used;
       const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
