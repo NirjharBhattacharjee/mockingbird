@@ -35,18 +35,42 @@ const FORMATS =
 const LIMIT = 100 * 1024 * 1024;
 
 /**
- * Removes the oldest stills in `folder` until the rest fit in `max` bytes.
+ * The most the frames folder holds. A frame is 0.2 to 1 MB against a JPEG's
+ * few KB, so they keep their own folder and cap: a graded moment never pushes
+ * the thumbnails out (#579).
+ */
+const FRAMES_LIMIT = 40 * 1024 * 1024;
+
+/** A half-written still older than this is left over from a crash. */
+const STALE_PART = 60 * 60 * 1000;
+
+/** The folder is scanned at most this often, however many stills are made. */
+const TRIM_EVERY = 30_000;
+
+/**
+ * Removes the oldest stills in `folder` until the rest fit in `max` bytes,
+ * and any half-written one over an hour old.
  * ponytail: oldest made goes first, not least used; a still removed while
  * a page shows it is made again when it's asked for.
  */
-export function trim(folder: string, max = LIMIT): void {
-  const all = readdirSync(folder)
-    .filter((f) => /\.(jpg|mkv)$/.test(f) && !f.includes(".part."))
-    .flatMap((f) => {
-      const s = statSync(join(folder, f), { throwIfNoEntry: false });
-      return s ? [{ f, at: s.mtimeMs, size: s.size }] : [];
-    })
-    .sort((a, b) => b.at - a.at);
+export function trim(folder: string, max = LIMIT, now = Date.now()): void {
+  const all = readdirSync(folder).flatMap((f) => {
+    const part = f.includes(".part.");
+    if (!part && !/\.(jpg|mkv)$/.test(f)) return [];
+    const s = statSync(join(folder, f), { throwIfNoEntry: false });
+    if (!s) return [];
+    if (part) {
+      // Another process's still on its way is neither counted nor removed.
+      try {
+        if (now - s.mtimeMs > STALE_PART) rmSync(join(folder, f), { force: true });
+      } catch {
+        // As below: it goes on a later trim.
+      }
+      return [];
+    }
+    return [{ f, at: s.mtimeMs, size: s.size }];
+  });
+  all.sort((a, b) => b.at - a.at);
   let total = 0;
   for (const s of all) {
     total += s.size;
@@ -59,6 +83,20 @@ export function trim(folder: string, max = LIMIT): void {
   }
 }
 
+/** When each folder was last scanned. */
+const trimmed = new Map<string, number>();
+
+/**
+ * `trim`, but not again within `TRIM_EVERY` of the last one on `folder`, so a
+ * page asking for many stills scans it once. The cap can be passed by what's
+ * made in that time.
+ */
+export function trimSoon(folder: string, max: number, now = Date.now()): void {
+  if (now - (trimmed.get(folder) ?? -Infinity) < TRIM_EVERY) return;
+  trimmed.set(folder, now);
+  trim(folder, max, now);
+}
+
 const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc`;
 
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
@@ -69,7 +107,13 @@ const making = new Map<string, Promise<string | undefined>>();
  * `key` at a time and in its turn. Undefined when ffmpeg isn't installed or
  * made nothing.
  */
-function make(key: string, folder: string, file: string, args: (part: string) => string[]) {
+function make(
+  key: string,
+  folder: string,
+  max: number,
+  file: string,
+  args: (part: string) => string[],
+) {
   if (existsSync(file)) return Promise.resolve(file);
   const known = making.get(key);
   if (known) return known;
@@ -95,7 +139,7 @@ function make(key: string, folder: string, file: string, args: (part: string) =>
       return;
     }
     renameSync(part, file);
-    trim(folder);
+    trimSoon(folder, max);
     return file;
   }).finally(() => making.delete(key));
   making.set(key, made);
@@ -108,7 +152,7 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
  * decoded once, made 16-bit RGB with the YUV matrix the grade's filter
  * names, and scaled to half as wide again as the still, or the source's
- * width if that's less. It's kept beside the stills, so each new grade of
+ * width if that's less. It's kept in its own folder, so each new grade of
  * that moment runs only the LUT and the scale, not the seek and the decode.
  */
 function frame(
@@ -123,8 +167,8 @@ function frame(
   const matrix = grade.match(/in_color_matrix=(\w+)/)?.[1] ?? "bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
   const key = hash([real, size, mtimeMs, t, fw, matrix]);
-  const folder = join(home, "cache", "stills");
-  return make(key, folder, join(folder, `${key}.mkv`), (part) => [
+  const folder = join(home, "cache", "frames");
+  return make(key, folder, FRAMES_LIMIT, join(folder, `${key}.mkv`), (part) => [
     ...["-ss", String(t), "-i", real, "-frames:v", "1"],
     ...["-vf", `scale=in_color_matrix=${matrix},format=gbrp16le,scale='min(iw,${fw})':-2`],
     ...["-c:v", "ffv1", part],
@@ -149,7 +193,7 @@ export async function still(
   const folder = join(home, "cache", "stills");
   const file = join(folder, `${key}.jpg`);
   if (!grade) {
-    return make(key, folder, file, (part) => [
+    return make(key, folder, LIMIT, file, (part) => [
       ...["-ss", String(t), "-i", real],
       ...["-frames:v", "1", "-vf", `scale=${w}:-2`, "-q:v", "4", part],
     ]);
@@ -159,7 +203,7 @@ export async function still(
   if (!from) return;
   // Graded as render grades, then made a JPEG's BT.601 full range. The frame is RGB
   // already, so the filter's own YUV matrix leaves it as it is.
-  return make(key, folder, file, (part) => [
+  return make(key, folder, LIMIT, file, (part) => [
     ...["-i", from, "-frames:v", "1", "-vf", `${grade},${toJpeg(w)}`, "-q:v", "2", part],
   ]);
 }
