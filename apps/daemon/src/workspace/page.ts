@@ -64,15 +64,21 @@ export async function page(dir: string, pathname: string): Promise<Response> {
   } catch {
     name = "/";
   }
+  const index = join(dir, "index.html");
+  if (dir === PAGE) {
+    // Before any file is served, the page's own included: a kept address of one would
+    // otherwise get the old build. Every request waits for a build that's going, since it
+    // takes the old files away first.
+    if (!checked) {
+      checked = true;
+      if (stale(index)) build();
+    }
+    await building;
+  }
   const file = resolve(dir, `.${name}`);
   const inside = relative(dir, file);
   if (inside && !inside.startsWith(`..${sep}`) && inside !== ".." && isFile(file)) {
     return new Response(Bun.file(file));
-  }
-  const index = join(dir, "index.html");
-  if (dir === PAGE && !checked) {
-    checked = true;
-    if (stale(index)) await build();
   }
   if (isFile(index)) return new Response(Bun.file(index));
   return new Response(NOT_BUILT, { headers: { "content-type": "text/html; charset=utf-8" } });

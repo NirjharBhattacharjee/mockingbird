@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scripted } from "@mockingbird/agents";
@@ -164,4 +164,33 @@ test("a path saved through another thread's folder is mended by the next edit, a
   expect((await two.seen()).timelines[0]?.clips[0]?.still).toBe(
     `/api/threads/${two.id}/still?file=footage%2Fa.mp4&t=0`,
   );
+});
+
+test("another thread's own file of the same name keeps its path, and a folder that can't be read costs only its still", async () => {
+  const { one, two } = await setup();
+  // Each thread made its own title.mp4: the same name, two different files.
+  for (const [t, said] of [
+    [one, "one's title"],
+    [two, "two's title"],
+  ] as const) {
+    writeFileSync(join(t.dir, "videos", "Film", "title.mp4"), said);
+  }
+  const theirs = join(one.dir, "videos", "Film", "title.mp4");
+  process.env.MOCKINGBIRD_THREAD = two.dir;
+  await editTool().run({
+    project: two.mine,
+    ops: [{ op: "add", type: "clip", path: theirs, from: 0, to: 1 }],
+  });
+  expect(load(two.mine).project.clips[1]?.path).toBe(theirs);
+
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  // The folder that file is in is closed to mockingbird: the video still comes, without its still.
+  saveVersion(two.dir);
+  chmodSync(join(one.dir, "videos", "Film"), 0o000);
+  try {
+    const seen = await two.seen();
+    expect(seen.timelines[0]?.clips.map((c) => !!c.still)).toEqual([true, false]);
+  } finally {
+    chmodSync(join(one.dir, "videos", "Film"), 0o755);
+  }
 });

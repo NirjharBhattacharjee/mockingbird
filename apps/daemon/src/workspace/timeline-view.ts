@@ -37,7 +37,13 @@ export function signedStill(thread: string, file: string, k: string): boolean {
  */
 export const stillOf = (t: WorkspaceThread, base: string, path: string, at: number) => {
   const full = resolve(base, path);
-  if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return;
+  // A network share (`\\server\share` on Windows) is never looked at: that would be a call out.
+  if (/^[\\/]{2}/.test(full)) return;
+  try {
+    if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return;
+  } catch {
+    return; // a folder on the way that can't be read: no still, and the rest of the video still comes
+  }
   const rel = relative(t.dir, full);
   const outside = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
   const file = encodeURIComponent(outside ? full : rel.split(sep).join("/"));

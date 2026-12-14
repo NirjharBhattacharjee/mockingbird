@@ -193,9 +193,15 @@ export function portable(file: string, path: string): string {
     if (existsSync(mine) || !existsSync(seen)) return path;
     return relative(dirname(file), seen).split(sep).join("/");
   }
+  // A network share is left as it came, and never looked at: that would be a call out.
+  if (/^[\\/]{2}/.test(path)) return path;
   const full = resolve(path);
-  const here = (parts?: string[]) =>
-    parts && existsSync(join(thread, ...parts)) ? parts : undefined;
+  // The same file by another way in, or one that's gone and has its twin here. Another thread's
+  // own file of that name (a render it made) is a different file, and keeps its path.
+  const here = (parts?: string[]) => {
+    if (!parts || !existsSync(join(thread, ...parts))) return undefined;
+    return !existsSync(full) || real(join(thread, ...parts)) === real(full) ? parts : undefined;
+  };
   let main: string | undefined;
   try {
     main = threadDir(thread, "");

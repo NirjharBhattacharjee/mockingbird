@@ -306,7 +306,9 @@ flowchart LR
   thread and the path under a key made new at each start. The still route
   reads outside the thread's folder only with a `k` that matches, so a
   page can see a frame of a file the server listed from a project file
-  and can't ask for any other. ffmpeg reads a still with
+  and can't ask for any other. A project file that names a file on a
+  network share (`\\server\share` on Windows) gets no such address, and the
+  server doesn't look at the share to see if the file is there. ffmpeg reads a still with
   only the `file` protocol and a fixed list of video and picture formats
   allowed. The protocol alone isn't enough: on Windows a `\\server\share`
   path is a file, so a playlist could still send ffmpeg to another
