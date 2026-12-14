@@ -63,7 +63,7 @@ function levenberg(
   lo: number[],
   hi: number[],
 ): number[] {
-  let p = [...p0];
+  let p = p0.map((v, i) => Math.min(hi[i] as number, Math.max(lo[i] as number, v)));
   let mu = 1e-3;
   const cost = (v: number[]) => v.reduce((a, x) => a + x * x, 0);
   let now = r(p);

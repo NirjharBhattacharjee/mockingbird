@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
 import { maskSource, maskSteps } from "../src/effects/masks.ts";
@@ -294,6 +296,7 @@ test("a graded clip's filter has one lut3d, on a file named by the grade's hash"
   // A hue curve needs the fine LUT: 65 points, read tetrahedrally.
   const hue = graph([{ name: "grade", hueSat: "0/0.5 0.3/0.9 0.4/0.5" }]);
   expect(hue).toMatch(/mockingbird-grade-[0-9a-f]{12}\.cube:interp=tetrahedral/);
-  const path = hue.match(/lut3d=file=(.*?\.cube)/)?.[1]?.replace(/\\/g, "") as string;
-  expect(readFileSync(path, "utf8")).toContain("LUT_3D_SIZE 65");
+  // By name in the temp folder: the graph's path is escaped, and Windows' separators with it.
+  const name = hue.match(/mockingbird-grade-[0-9a-f]{12}\.cube/)?.[0] as string;
+  expect(readFileSync(join(tmpdir(), name), "utf8")).toContain("LUT_3D_SIZE 65");
 });

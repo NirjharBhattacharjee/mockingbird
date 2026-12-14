@@ -26,6 +26,8 @@ const MID = 32896;
 const GAMMA = 2.4;
 
 const n = (v: number) => String(Number(v.toPrecision(5)));
+/** A gblur sigma, held to the 1024 ffmpeg allows. ponytail: a 4K bloom at full radius blurs less than asked; scale down, blur and scale up if that shows. */
+const sigma = (v: number) => n(Math.min(1024, v));
 /** A `lutrgb` with one expression per channel, in `val` (0-65535). */
 const lut = (r: string, g = r, b = r) => `lutrgb=r='${r}':g='${g}':b='${b}'`;
 /** What's left of `val` above `t` (0-1), put back on 0-1. */
@@ -38,7 +40,7 @@ function halation(f: FinishSettings, w: number, l: (s: string) => string): strin
   const hue = f.halationHue / 60;
   return [
     `split${l("0")}${l("1")}`,
-    `${l("0")}${lut(above(f.halationThreshold))},gblur=sigma=${n(s * 1.4)}:planes=4,gblur=sigma=${n(s)}:planes=1,gblur=sigma=${n(s * 0.7)}:planes=2,${lut(scaled(f.halation * 1.5), scaled(f.halation * 1.5 * hue), "0")}${l("2")}`,
+    `${l("0")}${lut(above(f.halationThreshold))},gblur=sigma=${sigma(s * 1.4)}:planes=4,gblur=sigma=${sigma(s)}:planes=1,gblur=sigma=${sigma(s * 0.7)}:planes=2,${lut(scaled(f.halation * 1.5), scaled(f.halation * 1.5 * hue), "0")}${l("2")}`,
     `${l("1")}${l("2")}blend=all_mode=addition`,
   ].join(";");
 }
@@ -50,9 +52,9 @@ function bloom(f: FinishSettings, w: number, l: (s: string) => string): string {
   return [
     `split${l("0")}${l("1")}`,
     `${l("0")}${lut(above(f.bloomThreshold))},split=3${l("2")}${l("3")}${l("4")}`,
-    `${l("2")}gblur=sigma=${n(s)},${lut(scaled(a))}${l("5")}`,
-    `${l("3")}gblur=sigma=${n(s * 2)},${lut(scaled(a * 0.5))}${l("6")}`,
-    `${l("4")}gblur=sigma=${n(s * 4)},${lut(scaled(a * 0.25))}${l("7")}`,
+    `${l("2")}gblur=sigma=${sigma(s)},${lut(scaled(a))}${l("5")}`,
+    `${l("3")}gblur=sigma=${sigma(s * 2)},${lut(scaled(a * 0.5))}${l("6")}`,
+    `${l("4")}gblur=sigma=${sigma(s * 4)},${lut(scaled(a * 0.25))}${l("7")}`,
     `${l("5")}${l("6")}blend=all_mode=addition${l("8")}`,
     `${l("8")}${l("7")}blend=all_mode=addition${l("9")}`,
     `${l("1")}${l("9")}blend=all_mode=screen`,
@@ -64,7 +66,7 @@ function diffusion(f: FinishSettings, w: number, l: (s: string) => string): stri
   const weight = `clip((val-${n(0.25 * MAX)})*${n(1 / 0.75)},0,${MAX})*${n(f.diffusion)}`;
   return [
     `split=3${l("0")}${l("1")}${l("2")}`,
-    `${l("1")}gblur=sigma=${n(f.diffusionRadius * w)}${l("3")}`,
+    `${l("1")}gblur=sigma=${sigma(f.diffusionRadius * w)}${l("3")}`,
     `${l("2")}format=gray16le,lutyuv=y='${weight}',format=gbrp16le${l("4")}`,
     `${l("0")}${l("3")}${l("4")}maskedmerge`,
   ].join(";");
@@ -102,7 +104,7 @@ function vignette(f: FinishSettings, l: (s: string) => string): string {
   return [
     `split${l("0")}${l("1")}`,
     `${l("0")}format=gray16le,scale=iw/8:ih/8,geq=lum='${mask}'${l("2")}`,
-    `${l("2")}${l("1")}scale2ref=w=rw:h=rh${l("3")}${l("4")}`,
+    `${l("2")}${l("1")}scale2ref=w=iw:h=ih${l("3")}${l("4")}`,
     `${l("3")}format=gbrp16le${l("5")}`,
     dark
       ? `${l("4")}${l("5")}blend=all_mode=multiply`

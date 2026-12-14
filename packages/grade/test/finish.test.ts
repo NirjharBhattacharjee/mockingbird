@@ -42,7 +42,7 @@ test("each amount turns on its own effect and no other", () => {
       /gblur=sigma=21\.504:planes=4,gblur=sigma=15\.36:planes=1,gblur=sigma=10\.752:planes=2/,
     bloom: /gblur=sigma=57\.6.*gblur=sigma=115\.2.*gblur=sigma=230\.4.*blend=all_mode=screen/,
     diffusion: /gblur=sigma=19\.2.*maskedmerge/,
-    vignette: /geq=lum=.*scale2ref=w=rw:h=rh.*blend=all_mode=multiply/,
+    vignette: /geq=lum=.*scale2ref=w=iw:h=ih.*blend=all_mode=multiply/,
     grain: /noise=alls=.*all_seed=7.*blend=all_mode=multiply.*blend=all_mode=subtract/,
     sharpen:
       /^scale=out_color_matrix=bt709:out_range=pc,format=yuv444p16le,unsharp=5:5:0\.5:5:5:0,/,

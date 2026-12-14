@@ -161,10 +161,12 @@ export function useColour(thread: string, video: string, clip: string) {
   const [picked, setPicked] = useState<string>();
   const [busy, setBusy] = useState<"drop" | "match">();
   const [error, setError] = useState<string>();
-  const [done, setDone] = useState<{ clip: string; m: Matched }>();
+  const [done, setDone] = useState<{ key: string; m: Matched }>();
   const alive = useRef(true);
-  const clipNow = useRef(clip);
-  clipNow.current = clip;
+  // Two videos can each have a clip c1, so a match belongs to the video and the clip.
+  const key = `${video}\n${clip}`;
+  const keyNow = useRef(key);
+  keyNow.current = key;
 
   const load = useCallback(async () => {
     try {
@@ -200,13 +202,13 @@ export function useColour(thread: string, video: string, clip: string) {
   /** Matches the clip to the reference picked, at `strength`; the answer, or undefined if there's none to use. */
   const run = async (strength: number): Promise<Matched | undefined> => {
     if (!picked) return;
-    const asked = clip;
+    const asked = key;
     setBusy("match");
     setError(undefined);
     try {
       const m = await colour.match(thread, { video, clip, reference: picked, strength });
-      if (!alive.current || clipNow.current !== asked) return;
-      setDone({ clip: asked, m });
+      if (!alive.current || keyNow.current !== asked) return;
+      setDone({ key: asked, m });
       void load();
       return m;
     } catch (e) {
@@ -225,7 +227,7 @@ export function useColour(thread: string, video: string, clip: string) {
     error,
     drop,
     run,
-    result: done?.clip === clip ? done.m : undefined,
+    result: done?.key === key ? done.m : undefined,
     forget: () => setDone(undefined),
   };
 }

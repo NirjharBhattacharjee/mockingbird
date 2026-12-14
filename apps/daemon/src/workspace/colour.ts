@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { GRADE_DEFAULTS, MATCH_RANGES } from "@mockingbird/grade";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
@@ -139,8 +139,11 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
       if (typeof given !== "string") throw new Refuse(400, UNREAD);
       const uploads = join(ctx.home, "uploads");
       const from = resolve(given);
-      const inside = relative(uploads, from).split(sep);
+      const rel = relative(uploads, from);
+      const inside = rel.split(sep);
       if (
+        // Another drive on Windows comes back absolute, with no "..".
+        isAbsolute(rel) ||
         inside.length !== 2 ||
         inside.includes("..") ||
         !statSync(from, { throwIfNoEntry: false })?.isFile()

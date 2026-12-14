@@ -39,7 +39,7 @@ import { type Ctx, EFFECTS, type Effect } from "./effects/catalog.ts";
 import { checkEffects, effectFilters, masked, pictureSteps } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
-import { guide, PLUGIN, playbooks } from "./guide.ts";
+import { guide, PLUGIN, playbooks, userLuts } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { copyKeys } from "./inspect/keys.ts";
 import { even, probe, quoted } from "./inspect/probe.ts";
@@ -1035,7 +1035,19 @@ export function segments(
 /** What a file is, for a cache key: a file changed on disk gets a new key. */
 /** Effects with their files (a LUT) stamped, so one edited in place misses the cache. */
 const stampFiles = (effects: Effect[]) =>
-  effects.map((e) => (typeof e.file === "string" ? { ...e, file: stamp(e.file) } : e));
+  effects.map((e) =>
+    typeof e.file === "string"
+      ? { ...e, file: stamp(e.file) }
+      : e.name === "grade" && typeof e.lut === "string" && e.lut
+        ? { ...e, lut: stampLut(e.lut) }
+        : e,
+  );
+
+/** A grade's library LUT, stamped like a file, so replacing it misses the cache; a missing one fails later, by name. */
+const stampLut = (name: string) => {
+  const file = join(userLuts(), `${name}.cube`);
+  return existsSync(file) ? stamp(file) : name;
+};
 
 const stamp = (file: string) => {
   const s = statSync(file);

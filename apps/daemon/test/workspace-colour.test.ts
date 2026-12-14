@@ -149,8 +149,9 @@ test("a match reads the clip's footage and saved grade against the reference, an
   });
   expect(asked.length).toBe(1);
   const [ask] = asked;
-  expect(ask?.reference.path.endsWith("/Film/references/Look.png")).toBe(true);
-  expect(ask?.clip.path.endsWith("/footage/a.mp4")).toBe(true);
+  const slashed = (p?: string) => p?.replaceAll("\\", "/") ?? "";
+  expect(slashed(ask?.reference.path).endsWith("/Film/references/Look.png")).toBe(true);
+  expect(slashed(ask?.clip.path).endsWith("/footage/a.mp4")).toBe(true);
   expect([ask?.clip.from, ask?.clip.to]).toEqual([1, 4]);
   expect(ask?.base).toEqual({ ...GRADE_DEFAULTS, exposure: 0.5 });
   expect(ask?.options).toEqual({ strength: 0.6 });
