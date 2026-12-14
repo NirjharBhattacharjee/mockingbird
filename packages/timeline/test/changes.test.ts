@@ -326,6 +326,14 @@ test("a source is said by its file's name, never its folders (#559)", () => {
     "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
   ]);
   edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
+  // One folder up is another place too, and the change keeps both its pictures.
+  const far = load(file).project;
+  edit(file, [{ op: "set", id: "c1", path: "../footage/talk.mp4" }]);
+  const [up] = describe(far, load(file).project);
+  expect(up?.text).toBe("Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)");
+  expect(up?.before).toEqual({ path: "../../footage/talk.mp4", t: 0 });
+  expect(up?.after).toEqual({ path: "../footage/talk.mp4", t: 0 });
+  edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
   // Another file of the same name is a change, said without its folders.
   edit(file, [{ op: "set", id: "c1", path: "../../takes/talk.mp4" }]);
   expect(describe(c, load(file).project).map((x) => x.text)).toEqual([

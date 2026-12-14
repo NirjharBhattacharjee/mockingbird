@@ -51,18 +51,18 @@ const fileOf = (v: unknown) => (typeof v === "string" ? basename(v) : val(v));
  * Whether two paths can be one file named two ways: a whole path and the same
  * file from the project file's folder, as `/threads/a/footage/talk.mp4` and
  * `../../footage/talk.mp4` are once `edit` has mended the first. Two paths
- * from the project file's folder are one file only when they're the same:
- * `footage/talk.mp4` isn't `backup/footage/talk.mp4`.
+ * from the project file's folder are never one file: `footage/talk.mp4`
+ * isn't `../footage/talk.mp4` or `backup/footage/talk.mp4`.
  */
 function oneFile(a: unknown, b: unknown): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
-  const tail = (p: string) => p.replaceAll("\\", "/").replace(/^(\.{1,2}\/)+/, "");
-  const [x, y] = [tail(a), tail(b)];
+  const [x, y] = [a, b].map((p) => p.replaceAll("\\", "/")) as [string, string];
+  const whole = (p: string) => /^([a-z]:)?\//i.test(p);
+  if (whole(x) === whole(y)) return false;
+  const [long, short] = whole(x) ? [x, y] : [y, x];
   // ponytail: by its ending, as nothing here can look at the disk. A whole path to another
   // folder's file of the same name and last folders reads as no change.
-  const ends = (whole: string, short: string) =>
-    /^([a-z]:)?\//i.test(whole) && whole.endsWith(`/${short}`);
-  return x === y || ends(x, y) || ends(y, x);
+  return long.endsWith(`/${short.replace(/^(\.{1,2}\/)+/, "")}`);
 }
 
 /**
