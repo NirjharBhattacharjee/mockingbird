@@ -247,7 +247,12 @@ function adopt(ws: Workspace, typed: string): WorkspaceProject {
   // A project in the list, however deep in the folder: `initProject` looks three folders down.
   const holds = ws.projects(true).some((p) => {
     const inner = relative(real, p.dir);
-    return inner !== "" && !/^\.\.([\\/]|$)/.test(inner) && !isAbsolute(inner) && existsSync(p.dir);
+    return (
+      inner !== "" &&
+      !/^\.\.([\\/]|$)/.test(inner) &&
+      !isAbsolute(inner) &&
+      existsSync(join(p.dir, ".git"))
+    );
   });
   if (holds) throw new Error(`${folder} already has projects in it. Open one of them instead.`);
   const fresh = !existsSync(join(real, ".git"));

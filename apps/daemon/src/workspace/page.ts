@@ -14,10 +14,11 @@ const NOT_BUILT = `<!doctype html>
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-/** What the page is built from: its own source, and the package it shares with the server. */
+/** What the page is built from: its own source, the package it shares with the server, and the versions of what it depends on. */
 const SOURCES = [
   ...["src", "index.html", "build.ts", "package.json"].map((n) => join(ROOT, "apps", "web", n)),
   join(ROOT, "packages", "wire", "src"),
+  join(ROOT, "bun.lock"),
 ];
 
 /**
