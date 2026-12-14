@@ -1,10 +1,11 @@
 import { dirname, resolve } from "node:path";
+import { load } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import type { Tool } from "../mcp/types.ts";
 import { editProject } from "./edit.ts";
 import { exportProject } from "./export.ts";
 import { confirmLook } from "./look.ts";
-import { editInThread } from "./thread.ts";
+import { editInThread, portableOps } from "./thread.ts";
 
 export { projectTranscript } from "./edit.ts";
 
@@ -43,7 +44,13 @@ export function projectTools(log: (m: string) => void): Tool[] {
         const file = resolve(a.project);
         // Before anything else: even reading makes a missing file.
         editInThread(file);
-        const ops = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
+        const asked = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
+        // In a thread, footage is named from the project file, never through the thread's folder (#559).
+        const { clips, inserts, audio, words } = load(file).project;
+        // A source with fixed words keeps the path it has: its fixes are found by that path.
+        const fixed = new Set(words?.map((w) => w.path));
+        const sources = [...clips, ...inserts, ...audio].filter((x) => !fixed.has(x.path ?? ""));
+        const ops = portableOps(file, asked, sources);
         const out = await editProject(file, ops, log);
         // In a versioned project folder, every saved edit is a version (#370).
         if (ops.length) saveVersion(dirname(file));

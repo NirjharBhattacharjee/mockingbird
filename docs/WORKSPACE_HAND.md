@@ -29,6 +29,9 @@ hand, and a video without captions has none to move. Each of those is
 refused with a sentence saying why. The page sends one change at a time: a
 change made while another is saved waits for it, and the timeline's fields
 stay on meanwhile, so the one a person moved to keeps the keyboard (#424).
+A refusal doesn't drop the ones waiting behind it. The page shows no change
+before the server's yes, so each was worked out without the one refused,
+and the refusal's sentence stays while they're made (#559).
 Changes still waiting when the person opens another conversation are sent
 anyway, in order. A refusal of one of those is said when that conversation
 is opened again, and a change made there waits for the ones still going

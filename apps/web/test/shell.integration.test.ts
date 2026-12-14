@@ -153,8 +153,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.click("", '[aria-label="Fold the list"]');
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
 
-    // Timeline first, with all its rows, and the panel without its timeline.
-    expect(await inPanel('[data-row="Clips"]')).toBe(true);
+    // Timeline first, with all its rows, and the panel without its timeline. The rows come
+    // once the thread's video has loaded, which can be after the list has folded.
+    await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
     await chord(page, "j");
     await page.until(`document.querySelector('#dock-panel [data-row="Sound"]')`);
     expect(await inPanel('[data-row="Clips"]')).toBe(false);
@@ -205,6 +206,43 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.until(`document.querySelector("#dock").offsetHeight === 0`);
   }, 30_000);
 
+  test("folding the list or closing the dock leaves the keyboard on the control that undoes it (#559)", async () => {
+    const page = await open();
+    const on = () =>
+      page.eval<string>(
+        `document.activeElement.getAttribute("aria-label") ?? document.activeElement.tagName`,
+      );
+    const press = async (label: string) => {
+      // Enter on a focused button is a click on it.
+      await page.eval(`(() => {
+        const b = document.querySelector('[aria-label="${label}"]');
+        b.focus();
+        b.click();
+      })()`);
+      await Bun.sleep(300);
+    };
+    await press("Fold the list");
+    expect(await on()).toBe("Unfold the list");
+    await press("Unfold the list");
+    expect(await on()).toBe("Fold the list");
+    // Cmd+B from a button in the list, which the fold removes.
+    await page.eval(`document.querySelector("#sidebar nav button").focus()`);
+    await chord(page, "b");
+    await Bun.sleep(300);
+    expect(await on()).toBe("Unfold the list");
+    await chord(page, "b");
+
+    await chord(page, "j");
+    await page.until(`document.querySelector('[aria-label="Close the dock"]')`);
+    await press("Close the dock");
+    expect(await page.eval<string>(`document.activeElement.textContent.trim()`)).toBe("Show dock");
+    // A fold from somewhere else leaves the keyboard where it is.
+    await page.eval(`document.querySelector("#message").focus()`);
+    await chord(page, "b");
+    await Bun.sleep(300);
+    expect(await page.eval<string>(`document.activeElement.id`)).toBe("message");
+  }, 30_000);
+
   /** The panel's width with the window `px` wide: 42% of the main area would be under its 360 px floor. */
   const panelAt = async (px: number) => {
     const page = await open({ width: px, height: 800 });
@@ -218,10 +256,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(await panelAt(1025)).toBeGreaterThanOrEqual(360);
   }, 30_000);
 
-  // Known: the pinned Chrome matches Tailwind's `max-lg` (width < 64rem - .001px) at exactly
-  // 1024 px, so thread-view.tsx hides the panel while the shell thinks the window is wide.
-  // `not-lg:` there would fix it. Drop `.failing` once it does.
-  test.failing("at exactly 1024 px the video panel is at least 360 px wide", async () => {
+  // The pinned Chrome matched Tailwind's `max-lg` (width < 64rem - .001px) at exactly 1024 px, so
+  // the panel was hidden while the shell thought the window wide. index.css now defines `max-lg`
+  // as the opposite of the JS query.
+  test("at exactly 1024 px the video panel is at least 360 px wide", async () => {
     expect(await panelAt(1024)).toBeGreaterThanOrEqual(360);
   }, 30_000);
 

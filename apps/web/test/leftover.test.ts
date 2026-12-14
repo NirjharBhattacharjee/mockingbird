@@ -25,15 +25,30 @@ test("the next editor of the conversation waits for it before sending", async ()
   expect(log).toEqual(["left", "new editor"]);
 });
 
-test("a no to a change left behind stops the rest and reaches the next editor once", async () => {
+test("a no to a change left behind reaches the next editor once, and the rest are still sent (#559)", async () => {
   const log: string[] = [];
   leave("c", undefined, [
     call(log, "one", "That's past the end of the footage."),
     call(log, "two"),
+    call(log, "three", "Wait for the agent to finish first."),
+    call(log, "four", "Wait for the agent to finish first."),
   ]);
-  expect(await settled("c")).toBe("That's past the end of the footage.");
-  expect(log).toEqual(["one"]);
+  // Each was worked out without the one refused, so it's sent. Every no is said, once.
+  expect(await settled("c")).toBe(
+    "That's past the end of the footage. Wait for the agent to finish first.",
+  );
+  expect(log).toEqual(["one", "two", "three", "four"]);
   expect(await settled("c")).toBeUndefined();
+});
+
+test("a no to the change that was out doesn't stop the ones left behind it (#559)", async () => {
+  const log: string[] = [];
+  const out = Bun.sleep(5).then(() => {
+    throw new Error("That's past the end of the footage.");
+  });
+  leave("c2", out, [call(log, "one")]);
+  expect(await settled("c2")).toBe("That's past the end of the footage.");
+  expect(log).toEqual(["one"]);
 });
 
 test("a no to the change that was out is kept too", async () => {
@@ -46,8 +61,8 @@ test("a no to the change that was out is kept too", async () => {
 
 test("a no nobody heard yet is still there after the next editor leaves more behind", async () => {
   leave("e", undefined, [call([], "x", "No.")]);
-  leave("e", undefined, [call([], "y")]);
-  expect(await settled("e")).toBe("No.");
+  leave("e", undefined, [call([], "y", "Not that either.")]);
+  expect(await settled("e")).toBe("No. Not that either.");
 });
 
 test("one conversation's changes don't wait on another's", async () => {

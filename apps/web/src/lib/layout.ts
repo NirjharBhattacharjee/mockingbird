@@ -63,13 +63,34 @@ export function layoutOf(saved: unknown): Layout {
   };
 }
 
+/**
+ * The saved layout. Each field is its own setting (`layout.side`), so a window saves only the
+ * field it changed and can't write its old copy of another over a second window's. An earlier
+ * version saved all of it as one `layout` object, which is read still, under the fields.
+ */
+export function savedLayout(get: (name: string) => unknown = getPref): Layout {
+  const old = get("layout");
+  const fields = Object.keys(INITIAL).map((k) => [k, get(`layout.${k}`)] as const);
+  return layoutOf({
+    ...(old && typeof old === "object" ? old : {}),
+    ...Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
+  });
+}
+
+/** Saves what differs between two layouts, field by field. */
+export function saveLayout(was: Layout, next: Layout): void {
+  for (const k of Object.keys(next) as (keyof Layout)[]) {
+    if (next[k] !== was[k]) setPref(`layout.${k}`, next[k]);
+  }
+}
+
 /** The page's panel sizes and what's open, kept between visits. */
 export function useLayout() {
-  const [layout, setLayout] = useState(() => layoutOf(getPref("layout")));
+  const [layout, setLayout] = useState(savedLayout);
   const set = useCallback((to: Partial<Layout> | ((l: Layout) => Partial<Layout>)) => {
     setLayout((l) => {
       const next = { ...l, ...(typeof to === "function" ? to(l) : to) };
-      setPref("layout", next);
+      saveLayout(l, next);
       return next;
     });
   }, []);
@@ -137,6 +158,20 @@ export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === 
 
 /** The part of the review panel each dock tab shows instead, so nothing is on the page twice. */
 export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;
+
+/**
+ * When `state` changes and the keyboard has been dropped on the page (the control that had it was
+ * folded away with its panel), moves it to the control `find` gives, the one that undoes the change.
+ * A change made while the keyboard is elsewhere leaves it there.
+ */
+export function useRefocus(state: unknown, find: () => HTMLElement | null) {
+  const was = useRef(state);
+  useLayoutEffect(() => {
+    if (was.current === state) return;
+    was.current = state;
+    if (document.activeElement === document.body) find()?.focus();
+  }, [state, find]);
+}
 
 /**
  * Marks `el` with `data-folding` for as long as it takes to fold or unfold

@@ -30,7 +30,10 @@ size when let go. The arrows move a focused edge 16 px, Home and End take
 it to its limits, a double click puts it back.
 
 **Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens the dock,
-Alt+1, 2 and 3 pick its tab, and the arrows move between tabs.
+Alt+1, 2 and 3 pick its tab, and the arrows move between tabs. When a fold or a
+close removes the control that had the keyboard, the keyboard goes to the one
+that undoes it (Unfold or Fold the list, Show dock); a change made with the
+keyboard elsewhere leaves it there.
 
 **Motion.** Only folding the list, opening or closing the dock and the
 Colour tab taking its own height ease (`--dur-3`, `--ease-out` arriving,
@@ -45,7 +48,9 @@ because the desktop app starts the engine on a new port each launch and a
 browser keeps local storage per port. A change is sent 400 ms after the
 last one, so a drag is one save. Local storage keeps a copy, read before
 anything is drawn so the theme doesn't flash; the engine's object wins
-once it answers, and the page waits at most a second for it.
+once it answers, and the page waits at most a second for it. The layout
+is one setting per field (`layout.side`, `layout.dock`, and so on), so a
+window with an old copy saves only the field it changed.
 
 **One editor.** `lib/editor.tsx` holds what the player, the timeline and
 the versions share (where the player is, what's selected, the one change
@@ -203,11 +208,15 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
   Right step one frame (1/30 s: a timeline doesn't carry its frame rate),
   S splits the clip under the player through the same `split` hand op the
   inspector uses. While the agent works S changes nothing and a line under
-  the rows says why. The keys stay off while the person is typing in an
+  the rows says why. While a change by hand is saving, S does nothing, as
+  the inspector's buttons don't (#559). The keys stay off while the person is typing in an
   input, a textarea, a select or an editable element, while a dialog or a
   menu is open, with Ctrl, Cmd, Alt or Shift held, and for Space and the
   arrows on a button, link, slider, separator, tab or the player's own
-  controls, which answer them already.
+  controls, which answer them already. A clip or the rows button that a
+  click left focused isn't one of those: Space and the arrows work there
+  until Tab is pressed, and from then Space presses the button it's on
+  (#559).
 
 - **The same check** (`typing` and `overlayOpen` in `lib/keys.ts`) guards
   the shell's keys in `lib/layout.ts`: none fire while a dialog or a menu
@@ -222,8 +231,9 @@ Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
 - **The strip** (`components/video/strip.tsx`) is the versions, newest
   first, as a row of pictures with a title and a time under each. The first
   of the picked version's changes with a before and after is shown in a
-  wipe, and the others in the list beside it pick theirs. The pictures come
-  before the words, and the wipe is as tall as the dock leaves room for
+  wipe, and the others in the list beside it pick theirs. The version's
+  title carries the "Latest" and "In the video" chips. The keep banner is
+  above the pictures, which come before the words, and the wipe is as tall as the dock leaves room for
   under its tabs and the strip (it reads `--dock-h`). A change with only
   one still shows it alone. "Go back to this" and the notes about keeping
   are the list's own.

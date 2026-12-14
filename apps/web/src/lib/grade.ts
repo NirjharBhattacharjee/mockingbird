@@ -9,6 +9,7 @@ import {
   type MatchAsk,
   type Matched,
 } from "@mockingbird/wire";
+import { decimal } from "./hand";
 
 /**
  * The colour tab's plain helpers: what a grade differs from the identity in,
@@ -35,6 +36,19 @@ export const clamp = (k: GradeNumber, v: number) => {
   const r = GRADE_RANGES[k];
   return Math.min(r.max, Math.max(r.min, v));
 };
+
+/**
+ * What's typed in a colour number field: the number held to the range, or the
+ * sentence for why it isn't one. A comma works as the decimal point, as in the
+ * timeline's fields (#423).
+ */
+export function typedNumber(typed: string, min: number, max: number): number | string {
+  const n = decimal(typed);
+  if (n === undefined || Number.isNaN(n)) {
+    return `That isn't a number. Type one from ${min} to ${max}.`;
+  }
+  return Math.round(Math.min(max, Math.max(min, n)) * 1000) / 1000;
+}
 
 /** A setting rounded to what's worth showing: three places, or two for wide ranges. */
 export const round = (k: GradeNumber, v: number) => {
@@ -94,11 +108,21 @@ export const stills = {
     const res = await fetch(stillUrl(still, g, w), { credentials: "same-origin", signal });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      throw new Error(body?.error ?? `The picture didn't come (${res.status}).`);
+      throw Object.assign(new Error(body?.error ?? `The picture didn't come (${res.status}).`), {
+        status: res.status,
+      });
     }
     return res.blob();
   },
 };
+
+/**
+ * Whether a failed still means the clip has no picture to take one from (an
+ * audio file, an empty or missing one, not a video): the engine's 404 for no
+ * frame and its 400 for a file that isn't there. Any other failure may pass.
+ */
+export const noPicture = (e: unknown) =>
+  [400, 404].includes((e as { status?: number } | undefined)?.status ?? 0);
 
 const WHEELS = ["lift", "gamma", "gain", "offset"] as const;
 export type WheelName = (typeof WHEELS)[number];

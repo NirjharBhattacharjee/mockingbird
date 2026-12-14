@@ -3,6 +3,9 @@
 @import "./themes/classic.css";
 @import "./states.css";
 
+/* Narrow is the exact opposite of lib/layout.ts WIDE, so at 1024 px the page is one or the other. */
+@custom-variant max-lg (@media not (min-width: 64rem));
+
 /*
  * The page's tokens, from the theme's palette (themes/catppuccin.css). On every
  * element with a data-theme, so a swatch in the settings shows its own, and in

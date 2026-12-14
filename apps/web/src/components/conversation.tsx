@@ -2,6 +2,7 @@ import type { Item, Output, Thread } from "@mockingbird/wire";
 import { LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { doing, elapsed, steps } from "@/lib/questions";
+import { clearSent, takeSent } from "@/lib/sent";
 import { cn } from "@/lib/utils";
 import { boardFor } from "@/lib/video";
 import { ItemView } from "./items";
@@ -23,7 +24,10 @@ export function Conversation(props: {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
-  const sent = useRef<string>(undefined);
+  const sent = useRef(props.items.findLast((i) => i.kind === "user")?.id);
+  // A message sent before this opened is either shown already or comes into view as it arrives,
+  // since a conversation opens at its newest words. Left owed, it would pull a reader down later.
+  useEffect(() => clearSent(props.thread.id), [props.thread.id]);
   const last = props.items.length - 1;
   const rows = useMemo(() => steps(props.items), [props.items]);
   const ticking = props.thread.running && !props.thread.waiting;
@@ -32,7 +36,7 @@ export function Conversation(props: {
   useLayoutEffect(() => {
     const el = box.current;
     const mine = props.items.findLast((i) => i.kind === "user")?.id;
-    if (mine && mine !== sent.current) following.current = true;
+    if (mine && mine !== sent.current && takeSent(props.thread.id)) following.current = true;
     sent.current = mine;
     if (el && following.current) el.scrollTop = el.scrollHeight;
   });
@@ -50,7 +54,10 @@ export function Conversation(props: {
         role="log"
         aria-live="polite"
         aria-label={props.label ?? "Conversation"}
-        className={cn("mx-auto grid w-full max-w-3xl gap-4 px-4 py-6 md:px-6", props.className)}
+        className={cn(
+          "mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 md:px-6",
+          props.className,
+        )}
       >
         {props.items.map((item, n) => (
           <ItemView

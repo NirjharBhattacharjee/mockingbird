@@ -58,9 +58,10 @@ function UserMessage({ item }: { item: Of<"user"> }) {
           {item.files.map((f) => (
             <li
               key={f}
-              className="flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground"
+              className="flex min-w-0 items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground"
             >
-              <Paperclip className="size-3" aria-hidden /> {fileName(f)}
+              <Paperclip className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{fileName(f)}</span>
             </li>
           ))}
         </ul>
@@ -70,10 +71,13 @@ function UserMessage({ item }: { item: Of<"user"> }) {
 }
 
 /**
- * A link in a reply opens in a tab of its own, so the workspace stays where it was (#416). The
- * page it opens gets no hold on this one, and isn't told where it came from.
+ * A web or mail link in a reply opens in a tab of its own, so the workspace stays where it was
+ * (#416). The page it opens gets no hold on this one, and isn't told where it came from. Any other
+ * link (a path in a project, a script) goes nowhere the browser can show, and would open the
+ * workspace again in a new tab: its words stay as plain text.
  */
 function Link({ node: _, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  if (!/^(https?:|mailto:)/i.test(props.href ?? "")) return <span>{props.children}</span>;
   return <a {...props} target="_blank" rel="noopener noreferrer" />;
 }
 

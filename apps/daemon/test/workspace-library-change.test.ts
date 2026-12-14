@@ -410,3 +410,32 @@ test("a file a video starts using while older versions are searched isn't remove
   }
   expect(existsSync(join(project.dir, "assets", "pictures", "logo.png"))).toBe(true);
 });
+
+test("a file that goes while older versions are searched is said as not there, without a path", async () => {
+  const { project, make, add, changing } = await start();
+  await add([make("logo.png")]);
+  saveNow(project.dir, "Before the logo");
+  const here = join(project.dir, "assets", "pictures", "logo.png");
+  const real = Bun.spawn.bind(Bun);
+  // Another page, or the user in Finder, removes it while git searches the versions.
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((cmd: string[], o: object) => {
+    if (cmd.includes("grep") && existsSync(here)) {
+      chmodSync(here, 0o644); // read-only, which Windows won't delete
+      rmSync(here);
+    }
+    return real(cmd, o);
+  }) as typeof Bun.spawn);
+  try {
+    for (const what of ["remove", "rename"]) {
+      const res = await changing(what, { kind: "pictures", name: "logo.png", to: "mark.png" });
+      expect([what, res.status, res.json.error]).toEqual([
+        what,
+        404,
+        "That file isn't in this project's library.",
+      ]);
+      await add([make("logo.png")]); // back for the next try
+    }
+  } finally {
+    spawn.mockRestore();
+  }
+});

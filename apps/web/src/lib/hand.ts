@@ -39,7 +39,7 @@ export function secondsOf(typed: string): number | string | undefined {
 }
 
 /** What's typed as a number, with a comma for the decimal point: NaN when it isn't one. */
-function decimal(typed: string): number | undefined {
+export function decimal(typed: string): number | undefined {
   const s = typed.trim().replace(",", ".");
   if (s === "") return;
   return /^-?(\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : Number.NaN;

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { ago, echoes } from "@/lib/video";
 import { Button } from "../ui/button";
+import { Badge } from "./badge";
 import { Wipe } from "./compare";
 
 /** As tall as the dock leaves room for, under its tabs and the strip. */
@@ -26,9 +27,11 @@ export function Strip(props: {
 }) {
   const { video, busy } = props;
   const [id, setId] = useState<string>();
-  const [which, setWhich] = useState<number>();
+  // The picked change belongs to the version it was picked in: a newer one has changes of its own.
+  const [picked, setPicked] = useState<{ of: string; n: number }>();
   const v = video.versions.find((x) => x.id === id) ?? video.versions[0];
   if (!v) return null;
+  const which = picked?.of === v.id ? picked.n : undefined;
   const first = v.changes.findIndex(both);
   const shown = v.changes[which ?? Math.max(first, 0)];
   const alone = shown && !both(shown) ? (shown.after ?? shown.before) : undefined;
@@ -50,7 +53,7 @@ export function Strip(props: {
                 )}
                 onClick={() => {
                   setId(x.id);
-                  setWhich(undefined);
+                  setPicked(undefined);
                 }}
               >
                 <span className="grid aspect-video place-items-center overflow-hidden rounded bg-(--viewer) text-muted-foreground">
@@ -85,7 +88,8 @@ export function Strip(props: {
         <div className="grid min-w-48 flex-1 content-start gap-2">
           <div className="flex min-w-0 items-baseline gap-2">
             <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{v.title}</h3>
-            {v.id === video.inVideo && <span className="text-xs text-primary">In the video</span>}
+            {v === video.versions[0] && <Badge>Latest</Badge>}
+            {v.id === video.inVideo && <Badge>In the video</Badge>}
           </div>
           {!echoes(v) && (
             <ul className="grid gap-1">
@@ -101,7 +105,7 @@ export function Strip(props: {
                         "w-full rounded px-2 py-1 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
                         c === shown && "bg-accent",
                       )}
-                      onClick={() => setWhich(n)}
+                      onClick={() => setPicked({ of: v.id, n })}
                     >
                       {c.text}
                     </button>

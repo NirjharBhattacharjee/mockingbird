@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
@@ -101,10 +101,29 @@ export function ownCopy(dir: string): string {
 const SHARED = ["", "Desktop", "Documents", "Downloads"];
 
 /**
+ * Whether a project, or a thread of one, is inside `dir`. Made a project
+ * itself, such a folder would take those in as its own, and no new project
+ * could be made beside them.
+ * ponytail: three folders down, which reaches mockingbird's own threads from its home. Deeper if one turns up there.
+ */
+function holdsProject(dir: string, depth = 3): boolean {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).some((e) => {
+      if (!e.isDirectory() || e.name === ".git") return false;
+      const inner = join(dir, e.name);
+      if (existsSync(join(inner, ".git"))) return projectOf(inner) !== undefined;
+      return depth > 1 && holdsProject(inner, depth - 1);
+    });
+  } catch {
+    return false; // a folder that can't be read holds nothing a save could take in either
+  }
+}
+
+/**
  * Starts versioning `dir`, and returns its top folder. Refuses a folder
- * inside someone's own repository, and the home folder, Desktop, Documents,
- * Downloads and the temp folder themselves: their other files would go into
- * the project's history.
+ * inside someone's own repository, one with projects inside it, and the home
+ * folder, Desktop, Documents, Downloads and the temp folder themselves: their
+ * other files would go into the project's history. A refusal writes nothing.
  */
 export function initProject(dir: string): string {
   if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
@@ -120,6 +139,9 @@ export function initProject(dir: string): string {
   const home = realpathSync.native(homedir());
   if ([...SHARED.map((d) => join(home, d)), realpathSync.native(tmpdir())].includes(real)) {
     throw new Error(`${dir} holds more than one thing. Make a folder in it for the project.`);
+  }
+  if (holdsProject(real)) {
+    throw new Error(`${dir} already has projects in it. Open one of them instead.`);
   }
   must(real, ["init", "-q", "-b", "main"]);
   // Local identity, no signing and none of the user's global hooks, so a

@@ -1,6 +1,6 @@
 import type { ColourInfo, Grade, Matched } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { changed, colour, stills } from "./grade";
+import { changed, colour, noPicture, stills } from "./grade";
 
 /**
  * What the colour tab puts in the player: the engine's graded still while
@@ -45,12 +45,14 @@ export const useViewer = () => useSyncExternalStore(viewer.subscribe, viewer.get
  * The graded still of `still` for `g`, asked of the engine one request at a
  * time. A grade that moves on while one is out waits, and only the newest
  * waiting goes next, so the picture never steps back to an older grade. A
- * failure keeps the last good picture and says so in `error`. A new `clip`
+ * failure keeps the last good picture and says so in `error`, and `missing`
+ * when it's that the clip has no picture at all. A new `clip`
  * takes the last one's picture down at once, so it's never shown as this one.
  */
 export function usePreview(still: string | undefined, g: Grade, clip?: string) {
   const [src, setSrc] = useState<string>();
   const [error, setError] = useState<string>();
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const out = useRef(false);
   const next = useRef<{ still: string; key: string; grade: Partial<Grade>; clip?: string }>(
@@ -68,6 +70,7 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
     lastKey.current = "";
     setSrc(undefined);
     setError(undefined);
+    setMissing(false);
   }
 
   const pump = async () => {
@@ -87,9 +90,11 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
       lastKey.current = ask.key;
       setSrc(url);
       setError(undefined);
+      setMissing(false);
     } catch (e) {
       if (alive.current && ask.clip === clipNow.current) {
         setError(e instanceof Error ? e.message : String(e));
+        setMissing(noPicture(e));
       }
     } finally {
       out.current = false;
@@ -115,7 +120,7 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
     };
   }, []);
 
-  return { src, error, busy };
+  return { src, error, missing, busy };
 }
 
 /** Each look's thumbnail of `still`, made one after another so they don't crowd the engine. */
@@ -136,8 +141,10 @@ export function useLookThumbs(still: string | undefined, input: Grade["input"], 
           if (gone) return URL.revokeObjectURL(url);
           made.push(url);
           setThumbs((t) => ({ ...t, [look]: url }));
-        } catch {
-          // A look with no thumbnail shows its name alone.
+        } catch (e) {
+          // A look with no thumbnail shows its name alone. A clip with no picture has none for
+          // any look, so the rest aren't asked.
+          if (noPicture(e)) return;
         }
       }
     })();

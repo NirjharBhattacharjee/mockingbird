@@ -2,6 +2,7 @@ import { Bot, FolderOpen, PanelLeftClose, Plus, Settings2, X } from "lucide-reac
 import { useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
+import { useRefocus } from "@/lib/layout";
 import { nameHint } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import { AgentsView } from "./agents";
@@ -11,10 +12,15 @@ import { NameDialog } from "./name-dialog";
 import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
-import { SideChat } from "./side-chat";
+import { NeedsYou, SideChat, sideWaiting } from "./side-chat";
 import { FOLD, Rail } from "./sidebar-rail";
 import { Button } from "./ui/button";
 import { Segmented } from "./ui/segmented";
+
+const unfold = () =>
+  document.querySelector<HTMLElement>(
+    '#sidebar [aria-label="Unfold the list"], #sidebar [aria-label="Fold the list"]',
+  );
 
 const SIDEBAR_TABS = ["projects", "chat"] as const;
 
@@ -37,6 +43,8 @@ export function Sidebar({
   onRail?: () => void;
 }) {
   const w = useWorkspace();
+  // Folded or unfolded from the keyboard, it goes to the button that undoes it, which is a new one.
+  useRefocus(rail, unfold);
   const [ask, setAsk] = useState<Ask>();
   const [agents, setAgents] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -45,6 +53,7 @@ export function Sidebar({
   const [tab, setTab] = useState<"projects" | "chat">("projects");
   const projects = w.state.projects.filter((p) => !p.archived);
   const put = w.state.projects.filter((p) => p.archived);
+  const sideAsks = sideWaiting(w.state.projects, w.current);
   const close = (o: boolean) => !o && setAsk(undefined);
 
   /** Opens a folder; one that's open already is gone to, and said so (#410). */
@@ -70,6 +79,7 @@ export function Sidebar({
         <Rail
           onRail={onRail}
           off={w.link !== "up"}
+          sideAsks={sideAsks}
           onProject={() => setAsk({ kind: "project" })}
           onFolder={addFolder}
           onChat={() => {
@@ -115,7 +125,16 @@ export function Sidebar({
             tabs={SIDEBAR_TABS}
             value={tab}
             onChange={setTab}
-            name={(t) => (t === "projects" ? "Projects" : "Chat")}
+            name={(t) =>
+              t === "projects" ? (
+                "Projects"
+              ) : (
+                <>
+                  Chat
+                  {sideAsks && <NeedsYou />}
+                </>
+              )
+            }
             className="mx-3 mb-3"
           />
           {tab === "chat" && <SideChat />}

@@ -26,7 +26,9 @@ are and stay usable without it.
   turns. How the shell works is in [WORKSPACE_SHELL.md](./WORKSPACE_SHELL.md).
 - **Projects.** A project is a folder holding one video or several, with the
   footage, assets and renders they use, and its versions in a hidden folder.
-  Opening a folder that's already open goes to it. Archiving, asked first,
+  Opening a folder that's already open goes to it. A folder with projects
+  inside it is refused before anything is written there, and one that can't
+  be versioned is left as it was. Archiving, asked first,
   takes a project off the list until Archived projects brings it back. One
   whose folder moved says so, and Find its folder opens it where it is now.
 - **Threads.** A conversation with an agent about a video, on its own copy of
@@ -40,8 +42,8 @@ are and stay usable without it.
 - **Versions.** Every save is a version. The user sees before and after as
   stills, can go back to any version, and can keep a thread's version as the
   video's current one.
-- **The preview.** A caption, text, b-roll or clip can be selected in the
-  picture and changed there.
+- **The preview.** A caption, text or b-roll can be selected in the
+  picture and changed there. A clip is selected on the timeline.
 - **The timeline.** A thin strip under the preview that expands to a full
   view: add from the library, trim, split, reorder, delete.
 - **The library.** Each project's footage, pictures, music, fonts and
@@ -157,7 +159,11 @@ picked, until a newer render arrives; then the one the shown render is of;
 then the first video with clips, so an empty first video never hides a cut.
 The agent is told which videos the conversation already has, and to put
 the edit in one of them, even an empty one, unless the user asks for
-another video. A timeline also says where things sit in the
+another video. The versions and what keeping would do are read from git
+once for each state of the thread and its project (their latest version and
+unsaved work), and kept until one changes: every page asks again whenever
+anything changes anywhere, and reading them each time held the whole server
+for 100 ms (#559). A timeline also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in
@@ -165,7 +171,9 @@ the picture. The video has `captionsY` when its captions are on. A text or
 captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
 source file's path, size and time, with three made at once at most; with
-no ffmpeg the page shows none. A change whose before and after are the
+no ffmpeg the page shows none. A source outside the thread's folder (a
+file attached to a message, say) has a still too, by an address the server
+signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
 same frame of the same file, such as a title's words or an overlay's
 place, has its sentence and no pictures (#425): a frame of the source
 can't show what the render draws over it. A render made before its
@@ -224,8 +232,10 @@ in the thread's folder, are ever removed; `render`, `motion` and
 `screen_normalize` refuse to give anything else such a name.
 
 When something is missing or damaged (#415, #428). `State` marks a project
-whose folder can't be found as `missing`, and its library, keeping and
-going back answer with a sentence that says so rather than git's words.
+whose folder can't be found as `missing`, and its library, keeping, going
+back and a new thread answer with a sentence that says so rather than git's
+words. A new thread refused this way sends every open page the state, so
+the list shows the project as missing without a reload.
 A thread whose own folder is gone says that too. `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to.
@@ -428,8 +438,9 @@ cd apps/desktop && bun install && bun run start    # the desktop window
 `--port` names one, until Ctrl+C. The link it prints carries the token.
 `--json` prints `{"url","port","token"}` as one line and stops when its
 standard input closes: that's how the desktop app starts it and stops it.
-The page is built the first time it's asked for (`bun run build:web`
-builds it by hand).
+The page is built the first time it's asked for, and again at a start
+that finds its source newer than the build, as after taking new code
+(`bun run build:web` builds it by hand).
 
 The desktop app (`apps/desktop`) is its own package, outside the engine's
 workspace, so installing the engine never downloads Electron. There is no

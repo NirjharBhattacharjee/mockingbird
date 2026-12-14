@@ -88,9 +88,14 @@ export function App({ transport: t }: { transport: Transport }) {
     setError(undefined);
     // A thread the person opened is a step back and forward can take. A change made by one of them
     // already shows in the address, so it adds none (#416). The address never holds the token.
+    // Closing one (deleted or settled) takes its step out of the history: Back would show a thread that's gone.
     if (fromHash() !== current) {
       const hash = current ? `#${encodeURIComponent(current)}` : "";
-      history.pushState(null, "", `${location.pathname}${location.search}${hash}`);
+      history[current ? "pushState" : "replaceState"](
+        null,
+        "",
+        `${location.pathname}${location.search}${hash}`,
+      );
     }
   }, [current]);
 

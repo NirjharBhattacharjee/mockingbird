@@ -292,12 +292,23 @@ flowchart LR
   what git lists as that project's thread of that name, never the project
   folder. A link in it is removed itself, never the library file it leads
   to. It's refused while the thread's agent works.
-- **Stills and renders are read from the thread's folder only.** A still's
+- **Stills and renders are read from the thread's folder, and a still
+  from a file one of its project files names.** A still's
   `file` and a render's `name` are paths in the thread's folder: one that
   is absolute or has a `..` in it is refused, and a render must be one the
   thread made. `footage/` and `assets/` are links to the project's library,
   so a still may read through them, and a link that leads anywhere but the
-  thread's folder or its project's is refused. ffmpeg reads a still with
+  thread's folder or its project's is refused. A project file may name
+  footage that is somewhere else on the computer, such as a file attached
+  to a message and cut from where it is, and `render` reads it there. So
+  that Review and the timeline can show it (#559), the server gives such a
+  file's still an address with the whole path and `k`, an HMAC of the
+  thread and the path under a key made new at each start. The still route
+  reads outside the thread's folder only with a `k` that matches, so a
+  page can see a frame of a file the server listed from a project file
+  and can't ask for any other. A project file that names a file on a
+  network share (`\\server\share` on Windows) gets no such address, and the
+  server doesn't look at the share to see if the file is there. ffmpeg reads a still with
   only the `file` protocol and a fixed list of video and picture formats
   allowed. The protocol alone isn't enough: on Windows a `\\server\share`
   path is a file, so a playlist could still send ffmpeg to another

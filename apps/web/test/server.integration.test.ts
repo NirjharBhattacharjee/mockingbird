@@ -96,7 +96,15 @@ async function byHand(page: Page) {
     `${q('[data-hand="Ends at"]')}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
   );
   await page.until(`${clip}.getAttribute("aria-label").endsWith("0:00 to 0:03")`);
-  await page.until(`${saved} === ${before + 1}`);
+  await page.until(`${saved} === ${before + 1}`).catch(async (error) => {
+    // What the server says next to what the page shows, for a failure nobody can see happen.
+    const said = await page.eval<string>(`(async () => {
+      const s = await (await fetch("/api/state")).json();
+      const v = await (await fetch("/api/threads/" + s.projects[0].threads[0].id + "/video")).json();
+      return v.versions.length + " versions from the server, " + ${saved} + " on the page";
+    })()`);
+    throw new Error(`${(error as Error).message}: ${before} before the change, ${said}`);
+  });
   const bar = q('[role="progressbar"]');
   await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
   finishDraft();

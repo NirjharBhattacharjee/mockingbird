@@ -74,9 +74,10 @@ function Grading() {
   const holding = useRef(false);
   const col = useColour(thread.id, tl.name, clip.id);
 
-  // What the server saved (or the agent set) shows as soon as it comes, and on a no.
-  const savedKey = `${clip.id}|${JSON.stringify(saved)}|${hand.error ?? ""}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for the clip, its grade and a no.
+  // What the server saved (or the agent set) shows as soon as it comes, and on a no. When
+  // the agent starts, a change still being made is dropped, as it can't be saved.
+  const savedKey = `${clip.id}|${JSON.stringify(saved)}|${hand.error ?? ""}|${off}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for the clip, its grade, a no and `off`.
   useEffect(() => {
     now.current = saved;
     holding.current = false;
@@ -85,6 +86,7 @@ function Grading() {
   }, [savedKey]);
 
   const live = (p: Partial<Grade>) => {
+    if (off) return;
     now.current = { ...now.current, ...p };
     setMine({ id: clip.id, g: now.current });
   };
@@ -265,14 +267,16 @@ function Grading() {
             </Button>
           </span>
         </div>
-        {(hand.error || preview.error) && (
+        {(hand.error || preview.error || !clip.still) && (
           <p
             role="alert"
             className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
           >
             <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
             {hand.error ??
-              `The graded picture didn't come, so the last one is showing. ${preview.error}`}
+              (!clip.still || preview.missing
+                ? "This clip has no picture to show a grade on, so there is nothing to see here."
+                : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
           </p>
         )}
         <div className="flex min-h-0 flex-1 flex-wrap items-start gap-(--pad)">
@@ -280,7 +284,8 @@ function Grading() {
             role="tabpanel"
             aria-label={VIEW_NAMES[view]}
             className="flex min-w-0 flex-1 flex-wrap gap-3"
-            key={view}
+            // New for each clip too: a number half typed for one clip is never saved to the next.
+            key={`${view}|${clip.id}`}
           >
             {view === "basic" && (
               <Easy

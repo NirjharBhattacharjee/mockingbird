@@ -9,7 +9,14 @@ import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 /** What's open to be watched or looked at. */
-type Viewing = { title: string; url: string; picture?: boolean; broken?: boolean };
+type Viewing = {
+  title: string;
+  url: string;
+  /** Which entry of the library it is, to see whether the library still has it. */
+  key: string;
+  picture?: boolean;
+  broken?: boolean;
+};
 
 const minute = (at: number) =>
   new Date(at).toLocaleString(undefined, {
@@ -30,6 +37,7 @@ export function LibraryGroups({
   change,
   add,
   working,
+  missing,
 }: {
   library: Library;
   /** The project's folder, for the desktop app's "Show in folder". */
@@ -39,10 +47,19 @@ export function LibraryGroups({
   add?: (name: string) => Promise<void>;
   /** The open thread's agent is working, so its timeline can't be changed by hand. */
   working?: boolean;
+  /** A file wouldn't load: the library should be read again, in case it has gone from the disk. */
+  missing: () => void;
 }) {
   const [viewing, setViewing] = useState<Viewing>();
   const [adding, setAdding] = useState<string>();
-  const broken = () => setViewing((v) => v && { ...v, broken: true });
+  const broken = () => {
+    setViewing((v) => v && { ...v, broken: true });
+    missing();
+  };
+  // A file that failed to load and is no longer in the list is gone, not a kind of file the browser can't show.
+  const gone = (v: Viewing) =>
+    !library.items.some((i) => `${i.kind}/${i.name}` === v.key) &&
+    !library.finished.some((f) => `finished/${f.name}` === v.key);
   const meta = (i: LibraryItem) =>
     [i.seconds && length(i.seconds), size(i.bytes), minute(i.at)].filter(Boolean).join(" · ");
   const menu = (i: LibraryItem, className?: string) => (
@@ -66,7 +83,7 @@ export function LibraryGroups({
               meta={meta(i)}
               thumb={i.thumb}
               video
-              onOpen={() => setViewing({ title: i.name, url: i.url })}
+              onOpen={() => setViewing({ title: i.name, url: i.url, key: `${i.kind}/${i.name}` })}
               menu={menu(i, TILE_MENU)}
             >
               {add && (
@@ -101,18 +118,21 @@ export function LibraryGroups({
               name={i.name}
               meta={meta(i)}
               thumb={i.thumb}
-              onOpen={() => setViewing({ title: i.name, url: i.url, picture: true })}
+              onOpen={() =>
+                setViewing({ title: i.name, url: i.url, key: `${i.kind}/${i.name}`, picture: true })
+              }
               menu={menu(i, TILE_MENU)}
             />
           ))}
         </ul>
       </Group>
       <Group {...GROUPS.music} count={music.length}>
-        <ul className="grid gap-2">
+        {/* minmax(0, 1fr): an auto column grows to a long name instead of cutting it. */}
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {music.map((i) => (
             <li
               key={i.name}
-              className="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 sm:flex-nowrap"
+              className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 sm:flex-nowrap"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{i.name}</p>
@@ -169,7 +189,7 @@ export function LibraryGroups({
               meta={`${minute(v.at)} · ${size(v.bytes)}${v.from ? ` · ${v.from}` : ""}`}
               thumb={v.thumb}
               video
-              onOpen={() => setViewing({ title: v.title, url: v.url })}
+              onOpen={() => setViewing({ title: v.title, url: v.url, key: `finished/${v.name}` })}
             >
               <SaveCopy url={v.url} dir={dir} title={v.title} />
             </Tile>
@@ -181,9 +201,11 @@ export function LibraryGroups({
           <DialogContent className="max-w-3xl gap-3 p-4" aria-describedby={undefined}>
             <DialogTitle className="truncate pr-8 text-base">{viewing.title}</DialogTitle>
             {viewing.broken ? (
-              // A kind the library takes and the browser can't show, such as MKV or HEIC.
+              // Gone from the disk, or a kind the library takes and the browser can't show, such as MKV or HEIC.
               <p role="alert" className="py-8 text-center text-sm text-muted-foreground">
-                This kind of file can't be shown here. It can still be used in a video.
+                {gone(viewing)
+                  ? "This file is gone. It may have been moved or deleted outside mockingbird."
+                  : "This kind of file can't be shown here. It can still be used in a video."}
               </p>
             ) : viewing.picture ? (
               <img

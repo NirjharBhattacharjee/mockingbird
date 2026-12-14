@@ -104,7 +104,16 @@ export function TimelineView(props: {
   };
   const pick = (kind: Kind | typeof CAPTIONS, id: string) => tl && hand.pick(tl.name, { kind, id });
   useTimelineKeys(
-    { tl, time: props.time, player: props.player, onSeek: props.onSeek, working, onOps: edit, say },
+    {
+      tl,
+      time: props.time,
+      player: props.player,
+      onSeek: props.onSeek,
+      working,
+      saving: hand.busy,
+      onOps: edit,
+      say,
+    },
     WORKING,
   );
   // The captions have no bar to select, so their row stands for them once they can be moved.

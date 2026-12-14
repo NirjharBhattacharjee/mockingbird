@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { ServerMessage, Timeline } from "@mockingbird/wire";
 import { kindOf } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
-import { addingTo, GROUPS, length, outcome, size } from "../src/lib/library.ts";
+import { addingTo, dropped, GROUPS, length, outcome, size } from "../src/lib/library.ts";
 
 test("a size reads as a person would say it", () => {
   expect(size(0)).toBe("1 KB");
@@ -123,4 +123,23 @@ test("footage goes on the video the timeline shows, or a new one named after the
   // The one the timeline shows now, picked in its menu since (#460), if it's still there.
   expect(addingTo({ timelines: [tl("A"), tl("B", 0)], outputs: [out] }, "Lisbon", "B")).toBe("B");
   expect(addingTo({ timelines: [tl("A")], outputs: [out] }, "Lisbon", "gone")).toBe("A");
+});
+
+test("a drop's folders are told apart from its files, and none is read as a file (#559)", () => {
+  const item = (name: string, isDirectory: boolean | undefined, kind = "file") => ({
+    kind,
+    getAsFile: () => new File([""], name),
+    webkitGetAsEntry: () => (isDirectory === undefined ? null : { isDirectory, name }),
+  });
+  const data = {
+    items: [
+      item("take.mov", false),
+      item("clips", true),
+      item("made.png", undefined),
+      item("a line of text", undefined, "string"),
+    ],
+  } as unknown as DataTransfer;
+  const { files, folders } = dropped(data);
+  expect(files.map((f) => f.name)).toEqual(["take.mov", "made.png"]);
+  expect(folders).toEqual(["clips"]);
 });

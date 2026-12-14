@@ -2,16 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import {
-  changes,
-  goBack,
-  inVideo,
-  type Keeping,
-  keep,
-  keeping,
-  unsaved,
-  versions,
-} from "@mockingbird/versions";
+import { changes, goBack, keep, keeping, versions } from "@mockingbird/versions";
 import {
   type Changed,
   type GoBack,
@@ -24,11 +15,12 @@ import {
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
 import { stillGrade } from "./grade.ts";
+import { histories } from "./history.ts";
 import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
 import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
-import { fontsOf, stillOf, timeline } from "./timeline-view.ts";
+import { fontsOf, signedStill, stillOf, timeline } from "./timeline-view.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
@@ -83,9 +75,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       };
     });
 
+  const history = histories(SHOWN + 1);
+
   function threadVideo(t: WorkspaceThread): ThreadVideo {
     const enc = encodeURIComponent;
-    const list = versions(t.dir, SHOWN + 1);
+    const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir);
+    const { list, dirty, keeping: k, inVideo: here } = past;
     const shown: VersionInfo[] = list.slice(0, SHOWN).map((v, i) => {
       let c = said.get(v.id);
       if (!c) {
@@ -158,15 +153,6 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     } catch {
       // A thread whose folder is gone has no videos to be damaged.
     }
-    const dirty = unsaved(t.dir);
-    let k: Keeping = { canKeep: false, current: false };
-    let here: string | undefined;
-    try {
-      k = keeping(t.dir, dirty);
-      here = inVideo(t.dir);
-    } catch {
-      // Without a project to compare with there's nothing to keep.
-    }
     let replaces: ThreadVideo["replaces"];
     const mine = list[0]?.id;
     if (k.replaces && mine) {
@@ -228,7 +214,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const type = TYPES[extname(path).toLowerCase()] ?? "video/mp4";
         return send(path, type, req, saving(url, name as string));
       }
-      const path = within(t.dir, url.searchParams.get("file"));
+      // A file outside the thread's folder that one of its project files names (#559): the
+      // address is the server's own, signed when the video was listed.
+      const file = url.searchParams.get("file");
+      const named = !!file && signedStill(t.id, file, url.searchParams.get("k") ?? "");
+      const path = named ? file : within(t.dir, file);
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);
@@ -244,7 +234,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const roots = [t.dir, ctx.ws.project(t.projectId)?.dir ?? t.dir].map((d) =>
           realpathSync.native(d),
         );
-        if (!roots.some((r) => real.startsWith(r + sep))) throw new Error();
+        if (!named && !roots.some((r) => real.startsWith(r + sep))) throw new Error();
         if (!statSync(real).isFile()) throw new Error();
       } catch {
         throw new Refuse(400, "That file isn't part of this thread's video.");

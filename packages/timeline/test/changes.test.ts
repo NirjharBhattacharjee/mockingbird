@@ -298,3 +298,45 @@ test("a nested path shows only its file name (#405)", () => {
   for (const text of said) expect(text).not.toContain("/");
   expect(said.join("\n")).toContain("take.mp4");
 });
+
+test("a source is said by its file's name, never its folders (#559)", () => {
+  const file = base();
+  const a = load(file).project;
+  edit(file, [
+    { op: "set", id: "c1", path: "/Users/me/.mockingbird/threads/show/one/footage/talk.mp4" },
+  ]);
+  const b = load(file).project;
+  expect(describe(a, b).map((c) => c.text)).toEqual([
+    "Clip 1 (talk.mp4) at 0:00.0 changed: file a.mp4 → talk.mp4",
+  ]);
+  // The same file named another way is no news of its own.
+  edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
+  const c = load(file).project;
+  expect(describe(b, c)).toEqual([]);
+  // So is a file beside the project file, named whole and then by its name alone.
+  edit(file, [{ op: "set", id: "c1", path: "/Users/me/.mockingbird/threads/show/one/title.mp4" }]);
+  const whole = load(file).project;
+  edit(file, [{ op: "set", id: "c1", path: "title.mp4" }]);
+  expect(describe(whole, load(file).project)).toEqual([]);
+  edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
+  // Two paths from the project file's folder that end alike are still two files.
+  const near = load(file).project;
+  edit(file, [{ op: "set", id: "c1", path: "../../backup/footage/talk.mp4" }]);
+  expect(describe(near, load(file).project).map((x) => x.text)).toEqual([
+    "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
+  ]);
+  edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
+  // One folder up is another place too, and the change keeps both its pictures.
+  const far = load(file).project;
+  edit(file, [{ op: "set", id: "c1", path: "../footage/talk.mp4" }]);
+  const [up] = describe(far, load(file).project);
+  expect(up?.text).toBe("Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)");
+  expect(up?.before).toEqual({ path: "../../footage/talk.mp4", t: 0 });
+  expect(up?.after).toEqual({ path: "../footage/talk.mp4", t: 0 });
+  edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
+  // Another file of the same name is a change, said without its folders.
+  edit(file, [{ op: "set", id: "c1", path: "../../takes/talk.mp4" }]);
+  expect(describe(c, load(file).project).map((x) => x.text)).toEqual([
+    "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
+  ]);
+});
