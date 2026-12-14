@@ -49,26 +49,38 @@ export function histories(limit: number, state = ask) {
   const kept = new Map<string, { key: string; value: History }>();
   return async (id: string, dir: string, project?: string): Promise<History> => {
     // Everything the answer is made from: both folders' latest version and unsaved work.
-    const before = gitWrites();
-    const now = await Promise.all([state(dir), project ? state(project) : ""]);
-    // An answer kept under what git couldn't say would never be read again, so none is kept.
-    // Nor is one trusted when a version was saved here meanwhile: git may have been asked before it.
-    const told = !now.includes(undefined) && gitWrites() === before;
-    const key = told ? JSON.stringify([dir, project, ...now]) : undefined;
-    const was = kept.get(id);
-    if (key && was?.key === key) return was.value;
-    // From what git said above when it did, so the answer is of the state it's kept under.
-    const dirty = key ? /^[^#\n]/m.test(now[0] ?? "") : unsaved(dir);
-    let k: Keeping = { canKeep: false, current: false };
-    let here: string | undefined;
-    try {
-      k = keeping(dir, dirty);
-      here = inVideo(dir);
-    } catch {
-      // Without a project to compare with there's nothing to keep.
+    const said = async () => {
+      const wrote = gitWrites();
+      const now = await Promise.all([state(dir), project ? state(project) : ""]);
+      // What git couldn't say is no state to keep an answer under. Nor is what it said
+      // while a version was saved here: it may have been asked before the save.
+      const told = !now.includes(undefined) && gitWrites() === wrote;
+      return told ? JSON.stringify([dir, project, ...now]) : undefined;
+    };
+    for (;;) {
+      const key = await said();
+      const was = kept.get(id);
+      if (key && was?.key === key) return was.value;
+      const wrote = gitWrites();
+      const dirty = unsaved(dir);
+      let k: Keeping = { canKeep: false, current: false };
+      let here: string | undefined;
+      try {
+        k = keeping(dir, dirty);
+        here = inVideo(dir);
+      } catch {
+        // Without a project to compare with there's nothing to keep.
+      }
+      const list = versions(dir, limit);
+      const value = { list, dirty, keeping: k, ...(here && { inVideo: here }) };
+      if (!key) return value;
+      // Kept only if git says the same again: then nobody, here or in the agent's own engine,
+      // changed anything while the answer was read, and it's of the state it's kept under.
+      const after = await said();
+      // A version saved here during that wait isn't in the answer: read it again.
+      if (gitWrites() !== wrote) continue;
+      if (after === key) kept.set(id, { key, value });
+      return value;
     }
-    const value = { list: versions(dir, limit), dirty, keeping: k, ...(here && { inVideo: here }) };
-    if (key) kept.set(id, { key, value });
-    return value;
   };
 }
