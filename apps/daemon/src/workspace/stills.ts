@@ -61,7 +61,11 @@ export function trim(folder: string, max = LIMIT, now = Date.now()): void {
     if (!s) return [];
     if (part) {
       // Another process's still on its way is neither counted nor removed.
-      if (now - s.mtimeMs > STALE_PART) rmSync(join(folder, f), { force: true });
+      try {
+        if (now - s.mtimeMs > STALE_PART) rmSync(join(folder, f), { force: true });
+      } catch {
+        // As below: it goes on a later trim.
+      }
       return [];
     }
     return [{ f, at: s.mtimeMs, size: s.size }];

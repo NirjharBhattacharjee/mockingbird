@@ -145,9 +145,12 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     const folder = mkdtempSync(join(tmpdir(), "mb-stills-"));
     try {
       writeFileSync(join(folder, "old.jpg"), new Uint8Array(1000));
+      // A half-written still left from a crash, which the sweep can't remove either.
+      writeFileSync(join(folder, "a.jpg.1.part.jpg"), new Uint8Array(10));
+      aged(join(folder, "a.jpg.1.part.jpg"), 2 * 60 * 60 * 1000);
       chmodSync(folder, 0o555);
       expect(() => trim(folder, 0)).not.toThrow();
-      expect(readdirSync(folder)).toEqual(["old.jpg"]);
+      expect(readdirSync(folder).sort()).toEqual(["a.jpg.1.part.jpg", "old.jpg"]);
     } finally {
       chmodSync(folder, 0o755);
       rmSync(folder, { recursive: true, force: true });
