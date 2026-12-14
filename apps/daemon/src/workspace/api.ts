@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { existsSync } from "node:fs";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { newThread } from "@mockingbird/versions";
 import type {
@@ -25,6 +24,7 @@ import { adoptProject, createProject, threadsHome, videos } from "./projects.ts"
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { sideChat } from "./side-chat.ts";
+import { upload } from "./upload.ts";
 import { video } from "./video.ts";
 import { captionWords, wordFixes } from "./words.ts";
 
@@ -279,33 +279,6 @@ export function api(
     throw new Refuse(404, "There's nothing at that address.");
   }
 
-  /** Saves an uploaded file under `<home>/uploads/<random>/`, keeping only its name's last part. */
-  async function upload(req: Request, url: URL): Promise<{ path: string }> {
-    const given = url.searchParams.get("name") ?? "";
-    const name = basename(given.replaceAll("\\", "/"))
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters can't be in a file name.
-      .replace(/[\u0000-\u001f:*?"<>|]+/g, " ")
-      .replace(/^[.\s]+|\s+$/g, "");
-    if (!name) throw new Refuse(400, "Give the file a name.");
-    const folder = join(ctx.home, "uploads", randomBytes(8).toString("hex"));
-    const path = join(folder, name);
-    const inside = relative(folder, path);
-    if (inside !== name) throw new Refuse(400, "That file name can't be used. Rename the file.");
-    mkdirSync(folder, { recursive: true });
-    const out = Bun.file(path).writer();
-    try {
-      // Streamed to disk: a video can be bigger than memory.
-      for await (const chunk of req.body ?? []) out.write(chunk);
-      await out.end();
-    } catch (error) {
-      // A send cut off part way leaves nothing behind (#426).
-      await Promise.resolve(out.end()).catch(() => {});
-      rmSync(folder, { recursive: true, force: true });
-      throw error;
-    }
-    return { path };
-  }
-
   return {
     state,
     async handle(req: Request, url: URL): Promise<Response> {
@@ -315,7 +288,9 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
-        const seen = url.pathname.match(/^\/api\/threads\/([^/]+)\/(video|still|output|captions)$/);
+        const seen = url.pathname.match(
+          /^\/api\/threads\/([^/]+)\/(video|still|output|captions|colour)$/,
+        );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
@@ -328,7 +303,8 @@ export function api(
           return await library.get(findProject(held[1] as string), held[2] ?? "", req, url);
         }
         if (req.method !== "POST") throw new Refuse(405, "There's nothing to get at that address.");
-        if (url.pathname === "/api/uploads") return Response.json(await upload(req, url));
+        if (url.pathname === "/api/uploads") return Response.json(await upload(ctx.home, req, url));
+        const col = url.pathname.match(/^\/api\/threads\/([^/]+)\/colour\/(reference|match)$/);
         let body: unknown;
         try {
           body = await req.json();
@@ -338,6 +314,11 @@ export function api(
         // Every change is an object; JSON that's null, a string, a number or a list isn't one (#428).
         if (body === null || typeof body !== "object" || Array.isArray(body)) {
           throw new Refuse(400, UNREAD);
+        }
+        if (col) {
+          const t = findThread(decodeURIComponent(col[1] as string));
+          gone.check(t.id);
+          return await side.colour(t, col[2] as string, body);
         }
         return Response.json(await change(url.pathname, body));
       } catch (error) {

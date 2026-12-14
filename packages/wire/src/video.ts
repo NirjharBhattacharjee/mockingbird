@@ -1,4 +1,4 @@
-import type { Grade, GradeLook } from "@mockingbird/grade";
+import type { Grade, GradeLook, MatchResult } from "@mockingbird/grade";
 import type { Captioned, FixWord } from "./captions.ts";
 
 /**
@@ -164,3 +164,22 @@ export type HandOp =
 export type RenderDraft = { video: string; full?: boolean };
 
 export type GoBack = { version: string };
+
+/**
+ * A picture or a video the colour tab can match a clip to: `path` from the project's folder, `dropped`
+ * when it came from the tab and not the library, and `still` the address of a picture of it.
+ */
+export type ColourReference = { name: string; path: string; dropped?: true; still: string };
+
+/** `GET /api/threads/<id>/colour`: the LUTs in the library, and what a match can be made against. */
+export type ColourInfo = { luts: string[]; references: ColourReference[] };
+
+/**
+ * `POST /api/threads/<id>/colour/match`: the clip `clip` of `video` matched to `reference` (a
+ * `ColourReference.path`), at `strength` 0 to 1 (1 if left out). Refused with a 409 while the agent
+ * works. The answer can take seconds, and an error comes as `{ error }`, as a refusal does.
+ */
+export type MatchAsk = { video: string; clip: string; reference: string; strength?: number };
+
+/** What a match found: the grade the clip would have, how sure it is, and how much closer it got. */
+export type Matched = Omit<MatchResult, "cube">;

@@ -81,6 +81,7 @@ export function Compare(props: { on: boolean; set: (on: boolean) => void; disabl
       size="sm"
       className="h-7 select-none"
       aria-pressed={props.on}
+      aria-label="Hold to compare"
       disabled={props.disabled}
       title="Hold to see it as shot (or hold \)"
       onPointerDown={() => set(true)}
@@ -96,7 +97,7 @@ export function Compare(props: { on: boolean; set: (on: boolean) => void; disabl
         if (e.key === " " || e.key === "Enter") set(false);
       }}
     >
-      <SplitSquareHorizontal /> Hold to compare
+      <SplitSquareHorizontal /> Compare
     </Button>
   );
 }

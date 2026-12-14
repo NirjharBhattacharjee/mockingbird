@@ -383,4 +383,33 @@ costs 0.016 mean and 0.46 max on its own.
 
 ## 11. The colour tab
 
-Built in #566 ([COLOUR_PLAN.md F6](./COLOUR_PLAN.md#f6-colour-tab-566)).
+Built in #566 ([COLOUR_PLAN.md F6](./COLOUR_PLAN.md#f6-colour-tab-566)): what
+an agent does with the tools, a person does in the workspace's Colour tab,
+and both write the same flat `grade`.
+
+- **Controls.** Basic, Tone (highlights, shadows, whites, blacks, vibrance),
+  Wheels, Zones (three wheels and the balance; a puck is Oklab a and b
+  directly, unlike the RGB lift, gamma and gain wheels), Curves, Secondary
+  (the five curves, a flat line at 0.5, hue wrapping round with no seam),
+  CDL (the ten numbers), Finish (grain, halation, bloom, vignette,
+  diffusion, sharpen) and Match. A LUT is picked from the library
+  (`GET /api/threads/:id/colour` lists it with `listLuts`). Each control
+  has a label and works from the keyboard.
+- **Match.** Drop a picture or a video on the tab, or pick one of the
+  project's sources or an earlier drop, and press Match. The engine
+  (`workspace/colour.ts`) keeps a dropped file in the project's
+  `references/` (a file ffmpeg can't read as a picture or video is refused
+  and nothing is kept), runs `matchFiles` on the clip under the playhead
+  with its saved grade, and answers with the grade, the confidence and how
+  much closer the clip got, without the LUT's text. The page shows the
+  matched still at once, the numbers in a few words, and a strength slider
+  that matches again. Keep saves the grade as one `grade` hand op, one
+  version; Discard puts back what was saved. The page names a reference by
+  a path the engine listed and never sends its own. Like every hand change
+  it is refused while the agent works.
+- **Compare.** A wipe between the graded still and the clip as shot, or the
+  reference, with a split that drags and moves with the arrow keys.
+
+On the integration fixtures, the page's still against a full render of the
+matched grade differs by a mean of 1.58 in 255 (target under 2); a plain
+grade's still against its render by 1.73.

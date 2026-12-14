@@ -146,6 +146,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     for (const view of ["Basic", "Wheels", "Curves"]) {
       await page.click(view, '#dock-panel [role="tab"]');
       await Bun.sleep(300);
+      if (shots) await page.shot(join(shots, `colour-1440-${view}.png`));
       const [scroll, client] = await page.eval<number[]>(
         `(() => { const p = document.querySelector("#dock-panel"); return [p.scrollHeight, p.clientHeight]; })()`,
       );
