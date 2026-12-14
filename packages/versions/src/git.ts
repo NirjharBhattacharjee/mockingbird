@@ -36,13 +36,6 @@ export const plainText = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u
 
 export type Run = { ok: boolean; out: string; err: string };
 
-/** The runs that change nothing. Any other may have. */
-const READS =
-  /^(rev-parse|log|ls-files|status|show|merge-base|grep|diff|config --get|worktree list)( |$)/;
-let wrote = 0;
-/** Goes up at each git run from this process that may have changed something (`history.ts`). */
-export const gitWrites = () => wrote;
-
 /**
  * git in `dir`. Arguments go straight to git, never through a shell. File
  * names come back unquoted, so a Bangla or accented name reads as itself.
@@ -50,7 +43,6 @@ export const gitWrites = () => wrote;
  * finds the index locked waits for the other and tries again.
  */
 export function git(dir: string, args: string[]): Run {
-  if (!READS.test(args.slice(0, 2).join(" "))) wrote++;
   for (let tries = 0; ; tries++) {
     // autocrlf off: Windows' git turns it on for everyone, and a project file
     // put back from a version would come back with CRLF line ends.

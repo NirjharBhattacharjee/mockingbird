@@ -75,9 +75,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   const history = histories(SHOWN + 1);
 
-  async function threadVideo(t: WorkspaceThread): Promise<ThreadVideo> {
+  function threadVideo(t: WorkspaceThread): ThreadVideo {
     const enc = encodeURIComponent;
-    const past = await history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir);
+    const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir);
     const { list, dirty, keeping: k, inVideo: here } = past;
     const shown: VersionInfo[] = list.slice(0, SHOWN).map((v, i) => {
       let c = said.get(v.id);
@@ -201,7 +201,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   return {
     async get(t: WorkspaceThread, what: string, req: Request, url: URL): Promise<Response> {
-      if (what === "video") return Response.json(await threadVideo(t));
+      if (what === "video") return Response.json(threadVideo(t));
       if (what === "output") {
         const name = url.searchParams.get("name");
         const path = within(t.dir, name);
