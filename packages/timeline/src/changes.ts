@@ -48,16 +48,20 @@ export function shotAt(p: Project, t: number): Shot | undefined {
 const fileOf = (v: unknown) => (typeof v === "string" ? basename(v) : val(v));
 
 /**
- * Whether two paths can be one file named two ways: the same from the last
- * folder back, as `/threads/a/footage/talk.mp4` and `../../footage/talk.mp4`
- * are. `cameraA/take.mp4` and `cameraB/take.mp4` aren't.
+ * Whether two paths can be one file named two ways: a whole path and the same
+ * file from the project file's folder, as `/threads/a/footage/talk.mp4` and
+ * `../../footage/talk.mp4` are once `edit` has mended the first. Two paths
+ * from the project file's folder are one file only when they're the same:
+ * `footage/talk.mp4` isn't `backup/footage/talk.mp4`.
  */
 function oneFile(a: unknown, b: unknown): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const tail = (p: string) => p.replaceAll("\\", "/").replace(/^(\.{1,2}\/)+/, "");
   const [x, y] = [tail(a), tail(b)];
-  // A bare name says too little: `take.mp4` beside the project file isn't `cameraB/take.mp4`.
-  const ends = (long: string, short: string) => short.includes("/") && long.endsWith(`/${short}`);
+  // ponytail: by its ending, as nothing here can look at the disk. A whole path to another
+  // folder's file of the same name and last folders reads as no change.
+  const ends = (whole: string, short: string) =>
+    /^([a-z]:)?\//i.test(whole) && whole.endsWith(`/${short}`);
   return x === y || ends(x, y) || ends(y, x);
 }
 
