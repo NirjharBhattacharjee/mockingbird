@@ -69,9 +69,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline's keys", () 
 
   test("Space and the arrows work on a clip the mouse has just clicked", async () => {
     const page = await open();
-    // The fake's renders have no file to play, so a call to play is what's counted.
+    // The fake's renders have no file to play, so a call to play is what's counted. Nor does the
+    // player's own clock move: where a short file did load, a seek past its end would come back
+    // as its end and move the playhead under the checks below.
     await page.eval(
-      `window.plays = 0; HTMLMediaElement.prototype.play = function () { window.plays++; return Promise.resolve(); }`,
+      `window.plays = 0;
+       HTMLMediaElement.prototype.play = function () { window.plays++; return Promise.resolve(); };
+       Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+         get() { return this.at ?? 0; },
+         set(v) { this.at = v; },
+       });
+       0;`,
     );
     const second = `${ROW}.querySelectorAll("[data-bar]")[1]`;
     await click(page, second, 0.75);

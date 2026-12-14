@@ -126,7 +126,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation (#559)",
       expect(
         await page.eval<boolean>(`${scroller}.scrollHeight > ${scroller}.clientHeight + 200`),
       ).toBe(true);
-      await page.eval(`${scroller}.scrollTop = 0`);
+      // Told of the scroll at once, as a wheel tells it: a reply still being drawn would
+      // otherwise put the reader back at the bottom before the browser said they'd moved.
+      await page.eval(`${scroller}.scrollTop = 0; ${scroller}.dispatchEvent(new Event("scroll"))`);
       // Another window: a send to the same thread that doesn't go through this page's box.
       await page.eval(`(async () => {
         const s = await (await fetch("/api/state")).json();
