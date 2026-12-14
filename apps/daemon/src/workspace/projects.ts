@@ -172,8 +172,8 @@ export function createProject(
     mkdirSync(parent, { recursive: true });
     mkdirSync(dir);
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === "EEXIST") throw taken();
+    const { code, path } = error as NodeJS.ErrnoException;
+    if (code === "EEXIST" && path === dir) throw taken();
     if (code === "ENAMETOOLONG") throw new Refuse(400, TOO_LONG);
     throw error;
   }

@@ -38,7 +38,7 @@ export function signedStill(thread: string, file: string, k: string): boolean {
 export const stillOf = (t: WorkspaceThread, base: string, path: string, at: number) => {
   const full = resolve(base, path);
   // A network share (`\\server\share` on Windows) is never looked at: that would be a call out.
-  if (/^[\\/]{2}/.test(full)) return;
+  if (process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full)) return;
   try {
     if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return;
   } catch {

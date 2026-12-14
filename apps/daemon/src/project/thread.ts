@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { threadDir } from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
@@ -162,6 +162,20 @@ export function writeInThread(
   );
 }
 
+/**
+ * Whether two files hold the same bytes: each thread's own copy of a file the versions hold.
+ * ponytail: read whole, so only up to 64 MB; a bigger pair counts as two files and keeps its path.
+ */
+function sameBytes(a: string, b: string): boolean {
+  try {
+    const size = statSync(a).size;
+    if (size !== statSync(b).size || size > 64 << 20) return false;
+    return readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
+}
+
 /** `path` from `dir`, folder by folder, compared as written; nothing when it isn't inside it. */
 function under(dir: string, path: string): string[] | undefined {
   const rel = relative(dir, path);
@@ -194,13 +208,16 @@ export function portable(file: string, path: string): string {
     return relative(dirname(file), seen).split(sep).join("/");
   }
   // A network share is left as it came, and never looked at: that would be a call out.
-  if (/^[\\/]{2}/.test(path)) return path;
+  if (process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(path)) return path;
   const full = resolve(path);
   // The same file by another way in, or one that's gone and has its twin here. Another thread's
   // own file of that name (a render it made) is a different file, and keeps its path.
   const here = (parts?: string[]) => {
     if (!parts || !existsSync(join(thread, ...parts))) return undefined;
-    return !existsSync(full) || real(join(thread, ...parts)) === real(full) ? parts : undefined;
+    const twin = join(thread, ...parts);
+    return !existsSync(full) || real(twin) === real(full) || sameBytes(twin, full)
+      ? parts
+      : undefined;
   };
   let main: string | undefined;
   try {
