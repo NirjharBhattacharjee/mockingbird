@@ -17,3 +17,8 @@ export function takeSent(thread: string): boolean {
   owed.set(thread, Math.max(0, n - 1));
   return n > 0;
 }
+
+/** `thread`'s conversation has just opened with every message it has: none of them is owed. */
+export function clearSent(thread: string): void {
+  owed.delete(thread);
+}

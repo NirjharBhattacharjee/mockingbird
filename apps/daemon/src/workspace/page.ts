@@ -68,8 +68,8 @@ export async function page(dir: string, pathname: string): Promise<Response> {
   const index = join(dir, "index.html");
   if (dir === PAGE) {
     // Before any file is served, the page's own included: a kept address of one would
-    // otherwise get the old build. Every request waits for a build that's going, since it
-    // takes the old files away first.
+    // otherwise get the old build. Every request waits for a build that's going, so none
+    // gets the old page's files and the new one's mixed.
     if (!checked) {
       checked = true;
       if (stale(index)) build();

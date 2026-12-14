@@ -2,7 +2,7 @@ import type { Item, Output, Thread } from "@mockingbird/wire";
 import { LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { doing, elapsed, steps } from "@/lib/questions";
-import { takeSent } from "@/lib/sent";
+import { clearSent, takeSent } from "@/lib/sent";
 import { cn } from "@/lib/utils";
 import { boardFor } from "@/lib/video";
 import { ItemView } from "./items";
@@ -25,6 +25,9 @@ export function Conversation(props: {
   const following = useRef(true);
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
   const sent = useRef(props.items.findLast((i) => i.kind === "user")?.id);
+  // A message sent before this opened is either shown already or comes into view as it arrives,
+  // since a conversation opens at its newest words. Left owed, it would pull a reader down later.
+  useEffect(() => clearSent(props.thread.id), [props.thread.id]);
   const last = props.items.length - 1;
   const rows = useMemo(() => steps(props.items), [props.items]);
   const ticking = props.thread.running && !props.thread.waiting;

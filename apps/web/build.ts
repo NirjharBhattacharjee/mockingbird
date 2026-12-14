@@ -20,6 +20,8 @@ const result = await Bun.build({
   publicPath: "/",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
   plugins: [tailwind],
+  // A failed build is reported below, where the half-made folder is also taken away.
+  throw: false,
 });
 
 if (!result.success) {
