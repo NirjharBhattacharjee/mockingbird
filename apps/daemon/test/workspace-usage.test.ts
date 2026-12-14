@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AgentEvent, scripted } from "@mockingbird/agents";
-import { openWorkspace, type Used, type Workspace } from "@mockingbird/store";
+import { openWorkspace, type UsageRow, type Used, type Workspace } from "@mockingbird/store";
 import type { AgentsReport } from "@mockingbird/wire";
 import { agentsView, readVersion } from "../src/workspace/agents.ts";
 import { lastDays, newlyUsed, recordUsage, report } from "../src/workspace/usage.ts";
@@ -198,6 +198,77 @@ test("by project and thread, the most used first, with a cost only where one was
     "Claude haiku 0.75",
     "Scripted agent scripted undefined",
   ]);
+});
+
+test("the report on many rows is what the plain filter-and-group version gives", () => {
+  const now = at(7);
+  const day = lastDays(now);
+  const rows: UsageRow[] = Array.from({ length: 3000 }, (_, i) => ({
+    // Some days are outside the chart's fourteen.
+    day: i % 9 === 0 ? "2020-01-01" : (day[i % 14] ?? ""),
+    threadId: `t${i % 40}`,
+    projectId: `p${i % 6}`,
+    agent: `a${i % 3}`,
+    model: `m${i % 5}`,
+    inputTokens: (i * 7) % 100,
+    outputTokens: (i * 13) % 50,
+    cachedTokens: (i * 3) % 9,
+    ...(i % 4 ? { costUsd: (i % 50) / 100 } : {}),
+  }));
+  const names = {
+    agent: (i: string) => `n-${i}`,
+    project: (i: string) => `n-${i}`,
+    thread: (i: string) => `n-${i}`,
+  };
+  // The way it was before: a copy per row, a filter per day.
+  const by = (list: UsageRow[], key: (r: UsageRow) => string) => {
+    const m = new Map<string, UsageRow[]>();
+    for (const r of list) m.set(key(r), [...(m.get(key(r)) ?? []), r]);
+    return [...m.values()];
+  };
+  const big = <T extends Used>(l: T[]) =>
+    l.sort(
+      (a, b) =>
+        b.inputTokens +
+        b.outputTokens +
+        b.cachedTokens -
+        (a.inputTokens + a.outputTokens + a.cachedTokens),
+    );
+  const total = (g: UsageRow[]) => {
+    const o: Used = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 };
+    for (const r of g) {
+      o.inputTokens += r.inputTokens;
+      o.outputTokens += r.outputTokens;
+      o.cachedTokens += r.cachedTokens;
+      if (r.costUsd !== undefined) o.costUsd = (o.costUsd ?? 0) + r.costUsd;
+    }
+    return o;
+  };
+  const want = {
+    days: day.map((d) => ({ day: d, ...total(rows.filter((r) => r.day === d)) })),
+    models: big(
+      by(rows, (r) => `${r.agent}\n${r.model}`).map((g) => ({
+        agent: names.agent(g[0]?.agent ?? ""),
+        model: g[0]?.model ?? "",
+        ...total(g),
+      })),
+    ),
+    projects: big(
+      by(rows, (r) => r.projectId).map((g) => ({
+        id: g[0]?.projectId ?? "",
+        name: names.project(g[0]?.projectId ?? ""),
+        ...total(g),
+        threads: big(
+          by(g, (r) => r.threadId).map((t) => ({
+            id: t[0]?.threadId ?? "",
+            title: names.thread(t[0]?.threadId ?? ""),
+            ...total(t),
+          })),
+        ),
+      })),
+    ),
+  };
+  expect(report(rows, names, now)).toEqual(want);
 });
 
 test("what an agent reports is checked before it's counted", () => {

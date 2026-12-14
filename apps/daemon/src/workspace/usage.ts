@@ -122,7 +122,12 @@ const most = <T extends Used>(list: T[]): T[] => list.sort((a, b) => all(b) - al
 
 function groups(rows: UsageRow[], key: (r: UsageRow) => string): UsageRow[][] {
   const by = new Map<string, UsageRow[]>();
-  for (const r of rows) by.set(key(r), [...(by.get(key(r)) ?? []), r]);
+  for (const r of rows) {
+    const k = key(r);
+    const g = by.get(k);
+    if (g) g.push(r);
+    else by.set(k, [r]);
+  }
   return [...by.values()];
 }
 
@@ -140,8 +145,9 @@ export function report(
   },
   at = Date.now(),
 ): UsageReport {
+  const byDay = new Map(groups(rows, (r) => r.day).map((g) => [g[0]?.day, g]));
   return {
-    days: lastDays(at).map((day) => ({ day, ...sum(rows.filter((r) => r.day === day)) })),
+    days: lastDays(at).map((day) => ({ day, ...sum(byDay.get(day) ?? []) })),
     models: most(
       groups(rows, (r) => `${r.agent}\n${r.model}`).map((g) => ({
         agent: names.agent(g[0]?.agent ?? ""),
