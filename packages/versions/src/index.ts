@@ -1,5 +1,6 @@
 export {
   changes,
+  gitWrites,
   goBack,
   initProject,
   ownCopy,

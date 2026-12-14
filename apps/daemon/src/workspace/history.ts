@@ -1,4 +1,5 @@
 import {
+  gitWrites,
   inVideo,
   type Keeping,
   keeping,
@@ -25,40 +26,39 @@ export type History = {
   inVideo?: string;
 };
 
-/** What git says in `dir`, without holding the server; "" when it fails or there's no git. */
-async function ask(dir: string, args: string[]): Promise<string> {
+/**
+ * The latest version in `dir` and its unsaved work, without holding the server; nothing when git
+ * can't say. One run for both, and it takes no lock: a version saved meanwhile isn't stopped by it.
+ */
+async function ask(dir: string): Promise<string | undefined> {
   try {
-    const p = Bun.spawn(["git", "-C", dir, ...args], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
+    const p = Bun.spawn(
+      ["git", "--no-optional-locks", "-C", dir, "status", "--porcelain=v2", "--branch"],
+      { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+    );
     const out = await new Response(p.stdout).text();
-    return (await p.exited) === 0 ? out : "";
+    return (await p.exited) === 0 && out.includes("# branch.oid ") ? out : undefined;
   } catch {
-    return "";
+    return;
   }
 }
 
-const HEAD = ["rev-parse", "-q", "--verify", "HEAD"];
-const STATUS = ["status", "--porcelain"];
-
 /** `limit` is how many versions are listed. */
-export function histories(limit: number) {
+export function histories(limit: number, state = ask) {
   // ponytail: a deleted thread's entry stays until the server stops; a few hundred bytes each.
   const kept = new Map<string, { key: string; value: History }>();
   return async (id: string, dir: string, project?: string): Promise<History> => {
     // Everything the answer is made from: both folders' latest version and unsaved work.
-    const state = await Promise.all([
-      ask(dir, HEAD),
-      ask(dir, STATUS),
-      project ? ask(project, HEAD) : "",
-      project ? ask(project, STATUS) : "",
-    ]);
-    const key = JSON.stringify([dir, project, ...state]);
+    const before = gitWrites();
+    const now = await Promise.all([state(dir), project ? state(project) : ""]);
+    // An answer kept under what git couldn't say would never be read again, so none is kept.
+    // Nor is one trusted when a version was saved here meanwhile: git may have been asked before it.
+    const told = !now.includes(undefined) && gitWrites() === before;
+    const key = told ? JSON.stringify([dir, project, ...now]) : undefined;
     const was = kept.get(id);
-    if (was?.key === key) return was.value;
-    const dirty = unsaved(dir);
+    if (key && was?.key === key) return was.value;
+    // From what git said above when it did, so the answer is of the state it's kept under.
+    const dirty = key ? /^[^#\n]/m.test(now[0] ?? "") : unsaved(dir);
     let k: Keeping = { canKeep: false, current: false };
     let here: string | undefined;
     try {
@@ -68,7 +68,7 @@ export function histories(limit: number) {
       // Without a project to compare with there's nothing to keep.
     }
     const value = { list: versions(dir, limit), dirty, keeping: k, ...(here && { inVideo: here }) };
-    kept.set(id, { key, value });
+    if (key) kept.set(id, { key, value });
     return value;
   };
 }
