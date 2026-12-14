@@ -38,6 +38,7 @@ in a file at the root of `apps/daemon/src/`.
 | | versions and threads | (`edit` and `motion` save a version) | `packages/versions`; what changed in words is `packages/timeline/src/changes.ts` | no folder yet |
 | Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `style.schema.ts`, `burn.ts`; drawing itself is in render's `renderCut` (mcp.ts) until render moves; `packages/captions` | `D/captions/` |
 | Effects | catalog, filters, masks, subject mattes | effects | moved: `effects/tools.ts`, `catalog.ts`, `filters.ts`, `masks.ts`, `subject.ts`; `packages/matte` | `D/effects/` |
+| Colour | reference match, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
 | | look boards | look | moved: `motion/look.ts` | `D/motion/` |
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | mcp.ts | `D/render/` |
@@ -98,12 +99,13 @@ what its server sends them.
 | inspect | install |
 | transcript | inspect, install |
 | effects | inspect (track's path points), install |
+| colour | inspect (`samples`, `scenes`, `probe`), install |
 | motion | inspect (`probe`, HDR to SDR), install |
 | screen | motion, install |
 | captions | transcript, motion, install |
 | project | transcript, captions, inspect (`probe`, for export), install |
 | render | effects, captions, motion, project, transcript, inspect, install |
-| workspace | — |
+| workspace | colour (the colour tab's Match calls `matchFiles`) |
 
 A file at the root of `D` is legacy: it may import any domain, and any
 domain may import it, until it moves.

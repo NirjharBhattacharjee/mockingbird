@@ -65,10 +65,14 @@ export function checkEffects(effects: unknown, what: string): Effect[] {
   });
 }
 
-/** One effect's filter for its picture or sound, and for the sound too if it changes both. */
+/**
+ * One effect's filter for its picture or sound, and for the sound too if it changes both.
+ * `tag` is this effect's own, for the graph labels its filter makes.
+ */
 function built(
   { name, ...given }: Effect,
   ctx: Ctx,
+  tag: string,
 ): { kind: "video" | "audio"; filter: string; sound: string } | undefined {
   const entry = EFFECTS[name];
   if (!entry) return undefined;
@@ -91,7 +95,7 @@ function built(
   };
   return {
     kind: entry.kind,
-    filter: entry.build(numbers, strings, ctx),
+    filter: entry.build(numbers, strings, { ...ctx, tag }),
     sound: entry.sound?.(numbers) ?? "",
   };
 }
@@ -105,8 +109,8 @@ export function effectFilters(
   ctx: Ctx = DEFAULT_CTX,
 ): { video: string; audio: string } {
   const chains = { video: [] as string[], audio: [] as string[] };
-  for (const e of effects) {
-    const b = built(e, ctx);
+  for (const [i, e] of effects.entries()) {
+    const b = built(e, ctx, `${ctx.tag ?? "e"}g${i}`);
     if (!b) continue;
     if (b.filter && !e.mask) chains[b.kind].push(b.filter);
     if (b.sound) chains.audio.push(b.sound);
@@ -138,7 +142,7 @@ export function pictureSteps(
     chain = [];
   };
   effects.forEach((e, n) => {
-    const b = built(e, ctx);
+    const b = built(e, ctx, `${tag}g${n}`);
     if (!b?.filter || b.kind !== "video") return;
     if (!e.mask) {
       chain.push(b.filter);

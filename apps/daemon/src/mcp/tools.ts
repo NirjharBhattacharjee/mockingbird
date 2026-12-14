@@ -1,4 +1,5 @@
 import { captionsTools } from "../captions/tools.ts";
+import { colourTools } from "../colour/tools.ts";
 import { effectsTools } from "../effects/tools.ts";
 import { inspectTools } from "../inspect/tools.ts";
 import { engineTools, motion, motionHost } from "../mcp.ts";
@@ -15,7 +16,19 @@ import type { Tool } from "./types.ts";
  */
 const ORDER = [
   ...["transcribe", "edit", "render", "captions", "look", "motion", "effects", "sync", "track"],
-  ...["export", "scopes", "audio_stats", "music", "frames", "scenes", "pauses", "measure", "guide"],
+  ...[
+    "export",
+    "scopes",
+    "color_match",
+    "color_lut",
+    "audio_stats",
+    "music",
+    "frames",
+    "scenes",
+    "pauses",
+    "measure",
+    "guide",
+  ],
   ...["status", "dictionary_list", "dictionary_add"],
 ];
 
@@ -26,6 +39,7 @@ export function mcpTools(status: () => Promise<object>, log: (m: string) => void
     ...engineTools(status, log),
     ...captionsTools(log),
     ...effectsTools,
+    ...colourTools,
     ...inspectTools,
     ...motionTools(motion, motionHost),
     ...projectTools(log),

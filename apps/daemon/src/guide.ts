@@ -6,11 +6,14 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { mockingbirdHome } from "./runtime.ts";
 
 /** The plugin, beside the engine's code in a checkout or a release. */
 export const PLUGIN = join(import.meta.dir, "..", "..", "..", "plugin");
 /** The color-grade playbook's looks, one `.cube` each. */
 export const LOOKS = join(PLUGIN, "skills", "color-grade", "luts");
+/** The user's own LUTs, imported or made by a reference match: `<home>/luts/<name>.cube`. */
+export const userLuts = (home = mockingbirdHome()) => join(home, "luts");
 
 export type Playbook = { topic: string; description: string; folder: string; body: string };
 

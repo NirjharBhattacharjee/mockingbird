@@ -1,5 +1,13 @@
-import { expect, test } from "bun:test";
-import { report, type Scopes } from "../src/inspect/scopes.ts";
+import { describe, expect, test } from "bun:test";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import type { Samples } from "@mockingbird/grade";
+import { oklabToDisplay } from "@mockingbird/grade/colour";
+import type { V3 } from "@mockingbird/grade/inputs";
+import { compare } from "@mockingbird/grade/metrics";
+import { SCOPE_IMAGES, scopeGraph } from "../src/inspect/scope-images.ts";
+import { comparison, detail, report, type Scopes, scopes, toward } from "../src/inspect/scopes.ts";
+import { inspectTools } from "../src/inspect/tools.ts";
 
 const night: Scopes = {
   frames: 4,
@@ -31,4 +39,83 @@ test("scopes gives measurements with units, and a talking head's targets only wh
   expect(aimed).toContain("(aim: mean 0.40 to 0.60 for a talking head, 95th above 0.75)");
   expect(aimed).toContain("of pixels (aim: each under 1%)");
   expect(aimed).toContain("line (aim: within 5°)");
+});
+
+/** `w`x`h`, one frame, each pixel `at(x, y)` in 0-1 display RGB. */
+function still(at: (x: number, y: number) => V3, w = 32, h = 16): Samples {
+  const rgb = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) rgb.set(at(x / w, y / h), (y * w + x) * 3);
+  return { rgb, width: w, height: h, shots: [0] };
+}
+
+/** A grey ramp with a band of warm colour, its darks moved by `da` in Oklab a. */
+const ramp = (da = 0) =>
+  still((x, y) => {
+    const L = 0.1 + 0.85 * x;
+    const lab: V3 = y < 0.25 ? [L, 0.03, 0.06] : [L, 0, 0.01];
+    lab[1] += da * Math.max(0, 1 - L / 0.45);
+    return oklabToDisplay(lab).map((v) => Math.min(1, Math.max(0, v))) as V3;
+  });
+
+test("detail reads where the blacks and whites lean, the zones and the hue sectors (#564)", () => {
+  // Blue blacks, red whites.
+  const s = still((x) => (x < 0.5 ? [0.02, 0.02, 0.08] : [0.98, 0.9, 0.9]));
+  const lines = detail(s).split("\n");
+  expect(lines[0]).toBe(
+    "RGB 1st percentile (R/G/B, 0-1): 0.020/0.020/0.080, blacks lean blue; 99th: 0.980/0.900/0.900, whites lean red",
+  );
+  expect(lines[2]).toStartWith("zones (mean Oklab, share of the picture): shadows L ");
+  // Both halves have colour: the blacks are a blue (OkLCh about 280°), the whites a pink (about 15°).
+  expect(lines[3]).toContain("100.0% of pixels have colour");
+  expect(lines[3]).toContain("0-30° 50.0%");
+  expect(lines[3]).toContain("270-300° 50.0%");
+});
+
+test("the comparison says which way each zone moved, signed clip minus reference (#564)", () => {
+  const same = comparison(compare(ramp(), ramp()), "ref.png").split("\n");
+  expect(same[0]).toBe("against ref.png (each change is the clip's from the reference's):");
+  expect(same[1]).toBe(
+    "distance in JNDs (ΔE_OK 0.02): 0.0 overall, 0.0 with content balanced (aim: under 2), 0.0 in lightness, 0.0 in colour",
+  );
+  expect(same).toContain("shadows: matched");
+  expect(same).toContain("palette: 0.0 ΔE2000 apart");
+  const green = comparison(compare(ramp(-0.04), ramp()), "ref.png").split("\n");
+  const shadows = green.find((l) => l.startsWith("shadows:")) ?? "";
+  expect(shadows).toMatch(/^shadows: .*0\.0\d\d greener \(a −0\.0\d\d\)$/);
+  // The tint fades out by L 0.45, so the highlights barely move.
+  expect(green.find((l) => l.startsWith("highlights:"))).not.toContain("greener");
+  expect(toward(56, 11)).toBe("orange");
+  expect(toward(140, -10)).toBe("yellow");
+  expect(toward(350, 20)).toBe("red");
+});
+
+test("the scope pictures come from one ffmpeg graph with the skin-tone line drawn on (#564)", () => {
+  const graph = scopeGraph(0.5, 4, "zscale=t=linear");
+  expect(graph).toStartWith("[0:v]fps=1/0.5,zscale=t=linear,scale=320:-2,format=yuv444p,split=4");
+  for (const name of SCOPE_IMAGES) expect(graph).toContain(`[${name}]`);
+  expect(graph.match(/tmix=frames=4/g)).toHaveLength(4);
+  expect(graph).toContain("geq=r='if(lte(abs((X-128)*0.8387-(128-Y)*-0.5446),0.7)");
+});
+
+const clip = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "clip.mp4");
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("scopes (integration)", () => {
+  const tool = inspectTools.find((t) => t.name === "scopes") as (typeof inspectTools)[number];
+
+  test("without the new arguments the tool's answer is the report alone", async () => {
+    const plain = await tool.run({ path: clip });
+    expect(plain).toBe(await scopes(clip, "64x36", { to: 2 }));
+  });
+
+  test("detail, a reference and the four pictures", async () => {
+    const out = String(
+      await tool.run({ path: clip, detail: true, reference: { path: clip }, images: true }),
+    );
+    expect(out).toContain("blacks lean");
+    expect(out).toContain(`against ${clip} (each change`);
+    const paths = [...out.matchAll(/^(\w+): (\/.+\.png)$/gm)];
+    expect(paths.map((m) => m[1])).toEqual([...SCOPE_IMAGES]);
+    for (const [, , path] of paths) expect(statSync(path as string).size).toBeGreaterThan(1000);
+  }, 30_000);
 });

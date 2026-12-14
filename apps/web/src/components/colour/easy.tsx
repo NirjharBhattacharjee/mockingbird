@@ -9,6 +9,7 @@ import { Check } from "lucide-react";
 import { round } from "@/lib/grade";
 import { useLookThumbs } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
+import { Lut } from "./lut";
 import { Slider } from "./slider";
 
 const INPUTS: Record<GradeInput, string> = {
@@ -94,6 +95,8 @@ function Chips<T extends string>(props: {
 export function Easy(props: {
   g: Grade;
   looks: GradeLook[];
+  /** The names in the LUT library. */
+  luts: string[];
   still?: string;
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
@@ -186,6 +189,13 @@ export function Easy(props: {
           disabled={props.disabled || g.look === ""}
           onLive={(v) => props.onLive({ lookMix: round("lookMix", v) })}
           onCommit={props.onCommit}
+        />
+        <Lut
+          g={g}
+          luts={props.luts}
+          onLive={props.onLive}
+          onCommit={props.onCommit}
+          disabled={props.disabled}
         />
       </section>
     </div>

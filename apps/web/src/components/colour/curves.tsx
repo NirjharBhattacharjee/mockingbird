@@ -1,10 +1,23 @@
 import { CURVE_POINTS, curveError, type Grade, type GradeCurve } from "@mockingbird/wire";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { curveAt, curveText, type Point, points } from "@/lib/grade";
+import { curveAt, curveText, type Point, points, wrapped } from "@/lib/grade";
 import { cn } from "@/lib/utils";
 
 const SIZE = 164;
-const CHANNELS: { k: GradeCurve; name: string; colour: string }[] = [
+/**
+ * One curve an editor edits. A `flat` curve is a line across the middle until it's moved (y 0.5
+ * changes nothing), and a `wrap` one comes back to where it began, as hue does. `strip` is a
+ * gradient to show what its x axis is.
+ */
+export type Channel = {
+  k: GradeCurve;
+  name: string;
+  colour: string;
+  flat?: boolean;
+  wrap?: boolean;
+  strip?: string;
+};
+const CHANNELS: Channel[] = [
   { k: "curve", name: "Luma", colour: "#e8e8ee" },
   { k: "curveR", name: "Red", colour: "#ff6b6b" },
   { k: "curveG", name: "Green", colour: "#5be37d" },
@@ -12,25 +25,41 @@ const CHANNELS: { k: GradeCurve; name: string; colour: string }[] = [
 ];
 const HIT = 0.05;
 
-/**
- * The four curves. Click to add a point, drag one to move it, double-click
- * one to take it off. The ends stay at the left and right edges. With the
- * curve focused, `[` and `]` pick a point, the arrows move it (Shift by ten
- * steps, Alt by a tenth) and Delete takes it off. Its points can be typed
- * too, as `x/y` pairs.
- */
+/** The four curves of the picture's light: luma and each colour. */
 export function Curves(props: {
   g: Grade;
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
   disabled?: boolean;
 }) {
-  const [ch, setCh] = useState<GradeCurve>("curve");
+  return <CurveEditor {...props} label="Curve" channels={CHANNELS} />;
+}
+
+/**
+ * A set of curves, one edited at a time. Click to add a point, drag one to move it,
+ * double-click one to take it off. The ends stay at the left and right edges. With the
+ * curve focused, `[` and `]` pick a point, the arrows move it (Shift by ten
+ * steps, Alt by a tenth) and Delete takes it off. Its points can be typed
+ * too, as `x/y` pairs.
+ */
+export function CurveEditor(props: {
+  g: Grade;
+  label: string;
+  channels: Channel[];
+  onLive: (p: Partial<Grade>) => void;
+  onCommit: () => void;
+  disabled?: boolean;
+}) {
+  const { channels } = props;
+  const [ch, setCh] = useState<GradeCurve>(channels[0]?.k ?? "curve");
   const [sel, setSel] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<number | null>(null);
-  const ps = points(props.g[ch]);
-  const colour = CHANNELS.find((c) => c.k === ch)?.colour ?? "#fff";
+  const here = channels.find((c) => c.k === ch) ?? (channels[0] as Channel);
+  const { flat = false, wrap = false } = here;
+  const ps = points(props.g[ch], flat);
+  const colour = here.colour;
+  const all = channels.map((c) => props.g[c.k]).join("|");
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: redrawn whenever any curve changes.
   useEffect(() => {
@@ -56,30 +85,31 @@ export function Curves(props: {
     }
     c.setLineDash([3, 3]);
     c.beginPath();
-    c.moveTo(0, SIZE);
-    c.lineTo(SIZE, 0);
+    // No change: the diagonal, or for a flat curve the middle.
+    c.moveTo(0, flat ? SIZE / 2 : SIZE);
+    c.lineTo(SIZE, flat ? SIZE / 2 : 0);
     c.stroke();
     c.setLineDash([]);
     // The other channels' curves, faint, so the whole grade is in view.
-    for (const o of CHANNELS) {
-      const these = points(props.g[o.k]);
+    for (const o of channels) {
       const mine = o.k === ch;
+      const these = points(props.g[o.k], o.flat);
       if (!mine && props.g[o.k] === "") continue;
       c.strokeStyle = o.colour;
       c.globalAlpha = mine ? 1 : 0.3;
       c.lineWidth = mine ? 2 : 1;
       c.beginPath();
       for (let x = 0; x <= SIZE; x++) {
-        const y = SIZE - curveAt(these, x / SIZE) * SIZE;
+        const y = SIZE - curveAt(o.wrap ? wrapped(these) : these, x / SIZE) * SIZE;
         if (x === 0) c.moveTo(x, y);
         else c.lineTo(x, y);
       }
       c.stroke();
     }
     c.globalAlpha = 1;
-  }, [props.g.curve, props.g.curveR, props.g.curveG, props.g.curveB, ch]);
+  }, [all, ch]);
 
-  const put = (next: Point[]) => props.onLive({ [ch]: curveText(next) } as Partial<Grade>);
+  const put = (next: Point[]) => props.onLive({ [ch]: curveText(next, flat) } as Partial<Grade>);
   const where = (e: { clientX: number; clientY: number }): Point => {
     const box = canvas.current?.getBoundingClientRect();
     if (!box) return [0, 0];
@@ -94,7 +124,13 @@ export function Curves(props: {
     const lo = i === 0 ? 0 : (ps[i - 1] as Point)[0] + 0.01;
     const hi = i === ps.length - 1 ? 1 : (ps[i + 1] as Point)[0] - 0.01;
     const x = i === 0 ? (ps[0]?.[0] ?? 0) : i === ps.length - 1 ? (ps[i]?.[0] ?? 1) : p[0];
-    next[i] = [Math.min(hi, Math.max(lo, x)), Math.min(1, Math.max(0, p[1]))];
+    const y = Math.min(1, Math.max(0, p[1]));
+    next[i] = [Math.min(hi, Math.max(lo, x)), y];
+    // The ends of a curve that wraps are one place, so they move together.
+    if (wrap && (i === 0 || i === ps.length - 1)) {
+      next[0] = [next[0]?.[0] ?? 0, y];
+      next[ps.length - 1] = [next[ps.length - 1]?.[0] ?? 1, y];
+    }
     put(next);
   };
   const remove = (i: number) => {
@@ -117,9 +153,14 @@ export function Curves(props: {
   };
 
   return (
-    <div className="grid w-[11rem] shrink-0 content-start gap-1.5">
-      <div role="toolbar" aria-label="Curve" className="flex gap-0.5">
-        {CHANNELS.map((c) => (
+    <div
+      className={cn(
+        "grid shrink-0 content-start gap-1.5",
+        channels.length > 4 ? "w-[13rem]" : "w-[11rem]",
+      )}
+    >
+      <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
+        {channels.map((c) => (
           <button
             key={c.k}
             type="button"
@@ -129,7 +170,7 @@ export function Curves(props: {
               setSel(0);
             }}
             className={cn(
-              "flex h-6 flex-1 items-center justify-center gap-1 rounded-sm text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground transition-colors duration-(--dur-1) hover:bg-accent hover:text-foreground",
+              "flex h-6 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground transition-colors duration-(--dur-1) hover:bg-accent hover:text-foreground",
               ch === c.k && "bg-accent text-foreground",
             )}
           >
@@ -148,7 +189,7 @@ export function Curves(props: {
           ref={canvas}
           tabIndex={props.disabled ? -1 : 0}
           role="application"
-          aria-label={`${CHANNELS.find((c) => c.k === ch)?.name} curve: [ and ] pick a point, arrows move it, Delete takes it off`}
+          aria-label={`${here.name} curve: [ and ] pick a point, arrows move it, Delete takes it off`}
           className="size-full cursor-crosshair touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onPointerDown={(e) => {
             if (e.button !== 0) return;
@@ -199,10 +240,18 @@ export function Curves(props: {
           />
         ))}
       </div>
+      {here.strip && (
+        <div
+          className="h-1.5 rounded-full"
+          style={{ width: SIZE, background: here.strip }}
+          aria-hidden
+        />
+      )}
       <CurveText
         key={ch}
         value={props.g[ch]}
-        label={`${CHANNELS.find((c) => c.k === ch)?.name} curve points`}
+        label={`${here.name} curve points`}
+        placeholder={flat ? "Flat" : "Straight"}
         disabled={props.disabled}
         onCommit={(v) => {
           props.onLive({ [ch]: v } as Partial<Grade>);
@@ -217,6 +266,7 @@ export function Curves(props: {
 function CurveText(props: {
   value: string;
   label: string;
+  placeholder: string;
   disabled?: boolean;
   onCommit: (v: string) => void;
 }) {
@@ -233,7 +283,7 @@ function CurveText(props: {
       <input
         aria-label={props.label}
         aria-invalid={!!why}
-        placeholder="Straight"
+        placeholder={props.placeholder}
         disabled={props.disabled}
         value={text}
         onChange={(e) => setText(e.target.value)}

@@ -1,9 +1,13 @@
 import {
+  type ColourInfo,
+  type ColourReference,
   GRADE_DEFAULTS,
   GRADE_RANGES,
   type Grade,
   type GradeNumber,
   type HandOp,
+  type MatchAsk,
+  type Matched,
 } from "@mockingbird/wire";
 
 /**
@@ -139,27 +143,42 @@ export function puckOf(g: Grade, w: WheelName): [number, number] {
 
 export type Point = [number, number];
 
-/** A curve's points, the two ends included; `""` is the straight line. */
-export function points(curve: string): Point[] {
+/**
+ * A curve's points, the two ends included; `""` is the straight line, or for a `flat` one (the
+ * secondary curves, where y 0.5 changes nothing) the line across the middle.
+ */
+export function points(curve: string, flat = false): Point[] {
   const ps = curve
     .trim()
     .split(/\s+/)
     .filter(Boolean)
     .map((p) => p.split("/").map(Number) as Point);
-  return ps.length >= 2
-    ? ps
+  if (ps.length >= 2) return ps;
+  return flat
+    ? [
+        [0, 0.5],
+        [1, 0.5],
+      ]
     : [
         [0, 0],
         [1, 1],
       ];
 }
 
-/** Points as the curve's string, `""` for the straight line. */
-export function curveText(ps: Point[]): string {
-  const straight = ps.length === 2 && ps.every(([x, y]) => x === y) && ps[0]?.[0] === 0;
-  if (straight && ps[1]?.[0] === 1) return "";
+/** Points as the curve's string, `""` for the straight line (the line across the middle if `flat`). */
+export function curveText(ps: Point[], flat = false): string {
+  const [a, b] = ps;
+  const none = flat ? a?.[1] === 0.5 && b?.[1] === 0.5 : a?.[1] === 0 && b?.[1] === 1;
+  if (ps.length === 2 && none && a?.[0] === 0 && b?.[0] === 1) return "";
   const n = (v: number) => String(Math.round(v * 1000) / 1000);
   return ps.map(([x, y]) => `${n(x)}/${n(y)}`).join(" ");
+}
+
+/** `ps` with a point a turn round the circle either side of it (its ends are the same place), so a curve that wraps (hue) has no seam. */
+export function wrapped(ps: Point[]): Point[] {
+  const second = ps[1] as Point;
+  const before = ps[ps.length - 2] as Point;
+  return [[before[0] - 1, before[1]], ...ps, [second[0] + 1, second[1]]];
 }
 
 /** The curve through `ps` at `x`: a monotone cubic, so it never overshoots between points. */
@@ -195,4 +214,83 @@ export function curveAt(ps: Point[], x: number): number {
     (-2 * s3 + 3 * s2) * y1 +
     (s3 - s2) * h * (t[i + 1] as number)
   );
+}
+
+/** The three colour wheels of the zones, each with the two settings its puck moves (Oklab a and b). */
+export const ZONE_WHEELS = [
+  { name: "Shadows", a: "shadowA", b: "shadowB" },
+  { name: "Midtones", a: "midA", b: "midB" },
+  { name: "Highlights", a: "highA", b: "highB" },
+] as const satisfies readonly { name: string; a: GradeNumber; b: GradeNumber }[];
+export type ZoneWheel = (typeof ZONE_WHEELS)[number];
+
+/** How far the rim of a zone wheel is from the middle, in Oklab a and b: the settings' range. */
+const ZONE_RIM = GRADE_RANGES.shadowA.max;
+
+/** The settings a zone wheel's puck at (x, y), the rim at 1, makes: a and b directly. */
+export function zoneAt(w: ZoneWheel, x: number, y: number): Partial<Grade> {
+  return {
+    [w.a]: round(w.a, clamp(w.a, x * ZONE_RIM)),
+    [w.b]: round(w.b, clamp(w.b, y * ZONE_RIM)),
+  };
+}
+
+/** Where a zone wheel's puck sits for `g`. */
+export const zonePuck = (g: Grade, w: ZoneWheel): [number, number] => [
+  g[w.a] / ZONE_RIM,
+  g[w.b] / ZONE_RIM,
+];
+
+/** Oklab (L 0 to 1, a, b) as sRGB from 0 to 1, clipped: to paint a zone wheel in the colours its puck pushes towards. */
+export function oklabRgb(L: number, a: number, b: number): [number, number, number] {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const lin = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  const [r, g, bl] = lin.map((v) => {
+    const c = Math.min(1, Math.max(0, v));
+    return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+  });
+  return [r as number, g as number, bl as number];
+}
+
+/** The server's side of the colour tab, as the engine answers it; the fake server swaps it (`dev/fake-grade.ts`). */
+export const colour = {
+  async info(thread: string): Promise<ColourInfo> {
+    return await ask(`/api/threads/${encodeURIComponent(thread)}/colour`);
+  },
+  /** Sends `file` to the engine and has it kept with the project's references. */
+  async reference(thread: string, file: File): Promise<ColourReference> {
+    const up = await ask<{ path: string }>(`/api/uploads?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      // The server takes a file only as plain bytes, whatever kind of file it is.
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    });
+    return await post(`/api/threads/${encodeURIComponent(thread)}/colour/reference`, up);
+  },
+  async match(thread: string, a: MatchAsk): Promise<Matched> {
+    return await post(`/api/threads/${encodeURIComponent(thread)}/colour/match`, a);
+  },
+};
+
+const post = <T>(path: string, body: unknown) =>
+  ask<T>(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+/** One call to the engine. A match's answer can lead with spaces, which keep it from being dropped, and an `error` in it is a refusal. */
+async function ask<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { credentials: "same-origin", ...init });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || body?.error) {
+    throw new Error(body?.error ?? `The workspace didn't answer (${res.status}).`);
+  }
+  return body as T;
 }

@@ -1,14 +1,17 @@
 /**
- * The grade contract (docs/WORKSPACE_DEMO_PLAN.md, "Colour grading"): what a
- * clip's `grade` effect holds, the range of every setting and its default,
- * and `checkGrade`. Types and numbers only, no package imports, so the page
- * (through `packages/wire`), the engine and the agent's tool all agree.
+ * The grade contract (docs/COLOUR.md): what a clip's `grade` effect holds,
+ * the range of every setting and its default, and `checkGrade`. Types and
+ * numbers only, no package imports, so the page (through `packages/wire`),
+ * the engine and the agent's tool all agree.
  *
- * A grade is flat. Anything left out is the identity: the defaults here.
- * The order it's applied in is fixed (input transform, exposure,
- * temperature and tint, display transform, lift/gamma/gain/offset, contrast
- * about `pivot`, curves, saturation, look). That's the engine's to build.
+ * A grade is flat: numbers and strings only, so two grades compare setting
+ * by setting. Anything left out is the identity: the defaults here. The
+ * order it's applied in is fixed (docs/COLOUR.md §2). That's the engine's
+ * to build. The colour settings bake into one LUT; the finishing ones
+ * (`FINISH_KEYS`) are ffmpeg filters after it.
  */
+
+export * from "./types.ts";
 
 /** The camera's log curve and gamut the footage was shot in. `rec709` does nothing. */
 export const GRADE_INPUTS = ["rec709", "slog3", "vlog", "clog3", "logc3", "applelog"] as const;
@@ -21,77 +24,180 @@ export type GradeLook = (typeof GRADE_LOOKS)[number];
 /** Most points a curve may have. */
 export const CURVE_POINTS = 16;
 
-const CHANNELS = ["R", "G", "B", "M"] as const;
-type Wheel<K extends string> = { [C in (typeof CHANNELS)[number] as `${K}${C}`]: number };
+/** A LUT in the user's library (`<home>/luts/<name>.cube`): lower case, digits and dashes. */
+export const LUT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** Every setting of a grade. A number's range and default are in `GRADE_RANGES`. */
-export type Grade = {
+const CHANNELS = ["R", "G", "B", "M"] as const;
+const RGB = ["R", "G", "B"] as const;
+type Wheel<K extends string> = { [C in (typeof CHANNELS)[number] as `${K}${C}`]: number };
+type Trio<K extends string> = { [C in (typeof RGB)[number] as `${K}${C}`]: number };
+
+/** The settings that are words. Curves are up to 16 points `x/y` from 0 to 1, x rising, `""` straight. */
+export type GradeTexts = {
   input: GradeInput;
-  /** Stops, in linear light: +1 doubles it. */
-  exposure: number;
-  /** Warmer above 0, cooler below. */
-  temperature: number;
-  /** Magenta above 0, green below. */
-  tint: number;
-  /** About `pivot`; 1 leaves it. */
-  contrast: number;
-  /** The level contrast turns about, 0 to 1 of the picture. */
-  pivot: number;
-  /** 0 is black and white. */
-  saturation: number;
-  /** Curves as up to 16 points `x/y` from 0 to 1, ascending in x, as ffmpeg's `curves` writes them: `0/0 0.5/0.58 1/1`. `""` is straight. */
   curve: string;
   curveR: string;
   curveG: string;
   curveB: string;
+  /** OkLCh hue (x, 0-1 of the circle, wrapping) against a hue shift; y 0.5 is none. */
+  hueHue: string;
+  /** Hue against a saturation factor, 2y: y 0.5 leaves it. */
+  hueSat: string;
+  /** Hue against a lightness shift, weighted by chroma; y 0.5 is none. */
+  hueLuma: string;
+  /** Oklab L against a saturation factor, 2y. */
+  lumaSat: string;
+  /** Chroma against a saturation factor, 2y. */
+  satSat: string;
+  /** A LUT from the user's library by name (`LUT_NAME`), or `""`: imported, or a match's. */
+  lut: string;
   /** One of `GRADE_LOOKS`, or `""`. */
   look: GradeLook | "";
-  /** How much of the look, 0 to 1. */
+};
+
+/** The numbers. Each one's range, default and meaning are in `GRADE_RANGES` and `GRADE_ABOUT`. */
+type GradeNumbers = {
+  exposure: number;
+  temperature: number;
+  tint: number;
+  contrast: number;
+  pivot: number;
+  saturation: number;
   lookMix: number;
+  cdlSat: number;
+  highlights: number;
+  shadows: number;
+  whites: number;
+  blacks: number;
+  vibrance: number;
+  shadowA: number;
+  shadowB: number;
+  midA: number;
+  midB: number;
+  highA: number;
+  highB: number;
+  zoneBalance: number;
+  lutMix: number;
 } & Wheel<"lift"> &
   Wheel<"gamma"> &
   Wheel<"gain"> &
-  Wheel<"offset">;
+  Wheel<"offset"> &
+  Trio<"cdlSlope"> &
+  Trio<"cdlOffset"> &
+  Trio<"cdlPower"> & { [K in FinishKey]: number };
 
-export type GradeNumber = {
-  [K in keyof Grade]: Grade[K] extends number ? K : never;
-}[keyof Grade];
-export type GradeCurve = "curve" | "curveR" | "curveG" | "curveB";
+/** Every setting of a grade. */
+export type Grade = GradeTexts & GradeNumbers;
+
+export type GradeNumber = keyof GradeNumbers;
+export type GradeText = keyof GradeTexts;
+export type GradeCurve =
+  | "curve"
+  | "curveR"
+  | "curveG"
+  | "curveB"
+  | "hueHue"
+  | "hueSat"
+  | "hueLuma"
+  | "lumaSat"
+  | "satSat";
 
 export type Range = { min: number; max: number; default: number };
 
-const wheel = <K extends string>(k: K, r: Range) =>
-  Object.fromEntries(CHANNELS.map((c) => [`${k}${c}`, r])) as Record<
-    `${K}${(typeof CHANNELS)[number]}`,
-    Range
-  >;
+const r = (min: number, max: number, d: number): Range => ({ min, max, default: d });
+const each = <K extends string>(k: K, cs: readonly string[], range: Range) =>
+  Object.fromEntries(cs.map((c) => [`${k}${c}`, range])) as Record<`${K}${string}`, Range>;
 
-/** The range and default of every numeric setting. */
+/** The finishing settings: spatial, so ffmpeg filters after the LUT, not in it (`finish.ts`). */
+export const FINISH_RANGES = {
+  grain: r(0, 1, 0),
+  grainSize: r(0.5, 4, 1),
+  grainColor: r(0, 1, 0.3),
+  halation: r(0, 1, 0),
+  halationRadius: r(0.001, 0.05, 0.008),
+  halationThreshold: r(0.5, 1, 0.85),
+  halationHue: r(0, 60, 15),
+  bloom: r(0, 1, 0),
+  bloomRadius: r(0.005, 0.1, 0.03),
+  bloomThreshold: r(0, 1, 0.7),
+  vignette: r(-1, 1, 0),
+  vignetteSize: r(0, 1, 0.5),
+  vignetteFeather: r(0, 1, 0.5),
+  vignetteRoundness: r(-1, 1, 0),
+  diffusion: r(0, 1, 0),
+  diffusionRadius: r(0.001, 0.05, 0.01),
+  sharpen: r(0, 2, 0),
+} satisfies Record<string, Range>;
+export type FinishKey = keyof typeof FINISH_RANGES;
+export const FINISH_KEYS = Object.keys(FINISH_RANGES) as FinishKey[];
+export type FinishSettings = Pick<Grade, FinishKey>;
+/** The finishing setting whose 0 turns each effect off; the others only shape it. */
+export const FINISH_AMOUNTS = [
+  "grain",
+  "halation",
+  "bloom",
+  "vignette",
+  "diffusion",
+  "sharpen",
+] as const satisfies readonly FinishKey[];
+
+/** The range and default of every numeric setting. Every default is the identity. */
 export const GRADE_RANGES: Record<GradeNumber, Range> = {
-  exposure: { min: -5, max: 5, default: 0 },
-  temperature: { min: -100, max: 100, default: 0 },
-  tint: { min: -100, max: 100, default: 0 },
-  contrast: { min: 0, max: 3, default: 1 },
-  pivot: { min: 0, max: 1, default: 0.5 },
-  saturation: { min: 0, max: 3, default: 1 },
-  ...wheel("lift", { min: -1, max: 1, default: 0 }),
-  ...wheel("gamma", { min: 0.2, max: 5, default: 1 }),
-  ...wheel("gain", { min: 0, max: 4, default: 1 }),
-  ...wheel("offset", { min: -0.5, max: 0.5, default: 0 }),
-  lookMix: { min: 0, max: 1, default: 1 },
-};
+  exposure: r(-5, 5, 0),
+  temperature: r(-100, 100, 0),
+  tint: r(-100, 100, 0),
+  ...each("cdlSlope", RGB, r(0, 4, 1)),
+  ...each("cdlOffset", RGB, r(-1, 1, 0)),
+  ...each("cdlPower", RGB, r(0.1, 4, 1)),
+  cdlSat: r(0, 4, 1),
+  ...each("lift", CHANNELS, r(-1, 1, 0)),
+  ...each("gamma", CHANNELS, r(0.2, 5, 1)),
+  ...each("gain", CHANNELS, r(0, 4, 1)),
+  ...each("offset", CHANNELS, r(-0.5, 0.5, 0)),
+  contrast: r(0, 3, 1),
+  pivot: r(0, 1, 0.5),
+  highlights: r(-100, 100, 0),
+  shadows: r(-100, 100, 0),
+  whites: r(-100, 100, 0),
+  blacks: r(-100, 100, 0),
+  shadowA: r(-0.1, 0.1, 0),
+  shadowB: r(-0.1, 0.1, 0),
+  midA: r(-0.1, 0.1, 0),
+  midB: r(-0.1, 0.1, 0),
+  highA: r(-0.1, 0.1, 0),
+  highB: r(-0.1, 0.1, 0),
+  zoneBalance: r(-1, 1, 0),
+  vibrance: r(-100, 100, 0),
+  saturation: r(0, 3, 1),
+  lutMix: r(0, 1, 1),
+  lookMix: r(0, 1, 1),
+  ...FINISH_RANGES,
+} as Record<GradeNumber, Range>;
 
-const CURVES: GradeCurve[] = ["curve", "curveR", "curveG", "curveB"];
+const CURVES: GradeCurve[] = [
+  "curve",
+  "curveR",
+  "curveG",
+  "curveB",
+  "hueHue",
+  "hueSat",
+  "hueLuma",
+  "lumaSat",
+  "satSat",
+];
+
+/** The words' defaults: every one the identity. */
+export const GRADE_TEXT_DEFAULTS: GradeTexts = {
+  input: "rec709",
+  ...(Object.fromEntries(CURVES.map((c) => [c, ""])) as Record<GradeCurve, string>),
+  lut: "",
+  look: "",
+};
 
 /** The identity grade: what a clip with no `grade` has. */
 export const GRADE_DEFAULTS: Grade = {
-  input: "rec709",
-  curve: "",
-  curveR: "",
-  curveG: "",
-  curveB: "",
-  look: "",
-  ...(Object.fromEntries(Object.entries(GRADE_RANGES).map(([k, r]) => [k, r.default])) as Record<
+  ...GRADE_TEXT_DEFAULTS,
+  ...(Object.fromEntries(Object.entries(GRADE_RANGES).map(([k, v]) => [k, v.default])) as Record<
     GradeNumber,
     number
   >),
@@ -141,6 +247,9 @@ export function checkGrade(raw: unknown): GradeCheck {
     } else if (key === "look") {
       if (value !== "" && !GRADE_LOOKS.includes(value as GradeLook))
         return fail(`look must be "" or one of ${GRADE_LOOKS.join(", ")}`);
+    } else if (key === "lut") {
+      if (value !== "" && !(typeof value === "string" && LUT_NAME.test(value)))
+        return fail('lut must be "" or a library name: lower case letters, digits and dashes');
     } else if ((CURVES as string[]).includes(key)) {
       const why = typeof value === "string" ? curveError(value) : "must be a string";
       if (why) return fail(`${key}: ${why}`);
@@ -149,3 +258,17 @@ export function checkGrade(raw: unknown): GradeCheck {
   }
   return { ok: true, grade: grade as Grade };
 }
+
+/**
+ * What a reference match reads a clip through and keeps (docs/COLOUR_PLAN.md
+ * F1): its input and light settings, the rest the identity.
+ */
+export const correction = (g: Grade): Grade => ({
+  ...GRADE_DEFAULTS,
+  input: g.input,
+  exposure: g.exposure,
+  temperature: g.temperature,
+  tint: g.tint,
+});
+
+export { GRADE_ABOUT } from "./about.ts";
