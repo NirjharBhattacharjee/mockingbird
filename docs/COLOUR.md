@@ -256,7 +256,56 @@ vignette and the grain use multiply, addition and subtract.
 
 ## 8. Reference match
 
-Built in #561 ([COLOUR_PLAN.md F1](./COLOUR_PLAN.md#f1-reference-match-engine-561)).
+A reference, a clip or a still from a film, and a clip become a grade that
+gives the clip the reference's look (#561). `matchSamples` in
+`packages/grade/src/match.ts` does the maths on frames; `matchFiles` in
+`apps/daemon/src/colour/match.ts` reads up to 60 reference frames spread
+over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
+`correction(base)`. It saves the LUT it makes to the library.
+
+1. **Read the look apart from the content** (`estimate.ts`). Pixels in
+   Oklab, weighted by k-means (k 12) so no one colour rules. For each shot
+   and for the whole reference it reads black, white, median and contrast
+   of L, the neutral line, chroma's second moment about that line per zone,
+   and skin's hue. The neutral line is the tint grey has in shadows, mids
+   and highlights, found by reweighted least squares from the low-chroma,
+   darkest and brightest pixels. Each cue takes the whole reference's
+   value, shrunk toward no change by how far the shots stray from it: `θ = n + (m − n)·d²/(d² + k·s²)`, `k` from 0 to
+   16 with `contentTolerance`. That shrink factor is the cue's `confidence`.
+2. **Move the clip in closed form** (`transfer.ts`): L by histogram
+   specification, smoothed, made non-decreasing and held to slopes 1/6 to
+   6. Then the neutral line moves from the clip's to the reference's,
+   chroma about it goes through a 2×2 Monge-Kantorovich map per zone, and
+   skin is held within `skinLock` degrees.
+3. **Refine on the palettes** (`match-refine.ts`): unbalanced Sinkhorn
+   between 128 clusters of each, kept only if it lowers the
+   cluster-balanced sliced distance.
+4. **Fit a 33³ LUT** (`lattice.ts`): lattice regression, the closed form as
+   the prior where the clip has no colours, `smoothness` setting the
+   Laplacian's weight from 1e-4 to 1e-1, 17³ then 33³. A fold raises it
+   tenfold, up to three times. A refined fit that folds is dropped for the
+   unrefined one, and the closed form alone is the last resort.
+5. **Read it back as settings** (`fit.ts`, `editable` mode): zone wheels
+   and lift, gamma, gain and offset from the LUT's grey axis by
+   Levenberg-Marquardt through `gradePixel` itself, the rest of the tone as
+   at most 16 curve points, saturation, and hue curves from 24 hue bins.
+   What they can't say is a residual LUT. `exact` keeps the LUT alone.
+
+`strength` scales the settings toward the identity and is the LUT's
+`lutMix`. The result's `residual` is ΔE2000 between the settings alone and
+the whole match. `checks` describe the match LUT. Grey must stay in order
+and no cell may turn inside out, counting only cells that land inside 0-1,
+since the render clips the rest onto the gamut's edge.
+
+Two limits. When most of a picture is clipped, as in colour bars, its
+neutral line and chroma cues fade out, because the few unclipped pixels left
+are a biased sample. And one shot can't vote against its own content, so a still of a sand dune reads as a warm grade unless
+`contentTolerance` has other shots to compare.
+
+On 10 s of a Blender open movie (Tears of Steel, CC-BY 3.0) with each free
+look as the reference, a match took 7 to 8 s. About 4 s of that is the
+before and after `compare` (section 9). The sliced distance to the
+reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 
 ## 9. Scopes and match metrics
 
