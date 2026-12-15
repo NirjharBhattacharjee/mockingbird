@@ -272,7 +272,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       idle(t, "keeping this edit");
       there(t, "there's nothing to keep");
       // Refused in words before the package's own guard, which would be logged as a crash.
-      const k = keeping(t.dir);
+      const k = keeping(t.dir).keeping;
       if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
       if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
       keep(t.dir, t.title);
