@@ -215,7 +215,9 @@ test("a render is cloned where the disk clones, else linked: one file on disk (#
   );
   rmSync(`${probe}-2`, { force: true });
   const { from, to } = await stored(dir);
-  // APFS, btrfs and xfs clone: two files sharing blocks. ext4 and NTFS link: one file, two names.
+  // So a CI log says which path ran on its disk.
+  console.log(`copy out on this disk: ${to.ino === from.ino ? "linked" : "cloned or copied"}`);
+  // A disk that clones: two files sharing blocks. One that doesn't: one file, two names.
   if (clones) expect(to.ino).not.toBe(from.ino);
   else expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
 });
