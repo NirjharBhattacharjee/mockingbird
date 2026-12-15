@@ -10,10 +10,11 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
+import { link } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import type { ServerMessage } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
-import { copyNew } from "./library.ts";
+import { copyNew, NO_HARD_LINKS } from "./library.ts";
 import { readProject, videos } from "./projects.ts";
 
 /** The renders in a thread's folder (#382): which files they are, and sending one to the page. */
@@ -236,6 +237,30 @@ let copying: Promise<unknown> = Promise.resolve();
 /** Resolves once every copy out asked for so far has ended. */
 export const copiesDone = () => copying;
 
+const code = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
+
+/**
+ * Puts the render `from` at `to`, a name nothing holds, taking no more disk
+ * than it must (#583): a clone where the disk makes one, else a second name
+ * for the same file, else a copy. `EEXIST` if `to` is taken. A second name is
+ * never chmodded or touched, which would change the thread's file too; its
+ * time is already the render's.
+ */
+async function store(from: string, to: string, at: Date): Promise<void> {
+  try {
+    return await copyNew(from, to, { at, cloneOnly: true });
+  } catch (error) {
+    // ponytail: any other failure to clone goes on to link, which fails the same way if it's the disk.
+    if (code(error) === "EEXIST") throw error;
+  }
+  try {
+    return await link(from, to); // exclusive, like `copyNew`
+  } catch (error) {
+    if (!NO_HARD_LINKS.includes(code(error))) throw error;
+  }
+  await copyNew(from, to, { at });
+}
+
 async function copyEach(dir: string, project: string | undefined): Promise<boolean> {
   if (!project || !existsSync(project)) return false;
   const to = join(project, "renders");
@@ -251,7 +276,7 @@ async function copyEach(dir: string, project: string | undefined): Promise<boole
       for (let n = 1; ; n++) {
         const copy = join(to, `${titleOf(o.name)}${n > 1 ? ` ${n}` : ""}${ext}`);
         try {
-          await copyNew(join(dir, o.name), copy, { at: new Date(o.at) });
+          await store(join(dir, o.name), copy, new Date(o.at));
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
           throw error;

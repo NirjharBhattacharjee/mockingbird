@@ -486,8 +486,9 @@ test("a full render goes to the project's renders once, listed once, and saves u
 });
 
 test("copying a full render out doesn't hold the server, and it's listed only once whole (#458)", async () => {
-  const { get, call, thread, dir } = await setup();
-  writeFileSync(join(dir, "videos", "Film", "project-render-1.mp4"), "\0\0\0\x08moov");
+  const { get, call, folder, thread, dir } = await setup();
+  const made = join(dir, "videos", "Film", "project-render-1.mp4");
+  writeFileSync(made, "\0\0\0\x08moov");
   // A copy to another disk, slowed: it's held until the test lets it finish.
   let finish = () => {};
   const held = new Promise<void>((r) => {
@@ -495,8 +496,12 @@ test("copying a full render out doesn't hold the server, and it's listed only on
   });
   const copy = fsp.copyFile;
   const slow = spyOn(fsp, "copyFile").mockImplementation(async (...a) => {
-    await copy(...a);
-    await held;
+    try {
+      await copy(...a);
+    } finally {
+      // Held even when it fails: a disk that can't clone links the render instead (#583).
+      await held;
+    }
   });
   try {
     await call(`/api/threads/${thread}/send`, { text: "render it" });
@@ -513,6 +518,7 @@ test("copying a full render out doesn't hold the server, and it's listed only on
     finish();
     for (let i = 0; i < 500 && !(await copies()).length; i++) await Bun.sleep(10);
     expect(await copies()).toEqual(["renders/Film.mp4"]);
+    expect(statSync(join(folder, "renders", "Film.mp4")).size).toBe(statSync(made).size);
   } finally {
     finish();
     slow.mockRestore();
