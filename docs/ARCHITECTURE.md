@@ -302,8 +302,8 @@ joins two clips or an insert plays across the edge (`segments`). Each
 segment is rendered on its own with its part of the captions and texts over
 it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` with its length
 in `<key>.seconds` in `~/.mockingbird/cache/segments/`. The key is made of its clips (each
-source by path, size and modified time), the captions and texts by their
-words and times, the inserts, the size, rate and split, the Chrome that
+source by path, size and modified time, a cached proxy or overlay by path alone,
+as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code of `mcp.ts`, `effects/` and the captions
 package. Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the

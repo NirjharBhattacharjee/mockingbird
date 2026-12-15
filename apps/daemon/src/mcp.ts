@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempo } from "@mockingbird/audio";
 import {
@@ -1051,8 +1051,11 @@ const stampLut = (name: string) => {
 };
 
 const stamp = (file: string) => {
+  const path = resolve(file);
+  // A cached file (a proxy, an overlay) is named by what made it, and `hit` sets its time.
+  if (path.startsWith(resolve(mockingbirdHome(), "cache") + sep)) return path;
   const s = statSync(file);
-  return `${resolve(file)}:${s.size}:${s.mtimeMs}`;
+  return `${path}:${s.size}:${s.mtimeMs}`;
 };
 
 /**
