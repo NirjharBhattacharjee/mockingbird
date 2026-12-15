@@ -13,6 +13,7 @@ export {
   versions,
 } from "./git.ts";
 export { inVideo, type Keeping, keep, keeping } from "./keep.ts";
+export { changesMany } from "./many.ts";
 export { savedHolding } from "./saved.ts";
 export {
   libraryFolders,
