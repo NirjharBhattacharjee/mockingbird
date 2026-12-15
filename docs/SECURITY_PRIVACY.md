@@ -1,7 +1,7 @@
 # mockingbird — security & privacy
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-08 (the workspace's agents view, #394)
+> **Last updated:** 2026-12-15 (serving a render the last walk found, #582)
 >
 > Where something is a guarantee enforced in code, this says so. Where it's
 > an open risk, it says that instead. This file is not marketing copy.
@@ -263,7 +263,10 @@ flowchart LR
   leads: that's how footage left on another disk is in the library, and
   only someone who can already write the project folder can make one. A
   finished video is served only if it's one of the project's own full
-  renders, found by walking the folder without following links. One made
+  renders, found by walking the folder without following links. A render
+  the last walk found is served without walking again only while it's
+  still that file: no link anywhere on its path, the same size and time,
+  and not a file a project file plays. Anything else walks. One made
   in a thread is listed with that thread's own addresses, and served by
   its routes under their checks. A file
   keeps its type only when that's a video, a sound, a picture or a font.
