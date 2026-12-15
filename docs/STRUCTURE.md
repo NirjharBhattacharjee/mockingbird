@@ -46,7 +46,7 @@ in a file at the root of `apps/daemon/src/`.
 | | music beds | music | mcp.ts | `D/render/` |
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
-| Install | models, Chrome, fonts, whisper-server, runtime | status | moved: `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`); `models.ts`, `runtime.ts` still at `D` | `D/install/` |
+| Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586); `models.ts`, `runtime.ts` still at `D` | `D/install/` |
 | Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
 | | the server: the page, its API, threads and their turns | none: `mockingbird workspace` | new: `workspace/server.ts`, `auth.ts`, `api.ts`, `runs.ts`, `agents.ts`, `usage.ts`, `page.ts`, `serve.ts`; `packages/agents`, `packages/wire` | `D/workspace/` |
 | Playbooks | the plugin's skills | guide | guide.ts | `D/guide.ts` |
@@ -105,7 +105,7 @@ what its server sends them.
 | captions | transcript, motion, install |
 | project | transcript, captions, inspect (`probe`, for export), install |
 | render | effects, captions, motion, project, transcript, inspect, install |
-| workspace | colour (the colour tab's Match calls `matchFiles`) |
+| workspace | colour (the colour tab's Match calls `matchFiles`), install (the cache's trim) |
 
 A file at the root of `D` is legacy: it may import any domain, and any
 domain may import it, until it moves.

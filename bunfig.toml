@@ -3,3 +3,4 @@ exact = true
 
 [test]
 root = "."
+preload = ["./scripts/test-home.ts"]
