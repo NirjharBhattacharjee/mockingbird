@@ -3,6 +3,7 @@ import * as crypto from "node:crypto";
 import {
   chmodSync,
   constants,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -195,6 +196,16 @@ function fail(name: "copyFile" | "link", code: string, when: (...a: unknown[]) =
   spies.push(spy);
   return spy;
 }
+/** Whether the temp folder's disk makes a clone. */
+const clones = () => {
+  const a = file(join(temp(), "a"), "x");
+  try {
+    copyFileSync(a, `${a}.clone`, constants.COPYFILE_FICLONE_FORCE);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const forced = (...a: unknown[]) => ((a[2] as number) & constants.COPYFILE_FICLONE_FORCE) !== 0;
 
 /** Copies out `dir`'s render "Film", and what the thread's and the project's files are. */
@@ -220,8 +231,9 @@ test("a render is cloned where the disk clones, else linked: one file on disk (#
   expect(from.nlink).toBe(linked ? 2n : 1n);
   // Bun can't clone on Windows, and a whole copy there would double the disk the render takes.
   if (process.platform === "win32") expect(linked).toBe(true);
-  // A Mac's temp folder is on APFS, which clones: a link there means the clone was lost.
-  if (process.platform === "darwin") expect(linked).toBe(false);
+  // Where the temp folder's disk clones (a Mac's APFS, unless TMPDIR points elsewhere), a link
+  // means the clone was lost.
+  if (process.platform === "darwin" && clones()) expect(linked).toBe(false);
 });
 
 test("a disk that can't clone gets a link, not a copy (#583)", async () => {
