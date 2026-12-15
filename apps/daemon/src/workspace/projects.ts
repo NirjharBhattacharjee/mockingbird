@@ -10,7 +10,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
-import { edit, load, save } from "@mockingbird/timeline";
+import { edit, load, type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import {
   initProject,
@@ -81,6 +81,39 @@ const isA = (path: string, what: "isFile" | "isDirectory") =>
 
 export type Video = { name: string; file: string };
 
+/** Project files read so far, by path, with the size and time they had then. */
+const parsed = new Map<string, { size: number; at: number; project: Project | undefined }>();
+/** How many project files `readProject` keeps; past that the one read longest ago goes. */
+const KEPT = 256;
+
+const freeze = <T>(x: T): T => {
+  if (x && typeof x === "object" && !Object.isFrozen(x)) {
+    for (const v of Object.values(x)) freeze(v);
+    Object.freeze(x);
+  }
+  return x;
+};
+
+/**
+ * The project in `file`, or undefined when it isn't one. Parsed again only
+ * when its size or time changes, so a page that asks often costs a stat.
+ * Frozen: it's shared by every caller. Throws when the file can't be read.
+ */
+export function readProject(file: string): Project | undefined {
+  const s = statSync(file, { throwIfNoEntry: false });
+  if (!s) {
+    parsed.delete(file);
+    return read(readFileSync(file, "utf8")); // throws as a read of a missing file does
+  }
+  const had = parsed.get(file);
+  if (had && had.size === s.size && had.at === s.mtimeMs) return had.project;
+  const project = freeze(read(readFileSync(file, "utf8")));
+  parsed.delete(file);
+  parsed.set(file, { size: s.size, at: s.mtimeMs, project });
+  if (parsed.size > KEPT) parsed.delete(parsed.keys().next().value as string);
+  return project;
+}
+
 /** A project's videos: each project file in `videos/<name>/`, and any at the top of a folder added as it was. */
 export function videos(dir: string): Video[] {
   const out: Video[] = [];
@@ -89,7 +122,7 @@ export function videos(dir: string): Video[] {
       const file = join(folder, f);
       // A folder called x.json, or a link whose file is gone, isn't a video.
       if (!f.endsWith(".json") || !isA(file, "isFile")) continue;
-      if (!read(readFileSync(file, "utf8"))) continue;
+      if (!readProject(file)) continue;
       const own = basename(f, ".json");
       out.push({
         name: name === undefined ? own : f === "project.json" ? name : `${name} (${own})`,
@@ -121,7 +154,7 @@ export function damagedVideos(dir: string): string[] {
       const file = join(inVideos, d, "project.json");
       if (!isA(file, "isFile")) return false;
       try {
-        return !read(readFileSync(file, "utf8"));
+        return !readProject(file);
       } catch {
         return true; // a file that can't be read is as damaged as one that isn't a project file
       }

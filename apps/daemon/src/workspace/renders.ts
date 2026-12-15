@@ -1,20 +1,20 @@
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
+  realpathSync,
   rmSync,
   statSync,
 } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { read } from "@mockingbird/timeline/changes";
 import type { ServerMessage } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
 import { copyNew } from "./library.ts";
-import { videos } from "./projects.ts";
+import { readProject, videos } from "./projects.ts";
 
 /** The renders in a thread's folder (#382): which files they are, and sending one to the page. */
 
@@ -50,26 +50,37 @@ function finished(path: string, size: number): boolean {
   }
 }
 
+/** What each project file plays: `readProject` gives the same value until the file changes. */
+const plays = new WeakMap<object, Set<string>>();
+
 /** The files the thread's project files play, by full path: sources, never renders. */
-function sources(dir: string): Set<string> {
-  const out = new Set<string>();
+function sources(dir: string): Set<string>[] {
+  const out: Set<string>[] = [];
   try {
     for (const { file } of videos(dir)) {
-      const p = read(readFileSync(file, "utf8"));
-      for (const x of p ? [...p.clips, ...p.inserts, ...p.audio] : []) {
-        if (x.path) out.add(resolve(dirname(file), x.path));
+      const p = readProject(file);
+      if (!p) continue;
+      let set = plays.get(p);
+      if (!set) {
+        set = new Set();
+        for (const x of [...p.clips, ...p.inserts, ...p.audio]) {
+          if (x.path) set.add(resolve(dirname(file), x.path));
+        }
+        plays.set(p, set);
       }
+      out.push(set);
     }
   } catch {
     // A project file that can't be read names no sources.
   }
   return out;
 }
+const played = (dir: string, path: string) => sources(dir).some((s) => s.has(path));
 
 /** The finished renders under `dir`, newest first; `name` is from `dir`, with `/` between folders. */
 export function renders(dir: string): Found[] {
   const out: Found[] = [];
-  const played = sources(dir);
+  const plain = sources(dir);
   const walk = (rel: string) => {
     for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
       const name = rel ? `${rel}/${e.name}` : e.name;
@@ -77,7 +88,7 @@ export function renders(dir: string): Found[] {
       // A link is the library's (a source beside a project file), never something rendered here.
       if (e.isDirectory() && !SKIP.has(e.name)) walk(name);
       // On Windows such a source can be a hard link, which looks like any file: go by what the project plays.
-      else if (e.isFile() && type && !played.has(join(dir, name))) {
+      else if (e.isFile() && type && !plain.some((p) => p.has(join(dir, name)))) {
         const s = statSync(join(dir, name));
         if (type === "video/webm" ? s.size > 0 : finished(join(dir, name), s.size)) {
           out.push({ name, at: s.mtimeMs, bytes: s.size, path: join(dir, name) });
@@ -90,7 +101,42 @@ export function renders(dir: string): Found[] {
   } catch {
     // A thread whose folder is gone, or a folder that can't be read, shows what was found so far.
   }
-  return out.sort((a, b) => b.at - a.at);
+  out.sort((a, b) => b.at - a.at);
+  seen.delete(dir);
+  seen.set(dir, new Map(out.map((o) => [o.name, o])));
+  if (seen.size > KEPT) seen.delete(seen.keys().next().value as string);
+  return out;
+}
+
+/** What the last `renders` of each folder found, by name, so serving one needn't walk again. */
+const seen = new Map<string, Map<string, Found>>();
+const KEPT = 256;
+
+/**
+ * The finished render `name` under `dir`, as `renders` would find it. One
+ * the last walk found is served without walking again while it's still that
+ * file: no link anywhere on its path, the same size and time, and not a file
+ * a project now plays. Anything else walks.
+ */
+export function render(dir: string, name: string): Found | undefined {
+  const o = seen.get(dir)?.get(name);
+  if (o) {
+    try {
+      const s = lstatSync(o.path);
+      if (
+        s.isFile() &&
+        s.size === o.bytes &&
+        s.mtimeMs === o.at &&
+        realpathSync.native(o.path) === join(realpathSync.native(dir), name) &&
+        !played(dir, o.path)
+      ) {
+        return o;
+      }
+    } catch {
+      // Gone, or a folder on its way can't be read: the walk says what's there.
+    }
+  }
+  return renders(dir).find((r) => r.name === name);
 }
 
 /** `look` names a look board `<look>-board-N.mp4`; render names a full render `<project>-render-N.mp4`. */

@@ -7,7 +7,7 @@ import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { type Probed, read, seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
-import { renders, same, saving, send, titleOf } from "./renders.ts";
+import { render, renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 import { usedBy, usedNow } from "./uses.ts";
@@ -141,7 +141,7 @@ export function files(ctx: Context & { home: string }) {
 
   /** A finished video's file, by its name in the listing. */
   function video(p: WorkspaceProject, name: string | null): string {
-    if (!name || !finished(p.dir).some((o) => o.name === name)) {
+    if (!name || DRAFT.test(name) || !render(p.dir, name)) {
       throw new Refuse(404, "That video isn't in this project any more.");
     }
     return join(p.dir, name);

@@ -16,8 +16,8 @@ import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
 import { stillGrade } from "./grade.ts";
 import { histories } from "./history.ts";
-import { damagedVideos, FOLDER_GONE, videos } from "./projects.ts";
-import { kindOf, older, remove, renders, saving, send, TYPES } from "./renders.ts";
+import { damagedVideos, FOLDER_GONE, readProject, videos } from "./projects.ts";
+import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
 import { fontsOf, signedStill, stillOf, timeline } from "./timeline-view.ts";
@@ -141,7 +141,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       });
     const timelines = listed.flatMap(({ name, file }) => {
       try {
-        const p = read(readFileSync(file, "utf8"));
+        const p = readProject(file);
         return p ? [timeline(t, name, file, p)] : [];
       } catch {
         return []; // a project file that can't be read is left out
@@ -208,7 +208,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       if (what === "output") {
         const name = url.searchParams.get("name");
         const path = within(t.dir, name);
-        if (!renders(t.dir).some((o) => o.name === name)) {
+        if (!render(t.dir, name as string)) {
           throw new Refuse(404, "That video isn't in this thread any more.");
         }
         const type = TYPES[extname(path).toLowerCase()] ?? "video/mp4";
