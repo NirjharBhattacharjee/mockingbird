@@ -19,7 +19,7 @@ const ID = /^[0-9a-f]{16}$/;
 export const UPLOAD_AGE = 86_400_000;
 /** A file to read that's bigger than this isn't: it keeps every upload. */
 const READ_MAX = 64 * 1024 * 1024;
-/** The library and the renders: media, of which only links and SVGs are read. */
+/** The library and the renders: media, of which only links and text files are read. */
 const MEDIA = new Set(["footage", "assets", "renders"]);
 const HEX = /[0-9a-f]{16,}/gi;
 
@@ -50,15 +50,15 @@ function look(text: string, ids: Set<string>, named: Set<string>): void {
   }
 }
 
-/** A picture that's text, and can name a file: `<image href>`. */
-const SVG = /\.svg$/i;
+/** Text that can name a file: read even in the library and the renders, where an agent may leave a page or a sidecar. */
+const TEXT = /\.(svg|json|html?|css|m?js|txt|md|xml|fcpxml|edl|srt|vtt|ass)$/i;
 /** Never read: git's objects are read through git, whole, and a page's packages name no upload. */
 const SKIP = new Set([".git", "node_modules"]);
 
 /**
  * Reads a project's or thread's folder for names: every link's target,
- * every SVG, and every other file that isn't video, sound, a picture or a
- * font. In `footage/`, `assets/` and `renders/` only links and SVGs are read.
+ * every text file (SVG included), and every other file that isn't video, sound, a
+ * picture or a font. In `footage/`, `assets/` and `renders/` only links and text files are read.
  */
 function walk(dir: string, see: (text: string) => void, top = true, media = false): void {
   for (const name of readdirSync(dir)) {
@@ -67,7 +67,7 @@ function walk(dir: string, see: (text: string) => void, top = true, media = fals
     const s = lstatSync(path);
     if (s.isSymbolicLink()) see(readlinkSync(path));
     else if (s.isDirectory()) walk(path, see, false, media || (top && MEDIA.has(name)));
-    else if (s.isFile() && (SVG.test(name) || (!media && !kindOf(name)))) {
+    else if (s.isFile() && (TEXT.test(name) || (!media && !kindOf(name)))) {
       if (s.size > READ_MAX) throw new Error(`${path} is too big to read for uploads it names.`);
       see(readFileSync(path, "latin1"));
     }

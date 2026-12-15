@@ -142,11 +142,14 @@ test("only folders `upload` makes are swept: other names and links stay", async 
   h.ws.close();
 });
 
-test("an SVG names an upload wherever it is, the library's pictures too", async () => {
+test("an SVG or other text names an upload wherever it is, the library's pictures too", async () => {
   const h = home();
   const top = h.upload();
   const pictures = h.upload();
+  const sidecar = h.upload();
   const loose = h.upload();
+  mkdirSync(join(h.dir, "footage"), { recursive: true });
+  writeFileSync(join(h.dir, "footage", "take.json"), JSON.stringify({ from: sidecar.path }));
   const svg = (path: string) =>
     `<svg><image href="${path.replace("take.mp4", "logo.png")}"/></svg>`;
   writeFileSync(join(h.dir, "overlay.svg"), svg(top.path));
