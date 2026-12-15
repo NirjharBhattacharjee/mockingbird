@@ -2,6 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import * as crypto from "node:crypto";
 import {
   chmodSync,
+  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import * as fsp from "node:fs/promises";
@@ -53,8 +55,12 @@ function heldCopy() {
   let calls = 0;
   const spy = spyOn(fsp, "copyFile").mockImplementation(async (...a) => {
     const first = calls++ === 0;
-    await copy(...a);
-    if (first) await held;
+    try {
+      await copy(...a);
+    } finally {
+      // Held even when it fails: a disk that can't clone links the render instead (#583).
+      if (first) await held;
+    }
   });
   spies.push(spy);
   return { release: () => release(), spy };
@@ -173,4 +179,58 @@ test("a start removes the hidden copies a crash left over an hour ago, and nothi
   await r.stop();
   expect(left.filter(existsSync)).toEqual([]);
   expect(kept.filter(existsSync)).toEqual(kept);
+});
+
+/** Fails `fsp[name]` with `code` when `when` holds for its arguments. */
+function fail(name: "copyFile" | "link", code: string, when: (...a: unknown[]) => boolean) {
+  const real = (name === "link" ? fsp.link : fsp.copyFile) as (...a: unknown[]) => Promise<void>;
+  spies.push(
+    spyOn(fsp, name).mockImplementation((async (...a: unknown[]) => {
+      if (when(...a)) throw Object.assign(new Error(code), { code });
+      return real(...a);
+    }) as never),
+  );
+}
+const forced = (...a: unknown[]) => ((a[2] as number) & constants.COPYFILE_FICLONE_FORCE) !== 0;
+
+/** Copies out `dir`'s render "Film", and what the thread's and the project's files are. */
+async function stored(dir: string) {
+  const project = temp();
+  const from = render(dir, "Film", "a");
+  expect(await copyOut(dir, project)).toBe(true);
+  const to = join(project, "renders", "Film.mp4");
+  expect(readFileSync(to, "utf8")).toBe(readFileSync(from, "utf8"));
+  // `same` still knows it: a second copy out makes nothing.
+  expect(await copyOut(dir, project)).toBe(false);
+  expect(readdirSync(join(project, "renders"))).toEqual(["Film.mp4"]);
+  return { from: statSync(from), to: statSync(to) };
+}
+
+test("a render is cloned where the disk clones, else linked: one file on disk (#583)", async () => {
+  const dir = temp();
+  const probe = file(join(dir, "probe"), "x");
+  const clones = await fsp.copyFile(probe, `${probe}-2`, constants.COPYFILE_FICLONE_FORCE).then(
+    () => true,
+    () => false,
+  );
+  rmSync(`${probe}-2`, { force: true });
+  const { from, to } = await stored(dir);
+  // APFS, btrfs and xfs clone: two files sharing blocks. ext4 and NTFS link: one file, two names.
+  if (clones) expect(to.ino).not.toBe(from.ino);
+  else expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
+});
+
+test("a disk that can't clone gets a link, not a copy (#583)", async () => {
+  fail("copyFile", "ENOTSUP", forced);
+  const { from, to } = await stored(temp());
+  expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
+  expect(to.mode).toBe(from.mode);
+});
+
+test("a disk with neither clones nor links gets a copy (#583)", async () => {
+  fail("copyFile", "ENOTSUP", forced);
+  fail("link", "EXDEV", () => true);
+  const { from, to } = await stored(temp());
+  expect(to.ino).not.toBe(from.ino);
+  expect(Math.floor(to.mtimeMs / 1000)).toBe(Math.floor(from.mtimeMs / 1000));
 });

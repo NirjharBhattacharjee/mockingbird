@@ -78,11 +78,18 @@ export function sweep(dir: string): void {
  * thread. It's written under a hidden name and given `to` only once whole,
  * so a half-copied file is never listed. Never through a link, never over a
  * file that appeared meanwhile: that throws `EEXIST`. `at` is when the
- * copy says it was changed, `mode` what it may be used for.
+ * copy says it was changed, `mode` what it may be used for. With `cloneOnly`
+ * it fails rather than copy, on a disk that can't clone.
  */
-export async function copyNew(from: string, to: string, o: { mode?: number; at?: Date } = {}) {
+export async function copyNew(
+  from: string,
+  to: string,
+  o: { mode?: number; at?: Date; cloneOnly?: boolean } = {},
+) {
   const part = join(dirname(to), `.${Date.now()}-${randomUUID()}.part`);
-  const flags = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
+  const flags =
+    constants.COPYFILE_EXCL |
+    (o.cloneOnly ? constants.COPYFILE_FICLONE_FORCE : constants.COPYFILE_FICLONE);
   await copyFile(from, part, flags).catch(async (error: NodeJS.ErrnoException) => {
     // What's there already isn't this call's to remove; half a copy is.
     if (error.code !== "EEXIST") await rm(part, { force: true });
