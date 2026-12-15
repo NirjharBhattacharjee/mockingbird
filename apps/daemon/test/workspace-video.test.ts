@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import {
+  constants,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -489,24 +490,27 @@ test("copying a full render out doesn't hold the server, and it's listed only on
   const { get, call, folder, thread, dir } = await setup();
   const made = join(dir, "videos", "Film", "project-render-1.mp4");
   writeFileSync(made, "\0\0\0\x08moov");
-  // A copy to another disk, slowed: it's held until the test lets it finish.
+  // A copy to another disk, slowed: no clone and no hard link on any OS (#599), and the copy
+  // is held until the test lets it finish.
   let finish = () => {};
   const held = new Promise<void>((r) => {
     finish = r;
   });
+  const refused = (code: string) => Object.assign(new Error(code), { code });
+  const noLink = spyOn(fsp, "link").mockRejectedValue(refused("EXDEV"));
   const copy = fsp.copyFile;
+  let copying = false;
   const slow = spyOn(fsp, "copyFile").mockImplementation(async (...a) => {
-    try {
-      await copy(...a);
-    } finally {
-      // Held even when it fails: a disk that can't clone links the render instead (#583).
-      await held;
-    }
+    if ((a[2] ?? 0) & constants.COPYFILE_FICLONE_FORCE) throw refused("ENOTSUP");
+    copying = true;
+    await copy(...a);
+    await held;
   });
   try {
     await call(`/api/threads/${thread}/send`, { text: "render it" });
-    for (let i = 0; i < 500 && !slow.mock.calls.length; i++) await Bun.sleep(10);
-    expect(slow).toHaveBeenCalled();
+    for (let i = 0; i < 500 && !copying; i++) await Bun.sleep(10);
+    expect(copying).toBe(true);
+    expect(noLink).toHaveBeenCalled();
     const state = (await (await get("/api/state")).json()) as State;
     // The project's own copies, not the thread's render.
     const copies = async () => {
@@ -522,6 +526,7 @@ test("copying a full render out doesn't hold the server, and it's listed only on
   } finally {
     finish();
     slow.mockRestore();
+    noLink.mockRestore();
   }
 });
 

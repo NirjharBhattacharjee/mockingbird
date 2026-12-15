@@ -3,6 +3,7 @@ import * as crypto from "node:crypto";
 import {
   chmodSync,
   constants,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -45,7 +46,10 @@ const file = (path: string, text: string) => {
 const render = (dir: string, video: string, tail: string) =>
   file(join(dir, "videos", video, "project-render-1.mp4"), `\0\0\0\x08moov${tail}`);
 
-/** Holds the first copy once it's made, until `release`. */
+/**
+ * Holds the first copy once it's made, until `release`; `holding` says it has begun. A clone is
+ * refused, so on every OS what's held is a copy (#599).
+ */
 function heldCopy() {
   let release = () => {};
   const held = new Promise<void>((r) => {
@@ -53,17 +57,15 @@ function heldCopy() {
   });
   const copy = fsp.copyFile;
   let calls = 0;
-  const spy = spyOn(fsp, "copyFile").mockImplementation(async (...a) => {
-    const first = calls++ === 0;
-    try {
+  spies.push(
+    spyOn(fsp, "copyFile").mockImplementation(async (...a) => {
+      if (forced(...a)) throw Object.assign(new Error("ENOTSUP"), { code: "ENOTSUP" });
+      const first = calls++ === 0;
       await copy(...a);
-    } finally {
-      // Held even when it fails: a disk that can't clone links the render instead (#583).
       if (first) await held;
-    }
-  });
-  spies.push(spy);
-  return { release: () => release(), spy };
+    }),
+  );
+  return { release: () => release(), holding: () => calls > 0 };
 }
 
 test("two imports of one name in the same millisecond don't touch each other's copy", async () => {
@@ -147,9 +149,12 @@ test("deleting a thread waits for a render still being copied out of it", async 
   const { call, thread, dir } = await setup();
   const project = temp();
   render(dir, "Film", "a");
-  const { release, spy } = heldCopy();
+  // To another disk: no clone and no hard link, so the render is copied.
+  const { release, holding } = heldCopy();
+  const noLink = fail("link", "EXDEV", () => true);
   const copy = copyOut(dir, project);
-  while (!spy.mock.calls.length) await Bun.sleep(5);
+  while (!holding()) await Bun.sleep(5);
+  expect(noLink).toHaveBeenCalled();
   let deleted = false;
   const deleting = call(`/api/threads/${thread}/delete`, {}).then((r) => {
     deleted = true;
@@ -184,13 +189,23 @@ test("a start removes the hidden copies a crash left over an hour ago, and nothi
 /** Fails `fsp[name]` with `code` when `when` holds for its arguments. */
 function fail(name: "copyFile" | "link", code: string, when: (...a: unknown[]) => boolean) {
   const real = (name === "link" ? fsp.link : fsp.copyFile) as (...a: unknown[]) => Promise<void>;
-  spies.push(
-    spyOn(fsp, name).mockImplementation((async (...a: unknown[]) => {
-      if (when(...a)) throw Object.assign(new Error(code), { code });
-      return real(...a);
-    }) as never),
-  );
+  const spy = spyOn(fsp, name).mockImplementation((async (...a: unknown[]) => {
+    if (when(...a)) throw Object.assign(new Error(code), { code });
+    return real(...a);
+  }) as never);
+  spies.push(spy);
+  return spy;
 }
+/** Whether the temp folder's disk makes a clone. */
+const clones = () => {
+  const a = file(join(temp(), "a"), "x");
+  try {
+    copyFileSync(a, `${a}.clone`, constants.COPYFILE_FICLONE_FORCE);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const forced = (...a: unknown[]) => ((a[2] as number) & constants.COPYFILE_FICLONE_FORCE) !== 0;
 
 /** Copies out `dir`'s render "Film", and what the thread's and the project's files are. */
@@ -203,29 +218,28 @@ async function stored(dir: string) {
   // `same` still knows it: a second copy out makes nothing.
   expect(await copyOut(dir, project)).toBe(false);
   expect(readdirSync(join(project, "renders"))).toEqual(["Film.mp4"]);
-  return { from: statSync(from), to: statSync(to) };
+  // bigint: an NTFS file id is past 2 ** 53, where two new files' ids can round to one number (#599).
+  return { from: statSync(from, { bigint: true }), to: statSync(to, { bigint: true }) };
 }
 
 test("a render is cloned where the disk clones, else linked: one file on disk (#583)", async () => {
-  const dir = temp();
-  const probe = file(join(dir, "probe"), "x");
-  const clones = await fsp.copyFile(probe, `${probe}-2`, constants.COPYFILE_FICLONE_FORCE).then(
-    () => true,
-    () => false,
-  );
-  rmSync(`${probe}-2`, { force: true });
-  const { from, to } = await stored(dir);
+  const { from, to } = await stored(temp());
+  const linked = to.ino === from.ino;
   // So a CI log says which path ran on its disk.
-  console.log(`copy out on this disk: ${to.ino === from.ino ? "linked" : "cloned or copied"}`);
-  // A disk that clones: two files sharing blocks. One that doesn't: one file, two names.
-  if (clones) expect(to.ino).not.toBe(from.ino);
-  else expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
+  console.log(`copy out on this disk: ${linked ? "linked" : "cloned or copied"}`);
+  // A link is one file with two names; a clone is a second file sharing the first's blocks.
+  expect(from.nlink).toBe(linked ? 2n : 1n);
+  // Bun can't clone on Windows, and a whole copy there would double the disk the render takes.
+  if (process.platform === "win32") expect(linked).toBe(true);
+  // Where the temp folder's disk clones (a Mac's APFS, unless TMPDIR points elsewhere), a link
+  // means the clone was lost.
+  if (process.platform === "darwin" && clones()) expect(linked).toBe(false);
 });
 
 test("a disk that can't clone gets a link, not a copy (#583)", async () => {
   fail("copyFile", "ENOTSUP", forced);
   const { from, to } = await stored(temp());
-  expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
+  expect([to.ino, from.nlink]).toEqual([from.ino, 2n]);
   expect(to.mode).toBe(from.mode);
 });
 
@@ -234,5 +248,5 @@ test("a disk with neither clones nor links gets a copy (#583)", async () => {
   fail("link", "EXDEV", () => true);
   const { from, to } = await stored(temp());
   expect(to.ino).not.toBe(from.ino);
-  expect(Math.floor(to.mtimeMs / 1000)).toBe(Math.floor(from.mtimeMs / 1000));
+  expect(to.mtimeMs / 1000n).toBe(from.mtimeMs / 1000n);
 });
