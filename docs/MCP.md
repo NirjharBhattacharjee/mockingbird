@@ -273,11 +273,12 @@ half the size, encoded with x264's `ultrafast`, saved as
 lines on its short side (a 4K phone video) are read from a proxy: 720 lines
 of H.264 made from only the stretch each clip opens, kept in
 `~/.mockingbird/cache/proxies/` and used again by the next draft. A final
-render always reads the source.
+render always reads the source. A draft keeps its own segments in
+`~/.mockingbird/cache/segments-draft/`, so the next one renders only what an edit changed.
 
 On an M3, a one-minute 1080x1920 project of two clips from a 4K HEVC phone
 video: the render took 37.4 s, the first draft 29.9 s (making its proxies,
-52 MB), and every draft after it 6.3 s.
+52 MB), and every draft after it 6.3 s, before drafts kept segments. With them, on an 88 s 1080p cut of nine clips, a draft after a one-clip trim takes 3.1 s instead of 7.6 s, and one after a text change 3.3 s.
 
 ### Overlays
 
