@@ -273,7 +273,8 @@ half the size, encoded with x264's `ultrafast`, saved as
 lines on its short side (a 4K phone video) are read from a proxy: 720 lines
 of H.264 made from only the stretch each clip opens, kept in
 `~/.mockingbird/cache/proxies/` and used again by the next draft. A final
-render always reads the source.
+render always reads the source. A draft keeps its own segments in
+`~/.mockingbird/cache/segments-draft/`, so the next one renders only what an edit changed.
 
 On an M3, a one-minute 1080x1920 project of two clips from a 4K HEVC phone
 video: the render took 37.4 s, the first draft 29.9 s (making its proxies,

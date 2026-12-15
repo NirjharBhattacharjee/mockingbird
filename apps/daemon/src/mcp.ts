@@ -1121,9 +1121,12 @@ async function segmentSeconds(file: string): Promise<number> {
   return seconds;
 }
 
+/** A draft's picture: the finished one at half the size, captions and all. */
+const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
+
 /**
  * A project's render from segments kept under ~/.mockingbird/cache/segments/
- * (#165): each run of clips from `segments` is rendered with the captions,
+ * (#165), or a draft's under cache/segments-draft/ (#587): each run of clips from `segments` is rendered with the captions,
  * texts and inserts over it, keyed by all of those, the look and the engine,
  * so an edit renders again only the segments it touches. The segments are
  * joined without encoding again, then the sounds are mixed and levelled over
@@ -1148,6 +1151,7 @@ async function segmented(
     out,
     named,
     kind,
+    draft = false,
     language: spoken,
   }: {
     /** The captions' language (a Whisper code), for the shapes Han characters take. */
@@ -1166,6 +1170,8 @@ async function segmented(
     out?: string;
     named: string;
     kind: string;
+    /** Each segment encoded as a draft is, at half the size. */
+    draft?: boolean;
   },
 ): Promise<string | undefined> {
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
@@ -1198,7 +1204,7 @@ async function segmented(
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
     const { starts, length } = timeline(clips);
-    const cache = join(mockingbirdHome(), "cache", "segments");
+    const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
     mkdirSync(cache, { recursive: true });
     // A segment never cuts through an insert or an adjustment layer.
     const runs = segments(clips, [...inserts, ...adjust]);
@@ -1224,6 +1230,7 @@ async function segmented(
         .update(
           JSON.stringify([
             ENGINE,
+            draft && SMALL,
             audio,
             size,
             fps,
@@ -1267,7 +1274,7 @@ async function segmented(
             ...laid.flatMap((l) => ["-i", l.image]),
             ...shown.flatMap((s) => [...(STILL.test(s.path) ? ["-loop", "1"] : []), "-i", s.path]),
             ...graphFile(
-              renderGraph(part, {
+              `${renderGraph(part, {
                 audio,
                 size,
                 fps,
@@ -1276,12 +1283,14 @@ async function segmented(
                 inserts: shown,
                 adjust: adjusting,
                 whole: true,
-              }),
+              })}${draft ? `;[v]${SMALL}[small]` : ""}`,
               dir,
               "segment",
             ),
-            ...["-map", "[v]", ...(audio ? ["-map", "[a]", "-c:a", "pcm_f32le"] : [])],
-            ...["-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", tmp],
+            ...["-map", draft ? "[small]" : "[v]"],
+            ...(audio ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
+            ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
+            ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
           ],
           `render clips ${a + 1}-${b} of ${named}`,
         );
@@ -1510,7 +1519,7 @@ async function renderCut(
     !adjust.length &&
     clips.every((c) => !c.transition && !c.sound && (c.speed ?? 1) === 1 && !c.effects?.length);
   // Nothing drawn and every clip as recorded: copying (#166) beats encoding segments to cache.
-  if (cache && !draft && !soundOnly && !bare) {
+  if (cache && !soundOnly && !bare) {
     const made = await segmented(path, shaped, {
       audio,
       size: frameSize,
@@ -1526,6 +1535,7 @@ async function renderCut(
       out,
       named,
       kind,
+      draft,
       language,
     });
     if (made) return made;
@@ -1650,10 +1660,9 @@ async function renderCut(
           ...["-nostdin", "-y", "-loglevel", "error", ...seekClips(path, clips)],
           ...extras,
           ...(sidecar ? ["-i", CAPTIONS] : []),
-          // A draft is the finished picture at half the size, captions and all.
           // The sound alone maps [v] to the null output, so it's never scaled.
           ...(draft && !soundOnly
-            ? graphFile(`${graph};[v]scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1[small]`, dir)
+            ? graphFile(`${graph};[v]${SMALL}[small]`, dir)
             : graphFile(graph, dir)),
           ...(picture ?? [
             ...["-map", draft ? "[small]" : "[v]"],

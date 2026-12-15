@@ -23,17 +23,19 @@ const SIDECAR = /\.(json|seconds)$/;
 const GB = 1024 * 1024 * 1024;
 
 /**
- * Each render cache folder's cap, about 6 GB in all. The grace below keeps
+ * Each render cache folder's cap, about 7 GB in all. The grace below keeps
  * whatever a render is using, so a cap only decides how much older work
  * stays. Overlays are ProRes 4444, tens of MB a second: 2 GB holds a
  * minute or so of them. Segments are H.264 at CRF 18: 2 GB holds a
- * long-form video's. Proxies are 720-line drafts, masks are small, and a
+ * long-form video's. A draft's are half the size, and their float sound is
+ * most of them. Proxies are 720-line drafts, masks are small, and a
  * music bed is a WAV of the video's length. `cache/words` isn't here: it's
  * small, and re-transcribing is the slow case.
  */
 export const CAPS: Record<string, number> = {
   overlays: 2 * GB,
   segments: 2 * GB,
+  "segments-draft": GB,
   proxies: GB,
   masks: GB / 2,
   music: GB / 2,

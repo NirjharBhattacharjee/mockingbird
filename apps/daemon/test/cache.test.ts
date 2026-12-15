@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -102,7 +103,15 @@ test.skipIf(process.platform === "win32")(
   () => {
     dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
     const cache = join(dir, "cache");
-    const folders = ["overlays", "segments", "proxies", "masks", "music", "words"];
+    const folders = [
+      "overlays",
+      "segments",
+      "segments-draft",
+      "proxies",
+      "masks",
+      "music",
+      "words",
+    ];
     const now = Date.now();
     for (const f of folders) {
       for (const n of ["new", "old"]) {
@@ -175,3 +184,32 @@ test.skipIf(process.platform === "win32")(
     expect(readdirSync(other)).toEqual(["old.mkv"]);
   },
 );
+
+test("a draft keeps its segments apart from a render's, and the next draft reuses them (#587)", async () => {
+  dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
+  copyFileSync(join(import.meta.dir, "../../../bench/fixtures/clip.mp4"), join(dir, "clip.mp4"));
+  const tool = (name: string) =>
+    mcpTools(
+      async () => ({}),
+      () => {},
+    ).find((t) => t.name === name) as { run: (a: object) => Promise<string> };
+  const saved = process.env.MOCKINGBIRD_HOME;
+  try {
+    process.env.MOCKINGBIRD_HOME = join(dir, "home");
+    const project = join(dir, "edit.json");
+    await tool("edit").run({
+      project,
+      ops: [{ op: "add", type: "clip", path: "clip.mp4", from: 0, to: 1.5 }],
+    });
+    expect(await tool("render").run({ project, draft: true })).toContain("0 of 1 segments reused");
+    const cache = join(dir, "home", "cache");
+    expect(
+      readdirSync(join(cache, "segments-draft")).filter((f) => f.endsWith(".mkv")),
+    ).toHaveLength(1);
+    expect(readdirSync(cache)).not.toContain("segments");
+    expect(await tool("render").run({ project, draft: true })).toContain("1 of 1 segments reused");
+  } finally {
+    if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = saved;
+  }
+}, 60_000);
