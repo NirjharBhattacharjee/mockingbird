@@ -203,29 +203,25 @@ async function stored(dir: string) {
   // `same` still knows it: a second copy out makes nothing.
   expect(await copyOut(dir, project)).toBe(false);
   expect(readdirSync(join(project, "renders"))).toEqual(["Film.mp4"]);
-  return { from: statSync(from), to: statSync(to) };
+  // bigint: an NTFS file id is past 2 ** 53, where two new files' ids can round to one number (#599).
+  return { from: statSync(from, { bigint: true }), to: statSync(to, { bigint: true }) };
 }
 
 test("a render is cloned where the disk clones, else linked: one file on disk (#583)", async () => {
-  const dir = temp();
-  const probe = file(join(dir, "probe"), "x");
-  const clones = await fsp.copyFile(probe, `${probe}-2`, constants.COPYFILE_FICLONE_FORCE).then(
-    () => true,
-    () => false,
-  );
-  rmSync(`${probe}-2`, { force: true });
-  const { from, to } = await stored(dir);
+  const { from, to } = await stored(temp());
+  const linked = to.ino === from.ino;
   // So a CI log says which path ran on its disk.
-  console.log(`copy out on this disk: ${to.ino === from.ino ? "linked" : "cloned or copied"}`);
-  // A disk that clones: two files sharing blocks. One that doesn't: one file, two names.
-  if (clones) expect(to.ino).not.toBe(from.ino);
-  else expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
+  console.log(`copy out on this disk: ${linked ? "linked" : "cloned or copied"}`);
+  // A link is one file with two names; a clone is a second file sharing the first's blocks.
+  expect(from.nlink).toBe(linked ? 2n : 1n);
+  // Bun can't clone on Windows, and a whole copy there would double the disk the render takes.
+  if (process.platform === "win32") expect(linked).toBe(true);
 });
 
 test("a disk that can't clone gets a link, not a copy (#583)", async () => {
   fail("copyFile", "ENOTSUP", forced);
   const { from, to } = await stored(temp());
-  expect([to.ino, from.nlink]).toEqual([from.ino, 2]);
+  expect([to.ino, from.nlink]).toEqual([from.ino, 2n]);
   expect(to.mode).toBe(from.mode);
 });
 
@@ -234,5 +230,5 @@ test("a disk with neither clones nor links gets a copy (#583)", async () => {
   fail("link", "EXDEV", () => true);
   const { from, to } = await stored(temp());
   expect(to.ino).not.toBe(from.ino);
-  expect(Math.floor(to.mtimeMs / 1000)).toBe(Math.floor(from.mtimeMs / 1000));
+  expect(to.mtimeMs / 1000n).toBe(from.mtimeMs / 1000n);
 });

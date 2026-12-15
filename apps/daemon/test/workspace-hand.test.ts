@@ -22,56 +22,20 @@ test("a timeline's bars carry what a change by hand is counted in", async () => 
   expect(t?.sound[0]?.to).toBeUndefined();
 });
 
-test("each kind of change by hand changes the project file, as one version, and starts a draft", async () => {
-  const { hand, file, video, engine, renders } = await setup();
-  const steps: [op: object, said: RegExp, check: () => void][] = [
-    [
-      { op: "trim", id: "c1", to: 3 },
-      /^Clip 1 \(a\.mp4\) trimmed 1s shorter/,
-      () => expect(load(file).project.clips[0]).toMatchObject({ from: 0, to: 3 }),
-    ],
-    [
-      { op: "split", id: "c1", at: 2 },
-      /^Clip 1 \(a\.mp4\) split in two at 0:02\.0$/,
-      () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c1", "c3", "c2"]),
-    ],
-    [
-      { op: "move", id: "c2", index: 0 },
-      /^Clip 1 \(a\.mp4\) moved earlier \(was clip 3\)$/,
-      () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c2", "c1", "c3"]),
-    ],
-    [
-      { op: "set", id: "t1", text: "A new title", from: 0, to: 0.75 },
-      /A new title/,
-      () =>
-        expect(load(file).project.texts[0]).toMatchObject({
-          text: "A new title",
-          clip: "c1",
-          from: 0,
-          to: 0.75,
-        }),
-    ],
-    [
-      { op: "set", id: "b1", from: 0.5, to: 1.25 },
-      /pic\.png/,
-      () => expect(load(file).project.inserts[0]).toMatchObject({ from: 0.5, to: 1.25 }),
-    ],
-    [
-      { op: "set", id: "a1", at: 0.25 },
-      /pop\.wav/,
-      () => expect(load(file).project.audio[0]).toMatchObject({ at: 0.25, clip: "c1" }),
-    ],
-    [
-      { op: "remove", id: "c3" },
-      /^Clip removed \(was clip 3 at /,
-      () => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c2", "c1"]),
-    ],
-  ];
+type Step = [op: object, said: RegExp, check: (file: string) => void];
+
+/**
+ * Makes each change by hand in turn: each is one version and starts a draft. Each version costs
+ * a few runs of git, so the changes are in two tests that each run well inside the timeout (#599).
+ */
+async function byHand(steps: Step[]) {
+  const s = await setup();
+  const { hand, file, video, engine, renders } = s;
   let versions = (await video()).versions.length;
   for (const [n, [op, said, check]] of steps.entries()) {
     const res = await hand([op]);
     expect([op, res.status, res.json]).toEqual([op, 200, {}]);
-    check();
+    check(file);
     const v = await video();
     expect(v.versions.length).toBe(++versions);
     expect(v.versions[0]?.changes.map((c) => c.text).join("\n")).toMatch(said);
@@ -84,7 +48,58 @@ test("each kind of change by hand changes the project file, as one version, and 
     true,
   );
   expect(engine.asked.slice(0, -1).every((a) => a.stopped)).toBe(true);
+  return { ...s, versions };
+}
 
+test("each change by hand to the clips changes the project file, as one version, and starts a draft", async () => {
+  await byHand([
+    [
+      { op: "trim", id: "c1", to: 3 },
+      /^Clip 1 \(a\.mp4\) trimmed 1s shorter/,
+      (file) => expect(load(file).project.clips[0]).toMatchObject({ from: 0, to: 3 }),
+    ],
+    [
+      { op: "split", id: "c1", at: 2 },
+      /^Clip 1 \(a\.mp4\) split in two at 0:02\.0$/,
+      (file) => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c1", "c3", "c2"]),
+    ],
+    [
+      { op: "move", id: "c2", index: 0 },
+      /^Clip 1 \(a\.mp4\) moved earlier \(was clip 3\)$/,
+      (file) => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c2", "c1", "c3"]),
+    ],
+    [
+      { op: "remove", id: "c3" },
+      /^Clip removed \(was clip 3 at /,
+      (file) => expect(load(file).project.clips.map((c) => c.id)).toEqual(["c2", "c1"]),
+    ],
+  ]);
+});
+
+test("each change by hand to a text, an overlay or a sound is one version, and several at once are one", async () => {
+  const { hand, video, versions } = await byHand([
+    [
+      { op: "set", id: "t1", text: "A new title", from: 0, to: 0.75 },
+      /A new title/,
+      (file) =>
+        expect(load(file).project.texts[0]).toMatchObject({
+          text: "A new title",
+          clip: "c1",
+          from: 0,
+          to: 0.75,
+        }),
+    ],
+    [
+      { op: "set", id: "b1", from: 0.5, to: 1.25 },
+      /pic\.png/,
+      (file) => expect(load(file).project.inserts[0]).toMatchObject({ from: 0.5, to: 1.25 }),
+    ],
+    [
+      { op: "set", id: "a1", at: 0.25 },
+      /pop\.wav/,
+      (file) => expect(load(file).project.audio[0]).toMatchObject({ at: 0.25, clip: "c1" }),
+    ],
+  ]);
   // Several at once are one version.
   const both = await hand([
     { op: "trim", id: "c1", from: 0.25 },

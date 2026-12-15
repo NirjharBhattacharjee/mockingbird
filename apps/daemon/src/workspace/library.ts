@@ -86,6 +86,10 @@ export async function copyNew(
   to: string,
   o: { mode?: number; at?: Date; cloneOnly?: boolean } = {},
 ) {
+  // Bun's copyFile on Windows ignores COPYFILE_FICLONE_FORCE and makes a whole copy (#599).
+  if (o.cloneOnly && process.platform === "win32") {
+    throw Object.assign(new Error("can't clone on Windows"), { code: "ENOTSUP" });
+  }
   const part = join(dirname(to), `.${Date.now()}-${randomUUID()}.part`);
   const flags =
     constants.COPYFILE_EXCL |
