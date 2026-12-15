@@ -17,9 +17,9 @@ import { threadsHome } from "./projects.ts";
 /** What `upload` names a folder: 8 random bytes in hex. Anything else in `uploads/` isn't ours to remove. */
 const ID = /^[0-9a-f]{16}$/;
 export const UPLOAD_AGE = 86_400_000;
-/** A file bigger than this that isn't video, sound, a picture or a font isn't read: it keeps every upload. */
+/** A file to read that's bigger than this isn't: it keeps every upload. */
 const READ_MAX = 64 * 1024 * 1024;
-/** The library and the renders: media, never read, only their links are. */
+/** The library and the renders: media, of which only links and SVGs are read. */
 const MEDIA = new Set(["footage", "assets", "renders"]);
 const HEX = /[0-9a-f]{16,}/gi;
 
@@ -50,30 +50,27 @@ function look(text: string, ids: Set<string>, named: Set<string>): void {
   }
 }
 
-/** Reads a project's or thread's folder for names: every file but media, and every link's target. */
-function walk(dir: string, see: (text: string) => void, top = true): void {
+/** A picture that's text, and can name a file: `<image href>`. */
+const SVG = /\.svg$/i;
+/** Never read: git's objects are read through git, whole, and a page's packages name no upload. */
+const SKIP = new Set([".git", "node_modules"]);
+
+/**
+ * Reads a project's or thread's folder for names: every link's target,
+ * every SVG, and every other file that isn't video, sound, a picture or a
+ * font. In `footage/`, `assets/` and `renders/` only links and SVGs are read.
+ */
+function walk(dir: string, see: (text: string) => void, top = true, media = false): void {
   for (const name of readdirSync(dir)) {
-    if (name === ".git") continue; // its objects are read through git, whole
+    if (SKIP.has(name)) continue;
     const path = join(dir, name);
     const s = lstatSync(path);
     if (s.isSymbolicLink()) see(readlinkSync(path));
-    else if (s.isDirectory()) {
-      if (top && MEDIA.has(name)) linksIn(path, see);
-      else walk(path, see, false);
-    } else if (s.isFile() && !kindOf(name)) {
+    else if (s.isDirectory()) walk(path, see, false, media || (top && MEDIA.has(name)));
+    else if (s.isFile() && (SVG.test(name) || (!media && !kindOf(name)))) {
       if (s.size > READ_MAX) throw new Error(`${path} is too big to read for uploads it names.`);
       see(readFileSync(path, "latin1"));
     }
-  }
-}
-
-/** Only the links in a media folder: an import can link a file where it is. */
-function linksIn(dir: string, see: (text: string) => void): void {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    const s = lstatSync(path);
-    if (s.isSymbolicLink()) see(readlinkSync(path));
-    else if (s.isDirectory()) linksIn(path, see);
   }
 }
 
@@ -107,6 +104,7 @@ async function named(home: string, ws: Workspace, ids: Set<string>): Promise<Set
   for (const dir of folders) {
     if (!existsSync(dir))
       throw new Error(`${dir} can't be found: it may be on a drive that's out.`);
+    await Bun.sleep(0); // a folder at a time, so a big home doesn't hold the server
     walk(dir, see);
   }
   for (const p of projects) {

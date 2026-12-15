@@ -6,6 +6,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -138,5 +139,31 @@ test("only folders `upload` makes are swept: other names and links stay", async 
   expect((await sweepUploads(h.home, h.ws, LATER)).removed).toEqual([]);
   expect(existsSync(join(h.home, "uploads", "mine"))).toBe(true);
   expect(existsSync(target)).toBe(true);
+  h.ws.close();
+});
+
+test("an SVG names an upload wherever it is, the library's pictures too", async () => {
+  const h = home();
+  const top = h.upload();
+  const pictures = h.upload();
+  const loose = h.upload();
+  const svg = (path: string) =>
+    `<svg><image href="${path.replace("take.mp4", "logo.png")}"/></svg>`;
+  writeFileSync(join(h.dir, "overlay.svg"), svg(top.path));
+  mkdirSync(join(h.dir, "assets", "pictures"), { recursive: true });
+  writeFileSync(join(h.dir, "assets", "pictures", "overlay.SVG"), svg(pictures.path));
+  expect((await sweepUploads(h.home, h.ws, LATER)).removed).toEqual([loose.id]);
+  h.ws.close();
+});
+
+test("a page's packages aren't read: a big file there doesn't stop the sweep", async () => {
+  const h = home();
+  const loose = h.upload();
+  mkdirSync(join(h.dir, "videos", "intro", "node_modules"), { recursive: true });
+  // Over the most a file to read may be, without writing it: a sparse file.
+  const big = join(h.dir, "videos", "intro", "node_modules", "big.bin");
+  writeFileSync(big, "");
+  truncateSync(big, 65 * 1024 * 1024);
+  expect((await sweepUploads(h.home, h.ws, LATER)).removed).toEqual([loose.id]);
   h.ws.close();
 });

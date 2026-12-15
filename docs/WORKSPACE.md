@@ -126,10 +126,10 @@ in a rendered video.
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
 | Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, and at each start one over a day old that nothing names is (#588) |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
-
-An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder that a conversation or the page's settings name, that any file or link in a project's or thread's folder names (archived projects and threads the workspace has lost included), or that any object in a project's git names, and keeps them all when one can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up.
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first; checked at most every 30 seconds, and a half-written still over an hour old is removed |
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
+
+An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up.
 
 Threads live outside `.git` because an agent refuses to edit files under it
 (measured on #364). Footage and assets are never copied per thread. A
