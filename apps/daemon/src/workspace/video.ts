@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changes, goBack, keep, keeping, versions } from "@mockingbird/versions";
+import { changes, changesMany, goBack, keep, keeping, versions } from "@mockingbird/versions";
 import {
   type Changed,
   type GoBack,
@@ -81,23 +81,21 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     const enc = encodeURIComponent;
     const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir);
     const { list, dirty, keeping: k, inVideo: here } = past;
-    const shown: VersionInfo[] = list.slice(0, SHOWN).map((v, i) => {
-      let c = said.get(v.id);
-      if (!c) {
-        try {
-          c = changes(t.dir, list[i + 1]?.id ?? "root", v.id);
-        } catch {
-          c = []; // a version whose changes can't be read still lists
-        }
-        said.set(v.id, c);
-      }
-      return {
-        id: v.id,
-        at: v.time * 1000,
-        title: v.title,
-        changes: pictured(t, c),
-      };
+    // Each version is from the one before it; those not said yet are read together (#584).
+    const pairs = list
+      .slice(0, SHOWN)
+      .map((v, i): [string, string] => [list[i + 1]?.id ?? "root", v.id]);
+    const unread = pairs.filter(([, id]) => !said.has(id));
+    // A version whose changes can't be read still lists, with none.
+    changesMany(t.dir, unread).forEach((c, i) => {
+      said.set(unread[i]?.[1] ?? "", c);
     });
+    const shown: VersionInfo[] = list.slice(0, SHOWN).map((v) => ({
+      id: v.id,
+      at: v.time * 1000,
+      title: v.title,
+      changes: pictured(t, said.get(v.id) ?? []),
+    }));
     const listed = videosOf(t);
     // A render is of the video whose project file's name its own starts with, the longest if
     // several do. One named some other way is of its folder's video, when the folder has one.

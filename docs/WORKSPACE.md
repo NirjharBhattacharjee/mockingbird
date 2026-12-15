@@ -164,7 +164,10 @@ another video. The versions and what keeping would do are read from git
 once for each state of the thread and its project (their latest version and
 unsaved work), and kept until one changes: every page asks again whenever
 anything changes anywhere, and reading them each time held the whole server
-for 100 ms (#559). A timeline also says where things sit in the
+for 100 ms (#559). What each version changed never changes, so it's read
+once per server: the versions not read yet are read together, in one
+`git diff-tree` and one `git cat-file`, not three runs or more for each
+(#584). A timeline also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in

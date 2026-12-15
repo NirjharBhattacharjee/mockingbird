@@ -173,7 +173,7 @@ function show(dir: string, rev: string, name: string): string | undefined {
 
 const ID = /^[0-9a-f]{4,40}$/;
 
-function checkId(id: string): string {
+export function checkId(id: string): string {
   if (!ID.test(id)) throw new Error(`${JSON.stringify(id)} isn't a version.`);
   return id;
 }
@@ -197,39 +197,44 @@ function called(name: string, isProject: boolean): string {
 }
 
 /**
+ * What changed in one file, given its text before and after (undefined where it isn't there):
+ * a project file's changes in words, any other file by name. Always at least one line. A
+ * change's frames name their source from the project folder, wherever under it the file is.
+ * `changes` and `changesMany` both say it this way, so the two can't drift apart.
+ */
+export function fileChanges(status: string, name: string, before?: string, after?: string) {
+  const was = read(before);
+  const now = read(after);
+  const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
+  // A clip's path is from its project file's folder; a caller has only the project's.
+  const here = (s?: Shot) =>
+    s && { ...s, path: isAbsolute(s.path) ? s.path : join(dirname(name), s.path) };
+  const said = isProject
+    ? describe(was, now).map((c) => ({ ...c, before: here(c.before), after: here(c.after) }))
+    : [];
+  // A change with no wording (a reformatted file, a field describe doesn't know) is still a change.
+  if (said.length) return said;
+  const done = status === "A" ? "added" : status === "D" ? "removed" : "changed";
+  return [{ text: `${called(name, !!isProject)} ${done}` }];
+}
+
+/**
  * What changed in the project from version `from` to `to` ("root" is before
- * the first, "" is what's about to be saved): a project file's changes in
- * words, any other file by name. Every changed file gives at least one line.
- * A change's frames name their source from the project folder, wherever
- * under it the project file is.
+ * the first, "" is what's about to be saved), in `fileChanges`' words.
  */
 export function changes(dir: string, from: string, to: string): Change[] {
   const a = from === "root" ? EMPTY_TREE : checkId(from);
   const args = to
     ? ["diff", "--name-status", "--no-renames", a, checkId(to)]
     : ["diff", "--cached", "--name-status", "--no-renames", a];
-  const out: Change[] = [];
-  for (const line of must(dir, args).trim().split("\n").filter(Boolean)) {
-    const [status, name = ""] = line.split("\t");
-    const before = show(dir, a, name);
-    const after = show(dir, to, name);
-    const was = read(before);
-    const now = read(after);
-    const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
-    // A clip's path is from its project file's folder; a caller has only the project's.
-    const here = (s?: Shot) =>
-      s && { ...s, path: isAbsolute(s.path) ? s.path : join(dirname(name), s.path) };
-    const said = isProject
-      ? describe(was, now).map((c) => ({ ...c, before: here(c.before), after: here(c.after) }))
-      : [];
-    // A change with no wording (a reformatted file, a field describe doesn't know) is still a change.
-    if (said.length) out.push(...said);
-    else
-      out.push({
-        text: `${called(name, !!isProject)} ${status === "A" ? "added" : status === "D" ? "removed" : "changed"}`,
-      });
-  }
-  return out;
+  return must(dir, args)
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .flatMap((line) => {
+      const [status = "", name = ""] = line.split("\t");
+      return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
+    });
 }
 
 /** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
