@@ -216,3 +216,20 @@ test("an older workspace.db gains settings and side chats, one per project (#536
   expect(() => ws.addThread({ id: "s2", name: "s2", ...side })).toThrow();
   ws.close();
 });
+
+test("what a conversation or a setting mentions is found as written, any case, never as a pattern (#588)", () => {
+  const ws = withThread();
+  ws.putItem("t1", {
+    id: "1/user",
+    files: ["/home/.mockingbird/uploads/ab12cd34ef56ab78/take.mp4"],
+  });
+  ws.setSetting("prefs", JSON.stringify({ last: "uploads/0011223344556677" }));
+  expect(ws.mentions("ab12cd34ef56ab78")).toBe(true);
+  expect(ws.mentions("AB12CD34EF56AB78")).toBe(true);
+  expect(ws.mentions("0011223344556677")).toBe(true);
+  expect(ws.mentions("ab12cd34ef56ab79")).toBe(false);
+  // LIKE would match these; the text is never a pattern.
+  expect(ws.mentions("ab12%")).toBe(false);
+  expect(ws.mentions("ab12cd34ef56ab7_")).toBe(false);
+  ws.close();
+});
