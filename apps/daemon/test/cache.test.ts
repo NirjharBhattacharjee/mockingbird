@@ -5,6 +5,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   truncateSync,
   utimesSync,
   writeFileSync,
@@ -12,6 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GRACE, hit, trim, trimCache } from "../src/install/cache.ts";
+import { mcpTools } from "../src/mcp/tools.ts";
+import { mockingbirdHome } from "../src/runtime.ts";
 
 /** The render cache folders held to their caps, safe for another engine using them (#586). */
 
@@ -115,5 +118,60 @@ test.skipIf(process.platform === "win32")(
         f === "words" ? ["new.bin", "old.bin"] : [],
       );
     }
+  },
+);
+
+// Sparse and links again, so not on Windows.
+test.skipIf(process.platform === "win32")(
+  "a folder that can't be read through is skipped, not thrown, and the rest are trimmed",
+  () => {
+    dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
+    const overlays = join(dir, "cache", "overlays");
+    mkdirSync(overlays, { recursive: true });
+    symlinkSync("loop", join(overlays, "loop")); // statSync throws ELOOP
+    const old = put(join(dir, "cache", "segments"), "old.mkv", 0, 0);
+    truncateSync(old, 3 * 1024 ** 3);
+    utimesSync(old, new Date(0), new Date(0));
+    expect(() => trimCache(dir)).not.toThrow();
+    expect(readdirSync(join(dir, "cache", "segments"))).toEqual([]);
+  },
+);
+
+test.skipIf(!!process.env.MOCKINGBIRD_INTEGRATION)(
+  "unit tests run under a throwaway home, so their renders can't trim the real cache",
+  () => {
+    expect(mockingbirdHome()).toStartWith(join(tmpdir(), "mb-test-home-"));
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a render trims the home it started under, not the one set by the time it's done",
+  async () => {
+    dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
+    const [mine, other] = ["mine", "other"].map((name) => {
+      const segments = join(dir, name, "cache", "segments");
+      const file = put(segments, "old.mkv", 0, 0);
+      truncateSync(file, 3 * 1024 ** 3);
+      utimesSync(file, new Date(0), new Date(0));
+      return segments;
+    }) as [string, string];
+    const render = mcpTools(
+      async () => ({}),
+      () => {},
+    ).find((t) => t.name === "render") as { run: (a: object) => Promise<string> };
+    const saved = process.env.MOCKINGBIRD_HOME;
+    try {
+      process.env.MOCKINGBIRD_HOME = join(dir, "mine");
+      // No such file: the render fails at once, and trims all the same.
+      const done = render.run({ path: join(dir, "none.mp4"), clips: [{ from: 0, to: 1 }] });
+      process.env.MOCKINGBIRD_HOME = join(dir, "other");
+      await expect(done).rejects.toThrow();
+      await Bun.sleep(20);
+    } finally {
+      if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+      else process.env.MOCKINGBIRD_HOME = saved;
+    }
+    expect(readdirSync(mine)).toEqual([]);
+    expect(readdirSync(other)).toEqual(["old.mkv"]);
   },
 );

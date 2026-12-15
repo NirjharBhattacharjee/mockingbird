@@ -1345,10 +1345,10 @@ async function segmented(
  * rate), so clips from different sources join.
  */
 async function render(...args: Parameters<typeof renderCut>): Promise<string> {
-  // Once it's done, every render cache folder is held to its cap (#586).
-  const said = await renderCut(...args).finally(() =>
-    setTimeout(() => trimCache(mockingbirdHome())),
-  );
+  // Once it's done, every render cache folder is held to its cap (#586), under
+  // the home it started with, whatever the environment says by then.
+  const home = mockingbirdHome();
+  const said = await renderCut(...args).finally(() => setTimeout(() => trimCache(home)));
   const o = args[2] ?? {};
   // Ducking is a compressor keyed on the speech, so a cut with no sound has nothing to duck under.
   const [path, clips] = args;

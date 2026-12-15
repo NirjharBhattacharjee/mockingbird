@@ -46,6 +46,10 @@ export const CAPS: Record<string, number> = {
  * ponytail: a render that finds a segment and joins it more than an hour
  * later, while another process trims a full folder, loses it and fails its
  * join; rendering again makes it anew.
+ * ponytail: a trim reads every file's time first and removes after, so a
+ * `hit` from another process in the milliseconds between doesn't save the
+ * file. The worst case is that failed join, or an ENOENT on an overlay, and
+ * rendering again fixes it.
  */
 export const GRACE = 60 * 60 * 1000;
 
@@ -114,9 +118,19 @@ export function trimSoon(folder: string, max: number, now = Date.now()): void {
   trim(folder, max, now);
 }
 
-/** Every render cache folder under `home` trimmed to its cap; never `cache/words`. */
+/**
+ * Every render cache folder under `home` trimmed to its cap; never `cache/words`.
+ * It runs from a timer, where a throw would take the engine down, so a folder
+ * that can't be read through (EACCES, a link loop) is reported and skipped.
+ */
 export function trimCache(home: string, now = Date.now()): void {
-  for (const [name, max] of Object.entries(CAPS)) trim(join(home, "cache", name), max, now, GRACE);
+  for (const [name, max] of Object.entries(CAPS)) {
+    try {
+      trim(join(home, "cache", name), max, now, GRACE);
+    } catch (e) {
+      console.error(`cache trim: ${e instanceof Error ? e.message : e}`);
+    }
+  }
 }
 
 /**
