@@ -195,6 +195,9 @@ const between = (file: string, thread: string, inside: string) =>
     .split(sep)
     .join("/");
 
+/** Each thread's project folder, as git said it: one `git worktree list` a thread, not one a path (#585). */
+const projects = new Map<string, string>();
+
 /**
  * How a thread's project file `file` should name the source `path` (#559):
  * from its own folder (`../../footage/talk.mp4`) when the source is in the
@@ -231,18 +234,26 @@ export function portable(file: string, path: string): string {
       ? parts
       : undefined;
   };
-  let main: string | undefined;
-  try {
-    main = threadDir(thread, "");
-  } catch {
-    // A thread made some other way, or no git: only its own folder is known.
-  }
+  // Where in the project folder the source is, asked of git only when nothing else found it.
+  const inProject = () => {
+    let dir = projects.get(thread);
+    if (dir === undefined) {
+      try {
+        dir = threadDir(thread, "");
+        projects.set(thread, dir);
+      } catch {
+        // A thread made some other way, or no git: only its own folder is known. Not kept,
+        // so a later call asks again.
+      }
+    }
+    return dir === undefined ? undefined : within(dir, real(full));
+  };
   const parts =
     under(thread, full) ??
     under(real(thread), full) ??
     here(under(dirname(thread), full)?.slice(1)) ??
     here(under(real(dirname(thread)), full)?.slice(1)) ??
-    here(main ? within(main, real(full)) : undefined);
+    here(inProject());
   if (!parts || parts.length === 0) return path;
   return between(file, thread, join(...parts));
 }

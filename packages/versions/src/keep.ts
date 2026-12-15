@@ -22,15 +22,15 @@ import { headOf, threadDir } from "./threads.ts";
 const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
 
 /**
- * Whether the thread at `dir` holds work of its own: unsaved changes, or a
- * version the project's history doesn't have. One that only ever had what
- * the project had then has nothing to keep (#421).
+ * Whether the thread at `dir`, whose latest version is `mine`, holds work of
+ * its own: unsaved changes, or a version the project's history doesn't have.
+ * One that only ever had what the project had then has nothing to keep (#421).
  */
-function own(dir: string, main: string, dirty: boolean): boolean {
+function own(dir: string, main: string, dirty: boolean, mine = () => headOf(dir)): boolean {
   if (dirty) return true;
-  const mine = headOf(dir);
-  const top = headOf(main);
-  return !!mine && !(top && git(main, ["merge-base", "--is-ancestor", mine, top]).ok);
+  const id = mine();
+  // A project with no version yet has none of the thread's: the run fails.
+  return !!id && !git(main, ["merge-base", "--is-ancestor", id, "HEAD"]).ok;
 }
 
 export type Keeping = {
@@ -46,30 +46,39 @@ export type Keeping = {
   replaces?: Version;
 };
 
-/** What keeping the thread at `dir` would do. Work a failed save left unsaved counts: keeping saves it first. */
-export function keeping(dir: string, dirty = unsaved(dir)): Keeping {
-  const main = threadDir(dir, "");
-  if (!own(dir, main, dirty)) return { canKeep: false, current: false };
-  const top = tree(main);
-  // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.
-  if (!dirty && tree(dir) === top && !unsaved(main)) return { canKeep: false, current: true };
-  // Every edit the thread had: where it started from, its own, and what it kept.
-  const had = new Set(git(dir, ["log", "--format=%T"]).out.split("\n"));
-  const replaces = top && !had.has(top) ? versions(main, 1)[0] : undefined;
-  return { canKeep: true, current: false, ...(replaces && { replaces }) };
-}
-
 /**
- * The thread at `dir`'s newest version holding the project's latest saved
- * edit, if one does: the version the video is now (#441). None while the
- * project has unsaved work, which no version holds.
+ * What keeping the thread at `dir` would do, and its newest version holding the
+ * project's latest saved edit, if one does: the version the video is now (#441).
+ * None while the project has unsaved work, which no version holds. Work a failed
+ * save left unsaved counts: keeping saves it first. Each git run is made once at
+ * most, and the thread's history is walked only when an answer needs it (#585).
  */
-export function inVideo(dir: string): string | undefined {
+export function keeping(dir: string, dirty = unsaved(dir)): { keeping: Keeping; inVideo?: string } {
   const main = threadDir(dir, "");
   const top = tree(main);
-  if (!top || unsaved(main)) return;
-  const log = git(dir, ["log", "--format=%T %H"]).out.split("\n");
-  return log.find((l) => l.startsWith(`${top} `))?.slice(top.length + 1);
+  let mainDirty: boolean | undefined;
+  const projectDirty = () => (mainDirty ??= unsaved(main));
+  // "<tree> <id>" for every edit the thread had, newest first: where it started from, its own,
+  // and what it kept. Walked once, and only when an answer needs it.
+  let walked: string[] | undefined;
+  const log = () => (walked ??= git(dir, ["log", "--format=%T %H"]).out.split("\n"));
+  const holds = (l: string) => !!top && l.startsWith(`${top} `);
+  const here =
+    top && !projectDirty()
+      ? log()
+          .find(holds)
+          ?.slice(top.length + 1)
+      : undefined;
+  const answer = (k: Keeping) => ({ keeping: k, ...(here && { inVideo: here }) });
+  const latest = () => (walked ? (walked[0]?.split(" ")[1] ?? "") : headOf(dir));
+  if (!own(dir, main, dirty, latest)) return answer({ canKeep: false, current: false });
+  // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.
+  // Here the walk is made already: a project with a version and no unsaved work.
+  if (!dirty && top && !projectDirty() && holds(log()[0] ?? "")) {
+    return answer({ canKeep: false, current: true });
+  }
+  const replaces = top && !log().some(holds) ? versions(main, 1)[0] : undefined;
+  return answer({ canKeep: true, current: false, ...(replaces && { replaces }) });
 }
 
 /**

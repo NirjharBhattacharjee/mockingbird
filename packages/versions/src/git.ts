@@ -278,7 +278,8 @@ export function saveVersion(dir: string, note?: string): string | undefined {
 
 /** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
 export function unsaved(dir: string): boolean {
-  const r = git(dir, ["status", "--porcelain"]);
+  // No index refresh written back, so no `index.lock` taken under a version being saved (#585).
+  const r = git(dir, ["--no-optional-locks", "status", "--porcelain"]);
   return r.ok && r.out.trim() !== "";
 }
 

@@ -75,3 +75,17 @@ test("pairs it can't read together are read one at a time, and an unreadable one
   }
   expect(changesMany(dir, [])).toEqual([]);
 });
+
+test("a pair named by an abbreviated id says what reading it alone says", () => {
+  const dir = history();
+  const [, newest = "", older = ""] = versions(dir).map((v) => v.id);
+  const short: [string, string][] = [
+    [older.slice(0, 7), newest],
+    [older, newest.slice(0, 7)],
+  ];
+  const read = changesMany(dir, [[older, newest], ...short]);
+  expect(read[1]).toEqual(changes(dir, older.slice(0, 7), newest));
+  expect(read[2]).toEqual(changes(dir, older, newest.slice(0, 7)));
+  expect(read[2]).toEqual(read[0]);
+  expect(read[0]?.length).toBeGreaterThan(0);
+});

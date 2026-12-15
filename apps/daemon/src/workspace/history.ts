@@ -1,11 +1,4 @@
-import {
-  inVideo,
-  type Keeping,
-  keeping,
-  unsaved,
-  type Version,
-  versions,
-} from "@mockingbird/versions";
+import { type Keeping, keeping, unsaved, type Version, versions } from "@mockingbird/versions";
 
 /**
  * A thread's versions and what keeping it would do, for the page's video
@@ -58,15 +51,15 @@ export function histories(limit: number, said = state) {
     const was = kept.get(id);
     if (key && was?.key === key) return was.value;
     const dirty = unsaved(dir);
-    let k: Keeping = { canKeep: false, current: false };
-    let here: string | undefined;
+    let k: { keeping: Keeping; inVideo?: string } = {
+      keeping: { canKeep: false, current: false },
+    };
     try {
       k = keeping(dir, dirty);
-      here = inVideo(dir);
     } catch {
       // Without a project to compare with there's nothing to keep.
     }
-    const value = { list: versions(dir, limit), dirty, keeping: k, ...(here && { inVideo: here }) };
+    const value = { list: versions(dir, limit), dirty, ...k };
     // Kept only if git says the same again and the unsaved work read in between agrees with
     // it: then the agent's own engine changed nothing while the answer was read, and it's of
     // the state it's kept under.
