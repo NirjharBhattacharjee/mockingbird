@@ -13,6 +13,7 @@ import { sweep } from "./library.ts";
 import { PAGE, page as servePage } from "./page.ts";
 import { workspaceDb } from "./projects.ts";
 import { type Context, runs } from "./runs.ts";
+import { sweepUploads } from "./uploads.ts";
 
 /**
  * The workspace's server (#376): the page, its API and one WebSocket, on
@@ -56,6 +57,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const token = randomBytes(32).toString("hex");
   const ws = workspaceDb(home);
   for (const p of ws.projects()) sweep(p.dir);
+  // Off the start: reading every project's versions can take a while.
+  const swept = sweepUploads(home, ws);
   let server: ReturnType<typeof Bun.serve<undefined>> | undefined;
   const send = (to: string, m: ServerMessage) => server?.publish(to, JSON.stringify(m));
 
@@ -177,6 +180,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
       await making.close();
       await calls.close();
       server?.stop(true);
+      await swept;
       ws.close();
     },
   };

@@ -140,6 +140,8 @@ export type Workspace = UsageStore & {
   /** A saved setting, as the JSON it was saved as. */
   setting(key: string): string | undefined;
   setSetting(key: string, value: string): void;
+  /** Whether a conversation's item or a saved setting holds `text`, in any case. No wildcards. */
+  mentions(text: string): boolean;
   close(): void;
 };
 
@@ -196,6 +198,10 @@ const fromThreadRow = (r: ThreadRow): WorkspaceThread => ({
   ...(r.archived_at !== null && { archivedAt: r.archived_at }),
   ...(r.side === 1 && { side: true as const }),
 });
+
+// instr, not LIKE: the text is matched as it is.
+const MENTIONS = `SELECT 1 FROM item WHERE instr(lower(json), lower(?1))
+  UNION ALL SELECT 1 FROM setting WHERE instr(lower(value), lower(?1)) LIMIT 1`;
 
 /** Opens `workspace.db`, creating it and bringing its schema up to date. */
 export function openWorkspace(path: string): Workspace {
@@ -337,6 +343,7 @@ export function openWorkspace(path: string): Workspace {
         [key, value],
       );
     },
+    mentions: (text) => db.query(MENTIONS).get(text) !== null,
     close: () => db.close(),
   };
 }

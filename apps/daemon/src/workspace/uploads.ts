@@ -1,0 +1,156 @@
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
+import type { Workspace } from "@mockingbird/store";
+import { eachObject } from "@mockingbird/versions";
+import { kindOf } from "@mockingbird/wire";
+import { threadsHome } from "./projects.ts";
+
+/**
+ * Removes the files browsers sent (`<home>/uploads/<id>/`, from `upload`)
+ * that nothing uses any more (#588). An agent can cut an attached file where
+ * it is, so an upload can be the only copy of footage a video is made of:
+ * one goes only when it's over a day old and no conversation, setting,
+ * project or thread folder, or version of any project names its folder.
+ * Every check that can't be made keeps every upload.
+ */
+
+/** What `upload` names a folder: 8 random bytes in hex. Anything else in `uploads/` isn't ours to remove. */
+const ID = /^[0-9a-f]{16}$/;
+export const UPLOAD_AGE = 86_400_000;
+/** A file bigger than this that isn't video, sound, a picture or a font isn't read: it keeps every upload. */
+const READ_MAX = 64 * 1024 * 1024;
+/** The library and the renders: media, never read, only their links are. */
+const MEDIA = new Set(["footage", "assets", "renders"]);
+const HEX = /[0-9a-f]{16,}/gi;
+
+/** The newest change to `path` or anything in it: a file still being written is new. */
+function newest(path: string): number {
+  const s = lstatSync(path);
+  let at = Math.max(s.mtimeMs, s.ctimeMs);
+  if (s.isDirectory())
+    for (const name of readdirSync(path)) at = Math.max(at, newest(join(path, name)));
+  return at;
+}
+
+/** Bytes under `path`, links not followed. */
+function bytes(path: string): number {
+  const s = lstatSync(path);
+  if (!s.isDirectory()) return s.size;
+  return readdirSync(path).reduce((n, name) => n + bytes(join(path, name)), 0);
+}
+
+/** Adds to `named` each of `ids` that `text` holds, wherever in a longer run of hex. */
+function look(text: string, ids: Set<string>, named: Set<string>): void {
+  for (const [run] of text.matchAll(HEX)) {
+    const lower = run.toLowerCase();
+    for (let i = 0; i + 16 <= lower.length; i++) {
+      const id = lower.slice(i, i + 16);
+      if (ids.has(id)) named.add(id);
+    }
+  }
+}
+
+/** Reads a project's or thread's folder for names: every file but media, and every link's target. */
+function walk(dir: string, see: (text: string) => void, top = true): void {
+  for (const name of readdirSync(dir)) {
+    if (name === ".git") continue; // its objects are read through git, whole
+    const path = join(dir, name);
+    const s = lstatSync(path);
+    if (s.isSymbolicLink()) see(readlinkSync(path));
+    else if (s.isDirectory()) {
+      if (top && MEDIA.has(name)) linksIn(path, see);
+      else walk(path, see, false);
+    } else if (s.isFile() && !kindOf(name)) {
+      if (s.size > READ_MAX) throw new Error(`${path} is too big to read for uploads it names.`);
+      see(readFileSync(path, "latin1"));
+    }
+  }
+}
+
+/** Only the links in a media folder: an import can link a file where it is. */
+function linksIn(dir: string, see: (text: string) => void): void {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const s = lstatSync(path);
+    if (s.isSymbolicLink()) see(readlinkSync(path));
+    else if (s.isDirectory()) linksIn(path, see);
+  }
+}
+
+/** The folders in `dir`, not a file such as `.DS_Store`. */
+const foldersIn = (dir: string): string[] =>
+  readdirSync(dir)
+    .map((name) => join(dir, name))
+    .filter((path) => lstatSync(path).isDirectory());
+
+/** Every thread folder under `<home>/threads`, the workspace's or not. */
+const threadFolders = (home: string): string[] => {
+  const root = threadsHome(home);
+  return existsSync(root) ? foldersIn(root).flatMap(foldersIn) : [];
+};
+
+/** Which of `ids` something names. Throws when anything can't be read. */
+async function named(home: string, ws: Workspace, ids: Set<string>): Promise<Set<string>> {
+  const out = new Set<string>();
+  const see = (text: string) => look(text, ids, out);
+  for (const id of ids) if (ws.mentions(id)) out.add(id);
+  // Archived projects too: a project is never taken off the list, only archived.
+  const projects = ws.projects(true);
+  const threads = ws.threads();
+  const ownThreads = threadsHome(home);
+  const folders = new Set([...projects.map((p) => p.dir), ...threadFolders(home)]);
+  for (const t of threads) {
+    const inside = relative(ownThreads, t.dir);
+    // A thread folder that's gone from `threads/` holds nothing; one kept elsewhere must be read.
+    if (existsSync(t.dir) || inside.startsWith("..") || isAbsolute(inside)) folders.add(t.dir);
+  }
+  for (const dir of folders) {
+    if (!existsSync(dir))
+      throw new Error(`${dir} can't be found: it may be on a drive that's out.`);
+    walk(dir, see);
+  }
+  for (const p of projects) {
+    if (!existsSync(join(p.dir, ".git"))) continue;
+    // A run of hex cut between two pieces is carried into the next.
+    let carry = "";
+    await eachObject(p.dir, (text) => {
+      const all = carry + text;
+      carry = /[0-9a-f]*$/i.exec(all)?.[0] ?? "";
+      see(all.slice(0, all.length - carry.length));
+    });
+    see(carry);
+  }
+  return out;
+}
+
+export type Swept = { removed: string[]; bytes: number };
+
+/** Removes the uploads nothing names that are over a day old. Never throws. */
+export async function sweepUploads(home: string, ws: Workspace, now = Date.now()): Promise<Swept> {
+  const done: Swept = { removed: [], bytes: 0 };
+  const root = join(home, "uploads");
+  const old = (id: string) => newest(join(root, id)) < now - UPLOAD_AGE;
+  try {
+    await Bun.sleep(0); // after the server's start, not during it
+    if (!existsSync(root)) return done;
+    const ids = new Set(
+      readdirSync(root).filter(
+        (id) => ID.test(id) && lstatSync(join(root, id)).isDirectory() && old(id),
+      ),
+    );
+    if (!ids.size) return done;
+    const used = await named(home, ws, ids);
+    for (const id of ids) {
+      // Asked again just before: a message may have been sent while the folders were read.
+      if (used.has(id) || ws.mentions(id) || !old(id)) continue;
+      const size = bytes(join(root, id));
+      rmSync(join(root, id), { recursive: true, force: true });
+      done.removed.push(id);
+      done.bytes += size;
+    }
+  } catch (error) {
+    // Unsure is kept: a check that failed never lets an upload go.
+    console.error(`mockingbird: uploads kept: ${(error as Error).message}`);
+  }
+  return done;
+}

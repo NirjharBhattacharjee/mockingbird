@@ -252,7 +252,12 @@ flowchart LR
   can't lead out of that folder. There's no limit on its size: the token is
   the gate. A file sent to be added to the library is removed from there
   when the library takes or refuses it. One whose request to add it never
-  arrived stays, as a file attached to a message does.
+  arrived stays, as a file attached to a message does, until a start finds
+  it over a day old and named by nothing mockingbird keeps: no
+  conversation, no project's or thread's files, no version
+  ([WORKSPACE.md §4](./WORKSPACE.md#4-where-things-live)). A copy of a
+  project, or a file an agent wrote outside every project and thread, isn't
+  read, so a file named only there can go.
 - **The library's routes read the project's library and nothing else.** A
   file is served only if the library's own listing holds it: a file
   directly in the project's `footage/`, `assets/pictures/`, `assets/music/`

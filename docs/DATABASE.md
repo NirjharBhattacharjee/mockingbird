@@ -164,6 +164,10 @@ A project has at most one side chat (#536): a thread like any other, with
 its own copy of the edit, made the first time the page asks for it. It's
 never what a new window opens, so watching it doesn't set its `opened_at`.
 
+The sweep of uploads at the server's start (#588) asks whether any item or
+setting names an upload's folder with `mentions`, a case-blind `instr`,
+never `LIKE`, so the text is never a pattern.
+
 An item is replaced where it stands when it changes (a tool finishing, a
 question answered). Text the agent is still writing is saved at most twice
 a second and when its run of text ends, so a crash loses at most half a

@@ -14,6 +14,7 @@ export {
 } from "./git.ts";
 export { type Keeping, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
+export { eachObject } from "./objects.ts";
 export { savedHolding } from "./saved.ts";
 export {
   libraryFolders,
