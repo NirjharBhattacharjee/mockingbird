@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { trim, trimSoon } from "../src/workspace/stills.ts";
+import { trim, trimSoon } from "../src/install/cache.ts";
 import { aged, MP4 } from "./workspace-previews.test.ts";
 import { cleanup, setup, until } from "./workspace-setup.ts";
 
@@ -113,7 +113,7 @@ test("a half-written still is swept once it's an hour old, not before", () => {
     writeFileSync(join(folder, "a.jpg.1.part.jpg"), new Uint8Array(10));
     writeFileSync(join(folder, "b.mkv.2.part.mkv"), new Uint8Array(10));
     aged(join(folder, "a.jpg.1.part.jpg"), 2 * 60 * 60 * 1000);
-    trim(folder);
+    trim(folder, Number.POSITIVE_INFINITY);
     expect(readdirSync(folder)).toEqual(["b.mkv.2.part.mkv"]);
   } finally {
     rmSync(folder, { recursive: true, force: true });

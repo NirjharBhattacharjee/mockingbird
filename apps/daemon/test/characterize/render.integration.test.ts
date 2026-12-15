@@ -106,12 +106,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render (characterization)
     expect(streams(out)).toMatchSnapshot();
     expect(Math.abs(lufs(out) - -14)).toBeLessThanOrEqual(0.5);
     const cache = join(dir, "home", "cache", "segments");
-    // Each segment by name, with when it was written.
+    // Each segment by name, with its inode: one made again arrives by rename, as a new file.
+    // Not its time, which a hit sets so a trim leaves it (#586).
     const written = () =>
       Object.fromEntries(
         readdirSync(cache)
           .sort()
-          .map((f) => [f, statSync(join(cache, f)).mtimeMs]),
+          .map((f) => [f, statSync(join(cache, f)).ino]),
       );
     const kept = written();
     expect(Object.keys(kept).length).toBeGreaterThan(0);

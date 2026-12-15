@@ -328,7 +328,7 @@ Against today's render of the changed project, compared frame by frame,
 every frame matches at 44 dB PSNR or better except one at 31 dB; both have
 23,311 frames, the text appears and goes on the same frames, and loudness is
 −14.4 against −14.3 LUFS. The cache took 214 MB for this edit, most of it
-the float sound. Nothing is evicted yet; deleting the folder is safe.
+the float sound. It's held to 2 GB ([§8](#8-state)); deleting the folder is safe.
 
 A project (`packages/timeline`) compiles into the same inputs: each clip
 with its own source, everything laid over the cut timed in the finished
@@ -380,14 +380,14 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Models | `~/.mockingbird/models/` | `mockingbird models pull` |
 | Headless Chrome | `~/.mockingbird/bin/chrome-headless-shell-<version>/` | `mockingbird models pull chrome` |
 | Word cache: each source's words and pauses | `~/.mockingbird/cache/words/` | `transcribe(project)`, `edit`'s `cut_words`, `render(project)` with captions |
-| Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/` | `render(project, draft: true)` |
-| Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/` | `render(project)` with an overlay |
-| Music beds: a project's generated sounds | `~/.mockingbird/cache/music/` | `render(project)` with a generator |
-| Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/` | `render(project)` |
-| Subject masks: MODNet's matte of a clip's stretch, as grey video | `~/.mockingbird/cache/masks/` | `render` with a `subject` mask |
+| Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/`, held to 1 GB | `render(project, draft: true)` |
+| Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/`, held to 2 GB | `render(project)` with an overlay |
+| Music beds: a project's generated sounds | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator |
+| Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB | `render(project)` |
+| Subject masks: MODNet's matte of a clip's stretch, as grey video | `~/.mockingbird/cache/masks/`, held to 512 MB | `render` with a `subject` mask |
 | Renders, stills | beside the source, or a temp folder for stills | `render`, `motion`, `frames` |
 
-`MOCKINGBIRD_HOME` moves `~/.mockingbird`.
+`MOCKINGBIRD_HOME` moves `~/.mockingbird`. A render cache folder over its cap loses its least recently used entries when a render ends, never one used in the last hour, since every thread's engine shares it; `install/cache.ts` has the sizes and why (#586). Words are never trimmed.
 
 ## 9. Everything is local
 

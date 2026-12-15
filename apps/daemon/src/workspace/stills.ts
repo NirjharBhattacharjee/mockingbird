@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { trimSoon } from "../install/cache.ts";
 
 /**
  * One frame of a source file as a JPEG, for the page's timeline and its
@@ -40,62 +41,6 @@ const LIMIT = 100 * 1024 * 1024;
  * the thumbnails out (#579).
  */
 const FRAMES_LIMIT = 40 * 1024 * 1024;
-
-/** A half-written still older than this is left over from a crash. */
-const STALE_PART = 60 * 60 * 1000;
-
-/** The folder is scanned at most this often, however many stills are made. */
-const TRIM_EVERY = 30_000;
-
-/**
- * Removes the oldest stills in `folder` until the rest fit in `max` bytes,
- * and any half-written one over an hour old.
- * ponytail: oldest made goes first, not least used; a still removed while
- * a page shows it is made again when it's asked for.
- */
-export function trim(folder: string, max = LIMIT, now = Date.now()): void {
-  const all = readdirSync(folder).flatMap((f) => {
-    const part = f.includes(".part.");
-    if (!part && !/\.(jpg|mkv)$/.test(f)) return [];
-    const s = statSync(join(folder, f), { throwIfNoEntry: false });
-    if (!s) return [];
-    if (part) {
-      // Another process's still on its way is neither counted nor removed.
-      try {
-        if (now - s.mtimeMs > STALE_PART) rmSync(join(folder, f), { force: true });
-      } catch {
-        // As below: it goes on a later trim.
-      }
-      return [];
-    }
-    return [{ f, at: s.mtimeMs, size: s.size }];
-  });
-  all.sort((a, b) => b.at - a.at);
-  let total = 0;
-  for (const s of all) {
-    total += s.size;
-    if (total <= max) continue;
-    try {
-      rmSync(join(folder, s.f), { force: true });
-    } catch {
-      // Open elsewhere, as Windows refuses: it goes on a later trim.
-    }
-  }
-}
-
-/** When each folder was last scanned. */
-const trimmed = new Map<string, number>();
-
-/**
- * `trim`, but not again within `TRIM_EVERY` of the last one on `folder`, so a
- * page asking for many stills scans it once. The cap can be passed by what's
- * made in that time.
- */
-export function trimSoon(folder: string, max: number, now = Date.now()): void {
-  if (now - (trimmed.get(folder) ?? -Infinity) < TRIM_EVERY) return;
-  trimmed.set(folder, now);
-  trim(folder, max, now);
-}
 
 const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc`;
 

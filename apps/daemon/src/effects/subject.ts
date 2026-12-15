@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
+import { hit } from "../install/cache.ts";
 import { MODNET_FILE } from "../models.ts";
 import type { Effect } from "./catalog.ts";
 import type { Mask } from "./masks.ts";
@@ -59,7 +60,7 @@ export async function subjectMask(
   const dir = join(job.home, "cache", "masks");
   const file = join(dir, `${key}.mkv`);
   // A cached mask needs no model.
-  if (existsSync(file)) return file;
+  if (hit(file)) return file;
   const model = join(job.home, "models", MODNET_FILE.file);
   if (!existsSync(model)) {
     throw new Error(

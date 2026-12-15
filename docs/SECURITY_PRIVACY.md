@@ -66,11 +66,12 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Your source videos and audio | High | wherever you keep them; read, never moved or changed | yours |
 | Decoded audio | High | memory, and HTTP over loopback to whisper-server | no |
 | Transcripts and word times | High | returned to the agent | no, unless the agent saves them |
-| Draft proxies: small copies of the stretches of large sources a project uses | High | `~/.mockingbird/cache/proxies/` | yes, until `~/.mockingbird` is deleted or the cache folder is |
+| Draft proxies: small copies of the stretches of large sources a project uses | High | `~/.mockingbird/cache/proxies/` | yes, held to 1 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | A project's words and pauses (the word cache) | High | `~/.mockingbird/cache/words/`, one file per source, model and language | yes, until `~/.mockingbird` is deleted or the cache folder is |
-| Rendered segments of a project: its footage and sound, cut and encoded | High | `~/.mockingbird/cache/segments/` | yes, until `~/.mockingbird` is deleted or the cache folder is; deleting a source or a render doesn't remove them |
-| A project's overlays, rendered (what its pages draw) | Medium | `~/.mockingbird/cache/overlays/` | yes, until `~/.mockingbird` is deleted or the cache folder is |
-| A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, until `~/.mockingbird` is deleted or the cache folder is |
+| Rendered segments of a project: its footage and sound, cut and encoded | High | `~/.mockingbird/cache/segments/` | yes, held to 2 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted; deleting a source or a render doesn't remove them |
+| A project's overlays, rendered (what its pages draw) | Medium | `~/.mockingbird/cache/overlays/` | yes, held to 2 GB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
+| A project's generated music beds | Low | `~/.mockingbird/cache/music/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
+| Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp |
 | A versioned project's history: every saved state of its project files, pages and styles, never footage | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
 | A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |

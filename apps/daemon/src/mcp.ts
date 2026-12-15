@@ -44,6 +44,7 @@ import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { copyKeys } from "./inspect/keys.ts";
 import { even, probe, quoted } from "./inspect/probe.ts";
 import { along, type TrackPoint } from "./inspect/track.ts";
+import { hit, trimCache } from "./install/cache.ts";
 import { area, fromTo, items, projectOnly, stretch, within } from "./mcp/args.ts";
 import type { Tool } from "./mcp/types.ts";
 import { findChrome, fontFaces } from "./models.ts";
@@ -1252,7 +1253,7 @@ async function segmented(
         .slice(0, 32);
       const file = join(cache, `${key}.mkv`);
       files.push(file);
-      if (existsSync(file)) {
+      if (hit(file)) {
         reused++;
         t0 += await segmentSeconds(file);
         continue;
@@ -1344,7 +1345,10 @@ async function segmented(
  * rate), so clips from different sources join.
  */
 async function render(...args: Parameters<typeof renderCut>): Promise<string> {
-  const said = await renderCut(...args);
+  // Once it's done, every render cache folder is held to its cap (#586).
+  const said = await renderCut(...args).finally(() =>
+    setTimeout(() => trimCache(mockingbirdHome())),
+  );
   const o = args[2] ?? {};
   // Ducking is a compressor keyed on the speech, so a cut with no sound has nothing to duck under.
   const [path, clips] = args;
@@ -1874,7 +1878,7 @@ async function proxied(clips: Clip[]): Promise<Clip[]> {
 
 /** A 720-line H.264 proxy of `path` from `from` to `to` seconds at `file`, unless one is there. */
 async function makeProxy(path: string, from: number, to: number, file: string) {
-  if (existsSync(file)) return;
+  if (hit(file)) return;
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp.mp4`;
   await ffmpeg(
@@ -1949,7 +1953,7 @@ async function overlays(
     const cache = join(mockingbirdHome(), "cache", "overlays");
     const mov = join(cache, `${key}.mov`);
     const listed = join(cache, `${key}.json`);
-    if (existsSync(mov) && existsSync(listed)) {
+    if (hit(mov) && existsSync(listed)) {
       log(`${basename(page)}: reusing the overlay rendered before`);
     } else {
       mkdirSync(cache, { recursive: true });
@@ -2033,7 +2037,7 @@ async function beds(
     stampFolder(hash, dirname(script), (f) => /\.m?js$/i.test(f));
     hash.update(basename(script));
     const wav = join(mockingbirdHome(), "cache", "music", `${hash.digest("hex").slice(0, 32)}.wav`);
-    if (existsSync(wav)) {
+    if (hit(wav)) {
       log(`${basename(script)}: reusing the bed made before`);
     } else {
       mkdirSync(dirname(wav), { recursive: true });
