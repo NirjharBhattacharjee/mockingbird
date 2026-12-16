@@ -131,8 +131,33 @@ export function zoneWeights(L: number, balance = 0): V3 {
  */
 export const SKIN_HUE = 45;
 
-/** Whether an Oklab colour looks like skin: within 20° of `SKIN_HUE`, chroma 0.02 to 0.16, L 0.35 to 0.92. */
-export function isSkin([L, a, b]: V3): boolean {
-  const [, C, h] = toLch([L, a, b]);
-  return L >= 0.35 && L <= 0.92 && C >= 0.02 && C <= 0.16 && Math.abs(hueDelta(SKIN_HUE, h)) <= 20;
+/** Rec.709 luma of a display colour. */
+export const luma = ([r, g, b]: V3) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/**
+ * How far a display colour sits from the skin locus, 1 at its edge
+ * (color-grade-ai's `grade_metrics.py`, MIT). In BT.601 Cb and Cr (0-255)
+ * skin of every tone lies on one narrow line: darker skin has more Cb and
+ * less Cr. The ellipse runs along that line, 17 either way of (112, 149),
+ * and is 8 wide on the flushed side across it and 4.5 on the side where
+ * wood, khaki and amber sit.
+ */
+export function skinScore([r, g, b]: V3): number {
+  const cb = 128 + 255 * (-0.168736 * r - 0.331264 * g + 0.5 * b) - 112;
+  const cr = 128 + 255 * (0.5 * r - 0.418688 * g - 0.081312 * b) - 149;
+  const along = (cb - cr) / Math.SQRT2;
+  const across = (cb + cr) / Math.SQRT2;
+  return (along / 17) ** 2 + (across / (across >= 0 ? 8 : 4.5)) ** 2;
 }
+
+/** Whether a display colour is skin: on the locus, luma 0.10 to 0.96 (darker or brighter has no colour to read). */
+export function isSkinRgb(c: V3): boolean {
+  const y = luma(c);
+  return y >= 0.1 && y <= 0.96 && skinScore(c) <= 1;
+}
+
+/** Whether an Oklab colour is skin, by `isSkinRgb`. */
+export const isSkin = (lab: V3) => isSkinRgb(oklabToDisplay(lab));
+
+/** The least share of a picture that's skin before skin is measured. */
+export const SKIN_MIN = 0.01;

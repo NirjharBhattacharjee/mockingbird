@@ -8,7 +8,8 @@ import {
   displayToLab,
   displayToOklab,
   hueDelta,
-  isSkin,
+  isSkinRgb,
+  SKIN_MIN,
   toLch,
   zoneWeights,
 } from "./colour.ts";
@@ -74,7 +75,7 @@ function colourfulness({ rgb, n }: Cloud): number {
 const ZONE_NAMES: Zone[] = ["shadows", "mids", "highlights"];
 
 function readCloud(c: Cloud): ColourRead {
-  const { lab, n } = c;
+  const { rgb, lab, n } = c;
   const L = channel(lab, 0);
   const [black, p25, median, p75, white] = quantiles(L, [0.005, 0.25, 0.5, 0.75, 0.995]) as [
     number,
@@ -92,7 +93,7 @@ function readCloud(c: Cloud): ColourRead {
       for (let x = 0; x < 3; x++) s[x] = (s[x] as number) + w * (p[x] as number);
       s[3] = (s[3] as number) + w;
     });
-    if (isSkin(p)) {
+    if (isSkinRgb([rgb[i * 3] as number, rgb[i * 3 + 1] as number, rgb[i * 3 + 2] as number])) {
       const add = [1, p[1], p[2], Math.hypot(p[1], p[2]), p[0]];
       for (let x = 0; x < 5; x++) skin[x] = (skin[x] as number) + (add[x] as number);
     }
@@ -114,7 +115,7 @@ function readCloud(c: Cloud): ColourRead {
     palette: palette(lab),
     colourfulness: colourfulness(c),
   };
-  if (count / n >= 0.01)
+  if (count / n >= SKIN_MIN)
     read.skin = {
       share: count / n,
       hue: toLch([0, sa / count, sb / count])[2],

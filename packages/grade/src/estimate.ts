@@ -5,7 +5,7 @@
  * neutral, skin), and their agreement across shots shrinking each cue
  * toward no change.
  */
-import { displayToOklab, isSkin, toLch, zoneWeights } from "./colour.ts";
+import { displayToOklab, isSkin, SKIN_MIN, toLch, zoneWeights } from "./colour.ts";
 import type { V3 } from "./inputs.ts";
 import { kmeans, mad, median, quantiles } from "./stats.ts";
 import type { Samples } from "./types.ts";
@@ -171,7 +171,7 @@ export type Cues = {
   moments: [Sym, Sym, Sym];
   /** Chroma ratio's base: each 30° hue sector's weighted median chroma, NaN with too few pixels. */
   sectors: number[];
-  /** Skin's OkLCh hue in degrees (found with the neutral line taken out), when at least 1% of the shot is skin. */
+  /** Skin's OkLCh hue in degrees (found with the neutral line taken out), when at least `SKIN_MIN` of the shot is skin. */
   skin?: number;
 };
 
@@ -236,7 +236,7 @@ export function cues(p: Pixels, idx: number[], given?: Neutral): Cues {
     neutral: n,
     moments,
     sectors,
-    skin: skinCount >= Math.max(20, 0.01 * total) ? r9((hue + 360) % 360) : undefined,
+    skin: skinCount >= Math.max(20, SKIN_MIN * total) ? r9((hue + 360) % 360) : undefined,
   };
 }
 

@@ -5,7 +5,7 @@
  * read the picture in Oklab (#564).
  */
 import type { Metrics, Samples, Zone } from "@mockingbird/grade";
-import { displayToOklab, toLch } from "@mockingbird/grade/colour";
+import { displayToOklab, isSkinRgb, SKIN_MIN, toLch } from "@mockingbird/grade/colour";
 import { compare, read } from "@mockingbird/grade/metrics";
 import { quantiles } from "@mockingbird/grade/stats";
 import { samples } from "./samples.ts";
@@ -29,7 +29,7 @@ export type Scopes = {
   clipped: number;
   /** Mean chroma, 0-1. */
   saturation: number;
-  /** Share of pixels that look like skin, and their mean hue's distance from the skin-tone line (+ toward yellow, - toward red). */
+  /** Share of pixels on the skin locus (`isSkinRgb`), and their mean hue's distance from the skin-tone line (+ toward yellow, - toward red). */
   skin: number;
   skinOffset: number | undefined;
 };
@@ -51,14 +51,11 @@ export function measure(pixels: Uint8Array, width: number, height: number): Scop
       lumas[y] = (lumas[y] as number) + 1;
       const sat = Math.min(1, Math.hypot(u, v) / 112);
       chroma += sat;
-      const level = (y - 16) / 219;
-      if (sat > 0.05 && level > 0.15 && level < 0.95) {
-        const hue = (Math.atan2(v, u) * 180) / Math.PI;
-        const off = hue - SKIN_LINE;
-        if (Math.abs(off) < 25) {
-          skin++;
-          skinAngle += off;
-        }
+      // Back to display RGB, taking the YUV as BT.709 video range, for `isSkinRgb`.
+      const [l, pb, pr] = [(y - 16) / 219, u / 224, v / 224];
+      if (isSkinRgb([l + 1.5748 * pr, l - 0.1873 * pb - 0.4681 * pr, l + 1.8556 * pb])) {
+        skin++;
+        skinAngle += (Math.atan2(v, u) * 180) / Math.PI - SKIN_LINE;
       }
     }
   }
@@ -107,7 +104,7 @@ const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 export function report(s: Scopes, where: string, targets = false): string {
   const aim = (text: string) => (targets ? ` (aim: ${text})` : "");
   const skin =
-    s.skinOffset === undefined || s.skin < 0.01
+    s.skinOffset === undefined || s.skin < SKIN_MIN
       ? "skin: too little in frame to judge"
       : `skin: ${pct(s.skin)} of the picture, its hue ${Math.abs(s.skinOffset).toFixed(1)}° ${s.skinOffset >= 0 ? "toward yellow" : "toward red"} of the skin-tone line${aim("within 5°")}`;
   return [

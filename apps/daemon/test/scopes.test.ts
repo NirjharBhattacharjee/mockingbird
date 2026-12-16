@@ -6,7 +6,15 @@ import { oklabToDisplay } from "@mockingbird/grade/colour";
 import type { V3 } from "@mockingbird/grade/inputs";
 import { compare } from "@mockingbird/grade/metrics";
 import { SCOPE_IMAGES, scopeGraph } from "../src/inspect/scope-images.ts";
-import { comparison, detail, report, type Scopes, scopes, toward } from "../src/inspect/scopes.ts";
+import {
+  comparison,
+  detail,
+  measure,
+  report,
+  type Scopes,
+  scopes,
+  toward,
+} from "../src/inspect/scopes.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 
 const night: Scopes = {
@@ -96,6 +104,27 @@ test("the scope pictures come from one ffmpeg graph with the skin-tone line draw
   for (const name of SCOPE_IMAGES) expect(graph).toContain(`[${name}]`);
   expect(graph.match(/tmix=frames=4/g)).toHaveLength(4);
   expect(graph).toContain("geq=r='if(lte(abs((X-128)*0.8387-(128-Y)*-0.5446),0.7)");
+});
+
+/** One frame of BT.709 video-range YUV 4:4:4, the left half `left`, the right half `right`. */
+function yuv(left: V3, right: V3, w = 8, h = 4): Uint8Array {
+  const out = new Uint8Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) {
+    const [r, g, b] = i % w < w / 2 ? left : right;
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    out[i] = Math.round(16 + 219 * y);
+    out[w * h + i] = Math.round(128 + (224 * (b - y)) / 1.8556);
+    out[2 * w * h + i] = Math.round(128 + (224 * (r - y)) / 1.5748);
+  }
+  return out;
+}
+
+test("skin is read on the skin locus: varnished wood and sand aren't skin (#576)", () => {
+  const face: V3 = [0.72, 0.53, 0.43];
+  expect(measure(yuv(face, [0.5, 0.5, 0.5]), 8, 4).skin).toBeCloseTo(0.5, 6);
+  // The hue test before took the wood for skin, so this read 100%.
+  expect(measure(yuv(face, [0.55, 0.34, 0.16]), 8, 4).skin).toBeCloseTo(0.5, 6);
+  expect(measure(yuv([0.86, 0.76, 0.58], [0.55, 0.34, 0.16]), 8, 4).skin).toBe(0);
 });
 
 const clip = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "clip.mp4");

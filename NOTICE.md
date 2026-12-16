@@ -1,6 +1,7 @@
 # Third-party notices
 
-mockingbird ships one third-party file in this repository, three.js (below).
+mockingbird ships one third-party file in this repository, three.js (below),
+and has code ported from color-grade-ai (below).
 `mockingbird models pull` and `models pull chrome` download the rest to
 `~/.mockingbird/` when you run them, each pinned and checked against its
 sha256 (`apps/daemon/src/models.ts`).
@@ -58,3 +59,34 @@ version (`RoomEnvironment`, `EffectComposer`, `RenderPass`,
 `UnrealBloomPass`, `BokehPass`, `OutputPass`) are bundled the same way into
 `three-addons.min.js` for `from "THREE_ADDONS"` (#275).
 
+## color-grade-ai
+
+Some of `packages/grade` is ported to TypeScript from
+[isaacrowntree/color-grade-ai](https://github.com/isaacrowntree/color-grade-ai)
+(Python): the skin locus in `colour.ts` (`grade_metrics.py`, #576). The
+numbers and the ideas are its; the code is rewritten. It's under the MIT
+licence:
+
+```text
+MIT License
+
+Copyright (c) 2026 Isaac Rowntree
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

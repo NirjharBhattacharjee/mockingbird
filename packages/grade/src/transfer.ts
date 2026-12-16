@@ -5,7 +5,7 @@
  * Monge-Kantorovich map (Pitié and Kokaram 2007), and skin held within
  * `skinLock`.
  */
-import { hueDelta, SKIN_HUE, toLch, zoneWeights } from "./colour.ts";
+import { hueDelta, luma, oklabToDisplay, skinScore, toLch, zoneWeights } from "./colour.ts";
 import {
   agree,
   atZone,
@@ -141,16 +141,16 @@ export function transfer(pl: Plan, [L, a, b]: V3): V3 {
   return [L2, atZone(pl.ref.a, L2) + x, atZone(pl.ref.b, L2) + y];
 }
 
-/** How skin-like a colour as read is, 0 to 1: `isSkin`'s box with soft edges, about the clip's neutral line. */
+/**
+ * How skin-like a colour as read is, 0 to 1, about the clip's neutral line:
+ * `isSkinRgb`'s ellipse and luma range with soft edges, the ellipse fading
+ * out by 1.25 times its size.
+ */
 function skinness(pl: Plan, [L, a, b]: V3): number {
-  const [, C, h] = toLch([L, a - atZone(pl.clip.a, L), b - atZone(pl.clip.b, L)]);
-  const ramp = (v: number, lo: number, hi: number, soft: number) =>
-    Math.min(1, Math.max(0, (v - lo + soft) / soft), Math.max(0, (hi + soft - v) / soft));
-  return (
-    ramp(L, 0.35, 0.92, 0.05) *
-    ramp(C, 0.02, 0.16, 0.01) *
-    Math.min(1, Math.max(0, (25 - Math.abs(hueDelta(SKIN_HUE, h))) / 5))
-  );
+  const c = oklabToDisplay([L, a - atZone(pl.clip.a, L), b - atZone(pl.clip.b, L)]);
+  const y = luma(c);
+  const unit = (v: number) => Math.min(1, Math.max(0, v));
+  return unit((1.5625 - skinScore(c)) / 0.5625) * unit((y - 0.07) / 0.03) * unit((0.99 - y) / 0.03);
 }
 
 /**

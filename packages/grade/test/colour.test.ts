@@ -6,6 +6,7 @@ import {
   fromLch,
   hueDelta,
   isSkin,
+  isSkinRgb,
   linearToOklab,
   oklabToDisplay,
   oklabToLinear,
@@ -71,4 +72,47 @@ test("skin sits on the vectorscope's skin-tone line, and grey and sky aren't ski
   expect(isSkin(lab)).toBe(true);
   expect(isSkin(displayToOklab([0.5, 0.5, 0.5]))).toBe(false);
   expect(isSkin(displayToOklab([0.4, 0.6, 0.9]))).toBe(false);
+});
+
+/** Skin under neutral light, light to dark, and two flushed; then warm things that aren't skin (#576). */
+const SKIN: V3[] = [
+  [0.95, 0.82, 0.74],
+  [0.86, 0.68, 0.58],
+  [0.8, 0.62, 0.5],
+  [0.72, 0.53, 0.43],
+  [0.63, 0.45, 0.34],
+  [0.55, 0.38, 0.29],
+  [0.45, 0.31, 0.23],
+  [0.36, 0.24, 0.18],
+  [0.22, 0.15, 0.12],
+  [0.6, 0.41, 0.39], // flushed
+  [0.85, 0.58, 0.52], // flushed, light
+  [0.78, 0.5, 0.44], // sunburnt
+];
+const NOT_SKIN: Record<string, V3> = {
+  "varnished wood": [0.55, 0.34, 0.16],
+  terracotta: [0.7, 0.35, 0.22],
+  amber: [0.85, 0.62, 0.1],
+  pine: [0.8, 0.62, 0.38],
+  oak: [0.6, 0.42, 0.22],
+  sand: [0.86, 0.76, 0.58],
+  "wet sand": [0.66, 0.56, 0.4],
+  khaki: [0.76, 0.69, 0.51],
+  "brown sign": [0.45, 0.26, 0.12],
+  cardboard: [0.7, 0.55, 0.38],
+};
+
+test("skin is the YCbCr skin locus: skin tones kept, wood, sand, khaki and amber left out (#576)", () => {
+  const kept = SKIN.filter(isSkinRgb).length / SKIN.length;
+  const rejected = Object.values(NOT_SKIN).filter((c) => !isSkinRgb(c)).length / 10;
+  // Measured: 10 of 12 skin kept (the light flushed and the sunburnt fall just
+  // outside), 9 of 10 others left out (a dark brown sign sits on the locus).
+  // The OkLCh box before kept 11 and left out 7.
+  expect(kept).toBeGreaterThanOrEqual(10 / 12);
+  expect(rejected).toBeGreaterThanOrEqual(9 / 10);
+  for (const name of ["varnished wood", "terracotta", "sand", "khaki", "amber"])
+    expect(isSkinRgb(NOT_SKIN[name] as V3)).toBe(false);
+  // The Oklab form agrees, and too dark or too bright has no skin.
+  for (const c of SKIN) expect(isSkin(displayToOklab(c))).toBe(isSkinRgb(c));
+  expect(isSkinRgb([0.12, 0.08, 0.06])).toBe(false);
 });

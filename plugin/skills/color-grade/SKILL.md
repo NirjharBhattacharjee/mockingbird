@@ -77,10 +77,11 @@ Write down, per clip:
 | skin | within 5° of the skin-tone line |
 | blacks and whites' tint (`detail`) | the three channels' 1st percentiles close together, and the 99th too, unless the look wants a tint |
 
-`skin` counts every skin-coloured pixel. With no face in the `frames`,
-it's reading wood, sand or a brown sign, so ignore it for that shot. With
-a face and a lot of brown behind it, the number mixes the two: treat it as
-a rough guide, and judge the face in `frames`.
+`skin` counts the pixels on the skin locus, a narrow band that leaves out
+wood, sand, khaki and amber, but not every dark brown (a brown sign can
+read as skin). With no face in the `frames`, ignore it for that shot. With
+a face and dark brown behind it, treat the number as a rough guide, and
+judge the face in `frames`.
 
 Low saturation can be the brief: black and white, night, or the `faded`
 look. Then keep it, skip the saturation range here and in step 2, and

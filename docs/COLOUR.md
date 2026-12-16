@@ -336,10 +336,20 @@ the same numbers; 60 + 30 frames of 256-wide 720p film compare in about
 | `swGrade` | The same after a systematic resample that gives each k-means cluster (k 12, seed 1) the square root of its share |
 | `tone` | W1 and Kolmogorov-Smirnov on L; `curveDist` is W1 with the medians lined up |
 | `zones` | Means under `zoneWeights`; Δhue is counter-clockwise positive |
-| `skin` | Pixels `isSkin` picks, 1% of the picture at least in both |
+| `skin` | Pixels on the skin locus (`isSkinRgb`, below), 1% of the picture at least in both |
 | `palette` | k-means k 6, seed 1; EMD solved exactly (successive shortest paths) with ΔE2000 cost; unmatched over ΔE2000 10 |
 | `colourfulness` | Hasler and Süsstrunk's M on 0-1 display RGB |
 | `de00` | Paired only: ΔE2000 per pixel over the same draw |
+
+**Skin** (`colour.ts`, ported from color-grade-ai's `grade_metrics.py`, #576)
+is an ellipse in BT.601 Cb and Cr (0-255) round (112, 149), 17 along the
+line skin of every tone lies on and 8 across it toward flushed skin, 4.5
+toward wood, khaki and amber, at luma 0.10 to 0.96. `scopes`' skin share, the
+metrics, the match's skin cue and its skin hold all use it. On twelve skin
+tones and ten warm surfaces that aren't skin, it keeps 10 of the 12 (a light
+flushed and a sunburnt tone fall just outside) and leaves out 9 of the 10 (a
+dark brown sign gets in). The OkLCh box it replaced kept 11 and left out 7,
+and `scopes`' old vectorscope test kept 12 and left out 3.
 
 Six colours summarise footage well but not colour bars: on the fixture
 clip, k-means splits eight bars differently in each picture, and the
