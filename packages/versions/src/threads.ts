@@ -150,8 +150,9 @@ export function newThread(dir: string, name: string, home: string, from?: string
  * removed, never the project folder or another branch, and a link in the
  * thread goes, not the library file it points at. A name with nothing left
  * is already deleted. A delete cut short after the folder went (a locked
- * branch) finishes on the next try: the branch is marked before anything goes.
- * `folder` is the thread's folder, for one whose branch is already gone.
+ * branch, or a folder git forgot but couldn't remove) finishes on the next try:
+ * the branch is marked before anything goes. `folder` is the thread's folder,
+ * for one whose branch or registration is already gone.
  */
 export function removeThread(dir: string, name: string, folder?: string): void {
   const [main, ...rest] = threads(dir);
@@ -178,6 +179,9 @@ export function removeThread(dir: string, name: string, folder?: string): void {
     must(dir, ["worktree", "remove", "--force", t.dir]);
     // Whatever git left behind (Windows can hold a file a moment longer).
     rmSync(t.dir, { recursive: true, force: true, maxRetries: 5 });
+  } else if (folder && !listed(dir).some((x) => real(x.dir) === real(folder))) {
+    // Git forgot it on a try that couldn't remove its folder (#596).
+    removeThreadFolder(folder);
   }
   if (branch)
     must(dir, ["branch", "-D", name]); // takes the mark with it

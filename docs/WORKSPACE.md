@@ -281,7 +281,7 @@ deleting the thread frees nothing until `renders/`' name is gone too. On a disk 
 is linked, something that rewrites a finished render in place in the thread (the agent's own
 `ffmpeg -y` to the same name) changes the project's copy too; mockingbird's own tools never do,
 since they claim fresh names. A name Windows won't remove while it's playing is retried, and a
-delete that still can't finish answers "Try again" (#596). A default import is a read-only copy,
+delete that still can't finish answers "Try again", and the next try finishes it (#596). A default import is a read-only copy,
 never a hard link to the file given, which would make the user's own file read-only too.
 `mockingbird projects import ... --link` makes a symbolic link instead. A listing runs a few
 ffprobes at a time, reads an imported clip once, and tries a read again when ffprobe couldn't be
