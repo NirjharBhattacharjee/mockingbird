@@ -48,6 +48,17 @@ run only when the picture, read through the clip's `input`, is Rec.709 by
 can't-tell footage they're held back and listed in `held_back`; white
 balance and skin still run.
 
+**The clip's grade.** The clip is read through `base`, its grade now (log
+input, exposure, white balance and the rest), and each stage adds to what
+`base` already sets, so the reply's `effect` is what the loop measured.
+`settings` are the ones that changed from `base`, a reset to the default
+included (a red gain `base` had and the clip doesn't need goes back to 1).
+A `hueHue` curve in `base` is kept and the skin stage is held back. Apple
+Log is decoded with the BT.2020 matrix, as the render decodes it.
+`strength` (0 to 1) takes the settings back toward `base`, and a skin
+bump toward a flat curve. `mode`, `smoothness`, `contentTolerance` and
+`skinLock` only apply to a match, and balancing refuses them.
+
 color-grade-ai sets the black point last. Here it comes before exposure:
 milky blacks lose 76% of their error that way against 64%, and they land on
 the clean scene (ΔE2000 0.0 against 7.4).

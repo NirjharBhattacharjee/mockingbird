@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { gradePixel } from "../src/bake.ts";
-import { balance } from "../src/balance.ts";
+import { balance, scaleBalance, skinBump } from "../src/balance.ts";
 import { checkGrade, GRADE_DEFAULTS } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
-import { asLog, pristine, scoreScenes } from "./scenes.ts";
+import { asLog, CASES, degrade, pristine, scoreScenes } from "./scenes.ts";
 
 const base = pristine();
 // The same scores `bun run bench:colour` prints.
@@ -57,5 +57,37 @@ test("on log footage only the white balance and skin are fitted (#575, #577)", (
   expect(r.skipped).toEqual(["black point", "exposure", "saturation"]);
   expect(r.settings.exposure).toBeUndefined();
   // Read through its input, the same frames are Rec.709 and get the tone stages too.
-  expect(balance(asLog(base, "slog3"), "slog3").skipped).toEqual([]);
+  expect(balance(asLog(base, "slog3"), { input: "slog3" }).skipped).toEqual([]);
+});
+
+test("balance reads the clip through its grade and adds to it, nothing applied twice (#575)", () => {
+  // A balanced clip whose grade already brightens it a stop: balance takes the stop back.
+  const bright = balance(base, { exposure: 1 });
+  expect(bright.settings.exposure).toBeLessThan(0.5);
+  expect(bright.after.exposure).toBeLessThan(bright.before.exposure);
+  // A red gain the grade has, and the clip doesn't need, is taken back toward 1, as a reset.
+  const red = balance(base, { gainR: 1.3 });
+  expect(red.settings.gainR).toBeLessThan(1.2);
+  // A warm cast on top of the grade's own temperature: the fit adds to it.
+  const warm = degrade(base, CASES.warm_tungsten as NonNullable<(typeof CASES)["warm_tungsten"]>);
+  const t = balance(warm, { temperature: -10 }).settings.temperature;
+  expect(t).toBeLessThan(-10);
+  // A hue curve in the grade is kept: the skin stage is held back.
+  const flushed = degrade(base, CASES.flushed_skin as NonNullable<(typeof CASES)["flushed_skin"]>);
+  const curved = balance(flushed, { hueHue: "0.1/0.55 0.2/0.5" });
+  expect(curved.settings.hueHue).toBeUndefined();
+  expect(curved.skipped).toContain("skin");
+}, 60_000);
+
+test("strength takes a balance back toward the clip's grade; a skin bump stays in range (#575)", () => {
+  const s = scaleBalance(
+    { exposure: 1, temperature: -20, hueHue: "0.1/0.5 0.2/0.3" },
+    { exposure: 0.5 },
+    0.5,
+  );
+  expect(s).toEqual({ exposure: 0.75, temperature: -10, hueHue: "0.1/0.5 0.2/0.4" });
+  for (const p of (skinBump(0, 180)?.(1.5).hueHue ?? "").split(" ")) {
+    const y = Number(p.split("/")[1]);
+    expect(y >= 0 && y <= 1).toBe(true);
+  }
 });

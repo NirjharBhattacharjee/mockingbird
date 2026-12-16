@@ -6,16 +6,20 @@ import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Slider } from "./slider";
 
-/** What a match found, in a few words: how much closer the clip is, how sure that is, and where the match lives. */
+/**
+ * What a match found, in a few words: how much closer the clip is, how sure that is (when it
+ * estimated the reference's look at all), where the match lives, and what it left out and why.
+ */
 export function said(m: Matched): string[] {
   const { before, after } = m;
   const closer = before.sw > 0 ? Math.round((1 - after.sw / before.sw) * 100) : 0;
   const sure = Object.values(m.confidence);
-  const mean = sure.length ? sure.reduce((a, b) => a + b, 0) / sure.length : 0;
+  const mean = sure.reduce((a, b) => a + b, 0) / Math.max(1, sure.length);
   return [
     closer > 0 ? `${closer}% closer to the reference` : "No closer to the reference",
-    `${mean >= 0.7 ? "High" : mean >= 0.4 ? "Medium" : "Low"} confidence`,
+    ...(sure.length ? [`${mean >= 0.7 ? "High" : mean >= 0.4 ? "Medium" : "Low"} confidence`] : []),
     m.grade.lut ? "Part of it is in a LUT" : "All of it is in the settings",
+    ...m.notes,
   ];
 }
 

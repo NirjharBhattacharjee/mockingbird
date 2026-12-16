@@ -121,30 +121,51 @@ function stages(ref: BalanceRead, darkShare: number): [string, Fit, boolean][] {
   ];
 }
 
+const codes = (sample: V3[], f: (c: V3) => V3) =>
+  sample.map((c) => Math.round(16 + 219 * Math.min(1, Math.max(0, luma(f(c))))));
+
+/** Most pixels banding is read on: enough for 100 a level over all 219 of video's steps. */
+const BAND_PIXELS = 40000;
+
 /**
- * Up to 20,000 of `px`'s dark pixels (luma under 0.3), their luma put back
- * on 8-bit video's steps (219 of them), as the source stored it: a grade
- * that stretches them leaves gaps between the codes they land on.
+ * The pixels banding is read on (`bandsUnder`), their luma put back on 8-bit
+ * video's 219 steps, as the source stored it: a grade that stretches them
+ * leaves gaps between the codes they land on. The dark ones (luma under
+ * 0.3), where a stretch shows first, or all of them when the dark ones
+ * are too few to count their levels, as in a bright talking head.
  */
-export function darks(px: Float64Array): V3[] {
-  const out: V3[] = [];
+export function bandSample(px: ArrayLike<number>): V3[] {
+  const all: V3[] = [];
+  const dark: V3[] = [];
   for (let i = 0; i < px.length; i += 3) {
     const c = [px[i], px[i + 1], px[i + 2]] as V3;
     const y = luma(c);
-    if (y >= 0.3) continue;
     const step = Math.round(y * 219) / 219 - y;
-    out.push(c.map((v) => v + step) as V3);
+    const snapped = c.map((v) => v + step) as V3;
+    all.push(snapped);
+    if (y < 0.3) dark.push(snapped);
   }
-  const step = Math.max(1, out.length / 20000);
-  return Array.from(
-    { length: Math.floor(out.length / step) },
-    (_, k) => out[Math.floor(k * step)] as V3,
-  );
+  const spread = (use: V3[]) => {
+    const step = Math.max(1, use.length / BAND_PIXELS);
+    return Array.from(
+      { length: Math.floor(use.length / step) },
+      (_, k) => use[Math.floor(k * step)] as V3,
+    );
+  };
+  const darkOnes = spread(dark);
+  return Number.isNaN(banding(codes(darkOnes, (c) => c))) ? spread(all) : darkOnes;
 }
 
-/** `banding` of the dark pixels through `f`, read as 8-bit video luma codes. */
-export function bandsUnder(dark: V3[], f: (c: V3) => V3): number {
-  return banding(dark.map((c) => Math.round(16 + 219 * Math.min(1, Math.max(0, luma(f(c)))))));
+/**
+ * `banding` of `sample` through `f`, read as 8-bit video luma codes. Where
+ * `banding` can't tell (too few levels or pixels) the answer is explicit:
+ * 0 when the sample itself has no gradient to band (flat colours, as in
+ * colour bars), 1 when it has one and the grade flattened it.
+ */
+export function bandsUnder(sample: V3[], f: (c: V3) => V3): number {
+  const b = banding(codes(sample, f));
+  if (!Number.isNaN(b)) return b;
+  return Number.isNaN(banding(codes(sample, (c) => c))) ? 0 : 1;
 }
 
 /** The share of `px` that is dark (luma under 0.1). */
@@ -182,9 +203,9 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
     : [
         `Tone not matched: the ${which} reads as log and the other as Rec.709, and those differ by a conversion, not a grade. Set the ${which === "clip" ? "clip's `input` to its camera's log" : "reference to a Rec.709 picture"} and match again. Only the white balance and skin were matched.`,
       ];
-  const dark = darks(px);
-  const b0 = bandsUnder(dark, (c) => c);
-  const limit = Number.isNaN(b0) ? BANDING_MAX : Math.max(BANDING_MAX, b0 + 0.05);
+  // On all the clip's pixels given, as the residual check reads them, not the fit's fewer.
+  const dark = bandSample(clip.rgb);
+  const limit = Math.max(BANDING_MAX, bandsUnder(dark, (c) => c) + 0.05);
   const lost = (g: Partial<Grade>) => chromaLost(px, gradeAll(px, { ...GRADE_DEFAULTS, ...g }));
   // Each try must not band. Greying is judged on the whole chain, since a
   // later stage (colourfulness) can give back what an earlier one (a warmer

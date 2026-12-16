@@ -32,7 +32,7 @@ import {
 } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 import { at, check, lattice, regress } from "./lattice.ts";
-import { BANDING_MAX, bandsUnder, darks, globalMatch, LOST_MAX } from "./match-global.ts";
+import { BANDING_MAX, bandSample, bandsUnder, globalMatch, LOST_MAX } from "./match-global.ts";
 import { refine } from "./match-refine.ts";
 import { chromaLost, compare } from "./metrics.ts";
 import { holdSkin, type Plan, plan, transfer } from "./transfer.ts";
@@ -209,7 +209,7 @@ function fitMatch(reference: Samples, ref: Pixels, clip: Pixels, o: MatchOptions
     const full = res.lut;
     const want = new Float64Array(clip.n * 3);
     for (let i = 0; i < clip.n; i++) want.set(at(full, colour(clip.rgb, i)), i * 3);
-    const dark = darks(clip.rgb);
+    const dark = bandSample(clip.rgb);
     const bandLimit = Math.max(BANDING_MAX, bandsUnder(dark, global) + 0.05);
     const lostLimit = chromaLost(clip.rgb, graded) + LOST_MAX;
     const best = compare(asSamples(graded), reference).sw;

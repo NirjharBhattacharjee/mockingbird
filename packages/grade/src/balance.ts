@@ -31,15 +31,20 @@ import {
 import type { V3 } from "./inputs.ts";
 
 /** The settings balance sets. */
-export type Balance = Partial<
-  Pick<
-    Grade,
-    "temperature" | "tint" | "gainR" | "gainB" | "exposure" | "hueHue" | "saturation" | "liftM"
-  >
->;
+export const BALANCE_KEYS = [
+  "temperature",
+  "tint",
+  "gainR",
+  "gainB",
+  "exposure",
+  "hueHue",
+  "saturation",
+  "liftM",
+] as const;
+export type Balance = Partial<Pick<Grade, (typeof BALANCE_KEYS)[number]>>;
 
 export type BalanceResult = {
-  /** The fitted settings; put them over the clip's grade. */
+  /** The settings that changed from the clip's grade, resets to the default included; put them over it. */
   settings: Balance;
   footage: Footage;
   /** The stages held back because the picture isn't plainly Rec.709. */
@@ -67,10 +72,17 @@ export type Fit<R = BalanceRead> = (
  * `g^2.4` in light, temperature 100 doubles red against blue, tint 100
  * halves green. What's past ±100 goes on `gainR` and `gainB`.
  */
-const whiteBalance: Fit = ({ gains: [gr, gb] }) => {
+const whiteBalance: Fit = ({ gains: [gr, gb] }, now) => {
   if (Math.max(Math.abs(gr - 1), Math.abs(gb - 1)) < 0.01) return;
+  // What the grade so far does to red and blue, in the same units, so the fit adds to it.
+  const [k0, m0] = [(now.temperature ?? 0) / 100, (now.tint ?? 0) / 100];
+  const r0 = 0.5 * (k0 + m0) + 2.4 * Math.log2(now.gainR ?? 1);
+  const b0 = 0.5 * (m0 - k0) + 2.4 * Math.log2(now.gainB ?? 1);
   return (s) => {
-    const [lr, lb] = [gr, gb].map((g) => 2.4 * Math.log2(1 + (g - 1) * s)) as [number, number];
+    const [lr, lb] = [
+      r0 + 2.4 * Math.log2(1 + (gr - 1) * s),
+      b0 + 2.4 * Math.log2(1 + (gb - 1) * s),
+    ];
     const temperature = round(clampTo("temperature", 100 * (lr - lb)), 1);
     const tint = round(clampTo("tint", 100 * (lr + lb)), 1);
     const [k, m] = [temperature / 100, tint / 100];
@@ -94,7 +106,7 @@ export function skinBump(hue: number, target: number): ((s: number) => Partial<G
   return (s) => {
     const points: [number, number][] = [
       [(hue + 330) % 360, 0.5],
-      [hue, 0.5 - (d * s) / 120],
+      [hue, Math.min(1, Math.max(0, 0.5 - (d * s) / 120))],
       [(hue + 30) % 360, 0.5],
     ];
     points.sort((a, b) => a[0] - b[0]);
@@ -115,9 +127,10 @@ const saturation: Fit = ({ colourfulness: m }, now) => {
 };
 
 /** The 1st percentile down to 0.02 with a negative `liftM`, which keeps white. */
-const blackPoint: Fit = ({ black }) => {
+const blackPoint: Fit = ({ black }, now) => {
   if (black <= BLACK + 0.01) return;
-  return (s) => ({ liftM: round(clampTo("liftM", (s * (BLACK - black)) / (1 - black)), 3) });
+  const at = now.liftM ?? 0;
+  return (s) => ({ liftM: round(clampTo("liftM", at + (s * (BLACK - black)) / (1 - black)), 3) });
 };
 
 /**
@@ -167,11 +180,12 @@ export function fitStages<R>(
   read: (rgb: Float64Array) => R,
   error: (r: R) => number,
   ok: (g: Partial<Grade>) => boolean = () => true,
+  start: Partial<Grade> = {},
 ): Partial<Grade> {
   const errorOf = (b: Partial<Grade>) => error(read(graded(b)));
   const chain = (search: boolean): Partial<Grade> => {
-    let now: Partial<Grade> = {};
-    let best = errorOf({});
+    let now: Partial<Grade> = { ...start };
+    let best = errorOf(now);
     for (const fit of stages) {
       const at = fit(read(graded(now)), now);
       if (!at) continue;
@@ -192,25 +206,33 @@ export function fitStages<R>(
 }
 
 /**
- * Settings that balance `s`: its frames as they are, ungraded. `input` is
- * the clip's log input, if it has one; the fit is measured through it.
+ * Settings that balance `s`, its frames as they are, read through the
+ * clip's grade `base` (its log input, exposure, white balance...), so the
+ * fit adds to `base` and is measured as the render will show it. A
+ * `hueHue` curve in `base` is kept: the skin stage is held back then.
  */
-export function balance(s: Samples, input: Grade["input"] = "rec709"): BalanceResult {
+export function balance(s: Samples, base: Partial<Grade> = {}): BalanceResult {
   const px = some(s);
-  const graded = (b: Partial<Grade>) => gradeAll(px, { ...GRADE_DEFAULTS, input, ...b });
+  const from: Grade = { ...GRADE_DEFAULTS, ...base };
+  const graded = (b: Partial<Grade>) => gradeAll(px, { ...from, ...b });
   const start = graded({});
   const ft = footage(
     footageStats({ rgb: Float32Array.from(start), width: px.length / 3, height: 1, shots: [0] }),
   );
-  const stages = STAGES.filter(([, , tone]) => ft.kind === "display" || !tone);
+  const curved = from.hueHue !== GRADE_DEFAULTS.hueHue;
+  const stages = STAGES.filter(
+    ([name, , tone]) => (ft.kind === "display" || !tone) && !(curved && name === "skin"),
+  );
   const chosen = fitStages(
     graded,
     stages.map(([, fit]) => fit),
     readBalance,
     (r) => balanceErrors(r).total,
+    undefined,
+    from,
   );
   const settings = Object.fromEntries(
-    Object.entries(chosen).filter(([k, v]) => v !== GRADE_DEFAULTS[k as keyof Grade]),
+    BALANCE_KEYS.filter((k) => chosen[k] !== from[k]).map((k) => [k, chosen[k]]),
   ) as Balance;
   return {
     settings,
@@ -219,4 +241,28 @@ export function balance(s: Samples, input: Grade["input"] = "rec709"): BalanceRe
     before: balanceErrors(readBalance(start)),
     after: balanceErrors(readBalance(graded(settings))),
   };
+}
+
+/** `settings` taken back toward `base` by `strength` (0 to 1): numbers along the way, a skin bump's curve toward flat. */
+export function scaleBalance(settings: Balance, base: Partial<Grade>, strength: number): Balance {
+  if (strength >= 1) return settings;
+  const from: Grade = { ...GRADE_DEFAULTS, ...base };
+  const out: Balance = {};
+  for (const k of BALANCE_KEYS) {
+    const v = settings[k];
+    if (v === undefined) continue;
+    if (k === "hueHue")
+      out.hueHue = String(v)
+        .split(" ")
+        .map((p) => {
+          const [h, y] = p.split("/").map(Number) as [number, number];
+          return `${h}/${round(0.5 + (y - 0.5) * strength, 4)}`;
+        })
+        .join(" ");
+    else {
+      const a = from[k] as number;
+      out[k] = round(a + ((v as number) - a) * strength, 4);
+    }
+  }
+  return out;
 }

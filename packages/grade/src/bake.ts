@@ -283,6 +283,10 @@ export function gradeLut(g: Grade, looks?: string, dir = tmpdir(), luts?: string
 const quoted = (path: string) =>
   path.replace(/[\\':]/g, (c) => `\\${c}`).replace(/[\\'[\],;]/g, (c) => `\\${c}`);
 
+/** The YUV matrix a clip with log `input` is decoded with: Apple Log is BT.2020, the rest BT.709. */
+export const inputMatrix = (input: Grade["input"]): "bt709" | "bt2020" =>
+  input === "applelog" ? "bt2020" : "bt709";
+
 /**
  * The filters that apply a grade's LUT: the picture to RGB with its YUV
  * matrix spelled out (Rec.2020 for Apple Log, Rec.709 for the rest), the
@@ -298,7 +302,7 @@ export function gradeFilter(
   rgb = false,
 ): string {
   return [
-    `scale=in_color_matrix=${input === "applelog" ? "bt2020" : "bt709"}`,
+    `scale=in_color_matrix=${inputMatrix(input)}`,
     "format=gbrp16le",
     `lut3d=file=${quoted(lut)}:interp=${interp}`,
     finish,

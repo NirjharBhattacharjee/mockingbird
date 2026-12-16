@@ -103,7 +103,8 @@ Start with `color_match` without a `reference` (`{clip, base}`, `base` the
 clip's grade now). It fits white balance, the black point, exposure, skin's
 hue and saturation by grading the clip and measuring again, and answers
 with the clip's new `grade` as `effect`, its `footage` verdict and the
-errors before and after. Read `held_back`: on log or can't-tell footage it
+errors before and after; it adds to what `base` sets, and `strength` below 1
+takes some back. Read `held_back`: on log or can't-tell footage it
 leaves exposure, black point and saturation alone, so settle `input` first
 (section 0). Then check it the way you'd check your own grade, with
 `scopes` and a still: it reads colour bars, graphics and a vivid look as

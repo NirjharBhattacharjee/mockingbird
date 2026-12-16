@@ -104,6 +104,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     );
     expect(found).toContain("74% closer to the reference");
     expect(found).toContain("confidence");
+    expect(found).toContain("The colour transfer is mixed in at 100% over the global match.");
     // Shown, not saved: no op yet, and the player's still is the matched grade.
     expect(await ops(page)).toEqual([]);
     await page.until(`document.body.textContent.includes("Match not kept yet")`);

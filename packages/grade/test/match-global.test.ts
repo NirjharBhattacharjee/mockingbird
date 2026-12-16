@@ -4,7 +4,7 @@ import type { BalanceRead } from "../src/balance-read.ts";
 import { GRADE_DEFAULTS, type Grade } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
 import { matchSamples } from "../src/match.ts";
-import { BANDING_MAX, bandsUnder, darks, distance, LIFT_MAX } from "../src/match-global.ts";
+import { BANDING_MAX, bandSample, bandsUnder, distance, LIFT_MAX } from "../src/match-global.ts";
 import { chromaLost, read } from "../src/metrics.ts";
 import { random } from "../src/stats.ts";
 import { H, rendered, samplesOf, W } from "./match-frames.ts";
@@ -56,7 +56,7 @@ test("a film with no blue: the backdrop doesn't band and the suit stays blue (#5
   expect(chromaLost(clip.rgb, out.rgb)).toBeLessThan(0.1);
   const g = { ...GRADE_DEFAULTS, ...r.grade } as Grade;
   const lib = r.cube ? parseCube(r.cube) : undefined;
-  const dark = darks(Float64Array.from(clip.rgb));
+  const dark = bandSample(Float64Array.from(clip.rgb));
   expect(bandsUnder(dark, (c) => gradePixel(c, g, undefined, lib))).toBeLessThan(
     BANDING_MAX + 0.05,
   );
@@ -87,4 +87,22 @@ test("the means count a dark clip's cast, not its level: warming it is closer to
   expect(distance(film, read([0.08, 0.072, 0.057]))).toBeLessThan(
     distance(film, read([0.073, 0.072, 0.073])),
   );
+});
+
+test("banding is read on a bright clip too, and says 0 only when there's no gradient to band (#574)", () => {
+  // A bright smooth wall, no dark pixels at all: luma 0.5 to 0.8.
+  const ramp = Float64Array.from(
+    { length: 60000 * 3 },
+    (_, i) => 0.5 + (0.3 * Math.floor(i / 3)) / 60000,
+  );
+  const stretch = (c: V3) => c.map((v) => 0.65 + 3 * (v - 0.65)) as V3;
+  const sample = bandSample(ramp);
+  expect(bandsUnder(sample, (c) => c)).toBeLessThan(0.05);
+  expect(bandsUnder(sample, stretch)).toBeGreaterThan(BANDING_MAX);
+  // Flat colours have nothing to band; a grade that flattens a gradient reads as banded.
+  const flat = bandSample(
+    Float64Array.from({ length: 3000 }, (_, i) => [0.2, 0.6, 0.9][i % 3] as number),
+  );
+  expect(bandsUnder(flat, stretch)).toBe(0);
+  expect(bandsUnder(sample, () => [0.5, 0.5, 0.5])).toBe(1);
 });
