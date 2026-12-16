@@ -1,28 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { gradePixel, parseCube } from "../src/bake.ts";
 import { displayToOklab, hueDelta, toLch } from "../src/colour.ts";
 import { GRADE_DEFAULTS, type Grade, type MatchResult, type Samples } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
 import { matchSamples } from "../src/match.ts";
 import { compare } from "../src/metrics.ts";
-import { frame, gradeSamples, look, samplesOf, W } from "./match-frames.ts";
+import { frame, gradeSamples, look, rendered, samplesOf, W } from "./match-frames.ts";
 
 // A match reads 10k to 40k pixels and fits two LUTs: seconds, not milliseconds.
 const SLOW = 60_000;
 const WHEEL_KEYS = ["shadowA", "shadowB", "midA", "midB", "highA", "highB"] as const;
 
 const clip = samplesOf([frame(1)]);
-
-/** `s` as the render would grade it with the match's result. */
-function rendered(s: Samples, r: MatchResult): Samples {
-  const g = { ...GRADE_DEFAULTS, ...r.grade } as Grade;
-  const lib = r.cube ? parseCube(r.cube) : undefined;
-  const rgb = new Float32Array(s.rgb.length);
-  for (let i = 0; i < rgb.length; i += 3)
-    rgb.set(gradePixel([s.rgb[i], s.rgb[i + 1], s.rgb[i + 2]] as V3, g, undefined, lib), i);
-  return { ...s, rgb };
-}
 
 function healthy(r: MatchResult) {
   expect(r.checks.folds).toBe(0);

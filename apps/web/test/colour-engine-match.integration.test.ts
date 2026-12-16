@@ -114,6 +114,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           residual: { mean: 1, p95: 2, max: 3 },
           confidence: { skin: 0.8, blacks: 0.9 },
           checks: { monotone: true, folds: 0, maxSlope: 2, maxShift: 0.1 },
+          notes: [],
           before: { sw: 9 },
           after: { sw: 3 },
         } as never;

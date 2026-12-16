@@ -1,14 +1,19 @@
 /**
- * The reference match (#561, docs/COLOUR.md §8): a reference's frames and a
- * clip's frames to a grade. Estimate the reference's grade apart from its
+ * The reference match (#561, #574, docs/COLOUR_MATCH.md): a reference's
+ * frames and a clip's frames to a grade. First a few global numbers in a
+ * closed loop (`match-global.ts`). Then, on what that leaves, the
+ * distribution transfer: estimate the reference's grade apart from its
  * content (`estimate.ts`), move the clip's colours in closed form
  * (`transfer.ts`), refine on the palettes when that helps
- * (`match-refine.ts`), fit a smooth 33³ LUT to the moved colours
- * (`lattice.ts`), and in `editable` mode read it back as settings and a
- * residual LUT (`fit.ts`).
+ * (`match-refine.ts`) and fit a smooth 33³ LUT to the moved colours
+ * (`lattice.ts`), kept at the strength that brings the clip closest
+ * without banding it or losing its vivid colour, or not at all. In
+ * `editable` mode the whole match is read back as settings and a residual
+ * LUT (`fit.ts`).
  */
 import { createHash } from "node:crypto";
 import { gradePixel, type Lut } from "./bake.ts";
+import { gradeAll } from "./balance.ts";
 import { displayToOklab, oklabToDisplay } from "./colour.ts";
 import { type Pixels, pixels, r9 } from "./estimate.ts";
 import { editable, spread } from "./fit.ts";
@@ -27,8 +32,9 @@ import {
 } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 import { at, check, lattice, regress } from "./lattice.ts";
+import { BANDING_MAX, bandSample, bandsUnder, globalMatch, LOST_MAX } from "./match-global.ts";
 import { refine } from "./match-refine.ts";
-import { compare } from "./metrics.ts";
+import { chromaLost, compare } from "./metrics.ts";
 import { holdSkin, type Plan, plan, transfer } from "./transfer.ts";
 
 /** `o` filled in from the defaults; an error naming any option out of its range. */
@@ -102,39 +108,55 @@ function through(s: Samples, f: Lut): Samples {
   return { ...s, rgb };
 }
 
-/** Each moved clip colour as display RGB, unclipped, skin held. */
-function held(pl: Plan, clip: Pixels, moved: Float64Array): Float64Array {
+/** `rgb` (display, three numbers a pixel) as one-row `Samples`. */
+const asSamples = (rgb: Float64Array): Samples => ({
+  rgb: Float32Array.from(rgb),
+  width: rgb.length / 3,
+  height: 1,
+  shots: [0],
+});
+
+/** Each colour (display RGB) with skin held against the clip's colour as read. */
+function held(pl: Plan, clip: Pixels, out: Float64Array): Float64Array {
   const ys = new Float64Array(clip.n * 3);
   for (let i = 0; i < clip.n; i++)
-    ys.set(oklabToDisplay(holdSkin(pl, colour(clip.lab, i), colour(moved, i))).map(r9), i * 3);
+    ys.set(
+      oklabToDisplay(holdSkin(pl, colour(clip.lab, i), displayToOklab(colour(out, i)))).map(r9),
+      i * 3,
+    );
   return ys;
 }
 
 /**
- * The match as a 33³ LUT: the closed form, refined on the palettes when that
- * brings the two closer, fitted by lattice regression with the closed form
- * where the clip has no colours. A fit that still folds after the
- * regression's refits falls back a step: without the refinement (its moves
- * can disagree between nearby clusters), then to the closed form alone
- * sampled on the lattice (no skin hold), whichever folds least.
+ * The distribution transfer as a 33³ LUT: the closed form, refined on the
+ * palettes when that brings the two closer, fitted by lattice regression
+ * with the closed form where the clip has no colours. A fit that still
+ * folds after the regression's refits falls back a step: without the
+ * refinement (its moves can disagree between nearby clusters), then to the
+ * closed form alone sampled on the lattice (no skin hold), whichever folds
+ * least.
  */
-function fitMatch(ref: Pixels, clip: Pixels, o: MatchOptions) {
-  const pl = plan(ref, clip, o);
+function transferLut(pl: Plan, ref: Pixels, clip: Pixels, o: MatchOptions) {
   const moved = new Float64Array(clip.n * 3);
   for (let i = 0; i < clip.n; i++) moved.set(transfer(pl, colour(clip.lab, i)), i * 3);
+  const shown = (lab: Float64Array) => {
+    const out = new Float64Array(lab.length);
+    for (let i = 0; i < clip.n; i++) out.set(oklabToDisplay(colour(lab, i)), i * 3);
+    return out;
+  };
   const prior = (x: V3) => oklabToDisplay(transfer(pl, displayToOklab(x)));
   const better = refine(moved, clip.w, ref.lab, ref.w, o.contentTolerance);
   // One try for the refinement: one that folds is dropped rather than smoothed.
   let fit = regress(
     clip.rgb,
-    held(pl, clip, better ?? moved),
+    held(pl, clip, shown(better ?? moved)),
     clip.w,
     prior,
     o.smoothness,
     better ? 0 : 3,
   );
   if (better && fit.checks.folds)
-    fit = regress(clip.rgb, held(pl, clip, moved), clip.w, prior, o.smoothness);
+    fit = regress(clip.rgb, held(pl, clip, shown(moved)), clip.w, prior, o.smoothness);
   if (fit.checks.folds) {
     const free = lattice(33, prior);
     const checks = check(free);
@@ -144,7 +166,78 @@ function fitMatch(ref: Pixels, clip: Pixels, o: MatchOptions) {
         lut: { size: 33, data: free.data.map((v) => r9(Math.min(1, Math.max(0, v)))) },
       };
   }
-  return { ...fit, confidence: pl.confidence };
+  return fit;
+}
+
+/** How much of the distribution transfer is tried over the global match. */
+const RESIDUAL = [1, 0.75, 0.5, 0.25];
+
+/** Why each strength failed, said once when it's the same reason at all of them. */
+function said(why: string[]): string {
+  const tails = why.map((w) => w.slice(w.indexOf(" it ")));
+  return why.length === RESIDUAL.length && tails.every((t) => t === tails[0])
+    ? `at every strength from ${pct(RESIDUAL[0] ?? 1)} to ${pct(RESIDUAL.at(-1) ?? 1)}${tails[0]}`
+    : why.join(", ");
+}
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/**
+ * The match as a 33³ LUT. First the global match (`globalMatch`). Then the
+ * distribution transfer, mixed over it at the strength in `RESIDUAL` that
+ * brings the clip closest to the reference, refused at any strength that
+ * bands the clip's dark gradients past `BANDING_MAX` or loses over 5% more
+ * of its vivid colour than the global match does; at full strength it's the
+ * transfer alone. Tone isn't matched across log and Rec.709. Skin is held
+ * against the clip as read, so `skinLock` counts the global match's moves.
+ */
+function fitMatch(reference: Samples, ref: Pixels, clip: Pixels, o: MatchOptions) {
+  const gm = globalMatch(reference, asSamples(clip.rgb));
+  const g = { ...GRADE_DEFAULTS, ...gm.settings } as Grade;
+  const global = (c: V3) => gradePixel(c, g);
+  const graded = gradeAll(clip.rgb, g);
+  const pl = plan(ref, clip, o);
+  const notes = [...gm.notes];
+  let kept = 0;
+  let res: ReturnType<typeof transferLut> | undefined;
+  const blend = (t: number, lut: Lut) => (c: V3) => {
+    const a = global(c);
+    const b = at(lut, c);
+    return a.map((v, i) => v + t * ((b[i] as number) - v)) as V3;
+  };
+  if (gm.tone) {
+    res = transferLut(pl, ref, clip, o);
+    const full = res.lut;
+    const want = new Float64Array(clip.n * 3);
+    for (let i = 0; i < clip.n; i++) want.set(at(full, colour(clip.rgb, i)), i * 3);
+    const dark = bandSample(clip.rgb);
+    const bandLimit = Math.max(BANDING_MAX, bandsUnder(dark, global) + 0.05);
+    const lostLimit = chromaLost(clip.rgb, graded) + LOST_MAX;
+    const best = compare(asSamples(graded), reference).sw;
+    const why: string[] = [];
+    for (const t of RESIDUAL) {
+      const rgb = graded.map((v, i) => v + t * ((want[i] as number) - v));
+      const sw = compare(asSamples(rgb), reference).sw;
+      const [bands, lost] = [bandsUnder(dark, blend(t, full)), chromaLost(clip.rgb, rgb)];
+      if (sw >= best - 1e-6) why.push(`at ${pct(t)} it wasn't closer`);
+      else if (bands > bandLimit) why.push(`at ${pct(t)} it banded the dark gradients`);
+      else if (lost > lostLimit) why.push(`at ${pct(t)} it lost ${pct(lost)} of the vivid colour`);
+      else {
+        kept = t;
+        break;
+      }
+    }
+    notes.push(
+      kept
+        ? `The colour transfer is mixed in at ${pct(kept)} over the global match.`
+        : `The colour transfer is left out and only the global match kept: ${said(why)}.`,
+    );
+  }
+  if (res && kept === 1) return { ...res, confidence: pl.confidence, notes };
+  const f = res && kept ? blend(kept, res.lut) : global;
+  const lut = lattice(33, (c) =>
+    oklabToDisplay(holdSkin(pl, displayToOklab(c), displayToOklab(f(c)))),
+  );
+  return { lut, checks: check(lut), confidence: res ? pl.confidence : {}, notes };
 }
 
 /**
@@ -161,7 +254,7 @@ export function matchSamples(
   const o = options(options_);
   const ref = pixels(reference);
   const cl = pixels(clip);
-  const { lut: full, checks, confidence } = fitMatch(ref, cl, o);
+  const { lut: full, checks, confidence, notes } = fitMatch(reference, ref, cl, o);
   const colours = { rgb: cl.rgb, w: cl.w };
   let settings: Partial<Grade> = {};
   let lut: Lut | undefined = full;
@@ -197,6 +290,7 @@ export function matchSamples(
     residual,
     confidence,
     checks,
+    notes,
     before: compare(clip, reference),
     after: compare(through(clip, final), reference),
   };

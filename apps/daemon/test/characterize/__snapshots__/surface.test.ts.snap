@@ -753,7 +753,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "export",
   },
   {
-    "description": "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, and how far skin sits from the skin-tone line, each with its unit. \`targets: true\` adds what a graded talking head usually shows beside each number. \`from\`/\`to\` (seconds) measure one stretch; it samples up to 60 frames. \`grade\` (the \`grade\` effect's settings) measures the picture as that grade leaves it, before you save it. \`detail: true\` adds each RGB channel's 1st and 99th percentile (where blacks and whites lean), each zone's mean in Oklab, and twelve hue sectors with their chroma. \`reference\` ({ path, from?, to? }, a video or still) compares the picture with it in words you can act on, such as 'shadows: hue 11° toward green, 0.012 less chroma', with distances in JNDs and the aims for a match. \`images: true\` writes the waveform, RGB parade, vectorscope (with the skin-tone line) and histogram as PNGs and lists their paths.",
+    "description": "Measure a video's picture, as a colourist reads the scopes, since you can't judge a grade from a few stills: mean and 5th to 95th percentile luma, the histogram's shadows, mids and highlights, crushed blacks and clipped whites, mean saturation, how far skin sits from the skin-tone line, each with its unit, and whether the footage looks like log, Rec.709 or can't be told apart (then ask the user; never guess). \`targets: true\` adds what a graded talking head usually shows beside each number. \`from\`/\`to\` (seconds) measure one stretch; it samples up to 60 frames. \`grade\` (the \`grade\` effect's settings) measures the picture as that grade leaves it, before you save it. \`detail: true\` adds each RGB channel's 1st and 99th percentile (where blacks and whites lean), each zone's mean in Oklab, and twelve hue sectors with their chroma. \`reference\` ({ path, from?, to? }, a video or still) compares the picture with it in words you can act on, such as 'shadows: hue 11° toward green, 0.012 less chroma', with distances in JNDs and the aims for a match. \`images: true\` writes the waveform, RGB parade, vectorscope (with the skin-tone line) and histogram as PNGs and lists their paths.",
     "inputSchema": {
       "properties": {
         "detail": {
@@ -818,7 +818,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "scopes",
   },
   {
-    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also \`residual\` (ΔE2000 between the settings alone and the full match: small means the settings are the match), \`confidence\` of each estimate (low where the reference's shots disagree, so check those by eye), \`checks\` of the LUT, and \`before\` and \`after\` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. Measure the result with \`scopes\` (its \`grade\`, and \`reference\`) before you save it. \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds.",
+    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: first a few global numbers (white balance, black point, median, colourfulness, skin's hue), then the reference's colour distribution only as far as it brings the clip closer without banding its dark gradients or greying its vivid colours; as settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also \`residual\` (ΔE2000 between the settings alone and the full match: small means the settings are the match), \`confidence\` of each estimate (low where the reference's shots disagree, so check those by eye), \`checks\` of the LUT, and \`before\` and \`after\` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. \`notes\` says what was left out and why. Measure the result with \`scopes\` (its \`grade\`, and \`reference\`) and look at a frame of it beside the reference before you save it. \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds. Leave out \`reference\` to balance the clip instead: white balance (\`temperature\`, \`tint\`, past their range \`gainR\`/\`gainB\`), the black point (\`liftM\`), exposure, skin's hue (a \`hueHue\` bump) and saturation, each fitted by grading the clip and measuring it again, kept only where it helps; \`footage\` says whether it reads as log, and on log or can't-tell footage exposure, black point and saturation are held back. The clip is read through \`base\` and the settings add to it; its \`effect\` is \`base\` with them over it, and \`strength\` takes some back.",
     "inputSchema": {
       "properties": {
         "base": {
@@ -861,7 +861,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "string",
         },
         "reference": {
-          "description": "The look to match: a video (its shots are read) or a still",
+          "description": "The look to match: a video (its shots are read) or a still. Leave it out to balance the clip",
           "properties": {
             "from": {
               "description": "Start, in seconds of the file",
@@ -901,7 +901,6 @@ exports[`every tool's name, description and input schema 1`] = `
         },
       },
       "required": [
-        "reference",
         "clip",
       ],
       "type": "object",
@@ -1999,7 +1998,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
     "reply": {
       "content": [
         {
-          "text": "reference needs a \`path\`.",
+          "text": "clip needs a \`path\`.",
           "type": "text",
         },
       ],
@@ -2019,7 +2018,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
     "reply": {
       "content": [
         {
-          "text": "reference needs a \`path\`.",
+          "text": "clip needs a \`path\`.",
           "type": "text",
         },
       ],

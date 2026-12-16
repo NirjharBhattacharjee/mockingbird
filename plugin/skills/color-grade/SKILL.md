@@ -49,7 +49,12 @@ every other number is read off the wrong picture. Ask the user which camera
 and profile if the file doesn't say (nothing guesses it): `slog3` (Sony
 S-Log3, S-Gamut3.Cine), `vlog` (Panasonic), `clog3` (Canon Log 3), `logc3`
 (ARRI LogC3, EI 800), `applelog` (iPhone Apple Log). Anything else is
-`rec709`. Measure with `scopes` and `grade: {input}` before anything else.
+`rec709`. `scopes` ends with a `footage` line read from the picture's
+shape: `log` (ask which camera, since the shape doesn't say, and set
+`input`), `Rec.709` (leave `input`), or can't tell: a very flat Rec.709
+grade and dark log measure the same, so ask the user and don't guess.
+Measure with `scopes` and `grade: {input}` before anything else; the
+`footage` line then reads Rec.709.
 
 An HDR source from a phone is brought to SDR before anything else
 (MCP.md, HDR sources), so grade the picture `scopes` reports. Don't
@@ -77,10 +82,11 @@ Write down, per clip:
 | skin | within 5° of the skin-tone line |
 | blacks and whites' tint (`detail`) | the three channels' 1st percentiles close together, and the 99th too, unless the look wants a tint |
 
-`skin` counts every skin-coloured pixel. With no face in the `frames`,
-it's reading wood, sand or a brown sign, so ignore it for that shot. With
-a face and a lot of brown behind it, the number mixes the two: treat it as
-a rough guide, and judge the face in `frames`.
+`skin` counts the pixels on the skin locus, a narrow band that leaves out
+wood, sand, khaki and amber, but not every dark brown (a brown sign can
+read as skin). With no face in the `frames`, ignore it for that shot. With
+a face and dark brown behind it, treat the number as a rough guide, and
+judge the face in `frames`.
 
 Low saturation can be the brief: black and white, night, or the `faded`
 look. Then keep it, skip the saturation range here and in step 2, and
@@ -92,6 +98,20 @@ fault, and there's often no skin to read. Grade the webcam or the face in them, 
 one, and leave the screen's colours alone.
 
 ## 2. Balance
+
+Start with `color_match` without a `reference` (`{clip, base}`, `base` the
+clip's grade now). It fits white balance, the black point, exposure, skin's
+hue and saturation by grading the clip and measuring again, and answers
+with the clip's new `grade` as `effect`, its `footage` verdict and the
+errors before and after; it adds to what `base` sets, and `strength` below 1
+takes some back. Read `held_back`: on log or can't-tell footage it
+leaves exposure, black point and saturation alone, so settle `input` first
+(section 0). Then check it the way you'd check your own grade, with
+`scopes` and a still: it reads colour bars, graphics and a vivid look as
+oversaturated and lowers `saturation` (put it back), a strong cast can
+leave a `tint` the picture doesn't need, and strongly flushed skin can read
+as warm light and cool the frame. Fix what's off by hand with the steps
+below.
 
 One `grade` per clip, set from its numbers, in the order a colourist works:
 light, then tone, then colour. Change one thing and measure again with
@@ -175,6 +195,14 @@ The user gives a frame, a still or a video that has the look they want
      rather than trust them.
    - `checks`: `folds` over 0 or `monotone: false` means the LUT bends the
      picture; raise `smoothness` and match again.
+   - `notes`: what the match left out and why. "Tone not matched" means one
+     picture reads as log and the other as Rec.709: set the clip's `input`
+     (or use a Rec.709 reference) and match again. "The colour transfer is
+     left out" means copying the reference's colours would have banded the
+     clip's dark gradients or greyed its vivid colours (a blue suit matched
+     to a film with no blue), so only the global numbers moved. A lower
+     `after` distance never makes up for that: look at a frame of the
+     result beside the reference before you save it.
 5. **Adjust.** `contentTolerance` up when the reference shows other things
    than the clip (a green field in the reference makes the clip's grass too
    green at 0, and ignores it at 1); `skinLock` (degrees skin's hue may move,

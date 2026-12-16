@@ -72,6 +72,8 @@ export type MatchResult = {
   confidence: Record<string, number>;
   /** The fitted LUT's health: grey stays in order, no cell turns inside out. */
   checks: { monotone: boolean; folds: number; maxSlope: number; maxShift: number };
+  /** What the match left out and why, in words: tone across log and Rec.709, the colour transfer's strength. */
+  notes: string[];
   /** The clip against the reference before the match and after it. */
   before: Metrics;
   after: Metrics;

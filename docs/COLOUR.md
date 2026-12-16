@@ -126,6 +126,30 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later.
 
+**Is it log?** `footage.ts` (#577, ported from color-grade-ai's
+`footage_type.py`) reads it from the picture's shape, and `scopes` reports
+it. Four signs of log, on luma as lut3d sees it: blacks above 0.03, the 99th
+percentile under 0.80, the 1st to 99th under 0.55 apart, mean purity
+`1 − min/max` under 0.35. Under three of them it's Rec.709. With three or
+four and the median past 0.52 of the way from the 1st percentile to the
+99th, it's log: a log curve spends its code values on the shadows, which no
+linear remap of Rec.709 does (it stays at 0.45). With three or four and a
+median lower than that, a very flat Rec.709 grade and underexposed log
+measure the same, so it's ambiguous and the user says which.
+color-grade-ai's black sign is 0.06 on its own synthetic log (the code
+value over 1023); as a player shows it, S-Log3 and LogC3 black sit at 0.036,
+so that threshold called them Rec.709 from grey up. The scene in
+`packages/grade/test/scenes.ts`, through each curve's inverse:
+
+| Input | 2 stops under | 1 under | At grey | 1 over | 2 over |
+|---|---|---|---|---|---|
+| `slog3` | ambiguous | log | log | log | log |
+| `vlog`, `logc3`, `applelog` | ambiguous | ambiguous | log | log | log |
+| `clog3` | ambiguous | ambiguous | ambiguous | log | log |
+
+The scene and its eleven defects in Rec.709 (casts, under, over, milky,
+washed out, oversaturated), and the colour-bars fixture, all read Rec.709.
+
 ## 4. The LUT and the filter
 
 `gradeLut` writes the `.cube` to the temp folder as
@@ -165,6 +189,8 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 
 - **`render`** asks the catalog for each clip's filter, as for every effect.
   A graded clip's graph has one `lut3d`.
+- **`color_match` without a reference** balances a clip: settings fitted by
+  grading it and measuring again ([COLOUR_BALANCE.md](./COLOUR_BALANCE.md)).
 - **`scopes`** takes `grade`, the effect's settings without its name, and
   measures the picture through it, so the agent can check a grade before it
   saves it.
@@ -261,7 +287,14 @@ gives the clip the reference's look (#561). `matchSamples` in
 `packages/grade/src/match.ts` does the maths on frames; `matchFiles` in
 `apps/daemon/src/colour/match.ts` reads up to 60 reference frames spread
 over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
-`correction(base)`. It saves the LUT it makes to the library.
+`correction(base)`, in 16-bit RGB. It saves the LUT it makes to the library.
+
+Since #574 a global match comes first: black point, median, white balance,
+colourfulness and skin moved toward the reference's in a closed loop. The
+steps below then run as a residual, mixed in only as far as they bring the
+clip closer without banding its dark gradients or greying its vivid
+colours, and tone isn't matched between log and Rec.709. The result's
+`notes` say what was left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
 
 1. **Read the look apart from the content** (`estimate.ts`). Pixels in
    Oklab, weighted by k-means (k 12) so no one colour rules. For each shot
@@ -307,18 +340,11 @@ look as the reference, a match took 7 to 8 s. About 4 s of that is the
 before and after `compare` (section 9). The sliced distance to the
 reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 
-The test that matters is a different film's look on a different clip. The
-reference is 10 s of Tears of Steel as it is, and the clips are a NASA
-interview (public domain, Wikimedia Commons) and the colour-bars fixture. Left
-to right, reference, before, after:
-
-![A NASA interview matched to Tears of Steel](assets/colour/match-nasa.png)
-![The colour-bars fixture matched to Tears of Steel](assets/colour/match-fixture.png)
-
-The interview went from 11.6 to 1.8 JNDs in 4.4 s; the bars from 18.9 to 3.1
-in 6.6 s. The interview's blue flight suit turns grey, because the reference
-has no saturated blue to match, and lifting its near-black backdrop shows the
-source's 8-bit banding. Check both by eye.
+The test that matters is a different film's look on a different clip: a
+NASA interview and the colour-bars fixture matched to Tears of Steel.
+Before #574 the interview's blue suit went grey and its near-black
+backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results) has the
+numbers and stills, before and after.
 
 ## 9. Scopes and match metrics
 
@@ -336,10 +362,20 @@ the same numbers; 60 + 30 frames of 256-wide 720p film compare in about
 | `swGrade` | The same after a systematic resample that gives each k-means cluster (k 12, seed 1) the square root of its share |
 | `tone` | W1 and Kolmogorov-Smirnov on L; `curveDist` is W1 with the medians lined up |
 | `zones` | Means under `zoneWeights`; Δhue is counter-clockwise positive |
-| `skin` | Pixels `isSkin` picks, 1% of the picture at least in both |
+| `skin` | Pixels on the skin locus (`isSkinRgb`, below), 1% of the picture at least in both |
 | `palette` | k-means k 6, seed 1; EMD solved exactly (successive shortest paths) with ΔE2000 cost; unmatched over ΔE2000 10 |
 | `colourfulness` | Hasler and Süsstrunk's M on 0-1 display RGB |
 | `de00` | Paired only: ΔE2000 per pixel over the same draw |
+
+**Skin** (`colour.ts`, ported from color-grade-ai's `grade_metrics.py`, #576)
+is an ellipse in BT.601 Cb and Cr (0-255) round (112, 149), 17 along the
+line skin of every tone lies on and 8 across it toward flushed skin, 4.5
+toward wood, khaki and amber, at luma 0.10 to 0.96. `scopes`' skin share, the
+metrics, the match's skin cue and its skin hold all use it. On twelve skin
+tones and ten warm surfaces that aren't skin, it keeps 10 of the 12 (a light
+flushed and a sunburnt tone fall just outside) and leaves out 9 of the 10 (a
+dark brown sign gets in). The OkLCh box it replaced kept 11 and left out 7,
+and `scopes`' old vectorscope test kept 12 and left out 3.
 
 Six colours summarise footage well but not colour bars: on the fixture
 clip, k-means splits eight bars differently in each picture, and the

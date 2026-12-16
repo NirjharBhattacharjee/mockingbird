@@ -5,7 +5,9 @@
  * read the picture in Oklab (#564).
  */
 import type { Metrics, Samples, Zone } from "@mockingbird/grade";
-import { displayToOklab, toLch } from "@mockingbird/grade/colour";
+import { displayToOklab, isSkinRgb, SKIN_MIN, toLch } from "@mockingbird/grade/colour";
+import { type Footage, footage, footageWords, shape } from "@mockingbird/grade/footage";
+import type { V3 } from "@mockingbird/grade/inputs";
 import { compare, read } from "@mockingbird/grade/metrics";
 import { quantiles } from "@mockingbird/grade/stats";
 import { samples } from "./samples.ts";
@@ -29,9 +31,11 @@ export type Scopes = {
   clipped: number;
   /** Mean chroma, 0-1. */
   saturation: number;
-  /** Share of pixels that look like skin, and their mean hue's distance from the skin-tone line (+ toward yellow, - toward red). */
+  /** Share of pixels on the skin locus (`isSkinRgb`), and their mean hue's distance from the skin-tone line (+ toward yellow, - toward red). */
   skin: number;
   skinOffset: number | undefined;
+  /** Log or Rec.709, from the picture's shape (#577). */
+  footage: Footage;
 };
 
 /** Measures `pixels`, frames of YUV 4:4:4 planes at `width`x`height`. */
@@ -42,6 +46,7 @@ export function measure(pixels: Uint8Array, width: number, height: number): Scop
   let chroma = 0;
   let skin = 0;
   let skinAngle = 0;
+  let purity = 0;
   for (let f = 0; f < frames; f++) {
     const y0 = f * plane * 3;
     for (let i = 0; i < plane; i++) {
@@ -51,14 +56,14 @@ export function measure(pixels: Uint8Array, width: number, height: number): Scop
       lumas[y] = (lumas[y] as number) + 1;
       const sat = Math.min(1, Math.hypot(u, v) / 112);
       chroma += sat;
-      const level = (y - 16) / 219;
-      if (sat > 0.05 && level > 0.15 && level < 0.95) {
-        const hue = (Math.atan2(v, u) * 180) / Math.PI;
-        const off = hue - SKIN_LINE;
-        if (Math.abs(off) < 25) {
-          skin++;
-          skinAngle += off;
-        }
+      // Back to display RGB, taking the YUV as BT.709 video range, for `isSkinRgb`.
+      const [l, pb, pr] = [(y - 16) / 219, u / 224, v / 224];
+      const rgb: V3 = [l + 1.5748 * pr, l - 0.1873 * pb - 0.4681 * pr, l + 1.8556 * pb];
+      const top = Math.max(...rgb);
+      if (top > 1e-6) purity += 1 - Math.max(0, Math.min(...rgb)) / top;
+      if (isSkinRgb(rgb)) {
+        skin++;
+        skinAngle += (Math.atan2(v, u) * 180) / Math.PI - SKIN_LINE;
       }
     }
   }
@@ -94,6 +99,7 @@ export function measure(pixels: Uint8Array, width: number, height: number): Scop
     saturation: chroma / total,
     skin: skin / total,
     skinOffset: skin ? skinAngle / skin : undefined,
+    footage: footage(shape(percentile(0.01), percentile(0.5), percentile(0.99), purity / total)),
   };
 }
 
@@ -107,7 +113,7 @@ const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 export function report(s: Scopes, where: string, targets = false): string {
   const aim = (text: string) => (targets ? ` (aim: ${text})` : "");
   const skin =
-    s.skinOffset === undefined || s.skin < 0.01
+    s.skinOffset === undefined || s.skin < SKIN_MIN
       ? "skin: too little in frame to judge"
       : `skin: ${pct(s.skin)} of the picture, its hue ${Math.abs(s.skinOffset).toFixed(1)}° ${s.skinOffset >= 0 ? "toward yellow" : "toward red"} of the skin-tone line${aim("within 5°")}`;
   return [
@@ -117,6 +123,7 @@ export function report(s: Scopes, where: string, targets = false): string {
     `crushed blacks ${pct(s.crushed)}, clipped whites ${pct(s.clipped)} of pixels${aim("each under 1%")}`,
     `saturation (0-1): mean ${s.saturation.toFixed(2)}${aim("about 0.15 to 0.35; under 0.08 looks washed out")}`,
     skin,
+    footageWords(s.footage),
   ].join("\n");
 }
 

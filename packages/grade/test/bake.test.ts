@@ -153,6 +153,10 @@ test("a look is mixed in by lookMix, and the LUT's file is named by its hash", (
     const f = gradeFilter(none, "slog3");
     expect(f.match(/lut3d=/g)?.length).toBe(1);
     expect(gradeFilter(none, "applelog")).toContain("in_color_matrix=bt2020");
+    // Read as numbers (the match's clip), it stays on 16-bit RGB, as the reference is read (#574).
+    expect(gradeFilter(none, "rec709")).toContain("format=yuv420p");
+    expect(gradeFilter(none, "rec709", "", "trilinear", true)).not.toContain("yuv420p");
+    expect(gradeFilter(none, "rec709", "", "trilinear", true)).toEndWith(":interp=trilinear");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

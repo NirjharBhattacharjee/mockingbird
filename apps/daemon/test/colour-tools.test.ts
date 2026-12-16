@@ -54,6 +54,7 @@ const stub = async (r: MatchRequest): Promise<MatchResult & { lutPath?: string }
     residual: spread,
     confidence: { blacks: 0.9, skin: 0.4 },
     checks: { monotone: true, folds: 0, maxSlope: 3, maxShift: 0.2 },
+    notes: ["The colour transfer is mixed in at 50% over the global match."],
     before: metrics(5.5),
     after: metrics(0.8),
     lutPath: join(home, "luts", "match-0123456789ab.cube"),
@@ -83,6 +84,7 @@ describe("color_match", () => {
     expect(checkEffects([...others, r.effect], "effects")).toHaveLength(2);
     expect(r.lut.name).toBe("match-0123456789ab");
     expect(r.residual).toEqual(spread);
+    expect(r.notes).toEqual(["The colour transfer is mixed in at 50% over the global match."]);
     expect(r.before[0]).toContain("distance to the reference 5.50 JND");
     expect(r.after[0]).toContain("0.80 JND");
     expect(r.before).toContain("shadows: 0.020 greener, 0.030 lighter than the reference");
@@ -106,6 +108,23 @@ describe("color_match", () => {
     await bad({ skinLock: 31 }, "skinLock must be from 0 to 30");
     await bad({ base: { warmth: 1 } }, "base: warmth isn't a grade setting");
     await bad({ base: { name: "denoise" } }, 'base is a grade, not a "denoise" effect');
+    // Balancing (no reference) takes `strength` only, and a null reference is no reference.
+    const balancing = { reference: undefined, clip: { path: clip } };
+    for (const [k, v] of [
+      ["mode", "exact"],
+      ["smoothness", 0.01],
+      ["contentTolerance", 0.3],
+      ["skinLock", 4],
+    ] as const)
+      await expect(match?.run({ ...balancing, [k]: v })).rejects.toThrow(
+        `${k} only apply with a \`reference\``,
+      );
+    await expect(
+      match?.run({ reference: null, clip: { path: join(home, "nope.mp4") } }),
+    ).rejects.toThrow("clip not found");
+    await expect(match?.run({ ...balancing, strength: 2 })).rejects.toThrow(
+      "strength must be from 0 to 1",
+    );
   });
 });
 

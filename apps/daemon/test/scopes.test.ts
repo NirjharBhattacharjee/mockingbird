@@ -3,10 +3,19 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { Samples } from "@mockingbird/grade";
 import { oklabToDisplay } from "@mockingbird/grade/colour";
+import { footage, shape } from "@mockingbird/grade/footage";
 import type { V3 } from "@mockingbird/grade/inputs";
 import { compare } from "@mockingbird/grade/metrics";
 import { SCOPE_IMAGES, scopeGraph } from "../src/inspect/scope-images.ts";
-import { comparison, detail, report, type Scopes, scopes, toward } from "../src/inspect/scopes.ts";
+import {
+  comparison,
+  detail,
+  measure,
+  report,
+  type Scopes,
+  scopes,
+  toward,
+} from "../src/inspect/scopes.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 
 const night: Scopes = {
@@ -22,6 +31,7 @@ const night: Scopes = {
   saturation: 0.12,
   skin: 0.2,
   skinOffset: -3.2,
+  footage: footage(shape(0.01, 0.2, 0.6, 0.3)),
 };
 
 test("scopes gives measurements with units, and a talking head's targets only when asked (#349)", () => {
@@ -33,6 +43,7 @@ test("scopes gives measurements with units, and a talking head's targets only wh
       "crushed blacks 3.0%, clipped whites 0.0% of pixels",
       "saturation (0-1): mean 0.12",
       "skin: 20.0% of the picture, its hue 3.2° toward red of the skin-tone line",
+      "footage: Rec.709, not log: highlights stop at 0.600, dull colour, purity 0.300",
     ].join("\n"),
   );
   const aimed = report(night, "night.mp4", true);
@@ -96,6 +107,48 @@ test("the scope pictures come from one ffmpeg graph with the skin-tone line draw
   for (const name of SCOPE_IMAGES) expect(graph).toContain(`[${name}]`);
   expect(graph.match(/tmix=frames=4/g)).toHaveLength(4);
   expect(graph).toContain("geq=r='if(lte(abs((X-128)*0.8387-(128-Y)*-0.5446),0.7)");
+});
+
+/** One frame of BT.709 video-range YUV 4:4:4: the left half `left`, the right half `right`, or pixel `i` `left(i)`. */
+function yuv(left: V3 | ((i: number) => V3), right?: V3, w = 8, h = 4): Uint8Array {
+  const out = new Uint8Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) {
+    const [r, g, b] = typeof left === "function" ? left(i) : i % w < w / 2 ? left : (right as V3);
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    out[i] = Math.round(16 + 219 * y);
+    out[w * h + i] = Math.round(128 + (224 * (b - y)) / 1.8556);
+    out[2 * w * h + i] = Math.round(128 + (224 * (r - y)) / 1.5748);
+  }
+  return out;
+}
+
+const face: V3 = [0.72, 0.53, 0.43];
+
+test("skin is read on the skin locus: varnished wood and sand aren't skin (#576)", () => {
+  expect(measure(yuv(face, [0.5, 0.5, 0.5]), 8, 4).skin).toBeCloseTo(0.5, 6);
+  // The hue test before took the wood for skin, so this read 100%.
+  expect(measure(yuv(face, [0.55, 0.34, 0.16]), 8, 4).skin).toBeCloseTo(0.5, 6);
+  expect(measure(yuv([0.86, 0.76, 0.58], [0.55, 0.34, 0.16]), 8, 4).skin).toBe(0);
+});
+
+test("scopes says whether footage is log, and what to do when it can't tell (#577)", () => {
+  // A grey ramp, black to white, half of it red: Rec.709. Squeezed into 0.1 to 0.5 and greyed, it could be either.
+  const ramp = (lo: number, hi: number, red: number) => (i: number) => {
+    const v = lo + ((hi - lo) * i) / 255;
+    return [v + (i % 2 ? red : 0), v, v] as V3;
+  };
+  const s = measure(yuv(ramp(0, 1, 0.3), undefined, 16, 16), 16, 16);
+  expect(s.footage.kind).toBe("display");
+  expect(measure(yuv(ramp(0.1, 0.5, 0.02), undefined, 16, 16), 16, 16).footage.kind).toBe(
+    "ambiguous",
+  );
+  const log = footage(shape(0.036, 0.37, 0.61, 0.23));
+  expect(report({ ...s, footage: log }, "a")).toContain(
+    "footage: log (confidence 80%: blacks lifted to 0.036, highlights stop at 0.610, dull colour, purity 0.230, median at 0.582 of the range, as a log curve puts it). Set the grade's `input`",
+  );
+  expect(report({ ...s, footage: footage(shape(0.1, 0.25, 0.45, 0.2)) }, "a")).toContain(
+    "footage: can't tell log from a very flat Rec.709 grade: blacks lifted to 0.100, highlights stop at 0.450, range only 0.350, dull colour, purity 0.200. Ask the user",
+  );
 });
 
 const clip = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "clip.mp4");
