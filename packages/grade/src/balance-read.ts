@@ -22,8 +22,12 @@ export type BalanceRead = {
   /** Corrective red and blue gains against green, on display RGB: under 1 is too much of it. */
   gains: [number, number];
   median: number;
-  /** Luma's 1st percentile. */
+  /** Luma's 1st percentile, and its 5th and 95th (the reference match's shadow and highlight). */
   black: number;
+  shadow: number;
+  highlight: number;
+  /** Mean red, green and blue of `lightPixels`. */
+  means: V3;
   colourfulness: number;
   /** Skin's share and mean OkLCh hue, when it's at least `SKIN_MIN` of the picture. */
   skin?: { share: number; hue: number };
@@ -43,15 +47,13 @@ export type BalanceErrors = {
 };
 
 /**
- * The light's colour: Shades of Gray (Minkowski p = 6) blended 60/40 with
- * White Patch (the brightest 1%), both on the pixels that carry it. Skin is
- * warm by reflectance and a red prop isn't a red light, so skin, pure
- * colours and crushed or clipped pixels are left out, unless that leaves
- * fewer than 256.
+ * The pixels that carry the light's colour. Skin is warm by reflectance and
+ * a red prop isn't a red light, so skin, pure colours and crushed or
+ * clipped pixels are left out, unless that leaves fewer than 256.
  */
-function gains(rgb: ArrayLike<number>, L: Float64Array, skin: Uint8Array): [number, number] {
+export function lightPixels(rgb: ArrayLike<number>, L: Float64Array, skin: Uint8Array): number[] {
   const n = L.length;
-  let use: number[] = [];
+  const use: number[] = [];
   for (let i = 0; i < n; i++) {
     const c = [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]] as V3;
     const top = Math.max(...c);
@@ -59,7 +61,14 @@ function gains(rgb: ArrayLike<number>, L: Float64Array, skin: Uint8Array): [numb
     const y = L[i] as number;
     if (!skin[i] && purity < 0.45 && y > 0.05 && y < 0.98) use.push(i);
   }
-  if (use.length < 256) use = Array.from({ length: n }, (_, i) => i);
+  return use.length < 256 ? Array.from({ length: n }, (_, i) => i) : use;
+}
+
+/**
+ * The light's colour: Shades of Gray (Minkowski p = 6) blended 60/40 with
+ * White Patch (the brightest 1%), both on `lightPixels`.
+ */
+function gains(rgb: ArrayLike<number>, L: Float64Array, use: number[]): [number, number] {
   const sog = [0, 1, 2].map(
     (k) => (use.reduce((a, i) => a + (rgb[i * 3 + k] as number) ** 6, 0) / use.length) ** (1 / 6),
   ) as V3;
@@ -90,11 +99,23 @@ export function readBalance(rgb: ArrayLike<number>): BalanceRead {
     const t = (toLch(displayToOklab(c))[2] * Math.PI) / 180;
     [count, x, y] = [count + 1, x + Math.cos(t), y + Math.sin(t)];
   }
-  const [black, median] = quantiles(L, [0.01, 0.5]) as [number, number];
+  const [black, shadow, median, highlight] = quantiles(L, [0.01, 0.05, 0.5, 0.95]) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const use = lightPixels(rgb, L, skin);
+  const means = [0, 1, 2].map(
+    (k) => use.reduce((a, i) => a + (rgb[i * 3 + k] as number), 0) / use.length,
+  ) as V3;
   const read: BalanceRead = {
-    gains: gains(rgb, L, skin),
+    gains: gains(rgb, L, use),
     median,
     black,
+    shadow,
+    highlight,
+    means,
     colourfulness: colourfulness({ rgb, n }),
   };
   if (count >= SKIN_MIN * n)

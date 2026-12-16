@@ -287,22 +287,28 @@ const quoted = (path: string) =>
  * The filters that apply a grade's LUT: the picture to RGB with its YUV
  * matrix spelled out (Rec.2020 for Apple Log, Rec.709 for the rest), the
  * LUT read with `interp`, `finish` (the finishing filters, on the same
- * 16-bit RGB), and back to BT.709 YUV, labelled so.
+ * 16-bit RGB), and back to BT.709 YUV, labelled so; with `rgb`, it stays
+ * on the 16-bit RGB.
  */
 export function gradeFilter(
   lut: string,
   input: Grade["input"],
   finish = "",
   interp: "trilinear" | "tetrahedral" = "trilinear",
+  rgb = false,
 ): string {
   return [
     `scale=in_color_matrix=${input === "applelog" ? "bt2020" : "bt709"}`,
     "format=gbrp16le",
     `lut3d=file=${quoted(lut)}:interp=${interp}`,
     finish,
-    "scale=out_color_matrix=bt709:out_range=tv",
-    "format=yuv420p",
-    "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+    ...(rgb
+      ? []
+      : [
+          "scale=out_color_matrix=bt709:out_range=tv",
+          "format=yuv420p",
+          "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+        ]),
   ]
     .filter(Boolean)
     .join(",");
@@ -315,6 +321,8 @@ export type GradedOptions = {
   width?: number;
   /** Keeps the finishing's graph labels apart between clips in one graph. */
   tag?: string;
+  /** End on the 16-bit RGB, to read the picture as numbers, not on 8-bit YUV for a file. */
+  rgb?: boolean;
 };
 
 /** The filters for grade `g`, its LUT baked if it isn't yet, then its finishing. */
@@ -327,5 +335,5 @@ export function graded(g: Grade, looks?: string, opts: GradedOptions = {}): stri
     { width: opts.width ?? 1920, tag: opts.tag ?? "g" },
   );
   const interp = fine(g) ? "tetrahedral" : "trilinear";
-  return gradeFilter(gradeLut(g, looks, tmpdir(), opts.luts), g.input, finish, interp);
+  return gradeFilter(gradeLut(g, looks, tmpdir(), opts.luts), g.input, finish, interp, opts.rgb);
 }

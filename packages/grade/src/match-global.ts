@@ -1,0 +1,209 @@
+/**
+ * The reference match's first step (#574), ported from color-grade-ai's
+ * `match_grade.py` (MIT): a few global numbers moved toward the reference's
+ * in auto-balance's closed loop (`fitStages`). The black point, the median
+ * through a gamma, the white balance (channel means on the pixels that
+ * carry the light), colourfulness and skin's hue are each tried at 0.1 to
+ * 1.5 times their fit. A try is kept only if the distance to the reference
+ * falls, the clip's dark gradients don't band and its vivid colours don't
+ * go grey. Tone isn't matched when one picture reads as log and the other
+ * as Rec.709 (`footage.ts`): those differ by a conversion, not a grade.
+ */
+import { gradePixel } from "./bake.ts";
+import { type Fit, fitStages, gradeAll, skinBump, some } from "./balance.ts";
+import { type BalanceRead, readBalance, SKIN_FULL } from "./balance-read.ts";
+import { hueDelta, luma } from "./colour.ts";
+import { type Footage, footage, footageStats } from "./footage.ts";
+import {
+  GRADE_DEFAULTS,
+  GRADE_RANGES,
+  type Grade,
+  type GradeNumber,
+  type Samples,
+} from "./index.ts";
+import type { V3 } from "./inputs.ts";
+import { banding, chromaLost } from "./metrics.ts";
+
+/** Most starved levels a grade may leave in the clip's dark gradients (`banding`): about a slope of 1.25. */
+export const BANDING_MAX = 0.2;
+
+/** Most of the clip's vivid colour a match may grey (`chromaLost`). */
+export const LOST_MAX = 0.05;
+
+/**
+ * Most the black point may lift: about match_grade.py's black target. A
+ * reference's 5th percentile is high when a frame has few true blacks, and
+ * lifting a dark clip to it turns the backdrop to haze.
+ */
+export const LIFT_MAX = 0.02;
+
+/**
+ * match_grade.py's distance: channel means count most (2 each), then the
+ * median (1.2), the 5th and 95th luma percentiles (0.8), their spread (0.6)
+ * and colourfulness (0.02 on its 0-255 scale, 5.1 on our 0-1). Skin's hue
+ * counts once both have skin, ramping to full at `SKIN_FULL`.
+ */
+export function distance(ref: BalanceRead, cur: BalanceRead): number {
+  let d = 0;
+  // The means count the cast, at the reference's level: the median and
+  // percentiles below count the level, and a dark clip's means are all
+  // under the reference's, so a gain that fixes its cast would read as worse.
+  const level = (m: V3) => Math.max(1e-6, (m[0] + m[1] + m[2]) / 3);
+  const scale = level(ref.means) / level(cur.means);
+  for (let k = 0; k < 3; k++)
+    d += 2 * Math.abs((ref.means[k] as number) - (cur.means[k] as number) * scale);
+  d += 1.2 * Math.abs(ref.median - cur.median);
+  d += 0.8 * (Math.abs(ref.shadow - cur.shadow) + Math.abs(ref.highlight - cur.highlight));
+  d += 0.6 * Math.abs(ref.highlight - ref.shadow - (cur.highlight - cur.shadow));
+  d += 5.1 * Math.abs(ref.colourfulness - cur.colourfulness);
+  if (ref.skin && cur.skin) {
+    const ramp = Math.min(1, Math.min(ref.skin.share, cur.skin.share) / SKIN_FULL);
+    d += ((0.5 * Math.abs(hueDelta(ref.skin.hue, cur.skin.hue))) / 30) * ramp;
+  }
+  return d;
+}
+
+const clampTo = (k: GradeNumber, v: number) =>
+  Math.min(GRADE_RANGES[k].max, Math.max(GRADE_RANGES[k].min, v));
+const r4 = (v: number) => Number(v.toFixed(4));
+
+/** The stages toward `ref`, in a colourist's order; `true` marks one that moves tone. */
+function stages(ref: BalanceRead, darkShare: number): [string, Fit, boolean][] {
+  /** Red and blue gains that bring the channel means onto the reference's, against green. */
+  const whiteBalance: Fit = (cur, now) => {
+    const ratio = (k: number) => (ref.means[k] as number) / Math.max(1e-6, cur.means[k] as number);
+    const [gr, gb] = [ratio(0) / ratio(1), ratio(2) / ratio(1)];
+    if (Math.max(Math.abs(gr - 1), Math.abs(gb - 1)) < 0.005) return;
+    return (s) => ({
+      gainR: r4(clampTo("gainR", (now.gainR ?? 1) * (1 + (gr - 1) * s))),
+      gainB: r4(clampTo("gainB", (now.gainB ?? 1) * (1 + (gb - 1) * s))),
+    });
+  };
+  /** The median onto the reference's through a gamma, which keeps black and white. */
+  const median: Fit = (cur, now) => {
+    const ok = (v: number) => v > 0.01 && v < 0.99;
+    if (!(ok(cur.median) && ok(ref.median)) || Math.abs(ref.median - cur.median) < 0.01) return;
+    const gamma = Math.log(cur.median) / Math.log(ref.median);
+    return (s) => ({ gammaM: r4(clampTo("gammaM", (now.gammaM ?? 1) * (1 + (gamma - 1) * s))) });
+  };
+  /**
+   * The 5th percentile toward the reference's with `liftM`, which keeps
+   * white. Down freely; up by a third of the gap, at most `LIFT_MAX`, and
+   * not at all when dark pixels are most of the clip.
+   */
+  const black: Fit = (cur, now) => {
+    if (Math.abs(ref.shadow - cur.shadow) < 0.01) return;
+    const gap = (ref.shadow - cur.shadow) / (1 - cur.shadow);
+    if (gap > 0 && darkShare > 0.5) return;
+    const lift = gap > 0 ? Math.min(LIFT_MAX, gap / 3) : gap;
+    const most = gap > 0 ? LIFT_MAX : Number.POSITIVE_INFINITY;
+    return (s) => ({
+      liftM: r4(clampTo("liftM", (now.liftM ?? 0) + Math.min(most, lift * s))),
+    });
+  };
+  /** Colourfulness onto the reference's: no band here, the reference is the target. */
+  const saturation: Fit = (cur, now) => {
+    if (cur.colourfulness < 1e-6) return;
+    const boost = ref.colourfulness / cur.colourfulness;
+    if (Math.abs(boost - 1) < 0.02) return;
+    return (s) => ({
+      saturation: r4(clampTo("saturation", (now.saturation ?? 1) * (1 + (boost - 1) * s))),
+    });
+  };
+  const skin: Fit = (cur) =>
+    ref.skin && cur.skin ? skinBump(cur.skin.hue, ref.skin.hue) : undefined;
+  return [
+    ["black point", black, true],
+    ["median", median, true],
+    ["white balance", whiteBalance, false],
+    ["colourfulness", saturation, true],
+    ["skin", skin, false],
+  ];
+}
+
+/**
+ * Up to 20,000 of `px`'s dark pixels (luma under 0.3), their luma put back
+ * on 8-bit video's steps (219 of them), as the source stored it: a grade
+ * that stretches them leaves gaps between the codes they land on.
+ */
+export function darks(px: Float64Array): V3[] {
+  const out: V3[] = [];
+  for (let i = 0; i < px.length; i += 3) {
+    const c = [px[i], px[i + 1], px[i + 2]] as V3;
+    const y = luma(c);
+    if (y >= 0.3) continue;
+    const step = Math.round(y * 219) / 219 - y;
+    out.push(c.map((v) => v + step) as V3);
+  }
+  const step = Math.max(1, out.length / 20000);
+  return Array.from(
+    { length: Math.floor(out.length / step) },
+    (_, k) => out[Math.floor(k * step)] as V3,
+  );
+}
+
+/** `banding` of the dark pixels through `f`, read as 8-bit video luma codes. */
+export function bandsUnder(dark: V3[], f: (c: V3) => V3): number {
+  return banding(dark.map((c) => Math.round(16 + 219 * Math.min(1, Math.max(0, luma(f(c)))))));
+}
+
+/** The share of `px` that is dark (luma under 0.1). */
+function darkShare(px: Float64Array): number {
+  let dark = 0;
+  for (let i = 0; i < px.length; i += 3)
+    if (luma([px[i], px[i + 1], px[i + 2]] as V3) < 0.1) dark++;
+  return dark / Math.max(1, px.length / 3);
+}
+
+export type GlobalMatch = {
+  settings: Partial<Grade>;
+  /** Whether tone was matched: not when one reads as log and the other as Rec.709. */
+  tone: boolean;
+  footage: { reference: Footage; clip: Footage };
+  notes: string[];
+};
+
+/** Settings that move `clip` (as read through its correction) toward `reference`'s global numbers. */
+export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
+  const px = some(clip);
+  const target = readBalance(some(reference));
+  const ft = { reference: footage(footageStats(reference)), clip: footage(footageStats(clip)) };
+  const kinds = [ft.reference.kind, ft.clip.kind];
+  // Log against Rec.709 is a missing conversion, not a grade. Ambiguous is
+  // matched as it reads: the clip's `input` already says what it is.
+  const tone = !(kinds.includes("log") && kinds.includes("display"));
+  const which = ft.reference.kind === "log" ? "reference" : "clip";
+  const notes = tone
+    ? kinds.includes("ambiguous")
+      ? [
+          `The ${ft.clip.kind === "ambiguous" ? "clip" : "reference"} could be log or a very flat Rec.709; it was matched as it reads. If it's log, set its \`input\` and match again.`,
+        ]
+      : []
+    : [
+        `Tone not matched: the ${which} reads as log and the other as Rec.709, and those differ by a conversion, not a grade. Set the ${which === "clip" ? "clip's `input` to its camera's log" : "reference to a Rec.709 picture"} and match again. Only the white balance and skin were matched.`,
+      ];
+  const dark = darks(px);
+  const b0 = bandsUnder(dark, (c) => c);
+  const limit = Number.isNaN(b0) ? BANDING_MAX : Math.max(BANDING_MAX, b0 + 0.05);
+  const lost = (g: Partial<Grade>) => chromaLost(px, gradeAll(px, { ...GRADE_DEFAULTS, ...g }));
+  // Each try must not band. Greying is judged on the whole chain, since a
+  // later stage (colourfulness) can give back what an earlier one (a warmer
+  // white balance on a blue suit) took; only if the chain greys is each try held to it.
+  const fit = (strict: boolean) =>
+    fitStages(
+      (g) => gradeAll(px, { ...GRADE_DEFAULTS, ...g }),
+      stages(target, darkShare(px))
+        .filter(([, , moves]) => tone || !moves)
+        .map(([, f]) => f),
+      readBalance,
+      (r) => distance(target, r),
+      (g) => {
+        const full = { ...GRADE_DEFAULTS, ...g };
+        if (bandsUnder(dark, (c) => gradePixel(c, full)) > limit) return false;
+        return !strict || lost(g) <= LOST_MAX;
+      },
+    );
+  let settings = fit(false);
+  if (lost(settings) > LOST_MAX) settings = fit(true);
+  return { settings, tone, footage: ft, notes };
+}

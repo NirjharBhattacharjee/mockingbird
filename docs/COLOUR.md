@@ -287,7 +287,14 @@ gives the clip the reference's look (#561). `matchSamples` in
 `packages/grade/src/match.ts` does the maths on frames; `matchFiles` in
 `apps/daemon/src/colour/match.ts` reads up to 60 reference frames spread
 over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
-`correction(base)`. It saves the LUT it makes to the library.
+`correction(base)`, in 16-bit RGB. It saves the LUT it makes to the library.
+
+Since #574 a global match comes first: black point, median, white balance,
+colourfulness and skin moved toward the reference's in a closed loop. The
+steps below then run as a residual, mixed in only as far as they bring the
+clip closer without banding its dark gradients or greying its vivid
+colours, and tone isn't matched between log and Rec.709. The result's
+`notes` say what was left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
 
 1. **Read the look apart from the content** (`estimate.ts`). Pixels in
    Oklab, weighted by k-means (k 12) so no one colour rules. For each shot
@@ -333,18 +340,11 @@ look as the reference, a match took 7 to 8 s. About 4 s of that is the
 before and after `compare` (section 9). The sliced distance to the
 reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 
-The test that matters is a different film's look on a different clip. The
-reference is 10 s of Tears of Steel as it is, and the clips are a NASA
-interview (public domain, Wikimedia Commons) and the colour-bars fixture. Left
-to right, reference, before, after:
-
-![A NASA interview matched to Tears of Steel](assets/colour/match-nasa.png)
-![The colour-bars fixture matched to Tears of Steel](assets/colour/match-fixture.png)
-
-The interview went from 11.6 to 1.8 JNDs in 4.4 s; the bars from 18.9 to 3.1
-in 6.6 s. The interview's blue flight suit turns grey, because the reference
-has no saturated blue to match, and lifting its near-black backdrop shows the
-source's 8-bit banding. Check both by eye.
+The test that matters is a different film's look on a different clip: a
+NASA interview and the colour-bars fixture matched to Tears of Steel.
+Before #574 the interview's blue suit went grey and its near-black
+backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results) has the
+numbers and stills, before and after.
 
 ## 9. Scopes and match metrics
 

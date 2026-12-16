@@ -75,7 +75,8 @@ export async function matchFiles(r: MatchRequest): Promise<MatchResult & { lutPa
       from: r.clip.from,
       to: r.clip.to,
       frames: CLIP_FRAMES,
-      filter: graded(correction(base), LOOKS, { luts: userLuts() }),
+      // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
+      filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
     }),
   ]);
   const result = matchSamples(reference, clip, base, r.options);

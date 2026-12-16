@@ -194,6 +194,14 @@ The user gives a frame, a still or a video that has the look they want
      rather than trust them.
    - `checks`: `folds` over 0 or `monotone: false` means the LUT bends the
      picture; raise `smoothness` and match again.
+   - `notes`: what the match left out and why. "Tone not matched" means one
+     picture reads as log and the other as Rec.709: set the clip's `input`
+     (or use a Rec.709 reference) and match again. "The colour transfer is
+     left out" means copying the reference's colours would have banded the
+     clip's dark gradients or greyed its vivid colours (a blue suit matched
+     to a film with no blue), so only the global numbers moved. A lower
+     `after` distance never makes up for that: look at a frame of the
+     result beside the reference before you save it.
 5. **Adjust.** `contentTolerance` up when the reference shows other things
    than the clip (a green field in the reference makes the clip's grass too
    green at 0, and ignores it at 1); `skinLock` (degrees skin's hue may move,

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gradePixel, type Lut, parseCube } from "../src/bake.ts";
 import { fromLch, oklabToDisplay } from "../src/colour.ts";
-import { GRADE_DEFAULTS, type Grade, type Samples } from "../src/index.ts";
+import { GRADE_DEFAULTS, type Grade, type MatchResult, type Samples } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
 import { random } from "../src/stats.ts";
 
@@ -79,3 +79,13 @@ export const look = (name: string) =>
       "utf8",
     ),
   );
+
+/** `s` as the render would grade it with the match's result. */
+export function rendered(s: Samples, r: MatchResult): Samples {
+  const g = { ...GRADE_DEFAULTS, ...r.grade } as Grade;
+  const lib = r.cube ? parseCube(r.cube) : undefined;
+  const rgb = new Float32Array(s.rgb.length);
+  for (let i = 0; i < rgb.length; i += 3)
+    rgb.set(gradePixel([s.rgb[i], s.rgb[i + 1], s.rgb[i + 2]] as V3, g, undefined, lib), i);
+  return { ...s, rgb };
+}

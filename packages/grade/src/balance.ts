@@ -56,8 +56,11 @@ const clampTo = (k: GradeNumber, v: number) =>
   Math.min(GRADE_RANGES[k].max, Math.max(GRADE_RANGES[k].min, v));
 const round = (v: number, digits: number) => Number(v.toFixed(digits));
 
-/** A stage: from the picture as it is now and the settings so far, the settings at strength `s`, or nothing to do. */
-type Fit = (r: BalanceRead, now: Balance) => ((s: number) => Balance) | undefined;
+/** A stage: from the picture as it is now (`R`, as read) and the settings so far, the settings at strength `s`, or nothing to do. */
+export type Fit<R = BalanceRead> = (
+  r: R,
+  now: Partial<Grade>,
+) => ((s: number) => Partial<Grade>) | undefined;
 
 /**
  * The cast, as temperature and tint in linear light: a display gain `g` is
@@ -84,21 +87,23 @@ const exposure: Fit = ({ median }, now) => {
   return (s) => ({ exposure: round(clampTo("exposure", (now.exposure ?? 0) + stops * s), 3) });
 };
 
-/** Skin's hue to the skin-tone line, with a hue curve bump 30° either side of it, when it's more than 3° off. */
-const skin: Fit = ({ skin }) => {
-  if (!skin) return;
-  const d = hueDelta(SKIN_HUE, skin.hue);
+/** A hue curve bump 30° either side of skin's `hue` that turns it to `target`, when it's more than 3° off. */
+export function skinBump(hue: number, target: number): ((s: number) => Partial<Grade>) | undefined {
+  const d = hueDelta(target, hue);
   if (Math.abs(d) <= 3) return;
   return (s) => {
     const points: [number, number][] = [
-      [(skin.hue + 330) % 360, 0.5],
-      [skin.hue, 0.5 - (d * s) / 120],
-      [(skin.hue + 30) % 360, 0.5],
+      [(hue + 330) % 360, 0.5],
+      [hue, 0.5 - (d * s) / 120],
+      [(hue + 30) % 360, 0.5],
     ];
     points.sort((a, b) => a[0] - b[0]);
     return { hueHue: points.map(([h, y]) => `${round(h / 360, 4)}/${round(y, 4)}`).join(" ") };
   };
-};
+}
+
+/** Skin's hue to the skin-tone line. */
+const skin: Fit = ({ skin }) => (skin ? skinBump(skin.hue, SKIN_HUE) : undefined);
 
 /** Saturation to the nearest edge of the plausible band, only when it's outside it. */
 const saturation: Fit = ({ colourfulness: m }, now) => {
@@ -128,10 +133,10 @@ const STAGES: [string, Fit, boolean][] = [
   ["saturation", saturation, true],
 ];
 
-/** At most `MOST` of `s`'s pixels, spread evenly. */
-function some(s: Samples): Float64Array {
+/** At most `most` of `s`'s pixels, spread evenly. */
+export function some(s: Samples, most = MOST): Float64Array {
   const total = Math.floor(s.rgb.length / 3);
-  const n = Math.min(total, MOST);
+  const n = Math.min(total, most);
   const out = new Float64Array(n * 3);
   for (let k = 0; k < n; k++) {
     const i = Math.floor(((k + 0.5) * total) / n) * 3;
@@ -140,49 +145,70 @@ function some(s: Samples): Float64Array {
   return out;
 }
 
+/** `px` (display RGB, three numbers a pixel) through `g`. */
+export function gradeAll(px: Float64Array, g: Grade): Float64Array {
+  const out = new Float64Array(px.length);
+  for (let i = 0; i < px.length; i += 3)
+    out.set(gradePixel([px[i], px[i + 1], px[i + 2]] as V3, g), i);
+  return out;
+}
+
+/**
+ * The closed loop: each stage in turn fits its settings to the picture the
+ * ones before left, tries them at 0.1 to 1.5 times that through `graded`,
+ * and keeps the strength that lowers `error` most, or none; `ok` can refuse
+ * a candidate (the match refuses one that bands). The greedy search can drop
+ * a step that would have helped a later one, so the chain at face value
+ * (every stage at 1) is tried too, and whichever measures lower wins.
+ */
+export function fitStages<R>(
+  graded: (g: Partial<Grade>) => Float64Array,
+  stages: Fit<R>[],
+  read: (rgb: Float64Array) => R,
+  error: (r: R) => number,
+  ok: (g: Partial<Grade>) => boolean = () => true,
+): Partial<Grade> {
+  const errorOf = (b: Partial<Grade>) => error(read(graded(b)));
+  const chain = (search: boolean): Partial<Grade> => {
+    let now: Partial<Grade> = {};
+    let best = errorOf({});
+    for (const fit of stages) {
+      const at = fit(read(graded(now)), now);
+      if (!at) continue;
+      if (!search) {
+        if (ok({ ...now, ...at(1) })) now = { ...now, ...at(1) };
+        continue;
+      }
+      for (const k of SCALES) {
+        const tryIt = { ...now, ...at(k) };
+        const e = errorOf(tryIt);
+        if (e < best - 1e-6 && ok(tryIt)) [best, now] = [e, tryIt];
+      }
+    }
+    return now;
+  };
+  const [searched, plain] = [chain(true), chain(false)];
+  return errorOf(plain) < errorOf(searched) - 1e-9 ? plain : searched;
+}
+
 /**
  * Settings that balance `s`: its frames as they are, ungraded. `input` is
  * the clip's log input, if it has one; the fit is measured through it.
  */
 export function balance(s: Samples, input: Grade["input"] = "rec709"): BalanceResult {
   const px = some(s);
-  const graded = (b: Balance) => {
-    const g: Grade = { ...GRADE_DEFAULTS, input, ...b };
-    const out = new Float64Array(px.length);
-    for (let i = 0; i < px.length; i += 3)
-      out.set(gradePixel([px[i], px[i + 1], px[i + 2]] as V3, g), i);
-    return out;
-  };
+  const graded = (b: Partial<Grade>) => gradeAll(px, { ...GRADE_DEFAULTS, input, ...b });
   const start = graded({});
   const ft = footage(
     footageStats({ rgb: Float32Array.from(start), width: px.length / 3, height: 1, shots: [0] }),
   );
   const stages = STAGES.filter(([, , tone]) => ft.kind === "display" || !tone);
-  const errorOf = (b: Balance) => balanceErrors(readBalance(graded(b))).total;
-
-  /** Each stage in turn on what the ones before left, at the best strength, or at 1 when `search` is off. */
-  const chain = (search: boolean): Balance => {
-    let now: Balance = {};
-    let best = balanceErrors(readBalance(start)).total;
-    for (const [, fit] of stages) {
-      const at = fit(readBalance(graded(now)), now);
-      if (!at) continue;
-      if (!search) {
-        now = { ...now, ...at(1) };
-        continue;
-      }
-      for (const k of SCALES) {
-        const tryIt = { ...now, ...at(k) };
-        const e = errorOf(tryIt);
-        if (e < best - 1e-6) [best, now] = [e, tryIt];
-      }
-    }
-    return now;
-  };
-  // The greedy search can drop a step that would have helped a later one,
-  // so the fit at face value is the floor: whichever measures better wins.
-  const [searched, plain] = [chain(true), chain(false)];
-  const chosen = errorOf(plain) < errorOf(searched) - 1e-9 ? plain : searched;
+  const chosen = fitStages(
+    graded,
+    stages.map(([, fit]) => fit),
+    readBalance,
+    (r) => balanceErrors(r).total,
+  );
   const settings = Object.fromEntries(
     Object.entries(chosen).filter(([k, v]) => v !== GRADE_DEFAULTS[k as keyof Grade]),
   ) as Balance;

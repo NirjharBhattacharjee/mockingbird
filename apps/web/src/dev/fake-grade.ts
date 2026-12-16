@@ -148,6 +148,7 @@ function fakeColour(): typeof colour {
         residual: { mean: 1.1, p95: 2.4, max: 4 },
         confidence: { blacks: 0.9, whites: 0.8, skin: 0.6, saturation: 0.7 },
         checks: { monotone: true, folds: 0, maxSlope: 3.1, maxShift: 0.08 },
+        notes: ["The colour transfer is mixed in at 100% over the global match."],
         before: { sw: 11.8 } as Matched["before"],
         after: { sw: 11.8 * (1 - 0.74 * s) } as Matched["after"],
       };
