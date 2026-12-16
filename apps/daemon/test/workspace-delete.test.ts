@@ -1,6 +1,15 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, relative } from "node:path";
 import type { Probe } from "../src/workspace/hand.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
@@ -94,6 +103,31 @@ test("a delete cut short says so, and finishes on the next try", async () => {
   rmSync(lock);
   expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(200);
 });
+
+// chmod doesn't stop Windows or root removing a file.
+const lockable = process.platform !== "win32" && process.getuid?.() !== 0;
+
+test.skipIf(!lockable)(
+  "a retry removes a folder git forgot but couldn't remove (#596)",
+  async () => {
+    const { call, home, thread, dir } = await setup();
+    const stuck = join(dir, "stuck");
+    mkdirSync(stuck);
+    writeFileSync(join(stuck, "file"), "");
+    chmodSync(stuck, 0o555);
+    try {
+      expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(409);
+      expect(existsSync(dir)).toBe(true);
+    } finally {
+      chmodSync(stuck, 0o755);
+    }
+    expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(200);
+    expect(existsSync(dir)).toBe(false);
+    const db = workspaceDb(home);
+    expect(db.thread(thread)).toBeFalsy();
+    db.close();
+  },
+);
 
 test("a thread's folder is deleted when its path is written another way (#442)", async () => {
   const { call, home, thread, dir } = await setup();
