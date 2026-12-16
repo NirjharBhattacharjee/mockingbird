@@ -63,7 +63,8 @@ version (`RoomEnvironment`, `EffectComposer`, `RenderPass`,
 
 Some of `packages/grade` is ported to TypeScript from
 [isaacrowntree/color-grade-ai](https://github.com/isaacrowntree/color-grade-ai)
-(Python): the skin locus in `colour.ts` (`grade_metrics.py`, #576). The
+(Python): the skin locus in `colour.ts` (`grade_metrics.py`, #576) and the
+log-or-Rec.709 verdict in `footage.ts` (`footage_type.py`, #577). The
 numbers and the ideas are its; the code is rewritten. It's under the MIT
 licence:
 

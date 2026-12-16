@@ -49,7 +49,12 @@ every other number is read off the wrong picture. Ask the user which camera
 and profile if the file doesn't say (nothing guesses it): `slog3` (Sony
 S-Log3, S-Gamut3.Cine), `vlog` (Panasonic), `clog3` (Canon Log 3), `logc3`
 (ARRI LogC3, EI 800), `applelog` (iPhone Apple Log). Anything else is
-`rec709`. Measure with `scopes` and `grade: {input}` before anything else.
+`rec709`. `scopes` ends with a `footage` line read from the picture's
+shape: `log` (ask which camera, since the shape doesn't say, and set
+`input`), `Rec.709` (leave `input`), or can't tell: a very flat Rec.709
+grade and dark log measure the same, so ask the user and don't guess.
+Measure with `scopes` and `grade: {input}` before anything else; the
+`footage` line then reads Rec.709.
 
 An HDR source from a phone is brought to SDR before anything else
 (MCP.md, HDR sources), so grade the picture `scopes` reports. Don't

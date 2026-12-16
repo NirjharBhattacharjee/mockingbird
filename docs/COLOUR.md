@@ -126,6 +126,30 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later.
 
+**Is it log?** `footage.ts` (#577, ported from color-grade-ai's
+`footage_type.py`) reads it from the picture's shape, and `scopes` reports
+it. Four signs of log, on luma as lut3d sees it: blacks above 0.03, the 99th
+percentile under 0.80, the 1st to 99th under 0.55 apart, mean purity
+`1 − min/max` under 0.35. Under three of them it's Rec.709. With three or
+four and the median past 0.52 of the way from the 1st percentile to the
+99th, it's log: a log curve spends its code values on the shadows, which no
+linear remap of Rec.709 does (it stays at 0.45). With three or four and a
+median lower than that, a very flat Rec.709 grade and underexposed log
+measure the same, so it's ambiguous and the user says which.
+color-grade-ai's black sign is 0.06 on its own synthetic log (the code
+value over 1023); as a player shows it, S-Log3 and LogC3 black sit at 0.036,
+so that threshold called them Rec.709 from grey up. The scene in
+`packages/grade/test/scenes.ts`, through each curve's inverse:
+
+| Input | 2 stops under | 1 under | At grey | 1 over | 2 over |
+|---|---|---|---|---|---|
+| `slog3` | ambiguous | log | log | log | log |
+| `vlog`, `logc3`, `applelog` | ambiguous | ambiguous | log | log | log |
+| `clog3` | ambiguous | ambiguous | ambiguous | log | log |
+
+The scene and its eleven defects in Rec.709 (casts, under, over, milky,
+washed out, oversaturated), and the colour-bars fixture, all read Rec.709.
+
 ## 4. The LUT and the filter
 
 `gradeLut` writes the `.cube` to the temp folder as
