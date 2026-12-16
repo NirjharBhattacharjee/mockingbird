@@ -72,13 +72,24 @@ export type Defect = {
   highlight?: number;
   /** Distance from Rec.709 luma times this. */
   saturation?: number;
+  /** The skin patches alone times this: flushed or sunburnt skin. */
+  skin?: V3;
+};
+
+/** Whether pixel `i` is in one of the skin patches. */
+const inSkin = (i: number) => {
+  const [x, y] = [i % W, Math.floor(i / W)];
+  return y >= 56 && y < 110 && x >= 8 && (x - 8) % 46 < 40 && x < 8 + 5 * 46;
 };
 
 /** `s` with `d` applied, in eval_scenes.py's order. */
 export function degrade(s: Samples, d: Defect): Samples {
   const rgb = new Float32Array(s.rgb.length);
   for (let i = 0; i < rgb.length; i += 3) {
-    let c = [0, 1, 2].map((k) => (s.rgb[i + k] as number) * (d.gains?.[k] ?? 1)) as V3;
+    const skin = d.skin && inSkin(i / 3) ? d.skin : [1, 1, 1];
+    let c = [0, 1, 2].map(
+      (k) => (s.rgb[i + k] as number) * (d.gains?.[k] ?? 1) * (skin[k] as number),
+    ) as V3;
     if (d.saturation !== undefined) {
       const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
       c = c.map((v) => y + (v - y) * (d.saturation as number)) as V3;
@@ -91,7 +102,7 @@ export function degrade(s: Samples, d: Defect): Samples {
   return { ...s, rgb };
 }
 
-/** color-grade-ai's eleven defects, plus flushed skin, by name. */
+/** color-grade-ai's eleven defects, and flushed skin, by name. */
 export const CASES: Record<string, Defect> = {
   warm_tungsten: { gains: [1.22, 1, 0.78] },
   cool_daylight: { gains: [0.8, 1, 1.2] },
@@ -104,6 +115,7 @@ export const CASES: Record<string, Defect> = {
   cool_and_milky: { gains: [0.86, 1, 1.14], lift: 0.12 },
   washed_out: { saturation: 0.32 },
   oversaturated: { saturation: 1.95 },
+  flushed_skin: { skin: [1.04, 0.86, 0.9] },
 };
 
 /**

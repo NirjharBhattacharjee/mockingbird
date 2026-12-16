@@ -21,7 +21,9 @@ export const INPUT = {
   color_match: {
     type: "object",
     properties: {
-      reference: source("The look to match: a video (its shots are read) or a still"),
+      reference: source(
+        "The look to match: a video (its shots are read) or a still. Leave it out to balance the clip",
+      ),
       clip: source("The footage to give that look: a video stretch or a still"),
       base: {
         type: "object",
@@ -45,7 +47,7 @@ export const INPUT = {
       ),
       smoothness: range("smoothness", "0 follows the samples, 1 is stiff"),
     },
-    required: ["reference", "clip"],
+    required: ["clip"],
   },
   color_lut: {
     type: "object",

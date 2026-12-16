@@ -189,6 +189,8 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 
 - **`render`** asks the catalog for each clip's filter, as for every effect.
   A graded clip's graph has one `lut3d`.
+- **`color_match` without a reference** balances a clip: settings fitted by
+  grading it and measuring again ([COLOUR_BALANCE.md](./COLOUR_BALANCE.md)).
 - **`scopes`** takes `grade`, the effect's settings without its name, and
   measures the picture through it, so the agent can check a grade before it
   saves it.

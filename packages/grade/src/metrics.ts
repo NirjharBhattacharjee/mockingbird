@@ -59,8 +59,8 @@ function cloud(s: Samples): Cloud {
 const channel = (v: Float64Array, at: number, dim = 3) =>
   Float64Array.from({ length: v.length / dim }, (_, i) => v[i * dim + at] as number);
 
-/** Hasler and Süsstrunk's M on 0-1 display RGB. */
-function colourfulness({ rgb, n }: Cloud): number {
+/** Hasler and Süsstrunk's M on 0-1 display RGB, `n` colours of three numbers. */
+export function colourfulness({ rgb, n }: { rgb: ArrayLike<number>; n: number }): number {
   let [srg, syb, qrg, qyb] = [0, 0, 0, 0];
   for (let i = 0; i < n; i++) {
     const [r, g, b] = [rgb[i * 3] as number, rgb[i * 3 + 1] as number, rgb[i * 3 + 2] as number];

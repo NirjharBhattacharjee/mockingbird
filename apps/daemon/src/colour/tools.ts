@@ -1,6 +1,15 @@
 import { resolve } from "node:path";
-import { checkGrade, MATCH_MODES, MATCH_RANGES, type MatchMode } from "@mockingbird/grade";
+import {
+  checkGrade,
+  GRADE_DEFAULTS,
+  MATCH_MODES,
+  MATCH_RANGES,
+  type MatchMode,
+} from "@mockingbird/grade";
+import { balance } from "@mockingbird/grade/balance";
+import { footageWords } from "@mockingbird/grade/footage";
 import { userLuts } from "../guide.ts";
+import { samples } from "../inspect/samples.ts";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { requireFile } from "../runtime.ts";
@@ -8,7 +17,7 @@ import { INPUT } from "./colour.schema.ts";
 import { exportGrade, haldFile, importFile } from "./files.ts";
 import { listLuts } from "./library.ts";
 import { type MatchRequest, matchFiles, type Source } from "./match.ts";
-import { metricWords } from "./report.ts";
+import { balanceWords, metricWords } from "./report.ts";
 
 /** A `reference` or `clip` argument: a file and, for a video, the stretch of it. */
 function source(value: unknown, what: string): Source {
@@ -38,9 +47,32 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
     {
       name: "color_match",
       description:
-        "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Nothing is saved to the project: the reply's `effect` is the clip's new `grade`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also `residual` (ΔE2000 between the settings alone and the full match: small means the settings are the match), `confidence` of each estimate (low where the reference's shots disagree, so check those by eye), `checks` of the LUT, and `before` and `after` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. Measure the result with `scopes` (its `grade`, and `reference`) before you save it. `strength` below 1 takes some of it back; `contentTolerance` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds.",
+        "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Nothing is saved to the project: the reply's `effect` is the clip's new `grade`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also `residual` (ΔE2000 between the settings alone and the full match: small means the settings are the match), `confidence` of each estimate (low where the reference's shots disagree, so check those by eye), `checks` of the LUT, and `before` and `after` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. Measure the result with `scopes` (its `grade`, and `reference`) before you save it. `strength` below 1 takes some of it back; `contentTolerance` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds. Leave out `reference` to balance the clip instead: white balance (`temperature`, `tint`, past their range `gainR`/`gainB`), the black point (`liftM`), exposure, skin's hue (a `hueHue` bump) and saturation, each fitted by grading the clip and measuring it again, kept only where it helps; `footage` says whether it reads as log, and on log or can't-tell footage exposure, black point and saturation are held back. Its `effect` is `base` with those settings over it.",
       inputSchema: INPUT.color_match,
       run: async (a) => {
+        if (a.reference === undefined) {
+          const clip = source(a.clip, "clip");
+          const base = a.base === undefined ? GRADE_DEFAULTS : gradeArg(a.base, "base");
+          const r = balance(
+            await samples(clip.path, { from: clip.from, to: clip.to, frames: 30 }),
+            base.input,
+          );
+          return json({
+            effect: {
+              name: "grade",
+              ...Object.fromEntries(
+                Object.entries({ ...base, ...r.settings }).filter(
+                  ([k, v]) => v !== GRADE_DEFAULTS[k as keyof typeof GRADE_DEFAULTS],
+                ),
+              ),
+            },
+            settings: r.settings,
+            footage: footageWords(r.footage),
+            ...(r.skipped.length ? { held_back: r.skipped } : {}),
+            before: balanceWords(r.before),
+            after: balanceWords(r.after),
+          });
+        }
         const mode = (a.mode ?? "editable") as MatchMode;
         if (!MATCH_MODES.includes(mode))
           throw new Error(`mode must be one of ${MATCH_MODES.join(", ")}`);

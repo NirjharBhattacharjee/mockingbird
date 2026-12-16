@@ -99,6 +99,19 @@ one, and leave the screen's colours alone.
 
 ## 2. Balance
 
+Start with `color_match` without a `reference` (`{clip, base}`, `base` the
+clip's grade now). It fits white balance, the black point, exposure, skin's
+hue and saturation by grading the clip and measuring again, and answers
+with the clip's new `grade` as `effect`, its `footage` verdict and the
+errors before and after. Read `held_back`: on log or can't-tell footage it
+leaves exposure, black point and saturation alone, so settle `input` first
+(section 0). Then check it the way you'd check your own grade, with
+`scopes` and a still: it reads colour bars, graphics and a vivid look as
+oversaturated and lowers `saturation` (put it back), a strong cast can
+leave a `tint` the picture doesn't need, and strongly flushed skin can read
+as warm light and cool the frame. Fix what's off by hand with the steps
+below.
+
 One `grade` per clip, set from its numbers, in the order a colourist works:
 light, then tone, then colour. Change one thing and measure again with
 `scopes` and the new `grade`; render a few seconds when it's close. The

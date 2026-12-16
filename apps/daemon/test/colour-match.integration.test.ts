@@ -6,6 +6,7 @@ import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { listLuts } from "../src/colour/library.ts";
 import { matchFiles } from "../src/colour/match.ts";
+import { colourTools } from "../src/colour/tools.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 
 const CLIP = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "clip.mp4");
@@ -72,5 +73,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     expect(r.grade.exposure).toBe(0.2);
     expect(r.grade.lut).toMatch(/^match-/);
     expect(r.after.sw).toBeLessThan(r.before.sw);
+  }, 120_000);
+
+  test("without a reference it balances: a tungsten cast on the clip comes out as a cooler temperature (#575)", async () => {
+    const warm = join(dir, "warm.mp4");
+    ffmpeg(
+      "-i",
+      CLIP,
+      "-an",
+      "-vf",
+      "colorchannelmixer=rr=1.22:bb=0.78",
+      "-c:v",
+      "libx264",
+      "-crf",
+      "12",
+      warm,
+    );
+    const tool = colourTools.find((t) => t.name === "color_match") as (typeof colourTools)[number];
+    const out = JSON.parse(
+      String(await tool.run({ clip: { path: warm }, base: { exposure: 0.1 } })),
+    );
+    expect(out.effect.name).toBe("grade");
+    expect(out.effect.temperature).toBeLessThan(0);
+    expect(out.footage).toStartWith("footage: Rec.709");
+    const total = (words: string[]) => Number(words.at(-1)?.split(" ").at(-1));
+    expect(total(out.after)).toBeLessThan(total(out.before));
   }, 120_000);
 });
