@@ -54,6 +54,7 @@ the clean scene (ΔE2000 0.0 against 7.4).
 
 ## 3. How well it works
 
+`bun run bench:colour` prints this table ([COLOUR_BENCH.md](./COLOUR_BENCH.md)).
 On the scenes in `packages/grade/test/scenes.ts` (ported from
 color-grade-ai's `eval_scenes.py`: a neutral wall at the target median, a
 grey step wedge, five skin tones and four saturated props, 240 by 180),

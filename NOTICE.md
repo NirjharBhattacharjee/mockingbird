@@ -67,7 +67,7 @@ Some of `packages/grade` is ported to TypeScript from
 log-or-Rec.709 verdict in `footage.ts` (`footage_type.py`, #577), and
 auto-balance in `balance.ts` and `balance-read.ts` (`solve_grade.py`,
 `grade_metrics.py` and `auto_grade.py`, #575), with its test scenes
-(`eval_scenes.py`). The
+(`eval_scenes.py`), which `bun run bench:colour` scores (`test_eval.py`, #578). The
 numbers and the ideas are its; the code is rewritten. It's under the MIT
 licence:
 

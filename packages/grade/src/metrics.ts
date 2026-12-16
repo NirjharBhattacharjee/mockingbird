@@ -212,3 +212,58 @@ export function compare(clip: Samples, reference: Samples, paired = false): Metr
   }
   return metrics;
 }
+
+/**
+ * Banding (#578): of the 8-bit luma levels (whole numbers 0-255) between
+ * `codes`' 1st and 99th percentiles, the share that are starved, holding
+ * under a quarter of the mean of the seven levels round them, each level
+ * weighed by that mean, so a stretch where most pixels sit counts most. A
+ * grade that stretches a smooth gradient by a slope `s` starves about
+ * `1 − 1/s` of it, and the steps between the levels left show as rings. A
+ * level that a few pixels reach still counts as starved, so millions of
+ * pixels can't hide a comb. NaN when there's nothing to read: a span under
+ * 5 levels, or under 100 pixels a level (flat colours, not a gradient).
+ */
+export function banding(codes: ArrayLike<number>): number {
+  const [lo, hi] = quantiles(codes, [0.01, 0.99]).map(Math.round) as [number, number];
+  const span = hi - lo + 1;
+  if (!(span >= 5 && codes.length >= 100 * span)) return Number.NaN;
+  const count = new Float64Array(256);
+  for (let i = 0; i < codes.length; i++)
+    count[codes[i] as number] = (count[codes[i] as number] as number) + 1;
+  let [starved, total] = [0, 0];
+  for (let c = lo; c <= hi; c++) {
+    const [a, b] = [Math.max(lo, c - 3), Math.min(hi, c + 3)];
+    let near = 0;
+    for (let k = a; k <= b; k++) near += count[k] as number;
+    const mean = near / (b - a + 1);
+    total += mean;
+    if ((count[c] as number) < 0.25 * mean) starved += mean;
+  }
+  return starved / total;
+}
+
+/** OkLCh chroma over which a colour is vivid: a flight suit's blue, a red prop, not skin. */
+export const VIVID = 0.1;
+
+/**
+ * Chroma lost (#578): of the pixels vivid in `before`, the share whose
+ * chroma in `after` (the same pixels, graded) fell under half of it. A
+ * desaturating look loses none; a blue suit turned grey by a reference with
+ * no blue in it loses all of it. 0 when under 0.5% of `before` is vivid.
+ */
+export function chromaLost(before: ArrayLike<number>, after: ArrayLike<number>): number {
+  const n = Math.floor(before.length / 3);
+  const chroma = (v: ArrayLike<number>, i: number) => {
+    const [, a, b] = displayToOklab([v[i * 3], v[i * 3 + 1], v[i * 3 + 2]] as V3);
+    return Math.hypot(a, b);
+  };
+  let [vivid, lost] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    const c = chroma(before, i);
+    if (c <= VIVID) continue;
+    vivid++;
+    if (chroma(after, i) < c / 2) lost++;
+  }
+  return vivid < 0.005 * n ? 0 : lost / vivid;
+}

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { deltaE2000, displayToOklab, oklabToDisplay } from "../src/colour.ts";
 import type { Samples } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
-import { compare, read } from "../src/metrics.ts";
+import { banding, chromaLost, compare, read } from "../src/metrics.ts";
 import { comparePalettes, transport } from "../src/palette.ts";
 import { ks, slicedW2, w1 } from "../src/sliced.ts";
 import { random } from "../src/stats.ts";
@@ -180,3 +180,34 @@ test("paired samples add ΔE2000 pixel by pixel, and every number repeats", () =
   expect(compare(small, small).de00).toBeUndefined();
   expect(() => compare(small, a, true)).toThrow("same pixels");
 }, 30_000);
+
+test("banding reads a stretched dark gradient as starved levels (#578)", () => {
+  const r = random(7);
+  // A smooth dark gradient, codes 20 to 50 with a little noise, as 8-bit video has.
+  const smooth = Array.from({ length: 20000 }, (_, i) =>
+    Math.round(20 + (30 * i) / 20000 + (r() - 0.5) * 2),
+  );
+  expect(banding(smooth)).toBeLessThan(0.05);
+  // Stretched by 2 and by 6 about its black: about 1 − 1/s of the levels starve.
+  const twice = banding(smooth.map((c) => 20 + 2 * (c - 20)));
+  expect(twice).toBeGreaterThan(0.4);
+  expect(twice).toBeLessThan(0.65);
+  expect(banding(smooth.map((c) => Math.min(255, 20 + 6 * (c - 20))))).toBeGreaterThan(0.75);
+  // Flat colours, too few pixels a level to read: nothing to say.
+  expect(banding([16, 16, 40, 40, 90, 90])).toBeNaN();
+});
+
+test("chroma lost counts vivid colour that went grey (#578)", () => {
+  const blue = Array.from({ length: 300 }, (_, i) => (i % 3 === 2 ? 0.7 : 0.15));
+  const grey = Array.from({ length: 300 }, () => 0.3);
+  expect(chromaLost(blue, blue)).toBe(0);
+  expect(chromaLost(blue, grey)).toBe(1);
+  // A look that takes 30% of the saturation off loses none of it.
+  const dull = blue.map((v) => {
+    const y = 0.2126 * 0.15 + 0.7152 * 0.15 + 0.0722 * 0.7;
+    return y + 0.7 * (v - y);
+  });
+  expect(chromaLost(blue, dull)).toBe(0);
+  // A grey clip has no vivid colour to lose.
+  expect(chromaLost(grey, grey)).toBe(0);
+});

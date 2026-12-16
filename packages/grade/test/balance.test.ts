@@ -1,26 +1,25 @@
 import { expect, test } from "bun:test";
 import { gradePixel } from "../src/bake.ts";
-import { type BalanceResult, balance } from "../src/balance.ts";
+import { balance } from "../src/balance.ts";
 import { checkGrade, GRADE_DEFAULTS } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
-import { asLog, CASES, degrade, pristine } from "./scenes.ts";
+import { asLog, pristine, scoreScenes } from "./scenes.ts";
 
 const base = pristine();
-const results = new Map<string, BalanceResult>();
+// The same scores `bun run bench:colour` prints.
+const scores = scoreScenes();
 const solved = (name: string) => {
-  const r = results.get(name) ?? balance(degrade(base, CASES[name] ?? {}));
-  results.set(name, r);
-  return r;
+  const s = scores.find((x) => x.name === name);
+  if (!s) throw new Error(`no scene ${name}`);
+  return s.result;
 };
-const removed = (r: BalanceResult) => (r.before.total - r.after.total) / r.before.total;
 
-test("auto-balance removes most of each defect's error (#575)", () => {
-  const shares = Object.keys(CASES).map((name) => {
-    const r = solved(name);
-    expect([name, r.after.total < r.before.total]).toEqual([name, true]);
-    expect(checkGrade(r.settings).ok).toBe(true);
-    return removed(r);
-  });
+test("auto-balance removes most of each defect's error (#575, #578)", () => {
+  for (const { name, result } of scores) {
+    expect([name, result.after.total < result.before.total]).toEqual([name, true]);
+    expect(checkGrade(result.settings).ok).toBe(true);
+  }
+  const shares = scores.map((s) => s.removed);
   // Measured: 80% on average, 32% at worst (underexposed: brightening it
   // pushes the lightest skin out of the skin locus, and it reads as a warm cast).
   expect(shares.reduce((a, b) => a + b) / shares.length).toBeGreaterThan(0.75);
