@@ -127,7 +127,7 @@ D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
 in S-Gamut3 (the wider one) decodes a little off in hue. Every curve
 expects a video-range file, as cameras write; a file tagged full range
-isn't handled yet (#558).
+isn't handled yet (#620).
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports
