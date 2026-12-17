@@ -16,7 +16,7 @@ test("renderHtml refuses a tab count that isn't a whole number from 1, before st
 });
 
 test("jpegs splits an MJPEG stream at each end-of-image marker, across chunks", async () => {
-  const { jpegs } = await import("../src/html.ts");
+  const { jpegs } = await import("../src/jpegs.ts");
   const a = [0xff, 0xd8, 1, 0xff, 0x00, 2, 0xff, 0xd9];
   const b = [0xff, 0xd8, 3, 0xff, 0xd9];
   const bytes = Uint8Array.from([...a, ...b]);
@@ -34,7 +34,7 @@ test("jpegs splits an MJPEG stream at each end-of-image marker, across chunks", 
 });
 
 test("jpegs joins a picture split over many chunks once, not on every chunk (#340)", async () => {
-  const { jpegs } = await import("../src/html.ts");
+  const { jpegs } = await import("../src/jpegs.ts");
   // 8 MB in 1 KB chunks: joining on every chunk copied about 32 GB and took 2.8 s; now 60 ms.
   const size = 8 << 20;
   const picture = new Uint8Array(size).fill(1);
