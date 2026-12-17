@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import { apply, lengthOf, type Project, starts } from "./index.ts";
+import { apply, type Insert, lengthOf, type Project, starts } from "./index.ts";
+import { rebase } from "./tied.ts";
 
 /**
  * A project cut down to one moment of its finished video, for a picture of
@@ -8,7 +9,7 @@ import { apply, lengthOf, type Project, starts } from "./index.ts";
  * over it then stays, timed from it, and the sound goes.
  */
 
-type Laid = { clip?: string; from: number; to: number };
+type Laid = { clip?: string; from: number; to: number; trimmed?: number };
 
 /** The effects' files (a LUT) made whole from `dir`. */
 const whole = (dir: string, effects?: Record<string, unknown>[]) =>
@@ -82,7 +83,16 @@ export function excerpt(
     if (t <= f) continue;
     cut.adjust ??= [];
     const list = "text" in x ? cut.texts : "path" in x ? cut.inserts : cut.adjust;
-    (list as Laid[]).push({ ...x, from: f, to: t });
+    const kept = { ...x, from: f, to: t };
+    // An insert that started before the moment plays on from there, as a trim's does (#645).
+    const gone = ms(when - x.from);
+    if ("path" in x && gone > 0) {
+      const insert = kept as Insert;
+      insert.trimmed = ms((x.trimmed ?? 0) + gone);
+      if (insert.box?.path?.length)
+        insert.box = { ...insert.box, path: rebase(insert.box.path, gone) };
+    }
+    (list as Laid[]).push(kept);
   }
   for (const l of [cut.texts, cut.inserts, cut.adjust ?? []] as { id: string }[][])
     l.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));

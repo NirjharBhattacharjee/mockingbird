@@ -78,7 +78,10 @@ test("a text tied to the clip before, running on into this one, stays (#635)", (
   const cut = excerpt(q, 4.2, "/p")?.project;
   expect(cut?.clips.map((c) => c.id)).toEqual(["c2"]);
   expect(cut?.texts).toEqual([{ id: "t1", text: "Runs on", from: 0, to: 0.2 }]);
-  expect(cut?.inserts).toEqual([{ id: "b1", path: resolve("/p/card.png"), from: 0, to: 0.2 }]);
+  // It started 0.7 s before the moment: it plays on from there (#645).
+  expect(cut?.inserts).toEqual([
+    { id: "b1", path: resolve("/p/card.png"), from: 0, to: 0.2, trimmed: 0.7 },
+  ]);
 });
 
 test("what's kept from the clip before stays under what's over it, in its list's order (#635)", () => {

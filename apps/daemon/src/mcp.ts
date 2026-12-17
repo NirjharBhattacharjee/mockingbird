@@ -135,12 +135,13 @@ export { tempo };
  * pixels jitter (frame-to-frame change 7.6 ± 3.9 for scale and overlay, 9.0 ±
  * 2.7 for zoompan, against 3.4 ± 0.3 for a 4x supersampled reference);
  * perspective moved 3.1 ± 0.06, at the same speed (#161). The clip's time is
- * its frame number over `fps`, as perspective has no other clock.
+ * its frame number over `fps`, as perspective has no other clock, plus
+ * `skip`, the seconds of it a trim hid (#645).
  */
-export function moving(clip: Clip, shape: string, fps: number): string {
+export function moving(clip: Clip, shape: string, fps: number, skip = 0): string {
   const [sw = 1, sh = 1] = shape.split("x").map(Number);
   const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
-  const t = `(in/${fps})`;
+  const t = skip ? `(in/${fps}+${skip})` : `(in/${fps})`;
   // Each value over time: a nested if() of eased segments, then the last value held.
   const over = (pick: (s: { focus: { x: number; y: number }; zoom: number }) => number) => {
     let at = 0;
@@ -410,22 +411,24 @@ export function renderGraph(
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
     }
-    const { box, blend, effects = [], moves } = layer;
+    const { box, blend, effects = [], moves, trimmed = 0 } = layer;
     // HDR b-roll is brought to SDR like the clips under it (#252).
     const sdr = layer.sdr ? `${layer.sdr},` : "";
+    // A trim hid its start: it plays on from there (#645). A box's `path` was moved by the trim.
+    const cut = `trim=${trimmed ? `start=${trimmed}:` : ""}duration=${end - start}`;
     if (!box && !blend && !effects.length && !moves?.length) {
       // Its own first frame lands at `start`; once it runs out, the picture underneath shows again.
-      const shaped = `[${input}:v]${sdr}trim=duration=${end - start},setpts=PTS-STARTPTS+${start}/TB,${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1[i${i}]`;
+      const shaped = `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS+${start}/TB,${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1[i${i}]`;
       return [shaped, `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`];
     }
     // A box is a picture in the picture: the insert filled to the box, laid at its corner.
     const shape = box ? `${evenSize(box.w * W)}x${evenSize(box.h * H)}` : out;
     const [bw, bh] = shape.split("x").map(Number) as [number, number];
     const moved = moves?.length
-      ? `,${moving({ from: 0, to: end - start, moves }, shape, fps)}`
+      ? `,${moving({ from: 0, to: end - start, moves }, shape, fps, trimmed)}`
       : "";
     const steps = [
-      `[${input}:v]${sdr}trim=duration=${end - start},setpts=PTS-STARTPTS,fps=${fps},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
+      `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS,fps=${fps},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
       ...pictureSteps(effects, `[ib${i}]`, `[ie${i}]`, { ...ctx, width: bw, height: bh }, `i${i}`),
       `[ie${i}]setpts=PTS+${start}/TB[i${i}]`,
     ];
@@ -595,6 +598,8 @@ export type Look = {
   blend?: string;
   effects?: Effect[];
   moves?: Move[];
+  /** Seconds of its start a trim hid: its picture and `moves` play on from there (#645). */
+  trimmed?: number;
 };
 
 /** A size in pixels rounded to an even number, at least 2. */
@@ -1874,7 +1879,9 @@ async function overlays(
     }
     const page = requireFile(insert.path, "Page");
     const [width = 0, height = 0] = look.size.split("x").map(Number);
-    const duration = Math.round((insert.to - insert.from) * 1000) / 1000;
+    // Drawn from its start, with what a trim hid, which the render then skips (#645).
+    const hidden = insert.trimmed ?? 0;
+    const duration = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
     // A page loads its neighbours (CSS, images, the kit), so their sizes and times are in the key.
     // The pinned fonts are in it too, since the page draws with them. 3: pages
     // drawn before the font check (#276) are drawn again, through it.
@@ -1939,9 +1946,11 @@ async function overlays(
     laid.push({ ...insert, path: mov });
     const sounds = JSON.parse(readFileSync(listed, "utf8")) as unknown;
     for (const [i, t] of items(sounds).entries()) {
+      const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
       heard.push({
         path: requireFile(String(t.path), `${basename(page)}'s audio[${i}]`),
-        at: insert.from + within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0),
+        at: insert.from + Math.max(0, at),
+        ...(at < 0 && { skip: -at }),
         volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
         loop: !!t.loop,
         duck: !!t.duck,
