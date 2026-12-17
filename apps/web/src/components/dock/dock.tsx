@@ -19,6 +19,7 @@ import {
   surface,
   toDock,
   toggleDock,
+  videoShows,
   visible,
 } from "@/lib/surfaces";
 import { useNewChat } from "@/lib/use-chats";
@@ -174,7 +175,13 @@ export function Dock(props: {
           </div>
           <div id="dock-panel" className="flex min-h-0 flex-1 flex-col">
             <Actions value={actions}>
-              <SurfaceBody s={docked} dock state={props.state} project={project} />
+              <SurfaceBody
+                s={docked}
+                dock
+                state={props.state}
+                project={project}
+                picture={!videoShows(layout, project.id)}
+              />
             </Actions>
           </div>
         </>

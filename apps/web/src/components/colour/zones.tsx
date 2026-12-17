@@ -1,10 +1,10 @@
 import { GRADE_ABOUT, GRADE_RANGES, type Grade } from "@mockingbird/wire";
-import { oklabRgb, ZONE_WHEELS, type ZoneWheel, zoneAt, zonePuck } from "@/lib/grade";
-import { NumberField } from "./number";
+import { oklabRgb, WHEELS, ZONE_WHEELS, type ZoneWheel, zoneAt, zonePuck } from "@/lib/grade";
+import { Numbers } from "./numbers";
 import { Slider } from "./slider";
-import { Puck, SIZE } from "./wheel";
+import { Puck, SIZE, Wheel } from "./wheel";
 
-/** The keys the Zones view's reset puts back. */
+/** The zone wheels' keys and the balance, which the Wheels page's reset puts back. */
 export const ZONES = [...ZONE_WHEELS.flatMap((w) => [w.a, w.b]), "zoneBalance"] as const;
 
 /** A zone wheel, painted in the colours its puck pushes towards: Oklab a and b out to the rim, lightness fixed. */
@@ -34,7 +34,8 @@ function paint(canvas: HTMLCanvasElement) {
   c.putImageData(img, 0, 0);
 }
 
-function One(props: {
+/** A zone wheel: its a and b numbers are under Numbers (`numbers.tsx`). */
+export function Zone(props: {
   w: ZoneWheel;
   g: Grade;
   onLive: (p: Partial<Grade>) => void;
@@ -44,7 +45,7 @@ function One(props: {
   const { w, g } = props;
   const [x, y] = zonePuck(g, w);
   return (
-    <div className="grid w-[9.5rem] shrink-0 justify-items-center gap-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-center gap-1.5">
       <span
         className="text-(length:--text-label) font-medium text-muted-foreground"
         title={GRADE_ABOUT[w.a]}
@@ -63,65 +64,43 @@ function One(props: {
         onCommit={props.onCommit}
         disabled={props.disabled}
       />
-      <div className="grid w-full grid-cols-2">
-        {(["a", "b"] as const).map((c) => {
-          const k = w[c];
-          const r = GRADE_RANGES[k];
-          return (
-            <span key={c} className="flex items-center gap-0.5 text-(length:--text-label)">
-              <span className="font-semibold text-muted-foreground" aria-hidden>
-                {c}
-              </span>
-              <NumberField
-                label={`${w.name} ${c === "a" ? "green to red" : "blue to yellow"}`}
-                value={g[k]}
-                min={r.min}
-                max={r.max}
-                step={(r.max - r.min) / 200}
-                disabled={props.disabled}
-                className="w-[3.4rem] px-0.5 text-(length:--text-label)"
-                onCommit={(v) => {
-                  props.onLive({ [k]: v });
-                  props.onCommit();
-                }}
-              />
-            </span>
-          );
-        })}
-      </div>
     </div>
   );
 }
 
 /**
- * Colour by zone: one wheel each for the shadows, midtones and highlights, whose puck is the
- * colour added there (Oklab a and b, so it's the same colour at any brightness), and where the
- * zones cross.
+ * The Wheels page: the four colour wheels, then one each for the shadows, midtones and
+ * highlights, whose puck is the colour added there (Oklab a and b, so it's the same colour at
+ * any brightness), how the zones cross, and every number of the page and the CDL under Numbers.
  */
-export function Zones(props: {
+export function WheelsPage(props: {
   g: Grade;
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
   disabled?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap content-start gap-3">
-      {ZONE_WHEELS.map((w) => (
-        <One key={w.name} w={w} {...props} />
-      ))}
-      <div className="grid w-[19rem] max-w-full content-start gap-1 self-start">
-        <Slider
-          label="Balance"
-          name="Zone balance"
-          about={GRADE_ABOUT.zoneBalance}
-          range={GRADE_RANGES.zoneBalance}
-          value={props.g.zoneBalance}
-          disabled={props.disabled}
-          track="linear-gradient(90deg,#3a3a46,#8a8a96 50%,#f0f0f8)"
-          onLive={(v) => props.onLive({ zoneBalance: Math.round(v * 1000) / 1000 })}
-          onCommit={props.onCommit}
-        />
+    <div className="grid min-w-0 flex-1 content-start gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-3">
+        {WHEELS.map((w) => (
+          <Wheel key={w} name={w} {...props} />
+        ))}
+        {ZONE_WHEELS.map((w) => (
+          <Zone key={w.name} w={w} {...props} />
+        ))}
       </div>
+      <Slider
+        label="Balance"
+        name="Zone balance"
+        about={GRADE_ABOUT.zoneBalance}
+        range={GRADE_RANGES.zoneBalance}
+        value={props.g.zoneBalance}
+        disabled={props.disabled}
+        track="linear-gradient(90deg,#3a3a46,#8a8a96 50%,#f0f0f8)"
+        onLive={(v) => props.onLive({ zoneBalance: Math.round(v * 1000) / 1000 })}
+        onCommit={props.onCommit}
+      />
+      <Numbers {...props} />
     </div>
   );
 }

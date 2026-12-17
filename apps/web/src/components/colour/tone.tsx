@@ -17,7 +17,7 @@ export function Sliders(props: {
   disabled?: boolean;
 }) {
   return (
-    <section className="grid w-[19rem] max-w-full content-start gap-0.5" aria-label={props.label}>
+    <section className="grid min-w-0 content-start gap-0.5" aria-label={props.label}>
       {props.rows.map(([k, label, track]) => (
         <Slider
           key={k}
@@ -36,7 +36,7 @@ export function Sliders(props: {
   );
 }
 
-/** The five tone settings, in the order a picture is read: its brightest and darkest, then in between. */
+/** The tone settings, in the order a picture is read: its brightest and darkest, then vibrance. */
 export const TONE: readonly Row[] = [
   ["highlights", "Highlights"],
   ["whites", "Whites"],
@@ -44,8 +44,3 @@ export const TONE: readonly Row[] = [
   ["blacks", "Blacks"],
   ["vibrance", "Vibrance", "linear-gradient(90deg,#8a8a8a,#e8e8e8 40%,#ff5d7a 70%,#ffd24b)"],
 ];
-
-/** Tone: how bright and dark the picture's ends are, and vibrance. */
-export function Tone(props: Omit<Parameters<typeof Sliders>[0], "rows" | "label">) {
-  return <Sliders {...props} label="Tone" rows={TONE} />;
-}

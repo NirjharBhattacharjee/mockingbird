@@ -1,12 +1,12 @@
 /**
  * The colour tab's scopes, worked out from a picture's own pixels: a
- * waveform, an RGB parade, a vectorscope with the skin line, and a
- * histogram. Each draws into an `ImageData` of the scope's size as light on
+ * waveform, an RGB parade, a vectorscope with the skin line, and levels
+ * (a line per channel over soft shading, #665). Each draws into an `ImageData` of the scope's size as light on
  * black, so it reads like the instruments it's named after. Pure maths, so
  * a unit test can check where a pixel lands.
  */
 
-export const SCOPES = ["waveform", "parade", "vectorscope", "histogram"] as const;
+export const SCOPES = ["waveform", "parade", "vectorscope", "levels"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 type Px = { data: Uint8ClampedArray; width: number; height: number };
@@ -91,22 +91,57 @@ export function drawScope(scope: Scope, src: Px, out: Px) {
     }
     paint(out, acc, [[200, 255, 210]], gain * 40);
   } else {
-    const acc = [0, 1, 2].map(() => new Float32Array(W * H));
-    const bins = [0, 1, 2].map(() => new Float32Array(W));
-    for (let i = 0; i < src.data.length; i += 4) {
-      for (let c = 0; c < 3; c++) {
-        const v = src.data[i + c] ?? 0;
-        bump(bins[c], Math.min(W - 1, Math.floor((v / 256) * W)), 1);
-      }
-    }
-    const most = Math.max(...bins.flatMap((b) => [...b])) || 1;
+    drawLevels(src, out);
+  }
+}
+
+/** How many columns either side a level is averaged over, so the line reads as a line, not noise. */
+const SMOOTH = 2;
+
+/**
+ * Levels: how many pixels each channel has at each brightness, dark on the left, as a line per
+ * channel with a soft shade of its colour under it. Where the shades cross they add up.
+ */
+export function drawLevels(src: Px, out: Px) {
+  const { width: W, height: H } = out;
+  const bins = [0, 1, 2].map(() => new Float32Array(W));
+  for (let i = 0; i < src.data.length; i += 4) {
     for (let c = 0; c < 3; c++) {
-      for (let x = 0; x < W; x++) {
-        const top = Math.round((1 - ((bins[c] as Float32Array)[x] as number) / most) * (H - 1));
-        for (let y = top; y < H; y++) (acc[c] as Float32Array)[y * W + x] = 0.6;
-      }
+      const v = src.data[i + c] ?? 0;
+      bump(bins[c], Math.min(W - 1, Math.floor((v / 256) * W)), 1);
     }
-    paint(out, acc, RGB, 1);
+  }
+  const tops = bins.map((b) =>
+    Array.from({ length: W }, (_, x) => {
+      let sum = 0;
+      let n = 0;
+      for (let d = -SMOOTH; d <= SMOOTH; d++) {
+        const v = b[x + d];
+        if (v === undefined) continue;
+        sum += v;
+        n++;
+      }
+      return sum / n;
+    }),
+  );
+  const most = Math.max(...tops.flat()) || 1;
+  const rows = tops.map((t) => t.map((v) => Math.round((1 - v / most) * (H - 2)) + 1));
+  out.data.fill(0);
+  for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
+  const add = (x: number, y: number, t: [number, number, number], k: number) => {
+    const i = (y * W + x) * 4;
+    for (let n = 0; n < 3; n++) out.data[i + n] = (out.data[i + n] ?? 0) + (t[n] ?? 0) * k;
+  };
+  for (let c = 0; c < 3; c++) {
+    const t = RGB[c] as [number, number, number];
+    const row = rows[c] as number[];
+    for (let x = 0; x < W; x++) {
+      const top = row[x] as number;
+      // The shade, then the line, joined to the column before so a steep rise stays unbroken.
+      for (let y = top; y < H; y++) add(x, y, t, 0.16);
+      const prev = row[x - 1] ?? top;
+      for (let y = Math.min(prev, top); y <= Math.max(prev, top); y++) add(x, y, t, 0.85);
+    }
   }
 }
 

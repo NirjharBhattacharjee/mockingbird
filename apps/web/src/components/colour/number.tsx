@@ -77,7 +77,7 @@ export function NumberField(props: {
           }
         }}
         className={cn(
-          "h-6 w-14 rounded-sm border border-transparent bg-transparent px-1 text-right font-mono text-(length:--text-secondary) tabular-nums outline-none transition-colors duration-(--dur-1) hover:border-border focus:border-ring focus:bg-background disabled:opacity-50 aria-invalid:border-destructive",
+          "h-8 w-14 rounded-sm border border-transparent bg-transparent px-1 text-right font-mono text-(length:--text-secondary) tabular-nums outline-none transition-colors duration-(--dur-1) hover:border-border focus:border-ring focus:bg-background disabled:opacity-50 aria-invalid:border-destructive",
           props.className,
         )}
       />

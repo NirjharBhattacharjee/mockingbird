@@ -48,7 +48,7 @@ export function Cdl(props: {
   return (
     <section className="grid w-fit content-start gap-2" aria-label="CDL">
       <div className="grid grid-cols-[4rem_repeat(3,auto)] items-center gap-x-3 gap-y-1">
-        <span aria-hidden />
+        <h4 className="text-(length:--text-label) font-medium text-muted-foreground">CDL</h4>
         {CHANNELS.map(([c, name, colour]) => (
           <span
             key={c}

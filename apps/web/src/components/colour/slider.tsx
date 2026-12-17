@@ -94,7 +94,7 @@ export function Slider(props: {
         aria-disabled={props.disabled}
         title={`${name}${props.about ? `, ${props.about}` : ""}: drag, Shift for fine, double-click to reset`}
         className={cn(
-          "group relative h-7 cursor-ew-resize touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "group relative h-8 cursor-ew-resize touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
           props.disabled && "pointer-events-none opacity-50",
         )}
         style={

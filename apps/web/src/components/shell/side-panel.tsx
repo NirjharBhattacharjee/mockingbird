@@ -12,6 +12,7 @@ import {
   type Surface,
   shown,
   surface,
+  videoShows,
   visible,
 } from "@/lib/surfaces";
 import { useForget, useNewChat } from "@/lib/use-chats";
@@ -204,7 +205,12 @@ export function SidePanel(props: {
         >
           {/* Colour hidden would still drive the player's picture; its unsaved moves are kept. */}
           {(t.kind !== "colour" || t.id === current?.id) && (
-            <SurfaceBody s={t} state={props.state} project={project} />
+            <SurfaceBody
+              s={t}
+              state={props.state}
+              project={project}
+              picture={!videoShows(layout, project.id)}
+            />
           )}
         </div>
       ))}

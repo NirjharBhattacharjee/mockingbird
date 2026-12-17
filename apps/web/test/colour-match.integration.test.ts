@@ -107,7 +107,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect(await ops(page)).toEqual([]);
     await page.until(`document.body.textContent.includes("Unsaved on clip 1")`);
     // Touching another control while it waits saves nothing either.
-    await view(page, "Tone");
+    await view(page, "Basic");
     await nudge(page, "Highlights");
     expect(await ops(page)).toEqual([]);
     expect(
@@ -185,7 +185,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
       return ((await ops(page))[n - 1]?.grade ?? {}) as Record<string, number | string>;
     };
 
-    await view(page, "Tone");
+    await view(page, "Basic");
     await nudge(page, "Vibrance");
     expect((await sent(1)).vibrance).toBeGreaterThan(0);
     await quiet(page);
@@ -193,7 +193,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(2)).highlights).toBeLessThan(0);
     await quiet(page);
 
-    await view(page, "Zones");
+    await view(page, "Wheels");
+    // Every number is under Numbers.
+    await page.click("Numbers", "#dock-panel summary");
     const at = await centre(page, '[data-wheel="shadows"]');
     await page.mouse("move", at.x, at.y);
     await page.mouse("down", at.x, at.y);
@@ -208,7 +210,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(4)).highB).toBe(0.05);
     await quiet(page);
 
-    await view(page, "Secondary");
+    await view(page, "Curves");
+    await page.click("Hue/hue", "#dock-panel [aria-label='Secondary curve'] button");
     await page.until(`document.querySelector('input[aria-label="Hue/hue curve points"]')`);
     await typed(page, "Hue/hue curve points", "0/0.5 0.4/0.7 1/0.5");
     expect((await sent(5)).hueHue).toBe("0/0.5 0.4/0.7 1/0.5");
@@ -234,7 +237,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect(wrap[0]?.split("/")[1]).toBe(wrap[1]?.split("/")[1] ?? "x");
     await quiet(page);
 
-    await view(page, "CDL");
+    // The CDL's numbers are under Numbers on Wheels, left open from before.
+    await view(page, "Wheels");
+    await page.until(`document.querySelector("#dock-panel details[open]")`);
     await typed(page, "CDL slope red", "1.2");
     expect((await sent(8)).cdlSlopeR).toBe(1.2);
     await quiet(page);
@@ -254,10 +259,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect((await sent(11)).lut).toBe("moody-teal");
     if (shots) {
       await page.until(`document.querySelector('[data-view="finish"]')`);
-      await view(page, "Zones");
-      await page.shot(join(shots, "colour-zones.png"));
-      await view(page, "Secondary");
-      await page.shot(join(shots, "colour-secondary.png"));
+      await view(page, "Wheels");
+      await page.shot(join(shots, "colour-wheels.png"));
+      await view(page, "Curves");
+      await page.shot(join(shots, "colour-curves.png"));
     }
   }, 120_000);
 

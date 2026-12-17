@@ -57,9 +57,9 @@ export function Finish(props: {
   disabled?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-6 gap-y-3">
+    <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-x-6 gap-y-3 @lg:grid-cols-2 @3xl:grid-cols-3">
       {GROUPS.map((group) => (
-        <div key={group.name} className="grid w-[19rem] max-w-full content-start gap-1">
+        <div key={group.name} className="grid min-w-0 content-start gap-1">
           <h4
             className="text-(length:--text-label) font-medium text-muted-foreground"
             title={GRADE_ABOUT[group.rows[0]?.[0] ?? "grain"]}

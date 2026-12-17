@@ -1,5 +1,5 @@
-import type { Grade, GradeCurve } from "@mockingbird/wire";
-import { type Channel, CurveEditor } from "./curves";
+import type { GradeCurve } from "@mockingbird/wire";
+import type { Channel } from "./curves";
 
 /** Hue's x axis: the OkLCh circle, every 30 degrees. */
 const HUES = `linear-gradient(90deg, ${Array.from({ length: 13 }, (_, i) => `oklch(0.75 0.15 ${i * 30})`).join(", ")})`;
@@ -15,14 +15,5 @@ export const SECONDARY: Channel[] = [
   { k: "satSat", name: "Sat/sat", colour: "#5be37d", flat: true, strip: CHROMA },
 ];
 
-/** The keys the Secondary view's reset puts back. */
+/** The secondary curves' keys, which the Curves page's reset puts back too. */
 export const SECONDARY_KEYS: GradeCurve[] = SECONDARY.map((c) => c.k);
-
-export function Secondary(props: {
-  g: Grade;
-  onLive: (p: Partial<Grade>) => void;
-  onCommit: () => void;
-  disabled?: boolean;
-}) {
-  return <CurveEditor {...props} label="Secondary curve" channels={SECONDARY} />;
-}

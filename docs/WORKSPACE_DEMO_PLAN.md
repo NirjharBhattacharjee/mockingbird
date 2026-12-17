@@ -62,8 +62,7 @@ too, and 44 px on a coarse pointer as today. The dock's tab row is 40 px,
 the collapsed rail 48 px, panel padding 16 px (#662). Scrollbars are thin,
 with a thumb in the theme's input colour. An edge is 1 px to look at and
 8 px to grab, and turns the accent colour on hover. The controls inside the
-Colour panel ("Shot in" buttons, sliders, number fields) keep their old size
-until #665.
+Colour panel ("Shot in" buttons, sliders, number fields) are 32 px too (#665).
 
 **Type.** Fixed sizes, no fluid type: 12 px labels in sentence case, 13 px
 secondary (Tailwind's `text-xs` follows it), 14 px panel text, 15 px

@@ -6,19 +6,17 @@ const NAMES: Record<Kind, string> = {
   waveform: "Wave",
   parade: "Parade",
   vectorscope: "Vector",
-  histogram: "Hist",
+  levels: "Levels",
 };
 /** What a screen reader says for each. */
 const LONG: Record<Kind, string> = {
   waveform: "Waveform",
   parade: "RGB parade",
   vectorscope: "Vectorscope",
-  histogram: "Histogram",
+  levels: "Levels",
 };
 const W = 248;
 const H = 168;
-/** How wide each is shown: a column of two beside the wheels, so Wheels needs no scrolling at 1440 x 900. */
-const SHOWN = 208;
 
 /** The pixels of the picture at `src`, read at 256 px across: plenty for a scope, and quick. */
 async function pixels(src: string) {
@@ -62,7 +60,7 @@ function graticule(c: CanvasRenderingContext2D, kind: Kind) {
     c.stroke();
     return;
   }
-  if (kind === "histogram") return;
+  if (kind === "levels") return;
   for (const v of [0, 25, 50, 75, 100]) {
     const y = Math.round((1 - v / 100) * (H - 1)) + 0.5;
     c.beginPath();
@@ -81,14 +79,20 @@ function graticule(c: CanvasRenderingContext2D, kind: Kind) {
   }
 }
 
-/** The scopes, drawn from the picture the player shows (`src`), with a picker for which. */
-export function Scopes(props: { src?: string }) {
+/**
+ * The scopes, drawn from the picture the player shows (`src`), with a picker for which. `one`
+ * when the tab shows its own picture above them: one scope, so the column still fits the dock.
+ */
+export function Scopes(props: { src?: string; one?: boolean }) {
   const [kind, setKind] = useState<Kind>("waveform");
   const [more, setMore] = useState<Kind>("vectorscope");
   return (
-    <div className="flex shrink-0 flex-col gap-3">
+    // Narrow, side by side as wide as there's room for; wide, a column of two beside the page.
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3 @4xl/colour:w-52 @4xl/colour:grid-cols-1">
       <ScopeView src={props.src} kind={kind} onKind={setKind} label="First scope" />
-      <ScopeView src={props.src} kind={more} onKind={setMore} label="Second scope" />
+      {!props.one && (
+        <ScopeView src={props.src} kind={more} onKind={setMore} label="Second scope" />
+      )}
     </div>
   );
 }
@@ -120,7 +124,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     };
   }, [src, kind]);
   return (
-    <figure className="grid gap-1" style={{ width: SHOWN }}>
+    <figure className="grid min-w-0 gap-1">
       <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
         {SCOPES.map((k) => (
           <button

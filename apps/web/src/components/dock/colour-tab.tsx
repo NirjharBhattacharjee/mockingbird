@@ -1,25 +1,22 @@
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
 import { CircleAlert, Columns2, Palette, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useEditor } from "@/lib/editor";
-import { same, sourceAt, stillAt, WHEELS } from "@/lib/grade";
+import { same, sourceAt, stillAt } from "@/lib/grade";
 import { storedView, storeView, useGrading } from "@/lib/grade-draft";
 import { useColour, usePreview, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Clips, Compare } from "../colour/bar";
-import { Cdl } from "../colour/cdl";
 import { Curves } from "../colour/curves";
 import { Easy } from "../colour/easy";
 import { Finish } from "../colour/finish";
 import { Match } from "../colour/match";
 import { SaveGrade } from "../colour/save";
 import { Scopes } from "../colour/scope";
-import { Secondary } from "../colour/secondary";
-import { Tone } from "../colour/tone";
-import { GROUPS, VIEW_NAMES, VIEWS, type View, ViewTabs } from "../colour/views";
-import { Wheel } from "../colour/wheel";
+import { GROUPS, pageOf, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
 import { Wipe } from "../colour/wipe";
-import { Zones } from "../colour/zones";
+import { WheelsPage } from "../colour/zones";
+import { Actions } from "../shell/actions";
 import { Button } from "../ui/button";
 
 function Empty(props: { children: string }) {
@@ -32,13 +29,31 @@ function Empty(props: { children: string }) {
   );
 }
 
+/** Narrow, a column; wide, three, with the page in the middle (#665). */
+const LAYOUT =
+  "flex flex-col gap-(--pad) @4xl/colour:grid @4xl/colour:grid-cols-[6rem_minmax(0,1fr)_auto] @4xl/colour:items-start @4xl/colour:gap-y-2";
+/** The wide grid's areas: a row only for what's there, so an empty one adds no gap. */
+function areas(picture?: boolean, save?: boolean) {
+  const rows = [
+    ["clips bar bar", "auto"],
+    ...(picture ? [["clips page pic", "auto"]] : []),
+    ["clips page side", "1fr"],
+    ...(save ? [["save save save", "auto"]] : []),
+  ];
+  return {
+    gridTemplateAreas: rows.map(([a]) => `"${a}"`).join(" "),
+    gridTemplateRows: rows.map(([, r]) => r).join(" "),
+  };
+}
+
 /**
  * The Colour tab: the grade of the clip under the playhead. Every move shows
  * the engine's graded still in the player and is held unsaved
  * (`lib/grade-draft.ts`) until Save grade sends it as one version through
- * the `grade` op, the same grade the agent writes.
+ * the `grade` op, the same grade the agent writes. `picture` when the Video
+ * tab isn't on screen: the tab then shows the graded still itself.
  */
-export function ColourTab() {
+export function ColourTab(props: { picture?: boolean }) {
   const e = useEditor();
   if (!e) return <Empty>Grade each clip here once the video has loaded.</Empty>;
   if (!e.video.looks) {
@@ -51,10 +66,10 @@ export function ColourTab() {
       </Empty>
     );
   }
-  return <Grading />;
+  return <Grading picture={props.picture} />;
 }
 
-function Grading() {
+function Grading(props: { picture?: boolean }) {
   const e = useEditor();
   if (!e?.tl || !e.video.looks) throw new Error("unreachable");
   const { tl, hand, thread } = e;
@@ -64,11 +79,10 @@ function Grading() {
   if (!clip) throw new Error("unreachable");
   const s = useGrading(e, tl, clip);
   const { g, live, off } = s;
-  const [view, pick] = useState<View>(() => {
-    const v = storedView() as View;
-    return VIEWS.includes(v) ? v : "basic";
-  });
-  // The tab opens again on the page used last.
+  // The tab opens on the page used last; one of the nine pages before #665 opens where it went.
+  const [view, pick] = useState<View>(() => pageOf(storedView()));
+  // In the dock, Save grade goes in its header row.
+  const docked = use(Actions) !== null;
   const setView = (v: View) => {
     storeView(v);
     pick(v);
@@ -110,11 +124,39 @@ function Grading() {
   const [over, setOver] = useState(false);
   const files = (ev: React.DragEvent) => ev.dataTransfer.types.includes("Files");
 
+  const wipe = wiping && (
+    <div className="grid gap-1">
+      <div role="toolbar" aria-label="Wipe against" className="flex gap-0.5">
+        {(["shot", "reference"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={against === k}
+            disabled={k === "reference" && !reference}
+            onClick={() => setAgainst(k)}
+            className={cn(
+              "h-5 rounded-sm px-1.5 text-(length:--text-label) font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+              against === k && "bg-accent text-foreground",
+            )}
+          >
+            {k === "shot" ? "As shot" : "Reference"}
+          </button>
+        ))}
+      </div>
+      <Wipe
+        before={against === "reference" && reference ? reference.still : still || undefined}
+        after={preview.src}
+        beforeLabel={against === "reference" && reference ? "Reference" : "As shot"}
+        afterLabel="Graded"
+      />
+    </div>
+  );
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the Match view has the same thing as a button.
     <div
       className={cn(
-        "flex min-h-full gap-(--pad) rounded-md",
+        "@container/colour min-h-full rounded-md",
         over && "outline-2 outline-primary outline-dashed",
       )}
       onDragOver={(ev) => {
@@ -135,130 +177,120 @@ function Grading() {
       }}
     >
       <h3 className="sr-only">Colour of {clip.label}</h3>
-      <Clips
-        clips={tl.clips}
-        picked={clip.id}
-        unsaved={s.unsavedIds}
-        onPick={(c) => e.seek(c.start)}
-      />
-      {/* A container: in the side panel's narrow column the scopes go under the controls. */}
-      <div className="@container flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <ViewTabs view={view} set={setView} g={g} />
-          {view !== "match" && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              disabled={off}
-              onClick={() => reset(GROUPS[view])}
-            >
-              <RotateCcw /> Reset<span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
-            </Button>
-          )}
-          <span className="ml-auto flex flex-wrap items-center gap-1.5">
-            <Button
-              variant={wiping ? "secondary" : "ghost"}
-              size="sm"
-              aria-pressed={wiping}
-              onClick={() => setWiping(!wiping)}
-            >
-              <Columns2 /> Wipe
-            </Button>
-            <Compare on={compare} set={setCompare} disabled={!preview.src} />
-            {tl.clips.length > 1 && (
-              <Button variant="outline" size="sm" disabled={off} onClick={s.everyClip}>
-                <span aria-hidden>Apply to all</span>
-                <span className="sr-only">Apply to every clip</span>
+      {/* Narrow, one column: the picture, the bar, the clips, the page, the scopes, Save grade.
+          Wide, the clips down the left, the page in the middle and the picture and scopes on the right. */}
+      <div className={LAYOUT} style={areas(props.picture, !docked)}>
+        {props.picture && (
+          <div className="[grid-area:pic] @4xl/colour:w-52">
+            {showing ? (
+              <img
+                data-colour-picture
+                src={showing}
+                alt={`${clip.label}, ${compare ? "as shot" : "graded"}`}
+                className="aspect-video w-full rounded-md bg-(--viewer) object-contain ring-1 ring-border"
+              />
+            ) : (
+              <div data-colour-picture className="aspect-video w-full rounded-md bg-(--viewer)" />
+            )}
+          </div>
+        )}
+        <div className="grid min-w-0 gap-2 [grid-area:bar]">
+          <div className="flex flex-wrap items-center gap-2">
+            <ViewTabs view={view} set={setView} g={g} />
+            {view !== "match" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                disabled={off}
+                onClick={() => reset(GROUPS[view])}
+              >
+                <RotateCcw /> Reset
+                <span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              disabled={off || !graded}
-              onClick={() => live(GRADE_DEFAULTS)}
-            >
-              Reset all
-            </Button>
-            <SaveGrade e={e} s={s} />
-          </span>
-        </div>
-        {(hand.error || preview.error || !clip.still) && (
-          <p
-            role="alert"
-            className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
-          >
-            <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
-            {hand.error ??
-              (!clip.still || preview.missing
-                ? "This clip has no picture to show a grade on, so there is nothing to see here."
-                : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
-          </p>
-        )}
-        <div className="flex min-h-0 flex-1 flex-col items-start gap-(--pad) @3xl:flex-row @3xl:flex-wrap">
-          <div
-            role="tabpanel"
-            aria-label={VIEW_NAMES[view]}
-            className="flex w-full min-w-0 flex-wrap gap-3 @3xl:w-auto @3xl:flex-1"
-            // New for each clip too: a number half typed for one clip is never saved to the next.
-            key={`${view}|${clip.id}`}
-          >
-            {view === "basic" && (
-              <Easy
-                g={g}
-                looks={looks}
-                luts={col.luts}
-                still={clip.still}
-                onLive={live}
-                onCommit={commit}
-                disabled={off}
-              />
-            )}
-            {view === "tone" && <Tone g={g} onLive={live} onCommit={commit} disabled={off} />}
-            {view === "wheels" &&
-              WHEELS.map((w) => (
-                <Wheel key={w} name={w} g={g} onLive={live} onCommit={commit} disabled={off} />
-              ))}
-            {view === "zones" && <Zones g={g} onLive={live} onCommit={commit} disabled={off} />}
-            {view === "curves" && <Curves g={g} onLive={live} onCommit={commit} disabled={off} />}
-            {view === "secondary" && (
-              <Secondary g={g} onLive={live} onCommit={commit} disabled={off} />
-            )}
-            {view === "cdl" && <Cdl g={g} onLive={live} onCommit={commit} disabled={off} />}
-            {view === "finish" && <Finish g={g} onLive={live} onCommit={commit} disabled={off} />}
-            {view === "match" && <Match c={col} onMatch={match} disabled={off} />}
+            <span className="ml-auto flex flex-wrap items-center gap-1.5">
+              <Button
+                variant={wiping ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={wiping}
+                onClick={() => setWiping(!wiping)}
+              >
+                <Columns2 /> Wipe
+              </Button>
+              <Compare on={compare} set={setCompare} disabled={!preview.src} />
+              {tl.clips.length > 1 && (
+                <Button variant="outline" size="sm" disabled={off} onClick={s.everyClip}>
+                  <span aria-hidden>Apply to all</span>
+                  <span className="sr-only">Apply to every clip</span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                disabled={off || !graded}
+                onClick={() => live(GRADE_DEFAULTS)}
+              >
+                Reset all
+              </Button>
+            </span>
           </div>
-          {wiping ? (
-            <div className="grid gap-1">
-              <div role="toolbar" aria-label="Wipe against" className="flex gap-0.5">
-                {(["shot", "reference"] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={against === k}
-                    disabled={k === "reference" && !reference}
-                    onClick={() => setAgainst(k)}
-                    className={cn(
-                      "h-5 rounded-sm px-1.5 text-(length:--text-label) font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                      against === k && "bg-accent text-foreground",
-                    )}
-                  >
-                    {k === "shot" ? "As shot" : "Reference"}
-                  </button>
-                ))}
-              </div>
-              <Wipe
-                before={against === "reference" && reference ? reference.still : still || undefined}
-                after={preview.src}
-                beforeLabel={against === "reference" && reference ? "Reference" : "As shot"}
-                afterLabel="Graded"
-              />
-            </div>
-          ) : (
-            <Scopes src={showing} />
+          {(hand.error || preview.error || !clip.still) && (
+            <p
+              role="alert"
+              className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
+            >
+              <CircleAlert className="size-3.5 shrink-0 text-destructive" aria-hidden />
+              {hand.error ??
+                (!clip.still || preview.missing
+                  ? "This clip has no picture to show a grade on, so there is nothing to see here."
+                  : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
+            </p>
           )}
         </div>
+        <div className="min-w-0 [grid-area:clips] @4xl/colour:relative @4xl/colour:self-stretch">
+          <Clips
+            clips={tl.clips}
+            picked={clip.id}
+            unsaved={s.unsavedIds}
+            onPick={(c) => e.seek(c.start)}
+          />
+        </div>
+        <div
+          role="tabpanel"
+          aria-label={VIEW_NAMES[view]}
+          className="@container flex min-w-0 [grid-area:page]"
+          // New for each clip too: a number half typed for one clip is never saved to the next.
+          key={`${view}|${clip.id}`}
+        >
+          {view === "basic" && (
+            <Easy
+              g={g}
+              looks={looks}
+              luts={col.luts}
+              still={clip.still}
+              onLive={live}
+              onCommit={commit}
+              disabled={off}
+            />
+          )}
+          {view === "wheels" && <WheelsPage g={g} onLive={live} onCommit={commit} disabled={off} />}
+          {view === "curves" && <Curves g={g} onLive={live} onCommit={commit} disabled={off} />}
+          {view === "finish" && <Finish g={g} onLive={live} onCommit={commit} disabled={off} />}
+          {view === "match" && <Match c={col} onMatch={match} disabled={off} />}
+        </div>
+        <div className="min-w-0 [grid-area:side]">
+          {wipe || <Scopes src={showing} one={props.picture} />}
+        </div>
+        {/* In the dock Save grade sits in its header row; in the side panel, at the bottom. */}
+        {docked ? (
+          <SaveGrade e={e} s={s} />
+        ) : (
+          <div className="sticky bottom-0 -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2 [grid-area:save]">
+            <SaveGrade e={e} s={s} />
+          </div>
+        )}
       </div>
     </div>
   );

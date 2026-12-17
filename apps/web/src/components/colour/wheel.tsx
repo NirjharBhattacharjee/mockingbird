@@ -2,11 +2,11 @@ import { GRADE_RANGES, type Grade } from "@mockingbird/wire";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { puckOf, puckToRgb, round, type WheelName, wheelAt } from "@/lib/grade";
 import { cn } from "@/lib/utils";
-import { NumberField } from "./number";
 import { Slider } from "./slider";
 
+/** The most a wheel is across, and what its disc is painted at; narrower, it shrinks to its column. */
 export const SIZE = 124;
-const NAMES: Record<WheelName, string> = {
+export const NAMES: Record<WheelName, string> = {
   lift: "Lift",
   gamma: "Gamma",
   gain: "Gain",
@@ -108,10 +108,10 @@ export function Puck(props: {
       title={`${props.label}: drag the dot, Shift for fine, double-click to centre`}
       data-wheel={props.name}
       className={cn(
-        "relative cursor-crosshair touch-none rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
+        "relative aspect-square w-full cursor-crosshair touch-none rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
         props.disabled && "pointer-events-none opacity-50",
       )}
-      style={{ width: SIZE, height: SIZE }}
+      style={{ maxWidth: SIZE }}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -139,7 +139,8 @@ export function Puck(props: {
         if (/^(Arrow|Delete|Backspace)/.test(e.key)) props.onCommit();
       }}
     >
-      <canvas ref={canvas} className="size-full rounded-full" aria-hidden />
+      {/* Out of the flow: its pixels are twice its size, which would widen the column. */}
+      <canvas ref={canvas} className="absolute inset-0 size-full rounded-full" aria-hidden />
       {/* The crosshair at the centre, and a ring for half way. */}
       <span
         className="pointer-events-none absolute inset-[25%] rounded-full border border-white/15"
@@ -167,8 +168,8 @@ export function Puck(props: {
 
 /**
  * One of the four colour wheels. Drag the puck to push the picture's colour
- * that way. The master slider and the four numbers under it set the same
- * settings.
+ * that way. The master slider sets the three channels together; each one's
+ * number is under Numbers (`numbers.tsx`).
  */
 export function Wheel(props: {
   name: WheelName;
@@ -184,7 +185,7 @@ export function Wheel(props: {
   const said = (["R", "G", "B"] as const).map((c) => `${c} ${g[`${name}${c}`]}`).join(", ");
 
   return (
-    <div className="grid w-[9.5rem] shrink-0 justify-items-center gap-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-center gap-1.5">
       <span className="text-(length:--text-label) font-medium text-muted-foreground">
         {NAMES[name]}
       </span>
@@ -210,38 +211,6 @@ export function Wheel(props: {
           onLive={(v) => props.onLive({ [`${name}M`]: round(`${name}M`, v) } as Partial<Grade>)}
           onCommit={props.onCommit}
         />
-      </div>
-      <div className="grid w-full grid-cols-3">
-        {(["R", "G", "B"] as const).map((c) => {
-          const k = `${name}${c}` as const;
-          const r = GRADE_RANGES[k];
-          return (
-            <span key={c} className="flex items-center gap-0.5 text-(length:--text-label)">
-              <span
-                className={cn(
-                  "font-semibold",
-                  c === "R" ? "text-[#ff6b6b]" : c === "G" ? "text-[#5be37d]" : "text-[#6aa2ff]",
-                )}
-                aria-hidden
-              >
-                {c}
-              </span>
-              <NumberField
-                label={`${NAMES[name]} ${c === "R" ? "red" : c === "G" ? "green" : "blue"}`}
-                value={g[k]}
-                min={r.min}
-                max={r.max}
-                step={(r.max - r.min) / 200}
-                disabled={props.disabled}
-                className="w-[2.6rem] px-0.5 text-(length:--text-label)"
-                onCommit={(v) => {
-                  props.onLive({ [k]: v } as Partial<Grade>);
-                  props.onCommit();
-                }}
-              />
-            </span>
-          );
-        })}
       </div>
     </div>
   );
