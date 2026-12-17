@@ -235,11 +235,11 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   // Each try must not band. Greying is judged on the whole chain, since a
   // later stage (colourfulness) can give back what an earlier one (a warmer
   // white balance on a blue suit) took; only if the chain greys is each try held to it.
-  const fit = (strict: boolean) =>
+  const fit = (strict: boolean, withWheels: boolean) =>
     fitStages(
       (g) => gradeAll(px, { ...GRADE_DEFAULTS, ...g }),
       stages(target, regions, darkShare(px))
-        .filter(([, , moves]) => tone || !moves)
+        .filter(([name, , moves]) => (tone || !moves) && (withWheels || name !== "zone colour"))
         .map(([, f]) => f),
       read,
       (r) => distance(target, r) + regionDistance(regions, r.regions),
@@ -249,16 +249,11 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
         return !strict || lost(g) <= LOST_MAX;
       },
     );
-  let settings = fit(false);
-  if (lost(settings) > LOST_MAX) settings = fit(true);
-  // The wheels tint every pixel, so they're kept only if the whole picture
-  // lands closer with them and the face doesn't land further: on flat
-  // colours (bars) a wheel that warms the greys also greys the blue, and on
-  // a talking head one that warms the backdrop turns the face orange.
-  // Skin's curves are kept as the loop fitted them.
-  const global = Object.fromEntries(
-    Object.entries(settings).filter(([k]) => !(WHEEL_KEYS as readonly string[]).includes(k)),
-  ) as Partial<Grade>;
+  const best = (withWheels: boolean) => {
+    const loose = fit(false, withWheels);
+    return lost(loose) > LOST_MAX ? fit(true, withWheels) : loose;
+  };
+  let settings = best(true);
   const sw = (g: Partial<Grade>) => {
     const rgb = gradeAll(px, { ...GRADE_DEFAULTS, ...g });
     return compare(
@@ -268,7 +263,13 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   };
   const skinOff = (g: Partial<Grade>) =>
     skinGap(regions, readRegions(gradeAll(px, { ...GRADE_DEFAULTS, ...g }), clipRegions));
-  if (Object.keys(global).length < Object.keys(settings).length) {
+  // The wheels tint every pixel, so they're kept only if the whole picture
+  // lands closer with them and the face doesn't land further: on flat
+  // colours (bars) a wheel that warms the greys also greys the blue, and on
+  // a talking head one that warms the backdrop turns the face orange. The
+  // grade without them is fitted again, so skin's curves are fitted to it.
+  if (WHEEL_KEYS.some((k) => k in settings)) {
+    const global = best(false);
     if (sw(settings) < sw(global) - 1e-6 && skinOff(settings) <= skinOff(global) + 1e-6)
       notes.push(
         "The background's shadows, midtones and highlights were matched apart too, with the colour wheels.",

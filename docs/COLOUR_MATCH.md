@@ -70,7 +70,9 @@ interview's face still drifted from the film's skin.
 
 After the fit the wheels are checked once more: they stay only if the
 plain sliced distance (`compare`) is closer with them and skin's a/b gap
-is no wider. Otherwise they're dropped, and `notes` says so. They're
+is no wider. The grade they're weighed against is fitted again without
+them, so skin's curve, fitted after the wheels, is fitted to the picture
+it will be applied to. Otherwise they're dropped, and `notes` says so. They're
 dropped on the bars, where they bring nothing, and on the interview,
 where warming the backdrop turned the face orange (skin 1.5 to 2.5 JND).
 

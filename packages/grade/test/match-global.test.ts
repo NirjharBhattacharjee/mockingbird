@@ -161,6 +161,12 @@ test("by region: the wheels aren't kept when they move the face further from the
   expect(g.notes.join(" ")).toMatch(/colour wheels were left out/);
   for (const k of ["shadowA", "shadowB", "midA", "midB"] as const)
     expect(g.settings[k]).toBeUndefined();
+  // Skin's curve is fitted without the wheels: its bump sits on the face's
+  // hue as the clip has it. Before, it kept the one fitted after the wheels
+  // had moved the face, 2° off (0.1414 against 0.1355).
+  const centre = Number(g.settings.hueHue?.split(" ")[1]?.split("/")[0]);
+  const face = readRegions(clip.rgb, regionsOf(clip.rgb)).skin?.hue ?? 0;
+  expect(Math.abs(centre * 360 - face)).toBeLessThan(0.5);
   // Skin's a/b gap counts in the distance: the same backdrop with the face off costs more.
   const kinds = regionsOf(clip.rgb);
   const film = readRegions(ref.rgb, regionsOf(ref.rgb));
