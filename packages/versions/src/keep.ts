@@ -1,13 +1,17 @@
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   rmdirSync,
   rmSync,
+  statSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { git, must, saveNow, unsaved, type Version, versions } from "./git.ts";
 import { headOf, threadDir } from "./threads.ts";
@@ -81,11 +85,66 @@ export function keeping(dir: string, dirty = unsaved(dir)): { keeping: Keeping; 
   return answer({ canKeep: true, current: false, ...(replaces && { replaces }) });
 }
 
+/** Whether `a` and `b` hold the same bytes: one file, or two alike. */
+function same(a: string, b: string): boolean {
+  const x = statSync(a, { throwIfNoEntry: false });
+  const y = statSync(b, { throwIfNoEntry: false });
+  if (!x?.isFile() || !y?.isFile()) return false;
+  if (x.dev === y.dev && x.ino === y.ino) return true;
+  // ponytail: reads both whole; stream them if renders a thread keeps grow past a few hundred MB.
+  return x.size === y.size && readFileSync(a).equals(readFileSync(b));
+}
+
+/**
+ * Gives a file the thread made a name of its own when the project has a
+ * different file by its name (#572): `title-motion-1.mp4` becomes
+ * `title-motion-1-<8 hex of its bytes>.mp4`, and the thread's edit plays that.
+ * The old name stays, as a hard link or a copy, so the thread is whole
+ * whatever fails next. Runs before the thread is saved, so the kept edit and
+ * the thread's are one, and older project versions keep playing the old file.
+ * A name taken by the same bytes is left alone: `carry` reuses that file.
+ */
+function rename(dir: string, main: string): void {
+  // What no version holds: only these are the thread's own renders.
+  const ignored = new Set(
+    must(dir, ["ls-files", "-z", "-o", "-i", "--exclude-standard"]).split("\0"),
+  );
+  const names = must(dir, ["ls-files", "-z", "-c", "-o", "--exclude-standard", "*.json"]);
+  const changed = new Map<string, Project>();
+  for (const name of new Set(names.split("\0").filter(Boolean))) {
+    const file = join(dir, name);
+    const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
+    for (const item of project ? [...project.clips, ...project.inserts, ...project.audio] : []) {
+      if (!item.path || isAbsolute(item.path)) continue;
+      const from = resolve(dirname(file), item.path);
+      const inside = relative(dir, from);
+      if (!ignored.has(inside.split(sep).join("/"))) continue; // a version holds it, or it's outside
+      const to = join(main, inside);
+      if (!existsSync(to) || same(from, to) || !lstatSync(from).isFile()) continue;
+      const ext = extname(from);
+      const hash = createHash("sha256").update(readFileSync(from)).digest("hex").slice(0, 8);
+      const named = `${from.slice(0, from.length - ext.length)}-${hash}${ext}`;
+      if (existsSync(named) && !same(from, named)) continue; // ponytail: 8 hex colliding; keeps today's skip
+      if (!existsSync(named)) {
+        try {
+          linkSync(from, named);
+        } catch {
+          copyFileSync(from, named); // a disk without hard links
+        }
+      }
+      item.path = `${item.path.slice(0, item.path.length - ext.length)}-${hash}${ext}`;
+      changed.set(file, project as Project);
+    }
+  }
+  for (const [file, project] of changed) save(file, project);
+}
+
 /**
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
  * thread and laid over the video. Without them the kept edit would name
- * files that only the thread has. Adds each file and folder it makes to `made`
+ * files that only the thread has. A name the project has is skipped: by
+ * now, `rename` has made it the same file. Adds each file and folder it makes to `made`
  * and `folders`, so a keep that fails can take them away again.
  */
 function carry(dir: string, main: string, made: string[], folders: string[]): void {
@@ -121,6 +180,7 @@ export function keep(dir: string, title: string): string {
   // Keeping it would only put back an edit the project has moved on from.
   if (!own(dir, main, unsaved(dir))) throw new Error("This thread has no edit of its own to keep.");
   try {
+    rename(dir, main);
     saveNow(dir);
     saveNow(main);
   } catch (error) {
