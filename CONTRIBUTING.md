@@ -216,9 +216,10 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 
 ### On Linux and Windows
 
-`ci.yml` runs typecheck, lint, `bun test` and the Go checks on macOS
-(`check`, `cli`), and on Linux and Windows (`check-other`, `cli-other`, #151).
-The Linux and Windows jobs don't block a merge yet. `transcribe-other` also
+`ci.yml` runs typecheck, lint and `bun test` on macOS (`check`) and the Go
+checks on Linux (`cli`), and both on Linux and Windows (`check-other`,
+`cli-other`, #151).
+`check-other` and `cli-other` don't block a merge yet. `transcribe-other` also
 pulls whisper-server on Linux x64, Linux arm64 and Windows and runs the
 whisper-server and transcribe integration tests there with `base.en`, and
 `install.yml` runs both installers on clean runners when they change. Tests that need a part
