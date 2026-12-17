@@ -309,3 +309,62 @@ test("a still trimmed by a fraction of a frame still fits its media (#650)", () 
     png.media_references.DEFAULT_MEDIA.available_range.duration.value,
   );
 });
+
+test("an insert swapped for a shorter file is named as running past its end (#651)", () => {
+  const cut = compile(
+    check({
+      version: 1,
+      clips: [{ id: "c1", path: "/m/a.mp4", from: 0, to: 4 }],
+      inserts: [{ id: "b1", path: "/m/b.mp4", from: 1, to: 3, trimmed: 1.5 }],
+      audio: [],
+    }),
+    "/m",
+  );
+  // b.mp4 is now 2 s long: 1.5 + 2 asks for 1.5 s it doesn't have.
+  const short = (p: string) => (p.endsWith("b.mp4") ? { ...source, seconds: 2 } : source);
+  const note = "b.mp4 is used 1.50 s past its end";
+  expect(toOtio(cut, "cut", 30, short).left.join("; ")).toContain(note);
+  expect(toFcpxml(cut, "cut", "1280x720", 30, short).left.join("; ")).toContain(note);
+  expect(toOtio(cut, "cut", 30, () => source).left).toEqual([]);
+  expect(toFcpxml(cut, "cut", "1280x720", 30, () => source).left).toEqual([]);
+  // A clip that ends exactly where its media does gets no note.
+  const whole = (p: string) => ({ ...source, seconds: p.endsWith("a.mp4") ? 4 : 10 });
+  expect(toFcpxml(cut, "cut", "1280x720", 30000 / 1001, whole).left).toEqual([]);
+});
+
+const one = (clips: object[]) =>
+  compile(check({ version: 1, clips, audio: [] } as Parameters<typeof check>[0]), "/m");
+const sized = (a: number) => (p: string) => ({ ...source, seconds: p.endsWith("a.mp4") ? a : 10 });
+
+test("OTIO checks a clip's source at its speed, not its timeline length (#651)", () => {
+  // 0.5x over all of a 10 s file reads 10 s of it, not its 20 s on the timeline.
+  const slow = one([{ id: "c1", path: "/m/a.mp4", from: 0, to: 10, speed: 0.5 }]);
+  expect(toOtio(slow, "cut", 30, sized(10)).left).toEqual([]);
+  // 2x over 0–10 s relinked to a 7 s file reads 3 s past it, said once for picture and sound.
+  const fast = one([{ id: "c1", path: "/m/a.mp4", from: 0, to: 10, speed: 2 }]);
+  const over = toOtio(fast, "cut", 30, sized(7)).left.filter((n) => n.includes("past its end"));
+  expect(over).toEqual([
+    "a.mp4 is used 3.00 s past its end (relink a longer file or shorten the clip)",
+  ]);
+});
+
+test("OTIO names a J or L cut's sound that runs past its media (#651)", () => {
+  // An L cut runs a's sound to 5 s of a 4 s file; its picture fits.
+  const l = one([
+    { id: "c1", path: "/m/a.mp4", from: 0, to: 4 },
+    { id: "c2", path: "/m/b.mp4", from: 0, to: 4, lead: -1 },
+  ]);
+  expect(toOtio(l, "cut", 30, sized(4)).left.join("; ")).toContain("a.mp4 is used 1.00 s past");
+  // FCPXML drops J and L cuts, so its picture-only range fits.
+  expect(toFcpxml(l, "cut", "1280x720", 30, sized(4)).left.join("; ")).not.toContain("past");
+});
+
+test("a file probed at 0 s gets no past-its-end note (#651)", () => {
+  const cut = compile(
+    check({ version: 1, clips: [{ id: "c1", path: "/m/a.mp4", from: 0, to: 4 }], audio: [] }),
+    "/m",
+  );
+  const unknown = () => ({ ...source, seconds: 0 });
+  expect(toOtio(cut, "cut", 30, unknown).left).toEqual([]);
+  expect(toFcpxml(cut, "cut", "1280x720", 30, unknown).left).toEqual([]);
+});

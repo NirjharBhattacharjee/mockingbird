@@ -9,11 +9,12 @@
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Compiled } from "./index.ts";
+import { left, past, ranged } from "./left.ts";
 
 /** What the engine measured of a source file. */
 export type Source = { seconds: number; video: boolean; audio: boolean; size: string; fps: number };
 
-type Placed = {
+export type Placed = {
   path: string;
   /** In the finished video, after transitions take half their length off each side. */
   at: number;
@@ -127,37 +128,6 @@ function heard(cut: Compiled, info: (path: string) => Source) {
         out.push({ path, from: t, to: Math.min(t + seconds - k, end), start: k, volume: s.volume });
       return out;
     });
-}
-
-/** What the export leaves out, said plainly. */
-function left(cut: Compiled, fcpxml: boolean, more: string[] = []): string[] {
-  const notes: string[] = [...more];
-  const fx = [...cut.clips, ...cut.inserts].filter((c) => c.effects?.length).length;
-  if (fx) notes.push(`${fx} clips' and inserts' effects (grade, key, masks)`);
-  if (cut.adjust.length) notes.push(`${cut.adjust.length} adjustment layers`);
-  const framed = cut.clips.filter((c) => (c.zoom ?? 1) !== 1 || c.focus || c.moves?.length).length;
-  if (framed) notes.push(`the framing of ${framed} clips (focus, zoom, moves)`);
-  if (cut.split) notes.push("the split screen");
-  if (cut.inserts.some((i) => i.box || i.blend || i.moves?.length)) {
-    notes.push("inserts' boxes, blend modes and moves (they come in full frame)");
-  }
-  const generated = cut.sounds.filter((s) => !s.path).length;
-  if (generated)
-    notes.push(`${generated} generated music beds (render one with soundOnly: true and add it)`);
-  if (fcpxml && cut.clips.some((c) => (c.speed ?? 1) !== 1))
-    notes.push("speed changes (OTIO keeps them)");
-  if (fcpxml && cut.clips.some((c) => c.sound)) notes.push("J and L cuts (OTIO keeps them)");
-  if (cut.captions) notes.push("the word captions (export them with `captions`)");
-  const wipes = cut.clips.filter(
-    (c) => c.transition && !["fade", "dissolve"].includes(c.transition.type),
-  ).length;
-  if (wipes) notes.push(`${wipes} transitions other than a fade (they come in as dissolves)`);
-  const ducked = cut.sounds.filter((s) => s.path && s.duck).length;
-  if (ducked) notes.push(`the ducking of ${ducked} sounds under the speech`);
-  if (!fcpxml && cut.sounds.some((s) => s.path && s.volume !== 1)) {
-    notes.push("the sounds' volumes (OTIO has no standard gain; FCPXML keeps them)");
-  }
-  return notes;
 }
 
 // --- OpenTimelineIO ---------------------------------------------------------
@@ -379,6 +349,7 @@ export function toOtio(
   return {
     text: `${JSON.stringify(timeline, null, 2)}\n`,
     left: left(cut, false, [
+      ...past(ranged(cut, main, true), fps, info),
       ...(cuts
         ? [
             `${cuts} transitions longer than a clip beside them leaves room for (they come in as cuts)`,
@@ -552,5 +523,5 @@ export function toFcpxml(
     "</fcpxml>",
     "",
   ].join("\n");
-  return { text, left: left(cut, true) };
+  return { text, left: left(cut, true, past(ranged(cut, main, false), den / num, info)) };
 }

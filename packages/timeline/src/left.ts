@@ -1,0 +1,76 @@
+/** What an export leaves out or can't promise, said plainly, for both writers. */
+import { basename } from "node:path";
+import type { Placed, Source } from "./export.ts";
+import type { Compiled } from "./index.ts";
+
+/** What the export leaves out, said plainly. */
+export function left(cut: Compiled, fcpxml: boolean, more: string[] = []): string[] {
+  const notes: string[] = [...more];
+  const fx = [...cut.clips, ...cut.inserts].filter((c) => c.effects?.length).length;
+  if (fx) notes.push(`${fx} clips' and inserts' effects (grade, key, masks)`);
+  if (cut.adjust.length) notes.push(`${cut.adjust.length} adjustment layers`);
+  const framed = cut.clips.filter((c) => (c.zoom ?? 1) !== 1 || c.focus || c.moves?.length).length;
+  if (framed) notes.push(`the framing of ${framed} clips (focus, zoom, moves)`);
+  if (cut.split) notes.push("the split screen");
+  if (cut.inserts.some((i) => i.box || i.blend || i.moves?.length)) {
+    notes.push("inserts' boxes, blend modes and moves (they come in full frame)");
+  }
+  const generated = cut.sounds.filter((s) => !s.path).length;
+  if (generated)
+    notes.push(`${generated} generated music beds (render one with soundOnly: true and add it)`);
+  if (fcpxml && cut.clips.some((c) => (c.speed ?? 1) !== 1))
+    notes.push("speed changes (OTIO keeps them)");
+  if (fcpxml && cut.clips.some((c) => c.sound)) notes.push("J and L cuts (OTIO keeps them)");
+  if (cut.captions) notes.push("the word captions (export them with `captions`)");
+  const wipes = cut.clips.filter(
+    (c) => c.transition && !["fade", "dissolve"].includes(c.transition.type),
+  ).length;
+  if (wipes) notes.push(`${wipes} transitions other than a fade (they come in as dissolves)`);
+  const ducked = cut.sounds.filter((s) => s.path && s.duck).length;
+  if (ducked) notes.push(`the ducking of ${ducked} sounds under the speech`);
+  if (!fcpxml && cut.sounds.some((s) => s.path && s.volume !== 1)) {
+    notes.push("the sounds' volumes (OTIO has no standard gain; FCPXML keeps them)");
+  }
+  return notes;
+}
+
+/**
+ * A note per file that a clip or insert asks for past the end of, such as a
+ * path swapped for a shorter file that kept its `trimmed` (#651). In the
+ * frames written at `rate`, with one frame's slack: start and length each
+ * round on their own, so a range that ends at the media's end can land a
+ * frame over it.
+ */
+export function past(
+  ranges: { path: string; from: number; length: number }[],
+  rate: number,
+  info: (path: string) => Source,
+): string[] {
+  const frames = (s: number) => Math.round(s * rate);
+  const over = new Map<string, number>();
+  for (const r of ranges) {
+    const seconds = info(r.path).seconds;
+    // A probe that found no length (probe.ts falls back to 0) can't say what runs past it.
+    if (!(seconds > 0)) continue;
+    const n = frames(r.from) + frames(r.length) - frames(seconds);
+    if (n > 1) over.set(r.path, Math.max(n, over.get(r.path) ?? 0));
+  }
+  return [...over].map(
+    ([path, n]) =>
+      `${basename(path)} is used ${(n / rate).toFixed(2)} s past its end (relink a longer file or shorten the clip)`,
+  );
+}
+
+/**
+ * The source stretch each main clip and insert is written with. OTIO writes a
+ * clip's timeline length with its speed, so it reads `length × speed` of the
+ * source, and its sound's own stretch, which a J or L cut moves off the
+ * picture's. FCPXML drops both and reads `length` at 1x.
+ */
+export const ranged = (cut: Compiled, main: Placed[], otio: boolean) => [
+  ...main.map((c) => ({ path: c.path, from: c.from, length: c.length * (otio ? c.speed : 1) })),
+  ...(otio
+    ? main.map((c) => ({ path: c.path, from: c.sound.from, length: c.sound.length * c.speed }))
+    : []),
+  ...cut.inserts.map((i) => ({ path: i.path, from: i.trimmed ?? 0, length: i.to - i.from })),
+];
