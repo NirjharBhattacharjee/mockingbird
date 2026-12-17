@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { parseSrt, toSrt } from "@mockingbird/captions";
 import { lengthOf, lookGate, type Project } from "@mockingbird/timeline";
@@ -77,7 +77,7 @@ export function newer(
     const time = versions[i]?.time;
     if (!s || !urls[i]?.includes("/frame?") || time === undefined) return false;
     try {
-      return statSync(join(dir, s.path)).mtimeMs > (time + 1) * 1000;
+      return statSync(resolve(dir, s.path)).mtimeMs > (time + 1) * 1000;
     } catch {
       return false;
     }
@@ -108,13 +108,15 @@ async function draw(o: Composed): Promise<string | undefined> {
   const cut = got.project;
   const files = [...cut.clips, ...cut.inserts].map((x) => x.path);
   if (cut.look?.file) files.push(cut.look.file);
+  const whole = { full: wholePaths(p, dir), from: got.from };
+  // A caption line can hold another clip's words, at a transition or a J or L cut.
+  if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-2"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
   if (existsSync(jpg)) return jpg;
-  const whole = { full: wholePaths(p, dir), from: got.from };
   return turn(() =>
     o.signal?.aborted ? Promise.resolve(undefined) : render(o, cut, whole, folder, jpg),
   );
@@ -123,8 +125,7 @@ async function draw(o: Composed): Promise<string | undefined> {
 /**
  * The captions on screen in the excerpt, as SRT: every line the whole video shows in its
  * stretch, its words all there and timed from the excerpt's start (#635). The excerpt's own
- * words are only those said in its fraction of a second. Undefined, so the render hears them
- * itself, when the engine can't say.
+ * words are only those said in its fraction of a second. Undefined when the engine can't say.
  */
 async function lines(
   o: Composed,
@@ -179,6 +180,9 @@ async function render(
     writeFileSync(project, JSON.stringify(cut));
     const clip = cut.clips[0];
     const captions = cut.captions && clip ? await lines(o, temp, whole, lengthOf(clip)) : undefined;
+    // The excerpt's own words would be the wrong caption, and kept: no picture this time.
+    if (cut.captions && captions === undefined) return;
+    if (o.signal?.aborted) return;
     const args = { project, draft: true, captions };
     await o.ask({ engine: o.engine, dir: temp, name: "render", args, limitMs: LIMIT_MS });
     const video = readdirSync(temp).find((f) => f.endsWith(".mp4"));

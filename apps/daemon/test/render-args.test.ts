@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { edit } from "@mockingbird/timeline";
 import { mcpTools } from "../src/mcp/tools.ts";
 
 // Checked, and thrown, before any file is read, so no source or project has to exist (#360).
@@ -21,6 +22,39 @@ test("a project render takes `captions`, drawn in place of its own (#635)", asyn
   await expect(render.run({ project: "/nowhere/p.json", captions: "" })).rejects.toThrow(
     "No project at",
   );
+});
+
+test("a `captions` that isn't SRT text is refused, not drawn as its name", () => {
+  expect(() => render.run({ project: "/p.json", captions: true })).toThrow(
+    "`captions` must be SRT text; got true",
+  );
+  expect(() => render.run({ path: "/a.mp4", clips: [], captions: {} })).toThrow(
+    "`captions` must be SRT text; got {}",
+  );
+});
+
+// The sound alone has no picture to draw them on, so they mustn't end up beside it either.
+test.skipIf(!Bun.which("ffmpeg"))("a sound-only project render ignores `captions`", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-sound-"));
+  try {
+    const clip = join(dir, "a.mp4");
+    const made = Bun.spawnSync([
+      ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+      ...["-i", "testsrc=size=128x96:duration=1", "-f", "lavfi", "-i", "sine=duration=1"],
+      ...["-pix_fmt", "yuv420p", clip],
+    ]);
+    expect(made.exitCode).toBe(0);
+    const project = join(dir, "project.json");
+    edit(project, [{ op: "add", type: "clip", path: "a.mp4", from: 0, to: 1 }]);
+    const said = await render.run({
+      project,
+      soundOnly: true,
+      captions: "1\n00:00:00,000 --> 00:00:01,000\nhello",
+    });
+    expect(said).not.toContain("captions");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a clip with no `from` or `to` says which", () => {
