@@ -266,8 +266,10 @@ and its video. `GET /api/projects/:id/library` lists the files in
 `footage/` and `assets/{pictures,music,fonts}` by kind (a text or the
 captions can be set in a font there, by its file's name: #396), each with
 its name, size, length (footage and music), when it came in and address,
-and the project's finished videos, its own and its threads', newest first.
-A draft isn't one. One made in a thread says which and is served by its
+and the project's finished videos, its own and its threads', newest first:
+the full renders `render` saved (`-render-N`) and their copies in `renders/`.
+A draft, a look board, a motion clip or any other video in the folder isn't
+one (#570), nor is a render saved under a name the agent chose. One made in a thread says which and is served by its
 routes; copied to `renders/` (same size, time, ends) it's listed once, as the project's.
 `POST /api/projects/:id/library` takes `{ files }`, full paths on this
 computer, and brings each in with the same import `mockingbird projects

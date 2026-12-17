@@ -7,7 +7,7 @@ import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { type Probed, read, seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
-import { render, renders, same, saving, send, titleOf } from "./renders.ts";
+import { kindOf as renderKind, render, renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 import { usedBy, usedNow } from "./uses.ts";
@@ -66,8 +66,18 @@ function really(dir: string, roots: string[], path: string) {
 /** A path the listing can hold: a file's own name, straight inside one of the library's folders. */
 const LISTED = /^(?:footage|assets\/(?:pictures|music|fonts))\/([^/\\]+)$/;
 
-/** The full renders under a folder, newest first. A draft isn't a finished video. */
-const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
+/**
+ * Whether the render `name` is a finished video: one `render` saved as a full render
+ * (`-render-N`), or a copy of one in the project's `renders/` (#427). A look board, a motion
+ * clip, a draft or any other video the folder holds isn't (#570).
+ * ponytail: by name, so a full render saved under an `out` the agent chose isn't listed.
+ */
+const isFinished = (name: string, project: boolean) =>
+  !DRAFT.test(name) && (!!renderKind(name).final || (project && /^renders\/[^/]+$/.test(name)));
+
+/** The finished videos under a project's folder (`project`) or a thread's, newest first. */
+const finished = (dir: string, project = false) =>
+  renders(dir).filter((o) => isFinished(o.name, project));
 
 /** "a, b and c" */
 const and = (names: string[]) =>
@@ -93,7 +103,7 @@ export function files(ctx: Context & { home: string }) {
         ...(seconds && { seconds }),
       };
     });
-    const own = finished(p.dir);
+    const own = finished(p.dir, true);
     return {
       items: await Promise.all(items),
       finished: [
@@ -141,7 +151,7 @@ export function files(ctx: Context & { home: string }) {
 
   /** A finished video's file, by its name in the listing. */
   function video(p: WorkspaceProject, name: string | null): string {
-    if (!name || DRAFT.test(name) || !render(p.dir, name)) {
+    if (!name || !isFinished(name, true) || !render(p.dir, name)) {
       throw new Refuse(404, "That video isn't in this project any more.");
     }
     return join(p.dir, name);
