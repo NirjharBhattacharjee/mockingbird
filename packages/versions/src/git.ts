@@ -217,19 +217,27 @@ export function unsaved(dir: string): boolean {
 
 export type Version = { id: string; time: number; title: string };
 
-/** The versions of the project or thread at `dir`, newest first. */
-export function versions(dir: string, limit = 200): Version[] {
-  const log = git(dir, ["log", "-n", String(limit), "--format=%H%x09%ct%x09%s"]);
+/** A version with the tree of files it holds. */
+export type Walked = Version & { tree: string };
+
+/** The versions of the project or thread at `dir`, newest first, with their trees: one `git log`. */
+export function walk(dir: string, limit?: number): Walked[] {
+  const n = limit ? ["-n", String(limit)] : [];
+  const log = git(dir, ["log", ...n, "--format=%H%x09%T%x09%ct%x09%s"]);
   if (!log.ok) return []; // nothing saved yet
   return log.out
     .trim()
     .split("\n")
     .filter(Boolean)
     .map((l) => {
-      const [id = "", time = "0", ...title] = l.split("\t");
-      return { id, time: Number(time), title: title.join("\t") };
+      const [id = "", tree = "", time = "0", ...title] = l.split("\t");
+      return { id, tree, time: Number(time), title: title.join("\t") };
     });
 }
+
+/** The versions of the project or thread at `dir`, newest first. */
+export const versions = (dir: string, limit = 200): Version[] =>
+  walk(dir, limit).map(({ id, time, title }) => ({ id, time, title }));
 
 /**
  * Puts the project back as it was at version `id`, as a new version, so

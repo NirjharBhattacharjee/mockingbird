@@ -1,14 +1,22 @@
-import { type Keeping, keeping, unsaved, type Version, versions } from "@mockingbird/versions";
+import {
+  type Keeping,
+  type Known,
+  keeping,
+  unsaved,
+  type Version,
+  walk,
+} from "@mockingbird/versions";
 
 /**
  * A thread's versions and what keeping it would do, for the page's video
- * side. Reading them takes about a dozen git runs, one after another, with
- * the whole server waiting: 100 ms each time any page asked, and every page
- * asks whenever anything changes anywhere (#559). They only change when the
- * thread or its project saves a version or has unsaved work, so the answer
- * is kept until one of those does. Asking whether one did is one git run for
- * each folder, about 15 ms in all. It's made in the same turn of the server
- * as the rest of the answer, so a version saved here is never half in it.
+ * side. Reading them takes git runs one after another, with the whole server
+ * waiting, and every page asks whenever anything changes anywhere (#559).
+ * They only change when the thread or its project saves a version or has
+ * unsaved work, so the answer is kept until one of those does. Asking whether
+ * one did is one git run for each folder, about 15 ms in all. It's made in the
+ * same turn of the server as the rest of the answer, so a version saved here
+ * is never half in it. Reading it afresh is two more runs (#619): one walk of
+ * each folder's history, with the unsaved work those first runs said.
  */
 export type History = {
   list: Version[];
@@ -34,18 +42,6 @@ export function state(dir: string): string | undefined {
   return r.exitCode === 0 && out.includes("# branch.oid ") ? out : undefined;
 }
 
-/** How many versions `dir` has, or undefined when git can't say. */
-function count(dir: string): number | undefined {
-  const r = Bun.spawnSync(
-    ["git", "--no-optional-locks", "-C", dir, "rev-list", "--count", "HEAD"],
-    {
-      stdin: "ignore",
-      stderr: "ignore",
-    },
-  );
-  return r.exitCode === 0 ? Number(r.stdout.toString().trim()) || undefined : undefined;
-}
-
 /** `limit` is how many versions are listed, unless a call asks for more (#568). */
 export function histories(limit: number, said = state) {
   // ponytail: a deleted thread's entry stays until the server stops; a few hundred bytes each.
@@ -54,32 +50,42 @@ export function histories(limit: number, said = state) {
     // Everything the answer is made from: both folders' latest version and unsaved work.
     // What git couldn't say is no state to keep an answer under, so none is kept then.
     let mine: string | undefined;
+    let theirs: string | undefined;
     const now = () => {
       const all = [said(dir), project ? said(project) : ""];
-      mine = all[0];
+      [mine, theirs] = all;
       return all.includes(undefined) ? undefined : JSON.stringify([dir, project, listed, ...all]);
     };
     const key = now();
-    // Unsaved work as that run said it: any line that isn't one of its `#` headers.
-    const told = /^[^#\n]/m.test(mine ?? "");
     const was = kept.get(id);
     if (key && was?.key === key) return was.value;
-    const dirty = unsaved(dir);
-    let k: { keeping: Keeping; inVideo?: string } = {
-      keeping: { canKeep: false, current: false },
+    const read = (dirty: boolean, known: Known): History => {
+      const walked = walk(dir);
+      let k: { keeping: Keeping; inVideo?: string } = {
+        keeping: { canKeep: false, current: false },
+      };
+      try {
+        k = keeping(dir, dirty, { ...known, walked });
+      } catch {
+        // Without a project to compare with there's nothing to keep.
+      }
+      const list = walked.slice(0, listed).map(({ id, time, title }) => ({ id, time, title }));
+      const more = list.length < listed ? undefined : walked.length;
+      return { list, dirty, ...k, ...(more !== undefined && { count: more }) };
     };
-    try {
-      k = keeping(dir, dirty);
-    } catch {
-      // Without a project to compare with there's nothing to keep.
+    // Unsaved work as those runs said it: any line that isn't one of their `#` headers.
+    const changed = (state?: string) => /^[^#\n]/m.test(state ?? "");
+    if (key) {
+      const main = project ? { main: project, mainDirty: changed(theirs) } : {};
+      const value = read(changed(mine), main);
+      // Kept only if git says the same again: then the agent's own engine changed nothing
+      // while the answer was read, and it's of the state it's kept under.
+      if (now() === key) {
+        kept.set(id, { key, value });
+        return value;
+      }
     }
-    const list = versions(dir, listed);
-    const more = list.length < listed ? undefined : count(dir);
-    const value = { list, dirty, ...k, ...(more !== undefined && { count: more }) };
-    // Kept only if git says the same again and the unsaved work read in between agrees with
-    // it: then the agent's own engine changed nothing while the answer was read, and it's of
-    // the state it's kept under.
-    if (key && dirty === told && now() === key) kept.set(id, { key, value });
-    return value;
+    // git couldn't say, or the files changed meanwhile: read afresh, and keep nothing.
+    return read(unsaved(dir), {});
   };
 }

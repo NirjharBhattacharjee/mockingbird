@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,4 +91,34 @@ test("an answer read while the files changed isn't kept under the state from bef
   expect(history("one", thread, project).dirty).toBe(true);
   writeFileSync(mine, saved);
   expect(history("one", thread, project).dirty).toBe(false);
+});
+
+test("a fresh answer is six git runs, the same with unsaved work in both folders (#619)", () => {
+  const project = join(temp(), "Film");
+  const file = join(project, "videos", "Film", "project.json");
+  edit(file, [{ op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 }]);
+  initProject(project);
+  saveVersion(project);
+  const thread = newThread(project, "one", join(temp(), "threads"));
+  const mine = join(thread, "videos", "Film", "project.json");
+  edit(mine, [{ op: "trim", id: "c1", to: 1 }]);
+  saveVersion(thread);
+  const history = histories(31);
+  const runs = spyOn(Bun, "spawnSync");
+  try {
+    // Each folder's state before and after, and one walk of each folder's history.
+    const clean = history("one", thread, project);
+    expect(clean.keeping).toEqual({ canKeep: true, current: false });
+    expect(runs).toHaveBeenCalledTimes(6);
+    runs.mockClear();
+    edit(mine, [{ op: "trim", id: "c1", to: 0.5 }]);
+    edit(file, [{ op: "trim", id: "c1", to: 1.5 }]);
+    const dirty = history("one", thread, project);
+    expect(dirty.dirty).toBe(true);
+    expect(dirty.keeping.canKeep).toBe(true);
+    expect(dirty.inVideo).toBeUndefined();
+    expect(runs).toHaveBeenCalledTimes(6);
+  } finally {
+    runs.mockRestore();
+  }
 });
