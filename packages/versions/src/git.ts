@@ -1,5 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
@@ -129,9 +136,11 @@ export function initProject(dir: string): string {
   if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
   // The native one: on Windows it expands a short (8.3) name, as git does.
   const real = realpathSync.native(dir);
-  const already = projectOf(real);
-  if (already) return already;
-  if (git(real, ["rev-parse", "--show-toplevel"]).ok) {
+  // `projectOf`, with the one run of git it starts with kept for the next question.
+  const top = git(real, ["rev-parse", "--show-toplevel"]);
+  if (top.ok) {
+    const folder = realpathSync.native(top.out.trim());
+    if (setting(folder, "mockingbird.project") === "true") return folder;
     throw new Error(`${dir} is inside another repository, so it can't be a project.`);
   }
   // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
@@ -145,17 +154,27 @@ export function initProject(dir: string): string {
   }
   must(real, ["init", "-q", "-b", "main"]);
   // Local identity, no signing and none of the user's global hooks, so a
-  // save never stops to ask for a key or fails a message rule.
-  for (const [k, v] of [
-    ["core.hooksPath", join(real, ".git", "mockingbird-no-hooks")],
-    ["user.name", "mockingbird"],
-    ["user.email", "mockingbird@localhost"],
-    ["commit.gpgsign", "false"],
-    ["mockingbird.project", "true"],
-    ["mockingbird.id", randomBytes(4).toString("hex")],
-  ] as const) {
-    must(real, ["config", k, v]);
-  }
+  // save never stops to ask for a key or fails a message rule. Written to the
+  // config file in one go, not a git run each (#570). A value is quoted, with
+  // its backslashes doubled, as git reads a Windows path back.
+  const quoted = (v: string) => `"${v.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  appendFileSync(
+    join(real, ".git", "config"),
+    [
+      "",
+      "[core]",
+      `\thooksPath = ${quoted(join(real, ".git", "mockingbird-no-hooks"))}`,
+      "[user]",
+      "\tname = mockingbird",
+      "\temail = mockingbird@localhost",
+      "[commit]",
+      "\tgpgsign = false",
+      "[mockingbird]",
+      "\tproject = true",
+      `\tid = ${randomBytes(4).toString("hex")}`,
+      "",
+    ].join("\n"),
+  );
   writeFileSync(join(real, ".git", "info", "exclude"), EXCLUDE);
   return real;
 }
