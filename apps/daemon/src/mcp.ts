@@ -411,11 +411,12 @@ export function renderGraph(
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
     }
-    const { box, blend, effects = [], moves, trimmed = 0 } = layer;
+    const { box, blend, effects = [], moves, trimmed = 0, drawnFrom = 0 } = layer;
     // HDR b-roll is brought to SDR like the clips under it (#252).
     const sdr = layer.sdr ? `${layer.sdr},` : "";
     // A trim hid its start: it plays on from there (#645). A box's `path` was moved by the trim.
-    const cut = `trim=${trimmed ? `start=${trimmed}:` : ""}duration=${end - start}`;
+    const skip = Math.round((trimmed - drawnFrom) * 1000) / 1000;
+    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start}`;
     if (!box && !blend && !effects.length && !moves?.length) {
       // Its own first frame lands at `start`; once it runs out, the picture underneath shows again.
       const shaped = `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS+${start}/TB,${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1[i${i}]`;
@@ -600,6 +601,8 @@ export type Look = {
   moves?: Move[];
   /** Seconds of its start a trim hid: its picture and `moves` play on from there (#645). */
   trimmed?: number;
+  /** Seconds of `trimmed` its file already starts past: a page drawn from there (#649). */
+  drawnFrom?: number;
 };
 
 /** A size in pixels rounded to an even number, at least 2. */
@@ -1881,7 +1884,7 @@ export async function overlays(
     }
     const page = requireFile(insert.path, "Page");
     const [width = 0, height = 0] = look.size.split("x").map(Number);
-    // Drawn from its start, with what a trim hid, which the render then skips (#645).
+    // Stepped from its start, with what a trim hid (#645), but captured only from there (#649).
     const hidden = insert.trimmed ?? 0;
     const duration = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
     // A page loads its neighbours (CSS, images, the kit), so their sizes and times are in the key.
@@ -1889,7 +1892,14 @@ export async function overlays(
     // drawn before the font check (#276) are drawn again, through it.
     const fonts = fontFaces();
     const hash = createHash("sha256").update(
-      JSON.stringify([3, basename(page), look, duration, fontStamps(fonts)]),
+      JSON.stringify([
+        3,
+        basename(page),
+        look,
+        duration,
+        fontStamps(fonts),
+        ...(hidden ? [hidden] : []),
+      ]),
     );
     stampFolder(hash, dirname(page));
     // The kit and the styles live in the plugin, not beside the page: a rebuilt
@@ -1929,6 +1939,7 @@ export async function overlays(
             height,
             fps: look.fps,
             duration,
+            start: hidden,
             alpha: true,
             fonts,
           },
@@ -1945,7 +1956,7 @@ export async function overlays(
         if (filled !== page) rmSync(filled, { force: true });
       }
     }
-    laid.push({ ...insert, path: mov });
+    laid.push({ ...insert, path: mov, ...(hidden && { drawnFrom: hidden }) });
     const sounds = JSON.parse(readFileSync(listed, "utf8")) as unknown;
     for (const [i, t] of items(sounds).entries()) {
       const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;

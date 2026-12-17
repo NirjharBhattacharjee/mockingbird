@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import type { Subprocess } from "bun";
 import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import type { Cue } from "./index.ts";
+import { jpegs } from "./jpegs.ts";
 import { removeFile } from "./remove.ts";
 
 /** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
@@ -202,7 +203,7 @@ const TABS = Math.min(8, availableParallelism());
  * `mockingbird.drawVideo = true`, the page gets each frame as `m.video` (an
  * ImageBitmap) and draws the whole picture itself. Without, a transparent
  * page comes out black. `onLoad` gets the page's `mockingbird.audio` once it has
- * loaded, before any frame is drawn. Returns how many frames were drawn.
+ * loaded, before any frame is drawn. Returns how many frames were captured.
  */
 export async function renderHtml(
   page: string,
@@ -213,6 +214,7 @@ export async function renderHtml(
     height,
     fps,
     duration,
+    start = 0,
     video,
     audio = false,
     cues = [],
@@ -232,6 +234,12 @@ export async function renderHtml(
     height: number;
     fps: number;
     duration: number;
+    /**
+     * Seconds in at which capture starts (#649). Every tab still steps through
+     * each frame before it, unseen, as the page's state may depend on all of
+     * them, so a frame looks as it does from 0; only capturing is skipped.
+     */
+    start?: number;
     video?: string;
     /** Whether `video` has sound to keep. */
     audio?: boolean;
@@ -251,6 +259,7 @@ export async function renderHtml(
   } & Launch,
 ): Promise<number> {
   if (alpha && video) throw new Error("alpha is for a page on its own, not over a video");
+  if (start && video) throw new Error("start is for a page on its own, not over a video");
   if (!(Number.isInteger(tabCount) && tabCount >= 1)) {
     throw new Error(`tabs must be a whole number, 1 or more; got ${tabCount}`);
   }
@@ -260,6 +269,12 @@ export async function renderHtml(
       `duration × fps must come to at least one frame; got ${duration} s at ${fps} fps`,
     );
   }
+  // The first frame at or after `start`, as ffmpeg's trim=start keeps.
+  const first = Math.ceil(start * fps - 1e-6);
+  if (!(first >= 0 && first < total)) {
+    throw new Error(`start must be from 0 to under ${duration} s; got ${start}`);
+  }
+  const count = total - first;
   const scene: PageScene = { width, height, fps, duration: total / fps, frame: 0, cues };
   const clock = pageClock(scene, Date.now(), fonts);
   let chrome: Chrome | undefined;
@@ -271,7 +286,7 @@ export async function renderHtml(
     chrome = await launchChrome(chromePath, { gpu, folders });
     const browser = chrome;
     const tabs = await Promise.all(
-      Array.from({ length: Math.min(tabCount, total) }, () => openTab(browser, page, scene, clock)),
+      Array.from({ length: Math.min(tabCount, count) }, () => openTab(browser, page, scene, clock)),
     );
     onLoad({ audio: tabs[0]?.audio ?? undefined });
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
@@ -316,15 +331,16 @@ export async function renderHtml(
       { stdin: "pipe", stderr: "pipe" },
     );
 
-    // Frame i is captured by tab i % tabs, a few frames ahead, and handed to ffmpeg in order.
+    // Frame first + n is captured by tab n % tabs, a few frames ahead, and handed to ffmpeg in order.
     const queues = tabs.map(() => Promise.resolve());
     const stepped = tabs.map(() => -1);
     const pending: Promise<Buffer>[] = [];
     let next = 0;
     let picture: Promise<string | undefined> = Promise.resolve(undefined);
     const schedule = () => {
-      const i = next++;
-      const k = i % tabs.length;
+      const n = next++;
+      const i = first + n;
+      const k = n % tabs.length;
       const tab = tabs[k] as Tab;
       // In order, one per frame; when the video runs out, the last one stays.
       const frame = picture.then(async (last) => {
@@ -357,10 +373,10 @@ export async function renderHtml(
       shot.catch(() => {}); // reported where it's awaited, in order
       pending.push(shot);
     };
-    while (next < Math.min(total, tabs.length * 2)) schedule();
-    while (drawn < total) {
+    while (next < Math.min(count, tabs.length * 2)) schedule();
+    while (drawn < count) {
       const frame = await (pending.shift() as Promise<Buffer>);
-      if (next < total) schedule();
+      if (next < count) schedule();
       encoder.stdin.write(frame);
       await encoder.stdin.flush();
       drawn++;
@@ -399,28 +415,6 @@ export async function renderHtml(
     decoder?.kill("SIGKILL");
     await pictures?.return(undefined);
     await chrome?.close();
-  }
-}
-
-/**
- * The JPEGs in an MJPEG stream, one at a time. Each ends at the end-of-image
- * marker FF D9, which can't appear inside the coded data (a 0xFF there is
- * always followed by 0x00).
- */
-export async function* jpegs(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
-  // The picture's pieces, joined once at its end, not on every chunk (#340).
-  let held: Uint8Array[] = [];
-  let lastFF = false;
-  for await (const chunk of stream) {
-    let start = 0;
-    for (let i = 0; i < chunk.length; i++) {
-      if (chunk[i] !== 0xd9 || !(i ? chunk[i - 1] === 0xff : lastFF)) continue;
-      yield Buffer.concat([...held, chunk.subarray(start, i + 1)]);
-      held = [];
-      start = i + 1;
-    }
-    if (start < chunk.length) held.push(chunk.slice(start)); // a copy: the stream may reuse it
-    if (chunk.length) lastFF = chunk[chunk.length - 1] === 0xff;
   }
 }
 

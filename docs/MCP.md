@@ -494,7 +494,7 @@ someone across the shot), `blend`
 (`screen`, `multiply`, `overlay`, `softlight`, `lighten`, `darken`,
 `addition` or `difference`, whole frame only), `effects`, and in a project
 `moves` like a clip's (a Ken Burns pan over a still). A green-screen clip
-keys over the cut as an insert with `effects: [{name: "chromakey"}]`. An insert with `trimmed`, its start hidden by a trim of its clip's start, plays from that many seconds into its video, page or `moves` (#645).
+keys over the cut as an insert with `effects: [{name: "chromakey"}]`. An insert with `trimmed`, its start hidden by a trim of its clip's start, plays from that many seconds into its video, page or `moves` (#645). A page still steps through every frame before that point, unseen, since what it draws can depend on all of them, but only the frames shown are captured, so a Review still late in a long page draws in seconds (#649).
 
 An adjustment layer, `{op: "add", type: "adjust", from, to, clip?, effects}`
 in a project or `render`'s `adjust: [{from, to, effects}]`, puts its effects

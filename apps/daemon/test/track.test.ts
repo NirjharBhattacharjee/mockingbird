@@ -324,9 +324,18 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
   });
   expect(plain).toContain("[1:v]trim=duration=2,setpts");
   expect(plain).toContain("clip(((in/30)-0)/2,0,1)");
+  // A page drawn from where the trim left it: its file isn't trimmed again, its moves still are (#649).
+  const page = renderGraph([{ from: 0, to: 4 }], {
+    audio: false,
+    size: "640x360",
+    fps: 30,
+    inserts: [{ start: 0, end: 2, trimmed: 1.5, drawnFrom: 1.5, moves }],
+  });
+  expect(page).toContain("[1:v]trim=duration=2,setpts=PTS-STARTPTS,fps=30,");
+  expect(page).toContain("clip(((in/30+1.5)-0)/2,0,1)");
 });
 
-test("a page insert a trim hid 1 s of is drawn 1 s longer, and its sounds move with it (#649)", async () => {
+test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there, its sounds moved (#649)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mb-page-trimmed-"));
   const [saved, chrome] = [process.env.MOCKINGBIRD_HOME, process.env.MOCKINGBIRD_CHROME];
   process.env.MOCKINGBIRD_HOME = join(dir, "home");
@@ -350,7 +359,9 @@ test("a page insert a trim hid 1 s of is drawn 1 s longer, and its sounds move w
     };
     const insert = { path: page, from: 2, to: 4, trimmed: 1 };
     const laid = await overlays([insert], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
-    expect(asked[0]?.duration).toBe(3);
+    // Stepped from its start, as its state may depend on every frame; captured from 1 s in.
+    expect(asked[0]).toMatchObject({ duration: 3, start: 1 });
+    expect(laid.inserts).toEqual([{ ...insert, path: expect.any(String), drawnFrom: 1 }]);
     expect(laid.sounds).toMatchObject([
       { path: early, at: 2, skip: 0.5 },
       { path: late, at: 3 },
