@@ -67,6 +67,7 @@ import {
   MAX_GAIN,
 } from "./render/loudness.ts";
 import { inPieces } from "./render/pieces.ts";
+import { ENCODING, type Fraction, outTimes, PROGRESS } from "./render/progress.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -699,10 +700,10 @@ export const ffmpegMajor = () => {
 };
 
 /** Runs ffmpeg with `args`, throwing its error output if it fails. */
-async function ffmpeg(args: string[], what: string): Promise<void> {
-  const proc = Bun.spawn(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", ...args], {
-    stderr: "pipe",
-  });
+async function ffmpeg(args: string[], what: string, heard?: (s: number) => void): Promise<void> {
+  const flags = ["-nostdin", "-y", "-loglevel", "error", ...(heard ? PROGRESS : [])];
+  const proc = Bun.spawn(["ffmpeg", ...flags, ...args], { stderr: "pipe" });
+  if (heard) await outTimes(proc.stdout, heard);
   if ((await proc.exited) !== 0) {
     throw new Error(`ffmpeg couldn't ${what}: ${(await new Response(proc.stderr).text()).trim()}`);
   }
@@ -1163,7 +1164,9 @@ async function segmented(
     kind,
     draft = false,
     language: spoken,
+    progress,
   }: {
+    progress?: Fraction;
     /** The captions' language (a Whisper code), for the shapes Han characters take. */
     language?: string;
     audio: boolean;
@@ -1275,6 +1278,7 @@ async function segmented(
       if (hit(file)) {
         reused++;
         t0 += await segmentSeconds(file);
+        progress?.((t0 / length) * ENCODING);
         continue;
       }
       // Its own temp name, so two renders of the same segment don't write one file.
@@ -1305,6 +1309,7 @@ async function segmented(
             ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
           ],
           `render clips ${a + 1}-${b} of ${named}`,
+          (s) => progress?.(((t0 + s) / length) * ENCODING),
         );
         renameSync(tmp, file);
       } finally {
@@ -1404,7 +1409,9 @@ async function renderCut(
     soundOnly = false,
     cache = false,
     language,
+    progress,
   }: {
+    progress?: Fraction;
     /** The captions' language (a Whisper code): a project's, over the user's setting. */
     language?: string;
     size?: string;
@@ -1549,6 +1556,7 @@ async function renderCut(
       kind,
       draft,
       language,
+      progress,
     });
     if (made) return made;
   }
@@ -1580,6 +1588,7 @@ async function renderCut(
         draft,
         soundOnly,
         language,
+        progress,
       });
     } finally {
       rmSync(batches, { recursive: true, force: true });
@@ -1667,7 +1676,7 @@ async function renderCut(
       const proc = Bun.spawn(
         [
           "ffmpeg",
-          ...["-nostdin", "-y", "-loglevel", "error", ...seekClips(path, clips)],
+          ...["-nostdin", "-y", "-loglevel", "error", ...PROGRESS, ...seekClips(path, clips)],
           ...extras,
           ...(sidecar ? ["-i", CAPTIONS] : []),
           // The sound alone maps [v] to the null output, so it's never scaled.
@@ -1692,6 +1701,8 @@ async function renderCut(
         ],
         { cwd: dir, stderr: "pipe" },
       );
+      const { length } = timeline(clips);
+      await outTimes(proc.stdout, (s) => progress?.((s / length) * ENCODING));
       if ((await proc.exited) !== 0) {
         throw new Error(
           `ffmpeg couldn't render ${target}: ${(await new Response(proc.stderr).text()).trim()}`,
@@ -2090,6 +2101,7 @@ async function renderProject(
   out?: string,
   draft = false,
   soundOnly = false,
+  progress?: Fraction,
 ) {
   const { project, created } = load(file);
   if (created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
@@ -2151,6 +2163,7 @@ async function renderProject(
     kind: soundOnly ? "sound" : draft ? "draft" : "render",
     draft,
     soundOnly,
+    progress,
     cache: true,
     // The project's language draws its Han captions; auto leaves it to the setting.
     language:
@@ -2344,14 +2357,16 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
         },
       },
       // Absolute paths, since ffmpeg runs in a temp folder.
-      run: (a) => {
+      run: (a, call) => {
         const out = a.out === undefined ? undefined : resolve(String(a.out));
         if (out && !a.draft) notDraft(out);
+        const progress = call && ((f: number) => call.progress(Math.round(f * 1000) / 1000, 1));
         renderInThread(a.project === undefined ? undefined : resolve(String(a.project)), out);
         if (a.project !== undefined) {
           projectOnly(a);
           const soundOnly = !!(a.soundOnly ?? a.sound);
-          return renderProject(resolve(String(a.project)), log, out, !!a.draft, soundOnly);
+          const at = resolve(String(a.project));
+          return renderProject(at, log, out, !!a.draft, soundOnly, progress);
         }
         if (a.path === undefined) throw new Error("Give a `project`, or a `path` and `clips`.");
         return render(
@@ -2412,6 +2427,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
             })),
             out,
             draft: !!a.draft,
+            progress,
           },
         );
       },

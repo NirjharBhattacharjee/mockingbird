@@ -1,0 +1,29 @@
+/**
+ * How far a render is (#567), from ffmpeg's own `-progress` report: the
+ * seconds of output it has made, against the length the render knows.
+ */
+
+/** Hears how far a render is, 0 to 1. */
+export type Fraction = (fraction: number) => void;
+
+/** ffmpeg's flags for a `-progress` report on its stdout, and no other. */
+export const PROGRESS = ["-progress", "pipe:1", "-nostats"];
+
+/** How much of a render the encoding is: joining, mixing and levelling the sound come after. */
+export const ENCODING = 0.9;
+
+/** Reads a `-progress` report from `stdout` until it ends, giving `heard` each `out_time_us` in seconds. */
+export async function outTimes(
+  stdout: ReadableStream<Uint8Array>,
+  heard: (seconds: number) => void,
+): Promise<void> {
+  let rest = "";
+  for await (const chunk of stdout.pipeThrough(new TextDecoderStream())) {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) {
+      const us = /^out_time_us=(\d+)$/.exec(line.trim())?.[1];
+      if (us) heard(Number(us) / 1e6);
+    }
+  }
+}
