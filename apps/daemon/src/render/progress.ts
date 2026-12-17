@@ -12,6 +12,16 @@ export const PROGRESS = ["-progress", "pipe:1", "-nostats"];
 /** How much of a render the encoding is: joining, mixing and levelling the sound come after. */
 export const ENCODING = 0.9;
 
+/** How much of a project's render goes before its own: hearing its captions, then drawing its overlay pages (#622). */
+export const PREPARING = 0.1;
+
+/** How much of a cached render drawing its caption and text lines is, before the encoding (#622). */
+export const DRAWING = 0.05;
+
+/** `heard` told of `from` to `to` of a whole as 0 to 1 of its own. */
+export const part = (heard: Fraction | undefined, from: number, to: number) =>
+  heard && ((f: number) => heard(from + (to - from) * f));
+
 /** Reads a `-progress` report from `stdout` until it ends, giving `heard` each `out_time_us` in seconds. */
 export async function outTimes(
   stdout: ReadableStream<Uint8Array>,

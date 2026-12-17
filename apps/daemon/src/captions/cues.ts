@@ -133,6 +133,8 @@ export async function cutCaptions(
   log: (m: string) => void,
   options: Parameters<typeof wordCaptions>[2],
   choice: ModelChoice = {},
+  /** How much of the speech is heard, as words not cached yet are transcribed. */
+  progress?: Parameters<typeof sourceWords>[3],
 ): Promise<string> {
   const heard = await sourceWords(
     new Map(
@@ -144,6 +146,7 @@ export async function cutCaptions(
     ),
     log,
     choice,
+    progress,
   );
   // Every word of the clip's source: wordCaptions keeps the ones inside each clip.
   const asr = (path: string): AsrWord[] =>

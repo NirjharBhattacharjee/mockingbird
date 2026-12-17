@@ -221,3 +221,24 @@ test("OTIO: a transition that fits to the frame stays, and a J cut's short sound
   expect(j.sound).toBe(0);
   expect(j.left).toContain("transitions' sound");
 });
+
+test("a sound a start trim skipped into starts that far into its file, then loops whole (#612)", () => {
+  const skipped = compile(
+    check({
+      version: 1,
+      clips: [{ id: "c1", path: "/m/a.mp4", from: 0, to: 7 }],
+      audio: [{ id: "s1", path: "/m/bed.wav", at: 0, skip: 1, loop: true }],
+    }),
+    "/m",
+  );
+  const info = (p: string) =>
+    p.endsWith(".wav") ? { ...source, video: false, seconds: 3 } : source;
+  const o = toOtio(skipped, "cut", 30, info);
+  const bed = JSON.parse(o.text).tracks.children.find((k: { name: string }) => k.name === "A2");
+  type Range = { source_range: { start_time: { value: number }; duration: { value: number } } };
+  // 7 s from a 3 s bed read from 1 s in: 2 + 3 + 2.
+  expect(bed.children.map((c: Range) => c.source_range.duration.value)).toEqual([60, 90, 60]);
+  expect(bed.children.map((c: Range) => c.source_range.start_time.value)).toEqual([30, 0, 0]);
+  const x = toFcpxml(skipped, "cut", "1280x720", 30, info);
+  expect(x.text).toContain('lane="-1" offset="0s" start="30/30s"');
+});

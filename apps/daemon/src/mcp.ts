@@ -51,7 +51,7 @@ import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
-import { DUCK, type Duck, duckFilter, duckNote } from "./render/duck.ts";
+import { DUCK, type Duck, duckNote } from "./render/duck.ts";
 import {
   integrated,
   LIMIT,
@@ -64,8 +64,17 @@ import {
   loudness,
   MAX_GAIN,
 } from "./render/loudness.ts";
+import { mixGraph, type Sound } from "./render/mix.ts";
 import { inPieces } from "./render/pieces.ts";
-import { ENCODING, type Fraction, outTimes, PROGRESS } from "./render/progress.ts";
+import {
+  DRAWING,
+  ENCODING,
+  type Fraction,
+  outTimes,
+  PREPARING,
+  PROGRESS,
+  part,
+} from "./render/progress.ts";
 import { fontStamps, stamp, stampFiles, stampFolder } from "./render/stamp.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
@@ -95,9 +104,9 @@ export type Clip = {
 };
 
 /** The stretch of the source a clip's input opens: its picture's and its sound's together. */
-const opened = (c: Clip) => ({
+const opened = (c: Clip & { spare?: number }) => ({
   from: Math.min(c.from, c.sound?.from ?? c.from),
-  to: Math.max(c.to, c.sound?.to ?? c.to),
+  to: Math.max(c.to + (c.spare ?? 0), c.sound?.to ?? c.to),
 });
 
 /**
@@ -169,9 +178,6 @@ export function moving(clip: Clip, shape: string, fps: number): string {
 /** An area of the source: its left, top, width and height, each 0–1 of the picture. */
 export type Area = { x: number; y: number; w: number; h: number };
 
-/** A sound laid under the speech, from `at` seconds into the finished video. */
-export type Sound = { at: number; volume: number; loop: boolean; duck: boolean; ducking?: Duck };
-
 /** render's `ducking` input, each setting inside sidechaincompress's range. */
 function duckFrom(given: unknown): Duck {
   const d = (given ?? {}) as Record<string, unknown>;
@@ -212,8 +218,14 @@ function frame({ focus = { x: 0.5, y: 0.5 }, zoom = 1 }: Clip, size: string) {
  * `sdr`, the filters that bring an HDR source's picture to SDR, or label an
  * SDR clip BT.709 to match in an edit with HDR in it (#252).
  */
-/** `frames`: a piece's (#567), see inPieces. */
-type Shaped = Clip & { silent?: boolean; sdr?: string; frames?: number };
+/** `frames`, `piece` and `spare`: see inPieces (#567). */
+type Shaped = Clip & {
+  silent?: boolean;
+  sdr?: string;
+  frames?: number;
+  piece?: boolean;
+  spare?: number;
+};
 
 /**
  * The ffmpeg filter graph that joins `clips` in order, each its own input
@@ -239,9 +251,11 @@ type Shaped = Clip & { silent?: boolean; sdr?: string; frames?: number };
 export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const start = opened(clip).from;
   const heard = clip.sound ?? clip;
-  const acut = clip.sound
-    ? `atrim=start=${heard.from - start}:duration=${heard.to - heard.from},`
-    : "";
+  // A piece that reads its picture past `to` still ends its sound there.
+  const acut =
+    clip.sound || clip.spare
+      ? `atrim=start=${heard.from - start}:duration=${heard.to - heard.from},`
+      : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:a]${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
@@ -487,56 +501,6 @@ function chain(clips: Clip[], audio: boolean, fps: number): string {
     [v, a] = [nv, na];
   });
   return steps.join(";");
-}
-
-/**
- * The filter steps that mix `sounds` (inputs `first`, `first + 1`, …) under
- * the speech, labelled [speech] if there is any and raised by `gain` dB
- * when there's something to mix under it, cut to `length` seconds and
- * left for `level` to bring to LUFS; a batch's, with `whole`, isn't cut. Ends
- * in [a] if there's any sound at all.
- */
-export function mixGraph(
-  sounds: Sound[],
-  {
-    speech: audio,
-    length,
-    first,
-    whole = false,
-    gain = 0,
-  }: { speech: boolean; length: number; first: number; whole?: boolean; gain?: number },
-): string[] {
-  const ducked = sounds.filter((s) => s.duck).length;
-  const keyLabels = sounds.flatMap((s, i) => (s.duck ? [`[key${i}]`] : [])).join("");
-  // The speech brought to LUFS first (`gain`, from speechGain), so a sound's
-  // volume and the duck's threshold mean the same on any recording (#212).
-  const lift =
-    audio && sounds.length && gain ? [`[speech]volume=${gain.toFixed(2)}dB[lifted]`] : [];
-  const source = lift.length ? "[lifted]" : "[speech]";
-  const speech = ducked ? "[voice]" : source;
-  const keys = audio && ducked ? [`${source}asplit=${ducked + 1}${speech}${keyLabels}`] : [];
-  const mixed = sounds.flatMap(({ at, volume, loop, duck, ducking }, i) => {
-    // A looped sound plays to the end of the video; any other plays once.
-    const trim = loop ? `atrim=duration=${Math.max(0, length - at)},` : "";
-    const placed = `[${first + i}:a]${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
-    return audio && duck
-      ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking)}[m${i}]`]
-      : [`${placed}[m${i}]`];
-  });
-  const tracks = [audio && speech, ...sounds.map((_, i) => `[m${i}]`)].filter(Boolean);
-  // No sound runs past the picture, even a long one under a silent video.
-  // A batch keeps its sound whole: concat pads each clip's sound to its
-  // picture, which runs a little over from whole frames, so cutting it to
-  // `length` would leave a gap where the next batch joins (#137).
-  const level = whole ? "anull[a]" : `atrim=duration=${length}[a]`;
-  const sound = tracks.length
-    ? [
-        tracks.length === 1
-          ? `${tracks[0]}${level}`
-          : `${tracks.join("")}amix=inputs=${tracks.length}:duration=longest:normalize=0,${level}`,
-      ]
-    : [];
-  return [...lift, ...keys, ...mixed, ...sound];
 }
 
 /** Whether this ffmpeg can draw subtitles onto the picture. Homebrew's is built without libass. */
@@ -1024,7 +988,7 @@ export function segments(
       (before?.sound && before.sound.to !== before.to);
     const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t);
     // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
-    const piece = next?.frames !== undefined && before?.frames !== undefined;
+    const piece = next?.piece && before?.piece;
     if ((long || piece) && !crossed) {
       runs.push([first, i]);
       first = i;
@@ -1149,6 +1113,7 @@ async function segmented(
           language,
           style,
           cache: lineCache(fonts),
+          onLine: (n, of) => progress?.((n / of) * DRAWING),
         })
       : { files: [], unloaded: [] };
     if (!("files" in drawn)) return undefined;
@@ -1160,6 +1125,7 @@ async function segmented(
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
     const { starts, length } = timeline(clips);
+    const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
     const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
     mkdirSync(cache, { recursive: true });
     // A segment never cuts through an insert or an adjustment layer.
@@ -1219,7 +1185,7 @@ async function segmented(
       if (hit(file)) {
         reused++;
         t0 += await segmentSeconds(file);
-        progress?.((t0 / length) * ENCODING);
+        encoded(t0);
         continue;
       }
       // Its own temp name, so two renders of the same segment don't write one file.
@@ -1250,7 +1216,7 @@ async function segmented(
             ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
           ],
           `render clips ${a + 1}-${b} of ${named}`,
-          (s) => progress?.(((t0 + s) / length) * ENCODING),
+          (s) => encoded(t0 + s),
         );
         renameSync(tmp, file);
       } finally {
@@ -1265,6 +1231,9 @@ async function segmented(
       ["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined],
       `join ${named}'s segments`,
     );
+    // Then the sound mixed and levelled: ~1 s of a 75 s draft.
+    const finish = part(progress, ENCODING, 1);
+    finish?.(0.2);
     target = outputFor(named, out, false, kind);
     let loud = "";
     if (audio || sounds.length) {
@@ -1283,8 +1252,9 @@ async function segmented(
           ...["-c:v", "copy", "-c:a", "pcm_f32le", unlevelled],
         ],
         `mix ${target}'s sound`,
+        (s) => finish?.(0.2 + (0.3 * s) / length),
       );
-      loud = levelledNote(await level(unlevelled, target));
+      loud = levelledNote(await level(unlevelled, target, part(finish, 0.5, 1)));
     } else {
       await ffmpeg(
         ["-i", joined, "-map", "0", "-c", "copy", "-movflags", "+faststart", target],
@@ -1891,10 +1861,13 @@ async function overlays(
   inserts: Insert[],
   look: { size: string; fps: number },
   log: (m: string) => void,
+  /** How far through the inserts it is, told as each one starts: a page can take a while to draw. */
+  progress?: Fraction,
 ): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[] }> {
   const laid: Insert[] = [];
   const heard: (Sound & { path: string })[] = [];
-  for (const insert of inserts) {
+  for (const [i, insert] of inserts.entries()) {
+    progress?.(i / inserts.length);
     if (!/\.html?$/i.test(insert.path)) {
       laid.push(insert);
       continue;
@@ -2000,7 +1973,8 @@ async function beds(
       duration: Math.min(
         MOTION_MAX_SECONDS,
         g.length ?? Number.POSITIVE_INFINITY,
-        Math.max(1, Math.round((cut.length - rest.at) * 1000) / 1000),
+        // Longer by what a trim skipped into it, so it still lasts to the end.
+        Math.max(1, Math.round((cut.length - rest.at + (rest.skip ?? 0)) * 1000) / 1000),
       ),
       seed: g.seed ?? 1,
       tempo: g.tempo,
@@ -2078,7 +2052,9 @@ async function renderProject(
   // The sound alone needs nothing drawn, so nothing is transcribed for captions.
   const said =
     cut.captions && !soundOnly
-      ? await cutCaptions(cut, log, cut.captions, project.transcription)
+      ? await cutCaptions(cut, log, cut.captions, project.transcription, (d, t) =>
+          progress?.(t ? (d / t) * (PREPARING / 2) : 0),
+        )
       : undefined;
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
@@ -2091,6 +2067,7 @@ async function renderProject(
         cut.inserts,
         { size: cut.size ?? source.size, fps: cut.fps ?? source.fps },
         log,
+        part(progress, PREPARING / 2, PREPARING),
       );
   const done = await render(clips[0]?.path ?? first, clips, {
     size: cut.size ?? (draft ? source.size : undefined),
@@ -2108,7 +2085,7 @@ async function renderProject(
     kind: soundOnly ? "sound" : draft ? "draft" : "render",
     draft,
     soundOnly,
-    progress,
+    progress: part(progress, PREPARING, 1),
     cache: true,
     // The project's language draws its Han captions; auto leaves it to the setting.
     language:

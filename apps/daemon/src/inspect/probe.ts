@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
 
 /** Rounds down to an even number, as most codecs need. */
@@ -85,12 +89,21 @@ export async function probe(path: string): Promise<{
   // "30000/1001"; a still picture or an odd file says "0/0".
   const [fn, fd] = (picture?.avg_frame_rate ?? "0/0").split("/").map(Number);
   const fps = fn && fd ? Number((fn / fd).toFixed(3)) : 30;
-  // One rate throughout when ffprobe's two rates agree; a phone's variable rate doesn't.
-  const steady = !!(fn && fd) && picture?.r_frame_rate === picture?.avg_frame_rate;
+  // One rate throughout when ffprobe's two rates agree. A phone's often differ by a hair
+  // (30/1 against 29.998) with every frame on the 30 a second it says: that's its rate (#622).
+  const [rn, rd] = (picture?.r_frame_rate ?? "0/0").split("/").map(Number);
+  const said = rn && rd ? rn / rd : 0;
+  const rate = !(fn && fd)
+    ? 0
+    : picture?.r_frame_rate === picture?.avg_frame_rate
+      ? fn / fd
+      : Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
+        ? said
+        : 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
   return {
-    fps,
-    ...(steady && { grid: { rate: fn / fd, start: Number.isFinite(start) ? start : 0 } }),
+    fps: rate ? Number(rate.toFixed(3)) : fps,
+    ...(rate && { grid: { rate, start: Number.isFinite(start) ? start : 0 } }),
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
     transfer: transferOf(picture?.color_transfer),
@@ -111,4 +124,48 @@ export async function probe(path: string): Promise<{
 export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; sdr?: string } {
   const squared = grade && `${SQUARE},${grade}`;
   return { grade: squared, sdr: [toSdr, squared].filter(Boolean).join(",") || undefined };
+}
+
+/**
+ * Whether `times` (a picture's frames, in seconds) are one to each place of
+ * a steady `rate`, none missing and none more than a quarter of a frame off
+ * it. ffmpeg's fps filter then keeps the same frames as from a file exactly
+ * at that rate, and a clip of it can be cut in pieces (#622). A frame
+ * missing where a piece starts moves every frame after it.
+ */
+export function onRate(times: number[], rate: number): boolean {
+  const sorted = times.toSorted((a, b) => a - b);
+  const first = sorted[0] ?? 0;
+  return sorted.length > 1 && sorted.every((t, i) => Math.abs((t - first) * rate - i) < 0.25);
+}
+
+/**
+ * onRate for `path`'s picture, kept under cache/grids by the file's size and
+ * time: a long phone video takes a second or two to read.
+ */
+async function everyFrameOn(path: string, rate: number): Promise<boolean> {
+  const { size, mtimeMs } = statSync(path);
+  const key = createHash("sha256").update(JSON.stringify([path, size, mtimeMs, rate]));
+  const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
+  try {
+    return readFileSync(file, "utf8") === "1";
+  } catch {
+    // Not read yet.
+  }
+  const proc = Bun.spawn(
+    [
+      ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
+      ...["-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
+    ],
+    { stderr: "ignore" },
+  );
+  const times = (await new Response(proc.stdout).text()).split("\n").filter(Boolean).map(Number);
+  const on = (await proc.exited) === 0 && onRate(times, rate);
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, on ? "1" : "0");
+  } catch {
+    // Read again next time.
+  }
+  return on;
 }

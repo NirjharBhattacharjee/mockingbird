@@ -33,8 +33,8 @@ export function signedStill(thread: string, file: string, k: string): boolean {
 const share = (full: string) =>
   process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
 
-/** Frame rates by footage file as it is now (path, size, time changed): a probe each per server. */
-const rates = new Map<string, Promise<number | undefined>>();
+/** Frame rates by footage file, with its size and time changed then: one probe per file version, the last kept. */
+export const rates = new Map<string, { stamp: string; rate: Promise<number | undefined> }>();
 
 /**
  * `tl` with its frame rate (#569), as the render takes it: the project's, or
@@ -46,14 +46,15 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
   const at = first && !share(first) ? statSync(first, { throwIfNoEntry: false }) : undefined;
   let fps: number | undefined = p.fps;
   if (!fps && first && at?.isFile()) {
-    const key = `${first}\0${at.size}\0${at.mtimeMs}`;
-    let rate = rates.get(key);
+    const stamp = `${at.size}\0${at.mtimeMs}`;
+    let rate = rates.get(first)?.stamp === stamp ? rates.get(first)?.rate : undefined;
     if (!rate) {
       rate = probe(first).then(
         (x) => (x.video ? x.fps : undefined),
         () => undefined,
       );
-      rates.set(key, rate);
+      // A changed file replaces its entry, so there's one per path, not one per version (#612).
+      rates.set(first, { stamp, rate });
     }
     fps = await rate;
   }
