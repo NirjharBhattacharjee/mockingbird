@@ -67,10 +67,10 @@ is stretched into rings and every vivid colour is gone.
 
 After #574, with the match by region
 ([COLOUR_MATCH.md](./COLOUR_MATCH.md#6-results) has the global match's
-numbers beside these; the machine was loaded, so times vary):
+numbers beside these and the runs between; times vary with the machine's load):
 
 | Pair | Distance (JND) | Tone | Colour | Skin colour | Banding | Chroma lost | Time |
 |---|---|---|---|---|---|---|---|
-| bars to a teal-orange copy | 1.3 → 0.9 | 1.2 → 0.7 | 0.6 → 0.5 | n/a | n/a | 0% | 14.0 s |
-| bars to Tears of Steel | 17.1 → 8.2 | 15.3 → 6.9 | 9.6 → 5.0 | n/a | n/a | 15% | 25.0 s |
-| NASA interview to Tears of Steel | 13.7 → 12.5 | 13.3 → 12.3 | 3.2 → 2.1 | 1.2 → 2.5 | 0% → 0% | 0% | 25.4 s |
+| bars to a teal-orange copy | 1.3 → 0.9 | 1.2 → 0.7 | 0.6 → 0.5 | n/a | n/a | 0% | 10.2 s |
+| bars to Tears of Steel | 17.1 → 8.2 | 15.3 → 6.9 | 9.6 → 5.0 | n/a | n/a | 15% | 10.1 s |
+| NASA interview to Tears of Steel | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 11.3 s |
