@@ -2,7 +2,7 @@ import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
 import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
-import { cutMasks, dropPast, shift } from "./tied.ts";
+import { carry, cutMasks, dropPast, kept, shift } from "./tied.ts";
 import { type Transcription, transcription } from "./transcription.ts";
 
 export { CAPTIONS_Y, TEXT_SIZE, type Text } from "./text.ts";
@@ -159,6 +159,8 @@ export type Sound = {
   generator?: Generated;
   clip?: string;
   at: number;
+  /** Seconds of its file a trim of its clip's start skipped, given back by a trim back out (#612). */
+  skip?: number;
   volume?: number;
   loop?: boolean;
   duck?: boolean;
@@ -311,7 +313,7 @@ const CLIP = [
 const TEXT = ["id", "text", "clip", "from", "to", "trimmed", "y", "x", "size", "font"];
 const INSERT = ["id", "path", "clip", "from", "to", "trimmed", "box", "blend", "effects", "moves"];
 const ADJUST = ["id", "clip", "from", "to", "trimmed", "effects"];
-const SOUND = ["id", "path", "generator", "clip", "at", "volume", "loop", "duck"];
+const SOUND = ["id", "path", "generator", "clip", "at", "skip", "volume", "loop", "duck"];
 const GENERATED = ["generator", "tempo", "key", "energy", "seed", "length"];
 const CAPTIONS = ["perCue", "lit", "upper", "y", "style"];
 const LOOK = ["file", "mood", "approved", "skipped", "by"];
@@ -498,6 +500,7 @@ function sound(v: unknown, what: string): Sound {
     generator: maybe(o.generator, (g) => generated(g, `${what}.generator`)),
     clip: maybe(o.clip, (c) => str(c, `${what}.clip`)),
     at: num(o.at ?? 0, `${what}.at`, 0, Number.MAX_VALUE),
+    skip: maybe(o.skip, (n) => num(n, `${what}.skip`, 0, 86400)),
     volume: maybe(o.volume, (n) => num(n, `${what}.volume`, 0, 4)),
     loop: maybe(o.loop, (b) => bool(b, `${what}.loop`)),
     duck: maybe(o.duck, (b) => bool(b, `${what}.duck`)),
@@ -938,7 +941,7 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
   switch (op) {
     case "add": {
       const { type: asked, index, ...given } = a;
-      if ("trimmed" in given) fail(`${what}: trimmed is kept by trims, not given`);
+      kept(given, what, "given");
       // An overlay (#163) is an insert whose picture is an HTML page, rendered
       // with its transparency at render time; it's kept as one, so it stays on
       // its clip through split, trim and remove like any insert.
@@ -1004,16 +1007,8 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
         if (!c.moves.length) delete c.moves;
       }
       p.clips.splice(p.clips.indexOf(c) + 1, 0, second);
-      // What starts in the second half goes with it.
       c.to = at;
-      for (const t of stretched(p)) {
-        if (t.clip === c.id && t.from >= shift) {
-          Object.assign(t, { clip: id, from: ms(t.from - shift), to: ms(t.to - shift) });
-        }
-      }
-      for (const s of p.audio) {
-        if (s.clip === c.id && s.at >= shift) Object.assign(s, { clip: id, at: ms(s.at - shift) });
-      }
+      carry(p, c.id, id, shift);
       return;
     }
     case "trim": {
@@ -1061,11 +1056,9 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
         return;
       }
       if ("id" in fields) fail(`${what}: an id can't be changed`);
-      if ("trimmed" in fields) fail(`${what}: trimmed is kept by trims, not set`);
       const { key, index } = find(p, id);
       const item = (p[key] as unknown as Obj[])[index] as Obj;
-      // A start set anew is where it starts: a trim back out gives nothing back (#569).
-      if ("from" in fields || "clip" in fields) delete item.trimmed;
+      kept(fields, what, "set", item);
       merge(item);
       return;
     }
@@ -1236,6 +1229,7 @@ export type Compiled = {
     path?: string;
     generator?: Generated;
     at: number;
+    skip?: number;
     volume: number;
     loop: boolean;
     duck: boolean;
@@ -1287,11 +1281,12 @@ export function compile(p: Project, dir: string): Compiled {
       effects: files(effects) as Effects,
     })),
     sounds: p.audio.map(
-      ({ path: f, generator: g, clip, at: when, volume = 1, loop = false, duck = false }) =>
+      ({ path: f, generator: g, clip, at: when, skip, volume = 1, loop = false, duck = false }) =>
         clean({
           path: f === undefined ? undefined : path(f),
           generator: g && { ...g, generator: path(g.generator) },
           at: base(clip) + when,
+          skip,
           volume,
           loop,
           duck,

@@ -50,7 +50,8 @@ away from the playhead stays where it is. The arrows step one frame at the
 timeline's `fps`: the project's, or, as the render takes it, its first
 clip's footage's, read by ffprobe once per file. With no rate known they
 step 1/30 s. Over a render made before the project file last changed
-(`stale`), the picture has no marks, since they'd be of the newer edit.
+(`stale`), the picture has no marks while a draft of that video is being
+made, since they'd be of the newer edit; with none coming, they show again.
 Taking out the last clip makes no draft, which could only fail: the player
 says once that there's nothing to preview.
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { apply, check, type Project } from "../src/index.ts";
+import { apply, check, compile, type Project } from "../src/index.ts";
 
 const project = (): Project =>
   check({
@@ -25,6 +25,7 @@ const project = (): Project =>
         },
       },
     ],
+    audio: [{ id: "s1", path: "whoosh.wav", clip: "c1", at: 1.5 }],
   });
 
 /** Each trim on its own, as a change by hand is: one apply, one saved version. */
@@ -68,4 +69,27 @@ test("trimmed comes from trims only: add and set refuse it (#569)", () => {
   ).toThrow(/trimmed/);
   // A project file that has it still reads, as a trim writes it.
   expect(trim(p, 14.5).texts[0]?.trimmed).toBe(0.5);
+});
+
+test("a sound on what a start trim cut starts into its file, and a trim back out gives it back (#612)", () => {
+  const was = project();
+  const cut = trim(was, 14.5);
+  // 4.5 s gone: the sound started 1.5 s in, so it now starts at the clip's start, 3 s into its file.
+  expect(cut.audio[0]).toMatchObject({ id: "s1", at: 0, skip: 3 });
+  expect(compile(cut, "/p").sounds[0]).toMatchObject({ at: 0, skip: 3 });
+  const half = trim(cut, 11);
+  expect(half.audio[0]).toMatchObject({ at: 0.5 });
+  expect(half.audio[0]?.skip).toBeUndefined();
+  expect(trim(half, 10).audio).toEqual(was.audio);
+});
+
+test("skip comes from trims only, and a new start forgets it (#612)", () => {
+  const p = project();
+  expect(() => apply(p, [{ op: "set", id: "s1", skip: 3 }])).toThrow(/skip/);
+  expect(() => apply(p, [{ op: "add", type: "audio", path: "a.wav", at: 0, skip: 3 }])).toThrow(
+    /skip/,
+  );
+  const set = apply(trim(p, 14.5), [{ op: "set", id: "s1", at: 0.2 }]).project;
+  expect(set.audio[0]?.skip).toBeUndefined();
+  expect(trim(set, 10).audio[0]).toMatchObject({ at: 4.7 });
 });

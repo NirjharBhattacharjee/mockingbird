@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 /**
  * A row of tabs drawn as one switch, with a thumb that slides to the picked
  * one. The sidebar's Projects and Chat and the dock's tabs both use it, so
- * they look and move alike. The arrow keys move between tabs.
+ * they look and move alike. The arrow keys move between tabs, Home and End
+ * to the first and the last.
  */
 export function Segmented<T extends string>(props: {
   label: string;
@@ -39,8 +40,8 @@ export function Segmented<T extends string>(props: {
     return () => seen.disconnect();
   }, [value]);
 
-  const go = (by: number) => {
-    const next = tabs[(tabs.indexOf(value) + by + tabs.length) % tabs.length] as T;
+  const go = (by: number, from = tabs.indexOf(value)) => {
+    const next = tabs[(from + by + tabs.length) % tabs.length] as T;
     props.onChange(next);
     requestAnimationFrame(() =>
       list.current?.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus(),
@@ -56,6 +57,8 @@ export function Segmented<T extends string>(props: {
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") go(1);
         else if (e.key === "ArrowLeft") go(-1);
+        else if (e.key === "Home") go(0, 0);
+        else if (e.key === "End") go(0, tabs.length - 1);
         else return;
         e.preventDefault();
       }}

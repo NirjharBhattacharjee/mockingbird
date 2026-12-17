@@ -274,8 +274,8 @@ and a new `docs/WORKSPACE_SHELL.md` with a stub heading per later task.
 `packages/wire/src/index.ts`, `apps/daemon/src/workspace/{api,projects,server,instructions}.ts`,
 new `apps/daemon/src/workspace/prefs.ts`, their tests, `docs/DATABASE.md`
 section 6.
-- `GET /api/prefs` answers the saved object, `{}` at first. `PUT` replaces
-  it, at most 16 KB. It's kept in a `setting` table through
+- `GET /api/prefs` answers the saved object, `{}` at first. `PATCH` sets
+  the names it's given on it (`null` takes one off), at most 16 KB. It's kept in a `setting` table through
   `packages/store`, behind the token like every route.
 - A thread can be made with `side: true`. Asking again for the same
   project answers the one that exists. `Thread.side` reaches the page.

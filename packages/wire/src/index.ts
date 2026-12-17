@@ -5,13 +5,13 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  * and one pure function, plus the grade contract's values re-exported, with nothing from Bun or the browser in it, so the
  * server, the page and their tests all read the same file.
  *
- * HTTP, all JSON. A change is a POST (a PUT for prefs) with `content-type: application/json`,
+ * HTTP, all JSON. A change is a POST (a PATCH for prefs) with `content-type: application/json`,
  * answered with its reply or, on a 4xx, `{ error: "a sentence for the user" }`.
  * Every request carries the token (WORKSPACE.md §2).
  *
  *   GET  /api/state                     → State
  *   GET  /api/prefs                     → Prefs, {} until one is saved
- *   PUT  /api/prefs                     Prefs, at most 16 KB → {}
+ *   PATCH /api/prefs                    Prefs: names to set, null to take off; 16 KB → Prefs
  *   POST /api/projects                  NewProject      → { project: id, already?: true }
  *   POST /api/projects/:id              ProjectChange   → {}
  *   POST /api/projects/:id/threads      NewThread       → { thread: id }
