@@ -170,7 +170,15 @@ export function moving(clip: Clip, shape: string, fps: number): string {
 export type Area = { x: number; y: number; w: number; h: number };
 
 /** A sound laid under the speech, from `at` seconds into the finished video. */
-export type Sound = { at: number; volume: number; loop: boolean; duck: boolean; ducking?: Duck };
+export type Sound = {
+  at: number;
+  /** Seconds into its file it starts from: what a trim of its clip's start skipped (#612). */
+  skip?: number;
+  volume: number;
+  loop: boolean;
+  duck: boolean;
+  ducking?: Duck;
+};
 
 /** render's `ducking` input, each setting inside sidechaincompress's range. */
 function duckFrom(given: unknown): Duck {
@@ -522,10 +530,11 @@ export function mixGraph(
   const source = lift.length ? "[lifted]" : "[speech]";
   const speech = ducked ? "[voice]" : source;
   const keys = audio && ducked ? [`${source}asplit=${ducked + 1}${speech}${keyLabels}`] : [];
-  const mixed = sounds.flatMap(({ at, volume, loop, duck, ducking }, i) => {
+  const mixed = sounds.flatMap(({ at, skip, volume, loop, duck, ducking }, i) => {
+    const seek = skip ? `atrim=start=${skip},asetpts=PTS-STARTPTS,` : "";
     // A looped sound plays to the end of the video; any other plays once.
     const trim = loop ? `atrim=duration=${Math.max(0, length - at)},` : "";
-    const placed = `[${first + i}:a]${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
+    const placed = `[${first + i}:a]${seek}${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
     return audio && duck
       ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking)}[m${i}]`]
       : [`${placed}[m${i}]`];
@@ -2007,7 +2016,8 @@ async function beds(
       duration: Math.min(
         MOTION_MAX_SECONDS,
         g.length ?? Number.POSITIVE_INFINITY,
-        Math.max(1, Math.round((cut.length - rest.at) * 1000) / 1000),
+        // Longer by what a trim skipped into it, so it still lasts to the end.
+        Math.max(1, Math.round((cut.length - rest.at + (rest.skip ?? 0)) * 1000) / 1000),
       ),
       seed: g.seed ?? 1,
       tempo: g.tempo,

@@ -111,8 +111,8 @@ function lanes<T extends { from: number; to: number }>(items: T[], byTime = fals
 }
 
 /**
- * The sounds as stretches: one plays for its file's length, and a looped one
- * is repeated to the end, since neither format has a loop.
+ * The sounds as stretches: one plays for its file's length from its `skip` (#612), and a
+ * looped one is repeated whole to the end, since neither format has a loop.
  */
 function heard(cut: Compiled, info: (path: string) => Source) {
   return cut.sounds
@@ -120,11 +120,11 @@ function heard(cut: Compiled, info: (path: string) => Source) {
     .flatMap((s) => {
       const path = s.path as string;
       const seconds = info(path).seconds;
-      const end = s.loop ? cut.length : Math.min(cut.length, s.at + seconds);
-      const out: { path: string; from: number; to: number; volume: number }[] = [];
-      for (let t = s.at; t < end - 1e-6 && seconds > 0; t += seconds) {
-        out.push({ path, from: t, to: Math.min(t + seconds, end), volume: s.volume });
-      }
+      let k = (s.skip ?? 0) % seconds;
+      const end = s.loop ? cut.length : Math.min(cut.length, s.at + seconds - (s.skip ?? 0));
+      const out: { path: string; from: number; to: number; start: number; volume: number }[] = [];
+      for (let t = s.at; t < end - 1e-6 && seconds > 0; t += seconds - k, k = 0)
+        out.push({ path, from: t, to: Math.min(t + seconds - k, end), start: k, volume: s.volume });
       return out;
     });
 }
@@ -349,7 +349,7 @@ export function toOtio(
           lane.map((s) => ({
             ...s,
             clip: {
-              ...otioClip(s.path, 0, s.to - s.from, fps, info(s.path)),
+              ...otioClip(s.path, s.start, s.to - s.from, fps, info(s.path)),
               metadata: { mockingbird: { volume: s.volume } },
             },
           })),
@@ -496,7 +496,7 @@ export function toFcpxml(
       const db = s.volume > 0 ? (20 * Math.log10(s.volume)).toFixed(1) : "-96";
       hung[h.i]?.push(
         [
-          `<asset-clip ref="${asset(s.path)}" lane="${-(k + 1)}" offset="${t(h.offset)}" start="0s" duration="${t(s.to - s.from)}" name="${esc(basename(s.path))}">`,
+          `<asset-clip ref="${asset(s.path)}" lane="${-(k + 1)}" offset="${t(h.offset)}" start="${t(s.start)}" duration="${t(s.to - s.from)}" name="${esc(basename(s.path))}">`,
           `  <adjust-volume amount="${db}dB"/>`,
           "</asset-clip>",
         ].join("\n"),

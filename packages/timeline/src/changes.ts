@@ -222,7 +222,7 @@ function items(a: Project, b: Project, out: Change[], base?: string) {
         B,
         [
           ...["id", "y", "x", "size", "font", "box"],
-          ...["from", "to", "trimmed", "at", "clip", "text"],
+          ...["from", "to", "trimmed", "at", "skip", "clip", "text"],
         ],
         base,
       );
