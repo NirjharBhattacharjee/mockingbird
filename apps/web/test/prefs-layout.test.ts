@@ -1,5 +1,13 @@
 import { beforeEach, expect, test } from "bun:test";
-import { INITIAL, savedLayout, saveLayout } from "../src/lib/layout.ts";
+import {
+  colourTall,
+  DOCK,
+  dockHeightOf,
+  INITIAL,
+  layoutOf,
+  savedLayout,
+  saveLayout,
+} from "../src/lib/layout.ts";
 import { loadPrefs, resetPrefs, SAVE_AFTER } from "../src/lib/prefs.ts";
 
 /** Two windows keep one layout between them: each saves the fields it changed, not its whole copy. */
@@ -25,4 +33,15 @@ test("opening the dock in a window with an old copy leaves another window's list
 test("a layout saved as one object by an earlier version is still read, a field saved since wins", () => {
   const saved: Record<string, unknown> = { layout: { side: 300, rail: true }, "layout.side": 350 };
   expect(savedLayout((n) => saved[n])).toEqual({ ...INITIAL, side: 350, rail: true });
+});
+
+test("a dock dragged to exactly 320 px stays there on the Colour tab (#558)", () => {
+  const colour = { ...INITIAL, tab: "colour" as const };
+  expect(colourTall(colour)).toBe(true);
+  expect(dockHeightOf(colour)).toBe(`min(${DOCK.colour}px, 52vh)`);
+  const dragged = layoutOf({ tab: "colour", dockHeight: DOCK.initial });
+  expect(dragged.dockHeight).toBe(DOCK.initial);
+  expect(colourTall(dragged)).toBe(false);
+  expect(dockHeightOf(dragged)).toBe(`${DOCK.initial}px`);
+  expect(layoutOf({}).dockHeight).toBeUndefined();
 });
