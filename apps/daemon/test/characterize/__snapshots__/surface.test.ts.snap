@@ -365,7 +365,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "string",
         },
         "project": {
-          "description": "Absolute path to a project file from \`edit\`. Takes the place of everything else but \`out\`, \`draft\` and \`soundOnly\`, and giving any of the rest with it is an error; the video goes beside it as <name>-render-N.mp4",
+          "description": "Absolute path to a project file from \`edit\`. Takes the place of everything else but \`out\`, \`draft\`, \`soundOnly\` and \`captions\` (SRT drawn in place of the captions its words make), and giving any of the rest with it is an error; the video goes beside it as <name>-render-N.mp4",
           "type": "string",
         },
         "sound": {

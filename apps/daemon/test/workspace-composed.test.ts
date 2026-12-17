@@ -92,6 +92,23 @@ describe.skipIf(!Bun.which("ffmpeg"))("the composed frame", () => {
     expect(asked).toEqual([]);
   });
 
+  test("with captions on, another clip's footage replaced gets a new frame", async () => {
+    // At a transition or a J or L cut a caption line holds the other clip's words.
+    expect(ffmpeg("green", join(dir, "footage", "b.mp4"))).toBe(0);
+    edit(join(dir, "videos", "Film", "project.json"), [
+      { op: "add", type: "clip", path: "../../footage/b.mp4", from: 0, to: 1 },
+      { op: "set", captions: {} },
+    ]);
+    const both = commit();
+    asked.length = 0;
+    await composed(o({ version: both, at: 0.6 }));
+    await composed(o({ version: both, at: 0.6 }));
+    const once = asked.length;
+    expect(ffmpeg("white", join(dir, "footage", "b.mp4"))).toBe(0);
+    await composed(o({ version: both, at: 0.6 }));
+    expect(asked.length).toBeGreaterThan(once);
+  });
+
   test("a project whose look isn't approved starts no engine", async () => {
     edit(join(dir, "videos", "Film", "project.json"), [
       { op: "add", type: "text", text: "Hello", from: 0, to: 1 },

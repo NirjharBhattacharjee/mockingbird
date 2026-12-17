@@ -73,3 +73,17 @@ test.skipIf(!on)(
     }),
   60_000,
 );
+
+test.skipIf(!on)(
+  "a change whose footage changed since says so beside its picture (#635)",
+  () =>
+    strip(async (page) => {
+      const said = () => page.eval<boolean>(`document.body.innerText.includes("Footage changed")`);
+      expect(await said()).toBe(false);
+      await page.click("Clip 2 trimmed", "button");
+      await page.until(`document.body.innerText.includes("Footage changed since this version")`);
+      await page.click("Clip 3 trimmed", "button");
+      await page.until(`!document.body.innerText.includes("Footage changed")`);
+    }),
+  60_000,
+);

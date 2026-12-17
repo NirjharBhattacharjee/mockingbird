@@ -15,6 +15,7 @@ import {
   type Video,
 } from "@mockingbird/wire";
 import { colour } from "./colour.ts";
+import { newer } from "./composed.ts";
 import type { Drafts } from "./draft.ts";
 import { changed, gradeOf, stillGrade } from "./grade.ts";
 import { histories } from "./history.ts";
@@ -84,7 +85,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     t: WorkspaceThread,
     c: Change[],
     several = false,
-    pair: string[] = [],
+    pair: { id: string; time?: number }[] = [],
   ): Changed[] =>
     c.map((x) => {
       // The same frame twice is a layout change (#425): a text, an overlay's box, a clip's
@@ -107,10 +108,13 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const g = grade && gradeOf({ effects: [grade] } as Clip);
         return url && g ? `${url}&grade=${encodeURIComponent(JSON.stringify(changed(g)))}` : url;
       };
+      const before = shot(x.before, x.grade?.before, pair[0]?.id);
+      const after = shot(x.after, x.grade?.after, pair[1]?.id);
       return {
-        before: shot(x.before, x.grade?.before, pair[0]),
-        after: shot(x.after, x.grade?.after, pair[1]),
+        before,
+        after,
         text: several && x.file ? `In ${nameOf(x.file)}: ${x.text}` : x.text,
+        footageChanged: newer(t.dir, x, [before, after], pair) || undefined,
       };
     });
 
@@ -141,7 +145,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       id: v.id,
       at: v.time * 1000,
       title: v.title,
-      changes: pictured(t, said.get(v.id) ?? [], several, [list[i + 1]?.id ?? "root", v.id]),
+      changes: pictured(t, said.get(v.id) ?? [], several, [list[i + 1] ?? { id: "root" }, v]),
     }));
     // A render is of the video whose project file's name its own starts with, the longest if
     // several do. One named some other way is of its folder's video, when the folder has one.
@@ -194,8 +198,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       }),
     );
     let replaces: ThreadVideo["replaces"];
-    const mine = list[0]?.id;
-    if (k.replaces && mine) {
+    const last = list[0];
+    if (k.replaces && last) {
+      const mine = last.id;
       const key = `${k.replaces.id}..${mine}`;
       // Unsaved work is saved by keeping first, so the last version isn't what's kept: no changes said.
       let c = dirty ? [] : said.get(key);
@@ -210,7 +215,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       replaces = {
         title: k.replaces.title,
         at: k.replaces.time * 1000,
-        changes: pictured(t, c, several, [k.replaces.id, mine]),
+        changes: pictured(t, c, several, [k.replaces, last]),
       };
     }
     const rendering = drafts.rendering(t.id);

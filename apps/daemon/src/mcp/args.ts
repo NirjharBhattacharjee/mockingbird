@@ -55,9 +55,15 @@ export function stretch(a: Record<string, unknown>, what: string) {
   return { from, to };
 }
 
+/** The `captions` argument: SRT text, or absent. */
+export const srtText = (value: unknown) => {
+  if (value === undefined || typeof value === "string") return value;
+  throw new Error(`\`captions\` must be SRT text; got ${JSON.stringify(value)}`);
+};
+
 /** A project renders from its own file: any argument it would ignore is an error that names it. */
 export function projectOnly(a: Record<string, unknown>) {
-  const kept = ["project", "out", "draft", "soundOnly", "sound"];
+  const kept = ["project", "out", "draft", "soundOnly", "sound", "captions"];
   const extra = Object.keys(a).filter((k) => a[k] !== undefined && !kept.includes(k));
   if (extra.length) {
     throw new Error(

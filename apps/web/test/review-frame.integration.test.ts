@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildPage, chromePath, launch, type Page } from "./browser.ts";
@@ -86,6 +86,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
             'Before: Text "Moved" at 0:00.0 moved down 60% of the picture',
             'After: Text "Moved" at 0:00.0 moved down 60% of the picture',
           ]);
+          expect(await page.eval<string>(`${card}.innerText`)).not.toContain("Footage changed");
+
+          // The footage replaced after the version: the card says its pictures are of it now (#635).
+          const later = new Date(Date.now() + 60_000);
+          utimesSync(join(dirname(file), "a.mp4"), later, later);
+          await page.eval("window.old = true; location.reload()");
+          await page.until(
+            `!window.old && document.body.innerText.includes("Footage changed since this version")`,
+          );
+          await page.until(
+            `${pictures}.length === 2 && ${pictures}.every((i) => i.complete && i.naturalWidth > 0)`,
+            60_000,
+          );
+          await shot(page, "review-frame-footage");
         } finally {
           await chrome.close();
         }

@@ -11,11 +11,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
-import { lookGate } from "@mockingbird/timeline";
+import { parseSrt, toSrt } from "@mockingbird/captions";
+import { lengthOf, lookGate, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
-import { excerpt } from "@mockingbird/timeline/excerpt";
+import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { trimSoon } from "../install/cache.ts";
 import type { AskEngine } from "./engine.ts";
 import { LIMIT, turns } from "./stills.ts";
@@ -62,6 +63,27 @@ export function composed(o: Composed): Promise<string | undefined> {
   return made;
 }
 
+/**
+ * A frame of the composed video, `urls`, is drawn from the footage on disk now (#635): true
+ * when a side's footage changed after its version was saved, so it isn't what that showed.
+ */
+export function newer(
+  dir: string,
+  c: { before?: { path: string }; after?: { path: string } },
+  urls: (string | undefined)[],
+  versions: { time?: number }[],
+): boolean {
+  return [c.before, c.after].some((s, i) => {
+    const time = versions[i]?.time;
+    if (!s || !urls[i]?.includes("/frame?") || time === undefined) return false;
+    try {
+      return statSync(resolve(dir, s.path)).mtimeMs > (time + 1) * 1000;
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Its size and time, or nothing when it's missing. */
 const stamp = (f: string) => {
   try {
@@ -80,22 +102,67 @@ async function draw(o: Composed): Promise<string | undefined> {
   const p = shown.exitCode === 0 ? read(shown.stdout.toString()) : undefined;
   // The render would refuse it: no engine for that, every time the card shows.
   if (!p || lookGate(p)) return;
-  const cut = excerpt(p, o.at, dirname(join(o.dir, o.file)));
-  if (!cut) return;
+  const dir = dirname(join(o.dir, o.file));
+  const got = excerpt(p, o.at, dir);
+  if (!got) return;
+  const cut = got.project;
   const files = [...cut.clips, ...cut.inserts].map((x) => x.path);
   if (cut.look?.file) files.push(cut.look.file);
+  const whole = { full: wholePaths(p, dir), from: got.from };
+  // A caption line can hold another clip's words, at a transition or a J or L cut.
+  if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-2"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
   if (existsSync(jpg)) return jpg;
-  return turn(() => (o.signal?.aborted ? Promise.resolve(undefined) : render(o, cut, folder, jpg)));
+  return turn(() =>
+    o.signal?.aborted ? Promise.resolve(undefined) : render(o, cut, whole, folder, jpg),
+  );
+}
+
+/**
+ * The captions on screen in the excerpt, as SRT: every line the whole video shows in its
+ * stretch, its words all there and timed from the excerpt's start (#635). The excerpt's own
+ * words are only those said in its fraction of a second. Undefined when the engine can't say.
+ */
+async function lines(
+  o: Composed,
+  temp: string,
+  whole: { full: Project; from: number },
+  length: number,
+): Promise<string | undefined> {
+  const project = join(temp, "whole.json");
+  writeFileSync(project, JSON.stringify(whole.full));
+  try {
+    const args = { project };
+    const srt = await o.ask({
+      engine: o.engine,
+      dir: temp,
+      name: "captions",
+      args,
+      limitMs: LIMIT_MS,
+    });
+    const end = whole.from + length;
+    return toSrt(
+      parseSrt(srt)
+        .filter((c) => c.end > whole.from && c.start < end)
+        .map((c) => ({
+          start: Math.max(0, c.start - whole.from),
+          end: Math.min(length, c.end - whole.from),
+          text: c.text,
+        })),
+    );
+  } catch {
+    return;
+  }
 }
 
 async function render(
   o: Composed,
-  cut: object,
+  cut: Project,
+  whole: { full: Project; from: number },
   folder: string,
   jpg: string,
 ): Promise<string | undefined> {
@@ -111,7 +178,12 @@ async function render(
     }
     const project = join(temp, "frame.json");
     writeFileSync(project, JSON.stringify(cut));
-    const args = { project, draft: true };
+    const clip = cut.clips[0];
+    const captions = cut.captions && clip ? await lines(o, temp, whole, lengthOf(clip)) : undefined;
+    // The excerpt's own words would be the wrong caption, and kept: no picture this time.
+    if (cut.captions && captions === undefined) return;
+    if (o.signal?.aborted) return;
+    const args = { project, draft: true, captions };
     await o.ask({ engine: o.engine, dir: temp, name: "render", args, limitMs: LIMIT_MS });
     const video = readdirSync(temp).find((f) => f.endsWith(".mp4"));
     if (!video) return;

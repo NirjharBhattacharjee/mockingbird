@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Badge } from "./badge";
 import { Compare } from "./compare";
-import { BUSY, Strip } from "./strip";
+import { BUSY, Stale, Strip } from "./strip";
 
 const SHOWN = 3;
 
@@ -151,6 +151,7 @@ export const Versions = memo(function Versions(props: {
                   <li key={n} className="grid gap-1.5">
                     <Pictures change={c} />
                     <p className="text-sm">{c.text}</p>
+                    <Stale change={c} />
                   </li>
                 ))}
               </ul>
@@ -194,6 +195,7 @@ function Card(props: {
           <li key={n} className="grid gap-1.5">
             <Pictures change={c} onCompare={() => props.onCompare(c)} />
             {!echoes(v) && <p className="text-sm">{c.text}</p>}
+            <Stale change={c} />
           </li>
         ))}
       </ul>
