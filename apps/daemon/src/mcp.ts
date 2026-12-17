@@ -1889,7 +1889,7 @@ export async function overlays(
     const span = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
     // The first frame time the trim didn't hide; with none before the insert ends, nothing to lay.
     const first = Math.ceil(hidden * look.fps - 1e-6);
-    if (first >= Math.ceil(span * look.fps - 1e-6)) {
+    if (first >= Math.ceil((insert.to - insert.from + hidden) * look.fps - 1e-6)) {
       log(`${basename(page)}: no frame time on screen, left out`);
       continue;
     }

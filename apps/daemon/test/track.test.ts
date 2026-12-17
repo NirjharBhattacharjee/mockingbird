@@ -413,4 +413,14 @@ test("a trimmed page insert with one frame time on screen draws that frame (#654
       expect(left.inserts).toEqual([]);
       expect(frames).toEqual([1]);
     }
+    // Rounded to the millisecond its end would reach 1/60 s; unrounded it stops short of it.
+    const short = { path: page, from: 0, to: 0.0155, trimmed: 0.001 };
+    const kept = await overlays(
+      [short],
+      { size: "320x180", fps: 60 },
+      () => {},
+      undefined,
+      async () => "{}\n",
+    );
+    expect(kept.inserts).toEqual([]);
   }));
