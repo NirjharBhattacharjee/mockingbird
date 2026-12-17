@@ -22,7 +22,10 @@ routes; copied to `renders/` (same size, time, ends) it's listed once, as the pr
 computer, and brings each in with the same import `mockingbird projects
 import` uses: footage to `footage/`, the rest to its folder under
 `assets/`, a file the library already holds left alone, a different file
-of the same name numbered. It answers per file, so one that can't come in
+of the same name numbered. Two files of one name and size are compared by
+their first megabyte, then by a SHA-1 of the whole file, kept by path,
+inode, times and size. On a disk that says 0 for the inode or the change
+time, the hash is read again each time (#619). It answers per file, so one that can't come in
 doesn't lose the others. A refusal is a sentence that names the file: one
 that isn't a file here, isn't video, sound, a picture or a font, is empty,
 or is footage ffprobe can't read. A name loses a first dot, and the page

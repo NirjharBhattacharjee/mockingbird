@@ -181,6 +181,11 @@ colours (p99, max), and the bake on this Mac (Apple Silicon):
 | Old `rec709` grade (gain, contrast, curve) | **0.39**, 1.7 | 0.37, 1.7 | 0.16, 0.8 | 0.14, 0.8 | 21, 161 ms |
 | Every stage on, `slog3` | **6.19**, 22.9 | 5.19, 24.0 | 3.08, 14.4 | 2.26, 12.5 | 83, 526 ms |
 
+The bake times are from #560. Since #619 a point goes through no array
+`map` or closure and the bake makes the same bytes, about twice as fast:
+a plain `rec709` grade at 33³ from 19 to 13 ms, a `hueSat` curve at 65³ from
+473 to 253 ms.
+
 A `hueLuma` bump of 0.4 stays over 1 at 33 points even 0.2 wide (1.18), so
 any hue curve takes the fine LUT. A log input is over 1 at every size: its
 decode is steep in the dark corner of the cube that random colours fill
