@@ -476,18 +476,15 @@ and both write the same flat `grade`.
   never sends its own. Like every hand change it's refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
-- **Live.** While the video plays, the clip under the playhead plays from
-  its own file, muted and kept within a quarter second of the player,
-  through the grade's LUT in a WebGL2 shader (`components/colour/live.ts`:
-  a 3D texture read trilinearly) on a canvas over the player. Paused, the
-  engine's still is shown again, as the reference, framed as the render
-  frames the clip (#620); the live view keeps the source's shape. It's the
-  LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks
-  show in the still, not while it plays, nor captions and texts. There's
-  none over a render older than the timeline or of another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
-  its own colour tags where the engine always reads BT.709 (BT.2020 for
-  Apple Log), so a mistagged or full-range log file looks different live. Without WebGL2, or
-  with a file the browser can't play, nothing is drawn over the video.
+- **Live.** While the video plays, the clip under the playhead plays from its own file, muted and kept within a quarter second of the player,
+  through the grade's LUT in a WebGL2 shader (`components/colour/live.ts`: a 3D texture read trilinearly) on a canvas over the player. Paused, the
+  engine's still is shown again, as the reference. Both are framed as the render frames the clip (#620, #633): focus, zoom and moves (live, at each
+  frame's moment), or a split's two areas stacked. It's the LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks show in the
+  still, not while it plays, nor captions and texts. There's none over a render older than the timeline or of another video, and it steps aside
+  under an insert that fills the frame. The browser decodes the file by its own colour tags where the engine always reads BT.709 (BT.2020 for
+  Apple Log), and log as video range; the shader turns one into the other from the matrix and range the frame's `VideoFrame` reports
+  (`lib/decode.ts`). The pinned Chrome already decodes a full-range-tagged H.264 file as video range. Without WebGL2, or with a file the
+  browser can't play, nothing is drawn over the video.
 
 On the integration fixtures, the page's still against a full render of the
 matched grade differs by a mean of 1.58 in 255 (target under 2); a plain
@@ -498,3 +495,6 @@ S-Log3 fixture with a look, differs from the engine's still by 3.05 in 255
 the still's: against the exact LUT result (the frame decoded at 16 bits,
 through the same `.cube`) the live view is 1.09 off and the still 2.71,
 its 8-bit YUV and JPEG pulling red and blue down by about 1.8.
+Against a 9:16 draft with a moving focus, the live view read while playing is 10.80 off the
+draft's frame (100.56 in the source's shape); with a split, 7.48 (107.07) and the still 7.56
+(117.92) (`apps/web/test/colour-frame-live.integration.test.ts`).
