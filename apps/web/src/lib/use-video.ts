@@ -12,6 +12,11 @@ export type VideoState = {
   missing?: boolean;
   /** The draft on its way, from the last fetch or a newer `render` message. */
   rendering?: Rendering;
+  /**
+   * The video is the one from this thread's last visit, not fetched again yet: it's for looking
+   * at, and nothing on it can be changed until the fetch lands (#570). Its order may be old.
+   */
+  stale?: boolean;
   /** Why the last draft failed, until another starts. */
   failed?: string;
   /** Fetches again at once, after a change the page made. */
@@ -52,7 +57,7 @@ export function useVideo(
     shown.current = 0;
     // A thread seen before shows as it was while it's fetched again, with no skeleton.
     const was = seen.get(thread);
-    if (was) set({ thread, video: was });
+    if (was) set({ thread, video: was, rendering: was.rendering, stale: true });
     let alive = true;
     let last = 0;
     let asked = 0;
@@ -134,5 +139,7 @@ export function useVideo(
   // Until then a thread seen before shows what it was.
   if (s.thread === thread) return { ...s, reload, older };
   const was = thread ? seen.get(thread) : undefined;
-  return was ? { video: was, reload, older } : { reload, older };
+  return was
+    ? { video: was, rendering: was.rendering, stale: true, reload, older }
+    : { reload, older };
 }

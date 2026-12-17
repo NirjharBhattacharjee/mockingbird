@@ -261,7 +261,12 @@ export function fake(
       change(id, { waiting: false });
       reply(id, a.answer.allow ? "Thanks, carrying on with that." : "All right, I won't.");
     },
-    video: (id) => video.video(id),
+    video: async (id) => {
+      // A browser test sets window.holdVideo to look at a thread before its video comes back.
+      while ((globalThis as { holdVideo?: boolean }).holdVideo)
+        await new Promise((r) => setTimeout(r, delay));
+      return video.video(id);
+    },
     captions: (id, name) => captions.words(id, name),
     back: async (id, g) => history.back(id, g.version),
     keep: (id) => video.keep(id),

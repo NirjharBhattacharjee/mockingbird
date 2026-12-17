@@ -59,6 +59,8 @@ window with an old copy saves only the field it changed.
 was sent for each of the 20 threads opened last (`lib/seen.ts`), so going
 back to one shows it at once while it's fetched again behind, with no
 skeleton (#570). Only a thread not yet opened in this page shows one.
+Until that fetch lands, the video shown is for looking at only: its clips
+may be in an old order, so nothing on it can be changed or dragged.
 
 **One editor.** `lib/editor.tsx` holds what the player, the timeline and
 the versions share (where the player is, what's selected, the one change
