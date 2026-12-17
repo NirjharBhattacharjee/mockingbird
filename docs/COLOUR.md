@@ -477,24 +477,24 @@ and both write the same flat `grade`.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
 - **Live.** While the video plays, the clip under the playhead plays from
-  its own file, muted and kept within a quarter second of the player,
-  through the grade's LUT in a WebGL2 shader (`components/colour/live.ts`:
-  a 3D texture read trilinearly) on a canvas over the player. Paused, the
-  engine's still is shown again, as the reference, framed as the render
-  frames the clip (#620); the live view keeps the source's shape. It's the
-  LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks
-  show in the still, not while it plays, nor captions and texts. There's
-  none over a render older than the timeline or of another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
-  its own colour tags where the engine always reads BT.709 (BT.2020 for
-  Apple Log), so a mistagged or full-range log file looks different live. Without WebGL2, or
-  with a file the browser can't play, nothing is drawn over the video.
+  its own file, muted, through the grade's LUT in a WebGL2 shader
+  (`components/colour/live.ts`) over the player; paused, the engine's
+  still is the reference. Both are framed as the render frames the clip
+  (#620, #633): focus, zoom and moves, or a split's two areas stacked.
+  It's the LUT only: finishing, masks and texts show in the still. None
+  shows over a stale render or under an insert that fills the frame. The
+  browser decodes by the file's tags where the engine reads BT.709 (BT.2020
+  for Apple Log) and log as video range; the pinned Chrome reads a
+  full-range log file and a BT.601-tagged one as the engine does, but a
+  browser that follows those tags would drift. Without WebGL2 or a file the
+  browser plays, nothing is drawn.
 
-On the integration fixtures, the page's still against a full render of the
-matched grade differs by a mean of 1.58 in 255 (target under 2); a plain
-grade's still against its render by 1.73.
-A frame of the live view read back off its canvas, paused 2 s into the
-S-Log3 fixture with a look, differs from the engine's still by 3.05 in 255
-(`apps/web/test/colour-live.integration.test.ts`, bound 4). Most of it is
-the still's: against the exact LUT result (the frame decoded at 16 bits,
-through the same `.cube`) the live view is 1.09 off and the still 2.71,
-its 8-bit YUV and JPEG pulling red and blue down by about 1.8.
+On the integration fixtures the page's still is 1.58 in 255 off a full
+render of the matched grade (target under 2), a plain grade's 1.73. Paused
+2 s into the S-Log3 fixture, the live view is 3.05 off the engine's still
+(`colour-live.integration.test.ts`, bound 4), mostly the still's: against
+the exact 16-bit LUT result the live view is 1.09 off, the still 2.71, its
+8-bit YUV and JPEG pulling red and blue down by about 1.8. In
+`colour-frame-live.integration.test.ts` the two tagged files' live views
+are 5.90 and 2.81 off the still; a 9:16 draft with a moving focus 10.80
+(100.56 unframed), a split 7.48 (107.07) and its still 7.56 (117.92).

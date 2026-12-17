@@ -174,10 +174,15 @@ folder before and after, and one `git log` of each folder's history
 (#619). Saving a version is four git runs however many files changed:
 `add -A`, `diff --cached --raw` for what changed, one `cat-file --batch`
 for those files' text, and `commit`; a folder holding its own `.git` is
-listed as added, with no text read. What each version changed never
-changes, so it's read once per server: the versions not read yet are read
-together, in one `git diff-tree` and one `git cat-file`, not three runs or
-more for each (#584). A timeline also says where things sit in the
+listed as added, with no text read. New project's ten git runs don't hold
+the server (#629): the same steps the command line runs in turn are run
+there with `Bun.spawn`, so other requests are answered meanwhile. Of two
+New projects with the same name only one makes the folder, and the other
+is told it's taken; nothing else knows the project until it's listed.
+What each version changed never changes, so it's read once per server:
+the versions not read yet are read together, in one `git diff-tree` and
+one `git cat-file`, not three runs or more for each (#584). A timeline
+also says where things sit in the
 picture (#387). A text has `y`, the height of its middle from 0 at the top
 to 1 at the bottom. An overlay has `box`, the part of the picture it sits
 in, when it has one, and `follows` when that box moves with something in

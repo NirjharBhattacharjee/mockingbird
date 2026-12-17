@@ -1,6 +1,6 @@
-import type { Grade, Timeline } from "@mockingbird/wire";
+import type { Area, Grade, Timeline } from "@mockingbird/wire";
 import { useState } from "react";
-import { cropOf } from "@/lib/framing";
+import { viewsOf, whole } from "@/lib/framing";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/video";
 import { useLive } from "../colour/live";
@@ -22,7 +22,8 @@ const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10
  * crop the still as the render frames its clip, so a source reframed to
  * another shape shows as the render does (#620): the still sits in a box of
  * the render's shape, as large as fits, moved and scaled so the render's
- * window fills it.
+ * window fills it. A split's still is its two halves, each its area (#633).
+ * The live view is drawn in the render's shape too, framed at each frame's moment.
  */
 export function Graded(props: {
   graded?: string;
@@ -39,21 +40,22 @@ export function Graded(props: {
   controls: boolean;
 }) {
   const [shot, setShot] = useState<{ src: string; a: number }>();
-  const live = useLive(props.tl, props.time ?? 0, props.grade, !!props.playing);
+  const r = props.shape;
+  const framed = props.framed;
+  // What the render shows at a moment, for a source of width over height `a`; the live view asks each frame.
+  const viewsAt = (at: number, a: number) => (framed && r ? viewsOf(framed, at, r, a) : undefined);
+  const live = useLive(props.tl, props.time ?? 0, props.grade, !!props.playing, viewsAt, r);
   const src = props.compare ? props.before : props.graded;
   // The last image's aspect is only this one's once this one has loaded.
   const aspect = shot && shot.src === src ? shot.a : undefined;
   const still = !props.playing && !!props.graded && !!src;
   const moving = !!props.playing && live.ready;
-  const r = props.shape;
-  const view =
-    props.framed && r && aspect && props.at !== undefined
-      ? cropOf(props.framed, props.at, r, aspect)
-      : undefined;
+  const all = aspect && props.at !== undefined ? viewsAt(props.at, aspect) : undefined;
   // The whole frame, as most renders show it, stays on the video's own box.
-  const crop = view && (view.w < 0.999 || view.h < 0.999) ? view : undefined;
-  const img = (
+  const views = all && !whole(all) ? all : undefined;
+  const img = (crop?: Area, key?: number) => (
     <img
+      key={key}
       src={src}
       alt={props.compare ? "The frame as shot" : "The frame with the grade"}
       data-graded={props.compare ? "before" : "after"}
@@ -86,24 +88,34 @@ export function Graded(props: {
       }}
     >
       {live.on && (
-        // Under a framed still it would show the source's shape beside it.
-        <canvas
-          ref={live.canvas}
-          data-live
-          className={cn("absolute inset-0 size-full object-contain", still && crop && "invisible")}
-        />
+        // Drawn in the render's shape, so it fits the same box as a framed still.
+        <canvas ref={live.canvas} data-live className="absolute inset-0 size-full object-contain" />
       )}
       {still &&
-        (crop && r ? (
+        (views && r ? (
           <div
             data-graded-frame
-            className="absolute inset-0 m-auto overflow-hidden"
+            className="absolute inset-0 m-auto"
             style={{ width: `min(100cqw, ${r * 100}cqh)`, height: `min(100cqh, ${100 / r}cqw)` }}
           >
-            {img}
+            {views.map((v, i) => (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: a view's place is its index.
+                key={i}
+                className="absolute overflow-hidden"
+                style={{
+                  left: `${v.box.x * 100}%`,
+                  top: `${v.box.y * 100}%`,
+                  width: `${v.box.w * 100}%`,
+                  height: `${v.box.h * 100}%`,
+                }}
+              >
+                {img(v.crop)}
+              </div>
+            ))}
           </div>
         ) : (
-          img
+          img()
         ))}
       <span
         className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase"

@@ -4,8 +4,11 @@ export {
   ownCopy,
   plainText,
   projectId,
+  projectIdSteps,
   projectOf,
+  projectOfSteps,
   saveNow,
+  saveSteps,
   saveVersion,
   unsaved,
   type Version,
@@ -13,11 +16,12 @@ export {
   type Walked,
   walk,
 } from "./git.ts";
-export { initProject } from "./init.ts";
+export { initProject, initSteps } from "./init.ts";
 export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
 export { savedHolding } from "./saved.ts";
+export { runAsync, runSync, type Steps } from "./steps.ts";
 export {
   libraryFolders,
   linkLibrary,
