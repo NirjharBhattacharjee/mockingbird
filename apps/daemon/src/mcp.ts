@@ -1886,12 +1886,15 @@ export async function overlays(
     const [width = 0, height = 0] = look.size.split("x").map(Number);
     // Stepped from its start, with what a trim hid (#645), but captured only from there (#649).
     const hidden = insert.trimmed ?? 0;
-    const duration = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
-    // Under half a frame left on screen rounds to no frame to capture: nothing to lay.
-    if (Math.ceil(hidden * look.fps - 1e-6) >= Math.round(duration * look.fps)) {
-      log(`${basename(page)}: under a frame on screen, left out`);
+    const span = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
+    // The first frame time the trim didn't hide; with none before the insert ends, nothing to lay.
+    const first = Math.ceil(hidden * look.fps - 1e-6);
+    if (first >= Math.ceil(span * look.fps - 1e-6)) {
+      log(`${basename(page)}: no frame time on screen, left out`);
       continue;
     }
+    // The page is drawn for round(duration × fps) frames, which can stop just short of `first` (#654).
+    const duration = Math.round(span * look.fps) > first ? span : (first + 1) / look.fps;
     // A page loads its neighbours (CSS, images, the kit), so their sizes and times are in the key.
     // The pinned fonts are in it too, since the page draws with them. 3: pages
     // drawn before the font check (#276) are drawn again, through it.
