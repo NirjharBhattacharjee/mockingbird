@@ -221,13 +221,13 @@ export function drafts(
       } catch {
         return;
       }
-      if (clips) return start(thread, dir, video);
       const r = running.get(thread);
-      if (!r?.full) return void this.stop(thread);
-      queued.delete(thread);
-      if (!r.queued) return;
-      delete r.queued;
-      ctx.publish(thread, { type: "render", thread, ...said(r) });
+      if (clips) start(thread, dir, video);
+      else if (!r?.full) void this.stop(thread);
+      else if (queued.delete(thread)) {
+        delete r.queued;
+        ctx.publish(thread, { type: "render", thread, ...said(r) });
+      }
     },
 
     /**

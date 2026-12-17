@@ -1,4 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { edit } from "@mockingbird/timeline";
 import type { ServerMessage } from "@mockingbird/wire";
 import { drafts, type StartDraft } from "../src/workspace/draft.ts";
 import { cleanup, setup } from "./workspace-setup.ts";
@@ -87,6 +91,35 @@ test("an agent's turn starting drops the waiting preview with the full video", a
   await Bun.sleep(20);
   expect(started).toHaveLength(1);
   expect(making.rendering("t1")).toBeUndefined();
+});
+
+test("a change that leaves no clips drops the waiting preview, and the full video goes on", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-queue-"));
+  try {
+    const file = join(dir, "project.json");
+    edit(file, [{ op: "add", type: "clip", id: "c1", path: join(dir, "a.mp4"), from: 0, to: 5 }]);
+    const film = { name: "Film", file };
+    const { started, said, making } = made();
+    making.start("t1", dir, film, { project: "p1" });
+    await until(() => started.length === 1);
+    making.after("t1", dir, film);
+    expect(making.rendering("t1")).toEqual({ video: "Film", full: true, queued: true });
+    edit(file, [{ op: "remove", id: "c1" }]);
+    making.after("t1", dir, film);
+    expect(started[0]?.stopped).toBe(false);
+    expect(making.rendering("t1")).toEqual({ video: "Film", full: true });
+    expect(said.at(-1)).toEqual({ type: "render", thread: "t1", video: "Film", full: true });
+    started[0]?.finish();
+    await until(() => making.rendering("t1") === undefined);
+    expect(started).toHaveLength(1);
+    // With no full video on its way, it stops the preview, as before.
+    making.start("t1", dir, film);
+    await until(() => started.length === 2);
+    making.after("t1", dir, film);
+    expect(started[1]?.stopped).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("through the routes: a change during the full video waits, and stop-render ends it", async () => {

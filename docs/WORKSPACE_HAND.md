@@ -75,7 +75,8 @@ thread has one on its way at a time. A new change by hand stops a draft
 running and starts again. It doesn't stop the full video: its draft waits
 for that to finish, the newest change's only, and the page says "Your change
 will show when the render finishes" (`queued` on `render` and `Rendering`,
-#567). The full video has a Stop button, `POST /api/threads/:id/stop-render`,
+#567). A change that leaves no clips drops that waiting draft and leaves the
+full video going. The full video has a Stop button, `POST /api/threads/:id/stop-render`,
 which ends it like a killed draft, its half-made file removed, and starts the
 draft waiting for it. A message to the agent stops it too, before the
 turn starts, since both render in one folder and leftovers are told apart
