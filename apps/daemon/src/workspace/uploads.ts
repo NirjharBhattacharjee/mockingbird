@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Workspace } from "@mockingbird/store";
 import { eachObject } from "@mockingbird/versions";
 import { kindOf } from "@mockingbird/wire";
@@ -151,4 +151,24 @@ export async function sweepUploads(home: string, ws: Workspace, now = Date.now()
     console.error(`mockingbird: uploads kept: ${(error as Error).message}`);
   }
   return done;
+}
+
+/**
+ * Removes the upload at `path`, a file `upload` saved, when its attachment is taken off a message
+ * (#570), at any age, once nothing names its folder, by the same check as the sweep. Anything
+ * else, or a check that can't be made, is kept. Whether it was removed.
+ */
+export async function discardUpload(home: string, ws: Workspace, path: unknown): Promise<boolean> {
+  if (typeof path !== "string" || !isAbsolute(path)) return false;
+  const root = join(home, "uploads");
+  const [id, name, ...rest] = relative(root, resolve(path)).split(sep);
+  if (!id || !ID.test(id) || !name || rest.length) return false;
+  try {
+    if ((await named(home, ws, new Set([id]))).has(id) || ws.mentions(id)) return false;
+    rmSync(join(root, id), { recursive: true, force: true });
+    return true;
+  } catch (error) {
+    console.error(`mockingbird: upload kept: ${(error as Error).message}`);
+    return false;
+  }
 }

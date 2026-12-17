@@ -181,7 +181,11 @@ export function Composer(props: {
                 className="rounded p-0.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={`Remove ${fileName(f)}`}
                 disabled={sending}
-                onClick={() => update((d) => ({ ...d, files: d.files.filter((x) => x !== f) }))}
+                onClick={() => {
+                  update((d) => ({ ...d, files: d.files.filter((x) => x !== f) }));
+                  // The copy a browser sent goes too, unless something else names it (#570).
+                  w.t.discard(f).catch(() => {});
+                }}
               >
                 <X className="size-3" />
               </button>

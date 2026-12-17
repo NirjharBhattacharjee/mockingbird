@@ -289,6 +289,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const buttons = `[...${form}.querySelectorAll('button[aria-label$="to the library"]')].map((b) => b.getAttribute("aria-label"))`;
     expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to the library"]);
     await shot(page, "composer-attached");
+    // Taken off, its uploaded copy is let go too (#570).
+    await page.eval(`${form}.querySelector('button[aria-label="Remove notes.txt"]').click()`);
+    await page.until(`(window.discarded ?? []).includes("/uploads/notes.txt")`);
     await page.type("form textarea", "Use the beach");
     const send = `${form}.querySelector('button[type="submit"]')`;
     expect(await page.eval<boolean>(`${send}.disabled`)).toBe(false);

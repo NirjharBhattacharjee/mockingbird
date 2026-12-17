@@ -281,6 +281,10 @@ export function fake(
     addFiles: (project, files) => library.addFiles(project, files),
     changeFile: (project, what, file) => library.changeFile(project, what, file),
     upload: async (file) => `/uploads/${file.name}`,
+    discard: async (path) => {
+      const g = globalThis as { discarded?: string[] };
+      g.discarded = [...(g.discarded ?? []), path];
+    },
     agents: async () => fakeAgents(AGENTS),
     // As the server does: the whole object, replaced, at most 16 KB.
     prefs: async () => structuredClone(prefs),

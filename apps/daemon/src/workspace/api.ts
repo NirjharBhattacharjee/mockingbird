@@ -25,6 +25,7 @@ import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { sideChat } from "./side-chat.ts";
 import { upload } from "./upload.ts";
+import { discardUpload } from "./uploads.ts";
 import { video } from "./video.ts";
 import { captionWords, wordFixes } from "./words.ts";
 
@@ -321,6 +322,11 @@ export function api(
         // Every change is an object; JSON that's null, a string, a number or a list isn't one (#428).
         if (body === null || typeof body !== "object" || Array.isArray(body)) {
           throw new Refuse(400, UNREAD);
+        }
+        if (url.pathname === "/api/uploads/discard") {
+          return Response.json({
+            removed: await discardUpload(ctx.home, ws, (body as { path?: unknown }).path),
+          });
         }
         if (col) {
           const t = findThread(decodeURIComponent(col[1] as string));
