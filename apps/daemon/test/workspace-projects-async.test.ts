@@ -109,3 +109,50 @@ test("two New projects at once: each its own versions, and one name only once", 
       .sort(),
   ).toEqual(["A", "B"]);
 });
+
+/** The two ways a git run fails: it can't be started (too many processes or files), or it says no. */
+const failures = [
+  [
+    "can't be started",
+    "EAGAIN",
+    (): string[] => {
+      throw new Error("EAGAIN: resource temporarily unavailable, posix_spawn 'git'");
+    },
+  ],
+  [
+    "exits non-zero",
+    "couldn't keep versions",
+    (cmd: string[]) => cmd.map((a) => (a === "commit" ? "no-such-command" : a)),
+  ],
+] as const;
+
+for (const [how, said, broken] of failures) {
+  for (const [path, create] of [
+    ["the command line", async (...a: Parameters<typeof createProject>) => createProject(...a)],
+    ["the server", createProjectAsync],
+  ] as const) {
+    test(`from ${path}, a commit that ${how} leaves no folder, and the name free`, async () => {
+      const ws = db();
+      const parent = temp();
+      const { spawn, spawnSync } = Bun;
+      const wrap = (real: unknown) =>
+        ((cmd: string[], o: object) =>
+          (real as (c: string[], o: object) => unknown)(
+            cmd.includes("commit") ? broken(cmd) : cmd,
+            o,
+          )) as never;
+      const spies = [
+        spyOn(Bun, "spawn").mockImplementation(wrap(spawn)),
+        spyOn(Bun, "spawnSync").mockImplementation(wrap(spawnSync)),
+      ];
+      try {
+        await expect(create(ws, "Film", parent)).rejects.toThrow(said);
+      } finally {
+        for (const s of spies) s.mockRestore();
+      }
+      expect(existsSync(join(parent, "Film"))).toBe(false);
+      expect(ws.projects()).toEqual([]);
+      expect((await create(ws, "Film", parent)).name).toBe("Film");
+    });
+  }
+}

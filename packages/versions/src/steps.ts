@@ -68,10 +68,34 @@ async function execAsync(cmd: Cmd): Promise<Run> {
   }
 }
 
+// A run that can't be started (EAGAIN, EMFILE) is thrown into the steps, at the `yield` that
+// asked for it, so their own `catch` tidies up.
 export function runSync<T>(steps: Steps<T>): T {
-  for (let s = steps.next(); ; s = steps.next(exec(s.value))) if (s.done) return s.value;
+  let s = steps.next();
+  while (!s.done) {
+    let r: Run;
+    try {
+      r = exec(s.value);
+    } catch (error) {
+      s = steps.throw(error);
+      continue;
+    }
+    s = steps.next(r);
+  }
+  return s.value;
 }
 
 export async function runAsync<T>(steps: Steps<T>): Promise<T> {
-  for (let s = steps.next(); ; s = steps.next(await execAsync(s.value))) if (s.done) return s.value;
+  let s = steps.next();
+  while (!s.done) {
+    let r: Run;
+    try {
+      r = await execAsync(s.value);
+    } catch (error) {
+      s = steps.throw(error);
+      continue;
+    }
+    s = steps.next(r);
+  }
+  return s.value;
 }
