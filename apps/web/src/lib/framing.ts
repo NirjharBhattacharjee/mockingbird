@@ -63,11 +63,18 @@ function fill(area: Area, src: number, to: number): Area {
  */
 export function viewsOf(tl: Timeline, at: number, shape: number, src: number): View[] | undefined {
   if (tl.split) {
-    // A half is as wide as the render and half as tall.
-    const half = shape * 2;
+    // Every clip is first cut to the first clip's shape around its middle, as the engine brings
+    // a split's clips to one size; the areas are of that picture.
+    const first = tl.split.aspect ?? src;
+    const [w, h] = [Math.min(1, first / src), Math.min(1, src / first)];
+    const of = (a: Area) => {
+      // A half is as wide as the render and half as tall.
+      const f = fill(a, first, shape * 2);
+      return { x: (1 - w) / 2 + f.x * w, y: (1 - h) / 2 + f.y * h, w: f.w * w, h: f.h * h };
+    };
     return [
-      { box: { x: 0, y: 0, w: 1, h: 0.5 }, crop: fill(tl.split.top, src, half) },
-      { box: { x: 0, y: 0.5, w: 1, h: 0.5 }, crop: fill(tl.split.bottom, src, half) },
+      { box: { x: 0, y: 0, w: 1, h: 0.5 }, crop: of(tl.split.top) },
+      { box: { x: 0, y: 0.5, w: 1, h: 0.5 }, crop: of(tl.split.bottom) },
     ];
   }
   const crop = cropOf(tl, at, shape, src);
