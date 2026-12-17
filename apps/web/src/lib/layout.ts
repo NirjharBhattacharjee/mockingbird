@@ -92,13 +92,16 @@ export function layoutOf(saved: unknown): Layout {
 /**
  * The saved layout. Each field is its own setting (`layout.side`), so a window saves only the
  * field it changed and can't write its old copy of another over a second window's. An earlier
- * version saved all of it as one `layout` object, which is read still, under the fields.
+ * version saved all of it as one `layout` object, which is read still, under the fields. That
+ * object always held a dock height, 320 px when it was never dragged, so 320 there isn't a drag.
  */
 export function savedLayout(get: (name: string) => unknown = getPref): Layout {
   const old = get("layout");
+  const legacy = { ...(old && typeof old === "object" ? old : {}) } as Record<string, unknown>;
+  if (legacy.dockHeight === DOCK.initial) delete legacy.dockHeight;
   const fields = Object.keys(INITIAL).map((k) => [k, get(`layout.${k}`)] as const);
   return layoutOf({
-    ...(old && typeof old === "object" ? old : {}),
+    ...legacy,
     ...Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
   });
 }

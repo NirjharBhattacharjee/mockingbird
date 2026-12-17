@@ -45,3 +45,13 @@ test("a dock dragged to exactly 320 px stays there on the Colour tab (#558)", ()
   expect(dockHeightOf(dragged)).toBe(`${DOCK.initial}px`);
   expect(layoutOf({}).dockHeight).toBeUndefined();
 });
+
+test("320 px in the old one-object layout is its default, not a drag; 320 saved since is (#558)", () => {
+  const saved: Record<string, unknown> = { layout: { tab: "colour", dockHeight: DOCK.initial } };
+  expect(savedLayout((n) => saved[n]).dockHeight).toBeUndefined();
+  expect(colourTall(savedLayout((n) => saved[n]))).toBe(true);
+  saved["layout.dockHeight"] = DOCK.initial;
+  expect(savedLayout((n) => saved[n]).dockHeight).toBe(DOCK.initial);
+  const dragged = { layout: { dockHeight: 400 } } as Record<string, unknown>;
+  expect(savedLayout((n) => dragged[n]).dockHeight).toBe(400);
+});
