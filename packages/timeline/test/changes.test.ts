@@ -340,3 +340,54 @@ test("a source is said by its file's name, never its folders (#559)", () => {
     "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
   ]);
 });
+
+test("a grade by hand is said as one, with each side's grade, apart from other effects (#568)", () => {
+  const file = base();
+  const a = load(file).project;
+  edit(file, [{ op: "set", id: "c1", effects: [{ name: "grade", exposure: 0.5 }] }]);
+  const b = load(file).project;
+  const [graded, ...rest] = describe(a, b);
+  expect(rest).toEqual([]);
+  expect(graded?.text).toBe("Clip 1 (a.mp4) at 0:00.0 graded");
+  expect(graded?.grade).toEqual({ after: { name: "grade", exposure: 0.5 } });
+  expect(graded?.before).toEqual(graded?.after);
+  edit(file, [
+    {
+      op: "set",
+      id: "c1",
+      effects: [{ name: "grade", exposure: 1 }, { name: "blur" }],
+    },
+  ]);
+  expect(describe(b, load(file).project).map((c) => c.text)).toEqual([
+    "Clip 1 (a.mp4) at 0:00.0 grade changed",
+    "Clip 1 (a.mp4) at 0:00.0 changed: effects changed",
+  ]);
+  const c = load(file).project;
+  edit(file, [{ op: "set", id: "c1", effects: [{ name: "blur" }] }]);
+  const [off] = describe(c, load(file).project);
+  expect(off?.text).toBe("Clip 1 (a.mp4) at 0:00.0 grade taken off");
+  expect(off?.grade).toEqual({ before: { name: "grade", exposure: 1 } });
+});
+
+test("an older project's path from its top folder, once mended, is no change (#568)", () => {
+  const file = base();
+  edit(file, [{ op: "set", id: "c1", path: "footage/talk.mp4" }]);
+  const a = load(file).project;
+  edit(file, [
+    { op: "set", id: "c1", path: "../../footage/talk.mp4" },
+    { op: "trim", id: "c1", to: 3 },
+  ]);
+  const b = load(file).project;
+  const said = (x: typeof a, y: typeof a, folder?: string) =>
+    describe(x, y, folder).map((c) => c.text);
+  expect(said(a, b, "videos/Film")).toEqual([
+    "Clip 1 (talk.mp4) trimmed 1s shorter: ends 1s earlier",
+  ]);
+  // Going back is the same file the other way.
+  expect(said(b, a, "videos/Film")).toEqual(["Clip 1 (talk.mp4) trimmed 1s longer: ends 1s later"]);
+  // Without the project file's folder, or from another folder, they're two files.
+  expect(said(a, b)).toContain("Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)");
+  expect(said(a, b, "videos")).toContain(
+    "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
+  );
+});

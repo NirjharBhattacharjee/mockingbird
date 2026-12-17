@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { edit } from "@mockingbird/timeline";
@@ -88,4 +88,29 @@ test("a pair named by an abbreviated id says what reading it alone says", () => 
   expect(read[2]).toEqual(changes(dir, older, newest.slice(0, 7)));
   expect(read[2]).toEqual(read[0]);
   expect(read[0]?.length).toBeGreaterThan(0);
+});
+
+test("a project file that stops reading as one is damaged, and one that reads again repaired (#568)", () => {
+  const dir = join(realpathSync.native(mkdtempSync(join(tmpdir(), "mb-many-"))), "Film");
+  dirs.push(dirname(dir));
+  const file = join(dir, "videos", "Film", "project.json");
+  edit(file, [{ op: "add", type: "clip", path: "a.mp4", from: 0, to: 4 }]);
+  initProject(dir);
+  saveVersion(dir);
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, "{ not a project");
+  saveVersion(dir);
+  writeFileSync(file, text);
+  saveVersion(dir);
+  const [repaired, damaged] = versions(dir);
+  const pairs: [string, string][] = [
+    [damaged?.id ?? "", repaired?.id ?? ""],
+    [versions(dir)[2]?.id ?? "", damaged?.id ?? ""],
+  ];
+  const want = [
+    [{ text: "The project file was repaired", file: "videos/Film/project.json" }],
+    [{ text: "The project file was damaged", file: "videos/Film/project.json" }],
+  ];
+  expect(changesMany(dir, pairs)).toEqual(want);
+  expect(pairs.map(([a, b]) => changes(dir, a, b))).toEqual(want);
 });
