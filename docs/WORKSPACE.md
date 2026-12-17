@@ -187,6 +187,9 @@ command line and the MCP tools are other processes, kept apart by git's
 index lock. An Open a folder that fails leaves the folder as the user had
 it: a project file it made a clip path absolute in is put back, a `.git` it
 made is taken away, and nothing is listed.
+Whether the folder had a `.git` is looked at before `git init`, and the
+command line's open is outside the queue: if it versions the same folder at
+that moment and the workspace's open then fails, its `.git` goes too.
 What each version changed never changes, so it's read once per server:
 the versions not read yet are read together, in one `git diff-tree` and
 one `git cat-file`, not three runs or more for each (#584). A timeline

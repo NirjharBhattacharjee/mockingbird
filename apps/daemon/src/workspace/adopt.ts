@@ -38,11 +38,14 @@ export const adoptProject = (ws: Workspace, typed: string) =>
 export async function adoptProjectAsync(ws: Workspace, typed: string): Promise<WorkspaceProject> {
   const folder = place(typed);
   let queue = realpathSync.native(folder);
-  for (;;) {
+  // The folder's own queue, its project's, and its own again if that project's open failed
+  // meanwhile and took its versions away. Past that, other opens keep moving it.
+  for (let pass = 0; pass < 3; pass++) {
     const p = await runInRepo(queue, adoptSteps(ws, folder, queue));
     if (typeof p !== "string") return reopen(ws, p);
     queue = p;
   }
+  throw new Error(`${folder} is being opened another way. Try again once that's done.`);
 }
 
 /** The folder the user picked, with `~` read as the home folder. Throws when it isn't one. */
@@ -63,15 +66,16 @@ function reopen(ws: Workspace, p: WorkspaceProject): WorkspaceProject {
   return ws.project(p.id) ?? p;
 }
 
-/** A project file as it was before `anchor` rewrote it, and as `anchor` left it. */
-type Anchored = { file: string; had: string; now: string };
+/** A project file as it was before `anchor` rewrote it, and as `anchor` left it, once it has. */
+type Anchored = { file: string; had: Buffer; now?: Buffer };
 
 /**
  * Makes a project file's paths that point outside the project folder
  * absolute. A thread is a copy of the edit somewhere else, and `../x.mp4`
- * would point at nothing from there. Returns the file's text before and after, if it changed.
+ * would point at nothing from there. A file it changes goes in `into` before it's written, so a
+ * write that fails partway is put back too.
  */
-function anchor(file: string, top: string): Anchored | undefined {
+function anchor(file: string, top: string, into: Anchored[]): void {
   const { project } = load(file);
   const dir = dirname(file);
   let changed = false;
@@ -91,9 +95,10 @@ function anchor(file: string, top: string): Anchored | undefined {
     audio: project.audio.map(fix),
   };
   if (!changed) return;
-  const had = readFileSync(file, "utf8");
+  const a: Anchored = { file, had: readFileSync(file) };
+  into.push(a);
   save(file, next);
-  return { file, had, now: readFileSync(file, "utf8") };
+  a.now = readFileSync(file);
 }
 
 /**
@@ -102,7 +107,7 @@ function anchor(file: string, top: string): Anchored | undefined {
  */
 function putBack({ file, had, now }: Anchored): void {
   try {
-    if (readFileSync(file, "utf8") === now) writeFileSync(file, had);
+    if (now === undefined || readFileSync(file).equals(now)) writeFileSync(file, had);
   } catch {
     // Gone or unreadable: nothing of ours to put back.
   }
@@ -133,8 +138,13 @@ function* adoptSteps(
   const anchored: Anchored[] = [];
   try {
     const top = yield* initSteps(folder);
-    // Only an existing project's top differs from the folder, and finding it wrote nothing.
-    if (queue !== undefined && repoKey(top) !== repoKey(queue)) return top;
+    // Only an existing project's top differs from the folder, and finding it wrote nothing,
+    if (queue !== undefined && repoKey(top) !== repoKey(queue)) {
+      // Unless that project's open failed just now and `initSteps` versioned this folder
+      // instead: the next pass, in this folder's own queue, starts it again.
+      if (fresh) undo(join(real, ".git"));
+      return top;
+    }
     // A thread's folder keeps its versions in its project's, so its `.git` is a file (#443).
     if (isA(join(top, ".git"), "isFile")) {
       throw new Error(
@@ -151,10 +161,7 @@ function* adoptSteps(
       return ws.moveProject(id, top);
     }
     if (twin) id = yield* ownCopySteps(top);
-    for (const { file } of videos(top)) {
-      const a = anchor(file, top);
-      if (a) anchored.push(a);
-    }
+    for (const { file } of videos(top)) anchor(file, top, anchored);
     yield* saveSteps(top, "Added to mockingbird");
     return ws.addProject({ id, name: basename(top), dir: top });
   } catch (error) {

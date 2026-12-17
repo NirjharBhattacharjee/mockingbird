@@ -139,21 +139,112 @@ test("two Open a folders of one folder at once add it once, with one version", a
   expect(versions(folder).map((v) => v.title)).toEqual(["Added to mockingbird"]);
 });
 
+/** A promise and the function that keeps it. */
+function deferred() {
+  let go = () => {};
+  const done = new Promise<void>((ok) => {
+    go = ok;
+  });
+  return { done, go };
+}
+
+/** What `Bun.spawn` gives, for a git run that doesn't start until `go` resolves. */
+function later(spawn: typeof Bun.spawn, go: Promise<unknown>, cmd: string[], o: object) {
+  const p = go.then(() => spawn(cmd, o as Parameters<typeof Bun.spawn>[1]));
+  const out = (k: "stdout" | "stderr") =>
+    new ReadableStream<Uint8Array>({
+      async start(c) {
+        for await (const b of (await p)[k] as ReadableStream<Uint8Array>) c.enqueue(b);
+        c.close();
+      },
+    });
+  return { stdout: out("stdout"), stderr: out("stderr"), exited: p.then((x) => x.exited) };
+}
+
+/** Stands in for `Bun.spawn` until the test is over. */
+const spawning = (fake: (spawn: typeof Bun.spawn, cmd: string[], o: object) => unknown) => {
+  const { spawn } = Bun;
+  return spyOn(Bun, "spawn").mockImplementation(((cmd: string[], o: object) =>
+    fake(spawn, cmd, o)) as unknown as typeof Bun.spawn);
+};
+
 test("a project and a folder inside it, opened at once, are one project in one queue", async () => {
   // A project no list knows yet (made with another database), so both opens would save it.
   const made = createProject(db(), "Trip", temp());
   writeFileSync(join(made.dir, "videos", "Trip", "title.html"), "<h1>Trip</h1>\n"); // not saved yet
   const ws = db();
-  const [top, inner] = await Promise.all([
-    adoptProjectAsync(ws, join(made.dir, "videos")),
-    adoptProjectAsync(ws, made.dir),
-  ]);
-  expect(inner.id).toBe(top.id);
+  const inner = join(made.dir, "videos");
+  // The project's open is held before its commit has started, while the inner one is opened.
+  const gate = deferred();
+  const asked = deferred();
+  let commits = 0;
+  const spy = spawning((spawn, cmd, o) => {
+    if (cmd.includes("commit")) {
+      commits++;
+      return later(spawn, gate.done, cmd, o);
+    }
+    const p = spawn(cmd, o as Parameters<typeof Bun.spawn>[1]);
+    if (cmd[2] === inner && cmd.includes("rev-parse")) void p.exited.then(asked.go);
+    return p;
+  });
+  try {
+    const top = adoptProjectAsync(ws, made.dir);
+    await until(() => commits === 1);
+    const second = adoptProjectAsync(ws, inner);
+    await asked.done;
+    // In the project's queue, the inner open waits for the first; outside it, it'd save too.
+    await Bun.sleep(300);
+    expect(commits).toBe(1);
+    gate.go();
+    const [a, b] = await Promise.all([top, second]);
+    expect(b.id).toBe(a.id);
+  } finally {
+    gate.go();
+    spy.mockRestore();
+  }
   expect(ws.projects().map((p) => p.dir)).toEqual([made.dir]);
   expect(versions(made.dir).map((v) => v.title)).toEqual([
     "Added to mockingbird",
     "Video Trip added",
   ]);
+  expect(saved(made.dir)[2]).toBe("");
+});
+
+test("a folder opened while its parent's open fails is left without versions too", async () => {
+  const ws = db();
+  const parent = picked(temp());
+  const sub = join(parent, "sub");
+  mkdirSync(sub);
+  writeFileSync(join(sub, "title.html"), "<h1>Sub</h1>\n");
+  // Every commit fails. The folder inside is asked for its repository once the parent's
+  // `git init` has run, and the parent's commit waits until it has been.
+  const parentInit = deferred();
+  const subAsked = deferred();
+  const spy = spawning((spawn, cmd, o) => {
+    const run = cmd.map((a) => (a === "commit" ? "no-such-command" : a));
+    if (cmd[2] === sub && cmd.includes("rev-parse")) {
+      const p = later(spawn, parentInit.done, run, o);
+      void p.exited.then(subAsked.go);
+      return p;
+    }
+    if (cmd[2] === parent && cmd.includes("commit")) return later(spawn, subAsked.done, run, o);
+    const p = spawn(run, o as Parameters<typeof Bun.spawn>[1]);
+    if (cmd[2] === parent && cmd.includes("init")) void p.exited.then(parentInit.go);
+    return p;
+  });
+  let results: PromiseSettledResult<unknown>[];
+  try {
+    results = await Promise.allSettled([adoptProjectAsync(ws, parent), adoptProjectAsync(ws, sub)]);
+  } finally {
+    parentInit.go();
+    subAsked.go();
+    spy.mockRestore();
+  }
+  expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+  // The sub folder's second pass ran `git init` in it, after the parent's `.git` was taken away.
+  expect(existsSync(join(sub, ".git"))).toBe(false);
+  expect(existsSync(join(parent, ".git"))).toBe(false);
+  expect(ws.projects()).toEqual([]);
 });
 
 /** The two ways a git run fails: it can't be started (too many processes or files), or it says no. */
@@ -205,3 +296,28 @@ for (const [how, said, broken] of failures) {
     });
   }
 }
+
+test("a project file that isn't all UTF-8 is put back byte for byte", async () => {
+  const ws = db();
+  const folder = picked(temp());
+  const file = join(folder, "short.json");
+  // A byte UTF-8 can't read, in the clip's id: reading the file as text would change it.
+  const [head, tail] = readFileSync(file, "utf8").split('"c1"');
+  writeFileSync(
+    file,
+    Buffer.concat([Buffer.from(`${head}"c1-`), Buffer.from([0xff]), Buffer.from(`"${tail}`)]),
+  );
+  const before = readFileSync(file);
+  const spy = spawning((spawn, cmd, o) =>
+    spawn(
+      cmd.map((a) => (a === "commit" ? "no-such-command" : a)),
+      o as Parameters<typeof Bun.spawn>[1],
+    ),
+  );
+  try {
+    await expect(adoptProjectAsync(ws, folder)).rejects.toThrow("couldn't keep versions");
+  } finally {
+    spy.mockRestore();
+  }
+  expect(readFileSync(file).equals(before)).toBe(true);
+});
