@@ -223,13 +223,12 @@ A clip can also have:
   `radial`, `zoomin`, `hblur`, `pixelize`.
 
 - **`lead`**, -5 to 5 seconds of the finished video (after `speed`): the sound's cut moves off the picture's. Positive
-  is a J cut: the clip's sound starts that long before its picture, over
-  the end of the clip before, so the next speaker is heard before they're
-  seen. Negative is an L cut: the clip before's sound carries on that long
-  over this clip's picture, as when the picture cuts to b-roll or a
-  reaction while someone finishes a sentence. The cut's length doesn't
-  change; captions follow the sound. A clip can't have both a lead and a
-  transition, which blends the sound already.
+  is a J cut: the clip's sound starts that long before its picture, over the end of the clip before, so the next
+  speaker is heard before they're seen. Negative is an L cut: the clip before's sound carries on that long over this
+  clip's picture, as when the picture cuts to b-roll or a reaction while someone finishes a sentence. The cut's length
+  doesn't change; captions follow the sound. A clip can't have both a lead and a transition, which blends the sound
+  already. A J cut can't start the sound before 0 s of its source: a lead is at most `from` over `speed` (#657).
+  An edit can't set more; an older project's larger lead is cut to fit when read, with a note, and saved at its next edit.
 
 A move is drawn with ffmpeg's `perspective` filter, which places the window
 to a fraction of a pixel each frame. Filters that round the window to whole
@@ -574,7 +573,8 @@ either export: effects (grades, keys, masks), adjustment layers, framing
 ducking. FCPXML also leaves out speed changes and J and L cuts, which OTIO
 keeps; OTIO leaves out sound volumes, and a transition with no room for it
 in the clips beside it (picture or sound) comes in as a cut. The reply names
-a file a clip or insert runs past the end of, and by how much (#651).
+a file a clip or insert runs past the end of, and by how much (#651), counting the handle a written
+transition reads past the clip before it (#658).
 
 Checked on a three-clip project with a dissolve, a 2x clip with a J cut, two
 titles, an insert and a sound: OpenTimelineIO 0.18.1 read the `.otio`, and

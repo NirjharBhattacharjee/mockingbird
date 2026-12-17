@@ -1,6 +1,7 @@
 import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import { type Fix, fixList, fixWord, heard, relink } from "./fixes.ts";
+import { leads } from "./leads.ts";
 import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
 import { carry, cutMasks, dropPast, kept, shift } from "./tied.ts";
 import { type Transcription, transcription } from "./transcription.ts";
@@ -551,8 +552,8 @@ const KINDS = [
   ["adjust", adjust],
 ] as const;
 
-/** `v` as a project, or an error naming what's wrong in it. */
-export function check(v: unknown): Project {
+/** `v` as a project, or an error naming what's wrong in it; `notes` reads an old file (`leads`). */
+export function check(v: unknown, notes?: string[]): Project {
   const o = obj(v, "the project", [
     "version",
     "size",
@@ -595,26 +596,7 @@ export function check(v: unknown): Project {
     adjust:
       o.adjust === undefined ? undefined : list("adjust").map((t, i) => adjust(t, `adjust[${i}]`)),
   });
-  for (const [i, c] of p.clips.entries()) {
-    if (!c.lead) continue;
-    const before = p.clips[i - 1];
-    if (!before) fail(`clips[0] can't have a lead: no cut comes before it`);
-    if (c.transition)
-      fail(`clips[${i}] has a transition and a lead; a transition already blends the sound`);
-    // Each clip's sound runs from its own lead to the next clip's; it can't run out.
-    // So the lead has to stay between these, in finished seconds (after speed).
-    const after = p.clips[i + 1]?.lead ?? 0;
-    const lowest = after - lengthOf(c);
-    const highest = lengthOf(before as Clip) + (before?.lead ?? 0);
-    if (c.lead <= lowest || c.lead >= highest) {
-      const short = c.lead >= highest ? (before as Clip).id : c.id;
-      fail(
-        `clips[${i}].lead is ${c.lead} s, but here it has to be more than ${ms(lowest)} and less than ${ms(highest)}: ` +
-          `${short}'s sound would run out. lead is in seconds of the finished video, after speed; ` +
-          `make it ${c.lead >= highest ? "smaller" : "larger"} or ${short} longer`,
-      );
-    }
-  }
+  leads(p, notes);
   for (const [i, c] of p.clips.entries()) {
     if (!c.transition) continue;
     const before = p.clips[i - 1];

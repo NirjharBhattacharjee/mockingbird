@@ -318,7 +318,7 @@ export function describe(a: Project | undefined, b: Project | undefined, base?: 
 export const read = (text: string | undefined): Project | undefined => {
   if (text === undefined) return;
   try {
-    return check(JSON.parse(text));
+    return check(JSON.parse(text), []);
   } catch {
     return;
   }

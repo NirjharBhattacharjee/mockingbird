@@ -349,7 +349,7 @@ export function toOtio(
   return {
     text: `${JSON.stringify(timeline, null, 2)}\n`,
     left: left(cut, false, [
-      ...past(ranged(cut, main, true), fps, info),
+      ...past(ranged(cut, main, true, fitsPicture, fitsSound), fps, info),
       ...(cuts
         ? [
             `${cuts} transitions longer than a clip beside them leaves room for (they come in as cuts)`,
