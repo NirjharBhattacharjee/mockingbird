@@ -124,7 +124,10 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 | `applelog` | Apple Log, Rec.2020 | 0.4883 of the signal | 0.1800 |
 
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
-constants, and can come later.
+constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
+in S-Gamut3 (the wider one) decodes a little off in hue. Every curve
+expects a video-range file, as cameras write; a file tagged full range
+isn't handled yet (#558).
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports
@@ -207,7 +210,8 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   (and `w`, up to 1280): the frame through the grade's filter, then scaled
   and made a JPEG in BT.601 full range, as a JPEG wants. The frame is
   decoded once for each clip, time and width (`workspace/stills.ts`
-  `frame`): made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
+  `frame`): an HDR source (HLG, PQ) brought to SDR with render's own LUT
+  first, made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
   `w` (or the source's width if that's less) and kept as a one-frame FFV1
   `.mkv` in `<home>/cache/frames/`, apart from the stills. Each new grade of
   that moment then runs only the LUT and the scale on it, not the seek and
