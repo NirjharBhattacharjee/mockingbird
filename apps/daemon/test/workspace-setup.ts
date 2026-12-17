@@ -30,9 +30,10 @@ export async function cleanup() {
 /**
  * Waits for `check`, giving up after `ms` with the check's own code in the
  * message, so a slow wait names itself instead of showing as Bun's bare
- * per-test timeout (#499). That needs a per-test timeout longer than `ms`.
+ * per-test timeout (#499). That needs a per-test timeout longer than `ms`: the
+ * default leaves 2 s of Bun's 5 s for setup() and the rest of the test.
  */
-export async function until(check: () => boolean | Promise<boolean>, ms = 5000) {
+export async function until(check: () => boolean | Promise<boolean>, ms = 3000) {
   const end = Date.now() + ms;
   while (!(await check())) {
     if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for ${check}`);

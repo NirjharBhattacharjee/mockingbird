@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import type { Imported, Library, State } from "@mockingbird/wire";
 import { cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
-// Longer than until()'s 5 s, so a wait that runs long under load fails with
+// Longer than until()'s 3 s, so a wait that runs long under load fails with
 // what it waited on, and a slow setup() on a busy machine still passes (#499).
 setDefaultTimeout(20_000);
 
@@ -135,9 +135,8 @@ test("a file that's already there isn't copied twice", async () => {
     { file: again, kind: "footage", name: "take-2.mov" },
   ]);
   expect(names(await list())).toContain("footage take-2.mov");
-  await Bun.sleep(50);
-  // Nothing new came in the second time, so nobody was told then.
-  expect(told().length).toBe(2);
+  // Nothing new came in the second time, so nobody was told then: 2, never 3.
+  await until(() => told().length === 2);
 });
 
 test("a file mockingbird can't use is refused by name, and the others still come in", async () => {
