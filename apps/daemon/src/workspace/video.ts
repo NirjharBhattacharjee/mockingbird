@@ -198,8 +198,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       }),
     );
     let replaces: ThreadVideo["replaces"];
-    const mine = list[0]?.id;
-    if (k.replaces && mine) {
+    const last = list[0];
+    if (k.replaces && last) {
+      const mine = last.id;
       const key = `${k.replaces.id}..${mine}`;
       // Unsaved work is saved by keeping first, so the last version isn't what's kept: no changes said.
       let c = dirty ? [] : said.get(key);
@@ -214,7 +215,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       replaces = {
         title: k.replaces.title,
         at: k.replaces.time * 1000,
-        changes: pictured(t, c, several, [k.replaces, { id: mine }]),
+        changes: pictured(t, c, several, [k.replaces, last]),
       };
     }
     const rendering = drafts.rendering(t.id);

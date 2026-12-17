@@ -18,7 +18,11 @@ const four = {
   id: "v1",
   at: Date.now(),
   title: "Four trims",
-  changes: [1, 2, 3, 4].map((n) => pair(`Clip ${n} trimmed`)),
+  changes: [1, 2, 3, 4].map((n) => ({
+    ...pair(`Clip ${n} trimmed`),
+    // Its pictures drawn from footage changed since (#635).
+    ...(n === 2 && { footageChanged: true }),
+  })),
 };
 const one = {
   id: "v2",

@@ -72,7 +72,18 @@ describe.skipIf(!Bun.which("ffmpeg"))("a layout change's pictures", () => {
     const latest = async () =>
       ((await (await get(`/api/threads/${id}/video`)).json()) as ThreadVideo).versions[0]
         ?.changes[0];
-    return { get, dir, mine: join(dir, "videos", "Film", "project.json"), latest };
+    const video = async () => (await (await get(`/api/threads/${id}/video`)).json()) as ThreadVideo;
+    return {
+      get,
+      post,
+      project,
+      home,
+      id,
+      dir,
+      mine: join(dir, "videos", "Film", "project.json"),
+      latest,
+      video,
+    };
   }
 
   test("a clip zoomed in has the video's frame at each version", async () => {
@@ -135,5 +146,32 @@ describe.skipIf(!Bun.which("ffmpeg"))("a layout change's pictures", () => {
     const later = new Date(Date.now() + 60_000);
     utimesSync(join(folder, "footage", "a.mp4"), later, later);
     expect((await latest())?.footageChanged).toBe(true);
+  }, 60_000);
+
+  test("so does the picture of this thread's version when what it replaces is newer (#635)", async () => {
+    const footage = join(folder, "footage", "a.mp4");
+    const past = new Date(Date.now() - 3_600_000);
+    utimesSync(footage, past, past);
+    const { post, project, home, dir, mine, video } = await thread();
+    // This thread frames the clip its own way, then another zooms it and keeps that, later.
+    edit(mine, [{ op: "set", id: "c1", zoom: 1.2 }]);
+    saveVersion(dir);
+    await Bun.sleep(1_100);
+    const other = (await post(`/api/projects/${project}/threads`, {})).thread ?? "";
+    const db = workspaceDb(home);
+    const otherDir = db.thread(other)?.dir ?? "";
+    db.close();
+    edit(join(otherDir, "videos", "Film", "project.json"), [{ op: "set", id: "c1", zoom: 1.5 }]);
+    saveVersion(otherDir);
+    await post(`/api/threads/${other}/keep`, {});
+    const v = await video();
+    const [at, replaced] = [v.versions[0]?.at ?? 0, v.replaces?.at ?? 0];
+    expect(replaced).toBeGreaterThanOrEqual(at + 1000);
+    expect(v.replaces?.changes[0]?.after).toContain("/frame?");
+    expect(v.replaces?.changes[0]?.footageChanged).toBeUndefined();
+    // The footage changed after this thread's version, but not after the one it replaces.
+    const between = new Date(at + 1500);
+    utimesSync(footage, between, between);
+    expect((await video()).replaces?.changes[0]?.footageChanged).toBe(true);
   }, 60_000);
 });

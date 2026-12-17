@@ -11,6 +11,13 @@ import { Wipe } from "./compare";
 const PICTURE =
   "h-[max(8rem,calc(var(--dock-h,320px)-10rem))] max-w-full shrink-0 rounded-md bg-(--viewer)";
 export const BUSY = "You can go back or keep a version once the agent has finished.";
+/** A change's pictures were drawn from footage changed since its version (#635). */
+export const Stale = (props: { change?: Changed }) =>
+  props.change?.footageChanged ? (
+    <p className="text-xs text-muted-foreground">
+      Footage changed since this version: the picture shows it as it is now.
+    </p>
+  ) : null;
 const both = (c: Changed): c is Changed & { before: string; after: string } =>
   !!(c.before && c.after);
 /** A frame of the composed video is made on the spot (#608): only the picked version asks for one. */
@@ -106,6 +113,7 @@ export function Strip(props: {
             {v === video.versions[0] && <Badge>Latest</Badge>}
             {v.id === video.inVideo && <Badge>In the video</Badge>}
           </div>
+          <Stale change={shown} />
           {!echoes(v) && (
             <ul className="grid gap-1">
               {v.changes.map((c, n) => (

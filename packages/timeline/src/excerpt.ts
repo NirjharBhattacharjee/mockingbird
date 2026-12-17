@@ -60,6 +60,10 @@ export function excerpt(
     [x.from, x.to] = [x.from + s, x.to + s];
     delete x.clip;
   }
+  // Laid in list order, the later on top: what's kept goes back where it was.
+  const rank = new Map(
+    [...q.texts, ...q.inserts, ...(q.adjust ?? [])].map((x, i) => [x.id, i] as const),
+  );
   // Timed on the whole video, these would land elsewhere once the clips ahead are gone.
   const loose = [...q.texts, ...q.inserts, ...(q.adjust ?? [])].filter((x: Laid) => !x.clip);
   q.texts = q.texts.filter((x) => x.clip);
@@ -72,14 +76,16 @@ export function excerpt(
   const { project: cut } = apply(q, [...others, { op: "trim", id: c.id, from, to }]);
   const length = (to - from) / speed;
   const when = at - into + (from - c.from) / speed;
+  const ms = (n: number) => Math.round(n * 1000) / 1000;
   for (const x of loose as Laid[]) {
-    const [f, t] = [Math.max(0, x.from - when), Math.min(length, x.to - when)];
+    const [f, t] = [ms(Math.max(0, x.from - when)), ms(Math.min(length, x.to - when))];
     if (t <= f) continue;
     cut.adjust ??= [];
     const list = "text" in x ? cut.texts : "path" in x ? cut.inserts : cut.adjust;
-    const ms = (n: number) => Math.round(n * 1000) / 1000;
-    (list as Laid[]).push({ ...x, from: ms(f), to: ms(t) });
+    (list as Laid[]).push({ ...x, from: f, to: t });
   }
+  for (const l of [cut.texts, cut.inserts, cut.adjust ?? []] as { id: string }[][])
+    l.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
   if (!cut.adjust?.length) delete cut.adjust;
   return { project: wholePaths(cut, dir), from: when };
 }

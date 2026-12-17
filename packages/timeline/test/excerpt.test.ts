@@ -80,3 +80,39 @@ test("a text tied to the clip before, running on into this one, stays (#635)", (
   expect(cut?.texts).toEqual([{ id: "t1", text: "Runs on", from: 0, to: 0.2 }]);
   expect(cut?.inserts).toEqual([{ id: "b1", path: resolve("/p/card.png"), from: 0, to: 0.2 }]);
 });
+
+test("what's kept from the clip before stays under what's over it, in its list's order (#635)", () => {
+  const q = check({
+    version: 1,
+    clips: [
+      { id: "c1", path: "a.mp4", from: 0, to: 4 },
+      { id: "c2", path: "b.mp4", from: 10, to: 14 },
+    ],
+    texts: [
+      { id: "t1", text: "Under", clip: "c1", from: 3, to: 5 },
+      { id: "t2", text: "Over", clip: "c2", from: 0, to: 1 },
+    ],
+    inserts: [
+      { id: "b1", path: "under.png", clip: "c1", from: 3, to: 5 },
+      { id: "b2", path: "over.png", clip: "c2", from: 0, to: 1 },
+    ],
+    audio: [],
+  });
+  const cut = excerpt(q, 4.2, "/p")?.project;
+  expect(cut?.texts.map((t) => t.id)).toEqual(["t1", "t2"]);
+  expect(cut?.inserts.map((t) => t.id)).toEqual(["b1", "b2"]);
+});
+
+test("one that only grazes the moment, nothing once rounded, is left out (#635)", () => {
+  const q = check({
+    version: 1,
+    clips: [
+      { id: "c1", path: "a.mp4", from: 0, to: 4 },
+      { id: "c2", path: "b.mp4", from: 10, to: 14 },
+    ],
+    texts: [{ id: "t1", text: "Just gone", clip: "c1", from: 3, to: 4.2001 }],
+    inserts: [],
+    audio: [],
+  });
+  expect(excerpt(q, 4.2, "/p")?.project.texts).toEqual([]);
+});

@@ -212,8 +212,10 @@ cache when it's there. When that call fails there's no picture, since the
 excerpt's words alone would be the wrong caption, and it's asked for again the
 next time. The footage isn't versioned: a frame is drawn from the
 files on disk now, and when the clip's file changed after the version was
-saved the card says "Footage changed since this version" under its pictures
-(`footageChanged`). The JPEG is kept with the stills, under the version, the
+saved the card, Review's strip and the keep dialog say "Footage changed since
+this version" beside its pictures (`footageChanged`). What's laid over the
+clip keeps its layer order, and one left with nothing once rounded to the
+millisecond is dropped. The JPEG is kept with the stills, under the version, the
 moment and the size and time of each file it draws from (footage, overlay,
 look, and with captions on every clip's, as a line at a transition or a J or L
 cut holds another clip's words), so a file replaced at the same path gets a new frame. The look gate
