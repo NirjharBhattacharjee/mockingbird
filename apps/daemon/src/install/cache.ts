@@ -42,6 +42,8 @@ export const CAPS: Record<string, number> = {
   music: GB / 2,
   captions: GB / 4,
   grades: GB / 4, // baked grade LUTs, 1 to 8 MB each (#620)
+  // Each entry is one byte, so this is 1,000 files (about 4 MB of disk blocks) (#626).
+  grids: 1000,
 };
 
 /**

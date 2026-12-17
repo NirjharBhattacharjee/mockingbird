@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -13,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { probe } from "../src/inspect/probe.ts";
 import { GRACE, hit, trim, trimCache } from "../src/install/cache.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { mockingbirdHome } from "../src/runtime.ts";
@@ -144,6 +146,55 @@ test.skipIf(process.platform === "win32")(
     expect(() => trimCache(dir)).not.toThrow();
     expect(readdirSync(join(dir, "cache", "segments"))).toEqual([]);
   },
+);
+
+test("the frame-time checks are held to 1,000, a byte each, the oldest going first (#626)", () => {
+  dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
+  const grids = join(dir, "cache", "grids");
+  // A second apart: Windows doesn't keep a file's time to the millisecond.
+  for (let i = 0; i < 1002; i++) put(grids, `${i}`, 1, 2 * HOUR + i * 1000);
+  trimCache(dir);
+  const left = readdirSync(grids);
+  expect(left).toHaveLength(1000);
+  expect(left).not.toContain("1001");
+  expect(left).not.toContain("1000");
+});
+
+// It renders, as below. The output's two frame rates differ by a hair, which
+// is what sends probe to read every frame's time.
+test.skipIf(!Bun.which("ffmpeg"))(
+  "a render doesn't read its own output's frame times (#626)",
+  async () => {
+    dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
+    const path = join(dir, "src.mp4");
+    Bun.spawnSync([
+      ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+      ...["-i", "testsrc2=size=640x360:rate=30:duration=8", "-f", "lavfi"],
+      ...["-i", "sine=duration=8", "-pix_fmt", "yuv420p", "-shortest", path],
+    ]);
+    const render = mcpTools(
+      async () => ({}),
+      () => {},
+    ).find((t) => t.name === "render") as { run: (a: object) => Promise<string> };
+    const saved = process.env.MOCKINGBIRD_HOME;
+    try {
+      process.env.MOCKINGBIRD_HOME = join(dir, "home");
+      const out = join(dir, "out.mp4");
+      const clips = [
+        { from: 0, to: 3.37 },
+        { from: 5, to: 7.21 },
+      ];
+      await render.run({ path, clips, out });
+      expect(existsSync(join(dir, "home", "cache", "grids"))).toBe(false);
+      // Probed in full, it would have been read: the check above isn't of nothing.
+      await probe(out);
+      expect(readdirSync(join(dir, "home", "cache", "grids"))).toHaveLength(1);
+    } finally {
+      if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+      else process.env.MOCKINGBIRD_HOME = saved;
+    }
+  },
+  60_000,
 );
 
 test.skipIf(!!process.env.MOCKINGBIRD_INTEGRATION)(

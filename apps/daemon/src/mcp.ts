@@ -1026,7 +1026,7 @@ async function segmentSeconds(file: string): Promise<number> {
   const kept = file.replace(/\.mkv$/, ".seconds");
   const stored = existsSync(kept) ? Number(readFileSync(kept, "utf8")) : Number.NaN;
   if (Number.isFinite(stored) && stored > 0) return stored;
-  const { seconds } = await probe(file);
+  const { seconds } = await probe(file, { grid: false });
   // Its own temp name then a rename, as the .mkv is, so a reader never sees half a file.
   const tmp = `${kept}.${process.pid}-${randomUUID()}.part`;
   writeFileSync(tmp, String(seconds));
@@ -1643,7 +1643,7 @@ async function renderCut(
         `save ${target}`,
       );
     }
-    const length = fineClock((await probe(target)).seconds * 1000);
+    const length = fineClock((await probe(target, { grid: false })).seconds * 1000);
     // Over the empty file outputFor claimed.
     if (srt && sidecar) copyFileSync(srt, srtFor(target));
     made = true;
