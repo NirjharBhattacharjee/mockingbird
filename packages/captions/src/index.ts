@@ -246,6 +246,7 @@ export async function drawCaptions(
     language,
     style = CAPTION_PRESETS.classic,
     cache,
+    onLine,
   }: {
     chrome?: string;
     wrap?: string[];
@@ -253,6 +254,8 @@ export async function drawCaptions(
     language?: string;
     style?: CaptionStyle;
     cache?: LineCache;
+    /** Told as each line is drawn: how many are done, of how many. */
+    onLine?: (done: number, of: number) => void;
   } = {},
 ): Promise<{ files: string[]; unloaded: string[] } | { error: string }> {
   if (!chromePath) return { error: "no Chrome; `mockingbird models pull chrome` gets it" };
@@ -318,6 +321,7 @@ export async function drawCaptions(
       writeFileSync(file, Buffer.from(data, "base64"));
       files.push(file);
       if (k) drawn.push([file, k.file]);
+      onLine?.(n + 1, pages.length);
     }
     // A face Chrome asked for and couldn't read: what was set in it is drawn in the next family (#396).
     const { result } = await send<{ result: { value: string[] } }>("Runtime.evaluate", {

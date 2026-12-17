@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import { probe } from "../src/inspect/probe.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import type { Call } from "../src/mcp/types.ts";
+import { findChrome } from "../src/models.ts";
 
 /** `render` says how far it is (#567), and a long clip renders in pieces an edit can reuse. */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integration)", () => {
@@ -15,6 +16,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
   let phone = "";
   let dropped = "";
   const saved = process.env.MOCKINGBIRD_HOME;
+  const savedChrome = process.env.MOCKINGBIRD_CHROME;
   /**
    * A phone's video, as an iPhone writes one: 30 frames a second on a 1/600 s
    * clock, two in five a tick late, so ffprobe says 30/1 against 30.0013 (#622).
@@ -54,6 +56,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
   };
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "mb-progress-"));
+    // The pinned Chrome from the real home, for the text and the page drawn below.
+    process.env.MOCKINGBIRD_CHROME = findChrome() ?? "";
     // A home of its own, so the segment cache starts empty and no real one is touched.
     process.env.MOCKINGBIRD_HOME = join(dir, "home");
     src = make(join(dir, "long.mp4"), "25", 30);
@@ -64,6 +68,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
   afterAll(() => {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
     else process.env.MOCKINGBIRD_HOME = saved;
+    if (savedChrome === undefined) delete process.env.MOCKINGBIRD_CHROME;
+    else process.env.MOCKINGBIRD_CHROME = savedChrome;
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -182,6 +188,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
     expect(sound(pieces)).toBeCloseTo(sound(whole), 2);
   }, 60_000);
 
+  test.skipIf(!findChrome())(
+    "a project's draft reports its page, its text and its sound's mix and level (#622)",
+    async () => {
+      const page = join(dir, "card.html");
+      writeFileSync(page, '<body style="margin:0;background:transparent"></body>');
+      const file = join(dir, "drawn", "project.json");
+      edit(file, [
+        { op: "add", type: "clip", id: "c1", path: src, from: 0, to: 20 },
+        { op: "add", type: "text", text: "Hello", from: 1, to: 3 },
+        { op: "add", type: "overlay", page, from: 4, to: 5 },
+        { op: "set", look: { skipped: true } },
+      ]);
+      const { seen, call } = heard();
+      await render().run({ project: file, draft: true }, call);
+      const told = seen.map(([d]) => d);
+      // The page before the render, its text drawn before the encoding, the sound after it.
+      expect(told[0]).toBe(0.05);
+      expect(told.some((d) => d > 0.1 && d <= 0.1 + 0.9 * 0.05)).toBe(true);
+      expect(told.some((d) => d > 0.1 + 0.9 * 0.9 && d < 1)).toBe(true);
+      expect(told.at(-1)).toBe(1);
+      expect(told.every((d, i) => i === 0 || d >= (told[i - 1] as number))).toBe(true);
+    },
+    60_000,
+  );
 
   test("at 29.97 a clip in pieces has the whole's frames, none repeated at a join", async () => {
     // Each 10 s piece is 299.7 frames: rounded on its own, the picture fell behind the sound.

@@ -65,7 +65,15 @@ import {
   MAX_GAIN,
 } from "./render/loudness.ts";
 import { inPieces } from "./render/pieces.ts";
-import { ENCODING, type Fraction, outTimes, PROGRESS } from "./render/progress.ts";
+import {
+  DRAWING,
+  ENCODING,
+  type Fraction,
+  outTimes,
+  PREPARING,
+  PROGRESS,
+  part,
+} from "./render/progress.ts";
 import { fontStamps, stamp, stampFiles, stampFolder } from "./render/stamp.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
@@ -1164,6 +1172,7 @@ async function segmented(
           language,
           style,
           cache: lineCache(fonts),
+          onLine: (n, of) => progress?.((n / of) * DRAWING),
         })
       : { files: [], unloaded: [] };
     if (!("files" in drawn)) return undefined;
@@ -1175,6 +1184,7 @@ async function segmented(
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
     const { starts, length } = timeline(clips);
+    const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
     const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
     mkdirSync(cache, { recursive: true });
     // A segment never cuts through an insert or an adjustment layer.
@@ -1234,7 +1244,7 @@ async function segmented(
       if (hit(file)) {
         reused++;
         t0 += await segmentSeconds(file);
-        progress?.((t0 / length) * ENCODING);
+        encoded(t0);
         continue;
       }
       // Its own temp name, so two renders of the same segment don't write one file.
@@ -1265,7 +1275,7 @@ async function segmented(
             ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
           ],
           `render clips ${a + 1}-${b} of ${named}`,
-          (s) => progress?.(((t0 + s) / length) * ENCODING),
+          (s) => encoded(t0 + s),
         );
         renameSync(tmp, file);
       } finally {
@@ -1280,6 +1290,9 @@ async function segmented(
       ["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined],
       `join ${named}'s segments`,
     );
+    // Then the sound mixed and levelled: ~1 s of a 75 s draft.
+    const finish = part(progress, ENCODING, 1);
+    finish?.(0.2);
     target = outputFor(named, out, false, kind);
     let loud = "";
     if (audio || sounds.length) {
@@ -1298,8 +1311,9 @@ async function segmented(
           ...["-c:v", "copy", "-c:a", "pcm_f32le", unlevelled],
         ],
         `mix ${target}'s sound`,
+        (s) => finish?.(0.2 + (0.3 * s) / length),
       );
-      loud = levelledNote(await level(unlevelled, target));
+      loud = levelledNote(await level(unlevelled, target, part(finish, 0.5, 1)));
     } else {
       await ffmpeg(
         ["-i", joined, "-map", "0", "-c", "copy", "-movflags", "+faststart", target],
@@ -1906,10 +1920,13 @@ async function overlays(
   inserts: Insert[],
   look: { size: string; fps: number },
   log: (m: string) => void,
+  /** How far through the inserts it is, told as each one starts: a page can take a while to draw. */
+  progress?: Fraction,
 ): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[] }> {
   const laid: Insert[] = [];
   const heard: (Sound & { path: string })[] = [];
-  for (const insert of inserts) {
+  for (const [i, insert] of inserts.entries()) {
+    progress?.(i / inserts.length);
     if (!/\.html?$/i.test(insert.path)) {
       laid.push(insert);
       continue;
@@ -2093,7 +2110,9 @@ async function renderProject(
   // The sound alone needs nothing drawn, so nothing is transcribed for captions.
   const said =
     cut.captions && !soundOnly
-      ? await cutCaptions(cut, log, cut.captions, project.transcription)
+      ? await cutCaptions(cut, log, cut.captions, project.transcription, (d, t) =>
+          progress?.(t ? (d / t) * (PREPARING / 2) : 0),
+        )
       : undefined;
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
@@ -2106,6 +2125,7 @@ async function renderProject(
         cut.inserts,
         { size: cut.size ?? source.size, fps: cut.fps ?? source.fps },
         log,
+        part(progress, PREPARING / 2, PREPARING),
       );
   const done = await render(clips[0]?.path ?? first, clips, {
     size: cut.size ?? (draft ? source.size : undefined),
@@ -2123,7 +2143,7 @@ async function renderProject(
     kind: soundOnly ? "sound" : draft ? "draft" : "render",
     draft,
     soundOnly,
-    progress,
+    progress: part(progress, PREPARING, 1),
     cache: true,
     // The project's language draws its Han captions; auto leaves it to the setting.
     language:
