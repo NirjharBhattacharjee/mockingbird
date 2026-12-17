@@ -7,7 +7,7 @@
   "apps/daemon/test/models.test.ts": { "max": 607, "why": "legacy, shrink by refactor (#300)" },
   "docs/ARCHITECTURE.md": { "max": 631, "why": "legacy, shrink by refactor (#300)" },
   "docs/MCP.md": { "max": 835, "why": "legacy, shrink by refactor (#300)" },
-  "packages/motion/src/html.ts": { "max": 491, "why": "legacy, shrink by refactor (#300)" },
+  "packages/motion/src/html.ts": { "max": 427, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/src/export.ts": { "max": 557, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/src/index.ts": { "max": 1378, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/test/timeline.test.ts": {
