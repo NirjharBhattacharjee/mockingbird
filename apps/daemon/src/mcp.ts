@@ -1862,12 +1862,14 @@ async function makeProxy(path: string, from: number, to: number, file: string) {
  * page's folder and the look, and laid over the cut like b-roll. A page's
  * `mockingbird.audio` joins the project's sound, timed from the overlay.
  */
-async function overlays(
+export async function overlays(
   inserts: Insert[],
   look: { size: string; fps: number },
   log: (m: string) => void,
   /** How far through the inserts it is, told as each one starts: a page can take a while to draw. */
   progress?: Fraction,
+  /** Draws a page in Chrome; a test passes its own to see what was asked (#649). */
+  draw: typeof sandboxed = sandboxed,
 ): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[] }> {
   const laid: Insert[] = [];
   const heard: (Sound & { path: string })[] = [];
@@ -1918,7 +1920,7 @@ async function overlays(
       // A page copied from the templates imports "KIT", which motion fills in; so does this.
       const filled = withKit(page);
       try {
-        const said = await sandboxed(
+        const said = await draw(
           {
             script: filled,
             chrome: needChrome(),

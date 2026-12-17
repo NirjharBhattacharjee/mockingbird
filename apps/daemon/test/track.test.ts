@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { check, compile } from "@mockingbird/timeline";
 import { excerpt } from "@mockingbird/timeline/excerpt";
 import { pictureSteps } from "../src/effects/filters.ts";
 import { maskSteps } from "../src/effects/masks.ts";
 import { along, follow, table } from "../src/inspect/track.ts";
-import { renderGraph } from "../src/mcp.ts";
+import { overlays, renderGraph } from "../src/mcp.ts";
 
 test("track follows a textured square across noisy frames (#200)", async () => {
   const [W, H] = [160, 90];
@@ -321,4 +324,43 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
   });
   expect(plain).toContain("[1:v]trim=duration=2,setpts");
   expect(plain).toContain("clip(((in/30)-0)/2,0,1)");
+});
+
+test("a page insert a trim hid 1 s of is drawn 1 s longer, and its sounds move with it (#649)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-page-trimmed-"));
+  const [saved, chrome] = [process.env.MOCKINGBIRD_HOME, process.env.MOCKINGBIRD_CHROME];
+  process.env.MOCKINGBIRD_HOME = join(dir, "home");
+  // Any program that runs: the draw below never starts it.
+  process.env.MOCKINGBIRD_CHROME = process.execPath;
+  try {
+    const page = join(dir, "card.html");
+    writeFileSync(page, "<body></body>");
+    const [early, late] = [join(dir, "early.wav"), join(dir, "late.wav")];
+    for (const f of [early, late]) writeFileSync(f, "");
+    // Stands in for Chrome: says what it was asked to draw, makes the file, lists two sounds.
+    const asked: Record<string, unknown>[] = [];
+    const draw = async (options: object) => {
+      asked.push(options as Record<string, unknown>);
+      writeFileSync(String((options as { out: string }).out), "");
+      const sounds = [
+        { path: early, at: 0.5 },
+        { path: late, at: 2 },
+      ];
+      return `${JSON.stringify({ frames: 90, sounds })}\n`;
+    };
+    const insert = { path: page, from: 2, to: 4, trimmed: 1 };
+    const laid = await overlays([insert], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    expect(asked[0]?.duration).toBe(3);
+    expect(laid.sounds).toMatchObject([
+      { path: early, at: 2, skip: 0.5 },
+      { path: late, at: 3 },
+    ]);
+    expect(laid.sounds[1]).not.toHaveProperty("skip");
+  } finally {
+    if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = saved;
+    if (chrome === undefined) delete process.env.MOCKINGBIRD_CHROME;
+    else process.env.MOCKINGBIRD_CHROME = chrome;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
