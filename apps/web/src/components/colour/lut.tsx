@@ -19,7 +19,7 @@ export function Lut(props: {
   return (
     <label className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2">
       <span
-        className="truncate text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground"
+        className="truncate text-(length:--text-label) font-medium text-muted-foreground"
         title={GRADE_ABOUT.lut}
       >
         LUT

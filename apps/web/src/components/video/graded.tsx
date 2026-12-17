@@ -118,7 +118,7 @@ export function Graded(props: {
           img()
         ))}
       <span
-        className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase"
+        className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium text-foreground"
         title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
       >
         {!moving && props.compare

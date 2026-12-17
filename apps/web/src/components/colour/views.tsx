@@ -88,7 +88,7 @@ export function ViewTabs(props: { view: View; set: (v: View) => void; g: Grade }
           data-view={v}
           tabIndex={view === v ? 0 : -1}
           className={cn(
-            "h-6 rounded-sm px-2 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
+            "h-7 rounded-sm px-2 text-(length:--text-secondary) font-medium text-muted-foreground outline-none transition-[background-color,color,box-shadow] duration-(--dur-2) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring",
             view === v && "bg-background text-foreground shadow-sm",
           )}
         >

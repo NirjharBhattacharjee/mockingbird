@@ -148,7 +148,7 @@ function Grading() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-muted-foreground"
+              className="text-muted-foreground"
               disabled={off}
               onClick={() => reset(GROUPS[view])}
             >
@@ -159,7 +159,6 @@ function Grading() {
             <Button
               variant={wiping ? "secondary" : "ghost"}
               size="sm"
-              className="h-7"
               aria-pressed={wiping}
               onClick={() => setWiping(!wiping)}
             >
@@ -167,13 +166,7 @@ function Grading() {
             </Button>
             <Compare on={compare} set={setCompare} disabled={!preview.src} />
             {tl.clips.length > 1 && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7"
-                disabled={off}
-                onClick={s.everyClip}
-              >
+              <Button variant="outline" size="sm" disabled={off} onClick={s.everyClip}>
                 <span aria-hidden>Apply to all</span>
                 <span className="sr-only">Apply to every clip</span>
               </Button>
@@ -181,7 +174,7 @@ function Grading() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-muted-foreground"
+              className="text-muted-foreground"
               disabled={off || !graded}
               onClick={() => live(GRADE_DEFAULTS)}
             >
@@ -246,7 +239,7 @@ function Grading() {
                     disabled={k === "reference" && !reference}
                     onClick={() => setAgainst(k)}
                     className={cn(
-                      "h-5 rounded-sm px-1.5 text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                      "h-5 rounded-sm px-1.5 text-(length:--text-label) font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                       against === k && "bg-accent text-foreground",
                     )}
                   >

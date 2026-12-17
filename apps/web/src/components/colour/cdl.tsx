@@ -61,7 +61,7 @@ export function Cdl(props: {
         {ROWS.map(([name, k]) => (
           <div key={k} className="contents">
             <span
-              className="text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground"
+              className="text-(length:--text-label) font-medium text-muted-foreground"
               title={GRADE_ABOUT[`${k}R`]}
             >
               {name}
@@ -74,7 +74,7 @@ export function Cdl(props: {
       </div>
       <div className="flex items-center gap-3">
         <span
-          className="w-16 text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground"
+          className="w-16 text-(length:--text-label) font-medium text-muted-foreground"
           title={GRADE_ABOUT.cdlSat}
         >
           Saturation

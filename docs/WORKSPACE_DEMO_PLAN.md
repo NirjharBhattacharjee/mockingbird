@@ -57,15 +57,18 @@ bounce, and under `prefers-reduced-motion` every duration is 0.
 | `--ease-out` | `cubic-bezier(0.2, 0, 0, 1)` | anything arriving or settling |
 | `--ease-in` | `cubic-bezier(0.4, 0, 1, 1)` | anything leaving |
 
-**Dense, on a 4 px grid.** Controls are 28 px tall in the dock and the
-sidebar, 32 px elsewhere, and 44 px on a coarse pointer as today. The tab
-strip is 32 px, the collapsed rail 48 px, panel padding 12 px. An edge is
-1 px to look at and 8 px to grab, and turns the accent colour on hover.
+**On a 4 px grid.** Controls are 32 px tall, in the dock and the sidebar
+too, and 44 px on a coarse pointer as today. The dock's tab row is 40 px,
+the collapsed rail 48 px, panel padding 16 px (#662). Scrollbars are thin,
+with a thumb in the theme's input colour. An edge is 1 px to look at and
+8 px to grab, and turns the accent colour on hover. The controls inside the
+Colour panel ("Shot in" buttons, sliders, number fields) keep their old size
+until #665.
 
-**Type.** Fixed sizes, no fluid type: 11 px labels (uppercase, 0.04em
-tracking), 12 px secondary, 13 px panel text, 14 px conversation, 16 px
-panel titles, 20 px welcome. Line height 1.4 in panels and 1.6 in the
-conversation. Every number that changes uses `tabular-nums`.
+**Type.** Fixed sizes, no fluid type: 12 px labels in sentence case, 13 px
+secondary (Tailwind's `text-xs` follows it), 14 px panel text, 15 px
+conversation, 16 px panel titles, 20 px welcome. Line height 1.4 in panels
+and 1.6 in the conversation. Every number that changes uses `tabular-nums`.
 
 **One accent** marks selection, focus and the playhead. Red, yellow and
 green mean state only. **It remembers** panel sizes, the open dock tab,

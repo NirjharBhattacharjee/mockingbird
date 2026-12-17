@@ -130,7 +130,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
             aria-label={LONG[k]}
             onClick={() => props.onKind(k)}
             className={cn(
-              "h-5 rounded-sm px-1 text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground transition-colors duration-(--dur-1) hover:text-foreground",
+              "h-5 rounded-sm px-1 text-(length:--text-label) font-medium text-muted-foreground transition-colors duration-(--dur-1) hover:text-foreground",
               kind === k && "bg-accent text-foreground",
             )}
           >

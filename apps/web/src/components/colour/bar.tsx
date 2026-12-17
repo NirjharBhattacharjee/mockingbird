@@ -104,7 +104,7 @@ export function Compare(props: { on: boolean; set: (on: boolean) => void; disabl
     <Button
       variant={props.on ? "secondary" : "ghost"}
       size="sm"
-      className="h-7 select-none"
+      className="select-none"
       aria-pressed={props.on}
       aria-label="Hold to compare"
       disabled={props.disabled}

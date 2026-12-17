@@ -112,9 +112,7 @@ export function Easy(props: {
     <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-6 gap-y-3">
       <div className="grid w-[19rem] max-w-full content-start gap-3">
         <section className="grid gap-1.5">
-          <h4 className="text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground">
-            Shot in
-          </h4>
+          <h4 className="text-(length:--text-label) font-medium text-muted-foreground">Shot in</h4>
           <Chips
             label="Shot in"
             options={GRADE_INPUTS}
@@ -140,9 +138,7 @@ export function Easy(props: {
         </section>
       </div>
       <section className="grid w-[18rem] max-w-full content-start gap-1.5" aria-label="Look">
-        <h4 className="text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground">
-          Look
-        </h4>
+        <h4 className="text-(length:--text-label) font-medium text-muted-foreground">Look</h4>
         <div role="toolbar" aria-label="Look" className="grid grid-cols-5 gap-1.5">
           {looks.map((l) => {
             const on = g.look === l;
@@ -154,7 +150,7 @@ export function Easy(props: {
                 disabled={props.disabled}
                 title={on ? `${LOOK_NAMES[l]}: click again for no look` : LOOK_NAMES[l]}
                 onClick={() => pick({ look: on ? "" : l })}
-                className="group grid gap-1 text-left outline-none disabled:opacity-50"
+                className="group grid content-start gap-1 text-left outline-none disabled:opacity-50"
               >
                 <span
                   className={cn(
@@ -172,7 +168,7 @@ export function Easy(props: {
                 </span>
                 <span
                   className={cn(
-                    "truncate text-(length:--text-label)",
+                    "text-(length:--text-label) leading-tight",
                     on ? "text-foreground" : "text-muted-foreground",
                   )}
                 >

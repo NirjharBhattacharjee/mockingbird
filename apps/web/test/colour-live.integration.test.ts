@@ -145,7 +145,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       await page.until(`document.querySelector("[data-live]")?.closest(".invisible") === null`);
       await page.until(`!document.querySelector('img[data-graded="after"]')`);
       await page.until(`Number(${LIVE}.dataset.at) > 2.2`, 10_000);
-      expect(await page.eval<string>(`document.body.innerText`)).toContain("LIVE");
+      // The badge itself: the project is called "Live" too.
+      expect(
+        await page.eval<string>(`document.querySelector('[title^="Colour only"]')?.textContent`),
+      ).toBe("Live");
 
       // An insert that fills the frame, from 3 s: the live view steps aside under it.
       await page.eval(`document.querySelector("video").pause()`);

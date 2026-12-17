@@ -60,10 +60,10 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
       )}
       {s.conflicts.length > 0 && !s.off && (
         <>
-          <Button size="sm" className="h-7" onClick={() => s.resolve(true)}>
+          <Button size="sm" onClick={() => s.resolve(true)}>
             Keep mine
           </Button>
-          <Button variant="outline" size="sm" className="h-7" onClick={() => s.resolve(false)}>
+          <Button variant="outline" size="sm" onClick={() => s.resolve(false)}>
             Use the agent's
           </Button>
         </>
@@ -72,7 +72,6 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
         <Button
           variant="outline"
           size="sm"
-          className="h-7"
           disabled={thread.running}
           onClick={() => setKeeping(true)}
         >
@@ -83,20 +82,14 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 text-muted-foreground"
+          className="text-muted-foreground"
           disabled={s.off || hand.busy}
           onClick={s.discard}
         >
           Discard
         </Button>
       )}
-      <Button
-        size="sm"
-        className="h-7"
-        disabled={!s.canSave}
-        title="Save grade (⌘S or Ctrl+S)"
-        onClick={s.save}
-      >
+      <Button size="sm" disabled={!s.canSave} title="Save grade (⌘S or Ctrl+S)" onClick={s.save}>
         Save grade
       </Button>
       <Ask

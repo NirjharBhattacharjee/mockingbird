@@ -86,7 +86,7 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
             <Button
               variant="ghost"
               size="icon-sm"
-              className="size-7"
+              className="size-8"
               aria-label="Close the dock"
               title="Close the dock (⌘J or Ctrl+J)"
               onClick={() => set({ dock: false })}
