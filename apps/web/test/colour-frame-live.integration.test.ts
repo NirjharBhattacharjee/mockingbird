@@ -12,7 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, rendered } from "./browser.ts";
 
 /**
  * The colour tab's live view and still against the render (#633), on one
@@ -108,10 +108,9 @@ const reload = async (page: Page) => {
   await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
 };
 const renderDraft = async (page: Page) => {
+  const before = await page.eval<string>(`document.querySelector("video")?.src ?? ""`);
   await page.click("Render a preview", "button:not(:disabled)");
-  await page.until(`!document.body.innerText.includes("from before the last change")`, 120_000);
-  await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
-  await page.until(`document.querySelector("video")?.readyState >= 1`, 60_000);
+  await page.until(rendered(before), 120_000);
 };
 
 /** The paused still at 1 s, as the page shows it in the render's 9:16 box, against the render's frame. */
