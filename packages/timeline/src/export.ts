@@ -237,18 +237,18 @@ function spaced(items: { from: number; to: number; clip: unknown }[], fps: numbe
 }
 
 /**
- * `info`, with a still picture given a length: ffprobe says 0 or one frame,
- * and an editor rejects a clip longer than its media. As long as the cut is
- * long enough for any insert of it (#257).
+ * `info`, with a still picture given a length: ffprobe says 0 or one frame, and an editor rejects a
+ * clip past its media's end. The cut plus the most any insert starts in, so every insert fits (#257).
  */
-const stills =
-  (cut: Compiled, info: (path: string) => Source) =>
-  (path: string): Source => {
+const stills = (cut: Compiled, info: (path: string) => Source) => {
+  const seconds = cut.length + Math.max(0, ...cut.inserts.map((i) => i.trimmed ?? 0));
+  return (path: string): Source => {
     const s = info(path);
     return /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(path)
-      ? { ...s, seconds: Math.max(s.seconds, cut.length) }
+      ? { ...s, seconds: Math.max(s.seconds, seconds) }
       : s;
   };
+};
 
 /** `cut` as an OpenTimelineIO timeline (JSON), and what it leaves out. */
 export function toOtio(

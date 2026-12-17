@@ -268,3 +268,25 @@ test("a trimmed insert's media starts at `trimmed`, an untrimmed one at 0 (#648)
     'offset="30/30s" start="0s" duration="30/30s" srcEnable="video"',
   );
 });
+
+test("a trimmed still's media is long enough for where it starts (#648)", () => {
+  const cut = compile(
+    check({
+      version: 1,
+      clips: [{ id: "c1", path: "/m/a.mp4", from: 1.5, to: 4 }],
+      inserts: [{ id: "b1", path: "/m/b.png", from: 0, to: 2.5, trimmed: 1.5 }],
+      audio: [],
+    }),
+    "/m",
+  );
+  const info = (p: string) =>
+    p.endsWith(".png") ? { ...source, audio: false, seconds: 0 } : source;
+  const png = JSON.parse(toOtio(cut, "cut", 30, info).text).tracks.children[1].children[0];
+  const { start_time, duration } = png.source_range;
+  expect(start_time.value + duration.value).toBeLessThanOrEqual(
+    png.media_references.DEFAULT_MEDIA.available_range.duration.value,
+  );
+  expect(toFcpxml(cut, "cut", "1280x720", 30, info).text).toMatch(
+    /name="b.png" start="0s" duration="120\/30s"/,
+  );
+});
