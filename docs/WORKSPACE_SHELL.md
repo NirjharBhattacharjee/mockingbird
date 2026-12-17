@@ -51,10 +51,11 @@ desktop app starts the engine on a new port each launch and a browser
 keeps local storage per port. A change is sent 400 ms after the last one,
 so a drag is one save. A save carries only the names this window changed
 (`null` takes one off), and the engine sets them on what it holds in one
-step, so two windows saving at once each keep theirs. A save that fails is
-sent again on its own, 800 ms later and twice as long each time up to
-30 s. Settings says "Saved" only once the engine answered, and says so
-when it didn't; a pick there is built on the latest look, so a font
+step, so two windows saving at once each keep theirs. A save that gets no
+answer is sent again on its own, 800 ms later and twice as long each time
+up to 30 s. One the engine refuses (over 16 KB) isn't: its names go with
+the next change. Settings says "Saved" only once the engine answered, and
+says so when it didn't or refused; a pick there is built on the latest look, so a font
 another window chose since isn't written back. Local storage keeps a copy, read before
 anything is drawn so the theme doesn't flash; the engine's object wins
 once it answers, and the page waits at most a second for it. The layout

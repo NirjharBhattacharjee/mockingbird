@@ -203,8 +203,9 @@ SQLite, so it's the same day the page shows. Usage is reported, never used
 to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 
 The page's settings (theme, font, layout) are one row (#536), saved
-through `PATCH /api/prefs`, which sets the names it's given on the row. The desktop app starts the engine on a new port
-each launch and a page's own storage is kept per port, so they live here.
+through `PATCH /api/prefs`, which sets the names it's given on the row.
+The desktop app starts the engine on a new port each launch and a page's
+own storage is kept per port, so they live here.
 `library-at:<project id>` holds when each of a project's library files came
 in, by its path from the project's folder, so a rename keeps it (#570). A
 file with no entry goes by when its entry last changed. `picks` holds the

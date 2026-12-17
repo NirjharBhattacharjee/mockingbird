@@ -61,6 +61,12 @@ export function Settings({
                   mockingbird didn't answer. Trying again.
                 </>
               )}
+              {saved?.state === "refused" && (
+                <>
+                  <CircleAlert className="size-3.5 text-destructive" aria-hidden /> Not saved:
+                  mockingbird couldn't save these settings.
+                </>
+              )}
             </span>
           </div>
           <DialogDescription>

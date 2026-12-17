@@ -16,8 +16,11 @@ export const SAVE_AFTER = 400;
 /** The longest a failed save waits before it's sent again; the wait doubles up to this. */
 export const RETRY_MAX = 30_000;
 
-/** Whether the engine took the last save, for the Settings dialog to say so. */
-export type SaveState = "saved" | "failed";
+/**
+ * Whether the engine took the last save, for the Settings dialog to say so: `failed` when it
+ * didn't answer (it's sent again), `refused` when it said no, as to settings over 16 KB.
+ */
+export type SaveState = "saved" | "failed" | "refused";
 const told = new Set<(s: SaveState) => void>();
 export function onSave(fn: (s: SaveState) => void): () => void {
   told.add(fn);
@@ -79,8 +82,9 @@ globalThis.addEventListener?.("storage", (e) => {
 /**
  * Saves only what this window changed, and the engine sets those names on
  * what it has now, so a window with an old copy (or none) can't wipe
- * another's settings (#558). A save that fails is sent again, waiting
- * twice as long each time.
+ * another's settings (#558). A save that gets no answer is sent again,
+ * waiting twice as long each time. One the engine refuses isn't: the same
+ * save would be refused again, so its names wait for the next change.
  */
 async function send() {
   if (!remote || dirty.size === 0 || sending) return;
@@ -102,9 +106,14 @@ async function send() {
     sending = false;
     if (dirty.size > 0) schedule();
     else for (const fn of told) fn("saved");
-  } catch {
-    // The engine is away or refused: the names stay dirty and go again later.
+  } catch (err) {
+    // The names stay dirty: a refused save goes with the next change, an unanswered one later.
     sending = false;
+    const status = (err as { status?: number }).status ?? 0;
+    if (status >= 400 && status < 500) {
+      for (const fn of told) fn("refused");
+      return;
+    }
     failures++;
     for (const fn of told) fn("failed");
     schedule(Math.min(SAVE_AFTER * 2 ** failures, RETRY_MAX));

@@ -183,3 +183,28 @@ test("a failed save says so and goes again on its own, then says saved (#558)", 
   expect(said).toEqual(["failed", "saved"]);
   expect(e.held).toEqual({ theme: "latte" });
 });
+
+test("a save the engine refuses says so and isn't sent again until the next change (#558)", async () => {
+  const e = engine({});
+  const merge = e.mergePrefs;
+  let tries = 0;
+  e.mergePrefs = (p) => {
+    tries++;
+    return p.big != null
+      ? Promise.reject(Object.assign(new Error("too big"), { status: 413 }))
+      : merge(p);
+  };
+  const said: SaveState[] = [];
+  onSave((s) => said.push(s));
+  await loadPrefs(e);
+  setPref("big", "x");
+  await later(SAVE_AFTER + 50);
+  expect(said).toEqual(["refused"]);
+  // No retry on its own: the same save would be refused again.
+  await later(3 * SAVE_AFTER);
+  expect(tries).toBe(1);
+  setPref("big", null);
+  await later(SAVE_AFTER + 50);
+  expect(said).toEqual(["refused", "saved"]);
+  expect(tries).toBe(2);
+});
