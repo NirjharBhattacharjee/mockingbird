@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
+import { adoptProject } from "./adopt.ts";
 import { importFile, KINDS, type Kind, library } from "./library.ts";
-import { adoptProject, createProject, findProject, videos, workspaceDb } from "./projects.ts";
+import { createProject, findProject, videos, workspaceDb } from "./projects.ts";
 
 const USAGE = `Usage: mockingbird projects [command]
 

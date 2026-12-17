@@ -19,10 +19,10 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
 import { newThread, projectId, threads, versions } from "@mockingbird/versions";
+import { adoptProject } from "../src/workspace/adopt.ts";
 import { importFile, kindOf, library } from "../src/workspace/library.ts";
 import {
   addVideo,
-  adoptProject,
   createProject,
   findProject,
   threadsHome,
