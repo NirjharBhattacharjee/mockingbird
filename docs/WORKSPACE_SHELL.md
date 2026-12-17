@@ -213,6 +213,12 @@ side thread never shows in a project's thread list, in Settled or as what a
 new window opens (`lib/last.ts`), and it's called the side chat, never by
 its numbered title. Its draft is kept per thread like any other.
 
+A project has at most one side chat, settled or not. A settled one isn't
+listed in Settled, and the Chat tab doesn't show it. The next time the tab
+shows its project and asks for the side chat, the engine brings that one
+back with its messages (`workspace/side-chat.ts`) rather than making a
+second.
+
 ## 5. Timeline tab
 
 Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
