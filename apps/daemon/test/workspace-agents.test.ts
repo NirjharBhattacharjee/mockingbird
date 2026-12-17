@@ -161,3 +161,20 @@ test("a saved model or effort the agent no longer offers is left to its default"
   old(second.id, { effort: "ultra" });
   expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: undefined });
 });
+
+// A shell script stands in for a slow agent; Windows runs none.
+test.skipIf(process.platform === "win32")(
+  "the agents view doesn't wait for a slow agent's version the first time it's opened (#570)",
+  async () => {
+    writeFileSync(join(bin, claude), "#!/bin/sh\nsleep 0.6\necho 'Claude Code 2.1.0'\n");
+    chmodSync(join(bin, claude), 0o755);
+    const { call } = await setup();
+    await Bun.sleep(900); // the page is opened a moment after the engine starts
+    const t = performance.now();
+    const report = (await call("/api/agents")).json as {
+      agents: { id: string; version?: string }[];
+    };
+    expect(performance.now() - t).toBeLessThan(300);
+    expect(report.agents.find((a) => a.id === "claude")?.version).toBe("2.1.0");
+  },
+);

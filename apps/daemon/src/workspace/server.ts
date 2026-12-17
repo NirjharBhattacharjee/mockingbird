@@ -64,6 +64,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
 
   const agents = o.agents ?? defaultAgents();
   const about = agentsView(ws, agents);
+  about.warm();
   const calls = engineCalls();
   const ctx: Context & { home: string; probe?: Probe; ask: AskEngine; fixLimitMs?: number } = {
     home,
