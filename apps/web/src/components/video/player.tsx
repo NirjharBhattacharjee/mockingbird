@@ -173,7 +173,8 @@ export function Player(props: {
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
         {!graded.playing && <Graded {...graded} controls />}
-        {of && !graded.graded && (
+        {/* Over a render older than the timeline, the marks would be of things it doesn't show (#569). */}
+        {of && !graded.graded && !shown.stale && (
           <Picture
             player={props.player}
             render={shown.url + shown.name}

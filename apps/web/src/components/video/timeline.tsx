@@ -88,6 +88,24 @@ export function TimelineView(props: {
       el.scrollLeft = anchor.current.share * el.scrollWidth - anchor.current.inset;
     anchor.current = undefined;
   }, [zoom]);
+  // Zoomed in and playing, the view turns a page as the playhead passes its right edge (#569).
+  // Only from inside the view: one the person scrolled away from the playhead stays where it is.
+  const was = useRef(props.time);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it follows the playhead, and reads the rest as it is then.
+  useEffect(() => {
+    const el = scroller.current;
+    const row = el?.querySelector('[data-row="Clips"]');
+    const before = was.current;
+    was.current = props.time;
+    if (!el || !row || !tl || zoom <= 1 || props.player?.current?.paused !== false) return;
+    const box = row.getBoundingClientRect();
+    const x = (t: number) =>
+      box.left - el.getBoundingClientRect().left + el.scrollLeft + (t / tl.length) * box.width;
+    const edge = el.scrollLeft + el.clientWidth;
+    // A tenth of the view stays behind it, so what just played is still in sight.
+    if (x(before) <= edge && x(props.time) > edge)
+      el.scrollLeft = x(props.time) - el.clientWidth / 10;
+  }, [props.time]);
   // A notice is about the key just pressed, and goes after a few seconds.
   useEffect(() => {
     if (!notice) return;

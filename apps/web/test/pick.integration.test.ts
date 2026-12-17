@@ -25,9 +25,16 @@ const mark = (kind: string, id: string) => q(`[data-mark="${kind}"][data-id="${i
 const pressed = (page: Page, el: string) =>
   page.eval<string>(`${el}?.getAttribute("aria-pressed") ?? ""`);
 const bar = (row: string, label: string) => q(`[data-row="${row}"] button[aria-label^="${label}"]`);
-/** Waits for one more version than `before`, which is how a change that was made shows. */
-const saved = (page: Page, before: number) =>
-  page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+/**
+ * Waits for one more version than `before`, and for its preview: until it's made, the picture
+ * shown is of the edit before, and nothing in it can be selected (#569).
+ */
+const saved = async (page: Page, before: number) => {
+  await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+  await page.until(
+    `!${PANEL}.querySelector('[role="progressbar"]') && ${PANEL}.querySelector("[data-picture]")`,
+  );
+};
 type Box = { x: number; y: number; w: number; h: number };
 /** Where an element is on the page, in pixels. */
 const rect = (page: Page, el: string) =>
