@@ -13,9 +13,10 @@ captions can be set in a font there, by its file's name: #396), each with
 its name, size, length (footage and music), when it came in (kept through a
 rename, #570) and address,
 and the project's finished videos, its own and its threads', newest first:
-the full renders `render` saved (`-render-N`) and their copies in `renders/`.
-A draft, a look board, a motion clip or any other video in the folder isn't
-one (#570), nor is a render saved under a name the agent chose. One made in a thread says which and is served by its
+every video in the folder but what the engine makes on the way to one. A
+draft, a look board (`-board-N`) or a motion clip (`-motion-N`) isn't one
+(#570), and a sound-only `.m4a` isn't a video. A board or clip saved under
+a name the agent chose is listed. One made in a thread says which and is served by its
 routes; copied to `renders/` (same size, time, ends) it's listed once, as the project's.
 `POST /api/projects/:id/library` takes `{ files }`, full paths on this
 computer, and brings each in with the same import `mockingbird projects

@@ -335,24 +335,39 @@ test("the project's full renders are its finished videos, newest first", async (
   expect((await get(`${at}/thumb?path=footage%2Fa.mp4`)).status).toBe(404);
 });
 
-test("a look board, a motion clip or the person's own video isn't a finished video (#570)", async () => {
+test("a look board, a motion clip or a draft isn't a finished video, a render of any name is (#570)", async () => {
   const { get, project, at, list, dir } = await start();
   const mp4 = (fill: string) => `\0\0\0\x0c${fill}\0\0\0\x08moov`;
   const film = join(project.dir, "videos", "Film");
   writeFileSync(join(film, "project-render-1.mp4"), mp4("ftypone "));
+  writeFileSync(join(film, "launch.mp4"), mp4("ftyplnch")); // render's `out`, named by the agent
+  writeFileSync(join(film, "demo.mp4"), mp4("ftypdemo")); // screen_render's required `out`
+  writeFileSync(join(film, "talk-short-1.mp4"), mp4("ftypshrt"));
   writeFileSync(join(film, "calm-board-1.mp4"), mp4("ftypbord"));
-  writeFileSync(join(project.dir, "holiday.mp4"), mp4("ftypmine"));
-  mkdirSync(join(project.dir, "clips"), { recursive: true });
-  writeFileSync(join(project.dir, "clips", "intro.mp4"), mp4("ftypclip"));
+  writeFileSync(join(film, "title-motion-1.mp4"), mp4("ftypmoti"));
+  writeFileSync(join(film, "project-draft-1.mp4"), mp4("ftypdraf"));
+  writeFileSync(join(film, "project-sound-1.m4a"), mp4("ftypsnd "));
   const thread = join(dir, "videos", "Film");
-  writeFileSync(join(thread, "title-card.mp4"), mp4("ftypmoti"));
+  writeFileSync(join(thread, "intro-motion-2.mp4"), mp4("ftypmot2"));
   writeFileSync(join(thread, "calm-board-2.mp4"), mp4("ftypbor2"));
   const { finished } = await list();
-  expect(finished.map((f) => f.name)).toEqual(["videos/Film/project-render-1.mp4"]);
-  // Not served as one either.
+  expect(finished.map((f) => f.name).sort()).toEqual(
+    ["demo.mp4", "launch.mp4", "project-render-1.mp4", "talk-short-1.mp4"].map(
+      (n) => `videos/Film/${n}`,
+    ),
+  );
   const video = (name: string) => get(`${at}/video?name=${encodeURIComponent(name)}`);
-  expect((await video("holiday.mp4")).status).toBe(404);
-  expect((await video("videos/Film/calm-board-1.mp4")).status).toBe(404);
+  for (const n of ["demo.mp4", "launch.mp4", "talk-short-1.mp4"]) {
+    expect((await video(`videos/Film/${n}`)).status).toBe(200);
+  }
+  for (const n of [
+    "calm-board-1.mp4",
+    "title-motion-1.mp4",
+    "project-draft-1.mp4",
+    "project-sound-1.m4a",
+  ]) {
+    expect((await video(`videos/Film/${n}`)).status).toBe(404);
+  }
 });
 
 test("a full render made in a thread is a finished video too, with the thread it's from", async () => {
