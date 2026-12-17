@@ -16,12 +16,29 @@ const whole = (dir: string, effects?: Record<string, unknown>[]) =>
     if (typeof e.file === "string") e.file = resolve(dir, e.file);
   });
 
+/** `p`'s paths made whole from `dir`, the project file's folder, so it renders from any folder. */
+export function wholePaths(p: Project, dir: string): Project {
+  for (const x of [...p.clips, ...p.inserts]) {
+    x.path = resolve(dir, x.path);
+    whole(dir, x.effects);
+  }
+  for (const x of p.adjust ?? []) whole(dir, x.effects);
+  for (const w of p.words ?? []) w.path = resolve(dir, w.path);
+  if (p.look?.file) p.look.file = resolve(dir, p.look.file);
+  return p;
+}
+
 /**
  * `p` from `at` seconds into its finished video, for `seconds`, its paths made whole
- * from `dir`, the project file's folder, so it renders from any folder. Undefined when
- * no clip is on screen then.
+ * from `dir`. `from` is where the excerpt starts in the finished video, `at` itself
+ * but near a clip's end. Undefined when no clip is on screen then.
  */
-export function excerpt(p: Project, at: number, dir: string, seconds = 0.2): Project | undefined {
+export function excerpt(
+  p: Project,
+  at: number,
+  dir: string,
+  seconds = 0.2,
+): { project: Project; from: number } | undefined {
   const start = starts(p).at;
   // In a transition two clips overlap; the later one is what's coming, as `shotAt` has it.
   const c = p.clips.findLast((x) => {
@@ -36,6 +53,13 @@ export function excerpt(p: Project, at: number, dir: string, seconds = 0.2): Pro
   const from = Math.max(c.from, to - seconds * speed);
   const q = structuredClone(p);
   q.audio = [];
+  // Tied to another clip, it may run on into this one (#635): timed on the whole video, it stays.
+  for (const x of [...q.texts, ...q.inserts, ...(q.adjust ?? [])] as Laid[]) {
+    if (!x.clip || x.clip === c.id) continue;
+    const s = start.get(x.clip) ?? 0;
+    [x.from, x.to] = [x.from + s, x.to + s];
+    delete x.clip;
+  }
   // Timed on the whole video, these would land elsewhere once the clips ahead are gone.
   const loose = [...q.texts, ...q.inserts, ...(q.adjust ?? [])].filter((x: Laid) => !x.clip);
   q.texts = q.texts.filter((x) => x.clip);
@@ -56,13 +80,6 @@ export function excerpt(p: Project, at: number, dir: string, seconds = 0.2): Pro
     const ms = (n: number) => Math.round(n * 1000) / 1000;
     (list as Laid[]).push({ ...x, from: ms(f), to: ms(t) });
   }
-  for (const x of [...cut.clips, ...cut.inserts]) {
-    x.path = resolve(dir, x.path);
-    whole(dir, x.effects);
-  }
   if (!cut.adjust?.length) delete cut.adjust;
-  for (const x of cut.adjust ?? []) whole(dir, x.effects);
-  for (const w of cut.words ?? []) w.path = resolve(dir, w.path);
-  if (cut.look?.file) cut.look.file = resolve(dir, cut.look.file);
-  return cut;
+  return { project: wholePaths(cut, dir), from: when };
 }

@@ -16,6 +16,13 @@ test("a project render names the arguments it would ignore", () => {
   ).toThrow("drop `clips`, `vertical`.");
 });
 
+test("a project render takes `captions`, drawn in place of its own (#635)", async () => {
+  // Past the argument check: it's the missing project that stops it.
+  await expect(render.run({ project: "/nowhere/p.json", captions: "" })).rejects.toThrow(
+    "No project at",
+  );
+});
+
 test("a clip with no `from` or `to` says which", () => {
   expect(() => render.run({ path: "/a.mp4", clips: [{ from: 0, to: 1 }, { to: 2 }] })).toThrow(
     "clips[1] has no `from`: give it in seconds",

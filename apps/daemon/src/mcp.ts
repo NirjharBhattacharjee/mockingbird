@@ -2021,6 +2021,8 @@ async function renderProject(
   draft = false,
   soundOnly = false,
   progress?: Fraction,
+  /** SRT in place of the captions the project's words make (#635). */
+  given?: string,
 ) {
   const { project, created } = load(file);
   if (created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
@@ -2051,11 +2053,13 @@ async function renderProject(
   }
   // The sound alone needs nothing drawn, so nothing is transcribed for captions.
   const said =
-    cut.captions && !soundOnly
-      ? await cutCaptions(cut, log, cut.captions, project.transcription, (d, t) =>
-          progress?.(t ? (d / t) * (PREPARING / 2) : 0),
-        )
-      : undefined;
+    given !== undefined
+      ? given
+      : cut.captions && !soundOnly
+        ? await cutCaptions(cut, log, cut.captions, project.transcription, (d, t) =>
+            progress?.(t ? (d / t) * (PREPARING / 2) : 0),
+          )
+        : undefined;
   // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
   const clips = draft ? await proxied(cut.clips) : cut.clips;
   const source = await probe(first);
@@ -2137,7 +2141,7 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           project: {
             type: "string",
             description:
-              "Absolute path to a project file from `edit`. Takes the place of everything else but `out`, `draft` and `soundOnly`, and giving any of the rest with it is an error; the video goes beside it as <name>-render-N.mp4",
+              "Absolute path to a project file from `edit`. Takes the place of everything else but `out`, `draft`, `soundOnly` and `captions` (SRT drawn in place of the captions its words make), and giving any of the rest with it is an error; the video goes beside it as <name>-render-N.mp4",
           },
           path,
           clips: {
@@ -2288,7 +2292,8 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           projectOnly(a);
           const soundOnly = !!(a.soundOnly ?? a.sound);
           const at = resolve(String(a.project));
-          return renderProject(at, log, out, !!a.draft, soundOnly, progress);
+          const given = a.captions === undefined ? undefined : String(a.captions);
+          return renderProject(at, log, out, !!a.draft, soundOnly, progress, given);
         }
         if (a.path === undefined) throw new Error("Give a `project`, or a `path` and `clips`.");
         return render(

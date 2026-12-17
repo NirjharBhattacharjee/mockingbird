@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scripted } from "@mockingbird/agents";
@@ -124,5 +124,16 @@ describe.skipIf(!Bun.which("ffmpeg"))("a layout change's pictures", () => {
     const url = (await latest())?.after ?? "";
     expect((await get(url.replace(/file=[^&]+/, "file=..%2Fx.json"))).status).toBe(404);
     expect((await get(url.replace(/v=[^&]+/, "v=nope"))).status).toBe(404);
+  }, 60_000);
+
+  test("a frame drawn from footage changed since its version says so (#635)", async () => {
+    const { dir, mine, latest } = await thread();
+    edit(mine, [{ op: "set", id: "c1", zoom: 1.2 }]);
+    saveVersion(dir);
+    expect((await latest())?.footageChanged).toBeUndefined();
+    // The footage is replaced after the version was saved.
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(folder, "footage", "a.mp4"), later, later);
+    expect((await latest())?.footageChanged).toBe(true);
   }, 60_000);
 });

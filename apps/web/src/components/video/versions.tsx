@@ -194,6 +194,11 @@ function Card(props: {
           <li key={n} className="grid gap-1.5">
             <Pictures change={c} onCompare={() => props.onCompare(c)} />
             {!echoes(v) && <p className="text-sm">{c.text}</p>}
+            {c.footageChanged && (
+              <p className="text-xs text-muted-foreground">
+                Footage changed since this version: the picture shows it as it is now.
+              </p>
+            )}
           </li>
         ))}
       </ul>

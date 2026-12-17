@@ -62,7 +62,13 @@ export type Output = {
 export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };
 
 /** One change in a sentence, with the frame that shows it before and after, when there is one. */
-export type Changed = { text: string; before?: string; after?: string };
+export type Changed = {
+  text: string;
+  before?: string;
+  after?: string;
+  /** The footage a frame of the composed video is drawn from changed after its version (#635). */
+  footageChanged?: boolean;
+};
 
 /** A video's timeline, read from its project file. */
 export type Timeline = Captioned & {

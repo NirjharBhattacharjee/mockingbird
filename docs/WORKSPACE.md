@@ -198,7 +198,15 @@ instead (#608): the route `frame?v=&file=&at=&w=` reads the version's project
 file from git, cuts it down to the clip on screen then, trimmed to 0.2 s, with
 what's laid over it and no sound (`excerpt` in packages/timeline), and the
 engine renders that as a draft in a temp folder, one at a time, unless the
-page asking has gone. The JPEG is kept with the stills, under the version, the
+page asking has gone. What's laid over it includes a text or overlay tied to
+an earlier clip that runs on into this one (#635). With captions on, the
+engine's `captions` for the whole version gives the lines on screen in those
+0.2 s, every word of each, and the draft draws those in place of the few
+words said in the excerpt (#635); it hears every clip's source, from the word
+cache when it's there. The footage isn't versioned: a frame is drawn from the
+files on disk now, and when the clip's file changed after the version was
+saved the card says "Footage changed since this version" under its pictures
+(`footageChanged`). The JPEG is kept with the stills, under the version, the
 moment and the size and time of each file it draws from (footage, overlay,
 look), so a file replaced at the same path gets a new frame. The look gate
 holds as for any render, checked before the engine starts: a video whose look
