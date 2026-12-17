@@ -130,19 +130,18 @@ expects a video-range file, as cameras write; a file tagged full range
 isn't handled yet (#620).
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
-`footage_type.py`) reads it from the picture's shape, and `scopes` reports
-it. Four signs of log, on luma as lut3d sees it: blacks above 0.03, the 99th
-percentile under 0.80, the 1st to 99th under 0.55 apart, mean purity
-`1 − min/max` under 0.35. Under three of them it's Rec.709. With three or
-four and the median past 0.52 of the way from the 1st percentile to the
-99th, it's log: a log curve spends its code values on the shadows, which no
-linear remap of Rec.709 does (it stays at 0.45). With three or four and a
-median lower than that, a very flat Rec.709 grade and underexposed log
-measure the same, so it's ambiguous and the user says which.
-color-grade-ai's black sign is 0.06 on its own synthetic log (the code
-value over 1023); as a player shows it, S-Log3 and LogC3 black sit at 0.036,
-so that threshold called them Rec.709 from grey up. The scene in
-`packages/grade/test/scenes.ts`, through each curve's inverse:
+`footage_type.py`) reads it from the picture's shape, and `scopes` reports it.
+Four signs of log, on luma as lut3d sees it: blacks above 0.03, the 99th
+percentile under 0.80, the 1st to 99th under 0.55 apart, mean purity `1 −
+min/max` under 0.35. Under three of them it's Rec.709. With three or four and
+the median past 0.52 of the way from the 1st percentile to the 99th, it's log:
+a log curve spends its code values on the shadows, which no linear remap of
+Rec.709 does (it stays at 0.45). With three or four and a median lower than
+that, a very flat Rec.709 grade and underexposed log measure the same, so it's
+ambiguous and the user says which. color-grade-ai's black sign is 0.06 on its
+own synthetic log (the code value over 1023); as a player shows it, S-Log3 and
+LogC3 black sit at 0.036, so that threshold called them Rec.709 from grey up.
+The scene in `packages/grade/test/scenes.ts`, through each curve's inverse:
 
 | Input | 2 stops under | 1 under | At grey | 1 over | 2 over |
 |---|---|---|---|---|---|
@@ -162,15 +161,16 @@ colour settings (not the finishing, which isn't in the LUT) and its library
 LUT's contents, so a LUT saved again under its name bakes again. The files
 are about 1 MB each (8 MB at 65 points) and stay for the system to clear.
 
-`gradeFilter` puts it on the picture with the YUV matrix spelled out
-(Rec.2020 for `applelog`, Rec.709 for the rest), at 16 bits a channel, and
-back to BT.709 YUV, labelled so. A grade with a hue curve (`hueHue`,
-`hueSat` or `hueLuma`) bakes 65 points a side, read with tetrahedral
-interpolation; every other grade bakes 33, trilinear, so a render made
-before #560 doesn't change.
+`gradeFilter` puts it on the picture with the YUV matrix spelled out (Rec.2020
+for `applelog`, Rec.709 for the rest), at 16 bits a channel, and back to
+BT.709 YUV, labelled so. A grade with a hue curve (`hueHue`, `hueSat` or
+`hueLuma`) bakes 65 points a side, read with tetrahedral interpolation; every
+other grade bakes 33, trilinear, so a render made before #560 doesn't change.
 
 How far the LUT is from `gradePixel` itself, ΔE2000 over 10⁵ seeded random
-colours (p99, max), and the bake on this Mac (Apple Silicon):
+colours (p99, max), and the bake on this Mac (Apple Silicon) as of #560; since
+#619 a point's bake has no array `map` or closure and makes the same bytes
+about twice as fast (`rec709` 33³ 19 → 13 ms, `hueSat` 65³ 473 → 253 ms):
 
 | Grade | 33³ trilinear | 33³ tetrahedral | 65³ trilinear | 65³ tetrahedral | Bake 33³, 65³ |
 |---|---|---|---|---|---|
@@ -180,11 +180,6 @@ colours (p99, max), and the bake on this Mac (Apple Silicon):
 | Strong wheels and vibrance | **0.81**, 2.9 | 0.70, 2.8 | 0.31, 2.2 | 0.26, 2.2 | 65, 467 ms |
 | Old `rec709` grade (gain, contrast, curve) | **0.39**, 1.7 | 0.37, 1.7 | 0.16, 0.8 | 0.14, 0.8 | 21, 161 ms |
 | Every stage on, `slog3` | **6.19**, 22.9 | 5.19, 24.0 | 3.08, 14.4 | 2.26, 12.5 | 83, 526 ms |
-
-The bake times are from #560. Since #619 a point goes through no array
-`map` or closure and the bake makes the same bytes, about twice as fast:
-a plain `rec709` grade at 33³ from 19 to 13 ms, a `hueSat` curve at 65³ from
-473 to 253 ms.
 
 A `hueLuma` bump of 0.4 stays over 1 at 33 points even 0.2 wide (1.18), so
 any hue curve takes the fine LUT. A log input is over 1 at every size: its
