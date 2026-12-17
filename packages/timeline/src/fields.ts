@@ -23,6 +23,9 @@ function oneFile(a: unknown, b: unknown, base?: string): boolean {
   const whole = (p: string) => /^([a-z]:)?\//i.test(p);
   // An older project named footage from the thread's top folder: `footage/talk.mp4` there is
   // `../../footage/talk.mp4` from `videos/Film/`, as `edit` mends it (#568).
+  // ponytail: read from the path alone. An old `footage/talk.mp4` that meant the thread's
+  // `videos/Film/footage/talk.mp4`, swapped on purpose for the top folder's file, reads as no
+  // change. Telling them apart needs the version's files, which this package doesn't read.
   const top = (p: string, q: string) =>
     !p.startsWith("../") && q.startsWith("../") && posix.join(base ?? "", q) === posix.normalize(p);
   if (!whole(x) && !whole(y)) return base !== undefined && (top(x, y) || top(y, x));

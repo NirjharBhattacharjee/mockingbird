@@ -144,6 +144,7 @@ test("a project file with any name, anywhere under the project, is described", (
   expect(changes(dir, "root", first?.id ?? "")[0]?.after).toEqual({
     path: join("footage", "a.mp4"),
     t: 0,
+    at: 0,
   });
 });
 

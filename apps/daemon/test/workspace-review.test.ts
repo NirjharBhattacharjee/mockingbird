@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -158,6 +158,22 @@ describe.skipIf(!Bun.which("ffmpeg"))("a still past the last frame", () => {
     expect(await still(folder, low, 2.9, 160, "null")).toBeString();
     // And the last frame's own time is that frame, as before.
     expect(await still(folder, low, 2, 160)).toBeString();
+  });
+
+  test("is remembered, so asking again runs neither ffmpeg nor ffprobe (#608)", async () => {
+    const low = join(folder, "low.mp4");
+    const spawn = spyOn(Bun, "spawn");
+    try {
+      const first = await still(folder, low, 2.95, 120);
+      const runs = spawn.mock.calls.length;
+      spawn.mockClear();
+      expect(await still(folder, low, 2.95, 120)).toBe(first as string);
+      // The first ask runs five: a failing ffmpeg, ffprobe for the end, the end's still, two HDR probes.
+      expect(runs).toBeGreaterThan(0);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      spawn.mockRestore();
+    }
   });
 });
 

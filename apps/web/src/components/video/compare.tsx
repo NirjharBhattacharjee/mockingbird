@@ -12,7 +12,14 @@ const clamp = (n: number) => Math.min(Math.max(n, 0), 100);
  * follows the pointer 1:1 (a press anywhere in the frame takes it there),
  * and the arrow keys move it 2%, Shift 10%, Home and End to either end.
  */
-export function Wipe(props: { before: string; after: string; text: string; className?: string }) {
+export function Wipe(props: {
+  before: string;
+  after: string;
+  text: string;
+  className?: string;
+  /** A picture that couldn't be loaded, by its address. */
+  onError?: (src: string) => void;
+}) {
   const [at, setAt] = useState(50);
   // The frame takes the picture's shape, so the handle travels across the picture, not bars beside it.
   const [shape, setShape] = useState(shapeOf(0, 0));
@@ -67,6 +74,7 @@ export function Wipe(props: { before: string; after: string; text: string; class
         onLoad={(e) =>
           setShape(shapeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
         }
+        onError={() => props.onError?.(props.after)}
       />
       <img
         src={props.before}
@@ -74,6 +82,7 @@ export function Wipe(props: { before: string; after: string; text: string; class
         draggable={false}
         className="absolute inset-0 size-full object-contain"
         style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}
+        onError={() => props.onError?.(props.before)}
       />
       <Tag className="left-2">Before</Tag>
       <Tag className="right-2">After</Tag>

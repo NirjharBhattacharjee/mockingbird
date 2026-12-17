@@ -54,7 +54,7 @@ test("going back makes a preview of what it restored, and none of an empty video
   expect((await video()).rendering).toBeUndefined();
 });
 
-test("a change to something drawn over the footage has no pictures, a trim has both (#425)", async () => {
+test("a change to something drawn over the footage has the video's frames, a trim the footage's (#425, #608)", async () => {
   const { dir, file, video } = await setup();
   edit(file, [{ op: "set", id: "t1", text: "Another title" }]);
   saveVersion(dir);
@@ -62,7 +62,8 @@ test("a change to something drawn over the footage has no pictures, a trim has b
   saveVersion(dir);
   const [trimmed, titled] = (await video()).versions;
   const pictures = (c?: { before?: string; after?: string }) => [!!c?.before, !!c?.after];
-  expect(titled?.changes.map(pictures)).toEqual([[false, false]]);
+  expect(titled?.changes.map(pictures)).toEqual([[true, true]]);
+  expect(titled?.changes[0]?.after).toContain("/frame?v=");
   expect(trimmed?.changes.map(pictures)).toEqual([[true, true]]);
   expect(trimmed?.changes[0]?.before).not.toBe(trimmed?.changes[0]?.after);
 });

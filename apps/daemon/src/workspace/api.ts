@@ -15,6 +15,7 @@ import type {
 } from "@mockingbird/wire";
 import { type AgentsView, describe } from "./agents.ts";
 import { choices } from "./choices.ts";
+import { frame } from "./composed.ts";
 import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
@@ -266,11 +267,13 @@ export function api(
         }
         if (req.method === "GET" && url.pathname === "/api/lut") return lutOf(req, url);
         const seen = url.pathname.match(
-          /^\/api\/threads\/([^/]+)\/(video|still|source|output|captions|colour)$/,
+          /^\/api\/threads\/([^/]+)\/(video|still|source|output|captions|colour|frame)$/,
         );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
+          if (seen[2] === "frame")
+            return await frame(ctx, t, ctx.servers.mockingbird, url, req.signal);
           return await side.get(t, seen[2] as string, req, url);
         }
         const held = url.pathname.match(

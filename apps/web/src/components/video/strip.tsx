@@ -13,8 +13,11 @@ const PICTURE =
 export const BUSY = "You can go back or keep a version once the agent has finished.";
 const both = (c: Changed): c is Changed & { before: string; after: string } =>
   !!(c.before && c.after);
+/** A frame of the composed video is made on the spot (#608): only the picked version asks for one. */
+const still = (src?: string) => (src?.includes("/frame?") ? undefined : src);
 const thumb = (v: VersionInfo) =>
-  v.changes.find((c) => c.after)?.after ?? v.changes.find((c) => c.before)?.before;
+  v.changes.map((c) => still(c.after)).find(Boolean) ??
+  v.changes.map((c) => still(c.before)).find(Boolean);
 
 /**
  * The versions as a strip of pictures, newest first. The picked one shows
@@ -29,12 +32,16 @@ export function Strip(props: {
   const [id, setId] = useState<string>();
   // The picked change belongs to the version it was picked in: a newer one has changes of its own.
   const [picked, setPicked] = useState<{ of: string; n: number }>();
+  // Pictures that couldn't be made, such as one of a video whose look isn't approved: words only.
+  const [failed, setFailed] = useState<string[]>([]);
+  const pair = (c: Changed) => both(c) && !failed.includes(c.before) && !failed.includes(c.after);
   const v = video.versions.find((x) => x.id === id) ?? video.versions[0];
   if (!v) return null;
   const which = picked?.of === v.id ? picked.n : undefined;
-  const first = v.changes.findIndex(both);
+  const first = v.changes.findIndex(pair);
   const shown = v.changes[which ?? Math.max(first, 0)];
-  const alone = shown && !both(shown) ? (shown.after ?? shown.before) : undefined;
+  const one = shown && (shown.after ?? shown.before);
+  const alone = shown && !pair(shown) && one && !failed.includes(one) ? one : undefined;
 
   return (
     <div className="grid gap-3">
@@ -74,16 +81,24 @@ export function Strip(props: {
       </ul>
       <div className="flex flex-wrap items-start gap-4">
         {shown &&
-          (both(shown) ? (
+          (pair(shown) ? (
             <Wipe
               key={`${v.id}/${which ?? first}`}
-              before={shown.before}
-              after={shown.after}
+              before={shown.before as string}
+              after={shown.after as string}
               text={shown.text}
               className={PICTURE}
+              onError={(src) => setFailed((f) => [...f, src])}
             />
           ) : (
-            alone && <img src={alone} alt={shown.text} className={cn(PICTURE, "object-contain")} />
+            alone && (
+              <img
+                src={alone}
+                alt={shown.text}
+                className={cn(PICTURE, "object-contain")}
+                onError={() => setFailed((f) => [...f, alone])}
+              />
+            )
           ))}
         <div className="grid min-w-48 flex-1 content-start gap-2">
           <div className="flex min-w-0 items-baseline gap-2">
@@ -97,7 +112,7 @@ export function Strip(props: {
                 // Changes have no id of their own, and their order never changes within a version.
                 // biome-ignore lint/suspicious/noArrayIndexKey: as above.
                 <li key={n}>
-                  {both(c) ? (
+                  {pair(c) ? (
                     <button
                       type="button"
                       aria-pressed={c === shown}

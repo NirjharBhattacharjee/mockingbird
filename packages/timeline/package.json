@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./export": "./src/export.ts",
-    "./changes": "./src/changes.ts"
+    "./changes": "./src/changes.ts",
+    "./excerpt": "./src/excerpt.ts"
   },
   "dependencies": {
     "@mockingbird/captions": "workspace:*"
