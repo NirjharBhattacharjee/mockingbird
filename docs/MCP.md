@@ -561,7 +561,7 @@ The export carries:
 
 - the clips, with their source times and transitions, each transition split
   by whole frames around its cut;
-- inserts on video tracks above the clips;
+- inserts on video tracks above the clips, from where a trim left them;
 - texts, as Basic Title titles in FCPXML and markers in OTIO;
 - sounds on their own audio tracks, with their volume in FCPXML (OTIO has
   no standard gain, so its export lists the volumes as left out);

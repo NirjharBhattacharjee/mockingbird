@@ -242,3 +242,29 @@ test("a sound a start trim skipped into starts that far into its file, then loop
   const x = toFcpxml(skipped, "cut", "1280x720", 30, info);
   expect(x.text).toContain('lane="-1" offset="0s" start="30/30s"');
 });
+
+test("a trimmed insert's media starts at `trimmed`, an untrimmed one at 0 (#648)", () => {
+  const withInsert = (insert: Record<string, unknown>) =>
+    compile(
+      check({
+        version: 1,
+        clips: [{ id: "c1", path: "/m/a.mp4", from: 0, to: 4 }],
+        inserts: [{ id: "b1", path: "/m/b.mp4", from: 1, to: 2, ...insert }],
+        audio: [],
+      }),
+      "/m",
+    );
+  const trimmed = withInsert({ trimmed: 1.5 });
+  const otio = (c: typeof trimmed) =>
+    JSON.parse(toOtio(c, "cut", 30, () => source).text).tracks.children[1].children[1].source_range
+      .start_time.value;
+  expect(otio(trimmed)).toBe(45);
+  expect(toFcpxml(trimmed, "cut", "1280x720", 30, () => source).text).toContain(
+    'offset="30/30s" start="45/30s" duration="30/30s" srcEnable="video"',
+  );
+  const plain = withInsert({});
+  expect(otio(plain)).toBe(0);
+  expect(toFcpxml(plain, "cut", "1280x720", 30, () => source).text).toContain(
+    'offset="30/30s" start="0s" duration="30/30s" srcEnable="video"',
+  );
+});

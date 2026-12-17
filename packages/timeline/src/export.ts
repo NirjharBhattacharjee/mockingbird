@@ -333,7 +333,10 @@ export function toOtio(
         `V${k + 2}`,
         "Video",
         spaced(
-          lane.map((i) => ({ ...i, clip: otioClip(i.path, 0, i.to - i.from, fps, info(i.path)) })),
+          lane.map((i) => ({
+            ...i,
+            clip: otioClip(i.path, i.trimmed ?? 0, i.to - i.from, fps, info(i.path)),
+          })),
           fps,
         ),
       ),
@@ -459,10 +462,7 @@ export function toFcpxml(
       0,
       main.findLastIndex((c) => c.at <= at + 1e-6),
     );
-    return {
-      i,
-      offset: (main[i] as Placed).from + (at - (main[i] as Placed).at),
-    };
+    return { i, offset: (main[i] as Placed).from + (at - (main[i] as Placed).at) };
   };
   const hung = main.map(() => [] as string[]);
   const insertLanes = lanes(cut.inserts);
@@ -470,7 +470,7 @@ export function toFcpxml(
     for (const ins of lane) {
       const h = host(ins.from);
       hung[h.i]?.push(
-        `<asset-clip ref="${asset(ins.path)}" lane="${k + 1}" offset="${t(h.offset)}" start="0s" duration="${t(ins.to - ins.from)}" srcEnable="video" name="${esc(basename(ins.path))}"/>`,
+        `<asset-clip ref="${asset(ins.path)}" lane="${k + 1}" offset="${t(h.offset)}" start="${t(ins.trimmed ?? 0)}" duration="${t(ins.to - ins.from)}" srcEnable="video" name="${esc(basename(ins.path))}"/>`,
       );
     }
   });
