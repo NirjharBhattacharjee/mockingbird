@@ -154,7 +154,10 @@ global match left it: the black point doesn't lift (the backdrop is most of
 the frame), and gamma stops at 1.08, as more would band the backdrop. The
 face's hue moves toward the film's (tested in `match-global.test.ts`). A
 match is slower than before #574: the loop grades the clip's pixels for
-each try, and the transfer is checked at up to four strengths.
+each try, and the transfer is checked at up to four strengths. Nothing in
+that fit depends on the strength, so the engine keeps the last four fits in
+memory (`fitted` in `match.ts`, #617), and Match at another strength skips
+the fit (section 8).
 
 Reference, the clip, the global match (#605) and the match by region:
 
@@ -169,7 +172,10 @@ has no mid-tones to carry it. With the wheels kept, the backdrop went
 dark brown and the face orange-gold. An earlier version lifted black to
 the film's 5th percentile and turned the backdrop into an olive haze,
 which looked worse. The bars keep their colours, muted, warmer and
-darker, with the cyan pulled toward teal. Colour bars can't look like that
+darker, with the cyan pulled toward teal. Where the ramp turns from cyan to
+blue it looks like a step. The turn is the source's own: the ramp's hue
+moves 13° to 14° a source pixel there and about 5° elsewhere, and the
+grade darkens the blue side. The match adds no break (section 8). Colour bars can't look like that
 film without losing their colours, and the match doesn't pay that price.
 
 ## 7. Left for later
@@ -180,8 +186,34 @@ film without losing their colours, and the match doesn't pay that price.
   out, as the region read does.
 - The face's chroma. Skin's a/b gap now counts, but a skin chroma stage
   (`hueSat`) was tried and never kept by the loop.
-- The bars still shows a hue step in the horizontal ramp, cyan jumping to
-  blue, from the colour transfer. The banding check reads only luma, so it
-  doesn't see a step in hue.
 - Tone on a dark clip against a lit reference is bound by the content. The
   backdrop can't take the film's median without banding or haze.
+
+## 8. The bars' hue step, and matching again (#617)
+
+The bars' step was put down to the colour transfer, which the banding check
+lets through because it reads only luma. Measured, the transfer doesn't
+make it:
+
+- Each of the clip's coloured pixels (Oklab chroma over 0.04) was turned
+  2° either way round the hue circle and graded. On the bars, the turn's
+  a/b distance grows at most 1.16 times, with the global match alone and
+  with the transfer at 100%, 75%, 50% or 25%. Read as a hue angle it grows
+  at most 1.86 times. A break would be many times.
+- On neighbouring pixels of the rendered bars, the hue turns in the same
+  proportion to the source's with the transfer at 25%, which the match
+  keeps, as with the global match alone (99th percentile 3.54 and 3.57,
+  the tail coming from 4:2:0 chroma at the bars' edges).
+
+So no hue check was added: it would never fire on the case it was meant
+for, and one tuned on synthetic frames alone would refuse good matches on
+a guess. The one case where the measure did show something is the
+interview's mix of the transfer at 50% and 25%. The mix takes the blue suit
+near grey, and over half its coloured pixels turn three or more times as
+fast in hue angle. Banding refuses those strengths first.
+
+Reading the pictures is a small part of a match. On the bench pairs the
+frames took 0.1 to 0.5 s and the fit 16 to 17 s. The strength only scales
+the fitted settings and sets the LUT's mix, so the fit and its notes,
+checks, residual and `before` are kept, by a hash of both pictures' pixels
+and every option but the strength. `after` is measured again each time.
