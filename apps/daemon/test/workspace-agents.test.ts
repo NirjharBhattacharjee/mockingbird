@@ -99,6 +99,18 @@ test("a new conversation starts with the agent, model and effort the last one us
   expect(await open(p, { agent: "plain" })).toMatchObject({ agent: "plain", model: undefined });
 });
 
+test("a pick on an older conversation is what the next new one starts with (#570)", async () => {
+  install();
+  const { project, open, set } = await setup();
+  const p = await project("A");
+  const older = await open(p);
+  await open(p); // newer, and left as it started
+  await set(older.id, { agent: "claude", model: "opus", effort: "high" });
+  expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: "high" });
+  // A project with no pick of its own takes the latest anywhere.
+  expect(await open(await project("B"))).toMatchObject({ agent: "claude", model: "opus" });
+});
+
 test("the project's own last choice comes first, then the latest anywhere", async () => {
   install();
   const { project, open, set } = await setup();
@@ -134,10 +146,12 @@ test("a saved model or effort the agent no longer offers is left to its default"
   const p = await project("A");
   const first = await open(p);
   await set(first.id, { agent: "claude", model: "opus", effort: "high" });
-  // The API refuses a model Claude doesn't offer, so it's saved as an older version would have.
+  // The API refuses a model Claude doesn't offer, so it's saved as an older version would have,
+  // one that kept no picks (#570).
   const old = (id: string, c: { model?: string; effort?: string }) => {
     const db = workspaceDb(home); // closed again: Windows can't delete a folder with an open database in it
     db.changeThread(id, c);
+    db.setSetting("picks", "{}");
     db.close();
   };
   old(first.id, { model: "retired" });

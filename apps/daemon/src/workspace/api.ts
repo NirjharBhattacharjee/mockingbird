@@ -121,17 +121,33 @@ export function api(
     return { agent: info.id, model: b.model, effort: b.effort };
   };
 
+  /** The agent, model and effort picked last on any thread, by project (#570). */
+  type Pick = { agent: string; model?: string; effort?: string; at: number };
+  const picks = (): Record<string, Pick> => {
+    try {
+      return JSON.parse(ws.setting("picks") ?? "{}");
+    } catch {
+      return {};
+    }
+  };
+
   /**
-   * What the conversation used last sets a new one, in this project and else anywhere,
-   * while that agent is still installed. Nothing here names an agent (#413).
+   * What was picked last sets a new conversation, in this project and else anywhere, then
+   * what the conversation used last, while that agent is still installed. Nothing here
+   * names an agent (#413).
    */
   const inherited = (projectId: string): NewThread => {
     const infos = ctx.agents.map(describe);
+    const ready = (t: { agent: string } | undefined) =>
+      !!t && infos.some((a) => a.id === t.agent && a.ready);
+    const picked = picks();
     const all = ws.threads();
-    const last =
-      all.find(
-        (t) => t.projectId === projectId && infos.some((a) => a.id === t.agent && a.ready),
-      ) ?? all.find((t) => infos.some((a) => a.id === t.agent && a.ready));
+    const last = [
+      picked[projectId],
+      Object.values(picked).sort((a, b) => b.at - a.at)[0],
+      all.find((t) => t.projectId === projectId && ready(t)),
+      all.find(ready),
+    ].find(ready);
     const info = infos.find((a) => a.id === last?.agent);
     if (!last || !info) return {};
     // A model or effort the agent has stopped offering is left to its own default.
@@ -269,6 +285,12 @@ export function api(
           effort: c.effort !== undefined ? c.effort : kept,
           ...(otherAgent && { session: null }),
         });
+        // What's picked on any thread, old or new, is what the next one starts with (#570).
+        const now = ws.thread(t.id);
+        if (now) {
+          const pick = { agent: now.agent, model: now.model, effort: now.effort, at: Date.now() };
+          ws.setSetting("picks", JSON.stringify({ ...picks(), [t.projectId]: pick }));
+        }
         turns.forget(t.id);
       }
       if (c.title !== undefined) {
