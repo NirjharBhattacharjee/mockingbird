@@ -61,7 +61,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a change by hand that's r
     await fill(page, "Starts at", "32");
     await saved(page, start + 1);
     await Bun.sleep(400);
-    expect(await page.eval<string>(allText("document.body"))).toContain(
+    expect(await page.eval<string>("document.body.innerText")).toContain(
       "That's past the end of the footage.",
     );
     expect(await versions(page)).toBe(start + 2);

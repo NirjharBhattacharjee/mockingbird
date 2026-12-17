@@ -142,6 +142,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await page.until(`document.activeElement?.closest("[data-picker]")`);
     await press(page, `{ key: "Escape" }`);
     await page.until(`${PICKED} === "Video"`);
+    // The picker gone, the keyboard is on the tab picked, not dropped on the page.
+    await page.until(`document.activeElement?.getAttribute("role") === "tab"`);
 
     // S opens the side chat and splits nothing, though the timeline is on screen.
     const clips = `document.querySelectorAll('[data-row="Clips"] [data-bar]').length`;
@@ -195,7 +197,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await page.eval("window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
     await page.until(`${DOCKED} === "Review"`);
-    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Library"]);
+    // The dock opened on Colour, and Review in its place sent Colour to the side panel.
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Library", "Colour"]);
     expect(await page.eval<string>(PICKED)).toBe("Library");
 
     const conversation = `document.querySelector("#message").offsetWidth`;
@@ -215,6 +218,71 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
       true,
     );
   }, 60_000);
+
+  test("the dock's ✕ gives its thing back as the picked tab; a hidden tab does nothing", async () => {
+    const page = await open();
+    const clips = `document.querySelectorAll('[data-row="Clips"] [data-bar]').length`;
+    const before = await page.eval<number>(clips);
+    // Video in the dock, then shut from its ✕: Video is back, picked, with the player.
+    await dockMenu(page, "Video");
+    expect(await page.eval<string[]>(TABS)).toEqual(["Review", "Colour"]);
+    await page.eval(`document.querySelector('#dock button[aria-label="Close the dock"]').click()`);
+    await page.until(`document.querySelector("#dock").dataset.open === "false"`);
+    await page.until(`${PICKED} === "Video"`);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Review", "Colour", "Video"]);
+    expect(
+      await page.eval<number>(`document.querySelector("#review-panel video").offsetWidth`),
+    ).toBeGreaterThan(0);
+
+    // Colour open but not picked isn't drawn, so it can't drive the player's picture.
+    const colour = `document.querySelectorAll("#review-panel [aria-label='Clips']").length`;
+    expect(await page.eval<number>(colour)).toBe(0);
+    await alt(page, 2);
+    await page.until(`${PICKED} === "Colour"`);
+    await page.until(`${colour} === 1`);
+
+    // With Review picked, the hidden timeline's S splits nothing and Space plays nothing,
+    // with the player a few seconds into a clip, where S on screen would split it.
+    await alt(page, 3);
+    await page.until(`${PICKED} === "Video"`);
+    const row = await page.eval<{ x: number; y: number; w: number; h: number }>(
+      `(() => { const r = document.querySelector('[data-row="Clips"]').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`,
+    );
+    await page.mouse("down", row.x + row.w * 0.03, row.y + row.h / 2);
+    await page.mouse("up", row.x + row.w * 0.03, row.y + row.h / 2);
+    await alt(page, 1);
+    await page.until(`${PICKED} === "Review"`);
+    await page.eval("document.activeElement?.blur()");
+    await press(page, `{ key: "s" }`);
+    await press(page, `{ key: " " }`);
+    await Bun.sleep(300);
+    expect(await page.eval<number>(clips)).toBe(before);
+    expect(await page.eval<boolean>(`document.querySelector("#review-panel video").paused`)).toBe(
+      true,
+    );
+  }, 60_000);
+
+  test("Home and End on the tab switch go to the first and last tab", async () => {
+    const page = await open();
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await press(page, `{ key: "l" }`);
+    await page.until(`${PICKED} === "Library"`);
+    await alt(page, 2);
+    await page.until(`${PICKED} === "Review"`);
+    await page.eval(`document.querySelector('#side-tabs [aria-selected="true"]').focus()`);
+    await press(page, `{ key: "End" }`);
+    await page.until(`${PICKED} === "Library"`);
+    await page.until(`document.activeElement?.textContent.trim() === "Library"`);
+    await press(page, `{ key: "Home" }`);
+    await page.until(`${PICKED} === "Video"`);
+    await page.until(`document.activeElement?.textContent.trim() === "Video"`);
+    // With the picker up nothing is picked: the arrows start from the focused tab.
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await page.until(`document.querySelector("[data-picker]")`);
+    await page.eval(`document.querySelector('#side-tabs [role="tab"]').focus()`);
+    await press(page, `{ key: "ArrowRight" }`);
+    await page.until(`${PICKED} === "Review"`);
+  }, 30_000);
 
   test("below 1024 px there's no dock, and the switch is Conversation and Tabs", async () => {
     const page = await open({ width: 900, height: 800 });

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, sideShows } from "./browser.ts";
 
 /**
  * A video whose project file is damaged, and a project whose folder was
@@ -50,14 +50,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.until(
             `!window.old && ${allText("document.body")}.includes("This video's file is damaged")`,
           );
+          // Each said where a person sees it: the timeline on the Video tab, the versions on Review.
+          const seen = () => page.eval<string>("document.body.innerText");
+          expect(await seen()).toContain("This video's file is damaged");
           expect(await body()).not.toContain("Nothing is on the timeline yet.");
-          expect(await body()).toContain("aren't a version yet");
+          await sideShows(page, "Review");
+          expect(await seen()).toContain("aren't a version yet");
           await page.click("Go back to this", "#review-panel button");
           await page.click("Go back", '[role="dialog"] button:not([aria-label])');
           await page.until(`!${allText("document.body")}.includes("This video's file is damaged")`);
-          await page.until(
-            `${allText("document.body")}.includes("Nothing is on the timeline yet.")`,
-          );
+          await sideShows(page, "Video");
+          await page.until(`document.body.innerText.includes("Nothing is on the timeline yet.")`);
 
           // A moved project folder: marked, and pointing at where it went brings it back.
           const was = join(root, "projects", "Gone film");
@@ -65,7 +68,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           renameSync(was, moved);
           await page.eval("window.old = true; location.reload()");
           await page.until(
-            `!window.old && ${allText("document.body")}.includes("This project's folder can't be found")`,
+            `!window.old && document.body.innerText.includes("This project's folder can't be found")`,
           );
           await page.click("Find its folder", "nav button");
           await page.until(`document.querySelector('[role="dialog"] input')`);

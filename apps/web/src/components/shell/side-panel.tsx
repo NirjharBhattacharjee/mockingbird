@@ -9,6 +9,7 @@ import {
   NAMES,
   openTab,
   pickNth,
+  type Surface,
   shown,
   surface,
   visible,
@@ -60,7 +61,8 @@ export function SidePanel(props: {
     () => row.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? null,
     [],
   );
-  useRefocus(layout.picked, selected);
+  // So does the picker or a tab not picked going away, which leaves the pick as it was.
+  useRefocus(`${layout.picked}|${picking}|${tabs.length}`, selected);
 
   useEffect(() => {
     if (!wide) return;
@@ -78,12 +80,17 @@ export function SidePanel(props: {
     return () => document.removeEventListener("keydown", key);
   }, [wide, set, project.id]);
 
+  const go = (to?: Surface) => {
+    if (!to) return;
+    pick(to.id);
+    requestAnimationFrame(() => document.getElementById(`side-tab-${dom(to.id)}`)?.focus());
+  };
   const step = (by: number) => {
-    const at = tabs.findIndex((t) => t.id === current?.id);
-    const next = tabs[(at + by + tabs.length) % tabs.length];
-    if (!next) return;
-    pick(next.id);
-    requestAnimationFrame(() => document.getElementById(`side-tab-${dom(next.id)}`)?.focus());
+    // With the picker up nothing is picked, so the focused tab is where the arrows start.
+    const at = tabs.findIndex((t) =>
+      current ? t.id === current.id : document.activeElement?.id === `side-tab-${dom(t.id)}`,
+    );
+    go(tabs[(at + by + tabs.length) % tabs.length]);
   };
 
   return (
@@ -101,6 +108,8 @@ export function SidePanel(props: {
           onKeyDown={(e) => {
             if (e.key === "ArrowRight") step(1);
             else if (e.key === "ArrowLeft") step(-1);
+            else if (e.key === "Home") go(tabs[0]);
+            else if (e.key === "End") go(tabs.at(-1));
             else return;
             e.preventDefault();
           }}
@@ -170,7 +179,10 @@ export function SidePanel(props: {
           hidden={t.id !== current?.id}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <SurfaceBody s={t} state={props.state} project={project} />
+          {/* Colour hidden would still drive the player's picture; its unsaved moves are kept. */}
+          {(t.kind !== "colour" || t.id === current?.id) && (
+            <SurfaceBody s={t} state={props.state} project={project} />
+          )}
         </div>
       ))}
     </section>

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page, sideShows } from "./browser.ts";
 
 /**
  * Selecting and moving things in the picture itself (#387), in the pinned
@@ -19,7 +19,15 @@ const shot = async (page: Page, name: string) => {
 
 const PANEL = `document.querySelector('#review-panel')`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
-const panelText = (page: Page) => page.eval<string>(`${allText(PANEL)}`);
+/** What the side panel shows, the picked tab only, as a person sees it. */
+const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+/** What the Review tab shows: picked to be read, then Video picked again. */
+const reviewText = async (page: Page) => {
+  await sideShows(page, "Review");
+  const text = await panelText(page);
+  await sideShows(page, "Video");
+  return text;
+};
 const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
 const mark = (kind: string, id: string) => q(`[data-mark="${kind}"][data-id="${id}"]`);
 const pressed = (page: Page, el: string) =>
@@ -171,7 +179,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     const by = Math.round(layer.h * 0.3);
     await drag(page, title, 80, by);
     await saved(page, start);
-    expect(await panelText(page)).toContain("Changed by hand");
+    expect(await reviewText(page)).toContain("Changed by hand");
     const moved = await placed(page, title);
     expect(moved.x).toBeCloseTo(band.x + 80 / layer.w, 2);
     expect(moved.y).toBeCloseTo(0.2 + by / layer.h, 2);
@@ -284,7 +292,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     const up = -Math.round(layer.h * 0.3);
     await drag(page, captions, 50, up);
     await saved(page, start);
-    expect(await panelText(page)).toContain("Moved the captions.");
+    expect(await reviewText(page)).toContain("Moved the captions.");
     const moved = await placed(page, captions);
     expect(moved.y).toBeCloseTo(0.82 + up / layer.h, 2);
 

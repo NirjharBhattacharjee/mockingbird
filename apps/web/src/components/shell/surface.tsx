@@ -49,8 +49,8 @@ export function SurfaceBody(props: {
         </div>
       );
     case "chat":
-      return <SideChat />;
+      return <SideChat project={props.s.project} />;
     case "library":
-      return <LibraryView project={props.project} />;
+      return <LibraryView key={props.project.id} project={props.project} />;
   }
 }

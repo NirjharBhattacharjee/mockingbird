@@ -1,6 +1,6 @@
 import type { Project } from "@mockingbird/wire";
 import { Check, ChevronDown, X } from "lucide-react";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
   colourTall,
   DOCK,
@@ -11,7 +11,7 @@ import {
   useFolding,
   useRefocus,
 } from "@/lib/layout";
-import { KINDS, NAMES, surface, toDock } from "@/lib/surfaces";
+import { KINDS, NAMES, surface, toDock, toggleDock } from "@/lib/surfaces";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Actions } from "../shell/actions";
@@ -42,7 +42,10 @@ export function Dock(props: {
   className?: string;
 }) {
   const { layout, set, project } = props;
-  const { dock: open, docked } = layout;
+  const { docked } = layout;
+  // A side chat is its own project's: in another, the dock shuts and the chat waits as a tab there.
+  const elsewhere = docked.kind === "chat" && docked.project !== project.id;
+  const open = layout.dock && !elsewhere;
   const box = useRef<HTMLElement>(null);
   // Where a tab's own actions go, such as Colour's Save grade.
   const [actions, setActions] = useState<HTMLElement | null>(null);
@@ -53,6 +56,9 @@ export function Dock(props: {
   useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
   // Closed from inside, the keyboard goes to the button that opens it again.
   useRefocus(open, shown);
+  useEffect(() => {
+    if (layout.dock && elsewhere) set((l) => ({ dock: false, tabs: toggleDock(l).tabs }));
+  }, [layout.dock, elsewhere, set]);
 
   return (
     <section
@@ -121,7 +127,11 @@ export function Dock(props: {
               className="size-8"
               aria-label="Close the dock"
               title="Close the dock (⌘J or Ctrl+J)"
-              onClick={() => set({ dock: false })}
+              onClick={() => {
+                // To the dock's icon first, so the tab its thing comes back as doesn't take it.
+                shown()?.focus();
+                set(toggleDock);
+              }}
             >
               <X />
             </Button>

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page, sideShows } from "./browser.ts";
 
 /**
  * Fixing a misheard caption word by hand (#408), in the pinned headless
@@ -78,7 +78,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.click("New project");
         await page.type('[role="dialog"] input', "Caption film");
         await page.click("Create", '[role="dialog"] button');
-        await page.until(`${allText("document.body")}.includes("Nothing is on the timeline yet.")`);
+        await page.until(`document.body.innerText.includes("Nothing is on the timeline yet.")`);
 
         // The fixture as footage, and a captioned cut of it, as an agent's edit would leave them.
         const footage = join(root, "projects", "Caption film", "footage");
@@ -118,9 +118,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         // After: one version more, saying what changed, and the word fixed where it's said.
         await page.until(word("Mockingbird"));
         await page.until(`${versions} === ${before + 1}`);
-        expect(await page.eval<string>(`${allText(PANEL)}`)).toContain(
+        // The version's note is on the Review tab, where a person reads it.
+        await sideShows(page, "Review");
+        expect(await page.eval<string>(`${PANEL}.innerText`)).toContain(
           'A word in the captions now reads "Mockingbird"',
         );
+        await sideShows(page, "Video");
         expect(asked).toEqual(["transcribe", "edit", "transcribe"]);
         expect(await page.eval<string>(`${CAPTIONS}.innerText`)).toContain(
           "a test of the Mockingbird dictation pipeline.",
@@ -143,7 +146,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         expect(asked).toEqual(["transcribe", "edit", "transcribe"]);
         // A fix refused keeps what was typed, to try again.
         await page.key("Enter");
-        await page.until(`${allText("document.body")}.includes("No word is said there any more.")`);
+        await page.until(`document.body.innerText.includes("No word is said there any more.")`);
         expect(await page.eval<string>(`${field}?.value`)).toBe("diction");
         refuse = false;
         await page.eval(`${field}.focus()`);

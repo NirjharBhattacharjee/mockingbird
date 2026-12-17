@@ -87,24 +87,35 @@ export function pickNth(s: Surfaces, n: number, project?: string): Partial<Surfa
   return t ? { picked: t.id, panel: true } : {};
 }
 
-/** Shows `t` in the dock, opening it, and takes it out of the side panel. */
-export const toDock = (s: Surfaces, t: Surface): Partial<Surfaces> => ({
-  ...without(s, t.id),
-  docked: t,
-  dock: true,
-});
+/** `t` at the end of the side panel's tabs, unless it's there. */
+const withTab = (tabs: Surface[], t: Surface) =>
+  tabs.some((x) => x.id === t.id) ? tabs : [...tabs, t];
+
+/**
+ * Shows `t` in the dock, opening it, and takes it out of the side panel.
+ * What an open dock showed before goes to the side panel as a tab, not
+ * picked, so a swap in the dock's menu never loses it.
+ */
+export function toDock(s: Surfaces, t: Surface): Partial<Surfaces> {
+  const out = without(s, t.id);
+  const swapped = s.dock && s.docked.id !== t.id;
+  return {
+    ...out,
+    ...(swapped && { tabs: withTab(out.tabs ?? s.tabs, s.docked) }),
+    docked: t,
+    dock: true,
+  };
+}
 
 /**
  * Opens or shuts the dock. Opened, what it shows leaves the side panel;
- * shut, it goes back there as a tab, so the player never leaves the screen
- * with it, and opening the dock again takes it out.
+ * shut, it goes back there as the picked tab and the side panel shows, so
+ * the player never leaves the screen with it. Opening the dock again takes
+ * it out.
  */
 export const toggleDock = (s: Surfaces): Partial<Surfaces> =>
   s.dock
-    ? {
-        dock: false,
-        tabs: s.tabs.some((x) => x.id === s.docked.id) ? s.tabs : [...s.tabs, s.docked],
-      }
+    ? { dock: false, tabs: withTab(s.tabs, s.docked), picked: s.docked.id, panel: true }
     : toDock(s, s.docked);
 
 const isSurface = (v: unknown): v is Surface => {
@@ -127,7 +138,9 @@ const OLD = { review: "review", timeline: "video", colour: "colour" } as const;
 export function surfacesOf(
   saved: Record<string, unknown>,
 ): Pick<Surfaces, "tabs" | "picked" | "docked"> {
-  const was = OLD[saved.tab as keyof typeof OLD];
+  // Own keys only: a saved "constructor" isn't a tab.
+  const tab = typeof saved.tab === "string" && Object.hasOwn(OLD, saved.tab) ? saved.tab : "";
+  const was = OLD[tab as keyof typeof OLD];
   const docked = isSurface(saved.docked) ? saved.docked : surface(was ?? "colour");
   const tabs = Array.isArray(saved.tabs)
     ? saved.tabs.filter((t, n, all) => isSurface(t) && all.findIndex((x) => x?.id === t.id) === n)

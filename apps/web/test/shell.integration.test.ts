@@ -158,13 +158,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
 
     // The side panel opens on Video and Review. Video in the dock: the player and the timeline
-    // go there, and Video leaves the side panel, which shows Review.
+    // go there, and Video leaves the side panel, which shows Review. The dock opened on Colour,
+    // which Video sends to the side panel as a tab.
     expect(await tabs()).toEqual(["Video", "Review"]);
     await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
     await dockShows(page, "Video");
     await page.until(`document.querySelector('#dock-panel [data-row="Clips"]')`);
     expect(await inDock("video")).toBe(true);
-    expect(await tabs()).toEqual(["Review"]);
+    expect(await tabs()).toEqual(["Review", "Colour"]);
     expect(await page.eval<number>(`document.querySelectorAll("video").length`)).toBe(1);
 
     const shots = process.env.MOCKINGBIRD_SHOTS;
@@ -173,14 +174,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
       await page.shot(join(shots, "shell-rail-dock.png"));
     }
 
-    // Colour in the dock in its place: an empty state, and Video in neither place until it's
-    // opened again, from the picker. The dock stays on Colour.
+    // Colour in the dock in its place: an empty state, and Video back in the side panel as a
+    // tab. The dock stays on Colour.
     await dockShows(page, "Colour");
     expect(await inDock("h3")).toBe(true);
-    expect(await tabs()).toEqual(["Review"]);
+    expect(await tabs()).toEqual(["Review", "Video"]);
     await sideShows(page, "Video");
     await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
-    expect(await tabs()).toEqual(["Review", "Video"]);
     expect(await page.eval<string>(`document.querySelector("#dock-menu").textContent.trim()`)).toBe(
       "Colour",
     );

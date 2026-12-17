@@ -47,12 +47,17 @@ neither edge, nor a wide list, squeezes it to nothing.
 - **One place.** Video, Colour, Review and Library are each in one place.
   Picked in the dock's menu, one leaves the side panel; opened from the
   picker, it leaves the dock, which shuts. There's one player, so two Video
-  tabs would fight over it. A thing replaced in the dock's menu is in
-  neither place until it's opened again. Shutting the dock puts what it
-  showed back in the side panel, so the player never leaves the screen with
-  it, and opening the dock takes it out again.
+  tabs would fight over it. A thing replaced in the dock's menu goes to the
+  side panel as a tab, not picked. Shutting the dock, from its ✕, its icon
+  or Cmd+J, puts what it showed back in the side panel as the picked tab
+  and shows the side panel, so the player never leaves the screen with it,
+  and opening the dock takes it out again. A side chat docked in one
+  project shuts the dock in another and waits as a tab in its own.
 - The tabs open but not picked stay as they were, hidden, so the player
-  keeps its place and a chat its scroll.
+  keeps its place and a chat its scroll. Colour is the exception: it's
+  drawn only while it's picked or docked, since it drives the player's
+  picture. Its unsaved moves are kept (`lib/grade-draft.ts`). A hidden
+  Video tab's keys (Space, the arrows, S) do nothing.
 - The open tabs, the picked one and what the dock shows are kept between
   visits (`layout.tabs`, `layout.picked`, `layout.docked`). A layout saved
   before the tabs is read once and carried over: its panel becomes the
@@ -73,8 +78,8 @@ size when let go. The arrows move a focused edge 16 px, Home and End take
 it to its limits, a double click puts it back.
 
 **Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens or shuts the
-dock, Alt+1 to 9 pick the side panel's tabs, and the arrows move between
-tabs. The dock's menu opens with Enter or Space and is walked with the
+dock, Alt+1 to 9 pick the side panel's tabs, and the arrows, Home and End
+move between tabs. The dock's menu opens with Enter or Space and is walked with the
 arrows. When a fold or a close removes the control that had the keyboard,
 the keyboard goes to the one that undoes it (Unfold or Fold the list, the
 dock's icon, the tab picked after a tab is closed, the picker); a change
@@ -215,7 +220,8 @@ out waits, and only the newest waiting move goes next, so the picture never
 steps back. A failed request leaves the last picture and says so. Two
 scopes beside the controls are drawn from that same still
 (`lib/scopes.ts`): a waveform, an RGB parade, a vectorscope with the skin
-line, or a histogram. Holding the compare button, or `\`, shows the frame
+line, or a histogram. Where Colour is narrower than 48rem, as in the side
+panel, the scopes go under the controls. Holding the compare button, or `\`, shows the frame
 as shot.
 
 A move shows at once and isn't saved (#661). Unsaved grades are kept per

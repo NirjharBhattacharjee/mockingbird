@@ -55,18 +55,32 @@ test("one place: a tab shown in the dock leaves the side panel, and the pick mov
   expect(s.docked.id).toBe("video");
   expect(ids(s)).toEqual(["review"]);
   expect(s.picked).toBe("review");
-  // Shut, the dock gives Video back to the side panel, and takes it again when it opens.
-  const shut = after(s, toggleDock);
+  // Shut, the dock gives Video back to the side panel, picked, and takes it again when it opens.
+  const shut = after({ ...s, panel: false }, toggleDock);
   expect(ids(shut)).toEqual(["review", "video"]);
+  expect(shut.picked).toBe("video");
+  expect(shut.panel).toBe(true);
   expect(ids(after(shut, toggleDock))).toEqual(["review"]);
-  // Review in its place: Video is in neither until it's opened, from the picker or the menu.
-  const t = after(s, (s) => toDock(s, surface("review")));
-  expect(ids(t)).toEqual([]);
-  expect(shown(t)).toBeUndefined();
   // The last tab into the dock leaves the side panel nothing, so it shows the picker.
   const none = after({ ...S, tabs: [surface("video")] }, (s) => toDock(s, surface("video")));
   expect(none.tabs).toEqual([]);
   expect(none.picked).toBeUndefined();
+});
+
+test("a thing swapped out of the open dock goes to the side panel as a tab, not picked", () => {
+  const s = after(S, (s) => toDock(s, surface("video")));
+  const t = after(s, (s) => toDock(s, surface("review")));
+  expect(t.docked.id).toBe("review");
+  expect(ids(t)).toEqual(["video"]);
+  // Review was picked, and left with it; the side panel shows what it has left.
+  expect(t.picked).toBeUndefined();
+  expect(shown(t)?.id).toBe("video");
+  // Library in its place: Review comes back beside Video, and Video stays picked.
+  const u = after({ ...t, picked: "video" }, (s) => toDock(s, surface("library")));
+  expect(ids(u)).toEqual(["video", "review"]);
+  expect(u.picked).toBe("video");
+  // A shut dock's thing is already a tab (or was closed): showing another doesn't add it.
+  expect(ids(after(S, (s) => toDock(s, surface("review"))))).toEqual(["video"]);
 });
 
 test("closing the picked tab picks the one after it, or before it at the end; the last leaves none", () => {
@@ -104,6 +118,9 @@ test("a layout from before the tabs carries over: the panel's parts become Video
     docked: surface("video"),
   });
   expect(surfacesOf({ dock: false, tab: "review" }).docked).toEqual(surface("review"));
+  // Only the old tabs' own names: an inherited one such as "constructor" is the default.
+  expect(surfacesOf({ dock: true, tab: "constructor" }).docked).toEqual(surface("colour"));
+  expect(surfacesOf({ tab: "toString" }).docked).toEqual(surface("colour"));
 });
 
 test("saved tabs that aren't tabs, or come twice, are dropped; an open dock's thing isn't a tab too", () => {
