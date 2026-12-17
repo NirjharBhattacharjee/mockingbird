@@ -187,6 +187,8 @@ export function Player(props: {
           controls
           tl={of === props.tl && !shown.stale ? of : undefined}
           time={props.time}
+          framed={of}
+          shape={ratio(shape)}
         />
         {/* Over a render older than the timeline, the marks would be of things it doesn't show
             (#569), so they wait for the draft on its way. With none coming, they show again. */}
@@ -247,6 +249,12 @@ export function Player(props: {
  * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
  * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
  */
+/** "1080 / 1920" as a number. */
+const ratio = (shape: string) => {
+  const [w, h] = shape.split("/").map(Number);
+  return w && h ? w / h : undefined;
+};
+
 function Making({
   fraction,
   full,

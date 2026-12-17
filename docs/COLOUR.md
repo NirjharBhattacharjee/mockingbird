@@ -127,7 +127,7 @@ D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
 in S-Gamut3 (the wider one) decodes a little off in hue. A camera writes
 the curve's code values as they are under a full-range tag too, so log is
-read as video range whatever the tag (#620); the live view follows the tag.
+read as video range whatever the tag (#620).
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports it.
@@ -480,13 +480,13 @@ and both write the same flat `grade`.
   its own file, muted and kept within a quarter second of the player,
   through the grade's LUT in a WebGL2 shader (`components/colour/live.ts`:
   a 3D texture read trilinearly) on a canvas over the player. Paused, the
-  engine's still is shown again, as the reference. The live view is the
+  engine's still is shown again, as the reference, framed as the render
+  frames the clip (#620); the live view keeps the source's shape. It's the
   LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks
-  show in the still, not while it plays. Captions and texts aren't drawn in
-  the live view. There's none over a render older than the timeline or of
-  another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
+  show in the still, not while it plays, nor captions and texts. There's
+  none over a render older than the timeline or of another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
   its own colour tags where the engine always reads BT.709 (BT.2020 for
-  Apple Log), so a mistagged file looks different live. Without WebGL2, or
+  Apple Log), so a mistagged or full-range log file looks different live. Without WebGL2, or
   with a file the browser can't play, nothing is drawn over the video.
 
 On the integration fixtures, the page's still against a full render of the
