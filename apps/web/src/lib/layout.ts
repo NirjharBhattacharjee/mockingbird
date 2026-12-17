@@ -15,6 +15,26 @@ export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
 export const REVIEW = { initial: 0.42, min: 360, max: 0.7 };
 /** `colour` is the Colour tab's default: its Basic controls and clips need about 450 px to show whole. */
 export const DOCK = { initial: 320, colour: 460, min: 180, max: 0.7 };
+/**
+ * The least the conversation keeps beside the video panel and above the dock (#570): the
+ * edges' limits are set together, so neither can squeeze it, or its message box, to nothing.
+ */
+export const CONVERSATION = { width: 320, height: 240 };
+
+/** The video panel's least and most widths in a main area `w` px wide. */
+export function reviewBounds(w: number): [number, number] {
+  const lo = Math.min(REVIEW.min, w / 2);
+  return [lo, Math.max(lo, Math.min(w * REVIEW.max, w - CONVERSATION.width))];
+}
+
+/** The same as the CSS width of the video panel's column, from its share of the area. */
+export const reviewWidth = (share: number) =>
+  `clamp(min(${REVIEW.min}px, 50%), ${share * 100}%, min(${REVIEW.max * 100}%, 100% - ${CONVERSATION.width}px))`;
+
+/** The dock's most height, in px, under a main area `h` px tall. */
+export const dockMost = (h: number) =>
+  Math.max(DOCK.min, Math.min(innerHeight * DOCK.max, h - CONVERSATION.height));
+
 /** How far an arrow key moves a focused edge. */
 export const STEP = 16;
 

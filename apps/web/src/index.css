@@ -199,7 +199,8 @@ body {
     overflow: hidden;
   }
   .dock[data-open="true"] {
-    height: clamp(180px, var(--dock-h), 70vh);
+    /* The main area is a size container: the conversation keeps its least height above (#570). */
+    height: clamp(180px, var(--dock-h), min(70vh, 100cqh - var(--conversation-h, 0px)));
     overflow: visible;
   }
 }
