@@ -241,6 +241,7 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
 - **[WORKSPACE.md](./WORKSPACE.md)** — the design of the desktop workspace
   (projects, threads, versions) and its rules. Not built yet.
   [WORKSPACE_HAND.md](./WORKSPACE_HAND.md) is its part on changes by hand.
+  [WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md) is its part on agents.
 
 At the repo root: **[../CONTRIBUTING.md](../CONTRIBUTING.md)**, required
 reading before an issue or PR, and **[../SECURITY.md](../SECURITY.md)**, where
