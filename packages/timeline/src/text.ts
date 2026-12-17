@@ -19,6 +19,8 @@ export type Text = {
   clip?: string;
   from: number;
   to: number;
+  /** Seconds of its start a trim of its clip's start hid, given back by a trim back out (#569). */
+  trimmed?: number;
   y?: number;
   x?: number;
   size?: number;
