@@ -107,7 +107,7 @@ in `states.css`: `.row` (the list's threads, Library and toggles) and `.tile`
 (starter prompts, a question's options, the theme and font cards). Hover
 puts it on the accent, a press settles it (98%), the keyboard's focus rings
 it in `--ring`, and a picked one (`data-picked`, or a checked radio inside)
-keeps the accent with a primary bar or border. Buttons press the same way (not under reduced motion), and a ghost button's hover is a tint of the text colour, since the accent is the rail's own colour.
+keeps the accent with a primary bar or border. A thread's bar slides from the thread picked before (`lib/slide.ts`). Buttons press the same way (not under reduced motion), and a ghost button's hover is a tint of the text colour, since the accent is the rail's own colour.
 Motion is `--dur-1` and `--dur-2`, so none under reduced motion. The
 sidebar's Projects and Chat and the dock's tabs are one switch,
 `components/ui/segmented.tsx`, whose thumb slides to the picked tab.

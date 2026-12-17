@@ -1,9 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { trim, trimSoon } from "../src/install/cache.ts";
+import { GRACE, trim, trimSoon } from "../src/install/cache.ts";
 import { aged, MP4 } from "./workspace-previews.test.ts";
 import { cleanup, setup, until } from "./workspace-setup.ts";
 
@@ -133,6 +141,23 @@ test("a folder is scanned once in a window, however many stills are made (#579)"
     expect(readdirSync(folder)).toEqual(["b.jpg"]);
     trimSoon(folder, 0, 1_000_000 + 31_000);
     expect(readdirSync(folder)).toEqual([]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("a LUT a render marked used outlives a trim over the cap; an unused one doesn't (#620)", () => {
+  const folder = mkdtempSync(join(tmpdir(), "mb-grades-"));
+  try {
+    const now = Date.now();
+    for (const n of ["used.cube", "old.cube"]) {
+      writeFileSync(join(folder, n), new Uint8Array(1000));
+      aged(join(folder, n), 2 * 60 * 60 * 1000);
+    }
+    // `graded()` marks the render's LUT used as the render starts.
+    utimesSync(join(folder, "used.cube"), new Date(now), new Date(now));
+    trimSoon(folder, 0, now, GRACE);
+    expect(readdirSync(folder)).toEqual(["used.cube"]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

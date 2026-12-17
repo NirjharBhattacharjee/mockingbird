@@ -6,7 +6,7 @@ import {
   MATCH_RANGES,
   type MatchMode,
 } from "@mockingbird/grade";
-import { inputMatrix } from "@mockingbird/grade/bake";
+import { inputDecode } from "@mockingbird/grade/bake";
 import { balance, scaleBalance } from "@mockingbird/grade/balance";
 import { footageWords } from "@mockingbird/grade/footage";
 import { userLuts } from "../guide.ts";
@@ -68,7 +68,7 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
               from: clip.from,
               to: clip.to,
               frames: 30,
-              matrix: inputMatrix(base.input),
+              decode: inputDecode(base.input),
             }),
             base,
           );

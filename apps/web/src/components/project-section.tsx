@@ -11,7 +11,9 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { useRef } from "react";
 import { useWorkspace } from "@/lib/context";
+import { useSlide } from "@/lib/slide";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -137,9 +139,11 @@ export function ProjectSection({
 function ThreadRow({ thread, onAsk }: { thread: Thread; onAsk: (a: Ask) => void }) {
   const w = useWorkspace();
   const active = w.current === thread.id;
+  const row = useRef<HTMLLIElement>(null);
+  useSlide(row, active);
   return (
     // min-w-0: a grid's rows are as wide as their words unless told otherwise, and a long title must be cut.
-    <li className="row group flex min-w-0 items-center" data-picked={active}>
+    <li ref={row} className="row group flex min-w-0 items-center" data-picked={active}>
       <button
         type="button"
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"

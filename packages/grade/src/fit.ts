@@ -8,7 +8,7 @@
  * here, so a setting it doesn't apply yet costs residual, never a wrong
  * picture.
  */
-import { curveOf, gradePixel, type Lut } from "./bake.ts";
+import { gradePixel, type Lut } from "./bake.ts";
 import {
   deltaE2000,
   displayToLab,
@@ -18,6 +18,7 @@ import {
   toLch,
   zoneWeights,
 } from "./colour.ts";
+import { curveOf } from "./curve.ts";
 import { r9, solve3 } from "./estimate.ts";
 import { GRADE_DEFAULTS, GRADE_RANGES, type Grade, type GradeNumber } from "./index.ts";
 import type { V3 } from "./inputs.ts";
