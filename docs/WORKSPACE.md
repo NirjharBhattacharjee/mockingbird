@@ -179,6 +179,14 @@ the server (#629): the same steps the command line runs in turn are run
 there with `Bun.spawn`, so other requests are answered meanwhile. Of two
 New projects with the same name only one makes the folder, and the other
 is told it's taken; nothing else knows the project until it's listed.
+Open a folder runs the same way (#638), so its `add -A` of a large folder
+no longer holds the server for most of a second. The server's git work on
+a repository waits in that repository's queue (by its real path,
+case-folded), so two requests never run git in one repository at once; the
+command line and the MCP tools are other processes, kept apart by git's
+index lock. An Open a folder that fails leaves the folder as the user had
+it: a project file it made a clip path absolute in is put back, a `.git` it
+made is taken away, and nothing is listed.
 What each version changed never changes, so it's read once per server:
 the versions not read yet are read together, in one `git diff-tree` and
 one `git cat-file`, not three runs or more for each (#584). A timeline

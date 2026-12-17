@@ -8,22 +8,17 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
-import { edit, load, type Project, save } from "@mockingbird/timeline";
+import { edit, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import {
-  initProject,
   initSteps,
-  ownCopy,
-  projectId,
   projectIdSteps,
   projectOfSteps,
-  relinkThreads,
-  runAsync,
+  runInRepo,
   runSync,
   type Steps,
-  saveNow,
   saveSteps,
 } from "@mockingbird/versions";
 import { folderName } from "@mockingbird/wire";
@@ -74,7 +69,7 @@ const NAME_MAX = 255;
 const TOO_LONG = "That name is too long. Use a shorter one.";
 
 /** Takes away what a project that couldn't be made left. One that won't go never hides why it couldn't. */
-const undo = (path: string) => {
+export const undo = (path: string) => {
   try {
     rmSync(path, { recursive: true, force: true });
   } catch {
@@ -82,7 +77,7 @@ const undo = (path: string) => {
   }
 };
 
-const isA = (path: string, what: "isFile" | "isDirectory") =>
+export const isA = (path: string, what: "isFile" | "isDirectory") =>
   statSync(path, { throwIfNoEntry: false })?.[what]() ?? false;
 
 export type Video = { name: string; file: string };
@@ -187,11 +182,12 @@ export const createProject = (ws: Workspace, name: string, parent?: string) =>
   runSync(newProject(ws, name, parent));
 
 /**
- * `createProject` for the server, its git runs off the server's one thread (#629). Of two at
- * once only one makes the folder, and nothing else knows the project until it's listed.
+ * `createProject` for the server, its git runs off the server's one thread (#629) and in the
+ * new folder's queue (#638), so an Open a folder of it can't run git there at the same time.
+ * Of two at once only one makes the folder, and nothing else knows the project until it's listed.
  */
-export const createProjectAsync = (ws: Workspace, name: string, parent?: string) =>
-  runAsync(newProject(ws, name, parent));
+export const createProjectAsync = (ws: Workspace, name: string, parent = projectsHome()) =>
+  runInRepo(join(parent, folderName(name)), newProject(ws, name, parent));
 
 function* newProject(
   ws: Workspace,
@@ -241,99 +237,6 @@ function* newProject(
     undo(dir);
     // A short name can still make a path longer than the system takes.
     if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") throw new Refuse(400, TOO_LONG);
-    throw error;
-  }
-}
-
-/**
- * Makes a project file's paths that point outside the project folder
- * absolute. A thread is a copy of the edit somewhere else, and `../x.mp4`
- * would point at nothing from there.
- */
-function anchor(file: string, top: string): void {
-  const { project } = load(file);
-  const dir = dirname(file);
-  let changed = false;
-  const fix = <T extends { path?: string }>(x: T): T => {
-    if (!x.path || isAbsolute(x.path)) return x;
-    const full = resolve(dir, x.path);
-    const rel = relative(top, full);
-    if (!rel.startsWith("..") && !isAbsolute(rel)) return x; // inside the project
-    changed = true;
-    return { ...x, path: full };
-  };
-  // ponytail: clips, b-roll and sounds. A LUT or a page outside the folder stays relative; add it when one turns up.
-  const next = {
-    ...project,
-    clips: project.clips.map(fix),
-    inserts: project.inserts.map(fix),
-    audio: project.audio.map(fix),
-  };
-  if (changed) save(file, next);
-}
-
-/**
- * Adds a folder that already holds an edit as a project: versions it as it
- * is, and lists it. Nothing in it moves. Refuses what `initProject` refuses
- * (a folder in someone's own repository, one with projects in it, Desktop or
- * Documents themselves), and one that can't be versioned is left as it was.
- * A project whose folder was moved or renamed is the same project at its
- * new place; a copy of one that's still there is a project of its own.
- * An archived project whose folder is added again is back in the list.
- */
-export function adoptProject(ws: Workspace, folder: string): WorkspaceProject {
-  const p = adopt(ws, folder);
-  if (p.archivedAt === undefined) return p;
-  // Opening an archived project's folder again is how the user gets it back.
-  ws.archiveProject(p.id, false);
-  return ws.project(p.id) ?? p;
-}
-
-function adopt(ws: Workspace, typed: string): WorkspaceProject {
-  // The page's dialog takes a path as it's typed, and no shell has read its `~` as the home folder.
-  // Joined, so on Windows the rest takes the home folder's separators.
-  const folder = /^~(?=$|[/\\])/.test(typed) ? join(homedir(), typed.slice(1)) : typed;
-  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
-    throw new Error(`${folder} isn't a folder.`);
-  }
-  const real = realpathSync.native(folder);
-  // A project in the list, however deep in the folder: `initProject` looks three folders down.
-  const holds = ws.projects(true).some((p) => {
-    const inner = relative(real, p.dir);
-    return (
-      inner !== "" &&
-      !/^\.\.([\\/]|$)/.test(inner) &&
-      !isAbsolute(inner) &&
-      existsSync(join(p.dir, ".git"))
-    );
-  });
-  if (holds) throw new Error(`${folder} already has projects in it. Open one of them instead.`);
-  const fresh = !existsSync(join(real, ".git"));
-  const top = initProject(folder);
-  // A thread's folder keeps its versions in its project's, so its `.git` is a file (#443).
-  if (isA(join(top, ".git"), "isFile")) {
-    throw new Error(
-      "That folder belongs to one of your threads. Open the project's own folder instead.",
-    );
-  }
-  // The project's own folder, or one inside it, is that project: never a copy of it (#410).
-  const known = ws.project(top);
-  if (known) return known;
-  let id = projectId(top);
-  const twin = ws.project(id);
-  if (twin && !existsSync(twin.dir)) {
-    relinkThreads(top);
-    return ws.moveProject(id, top);
-  }
-  if (twin) id = ownCopy(top);
-  try {
-    for (const { file } of videos(top)) anchor(file, top);
-    saveNow(top, "Added to mockingbird");
-    return ws.addProject({ id, name: basename(top), dir: top });
-  } catch (error) {
-    // Versions were started in this folder just now, and it didn't become a project. Left
-    // there, they'd make every folder inside it part of a project that isn't in the list.
-    if (fresh && top === real) undo(join(top, ".git"));
     throw error;
   }
 }

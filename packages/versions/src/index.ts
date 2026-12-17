@@ -2,6 +2,7 @@ export {
   changes,
   goBack,
   ownCopy,
+  ownCopySteps,
   plainText,
   projectId,
   projectIdSteps,
@@ -21,7 +22,7 @@ export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
 export { savedHolding } from "./saved.ts";
-export { runAsync, runSync, type Steps } from "./steps.ts";
+export { repoKey, runAsync, runInRepo, runSync, type Steps } from "./steps.ts";
 export {
   libraryFolders,
   linkLibrary,
