@@ -1,11 +1,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import type { Project } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, changesMany, goBack, keep, keeping, versions } from "@mockingbird/versions";
 import {
-  type Changed,
   type GoBack,
   GRADE_LOOKS,
   kindOf as libraryKind,
@@ -15,23 +13,20 @@ import {
   type Video,
 } from "@mockingbird/wire";
 import { colour } from "./colour.ts";
-import { newer } from "./composed.ts";
 import type { Drafts } from "./draft.ts";
-import { changed, gradeOf, stillGrade } from "./grade.ts";
+import { stillGrade } from "./grade.ts";
 import { histories } from "./history.ts";
-import { damagedVideos, FOLDER_GONE, readProject, videoName, videos } from "./projects.ts";
+import { pictured } from "./pictured.ts";
+import { damagedVideos, FOLDER_GONE, readProject, videos } from "./projects.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
-import { fontsOf, signedStill, stillOf, timeline, withRate } from "./timeline-view.ts";
+import { fontsOf, signedStill, timeline, withRate } from "./timeline-view.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
  * versions with what each changed, its timelines, and keeping or going back.
  */
-
-type Clip = Project["clips"][number];
-type Effect = NonNullable<Change["grade"]>["before"];
 
 /** How many versions the page is shown, and how many more each "Show older" adds (#568). */
 const SHOWN = 30;
@@ -60,12 +55,6 @@ function videosOf(t: WorkspaceThread): Video[] {
   }
 }
 
-/** The video whose project file is `file`, from the thread's folder. */
-function nameOf(file: string): string {
-  const [top, name, f, ...rest] = file.split("/");
-  return top === "videos" && f && !rest.length ? videoName(f, name) : videoName(basename(file));
-}
-
 /** A project file's text, or "" when it can't be read. */
 function textOf(file: string): string {
   try {
@@ -77,47 +66,6 @@ function textOf(file: string): string {
 
 export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const tab = colour(ctx, turns);
-  /**
-   * Changes with the stills of each before and after that the thread's folder has. With
-   * `several` videos in the thread, each sentence says which it's in (#568).
-   */
-  const pictured = (
-    t: WorkspaceThread,
-    c: Change[],
-    several = false,
-    pair: { id: string; time?: number }[] = [],
-  ): Changed[] =>
-    c.map((x) => {
-      // The same frame twice is a layout change (#425): a text, an overlay's box, a clip's
-      // framing. Its pictures are that moment of the composed video at each side's version
-      // (#608), but for a sound's. A fixed word's frame is shown, and a graded clip's through
-      // each grade (#568).
-      const same =
-        x.what?.noun !== "word" &&
-        !x.grade &&
-        x.before?.path === x.after?.path &&
-        x.before?.t === x.after?.t;
-      const composed = (s: Change["before"], v?: string) =>
-        x.what?.noun !== "sound" && s?.at !== undefined && v && v !== "root" && x.file
-          ? `/api/threads/${encodeURIComponent(t.id)}/frame?v=${v}&file=${encodeURIComponent(x.file)}&at=${s.at}&w=480`
-          : undefined;
-      // A shot's path is from the thread's top folder; one without a file here gets no address.
-      const shot = (s: Change["before"], grade?: Effect, v?: string) => {
-        if (same) return composed(s, v);
-        const url = s ? stillOf(t, t.dir, s.path, s.t) : undefined;
-        const g = grade && gradeOf({ effects: [grade] } as Clip);
-        return url && g ? `${url}&grade=${encodeURIComponent(JSON.stringify(changed(g)))}` : url;
-      };
-      const before = shot(x.before, x.grade?.before, pair[0]?.id);
-      const after = shot(x.after, x.grade?.after, pair[1]?.id);
-      return {
-        before,
-        after,
-        text: several && x.file ? `In ${nameOf(x.file)}: ${x.text}` : x.text,
-        footageChanged: newer(t.dir, x, [before, after], pair) || undefined,
-      };
-    });
-
   const history = histories(SHOWN + 1);
 
   async function threadVideo(t: WorkspaceThread, shownMost = SHOWN): Promise<ThreadVideo> {
@@ -197,27 +145,26 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         }
       }),
     );
-    let replaces: ThreadVideo["replaces"];
     const last = list[0];
-    if (k.replaces && last) {
-      const mine = last.id;
-      const key = `${k.replaces.id}..${mine}`;
-      // Unsaved work is saved by keeping first, so the last version isn't what's kept: no changes said.
+    // What keeping changes in the video, from its version now (#421, #666). Unsaved work is
+    // saved by keeping first, so the last version isn't what's kept: no changes said.
+    const from = (v: { id: string }) => {
+      if (!last) return [];
+      const key = `${v.id}..${last.id}`;
       let c = dirty ? [] : said.get(key);
       if (!c) {
         try {
-          c = changes(t.dir, k.replaces.id, mine);
+          c = changes(t.dir, v.id, last.id);
         } catch {
           c = []; // the words can't be read: the version is still named
         }
         said.set(key, c);
       }
-      replaces = {
-        title: k.replaces.title,
-        at: k.replaces.time * 1000,
-        changes: pictured(t, c, several, [k.replaces, last]),
-      };
-    }
+      return pictured(t, c, several, [v, last]);
+    };
+    const r = k.replaces;
+    const replaces = r && { title: r.title, at: r.time * 1000, changes: from(r) };
+    const against = k.canKeep ? from({ id: past.top ?? "root" }) : undefined;
     const rendering = drafts.rendering(t.id);
     // While a turn runs, the agent's changes are on their way to a version.
     const behind = !turns.running(t.id) && dirty;
@@ -232,6 +179,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       ...(here && { inVideo: here }),
       ...(count !== undefined && count > shown.length && { count }),
       ...(replaces && { replaces }),
+      ...(against && { against }),
       ...(rendering && { rendering }),
       ...(damaged.length > 0 && { damaged }),
       ...(behind && { unsaved: true as const }),

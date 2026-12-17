@@ -68,13 +68,13 @@ export type Known = {
  * None while the project has unsaved work, which no version holds. Work a failed
  * save left unsaved counts: keeping saves it first. The project's history is
  * walked once, and the thread's only when an answer needs it and `known` hasn't
- * got it (#585, #619).
+ * got it (#585, #619). `top` is the project's latest version: the video now (#666).
  */
 export function keeping(
   dir: string,
   dirty = unsaved(dir),
   known: Known = {},
-): { keeping: Keeping; inVideo?: string } {
+): { keeping: Keeping; inVideo?: string; top?: string } {
   const main = known.main ?? threadDir(dir, "");
   // The project's versions: its latest edit, and whether the thread's latest is among them.
   const project = walk(main);
@@ -85,7 +85,11 @@ export function keeping(
   const log = () => (walked ??= walk(dir));
   const holds = (v?: Walked) => !!top && v?.tree === top;
   const here = top && !projectDirty() ? log().find(holds)?.id : undefined;
-  const answer = (k: Keeping) => ({ keeping: k, ...(here && { inVideo: here }) });
+  const answer = (k: Keeping) => ({
+    keeping: k,
+    ...(here && { inVideo: here }),
+    ...(project[0] && { top: project[0].id }),
+  });
   const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
   if (!own(dirty, latest, () => project)) return answer({ canKeep: false, current: false });
   // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.

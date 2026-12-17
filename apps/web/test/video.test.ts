@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Item, Output, Timeline } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
+import { fifty } from "../src/dev/fake-review.ts";
 import {
   ago,
   blocks,
@@ -9,8 +10,10 @@ import {
   damagedSaid,
   echoes,
   emptied,
+  fold,
   kindSaid,
   madeWhen,
+  markOf,
   refreshes,
   shapeOf,
   shownOf,
@@ -226,4 +229,27 @@ test("a wipe's frame takes the picture's shape, 16:9 until it has one (#553)", (
   expect(shapeOf(0, 0)).toBeCloseTo(16 / 9);
   expect(shapeOf(1920, 1080)).toBeCloseTo(16 / 9);
   expect(shapeOf(1080, 1920)).toBeCloseTo(9 / 16);
+});
+
+test("History folds neighbours of one name: 50 versions, 43 of them one grade's saves, are 8 rows (#666)", () => {
+  const rows = fold(fifty(NOW));
+  expect(rows.map((r) => r.length)).toEqual([43, 1, 1, 1, 1, 1, 1, 1]);
+  // Newest first, within a row too, so its first is the one Go back to this goes to.
+  expect(rows[0]?.[0]?.id).toBe("v50");
+  // A name met again after another isn't folded into the first.
+  const v = (id: string, title: string) => ({ id, at: 0, title, changes: [] });
+  expect(fold([v("3", "A"), v("2", "B"), v("1", "A")]).length).toBe(3);
+  expect(
+    markOf([
+      { text: "", kind: "added" },
+      { text: "", kind: "added" },
+    ]),
+  ).toBe("added");
+  expect(
+    markOf([
+      { text: "", kind: "added" },
+      { text: "", kind: "removed" },
+    ]),
+  ).toBe("changed");
+  expect(markOf([{ text: "" }])).toBe("changed");
 });

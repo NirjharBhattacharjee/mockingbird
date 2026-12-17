@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, versionsIn } from "./browser.ts";
 
 /**
  * Dragging on the timeline (#407), in the pinned headless Chrome on the
@@ -13,7 +13,7 @@ import { buildPage, launch, type Page } from "./browser.ts";
 
 const PANEL = `document.querySelector('#review-panel')`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
-const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
+const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
 const clips = (page: Page) =>
   page.eval<string[]>(
     `[...${PANEL}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`,
@@ -26,7 +26,7 @@ const field = (page: Page, name: string) =>
  * shown is of the edit before, and nothing in it can be selected (#569).
  */
 const saved = async (page: Page, before: number) => {
-  await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+  await page.until(`${versionsIn(PANEL)} === ${before + 1}`);
   await page.until(
     `!${PANEL}.querySelector('[role="progressbar"]') && ${PANEL}.querySelector("[data-picture]")`,
   );

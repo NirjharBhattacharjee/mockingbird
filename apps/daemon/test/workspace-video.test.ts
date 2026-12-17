@@ -139,7 +139,7 @@ test("a fixed word's version shows the frame it's said on, before and after (#40
   edit(mine, [{ op: "fix_word", text: "hi", word: "high" }], heard);
   saveVersion(dir);
   const still = `/api/threads/${thread}/still?file=footage%2Fa.mp4&t=0.5`;
-  expect((await video()).versions[0]?.changes).toEqual([
+  expect((await video()).versions[0]?.changes).toMatchObject([
     { text: 'A word in the captions now reads "high"', before: still, after: still },
   ]);
 }, 20_000);

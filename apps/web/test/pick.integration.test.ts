@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page, sideShows } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  GIT_WORDS,
+  launch,
+  type Page,
+  sideShows,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * Selecting and moving things in the picture itself (#387), in the pinned
@@ -21,14 +29,17 @@ const PANEL = `document.querySelector('#review-panel')`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
 /** What the side panel shows, the picked tab only, as a person sees it. */
 const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
-/** What the Review tab shows: picked to be read, then Video picked again. */
+/** What the Review tab shows in What changed and History: picked to be read, then Video picked again. */
 const reviewText = async (page: Page) => {
   await sideShows(page, "Review");
-  const text = await panelText(page);
+  await page.click("What changed", "#review-panel button");
+  let text = await panelText(page);
+  await page.click("History", "#review-panel button");
+  text += await panelText(page);
   await sideShows(page, "Video");
   return text;
 };
-const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
+const versions = (page: Page) => page.eval<number>(`${versionsIn(PANEL)}`);
 const mark = (kind: string, id: string) => q(`[data-mark="${kind}"][data-id="${id}"]`);
 const pressed = (page: Page, el: string) =>
   page.eval<string>(`${el}?.getAttribute("aria-pressed") ?? ""`);
@@ -38,7 +49,7 @@ const bar = (row: string, label: string) => q(`[data-row="${row}"] button[aria-l
  * shown is of the edit before, and nothing in it can be selected (#569).
  */
 const saved = async (page: Page, before: number) => {
-  await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+  await page.until(`${versionsIn(PANEL)} === ${before + 1}`);
   await page.until(
     `!${PANEL}.querySelector('[role="progressbar"]') && ${PANEL}.querySelector("[data-picture]")`,
   );

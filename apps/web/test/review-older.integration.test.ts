@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, versionsIn } from "./browser.ts";
 
 /**
  * Review past its first page of versions, and a thread whose files are gone
@@ -36,7 +36,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         await page.type('[role="dialog"] input', "Older film");
         await page.click("Create", '[role="dialog"] button');
         await page.until(
-          `${allText("document.body")}.includes("No versions yet") || document.querySelector('#review-panel ol > li')`,
+          `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
         );
 
         // More versions than a page holds.
@@ -46,13 +46,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         const dir = dirname(dirname(dirname(file)));
         edit(file, [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
         for (let n = 1; n <= 31; n++) {
-          edit(file, [{ op: "set", id: "t1", to: 1 + n / 10 }]);
+          // Each a title of its own, so History folds none of them (#666).
+          edit(file, [{ op: "set", id: "t1", text: `Hi ${n}` }]);
           saveVersion(dir);
         }
         const all = versions(dir, 1000).length;
-        const items = `document.querySelectorAll('#review-panel ol > li').length`;
+        const items = `${versionsIn("document.querySelector('#review-panel')")}`;
         await page.eval("window.old = true; location.reload()");
-        await page.until(`!window.old && ${allText("document.body")}.includes("The newest 30 of")`);
+        await page.until(`!window.old && ${items} > 0`);
+        await page.click("History", "#review-panel button");
+        await page.until(`${allText("document.body")}.includes("The newest 30 of")`);
         expect(await body()).toContain(`The newest 30 of ${all} versions.`);
         expect(await page.eval<number>(items)).toBe(30);
         await page.click("Show older", "#review-panel button");

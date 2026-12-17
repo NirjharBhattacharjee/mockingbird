@@ -31,7 +31,7 @@ neither edge, nor a wide list, squeezes it to nothing.
 |---|---|---|---|
 | Video | V | the player and the timeline (`components/video/panel.tsx`) | one |
 | Colour | C | grading (§3) | one |
-| Review | R | the versions (§6) | one |
+| Review | R | what changed, and the history (§6) | one |
 | Side chat | S | a chat with an agent (§4) | any number, each shown only in its own project |
 | Library | L | the project's files (`LibraryView` in `components/library.tsx`) | one |
 
@@ -248,7 +248,7 @@ agent works, the controls are shut and say why, and unsaved grades wait.
 Closing the page with a grade unsaved asks first; the desktop app asks in
 a dialog of its own (`will-prevent-unload`). With no clips, or an engine
 that sends no `looks`, the tab says what it's for instead. Every "2
-minutes ago" in the workspace (versions, the strip, the player) ticks each
+minutes ago" in the workspace (versions, the player) ticks each
 minute (`lib/use-now.ts`).
 
 The page's fake server (`dev/fake-grade.ts`) saves the op as the engine
@@ -326,24 +326,34 @@ player, or beside it where the tab is wide (a container query).
 
 ## 6. Review tab
 
-Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
-`components/dock/review-tab.tsx` shows `Versions`, with `strip` in the dock.
+Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542),
+as rows in [#666](https://github.com/NirjharBhattacharjee/mockingbird/issues/666).
+`components/dock/review-tab.tsx` shows `Versions`, the same in the dock and
+the side panel. It isn't called Diff, and pictures come before words (WORKSPACE.md §2).
 
-- **The strip** (`components/video/strip.tsx`) is the versions, newest
-  first, as a row of pictures with a title and a time under each. The first
-  of the picked version's changes with a before and after is shown in a
-  wipe, and the others in the list beside it pick theirs. The version's
-  title carries the "Latest" and "In the video" chips. The keep banner is
-  above the pictures, which come before the words, and the wipe is as tall as the dock leaves room for
-  under its header and the strip (it reads `--dock-h`). A change with only
-  one still shows it alone. "Go back to this" and the notes about keeping
-  are the list's own.
+- **What changed** is one row per thing keeping would change in the video
+  (`ThreadVideo.against`): a small before and after, then the change in
+  words, with a mark for its `kind`: a green plus for added, a red minus for
+  removed, a yellow tilde for changed, each mixed toward the text colour so
+  it reads in every theme. An added thing has no before, a removed one no
+  after. A row opens to its large pictures in a wipe, or the one picture there
+  is. It's the tab's first view when there's anything in it, else History.
+- **History** (`components/video/review-rows.tsx`) is the versions, newest
+  first, with neighbours of the same title folded into one row ("43 saves"),
+  as each move of a colour slider saves a version (`fold` in `lib/video.ts`).
+  A row has the mark of all its changes, its "Latest" and "In the video"
+  chips, and Go back to this, which goes to its newest. It opens to that
+  version's pictures and words, and a fold to each earlier save with its own
+  Go back to this. While fewer than 10 rows show and there are older versions,
+  the page lists the next page of them by itself; Show older stays.
+- **Keep this version** sits under both, and stays in sight however far
+  the rows scroll.
 - **The wipe** (`Wipe` in `components/video/compare.tsx`) is the picture
   with the before cut to the left of a handle. A press anywhere in the
   frame takes the handle there and a drag follows the pointer, with
   pointer capture and no easing. The handle is a `role="slider"` (0 to 100,
   the share of the before picture): the arrows move it 2, Shift 10, Home
-  and End to either side. The larger comparison in a dialog uses the same
-  wipe.
-- **In the side panel** it's the list, as it was. `Versions` is memoised, so it doesn't
+  and End to either side.
+- A closed row asks only for stills; a frame of the composed video (#608)
+  is asked for once a row opens. `Versions` is memoised, so it doesn't
   draw again each time the player's time moves.

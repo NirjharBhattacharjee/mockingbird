@@ -230,7 +230,7 @@ cache when it's there. When that call fails there's no picture, since the
 excerpt's words alone would be the wrong caption, and it's asked for again the
 next time. The footage isn't versioned: a frame is drawn from the
 files on disk now, and when the clip's file changed after the version was
-saved the card, Review's strip and the keep dialog say "Footage changed since
+saved Review's rows and the keep dialog say "Footage changed since
 this version" beside its pictures (`footageChanged`). What's laid over the
 clip keeps its layer order, and one left with nothing once rounded to the
 millisecond is dropped. The JPEG is kept with the stills, under the version, the
@@ -238,11 +238,10 @@ moment and the size and time of each file it draws from (footage, overlay,
 look, and with captions on every clip's, as a line at a transition or a J or L
 cut holds another clip's words), so a file replaced at the same path gets a new frame. The look gate
 holds as for any render, checked before the engine starts: a video whose look
-isn't approved gets no frame, and the card
+isn't approved gets no frame, and the row
 shows the change's words alone, as it does for any picture that can't be
 made. A change to a sound, or one in a project's first version, has none.
-The card asks for a picture only once it scrolls into view, and the strip's
-small pictures never ask for one. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
+A row asks for one only once it's opened; its small pictures never do. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
@@ -252,7 +251,11 @@ clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. A thread with nothing of its own can't keep (a 409); `replaces`
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's
-edit is the project's with no unsaved work there (#421). `inVideo` is the thread's version the video is now, badged "In the video"; the newest is "Latest" (#441). A render is `board` (a look board) or `final` (a full render); the engine's look question names its look's file stem, unshown, so the card shows that look's board (#420). While the agent is
+edit is the project's with no unsaved work there (#421). `against` is what
+keeping would change, from the project's latest version to the thread's, said
+by the same `changes()` call as `replaces` and cached the same way; each change
+of it and of a version carries its `kind` (added, removed or changed) for
+Review's marks (#666). `inVideo` is the thread's version the video is now, badged "In the video"; the newest is "Latest" (#441). A render is `board` (a look board) or `final` (a full render); the engine's look question names its look's file stem, unshown, so the card shows that look's board (#420). While the agent is
 working both are refused with a 409 and a sentence saying to wait, and the
 user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as

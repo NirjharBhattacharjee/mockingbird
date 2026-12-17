@@ -281,3 +281,7 @@ export async function sideShows(page: Page, name: string) {
  */
 export const allText = (el: string) =>
   `((el) => { const hid = [...document.querySelectorAll('[role="tabpanel"][hidden]')]; for (const p of hid) p.hidden = false; try { return el?.innerText ?? ""; } finally { for (const p of hid) p.hidden = true; } })(${el})`;
+
+/** How many versions the Review tab under `root` lists (#666): its rows fold neighbours, so they aren't counted. */
+export const versionsIn = (root: string) =>
+  `Number(${root}.querySelector("[data-versions]")?.dataset.versions ?? 0)`;

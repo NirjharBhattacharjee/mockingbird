@@ -20,13 +20,18 @@ afterEach(() => {
 });
 
 /** What keeping() answers for `dir`: whether to offer keeping, and the version the video is. */
+/** `keeping`'s answer without `top`, the project's latest version, which these don't follow. */
+const kept = (dir: string) => {
+  const { top, ...k } = keeping(dir);
+  return k;
+};
 const says = (dir: string, canKeep: boolean, current: boolean, inVideo?: string) =>
-  expect(keeping(dir)).toEqual({ keeping: { canKeep, current }, ...(inVideo && { inVideo }) });
+  expect(kept(dir)).toEqual({ keeping: { canKeep, current }, ...(inVideo && { inVideo }) });
 /** As `says`, for a thread whose keeping would replace what another thread, "C", has since kept. */
 function replaced(dir: string, project: string) {
   const top = versions(project, 1)[0];
   expect(top?.title).toBe("Kept: C");
-  expect(keeping(dir)).toEqual({ keeping: { canKeep: true, current: false, replaces: top } });
+  expect(kept(dir)).toEqual({ keeping: { canKeep: true, current: false, replaces: top } });
 }
 
 // About 200 git runs: a few seconds on a loaded machine, too near bun's 5 s default (#599).

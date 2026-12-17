@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, sideShows } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, sideShows, versionsIn } from "./browser.ts";
 
 /**
  * A video whose project file is damaged, and a project whose folder was
@@ -38,7 +38,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.type('[role="dialog"] input', "Gone film");
           await page.click("Create", '[role="dialog"] button');
           await page.until(
-            `${allText("document.body")}.includes("No versions yet") || document.querySelector('#review-panel ol > li')`,
+            `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
           );
 
           // A damaged project file: the timeline says so, and the newest version can be gone back to.

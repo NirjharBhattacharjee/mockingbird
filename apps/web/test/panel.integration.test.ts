@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
 
 /**
  * The video panel in the pinned headless Chrome, on the in-page fake server
@@ -24,7 +24,7 @@ const count = (page: Page, selector: string) =>
   page.eval<number>(`${PANEL}.querySelectorAll(${JSON.stringify(selector)}).length`);
 const visible = (page: Page, expression: string) =>
   page.eval<boolean>(`!!(${expression}) && (${expression}).getBoundingClientRect().width > 0`);
-const versions = (page: Page) => count(page, "ol > li");
+const versions = (page: Page) => page.eval<number>(versionsIn(PANEL));
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -133,7 +133,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}.querySelector('[data-row="Clips"] button')`);
     expect(await count(page, '[data-row="Clips"] button')).toBe(5);
     const text = await panelText(page);
-    for (const seen of ["Preview", "Timeline", "What changed", "Latest", "Keep this version"]) {
+    for (const seen of ["Preview", "Timeline", "What changed", "History", "Keep this version"]) {
       expect(text).toContain(seen);
     }
     await page.until(
@@ -149,26 +149,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await panelText(page)).toContain("Captions on");
     await shot(page, "timeline-open");
 
-    // A change with both stills shows them, labelled, before its sentence.
+    // History's newest row opens to its changes, each with its pictures in a wipe (#666).
+    await page.click("History", "#review-panel button");
+    const newest = `${PANEL}.querySelector('[aria-label="History"] > li')`;
+    await page.until(newest);
+    await page.eval(`${newest}.querySelector("button").click()`);
+    await page.until(`${newest}.querySelector('[role="slider"]')`);
     const pair = await page.eval<string[]>(
-      `[...${PANEL}.querySelector('button[aria-label^="Compare"]').querySelectorAll("img")].map((i) => i.alt)`,
+      `[...${newest}.querySelector('[role="slider"]').parentElement.querySelectorAll("img")].map((i) => i.alt)`,
     );
     expect(pair).toEqual([
-      "Before: Warmed the colour so skin looks natural.",
       "After: Warmed the colour so skin looks natural.",
+      "Before: Warmed the colour so skin looks natural.",
     ]);
-    expect(text).toContain("Show all 5 changes");
-
-    await page.eval(`${PANEL}.querySelector('button[aria-label^="Compare"]').click()`);
-    await page.until(`document.querySelector('[role="dialog"] [role="slider"]')`);
     expect(
       await page.eval<string>(
-        `document.querySelector('[role="dialog"] [role="slider"]').getAttribute("aria-valuenow")`,
+        `${newest}.querySelector('[role="slider"]').getAttribute("aria-valuenow")`,
       ),
     ).toBe("50");
     await shot(page, "compare");
-    await page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
-    await page.until(`!document.querySelector('[role="dialog"]')`);
 
     const before = await versions(page);
     await page.click("Go back to this", "#review-panel button");
@@ -180,7 +179,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`),
     ).toContain("This thread's copy of the video goes back to how it was then.");
     await page.click("Go back", '[role="dialog"] button');
-    await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+    await page.until(`${versionsIn(PANEL)} === ${before + 1}`);
     // The picture is of the edit before going back, and says so (#403).
     await page.until(`${allText(PANEL)}.includes("from before the last change")`);
 
@@ -203,8 +202,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
         `[...document.querySelectorAll('[role="dialog"] img')].map((i) => i.alt)`,
       ),
     ).toEqual([
-      "Before: Took out 14 pauses, 23 seconds in all.",
       "After: Took out 14 pauses, 23 seconds in all.",
+      "Before: Took out 14 pauses, 23 seconds in all.",
     ]);
     await shot(page, "keep-replaces");
     await page.click("Keep it", '[role="dialog"] button');

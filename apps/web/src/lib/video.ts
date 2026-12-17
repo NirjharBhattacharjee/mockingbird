@@ -1,4 +1,12 @@
-import type { Bar, Item, Output, ThreadVideo, Timeline, VersionInfo } from "@mockingbird/wire";
+import type {
+  Bar,
+  Changed,
+  Item,
+  Output,
+  ThreadVideo,
+  Timeline,
+  VersionInfo,
+} from "@mockingbird/wire";
 
 /** The pure parts of the video panel, kept apart so they're tested without a browser. */
 
@@ -126,3 +134,20 @@ export const saveUrl = (url: string) => `${url}${url.includes("?") ? "&" : "?"}d
 
 /** A picture's shape, width over height, as a wipe's frame takes it: 16:9 until the picture has loaded. */
 export const shapeOf = (w: number, h: number) => (w > 0 && h > 0 ? w / h : 16 / 9);
+
+/** History's rows (#666): neighbouring versions with the same title, newest first, folded into one. */
+export function fold(versions: VersionInfo[]): VersionInfo[][] {
+  const rows: VersionInfo[][] = [];
+  for (const v of versions) {
+    const row = rows.at(-1);
+    if (row?.[0]?.title === v.title) row.push(v);
+    else rows.push([v]);
+  }
+  return rows;
+}
+
+/** The mark of several changes: what they all do, or "changed" when they differ or there are none. */
+export function markOf(changes: Changed[]): NonNullable<Changed["kind"]> {
+  const kinds = new Set(changes.map((c) => c.kind ?? "changed"));
+  return kinds.size === 1 ? ([...kinds][0] ?? "changed") : "changed";
+}
