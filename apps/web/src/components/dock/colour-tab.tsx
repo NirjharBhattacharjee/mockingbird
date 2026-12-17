@@ -197,19 +197,20 @@ function Grading(props: { picture?: boolean }) {
         <div className="grid min-w-0 gap-2 [grid-area:bar]">
           <div className="flex flex-wrap items-center gap-2">
             <ViewTabs view={view} set={setView} g={g} />
-            {view !== "match" && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                disabled={off}
-                onClick={() => reset(GROUPS[view])}
-              >
-                <RotateCcw /> Reset
-                <span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
-              </Button>
-            )}
+            {/* One row that wraps as a whole, so a narrow panel spends one line on it. */}
             <span className="ml-auto flex flex-wrap items-center gap-1.5">
+              {view !== "match" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  disabled={off}
+                  onClick={() => reset(GROUPS[view])}
+                >
+                  <RotateCcw /> Reset
+                  <span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
+                </Button>
+              )}
               <Button
                 variant={wiping ? "secondary" : "ghost"}
                 size="sm"
@@ -283,11 +284,12 @@ function Grading(props: { picture?: boolean }) {
         <div className="min-w-0 [grid-area:side]">
           {wipe || <Scopes src={showing} one={props.picture} />}
         </div>
-        {/* In the dock Save grade sits in its header row; in the side panel, at the bottom. */}
+        {/* In the dock Save grade sits in its header row; in the side panel, on its bottom edge:
+            stuck at minus the scroller's padding, so nothing scrolls by under it. */}
         {docked ? (
           <SaveGrade e={e} s={s} />
         ) : (
-          <div className="sticky bottom-0 -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2 [grid-area:save]">
+          <div className="sticky -bottom-(--pad) -mx-(--pad) -mb-(--pad) flex flex-wrap items-center justify-end gap-2 border-t bg-background px-(--pad) py-2 [grid-area:save]">
             <SaveGrade e={e} s={s} />
           </div>
         )}

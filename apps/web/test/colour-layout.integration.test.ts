@@ -22,6 +22,9 @@ const EMPTY = `(() => {
   return { page: p.getAttribute("aria-label"), width: Math.round(box.width), empty: Math.max(0, (box.right - right) / box.width) };
 })()`;
 
+/** How wide each colour wheel's master slider track is, in px. */
+const TRACKS = `[...document.querySelectorAll('#dock-panel [role="slider"][aria-label$=" master"]')].map((el) => Math.round(el.getBoundingClientRect().width))`;
+
 /** What in the side panel's Colour tab is cut off: wider than its box, or past the panel's edges. */
 const CUT = `(() => {
   const panel = document.querySelector("#review-panel");
@@ -99,10 +102,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       await dockShows(page, "Colour");
       await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
       const found: { page: string; width: number; empty: number }[] = [];
+      let tracks: number[] = [];
       for (const name of await tabs(page, "#dock-panel")) {
         await pick(page, "#dock-panel", name);
         found.push(await page.eval(EMPTY));
+        if (name === "Wheels") tracks = await page.eval(TRACKS);
       }
+      console.log(`wheel master tracks at ${width}: ${tracks.join(", ")} px`);
+      // Each wheel's master slider has room to be dragged.
+      expect(tracks.length).toBe(4);
+      for (const t of tracks) expect(t).toBeGreaterThanOrEqual(80);
       console.log(
         `empty at ${width}: ${found.map((f) => `${f.page} ${Math.round(f.empty * 100)}% of ${f.width}`).join(", ")}`,
       );
@@ -125,6 +134,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
       cut[name] = await page.eval(CUT);
       if (shots) await page.shot(join(shots, `side-360-${name.toLowerCase()}.png`));
     }
+    // Numbers open on Wheels: its tables (wheel R G B, zone a b, the CDL) fit too.
+    await pick(page, "#review-panel", "Wheels");
+    await page.eval(`document.querySelector("#review-panel details").open = true`);
+    await Bun.sleep(300);
+    cut.Numbers = await page.eval(CUT);
+    if (shots) await page.shot(join(shots, "side-360-numbers.png"));
     console.log(`cut at 360: ${JSON.stringify(cut)}`);
     for (const [name, c] of Object.entries(cut)) {
       expect({ name, ...(c as object) }).toMatchObject({
@@ -148,6 +163,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     expect(order.picture).toBeGreaterThan(0);
     expect(order.picture).toBeLessThan(order.tabs);
     expect(order.save).toBeGreaterThan(order.tabs);
+    // Save grade sits on the panel's bottom edge, with nothing showing under it, scrolled or not.
+    for (const to of ["0", "body.scrollHeight"]) {
+      const gap = await page.eval<number>(`(() => {
+        const save = [...document.querySelectorAll("#review-panel button")].find((b) => b.textContent.includes("Save grade"));
+        const body = save.closest(".overflow-auto");
+        body.scrollTop = ${to};
+        return body.getBoundingClientRect().bottom - save.parentElement.getBoundingClientRect().bottom;
+      })()`);
+      expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    }
   }, 60_000);
 
   test.skipIf(!shots)(

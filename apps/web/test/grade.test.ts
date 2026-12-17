@@ -112,6 +112,15 @@ test("levels draw a line for each channel at its peak, shaded softly under it", 
   expect(Math.max(...column(120).slice(0, H - 1))).toBe(0);
   // Green's peak is at the dark end, at the top: every channel is scaled to the highest.
   expect(out.data[(1 * W + 0) * 4 + 1]).toBeGreaterThan(150);
+  // The theme's colours shade it; the line stays pure red.
+  const blue = { data: new Uint8ClampedArray(W * H * 4), width: W, height: H };
+  drawScope("levels", src, blue, [
+    [0, 0, 255],
+    [0, 0, 255],
+    [0, 0, 255],
+  ]);
+  expect(blue.data[((H - 1) * W + 200) * 4 + 2]).toBeGreaterThan(20);
+  expect(blue.data[(top * W + 200) * 4]).toBeGreaterThan(150);
 });
 
 test("a Colour page saved before the five opens on the page it went to", () => {

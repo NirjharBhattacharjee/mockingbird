@@ -201,7 +201,7 @@ export function Wheel(props: {
         onCommit={props.onCommit}
         disabled={props.disabled}
       />
-      <div className="w-full">
+      <div className="@container w-full">
         <Slider
           bare
           label={`${NAMES[name]} master`}

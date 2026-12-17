@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { drawScope, type Scope as Kind, SCOPES, targets } from "@/lib/scopes";
+import { drawScope, type Scope as Kind, RGB, SCOPES, targets } from "@/lib/scopes";
 import { cn } from "@/lib/utils";
 
 const NAMES: Record<Kind, string> = {
@@ -32,6 +32,23 @@ async function pixels(src: string) {
   if (!c) return;
   c.drawImage(img, 0, 0, w, h);
   return c.getImageData(0, 0, w, h);
+}
+
+/** The theme's red, green and blue, for the levels' shading; a theme without them gets pure ones. */
+function shades(el: Element) {
+  const css = getComputedStyle(el);
+  const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext(
+    "2d",
+    { willReadFrequently: true },
+  );
+  return RGB.map((pure, i) => {
+    const colour = css.getPropertyValue(["--ctp-red", "--ctp-green", "--ctp-blue"][i] ?? "").trim();
+    if (!c || !colour) return pure;
+    c.fillStyle = colour;
+    c.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = c.getImageData(0, 0, 1, 1).data;
+    return [r, g, b] as typeof pure;
+  });
 }
 
 /** The lines a scope is read against: levels in tenths, or the vectorscope's targets and skin line. */
@@ -114,7 +131,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
       .then((px) => {
         if (gone || !px) return;
         const out = c.createImageData(W, H);
-        drawScope(kind, px, out);
+        drawScope(kind, px, out, shades(cv));
         c.putImageData(out, 0, 0);
         graticule(c, kind);
       })
