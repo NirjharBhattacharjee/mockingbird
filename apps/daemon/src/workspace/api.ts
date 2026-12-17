@@ -18,6 +18,7 @@ import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
+import { lutOf } from "./grade.ts";
 import { hand, type Probe } from "./hand.ts";
 import { prefs } from "./prefs.ts";
 import { adoptProject, createProject, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
@@ -295,8 +296,9 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
+        if (req.method === "GET" && url.pathname === "/api/lut") return lutOf(req, url);
         const seen = url.pathname.match(
-          /^\/api\/threads\/([^/]+)\/(video|still|output|captions|colour)$/,
+          /^\/api\/threads\/([^/]+)\/(video|still|source|output|captions|colour)$/,
         );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));

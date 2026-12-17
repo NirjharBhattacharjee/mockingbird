@@ -1,5 +1,6 @@
+import { basename } from "node:path";
 import { checkGrade, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
-import { graded } from "@mockingbird/grade/bake";
+import { graded, gradeLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
 import { LOOKS, userLuts } from "../guide.ts";
 import { Refuse } from "./runs.ts";
@@ -27,11 +28,8 @@ export const changed = (g: Grade) =>
     Object.entries(g).filter(([k, v]) => GRADE_DEFAULTS[k as keyof Grade] !== v),
   ) as Partial<Grade>;
 
-/**
- * The still route's `grade` (a grade as JSON) as the filter to put on the
- * frame, or undefined when it has none; a 400 when it isn't a grade.
- */
-export function stillGrade(url: URL): string | undefined {
+/** The grade in `url`'s `grade` (JSON), or undefined when it has none; a 400 when it isn't a grade. */
+function gradeIn(url: URL): Grade | undefined {
   const raw = url.searchParams.get("grade");
   if (raw === null) return;
   let parsed: unknown;
@@ -42,11 +40,46 @@ export function stillGrade(url: URL): string | undefined {
   }
   const r = checkGrade(parsed);
   if (!r.ok) throw new Refuse(400, `That grade can't be used: ${r.error}.`);
+  return r.grade;
+}
+
+/**
+ * The still route's `grade` (a grade as JSON) as the filter to put on the
+ * frame, or undefined when it has none; a 400 when it isn't a grade.
+ */
+export function stillGrade(url: URL): string | undefined {
+  const g = gradeIn(url);
+  if (!g) return;
   // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
   const w = Math.round(Number(url.searchParams.get("w") ?? 480));
-  return graded(r.grade, LOOKS, {
+  return graded(g, LOOKS, {
     luts: userLuts(),
     width: Math.round((w * 1.5) / 2) * 2,
     tag: "s",
+  });
+}
+
+/**
+ * `GET /api/lut?grade=<JSON>`: the `.cube` the grade bakes to, the very file
+ * `render` and the still put through `lut3d`, for the colour tab's live view
+ * (docs/COLOUR.md §5). The engine bakes a grade once a process; the file is
+ * named by the hash of its text, which is its ETag, so the page asking again
+ * for a LUT it has is answered with a 304.
+ */
+export function lutOf(req: Request, url: URL): Response {
+  const g = gradeIn(url);
+  if (!g) throw new Refuse(400, "A LUT needs a grade.");
+  let file: string;
+  try {
+    file = gradeLut(g, LOOKS, undefined, userLuts());
+  } catch (e) {
+    throw new Refuse(400, `That grade can't be baked: ${e instanceof Error ? e.message : e}.`);
+  }
+  const etag = `"${basename(file, ".cube")}"`;
+  const headers = { etag, "cache-control": "no-cache" };
+  if (req.headers.get("if-none-match") === etag)
+    return new Response(null, { status: 304, headers });
+  return new Response(Bun.file(file), {
+    headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
   });
 }

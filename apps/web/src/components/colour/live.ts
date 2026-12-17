@@ -1,0 +1,245 @@
+import type { Grade, Timeline } from "@mockingbird/wire";
+import { useEffect, useRef, useState } from "react";
+import { changed } from "@/lib/grade";
+
+/**
+ * The colour tab's live view (docs/COLOUR.md §11): while the video plays, the
+ * clip under the playhead plays from its own file through the engine's own
+ * baked LUT (`GET /api/lut`), in a WebGL2 shader on a canvas over the player.
+ * Only the LUT: grain, halation, masks and anything else spatial show in the
+ * engine's still, which stays the reference while paused. Without WebGL2, or
+ * a file the browser can't play, nothing is drawn and the player is as it was.
+ */
+
+const VERTEX = `#version 300 es
+in vec2 p;
+out vec2 uv;
+void main() {
+  uv = vec2(p.x + 1.0, 1.0 - p.y) / 2.0;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+// A .cube's points sit on the texels' centres: 0 and 1 land on the first and last, as lut3d reads them.
+const FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler2D frame;
+uniform sampler3D lut;
+uniform float size;
+in vec2 uv;
+out vec4 colour;
+void main() {
+  vec3 c = clamp(texture(frame, uv).rgb, 0.0, 1.0);
+  colour = vec4(texture(lut, c * ((size - 1.0) / size) + 0.5 / size).rgb, 1.0);
+}`;
+
+/** A `.cube`'s text as its size and points, red changing fastest, as a 3D texture takes them. */
+export function parseCube(text: string): { size: number; data: Float32Array } {
+  const size = Number(text.match(/^LUT_3D_SIZE\s+(\d+)/m)?.[1]);
+  const rows = text.split("\n").filter((l) => /^\s*[-\d.]/.test(l));
+  const data = new Float32Array(rows.flatMap((l) => l.trim().split(/\s+/).map(Number)));
+  if (!(size >= 2) || data.length !== size ** 3 * 3) throw new Error("not a 3D .cube");
+  return { size, data };
+}
+
+export type LutView = {
+  lut(l: { size: number; data: Float32Array }): void;
+  /** Draws `video`'s current frame through the LUT; false when there's no LUT or frame yet. */
+  draw(video: HTMLVideoElement): boolean;
+  close(): void;
+};
+
+/** A WebGL2 view on `canvas` that draws a video through a 3D LUT, read trilinearly; none without WebGL2. */
+export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
+  // Kept after drawing, so the frame can be read back off the canvas (the page test does).
+  const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
+  if (!gl) return;
+  const program = gl.createProgram();
+  for (const [type, text] of [
+    [gl.VERTEX_SHADER, VERTEX],
+    [gl.FRAGMENT_SHADER, FRAGMENT],
+  ] as const) {
+    const s = gl.createShader(type);
+    if (!s) return;
+    gl.shaderSource(s, text);
+    gl.compileShader(s);
+    gl.attachShader(program, s);
+  }
+  gl.bindAttribLocation(program, 0, "p");
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+  // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's, not a React hook.
+  gl.useProgram(program);
+  // One triangle over the whole canvas.
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  for (const [unit, target] of [
+    [0, gl.TEXTURE_2D],
+    [1, gl.TEXTURE_3D],
+  ] as const) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(target, gl.createTexture());
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) {
+      gl.texParameteri(target, wrap, gl.CLAMP_TO_EDGE);
+    }
+  }
+  gl.uniform1i(gl.getUniformLocation(program, "frame"), 0);
+  gl.uniform1i(gl.getUniformLocation(program, "lut"), 1);
+  const size = gl.getUniformLocation(program, "size");
+  let has = false;
+  return {
+    lut({ size: n, data }) {
+      gl.activeTexture(gl.TEXTURE1);
+      // Half floats filter linearly in every WebGL2; full floats need an extension.
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, n, n, n, 0, gl.RGB, gl.FLOAT, data);
+      gl.uniform1f(size, n);
+      has = true;
+    },
+    draw(video) {
+      const { videoWidth: w, videoHeight: h } = video;
+      if (!has || video.readyState < 2 || !w || !h) return false;
+      if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+      gl.viewport(0, 0, w, h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return true;
+    },
+    close: () => gl.getExtension("WEBGL_lose_context")?.loseContext(),
+  };
+}
+
+/** A clip's still address (`Bar.still`) as the address of its whole file; none for a still not the engine's. */
+const sourceOf = (still: string) => {
+  const url = new URL(still, location.origin);
+  if (url.origin !== location.origin || !url.pathname.endsWith("/still")) return;
+  url.pathname = url.pathname.replace(/\/still$/, "/source");
+  url.searchParams.delete("t");
+  return url.pathname + url.search;
+};
+
+type State = {
+  view?: LutView;
+  video?: HTMLVideoElement;
+  /** The LUT drawn with, the one on its way, and the newest asked for. */
+  shown?: string;
+  out?: boolean;
+  next?: string;
+};
+
+/**
+ * The live view of `tl` at `time` with `grade` (the colour tab's, unsaved
+ * moves included): the canvas to put over the player while `on`, and `ready`
+ * once a frame is drawn through a LUT. While `playing` the clip's file plays muted,
+ * kept within a quarter second of the player; paused, it's at the moment
+ * under the playhead. No grade (the colour tab is closed), nothing runs.
+ */
+export function useLive(
+  tl: Timeline | undefined,
+  time: number,
+  grade: Grade | undefined,
+  playing: boolean,
+) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const s = useRef<State>({});
+  const [ready, setReady] = useState(false);
+  const clip = tl?.clips.find((c) => time >= c.start && time < c.start + c.length) ?? tl?.clips[0];
+  const source = grade && clip?.still ? sourceOf(clip.still) : undefined;
+  // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.
+  const on = !!source;
+  const at = clip ? Math.max(0, (clip.from ?? 0) + (time - clip.start) * (clip.speed ?? 1)) : 0;
+  const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
+
+  const draw = () => {
+    const { view, video, shown } = s.current;
+    const c = canvas.current;
+    if (!view || !video || !c || !view.draw(video)) return;
+    c.dataset.at = video.currentTime.toFixed(2);
+    c.dataset.lut = shown;
+    setReady(true);
+  };
+
+  // The view and the clip's video, made once the canvas is there and dropped with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made once while on; `draw` reads refs.
+  useEffect(() => {
+    const c = canvas.current;
+    if (!on || !c) return;
+    const view = lutView(c);
+    if (!view) return;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    for (const ev of ["loadeddata", "seeked"]) video.addEventListener(ev, draw);
+    video.addEventListener("error", () => setReady(false));
+    s.current = { view, video };
+    // Every frame while it plays, and only then.
+    let frame = 0;
+    const tick = () => {
+      draw();
+      frame = video.paused ? 0 : requestAnimationFrame(tick);
+    };
+    video.addEventListener("play", () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      video.removeAttribute("src");
+      video.load();
+      view.close();
+      s.current = {};
+      setReady(false);
+    };
+  }, [on]);
+
+  // The clip's file, and where in it.
+  useEffect(() => {
+    const v = s.current.video;
+    if (!v || !source) return;
+    if (v.getAttribute("src") !== source) {
+      setReady(false);
+      v.src = source;
+    }
+    if (playing) {
+      v.playbackRate = clip?.speed ?? 1;
+      if (Math.abs(v.currentTime - at) > 0.25) v.currentTime = at;
+      if (v.paused) v.play().catch(() => {});
+    } else {
+      if (!v.paused) v.pause();
+      if (Math.abs(v.currentTime - at) > 0.01) v.currentTime = at;
+    }
+  });
+
+  // The LUT, one request at a time and the newest next, so it never steps back to an older grade.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `lut` stands for the grade.
+  useEffect(() => {
+    s.current.next = lut;
+    const pump = () => {
+      const st = s.current;
+      const url = st.next;
+      if (st.out || !url || url === st.shown || !st.view) return;
+      st.out = true;
+      fetch(url, { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+        .then((text) => {
+          if (s.current !== st || !st.view) return;
+          st.view.lut(parseCube(text));
+          st.shown = url;
+          draw();
+        })
+        // A grade the engine can't bake keeps the last LUT, and the still says what's wrong.
+        .catch(() => {})
+        .finally(() => {
+          st.out = false;
+          if (s.current === st) pump();
+        });
+    };
+    pump();
+  }, [lut, on]);
+
+  return { canvas, ready, on };
+}

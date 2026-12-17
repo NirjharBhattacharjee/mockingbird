@@ -143,8 +143,8 @@ function Grading() {
   const reference = col.references.find((r) => r.path === col.picked);
   const graded = !same(g, GRADE_DEFAULTS);
   useEffect(() => {
-    viewer.set({ graded: preview.src, before: still, compare, at, plain: !graded });
-  }, [preview.src, still, compare, at, graded]);
+    viewer.set({ graded: preview.src, before: still, compare, at, plain: !graded, grade: g });
+  }, [preview.src, still, compare, at, graded, g]);
   useEffect(() => () => viewer.clear(), []);
   const showing = compare ? still : preview.src;
 
