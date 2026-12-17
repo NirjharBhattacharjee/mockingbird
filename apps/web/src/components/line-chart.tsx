@@ -11,7 +11,7 @@ const BASE = H - 8;
 /**
  * A line with the area under it shaded, in the theme's accent colour (#668). One SVG, no library.
  * The pointer or the arrow keys put a marker on a day, and `onMark` says what it's on so the page
- * can read it out (the readout is the caller's, and is a live region).
+ * can show it (the readout is the caller's; a screen reader gets the day from the slider).
  *
  * ponytail: points are spread evenly, as days are. Uneven x values would need a scale.
  */
@@ -27,6 +27,7 @@ export function LineChart({
   const id = useId();
   const [at, setAt] = useState<number>();
   const n = points.length;
+  if (n === 0) return null;
   const most = Math.max(1, ...points.map((p) => p.value));
   const x = (i: number) => ((i + 0.5) * W) / n;
   const y = (v: number) => BASE - (v / most) * (BASE - TOP);
@@ -50,7 +51,7 @@ export function LineChart({
       aria-valuenow={at ?? n - 1}
       aria-valuetext={here?.said ?? points[n - 1]?.said}
       data-chart
-      className="relative rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative touch-pan-y rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onFocus={() => at === undefined && mark(n - 1)}
       onBlur={() => mark(undefined)}
       onPointerMove={(e) => mark(nearest(e.clientX, e.currentTarget.getBoundingClientRect()))}

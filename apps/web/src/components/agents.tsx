@@ -31,11 +31,20 @@ function Switch({ now, set }: { now: Section; set: (s: Section) => void }) {
           data-section={s}
           onClick={() => set(s)}
           onKeyDown={(ev) => {
-            const by = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
-            if (!by) return;
-            const next = SECTIONS[
-              (SECTIONS.indexOf(s) + by + SECTIONS.length) % SECTIONS.length
-            ] as Section;
+            const i = SECTIONS.indexOf(s);
+            const to =
+              ev.key === "ArrowRight"
+                ? (i + 1) % SECTIONS.length
+                : ev.key === "ArrowLeft"
+                  ? (i + SECTIONS.length - 1) % SECTIONS.length
+                  : ev.key === "Home"
+                    ? 0
+                    : ev.key === "End"
+                      ? SECTIONS.length - 1
+                      : undefined;
+            if (to === undefined) return;
+            ev.preventDefault();
+            const next = SECTIONS[to] as Section;
             set(next);
             ev.currentTarget.parentElement
               ?.querySelector<HTMLElement>(`[data-section="${next}"]`)
@@ -117,7 +126,7 @@ export function AgentsView({ onClose }: { onClose: () => void }) {
           id="agents-panel"
           role="tabpanel"
           aria-labelledby={`agents-tab-${section}`}
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, and has nothing inside to tab to.
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, and not every section has something inside to tab to.
           tabIndex={0}
           className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-6"
         >

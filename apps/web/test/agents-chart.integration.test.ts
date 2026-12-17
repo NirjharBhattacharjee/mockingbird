@@ -54,7 +54,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view's usage l
     }
   });
 
-  const open = async (theme: string, width = 1440) => {
+  const open = async (theme: string, width = 1440, flag?: string) => {
     const page = await chrome.open("about:blank");
     await page.view({ width, height: 900, dark: theme !== "latte" });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
@@ -62,6 +62,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view's usage l
     await page.eval(`document.documentElement.dataset.theme = "${theme}"`);
     if (width < 600)
       await page.eval(`document.querySelector('button[aria-label="Show projects"]').click()`);
+    if (flag) await page.eval(`window.${flag} = true`);
     const button = `[...document.querySelectorAll("aside button")].find((b) => b.innerText.trim() === "Agents")`;
     await page.eval(`${button}.focus(), ${button}.click()`);
     await page.until(`${VIEW}?.querySelector("[data-agent]")`);
@@ -102,6 +103,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view's usage l
     await page.key("ArrowRight");
     await page.until(`${tab("Your agents")}.ariaSelected === "true"`);
     expect(await page.eval<boolean>(`document.activeElement === ${tab("Your agents")}`)).toBe(true);
+    // Home and End go to the first and last, like the side panel's tabs.
+    await page.key("End");
+    await page.until(`${tab("By project")}.ariaSelected === "true"`);
+    expect(await page.eval<boolean>(`document.activeElement === ${tab("By project")}`)).toBe(true);
+    await page.key("Home");
+    await page.until(`${tab("Your agents")}.ariaSelected === "true"`);
+    expect(await page.eval<boolean>(`document.activeElement === ${tab("Your agents")}`)).toBe(true);
   }, 60_000);
 
   test("the pointer and the arrow keys read a day, and say it", async () => {
@@ -125,7 +133,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view's usage l
     await page.eval(`${CHART}.focus()`);
     await page.until(`${CHART}.querySelector("[data-marker]")`);
     expect(await page.eval<string>(`${READOUT}.innerText`)).toBe(last);
-    expect(await page.eval<string>(`${READOUT}.getAttribute("aria-live")`)).toBe("polite");
+    // The slider's own text is what a screen reader gets, so the readout isn't a live region too.
+    expect(await page.eval<boolean>(`${READOUT}.hasAttribute("aria-live")`)).toBe(false);
+    // A drag on touch scrubs the line instead of scrolling the panel, which still scrolls up and down.
+    expect(await page.eval<string>(`getComputedStyle(${CHART}).touchAction`)).toBe("pan-y");
     const at = () =>
       page.eval<string>(`${CHART}.querySelector("[data-marker]")?.dataset.marker ?? ""`);
     const start = await at();
@@ -146,6 +157,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view's usage l
     // Leaving clears the marker.
     await page.eval(`${CHART}.blur()`);
     await page.until(`!${CHART}.querySelector("[data-marker]")`);
+  }, 60_000);
+
+  test("a busiest day is shown only when it used tokens", async () => {
+    const page = await open("mocha");
+    await section(page, "Usage");
+    expect(await count(page, '[data-figure="Busiest day"]')).toBe(1);
+    // Every day has a cost and no tokens: there is no busiest day to name, not a 0 on the oldest date.
+    const cost = await open("mocha", 1440, "costOnlyFake");
+    await section(cost, "Usage");
+    expect(await count(cost, "[data-figure]")).toBe(2);
+    expect(await count(cost, '[data-figure="Busiest day"]')).toBe(0);
   }, 60_000);
 
   test("the line takes the accent colour of every theme", async () => {
