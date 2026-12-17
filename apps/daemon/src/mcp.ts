@@ -1,4 +1,4 @@
-import { createHash, type Hash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
   copyFileSync,
@@ -6,7 +6,6 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
-  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -14,8 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { tempo } from "@mockingbird/audio";
 import {
   type CaptionStyle,
@@ -39,10 +37,10 @@ import { type Ctx, EFFECTS, type Effect } from "./effects/catalog.ts";
 import { checkEffects, effectFilters, masked, pictureSteps } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
-import { guide, PLUGIN, playbooks, userLuts } from "./guide.ts";
+import { guide, PLUGIN, playbooks } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { copyKeys } from "./inspect/keys.ts";
-import { even, probe, quoted } from "./inspect/probe.ts";
+import { even, type Grid, probe, quoted } from "./inspect/probe.ts";
 import { along, type TrackPoint } from "./inspect/track.ts";
 import { hit, trimCache } from "./install/cache.ts";
 import { area, fromTo, items, projectOnly, stretch, within } from "./mcp/args.ts";
@@ -68,6 +66,7 @@ import {
 } from "./render/loudness.ts";
 import { inPieces } from "./render/pieces.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./render/progress.ts";
+import { fontStamps, stamp, stampFiles, stampFolder } from "./render/stamp.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -220,7 +219,8 @@ function frame({ focus = { x: 0.5, y: 0.5 }, zoom = 1 }: Clip, size: string) {
  * `sdr`, the filters that bring an HDR source's picture to SDR, or label an
  * SDR clip BT.709 to match in an edit with HDR in it (#252).
  */
-type Shaped = Clip & { silent?: boolean; sdr?: string };
+/** `frames`: a piece's (#567), see inPieces. */
+type Shaped = Clip & { silent?: boolean; sdr?: string; frames?: number };
 
 /**
  * The ffmpeg filter graph that joins `clips` in order, each its own input
@@ -299,7 +299,7 @@ export function renderGraph(
     // framing so it works on the finished size, before fps would repeat frames.
     const rate = clip.effects?.some((e) => e.name === "interpolate")
       ? `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,fps=${fps}`
-      : `fps=${fps}`;
+      : `fps=${fps}${clip.frames ? `,trim=end_frame=${clip.frames}` : ""}`;
     const look =
       split || !clip.moves?.length
         ? `${frame(split ? { from: 0, to: 0 } : clip, size)},${rate}`
@@ -747,7 +747,7 @@ async function speechGain(input: string[], streams: string[]): Promise<number> {
  * `clips` cut, framed and joined into one file in `dir`, CLIPS_PER_PASS at
  * a time: each batch is encoded at a high quality, and the batches are joined
  * without encoding again. The sound is levelled after render's last pass,
- * over all of it.
+ * over all of it. `heard`: the seconds of the cut made so far, over all batches.
  */
 async function joinBatches(
   path: string,
@@ -759,8 +759,10 @@ async function joinBatches(
     fps: number;
     split?: { top: Area; bottom: Area };
   },
+  heard?: (seconds: number) => void,
 ): Promise<string> {
   const batches: string[] = [];
+  let done = 0;
   for (let i = 0; i < clips.length; i += CLIPS_PER_PASS) {
     const batch = clips.slice(i, i + CLIPS_PER_PASS);
     const file = `batch-${batches.length}.mkv`;
@@ -776,7 +778,9 @@ async function joinBatches(
         join(dir, file),
       ],
       `render clips ${i + 1}-${i + batch.length} of ${path}`,
+      heard && ((s) => heard(done + s)),
     );
+    done += timeline(batch).length;
     batches.push(file);
   }
   // Names beside the list, so no path in it needs quoting.
@@ -1009,7 +1013,7 @@ const SEGMENT_SECONDS = 10;
  * draws its part of one that crosses.
  */
 export function segments(
-  clips: Clip[],
+  clips: Shaped[],
   inserts: { from: number; to: number }[],
 ): [number, number][] {
   const { starts } = timeline(clips);
@@ -1026,74 +1030,15 @@ export function segments(
       (next?.sound && next.sound.from !== next.from) ||
       (before?.sound && before.sound.to !== before.to);
     const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t);
-    if (long && !crossed) {
+    // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
+    const piece = next?.frames !== undefined && before?.frames !== undefined;
+    if ((long || piece) && !crossed) {
       runs.push([first, i]);
       first = i;
     }
   }
   runs.push([first, clips.length]);
   return runs;
-}
-
-/** What a file is, for a cache key: a file changed on disk gets a new key. */
-/** Effects with their files (a LUT) stamped, so one edited in place misses the cache. */
-const stampFiles = (effects: Effect[]) =>
-  effects.map((e) =>
-    typeof e.file === "string"
-      ? { ...e, file: stamp(e.file) }
-      : e.name === "grade" && typeof e.lut === "string" && e.lut
-        ? { ...e, lut: stampLut(e.lut) }
-        : e,
-  );
-
-/** A grade's library LUT, stamped like a file, so replacing it misses the cache; a missing one fails later, by name. */
-const stampLut = (name: string) => {
-  const file = join(userLuts(), `${name}.cube`);
-  return existsSync(file) ? stamp(file) : name;
-};
-
-const stamp = (file: string) => {
-  const path = resolve(file);
-  // A cached file (a proxy, an overlay) is named by what made it, and `hit` sets its time.
-  if (path.startsWith(resolve(mockingbirdHome(), "cache") + sep)) return path;
-  const s = statSync(file);
-  return `${path}:${s.size}:${s.mtimeMs}`;
-};
-
-/**
- * Every file under `dir` that `keep` accepts, by path, size and time, into a
- * cache key: a page's image in assets/, or lib/harmony.js a generator
- * imports, changes the key when it changes. Hidden entries (a kit copy being
- * rendered, a temp file) and node_modules are left out.
- */
-// ponytail: at most 5,000 files, so a page kept in a big folder can't stall a render; past that the rest go unnoticed.
-function stampFolder(hash: Hash, dir: string, keep: (name: string) => boolean = () => true) {
-  let left = 5000;
-  const walk = (at: string) => {
-    for (const f of readdirSync(at).sort()) {
-      if (left <= 0 || f.startsWith(".") || f === "node_modules") continue;
-      const full = join(at, f);
-      const s = statSync(full);
-      if (s.isDirectory()) walk(full);
-      else if (s.isFile() && keep(f)) {
-        left--;
-        hash.update(`${relative(dir, full)}:${s.size}:${s.mtimeMs}\n`);
-      }
-    }
-  };
-  walk(dir);
-}
-
-/**
- * The fonts a page draws with, for a cache key: each file's path, size and
- * time. A pinned font never changes, but a user's can be replaced under the
- * same name (#276).
- */
-function fontStamps(fonts: PageFont[]): [string, number, number][] {
-  return fonts.map((f) => {
-    const s = statSync(fileURLToPath(f.url), { throwIfNoEntry: false });
-    return [f.url, s?.size ?? 0, s?.mtimeMs ?? 0];
-  });
 }
 
 /** The engine's own code, so a segment drawn by an older engine isn't used again. */
@@ -1165,8 +1110,11 @@ async function segmented(
     draft = false,
     language: spoken,
     progress,
+    grid,
   }: {
     progress?: Fraction;
+    /** Where a clip's source has its frames, to cut it in pieces. */
+    grid?: (c: Shaped) => Grid | undefined;
     /** The captions' language (a Whisper code), for the shapes Han characters take. */
     language?: string;
     audio: boolean;
@@ -1187,7 +1135,7 @@ async function segmented(
     draft?: boolean;
   },
 ): Promise<string | undefined> {
-  const clips = inPieces(whole);
+  const clips = inPieces(whole, fps, grid ?? (() => undefined));
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
   let made = false;
@@ -1557,6 +1505,7 @@ async function renderCut(
       draft,
       language,
       progress,
+      grid: (c) => of(c).grid,
     });
     if (made) return made;
   }
@@ -1570,7 +1519,10 @@ async function renderCut(
     const batches = mkdtempSync(join(tmpdir(), "mockingbird-batches-"));
     try {
       const look = { audio, size: frameSize, fps: rate, split };
-      const joined = await joinBatches(path, shaped, batches, look);
+      // The batches are the first half of the progress, the pass over them the second.
+      const { length } = timeline(shaped);
+      const half = (s: number) => progress?.((s / length) * 0.5);
+      const joined = await joinBatches(path, shaped, batches, look, half);
       // Its own length, which rounding to whole frames can leave a hair short of the clips'.
       const { seconds } = await probe(joined);
       // Framed and split already; this pass lays everything else over it.
@@ -1588,7 +1540,7 @@ async function renderCut(
         draft,
         soundOnly,
         language,
-        progress,
+        progress: progress && ((f) => progress(0.5 + f / 2)),
       });
     } finally {
       rmSync(batches, { recursive: true, force: true });

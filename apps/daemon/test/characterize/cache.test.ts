@@ -4,6 +4,7 @@
 // Don't update these snapshots in a refactor PR.
 import { expect, test } from "bun:test";
 import { CLIPS_PER_PASS, pieces, segments } from "../../src/mcp.ts";
+import { inPieces } from "../../src/render/pieces.ts";
 import { spans } from "../../src/transcript/clips.ts";
 import { chunks, timedLines, timedWords } from "../../src/transcript/transcribe.ts";
 import { align, uncovered, union } from "../../src/transcript/words.ts";
@@ -92,4 +93,14 @@ test("what render copies and what it encodes, and the stretches it hears", () =>
   expect(pieces(clips, 30, keys, (c) => c.from > 0)).toMatchSnapshot();
   expect(spans([s(30, 31), s(1, 3), s(4, 6), s(4, 6), s(12, 13)])).toMatchSnapshot();
   expect(spans([s(30, 31), s(1, 3)], 0.5)).toMatchSnapshot();
+});
+
+test("each piece of a clip is a segment of its own, a short first one too (#567)", () => {
+  const clip = { path: "a.mp4", from: 0.5, to: 34.2 };
+  const cut = inPieces([clip], 25, () => ({ rate: 25, start: 0 }));
+  expect(segments(cut, [])).toEqual([
+    [0, 1],
+    [1, 2],
+    [2, 3],
+  ]);
 });
