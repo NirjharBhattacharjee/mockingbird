@@ -158,6 +158,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
     await page.until(q("[data-picture]"));
   }, 30_000);
 
+  test("a draft that fails leaves the marks over the render before", async () => {
+    const page = await open("#t2");
+    await page.until(q("[data-picture]"));
+    await page.eval(`window.failFake = true`);
+    await rows(page);
+    const start = await versions(page);
+    await pick(page, "Text", "Ana Duarte");
+    await fill(page, "Words", "Ana Duarte, architect");
+    await saved(page, start);
+    await page.until(`${PANEL}.querySelector('[role="alert"]')`);
+    // No newer render is coming, so the older one's marks are all there is to pick with.
+    await page.until(q("[data-picture]"));
+    await page.eval(`delete window.failFake`);
+  }, 30_000);
+
   test("taking out the last clip says once that there's nothing to preview", async () => {
     const page = await open("#t4");
     await rows(page);

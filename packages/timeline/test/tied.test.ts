@@ -59,3 +59,13 @@ test("a start set anew forgets what a trim hid (#569)", () => {
   expect(set.texts[0]?.trimmed).toBeUndefined();
   expect(trim(set, 10).texts[0]).toMatchObject({ from: 4.7, to: 5 });
 });
+
+test("trimmed comes from trims only: add and set refuse it (#569)", () => {
+  const p = project();
+  expect(() => apply(p, [{ op: "set", id: "t1", trimmed: 3 }])).toThrow(/trimmed/);
+  expect(() =>
+    apply(p, [{ op: "add", type: "text", text: "Hi", from: 0, to: 1, trimmed: 3 }]),
+  ).toThrow(/trimmed/);
+  // A project file that has it still reads, as a trim writes it.
+  expect(trim(p, 14.5).texts[0]?.trimmed).toBe(0.5);
+});

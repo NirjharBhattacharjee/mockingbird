@@ -938,6 +938,7 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
   switch (op) {
     case "add": {
       const { type: asked, index, ...given } = a;
+      if ("trimmed" in given) fail(`${what}: trimmed is kept by trims, not given`);
       // An overlay (#163) is an insert whose picture is an HTML page, rendered
       // with its transparency at render time; it's kept as one, so it stays on
       // its clip through split, trim and remove like any insert.
@@ -1060,6 +1061,7 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
         return;
       }
       if ("id" in fields) fail(`${what}: an id can't be changed`);
+      if ("trimmed" in fields) fail(`${what}: trimmed is kept by trims, not set`);
       const { key, index } = find(p, id);
       const item = (p[key] as unknown as Obj[])[index] as Obj;
       // A start set anew is where it starts: a trim back out gives nothing back (#569).

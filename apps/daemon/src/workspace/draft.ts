@@ -184,10 +184,17 @@ export function drafts(
      * A draft of `video` after a change to it. One with no clips left has
      * nothing to preview, which the page says: a draft would only fail and
      * say it again, as an error (#569). So the draft on its way stops, and
-     * none takes its place.
+     * none takes its place. The change is saved by now: a project that can't be
+     * read back just gets no draft.
      */
     after(thread: string, dir: string, video: { name: string; file: string }): void {
-      if (load(video.file).project.clips.length) this.start(thread, dir, video);
+      let clips: number;
+      try {
+        clips = load(video.file).project.clips.length;
+      } catch {
+        return;
+      }
+      if (clips) this.start(thread, dir, video);
       else void this.stop(thread);
     },
 

@@ -218,6 +218,12 @@ export function fakeVideo(o: {
       o.emit({ type: "render", thread, video, full, done: true, error });
       return;
     }
+    // A browser test sets window.failFake for a draft the render refuses, as before a look is approved.
+    if ("failFake" in globalThis) {
+      const error = "The user hasn't approved a look for this project yet.";
+      o.emit({ type: "render", thread, video, full, done: true, error });
+      return;
+    }
     const kind = full
       ? { name: `final-${mine}.webm`, final: full }
       : { name: `preview-${mine}.webm` };
