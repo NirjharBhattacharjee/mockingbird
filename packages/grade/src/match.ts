@@ -240,6 +240,60 @@ function fitMatch(reference: Samples, ref: Pixels, clip: Pixels, o: MatchOptions
   return { lut, checks: check(lut), confidence: res ? pl.confidence : {}, notes };
 }
 
+/** Everything a match fits that its strength doesn't change. */
+type Fitted = Pick<MatchResult, "checks" | "confidence" | "notes" | "residual" | "before"> & {
+  settings: Partial<Grade>;
+  lut?: Lut;
+};
+
+/**
+ * The last few fits, by their pictures and options without the strength,
+ * so matching again at another strength (#617) skips the fit, which is
+ * nearly all of a match's time.
+ * ponytail: in memory, so an engine restart fits again; four fits are a few MB.
+ */
+const fits = new Map<string, Fitted>();
+const FITS_KEPT = 4;
+
+function fitted(reference: Samples, clip: Samples, o: MatchOptions): Fitted {
+  const { strength: _, ...rest } = o;
+  const hash = createHash("sha256").update(JSON.stringify(rest));
+  for (const s of [reference, clip])
+    hash
+      .update(JSON.stringify([s.width, s.height, s.shots]))
+      .update(new Uint8Array(s.rgb.buffer, s.rgb.byteOffset, s.rgb.byteLength));
+  const key = hash.digest("hex");
+  const hit = fits.get(key);
+  if (hit) {
+    fits.delete(key);
+    fits.set(key, hit);
+    return hit;
+  }
+  const cl = pixels(clip);
+  const { lut: full, checks, confidence, notes } = fitMatch(reference, pixels(reference), cl, o);
+  const colours = { rgb: cl.rgb, w: cl.w };
+  let settings: Partial<Grade> = {};
+  let lut: Lut | undefined = full;
+  let residual = spread(
+    colours,
+    (x) => x,
+    (x) => at(full, x),
+  );
+  if (o.mode === "editable") ({ settings, residual, lut } = editable(full, colours, o.smoothness));
+  const out = {
+    settings,
+    lut,
+    residual,
+    checks,
+    confidence,
+    notes,
+    before: compare(clip, reference),
+  };
+  fits.set(key, out);
+  if (fits.size > FITS_KEPT) fits.delete(fits.keys().next().value as string);
+  return out;
+}
+
 /**
  * Matches `clip` to `reference`. `clip` is read through `base`'s input,
  * exposure, temperature and tint only (`correction(base)`); the result keeps
@@ -252,19 +306,11 @@ export function matchSamples(
   options_: Partial<MatchOptions> = {},
 ): MatchResult {
   const o = options(options_);
-  const ref = pixels(reference);
-  const cl = pixels(clip);
-  const { lut: full, checks, confidence, notes } = fitMatch(reference, ref, cl, o);
-  const colours = { rgb: cl.rgb, w: cl.w };
-  let settings: Partial<Grade> = {};
-  let lut: Lut | undefined = full;
-  let residual = spread(
-    colours,
-    (x) => x,
-    (x) => at(full, x),
+  // A copy, so a caller changing what it's given can't change the cached fit. `lut` is only read.
+  const { checks, confidence, notes, residual, lut, before, ...fit } = structuredClone(
+    fitted(reference, clip, o),
   );
-  if (o.mode === "editable") ({ settings, residual, lut } = editable(full, colours, o.smoothness));
-  settings = scaled(settings, o.strength);
+  const settings = scaled(fit.settings, o.strength);
   const cube = lut && cubeText(lut);
   const kept: Partial<Grade> = {
     input: base.input,
@@ -291,7 +337,7 @@ export function matchSamples(
     confidence,
     checks,
     notes,
-    before: compare(clip, reference),
+    before,
     after: compare(through(clip, final), reference),
   };
 }
