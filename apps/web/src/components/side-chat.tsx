@@ -8,9 +8,21 @@ import { Conversation } from "./conversation";
 
 const STARTERS = ["What has the agent changed so far?", "Suggest a title for this video"];
 
-/** A side chat's name: its first message, once it has one. */
-export const chatName = (t?: Thread) =>
-  !t || /^New thread( \d+)?$/.test(t.title) ? "Side chat" : t.title;
+const UNNAMED = /^New thread( \d+)?$/;
+
+/**
+ * A side chat's name: its first message, once it has one. Until then it's
+ * numbered among `threads`' side chats with none, oldest first, so two
+ * empty ones don't read the same.
+ */
+export function chatName(t: Thread | undefined, threads: Thread[]) {
+  if (t && !UNNAMED.test(t.title)) return t.title;
+  const empty = threads
+    .filter((x) => x.side && UNNAMED.test(x.title))
+    .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id));
+  const n = t ? empty.findIndex((x) => x.id === t.id) : -1;
+  return n > 0 ? `Side chat ${n + 1}` : "Side chat";
+}
 
 /** A mark that something waits on you, for a tab or a button that holds it. */
 export const NeedsYou = ({ className = "ml-1.5 inline-block" }: { className?: string }) => (

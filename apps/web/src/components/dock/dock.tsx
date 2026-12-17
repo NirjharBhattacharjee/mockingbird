@@ -68,7 +68,8 @@ export function Dock(props: {
     useCallback((s: Surface) => set((l) => toDock(l, s)), [set]),
   );
   const chat = (id: string) => project.threads.find((t) => t.id === id);
-  const name = docked.kind === "chat" ? chatName(chat(docked.id)) : NAMES[docked.kind];
+  const name =
+    docked.kind === "chat" ? chatName(chat(docked.id), project.threads) : NAMES[docked.kind];
   // The project's side chats open in a tab, and the one here, to move between the two.
   const chats = [...visible(layout, project.id), docked].filter(
     (t, n, all) => t.kind === "chat" && t.project === project.id && all.indexOf(t) === n,
@@ -76,7 +77,7 @@ export function Dock(props: {
   const items = KINDS.flatMap((kind): { s?: Surface; kind: Kind; label: string }[] =>
     kind === "chat"
       ? [
-          ...chats.map((s) => ({ s, kind, label: chatName(chat(s.id)) })),
+          ...chats.map((s) => ({ s, kind, label: chatName(chat(s.id), project.threads) })),
           { kind, label: "New side chat" },
         ]
       : [{ s: surface(kind), kind, label: NAMES[kind] }],

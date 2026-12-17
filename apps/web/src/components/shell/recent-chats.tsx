@@ -28,12 +28,12 @@ export function RecentChats(props: { project: Project; open: (thread: string) =>
             onClick={() => props.open(t.id)}
           >
             <MessagesSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="truncate">{chatName(t)}</span>
+            <span className="truncate">{chatName(t, chats)}</span>
             {t.waiting && <NeedsYou />}
           </button>
           <button
             type="button"
-            aria-label={`Delete ${chatName(t)}`}
+            aria-label={`Delete ${chatName(t, chats)}`}
             title="Delete"
             className={`${ROW} grid size-8 shrink-0 place-items-center text-muted-foreground`}
             onClick={() => setDoomed(t)}
@@ -49,7 +49,7 @@ export function RecentChats(props: { project: Project; open: (thread: string) =>
       <Confirm
         open={!!doomed}
         onOpenChange={(o) => !o && setDoomed(undefined)}
-        title={`Delete ${chatName(doomed)}?`}
+        title={`Delete ${chatName(doomed, chats)}?`}
         action="Delete"
         danger
         onConfirm={async () => (doomed ? failed(() => w.t.deleteThread(doomed.id)) : undefined)}

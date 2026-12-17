@@ -1,6 +1,7 @@
 import type { Project } from "@mockingbird/wire";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "./context";
+import { dropDraft } from "./drafts";
 import type { SetLayout } from "./layout";
 import { forget, type Surface, type Surfaces, surface, visible } from "./surfaces";
 
@@ -23,12 +24,22 @@ export function useNewChat(project: Project, then: (s: Surface) => void) {
   };
 }
 
-/** Closes the tab of a side chat that's deleted, here or in another window, or saved before #664. */
+/**
+ * Closes the tab of a side chat that's deleted, here or in another window, or
+ * saved before #664, and drops what was being written in it.
+ */
 export function useForget(project: Project, set: SetLayout) {
   const chats = project.threads.filter((t) => t.side).map((t) => t.id);
   const key = chats.join(" ");
+  // The chats this project had last time: one gone since is deleted, not in another project.
+  const had = useRef({ project: project.id, chats: [] as string[] });
   useEffect(() => {
-    set((l) => forget(l, project.id, key ? key.split(" ") : []));
+    const now = key ? key.split(" ") : [];
+    if (had.current.project === project.id) {
+      for (const id of had.current.chats) if (!now.includes(id)) dropDraft(id);
+    }
+    had.current = { project: project.id, chats: now };
+    set((l) => forget(l, project.id, now));
   }, [set, project.id, key]);
 }
 

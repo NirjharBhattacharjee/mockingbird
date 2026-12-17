@@ -63,6 +63,12 @@ const listen = (on: () => void) => {
   return () => heard.delete(on);
 };
 
+/** A deleted chat's box: gone from the page and from the tab's storage. */
+export function dropDraft(thread: string, store = session()) {
+  live.delete(thread);
+  storeDraft(thread, "", store);
+}
+
 export function useDraft(thread: string): [Draft, (to: (d: Draft) => Draft) => void] {
   const draft = useSyncExternalStore(listen, () => draftOf(thread));
   const update = useCallback(

@@ -131,7 +131,7 @@ export function SidePanel(props: {
             const Icon = ICONS[t.kind];
             const on = t.id === current?.id;
             const chat = t.kind === "chat" ? project.threads.find((x) => x.id === t.id) : undefined;
-            const name = chat ? chatName(chat) : NAMES[t.kind];
+            const name = chat ? chatName(chat, project.threads) : NAMES[t.kind];
             return (
               <div
                 key={t.id}

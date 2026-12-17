@@ -38,6 +38,7 @@ const PANEL = `document.querySelector('#review-panel [role="tabpanel"]:not([hidd
 const MAIN = `document.querySelector('main [role="log"]')`;
 const TABS = `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`;
 const ICON = `document.querySelector('#review-panel [aria-controls="review-panel"]').getAttribute("aria-label")`;
+const LOADED = `document.querySelector('#review-panel section[aria-label="Video"]') && !document.querySelector("#review-panel .skeleton")`;
 const PLUS = `document.querySelector('#review-panel [aria-label="Open a tab"]').click()`;
 
 /** A still in Mocha and in Latte, `<name>-mocha.png` and `<name>-latte.png`. */
@@ -181,6 +182,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.click("Create", '[role="dialog"] button');
       await page.until(`document.body.innerText.includes("What should we do with your video?")`);
       await page.until(`document.querySelector("#side-tabs")`);
+      // The side panel is mounted again once the video has loaded, which shuts a picker opened before.
+      await page.until(LOADED);
       await page.eval(PLUS);
       await page.until(`document.querySelector("[data-picker]")`);
       await page.eval(
@@ -202,6 +205,47 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       expect(
         await page.eval<boolean>(`!document.querySelector("#review-panel #side-message")`),
       ).toBe(true);
+    } finally {
+      await chrome.close();
+      await server.stop();
+    }
+  }, 60_000);
+
+  test("a side chat that couldn't be made says so, opens no tab, and S makes it next time", async () => {
+    const server = await serve(join(root, "home-retry"));
+    const chrome = await launch();
+    try {
+      const page = await chrome.open("about:blank");
+      await page.view({ width: 1440, height: 900 });
+      await page.goto(server.url);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      await page.click("New project");
+      await page.type('[role="dialog"] input', "Retry film");
+      await page.click("Create", '[role="dialog"] button');
+      await page.until(`document.querySelector("#side-tabs")`);
+      await page.until(LOADED);
+      // The first ask to make a side chat fails, as a server that's away would.
+      await page.eval(`(() => {
+        const real = window.fetch;
+        window.fetch = (url, o) => {
+          if (!window.failedOnce && String(url).endsWith("/threads") && String(o?.body).includes('"side":true')) {
+            window.failedOnce = true;
+            return Promise.reject(new TypeError("Failed to fetch"));
+          }
+          return real(url, o);
+        };
+      })()`);
+      const S = `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`;
+      await page.eval(PLUS);
+      await page.until(`document.querySelector("[data-picker]")`);
+      await page.eval(S);
+      await page.until(`document.querySelector('main [role="alert"]')`);
+      expect(await page.eval<boolean>("window.failedOnce")).toBe(true);
+      expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
+      await page.eval(PLUS);
+      await page.until(`document.querySelector("[data-picker]")`);
+      await page.eval(S);
+      await page.until(`${TABS}.length === 3 && ${PANEL}?.querySelector("#side-message")`);
     } finally {
       await chrome.close();
       await server.stop();
