@@ -1,9 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
 import { load } from "@mockingbird/timeline";
+import { lutPath, lutsWith, pendingLuts, saveLut } from "../src/colour/library.ts";
+import { LOOKS, userLuts } from "../src/guide.ts";
 import { lutOf } from "../src/workspace/grade.ts";
 import { CLIP, cleanup, setup } from "./workspace-setup.ts";
 
@@ -109,4 +112,32 @@ test("the LUT route answers a grade's .cube, a 304 for the one the page has, and
   expect(get(at({ ...g, saturation: 1.2 }), etag).status).toBe(200);
   expect(() => get(at())).toThrow("A LUT needs a grade.");
   expect(() => get(at({ saturation: "lots" }))).toThrow("That grade can't be used");
+});
+
+test("a match's LUT waits with the pending ones and reaches the library only when its grade is kept (#574)", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const name = `match-${randomBytes(6).toString("hex")}`;
+  const cube = readFileSync(join(LOOKS, "teal-orange.cube"), "utf8");
+  saveLut(name, cube, pendingLuts());
+  try {
+    // Matched and shown, not kept: the still reads it from the pending ones.
+    expect(lutsWith(name)).toBe(pendingLuts());
+    expect(existsSync(lutPath(name))).toBe(false);
+    // The live view's LUT route reads it from there too.
+    const url = new URL(`http://127.0.0.1/api/lut?grade=${JSON.stringify({ lut: name })}`);
+    const live = lutOf(new Request(url.href), url);
+    expect(live.status).toBe(200);
+    expect(await live.text()).toContain("LUT_3D_SIZE 33");
+    const res = await hand([{ op: "grade", id: "c1", grade: { lut: name, lutMix: 0.8 } }]);
+    expect(res.status).toBe(200);
+    expect(load(file).project.clips[0]?.effects?.at(-1)).toEqual({
+      name: "grade",
+      lut: name,
+      lutMix: 0.8,
+    });
+    expect(readFileSync(lutPath(name), "utf8")).toBe(cube);
+    expect(lutsWith(name)).toBe(userLuts());
+  } finally {
+    rmSync(lutPath(name, pendingLuts()), { force: true });
+  }
 });

@@ -28,6 +28,8 @@ export type MatchRequest = {
   /** The clip's grade now; the identity if it has none. */
   base?: Grade;
   options?: Partial<MatchOptions>;
+  /** The folder the match's LUT is saved in: the library if not given. */
+  luts?: string;
 };
 
 /** Most frames read from the reference and from the clip. */
@@ -57,8 +59,8 @@ async function cuts({ path, from = 0, to }: Source): Promise<number[]> {
 /**
  * Matches `clip` to `reference`: up to 60 reference frames spread over its
  * shots, 30 of the clip read through `base`'s correction (input, exposure,
- * temperature, tint). A LUT the match makes is saved to the library under
- * the name the result's `grade.lut` gives.
+ * temperature, tint). A LUT the match makes is saved under the name the
+ * result's `grade.lut` gives, in `r.luts` or the library.
  */
 export async function matchFiles(r: MatchRequest): Promise<MatchResult & { lutPath?: string }> {
   const base = r.base ?? GRADE_DEFAULTS;
@@ -81,5 +83,5 @@ export async function matchFiles(r: MatchRequest): Promise<MatchResult & { lutPa
   ]);
   const result = matchSamples(reference, clip, base, r.options);
   if (!(result.cube && result.grade.lut)) return result;
-  return { ...result, lutPath: saveLut(result.grade.lut, result.cube) };
+  return { ...result, lutPath: saveLut(result.grade.lut, result.cube, r.luts ?? userLuts()) };
 }

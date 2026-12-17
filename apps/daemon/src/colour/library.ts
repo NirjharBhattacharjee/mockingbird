@@ -1,11 +1,20 @@
 /**
  * The user's LUT library (docs/COLOUR_PLAN.md, foundation): `.cube` files in
  * `<home>/luts`, each named by `LUT_NAME`, that a grade's `lut` names. A
- * reference match saves its LUT here as `match-<hash>`; `color_lut` imports
+ * reference match saves its LUT here as `match-<hash>` (the workspace's once the
+ * grade is kept); `color_lut` imports
  * into it and lists it (F5).
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
 import { userLuts } from "../guide.ts";
@@ -38,4 +47,23 @@ export function listLuts(dir = userLuts()): string[] {
     .filter((f) => f.endsWith(".cube") && LUT_NAME.test(f.slice(0, -5)))
     .map((f) => f.slice(0, -5))
     .sort();
+}
+
+/**
+ * Where the workspace's match keeps its LUT until the user keeps the grade
+ * (#574): the temp folder, as baked grades are, so a match that's thrown
+ * away, or re-run as the strength slider moves, never reaches the library.
+ */
+export const pendingLuts = () => join(tmpdir(), "mockingbird-match-luts");
+
+/** The folder that holds library LUT `name`: the library, or the pending matches when only they have it. */
+export function lutsWith(name: string, dir = userLuts()): string {
+  if (!name || existsSync(lutPath(name, dir))) return dir;
+  return existsSync(lutPath(name, pendingLuts())) ? pendingLuts() : dir;
+}
+
+/** Copies pending match LUT `name` into the library, when it's pending and the library hasn't got it. */
+export function keepLut(name: string, dir = userLuts()): void {
+  if (lutsWith(name, dir) === dir) return;
+  saveLut(name, readFileSync(lutPath(name, pendingLuts()), "utf8"), dir);
 }
