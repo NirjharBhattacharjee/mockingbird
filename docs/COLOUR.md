@@ -218,7 +218,7 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   and the still read. Its ETag is the hash in the file's name, so asking
   again for a LUT the page has is a 304. The clip's own file comes from
   the `source` route, the still's address without `t`, under the still's
-  rules. The colour tab's live view (§11) plays both.
+  rules and only for a video. The colour tab's live view (§11) plays both.
 
 ## 6. How close the still is
 
@@ -470,7 +470,9 @@ and both write the same flat `grade`.
   a 3D texture read trilinearly) on a canvas over the player. Paused, the
   engine's still is shown again, as the reference. The live view is the
   LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks
-  show in the still, not while it plays. The browser decodes the file by
+  show in the still, not while it plays. Captions and texts aren't drawn in
+  the live view. There's none over a render older than the timeline or of
+  another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
   its own colour tags where the engine always reads BT.709 (BT.2020 for
   Apple Log), so a mistagged file looks different live. Without WebGL2, or
   with a file the browser can't play, nothing is drawn over the video.

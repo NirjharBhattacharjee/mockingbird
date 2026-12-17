@@ -63,6 +63,12 @@ const meanDiff = (a: Buffer, b: Buffer) => {
   for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
   return sum / a.length;
 };
+const picture = () => join(root, "projects", "Live", "footage", "card.png");
+/** A real reload, with the colour tab's layout kept. */
+const reload = async (page: Page) => {
+  await page.eval("window.old = true; location.reload()");
+  await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+};
 const LIVE = `document.querySelector("canvas[data-live]")`;
 const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
 
@@ -140,6 +146,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       await page.until(`!document.querySelector('img[data-graded="after"]')`);
       await page.until(`Number(${LIVE}.dataset.at) > 2.2`, 10_000);
       expect(await page.eval<string>(`document.body.innerText`)).toContain("LIVE");
+
+      // An insert that fills the frame, from 3 s: the live view steps aside under it.
+      await page.eval(`document.querySelector("video").pause()`);
+      ffmpeg("-f", "lavfi", "-i", "color=c=navy:size=320x180", "-frames:v", "1", picture());
+      edit(projectFile(), [{ op: "add", type: "insert", path: picture(), from: 3, to: 4 }]);
+      // The file changed under the render, which is stale now: there's no live view over it.
+      await reload(page);
+      await page.until(`document.body.innerText.includes("from before the last change")`);
+      await page.until(`document.querySelector("video")?.readyState >= 1`);
+      await page.eval(`document.querySelector("video").currentTime = 1`);
+      await page.until(`${BADGE} === " · 0:01.0"`, 20_000);
+      expect(await page.eval<boolean>(`!!${LIVE}`)).toBe(false);
+
+      // A new render of the timeline as it is: the live view is back, but not under the insert.
+      await page.click("Render a preview", "button:not(:disabled)");
+      await page.until(`!document.body.innerText.includes("from before the last change")`, 120_000);
+      await page.until(`document.querySelector("video")?.readyState >= 1`, 20_000);
+      await page.eval(`document.querySelector("video").currentTime = 1`);
+      await page.until(`${LIVE}?.dataset.at === "1.00" && ${LIVE}.dataset.lut`, 20_000);
+      await page.eval(`document.querySelector("video").currentTime = 3.2`);
+      await page.until(`${LIVE}.dataset.at === "3.20"`, 20_000);
+      await page.eval(`document.querySelector("video").play()`);
+      await page.until(`!document.querySelector('img[data-graded="after"]')`);
+      expect(await page.eval<boolean>(`!!${LIVE}.closest(".invisible")`)).toBe(true);
     } finally {
       await chrome.close();
       await server.stop();

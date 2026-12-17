@@ -8,6 +8,7 @@ import {
   type Changed,
   type GoBack,
   GRADE_LOOKS,
+  kindOf as libraryKind,
   type Output,
   type ThreadVideo,
   type VersionInfo,
@@ -273,9 +274,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return send(path, type, req, saving(url, name as string));
       }
       const real = footage(t, url);
-      // The clip's own file, for the colour tab's live view (docs/COLOUR.md §5).
-      if (what === "source")
+      // The clip's own file, for the colour tab's live view (docs/COLOUR.md §5). The whole
+      // file goes out, so only a video: a project file can name any path.
+      if (what === "source") {
+        if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");
         return send(real, TYPES[extname(real).toLowerCase()] ?? "video/mp4", req);
+      }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);

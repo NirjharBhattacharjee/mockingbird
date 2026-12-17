@@ -319,9 +319,10 @@ flowchart LR
   and can't ask for any other. A project file that names a file on a
   network share (`\\server\share` on Windows) gets no such address, and the
   server doesn't look at the share to see if the file is there. The
-  `source` route, which gives the colour tab's live view a clip's whole
-  file, finds the file by exactly the still's rules, and `/api/lut` reads
-  only the grade it's given. ffmpeg reads a still with
+  `source` route, for the colour tab's live view, serves the whole file, not
+  a frame of it. It finds the file by exactly the still's rules and refuses
+  one whose ending isn't a video's. `/api/lut` reads only the grade it's
+  given. ffmpeg reads a still with
   only the `file` protocol and a fixed list of video and picture formats
   allowed. The protocol alone isn't enough: on Windows a `\\server\share`
   path is a file, so a playlist could still send ffmpeg to another

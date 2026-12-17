@@ -173,7 +173,14 @@ export function Player(props: {
           onEmptied={() => viewer.set({ playing: false })}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
-        <Graded {...graded} controls tl={props.tl} time={props.time} />
+        {/* The player's time picks the live view's clip, so only over a render of this timeline
+            as it is now: not an older one (`stale`), another video's or a look board. */}
+        <Graded
+          {...graded}
+          controls
+          tl={of === props.tl && !shown.stale ? of : undefined}
+          time={props.time}
+        />
         {/* Over a render older than the timeline, the marks would be of things it doesn't show
             (#569), so they wait for the draft on its way. With none coming, they show again. */}
         {of && !graded.graded && !(shown.stale && making?.video === of.name) && (
@@ -282,9 +289,15 @@ function Graded(props: {
       )}
       <span
         className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase"
-        title={moving ? "Colour only: grain, halation and masks show once it's paused." : undefined}
+        title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
       >
-        {moving ? "Live" : props.compare ? "As shot" : props.plain ? "Ungraded" : "Graded"}
+        {!moving && props.compare
+          ? "As shot"
+          : props.plain
+            ? "Ungraded"
+            : moving
+              ? "Live"
+              : "Graded"}
         {!moving && props.at !== undefined && <span data-graded-at> · {tenths(props.at)}</span>}
       </span>
     </div>

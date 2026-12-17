@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
 import { load } from "@mockingbird/timeline";
@@ -76,6 +77,19 @@ test("the still route refuses a grade that isn't one", async () => {
   expect((await get(`grade=${encodeURIComponent('{"input":"dlog"}')}`)).status).toBe(400);
   // Footage ffmpeg can't read is no picture, graded or not.
   expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(404);
+});
+
+test("the source route serves a clip's video whole, and no other kind of file", async () => {
+  const { base, thread, dir, r } = await setup({ first: FIRST });
+  const get = (file: string) =>
+    fetch(`${base}/api/threads/${thread}/source?file=${encodeURIComponent(file)}`, {
+      headers: { authorization: `Bearer ${r.token}` },
+    });
+  const video = await get("footage/a.mp4");
+  expect([video.status, await video.text()]).toEqual([200, "not really a video"]);
+  writeFileSync(join(dir, "notes.txt"), "private");
+  const other = await get("notes.txt");
+  expect([other.status, await other.json()]).toEqual([400, { error: "That file isn't a video." }]);
 });
 
 test("the LUT route answers a grade's .cube, a 304 for the one the page has, and refuses no grade", async () => {

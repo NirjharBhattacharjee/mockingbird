@@ -33,7 +33,11 @@ void main() {
   colour = vec4(texture(lut, c * ((size - 1.0) / size) + 0.5 / size).rgb, 1.0);
 }`;
 
-/** A `.cube`'s text as its size and points, red changing fastest, as a 3D texture takes them. */
+/**
+ * A `.cube`'s text as its size and points, red changing fastest, as a 3D texture takes them.
+ * The engine's `parseCube` (packages/grade/src/bake.ts) is the original; the page can't
+ * import it, as that file writes files.
+ */
 export function parseCube(text: string): { size: number; data: Float32Array } {
   const size = Number(text.match(/^LUT_3D_SIZE\s+(\d+)/m)?.[1]);
   const rows = text.split("\n").filter((l) => /^\s*[-\d.]/.test(l));
@@ -54,20 +58,22 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
   // Kept after drawing, so the frame can be read back off the canvas (the page test does).
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, alpha: false });
   if (!gl) return;
+  const lose = () => gl.getExtension("WEBGL_lose_context")?.loseContext();
   const program = gl.createProgram();
   for (const [type, text] of [
     [gl.VERTEX_SHADER, VERTEX],
     [gl.FRAGMENT_SHADER, FRAGMENT],
   ] as const) {
     const s = gl.createShader(type);
-    if (!s) return;
+    if (!s) return void lose();
     gl.shaderSource(s, text);
     gl.compileShader(s);
     gl.attachShader(program, s);
   }
   gl.bindAttribLocation(program, 0, "p");
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+  // A shader that didn't compile fails the link too.
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return void lose();
   // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's, not a React hook.
   gl.useProgram(program);
   // One triangle over the whole canvas.
@@ -109,7 +115,7 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
     },
-    close: () => gl.getExtension("WEBGL_lose_context")?.loseContext(),
+    close: () => void lose(),
   };
 }
 
@@ -137,6 +143,8 @@ type State = {
  * once a frame is drawn through a LUT. While `playing` the clip's file plays muted,
  * kept within a quarter second of the player; paused, it's at the moment
  * under the playhead. No grade (the colour tab is closed), nothing runs.
+ * Under an insert that fills the frame it isn't `ready`: the render shows the
+ * insert, where the live view would show the clip under it.
  */
 export function useLive(
   tl: Timeline | undefined,
@@ -149,6 +157,7 @@ export function useLive(
   const [ready, setReady] = useState(false);
   const clip = tl?.clips.find((c) => time >= c.start && time < c.start + c.length) ?? tl?.clips[0];
   const source = grade && clip?.still ? sourceOf(clip.still) : undefined;
+  const covered = tl?.inserts.some((i) => !i.box && time >= i.start && time < i.start + i.length);
   // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.
   const on = !!source;
   const at = clip ? Math.max(0, (clip.from ?? 0) + (time - clip.start) * (clip.speed ?? 1)) : 0;
@@ -241,5 +250,5 @@ export function useLive(
     pump();
   }, [lut, on]);
 
-  return { canvas, ready, on };
+  return { canvas, ready: ready && !covered, on };
 }
