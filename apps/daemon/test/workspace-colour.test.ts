@@ -7,7 +7,9 @@ import { GRADE_DEFAULTS, type MatchResult } from "@mockingbird/grade";
 import type { ColourInfo } from "@mockingbird/wire";
 import { pendingLuts } from "../src/colour/library.ts";
 import { colourEngine } from "../src/workspace/colour.ts";
-import { cleanup, setup } from "./workspace-setup.ts";
+import { cleanup, ownHome, setup } from "./workspace-setup.ts";
+
+ownHome();
 
 /**
  * The colour tab's routes (#566): the reference it's dropped, what a match

@@ -10,7 +10,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
@@ -26,7 +26,9 @@ import {
 } from "../src/colour/library.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 import { lutOf } from "../src/workspace/grade.ts";
-import { CLIP, cleanup, setup } from "./workspace-setup.ts";
+import { CLIP, cleanup, ownHome, setup } from "./workspace-setup.ts";
+
+ownHome();
 
 afterEach(cleanup);
 
@@ -217,8 +219,10 @@ test("pending match LUTs are pruned: past a day, and past the newest few (#574)"
     rmSync(dir, { recursive: true, force: true });
   }
   // In the home, beside the library: never a shared temp folder, and in a
-  // test the throwaway home, so a test never prunes the user's own matches.
+  // test a throwaway home, integration runs too, so a test never prunes the
+  // user's own matches.
   expect(pendingLuts()).toBe(join(process.env.MOCKINGBIRD_HOME ?? "", "luts-pending"));
+  expect(pendingLuts()).not.toBe(join(homedir(), ".mockingbird", "luts-pending"));
 });
 
 test("Keep is whole or nothing: a LUT that can't be copied leaves the project, a refused save the library (#574)", async () => {
