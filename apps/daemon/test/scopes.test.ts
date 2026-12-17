@@ -6,6 +6,7 @@ import { oklabToDisplay } from "@mockingbird/grade/colour";
 import { footage, shape } from "@mockingbird/grade/footage";
 import type { V3 } from "@mockingbird/grade/inputs";
 import { compare } from "@mockingbird/grade/metrics";
+import { SQUARE, scopeFilters } from "../src/inspect/probe.ts";
 import { SCOPE_IMAGES, scopeGraph } from "../src/inspect/scope-images.ts";
 import {
   comparison,
@@ -171,4 +172,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("scopes (integration)", ()
     expect(paths.map((m) => m[1])).toEqual([...SCOPE_IMAGES]);
     for (const [, , path] of paths) expect(statSync(path as string).size).toBeGreaterThan(1000);
   }, 30_000);
+});
+
+test("with a grade, scopes squares the picture before it, as render does (#574)", () => {
+  expect(scopeFilters(undefined, "GRADE")).toEqual({
+    grade: `${SQUARE},GRADE`,
+    sdr: `${SQUARE},GRADE`,
+  });
+  expect(scopeFilters("TONEMAP", "GRADE").sdr).toBe(`TONEMAP,${SQUARE},GRADE`);
+  // Without one the picture is read as before: scaled to its square size.
+  expect(scopeFilters("TONEMAP")).toEqual({ grade: undefined, sdr: "TONEMAP" });
+  expect(scopeFilters()).toEqual({ grade: undefined, sdr: undefined });
 });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { SQUARE } from "../inspect/probe.ts";
 import { trimSoon } from "../install/cache.ts";
 
 /**
@@ -45,11 +46,9 @@ const FRAMES_LIMIT = 40 * 1024 * 1024;
 const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc`;
 
 /**
- * Stretches a picture with non-square pixels (anamorphic footage) to the shape it's shown and
- * rendered at, so a still matches the render (#570). Square pixels are left as they are.
+ * In every still's key, so a still made before stills were `SQUARE`d (anamorphic footage, #570)
+ * is made again.
  */
-const square = "scale=trunc(iw*sar/2)*2:ih,setsar=1";
-/** In every still's key, so a still made before `square` is made again. */
 const SHAPE = "square-pixels";
 
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
@@ -125,7 +124,7 @@ function frame(
   const folder = join(home, "cache", "frames");
   return make(key, folder, FRAMES_LIMIT, join(folder, `${key}.mkv`), (part) => [
     ...["-ss", String(t), "-i", real, "-frames:v", "1"],
-    ...["-vf", `${square},scale=in_color_matrix=${matrix},format=gbrp16le,scale=${fw}:-2`],
+    ...["-vf", `${SQUARE},scale=in_color_matrix=${matrix},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -185,7 +184,7 @@ async function stillAt(
   if (!grade) {
     return make(key, folder, LIMIT, file, (part) => [
       ...["-ss", String(t), "-i", real],
-      ...["-frames:v", "1", "-vf", `${square},scale=${w}:-2`, "-q:v", "4", part],
+      ...["-frames:v", "1", "-vf", `${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
     ]);
   }
   if (existsSync(file)) return file;

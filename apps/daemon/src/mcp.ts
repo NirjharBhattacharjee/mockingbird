@@ -40,7 +40,7 @@ import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
 import { guide, PLUGIN, playbooks } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { copyKeys } from "./inspect/keys.ts";
-import { even, type Grid, probe, quoted } from "./inspect/probe.ts";
+import { even, type Grid, probe, quoted, SQUARE } from "./inspect/probe.ts";
 import { along, type TrackPoint } from "./inspect/track.ts";
 import { hit, trimCache } from "./install/cache.ts";
 import { area, fromTo, items, projectOnly, stretch, within } from "./mcp/args.ts";
@@ -182,13 +182,6 @@ function duckFrom(given: unknown): Duck {
     release: within(d.release, 0.01, 9000, "ducking.release", DUCK.release),
   };
 }
-
-/**
- * Square pixels at the width the picture is shown at. Every clip starts with
- * it: concat refuses clips whose pixel shapes differ, and crops then measure
- * the picture as it's seen.
- */
-const SQUARE = "scale='trunc(iw*sar/2)*2':ih,setsar=1";
 
 /** What SQUARE does to a width: down to an even number. */
 

@@ -10,7 +10,7 @@ import { frames } from "./frames.ts";
 import { toSdrFor } from "./hdr.ts";
 import { INPUT } from "./inspect.schema.ts";
 import { findPauses, measure, pauseReport } from "./pauses.ts";
-import { probe } from "./probe.ts";
+import { probe, scopeFilters } from "./probe.ts";
 import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { extras, scopes } from "./scopes.ts";
 import { sync } from "./sync.ts";
@@ -55,8 +55,10 @@ export const inspectTools: Tool[] = [
       if (g && !g.ok) throw new Error(`grade: ${g.error}`);
       // Finishing sizes its grain and glow by the picture's width, as render does.
       const width = Number(info.size.split("x")[0]) || undefined;
-      const grade = g?.ok ? graded(g.grade, LOOKS, { luts: userLuts(), width }) : undefined;
-      const sdr = [toSdrFor(info.transfer), grade].filter(Boolean).join(",") || undefined;
+      const { grade, sdr } = scopeFilters(
+        toSdrFor(info.transfer),
+        g?.ok ? graded(g.grade, LOOKS, { luts: userLuts(), width }) : undefined,
+      );
       const to = Math.min(seconds(a.to) ?? info.seconds, info.seconds);
       const every = within(a.every, 0.04, 600, "every", 1);
       const r = a.reference as Record<string, unknown> | undefined;
