@@ -99,19 +99,22 @@ const exposure: Fit = ({ median }, now) => {
   return (s) => ({ exposure: round(clampTo("exposure", (now.exposure ?? 0) + stops * s), 3) });
 };
 
+/** A hue curve's bump 30° either side of `hue` (degrees), peaking at `y` (0.5 is none), as curve text. */
+export function bump(hue: number, y: number): string {
+  const points: [number, number][] = [
+    [(hue + 330) % 360, 0.5],
+    [hue, Math.min(1, Math.max(0, y))],
+    [(hue + 30) % 360, 0.5],
+  ];
+  points.sort((a, b) => a[0] - b[0]);
+  return points.map(([h, v]) => `${round(h / 360, 4)}/${round(v, 4)}`).join(" ");
+}
+
 /** A hue curve bump 30° either side of skin's `hue` that turns it to `target`, when it's more than 3° off. */
 export function skinBump(hue: number, target: number): ((s: number) => Partial<Grade>) | undefined {
   const d = hueDelta(target, hue);
   if (Math.abs(d) <= 3) return;
-  return (s) => {
-    const points: [number, number][] = [
-      [(hue + 330) % 360, 0.5],
-      [hue, Math.min(1, Math.max(0, 0.5 - (d * s) / 120))],
-      [(hue + 30) % 360, 0.5],
-    ];
-    points.sort((a, b) => a[0] - b[0]);
-    return { hueHue: points.map(([h, y]) => `${round(h / 360, 4)}/${round(y, 4)}`).join(" ") };
-  };
+  return (s) => ({ hueHue: bump(hue, 0.5 - (d * s) / 120) });
 }
 
 /** Skin's hue to the skin-tone line. */

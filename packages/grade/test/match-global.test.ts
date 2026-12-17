@@ -1,10 +1,20 @@
 import { expect, test } from "bun:test";
 import { gradePixel, parseCube } from "../src/bake.ts";
-import type { BalanceRead } from "../src/balance-read.ts";
+import { gradeAll } from "../src/balance.ts";
+import { type BalanceRead, readBalance } from "../src/balance-read.ts";
+import { displayToOklab, hueDelta, oklabToDisplay, zoneWeights } from "../src/colour.ts";
 import { GRADE_DEFAULTS, type Grade } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
 import { matchSamples } from "../src/match.ts";
-import { BANDING_MAX, bandSample, bandsUnder, distance, LIFT_MAX } from "../src/match-global.ts";
+import {
+  BANDING_MAX,
+  bandSample,
+  bandsUnder,
+  distance,
+  globalMatch,
+  LIFT_MAX,
+} from "../src/match-global.ts";
+import { type RegionRead, readRegions, regionsOf } from "../src/match-region.ts";
 import { chromaLost, read } from "../src/metrics.ts";
 import { random } from "../src/stats.ts";
 import { H, rendered, samplesOf, W } from "./match-frames.ts";
@@ -105,4 +115,74 @@ test("banding is read on a bright clip too, and says 0 only when there's no grad
   );
   expect(bandsUnder(flat, stretch)).toBe(0);
   expect(bandsUnder(sample, () => [0.5, 0.5, 0.5])).toBe(1);
+});
+
+/** `rgb` with a muted, olive face painted in, as a film's skin often is. */
+function withFace(rgb: Float32Array): Float32Array {
+  const out = rgb.slice();
+  for (let y = 20; y < 50; y++)
+    for (let x = 30; x < 60; x++) out.set([0.5, 0.39, 0.29], (y * W + x) * 3);
+  return out;
+}
+
+test("by region: skin is followed through the grade, so the face takes the film's skin hue (#574)", () => {
+  const clip = samplesOf([1, 2, 3, 4].map(interview));
+  const ref = samplesOf([5, 6].map((s) => withFace(interior(s))));
+  const out = rendered(clip, matchSamples(ref, clip, GRADE_DEFAULTS));
+  const kinds = regionsOf(clip.rgb);
+  const [film, was, now] = [
+    readRegions(ref.rgb, regionsOf(ref.rgb)),
+    readRegions(clip.rgb, kinds),
+    readRegions(out.rgb, kinds),
+  ];
+  const hue = (r: RegionRead) => Math.abs(hueDelta(film.skin?.hue ?? 0, r.skin?.hue ?? 180));
+  // Before #574's regions the warmed face left skin's locus, the hue stage
+  // couldn't see it, and it went from 10° off to 12°.
+  expect(hue(was)).toBeGreaterThan(8);
+  expect(hue(now)).toBeLessThan(7);
+  const shadows = (r: RegionRead) =>
+    Math.hypot(r.zones[0].a - film.zones[0].a, r.zones[0].b - film.zones[0].b);
+  expect(shadows(now)).toBeLessThan(shadows(was));
+  expect(chromaLost(clip.rgb, out.rgb)).toBeLessThan(0.1);
+}, 60_000);
+
+test("a region read follows each pixel's region as read, wherever the grade takes it (#574)", () => {
+  const clip = samplesOf([interview(1)]);
+  const kinds = regionsOf(clip.rgb);
+  const hot = Float32Array.from(
+    gradeAll(Float64Array.from(clip.rgb), {
+      ...GRADE_DEFAULTS,
+      gainR: 1.4,
+      gainB: 0.6,
+      saturation: 2,
+    }),
+  );
+  // Read afresh, the face is gone from skin; followed, it's all still there.
+  expect(readBalance(hot).skin).toBeUndefined();
+  expect(readRegions(hot, kinds).skin?.share).toBe(readRegions(clip.rgb, kinds).skin?.share);
+});
+
+test("by region: a split tone (warm shadows, cool highlights) is matched with the colour wheels (#574)", () => {
+  // A smooth grey ramp, and the same ramp split-toned: no gain can do both.
+  const ramp = (tone: boolean) =>
+    Float32Array.from({ length: W * H * 3 }, (_, i) => {
+      const v = 0.05 + (0.9 * Math.floor(i / 3)) / (W * H);
+      if (!tone) return v;
+      const [L, a, b] = displayToOklab([v, v, v]);
+      const [w0, , w2] = zoneWeights(L);
+      return clamp(oklabToDisplay([L, a, b + 0.03 * w0 - 0.03 * w2])[i % 3] as number);
+    });
+  const clip = samplesOf([ramp(false)]);
+  const ref = samplesOf([ramp(true)]);
+  const g = globalMatch(ref, clip);
+  expect(g.notes.join(" ")).toMatch(/matched apart too, with the colour wheels/);
+  const kinds = regionsOf(clip.rgb);
+  const film = readRegions(ref.rgb, regionsOf(ref.rgb)).zones;
+  const graded = Float32Array.from(
+    gradeAll(Float64Array.from(clip.rgb), { ...GRADE_DEFAULTS, ...g.settings }),
+  );
+  const gap = (rgb: Float32Array) =>
+    readRegions(rgb, kinds).zones.map((z, k) => Math.abs(z.b - (film[k]?.b ?? 0)));
+  const [was, now] = [gap(clip.rgb), gap(graded)];
+  for (const k of [0, 2]) expect(now[k] as number).toBeLessThan(0.5 * (was[k] as number));
 });
