@@ -1,19 +1,23 @@
 /** Many files' text from one git run: what saving and reading many versions share (#584, #619). */
 
+import { exec, runSync, type Steps } from "./steps.ts";
+
 /** git in `dir` given `stdin`, its output as bytes. Throws when git fails. */
 export function run(dir: string, args: string[], stdin: string): Buffer {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.quotePath=false", ...args], {
-    stdin: Buffer.from(stdin),
-  });
-  if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
-  return r.stdout;
+  const r = exec({ dir, args, stdin });
+  if (!r.ok) throw new Error(`git ${args[0]}: ${r.err}`);
+  return r.bytes;
 }
 
 /** The text of each blob in `ids`, from one `cat-file --batch`, read by its size as `savedHolding` does. */
-export function blobs(dir: string, ids: string[]): Map<string, string> {
+export const blobs = (dir: string, ids: string[]) => runSync(blobSteps(dir, ids));
+
+export function* blobSteps(dir: string, ids: string[]): Steps<Map<string, string>> {
   const text = new Map<string, string>();
   if (!ids.length) return text;
-  const out = run(dir, ["cat-file", "--batch"], `${ids.join("\n")}\n`);
+  const r = yield { dir, args: ["cat-file", "--batch"], stdin: `${ids.join("\n")}\n` };
+  if (!r.ok) throw new Error(`git cat-file: ${r.err}`);
+  const out = r.bytes;
   let at = 0;
   for (const id of ids) {
     const end = out.indexOf(10, at);

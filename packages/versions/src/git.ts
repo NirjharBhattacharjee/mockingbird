@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
-import { blobs, type RawFile, rawFile } from "./blobs.ts";
+import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
+import { exec, runSync, type Steps } from "./steps.ts";
 
 export { gitRunning };
 
@@ -22,31 +23,14 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 // biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
 export const plainText = (text: string) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
 
-export type Run = { ok: boolean; out: string; err: string };
-
-/**
- * git in `dir`. Arguments go straight to git, never through a shell. File
- * names come back unquoted, so a Bangla or accented name reads as itself.
- * An agent's edit and the workspace can both be saving: a command that
- * finds the index locked waits for the other and tries again.
- */
-export function git(dir: string, args: string[]): Run {
-  for (let tries = 0; ; tries++) {
-    // autocrlf off: Windows' git turns it on for everyone, and a project file
-    // put back from a version would come back with CRLF line ends.
-    const r = Bun.spawnSync(
-      ["git", "-C", dir, "-c", "core.quotePath=false", "-c", "core.autocrlf=false", ...args],
-      { stdin: "ignore" },
-    );
-    const run = { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString().trim() };
-    if (run.ok || !run.err.includes("index.lock") || tries >= 20) return run;
-    Bun.sleepSync(100);
-  }
-}
+/** git in `dir`, as `exec` runs it. */
+export const git = (dir: string, args: string[]) => exec({ dir, args });
 
 /** `git`, throwing when it fails. What git said can hold a path: it goes to the log, never the user (#459). */
-export function must(dir: string, args: string[]): string {
-  const r = git(dir, args);
+export const must = (dir: string, args: string[]) => runSync(mustSteps(dir, args));
+
+export function* mustSteps(dir: string, args: string[]): Steps<string> {
+  const r = yield { dir, args };
   if (r.ok) return r.out;
   console.error(`mockingbird: git ${args.join(" ")} in ${dir}: ${r.err}`);
   // git's own words ride along as `cause`, for the code that must tell failures apart.
@@ -56,23 +40,34 @@ export function must(dir: string, args: string[]): string {
   );
 }
 
-export const setting = (dir: string, key: string) => git(dir, ["config", "--get", key]).out.trim();
+export const setting = (dir: string, key: string) => runSync(settingSteps(dir, key));
+
+export function* settingSteps(dir: string, key: string): Steps<string> {
+  return (yield { dir, args: ["config", "--get", key] }).out.trim();
+}
 
 /**
  * The top folder of the mockingbird project `dir` is in (the project folder
  * itself, or a thread's), or undefined when it isn't in one. A folder in
  * someone's own repository is never a project.
  */
-export function projectOf(dir: string): string | undefined {
+export const projectOf = (dir: string) => runSync(projectOfSteps(dir));
+
+export function* projectOfSteps(dir: string): Steps<string | undefined> {
   if (!Bun.which("git") || !existsSync(dir)) return;
-  const top = git(dir, ["rev-parse", "--show-toplevel"]);
+  const top = yield { dir, args: ["rev-parse", "--show-toplevel"] };
   if (!top.ok) return;
-  const folder = realpathSync.native(top.out.trim());
-  return setting(folder, "mockingbird.project") === "true" ? folder : undefined;
+  return yield* projectAt(realpathSync.native(top.out.trim()));
+}
+
+/** `folder`, a repository's top, when it's a project. */
+export function* projectAt(folder: string): Steps<string | undefined> {
+  return (yield* settingSteps(folder, "mockingbird.project")) === "true" ? folder : undefined;
 }
 
 /** The id a project got when it was made: what `workspace.db` and its threads' folder know it by. */
-export const projectId = (dir: string) => setting(dir, "mockingbird.id");
+export const projectIdSteps = (dir: string) => settingSteps(dir, "mockingbird.id");
+export const projectId = (dir: string) => runSync(projectIdSteps(dir));
 
 /**
  * Makes a copy of a project folder its own project: a new id, and none of
@@ -166,16 +161,18 @@ export function changes(dir: string, from: string, to: string): Change[] {
 }
 
 /** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
-export function saveNow(dir: string, note?: string, ps?: Ps): string | undefined {
-  const top = projectOf(dir);
+export const saveNow = (dir: string, note?: string, ps?: Ps) => runSync(saveSteps(dir, note, ps));
+
+export function* saveSteps(dir: string, note?: string, ps?: Ps): Steps<string | undefined> {
+  const top = yield* projectOfSteps(dir);
   if (!top) return;
   try {
-    return save(top, note);
+    return yield* save(top, note);
   } catch (error) {
     if (!String((error as Error).cause).includes("index.lock")) throw error;
-    const lock = git(top, ["rev-parse", "--git-path", "index.lock"]).out.trim();
+    const lock = (yield { dir: top, args: ["rev-parse", "--git-path", "index.lock"] }).out.trim();
     if (!unlock(resolve(top, lock), ps)) throw error;
-    return save(top, note);
+    return yield* save(top, note);
   }
 }
 
@@ -183,33 +180,35 @@ export function saveNow(dir: string, note?: string, ps?: Ps): string | undefined
  * What's about to be saved, in `fileChanges`' words: one `diff` for the files and their blobs,
  * one `cat-file` for the blobs' text (#619). Empty when nothing is.
  */
-function staged(dir: string): Change[] {
+function* staged(dir: string): Steps<Change[]> {
   // Against the latest version, or against nothing before the first.
-  const tokens = must(dir, [
+  const tokens = (yield* mustSteps(dir, [
     "diff",
     "--cached",
     "--raw",
     "-z",
     "--no-renames",
     "--no-abbrev",
-  ]).split("\0");
+  ])).split("\0");
   const files: RawFile[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i] ?? "";
     if (t.startsWith(":")) files.push(rawFile(t, tokens[++i] ?? ""));
   }
-  const text = blobs(dir, [...new Set(files.flatMap((f) => [f.was, f.now]).filter(Boolean))]);
+  const text = yield* blobSteps(dir, [
+    ...new Set(files.flatMap((f) => [f.was, f.now]).filter(Boolean)),
+  ]);
   return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
 }
 
-function save(top: string, note?: string): string | undefined {
-  must(top, ["add", "-A"]);
-  const list = staged(top);
+function* save(top: string, note?: string): Steps<string | undefined> {
+  yield* mustSteps(top, ["add", "-A"]);
+  const list = yield* staged(top);
   if (!list.length) return; // nothing to save
   // A title's words can hold a control character, and a version's note can't (#428).
   const title = plainText(note ?? titleOf(list));
   const body = plainText(list.map((c) => `- ${c.text}`).join("\n"));
-  must(top, ["commit", "-q", "--no-verify", "-m", title, "-m", body]);
+  yield* mustSteps(top, ["commit", "-q", "--no-verify", "-m", title, "-m", body]);
   return title;
 }
 
