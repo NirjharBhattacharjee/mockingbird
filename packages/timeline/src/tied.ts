@@ -3,6 +3,7 @@ import {
   attached,
   type Clip,
   drop,
+  fail,
   type Insert,
   ms,
   type Obj,
@@ -72,9 +73,9 @@ export function cutMasks(c: Clip, a: number, b: number, cut: number) {
 /**
  * Moves what's on `clip` by `by` seconds (a trim off its start moves it
  * earlier), so it stays on the same picture. Anything that then starts
- * before the clip is pulled to its start, keeping in `trimmed` how much of
- * it that hid, and anything that ends before it is removed, since what it
- * was on is gone.
+ * before the clip is pulled to its start, keeping in `trimmed` (a sound's
+ * `skip`) how much of it that hid, and anything that ends before it is
+ * removed, since what it was on is gone.
  */
 export function shift(p: Project, clip: string, by: number, notes: string[]) {
   const gone = new Set<string>();
@@ -99,10 +100,13 @@ export function shift(p: Project, clip: string, by: number, notes: string[]) {
     if (held) t.trimmed = held;
     else delete t.trimmed;
   }
+  // A sound that started on what's gone starts at the clip's start, that far into its file (#612).
   for (const s of p.audio) {
     if (s.clip !== clip) continue;
-    s.at = ms(s.at + by);
-    if (s.at < 0) gone.add(s.id);
+    const at = ms(s.at - (s.skip ?? 0) + by);
+    s.at = Math.max(0, at);
+    if (at < 0) s.skip = -at;
+    else delete s.skip;
   }
   if (!gone.size) return;
   drop(p, gone);
@@ -122,4 +126,31 @@ export function dropPast(p: Project, clip: string, length: number, notes: string
   if (!gone.size) return;
   drop(p, gone);
   notes.push(`removed ${[...gone].join(", ")}: what they were on was cut`);
+}
+
+/** What's on clip `from` and starts `shift` seconds in or later moves to `to`, the second half of a split. */
+export function carry(p: Project, from: string, to: string, shift: number) {
+  for (const t of stretched(p)) {
+    if (t.clip === from && t.from >= shift) {
+      Object.assign(t, { clip: to, from: ms(t.from - shift), to: ms(t.to - shift) });
+    }
+  }
+  for (const s of p.audio) {
+    if (s.clip === from && s.at >= shift) Object.assign(s, { clip: to, at: ms(s.at - shift) });
+  }
+}
+
+/**
+ * What only a trim writes, `trimmed` and a sound's `skip`: `add` and `set`
+ * refuse it (`verb`), and a start set anew on `item` forgets it, so a trim
+ * back out gives nothing back (#569, #612).
+ */
+export function kept(fields: Obj, what: string, verb: string, item?: Obj) {
+  for (const k of ["trimmed", "skip"]) {
+    if (k in fields) fail(`${what}: ${k} is kept by trims, not ${verb}`);
+  }
+  if (item && ("from" in fields || "at" in fields || "clip" in fields)) {
+    delete item.trimmed;
+    delete item.skip;
+  }
 }
