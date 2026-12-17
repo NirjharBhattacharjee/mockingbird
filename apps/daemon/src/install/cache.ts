@@ -41,6 +41,7 @@ export const CAPS: Record<string, number> = {
   masks: GB / 2,
   music: GB / 2,
   captions: GB / 4,
+  grades: GB / 4, // baked grade LUTs, 1 to 8 MB each (#620)
 };
 
 /**

@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { bakeInto } from "@mockingbird/grade/bake";
 import { pullOne, pullWithProgress } from "./install/pull.ts";
 import { installStatus, printStatus } from "./install/status.ts";
 import { serve } from "./mcp/server.ts";
@@ -113,6 +115,7 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
 }
 
 if (import.meta.main) {
+  bakeInto(join(mockingbirdHome(), "cache", "grades"));
   main().then(
     (code) => process.exit(code),
     (error) => {

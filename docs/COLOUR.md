@@ -159,12 +159,17 @@ washed out, oversaturated), and the colour-bars fixture, all read Rec.709.
 
 ## 4. The LUT and the filter
 
-`gradeLut` writes the `.cube` to the temp folder as
+`gradeLut` writes the `.cube` to `~/.mockingbird/cache/grades/` as
 `mockingbird-grade-<hash>.cube`, the hash of its text, so a change to the
 maths makes a new file. A grade is baked once a process, keyed by its
 colour settings (not the finishing, which isn't in the LUT) and its library
 LUT's contents, so a LUT saved again under its name bakes again. The files
-are about 1 MB each (8 MB at 65 points) and stay for the system to clear.
+are about 1 MB each (8 MB at 65 points), held to 256 MB like the render
+caches (least recently used first, never one used in the last hour; a LUT
+found again counts as used), trimmed after a render and, at most every 30
+s, while the colour tab asks for LUTs (#620). Two bakes of one grade at once
+each write their own part file; on Windows the second move fails with EPERM,
+and since the file it lost to has the same text, its part is dropped.
 
 `gradeFilter` puts it on the picture with the YUV matrix spelled out (Rec.2020
 for `applelog`, Rec.709 for the rest), at 16 bits a channel, and back to

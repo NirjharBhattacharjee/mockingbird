@@ -1,7 +1,7 @@
 /**
  * A grade baked into one `.cube`, 33 points a side or 65 (docs/COLOUR.md), the way
- * `inspect/hdr.ts` bakes its HDR LUT: plain TypeScript, a file in the temp
- * folder named by the hash of what's in it, no network. `render`, `scopes`
+ * `inspect/hdr.ts` bakes its HDR LUT: plain TypeScript, a file named by the
+ * hash of what's in it (in `<home>/cache/grades`, see `bakeInto`), no network. `render`, `scopes`
  * and the page's still all apply it with the one filter `gradeFilter` makes,
  * so what the page shows is what the render makes.
  *
@@ -9,7 +9,15 @@
  * it writes files: the page imports the contract through `packages/wire`.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cdl, cdlOff } from "./cdl.ts";
@@ -227,6 +235,43 @@ function libraryLut(g: Grade, luts?: string): { lut: Lut; hash: string } | undef
 }
 
 /**
+ * Where `gradeLut` puts the LUTs it bakes: the temp folder until the engine
+ * names its cache, `<home>/cache/grades`, where `install/cache.ts` holds them
+ * to a size (about 1 MB each at 33 points, 8 MB at 65, one per grade the page
+ * drags through, #620).
+ */
+let bakeDir = tmpdir();
+export const bakeInto = (dir: string) => {
+  bakeDir = dir;
+};
+
+/**
+ * `part` moved to `file`. On Windows the move fails with EPERM (or EEXIST)
+ * when another bake of the same text got there first; `file` is named by
+ * the hash of that text, so it's the same file, and `part` just goes.
+ */
+export function settle(part: string, file: string, rename = renameSync): void {
+  try {
+    rename(part, file);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if ((code !== "EPERM" && code !== "EEXIST") || !existsSync(file)) throw e;
+    rmSync(part, { force: true });
+  }
+}
+
+/** Whether `file` is there, marked used now if it is. */
+function used(file: string): boolean {
+  const now = new Date();
+  try {
+    utimesSync(file, now, now);
+    return true;
+  } catch {
+    return existsSync(file);
+  }
+}
+
+/**
  * Whether `g` needs the fine LUT, 65 points a side read with tetrahedral
  * interpolation: a curve against hue changes colour faster than 33 points
  * can follow (p99 ΔE2000 2.6 for narrow ones, docs/COLOUR.md §4). Every
@@ -241,25 +286,25 @@ export const fine = (g: Grade) => Boolean(g.hueHue.trim() || g.hueSat.trim() || 
  * to the maths makes a new file. `looks` is the folder of the looks' `.cube`s,
  * `luts` the user's library. A grade is baked once a process: by its colour
  * settings (not the finishing, which isn't in the LUT) and its library LUT's
- * contents, so a LUT saved again under the same name bakes again.
- * ponytail: files stay in the temp folder (about 1 MB each, one per grade
- * the page drags through) for the system to clear; prune them if that bites.
+ * contents, so a LUT saved again under the same name bakes again. A file
+ * found again is marked used, so the cache's trim keeps it.
  */
-export function gradeLut(g: Grade, looks?: string, dir = tmpdir(), luts?: string): string {
+export function gradeLut(g: Grade, looks?: string, dir = bakeDir, luts?: string): string {
   const lookFile = g.look && looks ? join(looks, `${g.look}.cube`) : undefined;
   const lib = libraryLut(g, luts);
   const colour = Object.entries(g).filter(([k]) => !(FINISH_KEYS as string[]).includes(k));
   const key = JSON.stringify([colour, lookFile, lib?.hash, dir]);
   const known = made.get(key);
-  if (known && existsSync(known)) return known;
+  if (known && used(known)) return known;
   const look = lookFile ? readLut(lookFile).lut : undefined;
   const text = cube(g, look, fine(g) ? 65 : 33, lib?.lut);
   const file = join(dir, `mockingbird-grade-${sha(text).slice(0, 12)}.cube`);
-  if (!existsSync(file)) {
+  if (!used(file)) {
+    mkdirSync(dir, { recursive: true });
     // Its own temp name, so two makers at once don't write one file.
     const part = `${file}.${process.pid}-${Date.now()}.part`;
     writeFileSync(part, text);
-    renameSync(part, file);
+    settle(part, file);
   }
   if (made.size > 1000) made.clear();
   made.set(key, file);
@@ -331,5 +376,5 @@ export function graded(g: Grade, looks?: string, opts: GradedOptions = {}): stri
     { width: opts.width ?? 1920, tag: opts.tag ?? "g" },
   );
   const interp = fine(g) ? "tetrahedral" : "trilinear";
-  return gradeFilter(gradeLut(g, looks, tmpdir(), opts.luts), g.input, finish, interp, opts.rgb);
+  return gradeFilter(gradeLut(g, looks, bakeDir, opts.luts), g.input, finish, interp, opts.rgb);
 }
