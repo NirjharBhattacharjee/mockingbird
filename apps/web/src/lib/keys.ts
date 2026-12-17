@@ -71,7 +71,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Tab") tabbed.current = true;
       const { tl, time, player, onSeek, working, saving, onOps, say, root } = now.current;
-      if (root?.current && !root.current.checkVisibility()) return;
+      if (root?.current && root.current.checkVisibility?.() === false) return;
       if (!tl || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       if (typing(e.target) || overlayOpen()) return;
       const own = e.target instanceof Element && e.target.closest(OWN);

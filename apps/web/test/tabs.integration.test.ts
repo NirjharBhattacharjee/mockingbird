@@ -262,6 +262,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     );
   }, 60_000);
 
+  test("a side chat docked in one project leaves another's dock working", async () => {
+    // t2 is in the first project, t4 in the second.
+    const go = async (page: Page, thread: string) => {
+      await page.eval(`location.hash = "#${thread}"`);
+      await page.until(`document.querySelector('[data-row="Clips"], [data-picker], #side-tabs')`);
+    };
+    const shut = `document.querySelector("#dock").dataset.open === "false"`;
+    // With the dock left open on the chat, then shut on it.
+    for (const close of [false, true]) {
+      const page = await open();
+      await dockMenu(page, "Side chat");
+      if (close) {
+        await press(page, mod("j"));
+        await page.until(shut);
+      }
+      await go(page, "t4");
+      await page.until(`${shut} && !${TABS}.includes("Side chat")`);
+      // A tab opened after the chat came back, to show the chat keeps its place before it.
+      await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+      await press(page, `{ key: "l" }`);
+      await page.until(`${PICKED} === "Library"`);
+      await press(page, mod("j"));
+      await page.until(`${DOCKED} === "Colour"`);
+      await go(page, "t2");
+      await page.until(`${TABS}.includes("Side chat")`);
+      expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review", "Side chat", "Library"]);
+    }
+  }, 60_000);
+
   test("Home and End on the tab switch go to the first and last tab", async () => {
     const page = await open();
     await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);

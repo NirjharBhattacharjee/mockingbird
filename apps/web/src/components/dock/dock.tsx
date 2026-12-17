@@ -56,9 +56,14 @@ export function Dock(props: {
   useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
   // Closed from inside, the keyboard goes to the button that opens it again.
   useRefocus(open, shown);
+  // The dock forgets it too, open or shut: kept there, ⌘J here would open it only to shut it.
   useEffect(() => {
-    if (layout.dock && elsewhere) set((l) => ({ dock: false, tabs: toggleDock(l).tabs }));
-  }, [layout.dock, elsewhere, set]);
+    if (!elsewhere) return;
+    set((l) => ({
+      docked: surface("colour"),
+      ...(l.dock && { dock: false, tabs: toggleDock(l).tabs }),
+    }));
+  }, [elsewhere, set]);
 
   return (
     <section
