@@ -552,8 +552,8 @@ const KINDS = [
   ["adjust", adjust],
 ] as const;
 
-/** `v` as a project, or an error naming what's wrong in it. */
-export function check(v: unknown): Project {
+/** `v` as a project, or an error naming what's wrong in it; `notes` reads an old file (`leads`). */
+export function check(v: unknown, notes?: string[]): Project {
   const o = obj(v, "the project", [
     "version",
     "size",
@@ -596,7 +596,7 @@ export function check(v: unknown): Project {
     adjust:
       o.adjust === undefined ? undefined : list("adjust").map((t, i) => adjust(t, `adjust[${i}]`)),
   });
-  leads(p);
+  leads(p, notes);
   for (const [i, c] of p.clips.entries()) {
     if (!c.transition) continue;
     const before = p.clips[i - 1];

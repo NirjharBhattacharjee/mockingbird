@@ -228,6 +228,7 @@ A clip can also have:
   clip's picture, as when the picture cuts to b-roll or a reaction while someone finishes a sentence. The cut's length
   doesn't change; captions follow the sound. A clip can't have both a lead and a transition, which blends the sound
   already. A J cut can't start the sound before 0 s of its source: a lead is at most `from` over `speed` (#657).
+  An edit can't set more; an older project's larger lead is cut to fit when read, with a note, and saved at its next edit.
 
 A move is drawn with ffmpeg's `perspective` filter, which places the window
 to a fraction of a pixel each frame. Filters that round the window to whole

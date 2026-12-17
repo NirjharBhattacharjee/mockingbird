@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { edit, load } from "../src/file.ts";
 import { check } from "../src/index.ts";
 
 const two = (lead: number) =>
@@ -35,7 +39,7 @@ const at = (from: number, lead: number, speed = 1, next?: number) =>
 test("a J cut can't start a clip's sound before 0 s of its source (#657)", () => {
   expect(() => at(0, 1)).toThrow(
     "clips[1].lead is 1 s, but c2's sound can start at most 0 s early: its source starts at 0 s. " +
-      "Make lead smaller or start c2 later",
+      "Make lead smaller or start c2 later in its source (a larger `from`)",
   );
   expect(() => at(0.5, 1)).toThrow("c2's sound can start at most 0.5 s early");
   // At 2x a finished second is two of source: from 1 allows half a second.
@@ -60,4 +64,29 @@ test("only a clip's own lead is held to its source start, not the next clip's (#
   expect(() => three(1)).toThrow(
     "clips[2].lead is 1 s, but c3's sound can start at most 0.5 s early",
   );
+});
+
+test("a file saved before #657 with such a J cut still opens, cut to fit, and can be edited", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "lead-")), "p.json");
+  const clips = (from: number, speed?: number) => [
+    { id: "c1", path: "a", from: 10, to: 14 },
+    { id: "c2", path: "a", from, to: from + 4 * (speed ?? 1), speed, lead: 1 },
+  ];
+  writeFileSync(file, JSON.stringify({ version: 1, clips: clips(0) }));
+  const { project, notes } = load(file);
+  expect(project.clips[1]?.lead).toBeUndefined();
+  expect(notes).toEqual(["c2's J cut was cut from 1 s to 0 s: its source starts at 0 s"]);
+  expect(edit(file, [])).toContain("c2's J cut was cut from 1 s to 0 s");
+  edit(file, [{ op: "set", id: "c2", lead: 0 }]);
+  expect(JSON.parse(readFileSync(file, "utf8")).clips[1].lead).toBeFalsy();
+  expect(load(file).notes).toEqual([]);
+  // An edit that sets one too large is still refused.
+  expect(() => edit(file, [{ op: "set", id: "c2", lead: 1 }])).toThrow(
+    "can start at most 0 s early",
+  );
+  // At 3x, 2 s of source is 0.666 s finished: floored, so the next edit's check passes.
+  writeFileSync(file, JSON.stringify({ version: 1, clips: clips(2, 3) }));
+  expect(load(file).project.clips[1]?.lead).toBe(0.666);
+  edit(file, [{ op: "set", id: "c1", to: 14.5 }]);
+  expect(JSON.parse(readFileSync(file, "utf8")).clips[1].lead).toBe(0.666);
 });

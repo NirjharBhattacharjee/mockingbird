@@ -7,17 +7,21 @@ import { checkFonts } from "./text.ts";
 
 const empty = (): Project => ({ version: 1, clips: [], texts: [], inserts: [], audio: [] });
 
-/** The project in `file`, or a new empty one if there's no file. */
-export function load(file: string): { project: Project; created: boolean } {
-  if (!existsSync(file)) return { project: empty(), created: true };
+/**
+ * The project in `file`, or a new empty one if there's no file. `notes` says
+ * what was fixed in an older file to read it; `edit` saves the fix.
+ */
+export function load(file: string): { project: Project; created: boolean; notes: string[] } {
+  if (!existsSync(file)) return { project: empty(), created: true, notes: [] };
   let json: unknown;
   try {
     json = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
     throw new Error(`${file} isn't JSON: ${(error as Error).message}`);
   }
+  const notes: string[] = [];
   try {
-    return { project: check(json), created: false };
+    return { project: check(json, notes), created: false, notes };
   } catch (error) {
     throw new Error(`${file}: ${(error as Error).message}`);
   }
@@ -60,10 +64,10 @@ export function save(file: string, p: Project): void {
  * or the captions has to be there, pinned or in the project's library.
  */
 export function edit(file: string, ops: unknown[], words?: Words, gaps?: Gaps): string {
-  const { project, created } = load(file);
+  const { project, created, notes: read } = load(file);
   // ponytail: no lock, so two edits of one file at once keep the last one's; a lock file if agents start doing that.
   const { project: next, notes } = apply(project, ops, words, gaps);
   checkFonts(file, project, next);
   if (ops.length || created) save(file, next);
-  return [...(created ? [`Made ${file}.`] : []), ...notes, outline(next, file)].join("\n");
+  return [...(created ? [`Made ${file}.`] : []), ...read, ...notes, outline(next, file)].join("\n");
 }
