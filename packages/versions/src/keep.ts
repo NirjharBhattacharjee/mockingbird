@@ -1,16 +1,21 @@
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
+  renameSync,
   rmdirSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { git, must, saveNow, unsaved, type Version, versions } from "./git.ts";
@@ -85,32 +90,72 @@ export function keeping(dir: string, dirty = unsaved(dir)): { keeping: Keeping; 
   return answer({ canKeep: true, current: false, ...(replaces && { replaces }) });
 }
 
+/** A file's bytes, 1 MB at a time: renders are too big to read whole. Each chunk is gone at the next. */
+function* chunks(path: string): Generator<Buffer, void> {
+  const fd = openSync(path, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(1 << 20);
+    for (;;) {
+      let n = 0;
+      let got = 0;
+      do {
+        got = readSync(fd, buffer, n, buffer.length - n, null);
+        n += got;
+      } while (got && n < buffer.length);
+      if (!n) return;
+      yield buffer.subarray(0, n);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Whether `a` and `b` hold the same bytes: one file, or two alike. */
 function same(a: string, b: string): boolean {
   const x = statSync(a, { throwIfNoEntry: false });
   const y = statSync(b, { throwIfNoEntry: false });
   if (!x?.isFile() || !y?.isFile()) return false;
   if (x.dev === y.dev && x.ino === y.ino) return true;
-  // ponytail: reads both whole; stream them if renders a thread keeps grow past a few hundred MB.
-  return x.size === y.size && readFileSync(a).equals(readFileSync(b));
+  if (x.size !== y.size) return false;
+  const other = chunks(b);
+  try {
+    for (const chunk of chunks(a)) {
+      if (!other.next().value?.equals(chunk)) return false;
+    }
+    return true;
+  } finally {
+    other.return();
+  }
+}
+
+/** 8 hex of the hash of a file's bytes. */
+function hashOf(path: string): string {
+  const hash = createHash("sha256");
+  for (const chunk of chunks(path)) hash.update(chunk);
+  return hash.digest("hex").slice(0, 8);
 }
 
 /**
  * Gives a file the thread made a name of its own when the project has a
  * different file by its name (#572): `title-motion-1.mp4` becomes
- * `title-motion-1-<8 hex of its bytes>.mp4`, and the thread's edit plays that.
- * The old name stays, as a hard link or a copy, so the thread is whole
- * whatever fails next. Runs before the thread is saved, so the kept edit and
- * the thread's are one, and older project versions keep playing the old file.
- * A name taken by the same bytes is left alone: `carry` reuses that file.
+ * `title-motion-1-<8 hex of its bytes>.mp4`, and the thread's edit plays that,
+ * with its word fixes. A hash a name already ends in is replaced, not added to.
+ * The old name stays, so the thread is whole whatever fails next. It's a hard
+ * link on purpose: a later render over the old name shows in the thread's edit,
+ * while the project's copy never follows. A disk without hard links gets a
+ * copy, which doesn't follow either. Runs before the thread is saved, so the
+ * kept edit and the thread's are one, and older project versions keep playing
+ * the old file. A name taken by the same bytes is left alone: `carry` reuses
+ * that file. Puts each project file's text from before into `before`.
  */
-function rename(dir: string, main: string): void {
+function rename(dir: string, main: string, before: Map<string, string>): void {
   // What no version holds: only these are the thread's own renders.
   const ignored = new Set(
     must(dir, ["ls-files", "-z", "-o", "-i", "--exclude-standard"]).split("\0"),
   );
   const names = must(dir, ["ls-files", "-z", "-c", "-o", "--exclude-standard", "*.json"]);
   const changed = new Map<string, Project>();
+  const hashes = new Map<string, string>(); // a file named by several items is hashed once
   for (const name of new Set(names.split("\0").filter(Boolean))) {
     const file = join(dir, name);
     const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
@@ -122,8 +167,10 @@ function rename(dir: string, main: string): void {
       const to = join(main, inside);
       if (!existsSync(to) || same(from, to) || !lstatSync(from).isFile()) continue;
       const ext = extname(from);
-      const hash = createHash("sha256").update(readFileSync(from)).digest("hex").slice(0, 8);
-      const named = `${from.slice(0, from.length - ext.length)}-${hash}${ext}`;
+      const hash = hashes.get(from) ?? hashOf(from);
+      hashes.set(from, hash);
+      const stem = from.slice(0, from.length - ext.length).replace(/-[0-9a-f]{8}$/, "");
+      const named = `${stem}-${hash}${ext}`;
       if (existsSync(named) && !same(from, named)) continue; // ponytail: 8 hex colliding; keeps today's skip
       if (!existsSync(named)) {
         try {
@@ -132,11 +179,17 @@ function rename(dir: string, main: string): void {
           copyFileSync(from, named); // a disk without hard links
         }
       }
-      item.path = `${item.path.slice(0, item.path.length - ext.length)}-${hash}${ext}`;
+      item.path = item.path.slice(0, -basename(from).length) + basename(named);
+      for (const fix of project?.words ?? []) {
+        if (resolve(dirname(file), fix.path) === from) fix.path = item.path;
+      }
       changed.set(file, project as Project);
     }
   }
-  for (const [file, project] of changed) save(file, project);
+  for (const [file, project] of changed) {
+    before.set(file, readFileSync(file, "utf8"));
+    save(file, project);
+  }
 }
 
 /**
@@ -179,12 +232,22 @@ export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");
   // Keeping it would only put back an edit the project has moved on from.
   if (!own(dir, main, unsaved(dir))) throw new Error("This thread has no edit of its own to keep.");
+  const before = new Map<string, string>();
   try {
-    rename(dir, main);
+    saveNow(main); // first, so its failing leaves nothing of the thread's to put back
+    rename(dir, main, before);
     saveNow(dir);
-    saveNow(main);
   } catch (error) {
     console.error(`mockingbird: keeping: ${(error as Error).message}`);
+    try {
+      for (const [file, text] of before) {
+        writeFileSync(`${file}.tmp`, text); // whole or not at all: the disk may be full
+        renameSync(`${file}.tmp`, file);
+      }
+    } catch (undo) {
+      console.error(`mockingbird: keeping, putting the thread back: ${(undo as Error).message}`);
+      throw new Error("Your latest changes couldn't be saved.");
+    }
     throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { edit, load } from "@mockingbird/timeline";
+import { edit, load, wordList } from "@mockingbird/timeline";
 import { git } from "../src/git.ts";
 import {
   goBack,
@@ -123,13 +123,74 @@ test("a keep that fails leaves the project's file as it was and takes away its c
   );
   untouched();
   git(dir, ["config", "user.name", "mockingbird"]);
-  saveVersion(b);
-  git(dir, ["config", "user.name", ""]);
-  // Fails saving the kept version, once the render was copied in.
+  // Fails saving the kept version, once the render was copied in: only the project's commits fail.
+  git(dir, ["config", "extensions.worktreeConfig", "true"]);
+  git(dir, ["config", "--worktree", "user.name", ""]);
   expect(() => keep(b, "B")).toThrow("This edit couldn't be kept, so nothing was changed.");
   untouched();
-  git(dir, ["config", "user.name", "mockingbird"]);
+  git(dir, ["config", "--worktree", "--unset", "user.name"]);
   keep(b, "B");
   expect(plays(dir)).toBe("B's render");
   expect(readFileSync(join(dir, "title-motion-1.mp4"), "utf8")).toBe("A's render");
+});
+
+test("words fixed in a render stay fixed once it takes a name of its own", () => {
+  const { dir, home } = project();
+  const t = newThread(dir, "a", home);
+  writeFileSync(join(dir, "voiceover.wav"), "the project's voiceover");
+  writeFileSync(join(t, "voiceover.wav"), "the thread's voiceover");
+  const file = join(t, "project.json");
+  edit(file, [{ op: "add", type: "clip", path: "voiceover.wav", from: 0, to: 4 }]);
+  const json = JSON.parse(readFileSync(file, "utf8"));
+  json.words = [{ path: "./voiceover.wav", at: 1, word: "mockingbird" }];
+  writeFileSync(file, JSON.stringify(json));
+  keep(t, "A");
+  const kept = load(join(dir, "project.json")).project;
+  // As the engine hears: one list for each file, whatever its path's spelling.
+  const lists = new Map<string, { start: number; end: number; word: string }[]>();
+  const words = (path: string) => {
+    const real = join(dir, path);
+    const list = lists.get(real) ?? [{ start: 1, end: 2, word: " mocking" }];
+    lists.set(real, list);
+    return list;
+  };
+  expect(wordList(kept, "project.json", words)).toContain("\tmockingbird");
+});
+
+test("a render kept again and again doesn't grow its name", () => {
+  const { dir, home } = project();
+  const a = rendering(dir, home, "a", "first");
+  const b = rendering(dir, home, "b", "taken");
+  keep(b, "B");
+  keep(a, "A");
+  const named = () => load(join(dir, "project.json")).project.inserts[0]?.path ?? "";
+  const first = named();
+  writeFileSync(join(a, "title-motion-1.mp4"), "second"); // the hard link or the copy's source
+  writeFileSync(join(a, first), "second");
+  edit(join(a, "project.json"), [{ op: "add", type: "text", text: "Hi", from: 0, to: 1 }]);
+  keep(a, "A again");
+  expect(named()).toMatch(/^title-motion-1-[0-9a-f]{8}\.mp4$/);
+  expect(named()).not.toBe(first);
+  expect(plays(dir)).toBe("second");
+});
+
+test("a keep that can't save the thread leaves the thread's project file as it was", () => {
+  const { dir, home } = project();
+  const a = rendering(dir, home, "a", "A's render");
+  const b = rendering(dir, home, "b", "B's render");
+  keep(a, "A");
+  const before = readFileSync(join(b, "project.json"), "utf8");
+  git(dir, ["config", "user.name", ""]);
+  expect(() => keep(b, "B")).toThrow("so nothing was changed.");
+  expect(readFileSync(join(b, "project.json"), "utf8")).toBe(before);
+});
+
+test("renders longer than a chunk are told apart by their last byte", () => {
+  const { dir, home } = project();
+  const long = "x".repeat(3 << 20);
+  const a = rendering(dir, home, "a", `${long}a`);
+  const b = rendering(dir, home, "b", `${long}b`);
+  keep(a, "A");
+  keep(b, "B");
+  expect(plays(dir)).toBe(`${long}b`);
 });
