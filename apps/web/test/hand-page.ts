@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "./browser.ts";
+import { allText, type Page } from "./browser.ts";
 
 /**
  * The video panel's parts, as the page's browser tests of changes by hand
@@ -15,10 +15,10 @@ export const shot = async (page: Page, name: string) => {
   await page.shot(join(shots, `${name}.png`));
 };
 
-export const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+export const PANEL = `document.querySelector('#review-panel')`;
 export const BAR = `${PANEL}.querySelector('[role="progressbar"]')`;
 export const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
-export const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+export const panelText = (page: Page) => page.eval<string>(allText(PANEL));
 export const versions = (page: Page) =>
   page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
 /** The clips' names, in the order they play. */
@@ -38,7 +38,7 @@ export const focused = (page: Page) =>
 /** Opens the rows and waits for them. */
 export async function rows(page: Page) {
   await page.until(q('[data-row="Clips"] button'));
-  await page.click("All rows", '[aria-label="Video"] button');
+  await page.click("All rows", "#review-panel button");
   await page.until(q('[data-row="Sound"]'));
 }
 
@@ -58,7 +58,7 @@ export async function press(page: Page, name: string) {
 export async function fill(page: Page, name: string, value: string) {
   await page.until(`${hand(name)} && !${hand(name)}.disabled`);
   await page.eval(`${hand(name)}.select()`);
-  await page.type(`section[aria-label="Video"] [data-hand="${name}"]`, value);
+  await page.type(`#review-panel [data-hand="${name}"]`, value);
   await page.eval(
     `${hand(name)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
   );

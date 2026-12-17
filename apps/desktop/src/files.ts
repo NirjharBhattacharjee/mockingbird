@@ -107,11 +107,13 @@ export async function checkFiles(web: WebContents, picks: Picks): Promise<void> 
 
   // Dropped on the library: the paths go in, nothing is uploaded. One with no path is uploaded.
   const dialog = `document.querySelector('[role="dialog"]')`;
-  await run(`__smoke.drop(${dialog}, __smoke.picked())`);
+  // The library's drop area, inside the dialog: a drop on the dialog itself wouldn't reach it.
+  const area = `${dialog}.querySelector("[data-drop]")`;
+  await run(`__smoke.drop(${area}, __smoke.picked())`);
   await inLibrary(picks.drop.map((f) => basename(f)));
   await idle();
   uploaded(0, "a drop of real files on the library");
-  await run(`__smoke.drop(${dialog}, [__smoke.pathless("pathless-library.png")])`);
+  await run(`__smoke.drop(${area}, [__smoke.pathless("pathless-library.png")])`);
   await inLibrary(["pathless-library.png"]);
   await idle();
   uploaded(1, "a drop of a file with no path on the library");

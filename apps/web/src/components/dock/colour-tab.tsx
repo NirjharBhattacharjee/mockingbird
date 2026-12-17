@@ -141,7 +141,8 @@ function Grading() {
         unsaved={s.unsavedIds}
         onPick={(c) => e.seek(c.start)}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      {/* A container: in the side panel's narrow column the scopes go under the controls. */}
+      <div className="@container flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <ViewTabs view={view} set={setView} g={g} />
           {view !== "match" && (
@@ -155,7 +156,7 @@ function Grading() {
               <RotateCcw /> Reset<span className="sr-only"> {VIEW_NAMES[view].toLowerCase()}</span>
             </Button>
           )}
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex flex-wrap items-center gap-1.5">
             <Button
               variant={wiping ? "secondary" : "ghost"}
               size="sm"
@@ -195,11 +196,11 @@ function Grading() {
                 : `The graded picture didn't come, so the last one is showing. ${preview.error}`)}
           </p>
         )}
-        <div className="flex min-h-0 flex-1 flex-wrap items-start gap-(--pad)">
+        <div className="flex min-h-0 flex-1 flex-col items-start gap-(--pad) @3xl:flex-row @3xl:flex-wrap">
           <div
             role="tabpanel"
             aria-label={VIEW_NAMES[view]}
-            className="flex min-w-0 flex-1 flex-wrap gap-3"
+            className="flex w-full min-w-0 flex-wrap gap-3 @3xl:w-auto @3xl:flex-1"
             // New for each clip too: a number half typed for one clip is never saved to the next.
             key={`${view}|${clip.id}`}
           >

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildPage, GIT_WORDS, launch } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch } from "./browser.ts";
 
 /**
  * Review past its first page of versions, and a thread whose files are gone
@@ -30,13 +30,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         const page = await chrome.open("about:blank");
         await page.view({ width: 1440, height: 900 });
         await page.goto(server.url);
-        const body = () => page.eval<string>("document.body.innerText");
+        const body = () => page.eval<string>(allText("document.body"));
         await page.until(`document.documentElement.dataset.ready === "true"`);
         await page.click("New project");
         await page.type('[role="dialog"] input', "Older film");
         await page.click("Create", '[role="dialog"] button');
         await page.until(
-          `document.body.innerText.includes("No versions yet") || document.querySelector('section[aria-label="Video"] ol > li')`,
+          `${allText("document.body")}.includes("No versions yet") || document.querySelector('#review-panel ol > li')`,
         );
 
         // More versions than a page holds.
@@ -50,12 +50,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
           saveVersion(dir);
         }
         const all = versions(dir, 1000).length;
-        const items = `document.querySelectorAll('section[aria-label="Video"] ol > li').length`;
+        const items = `document.querySelectorAll('#review-panel ol > li').length`;
         await page.eval("window.old = true; location.reload()");
-        await page.until(`!window.old && document.body.innerText.includes("The newest 30 of")`);
+        await page.until(`!window.old && ${allText("document.body")}.includes("The newest 30 of")`);
         expect(await body()).toContain(`The newest 30 of ${all} versions.`);
         expect(await page.eval<number>(items)).toBe(30);
-        await page.click("Show older", 'section[aria-label="Video"] button');
+        await page.click("Show older", "#review-panel button");
         await page.until(`${items} === ${all}`);
         expect(await body()).not.toContain("The newest");
 
@@ -63,7 +63,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         rmSync(dir, { recursive: true, force: true });
         await page.eval("window.old = true; location.reload()");
         await page.until(
-          `!window.old && document.body.innerText.includes("This thread's files can't be found")`,
+          `!window.old && ${allText("document.body")}.includes("This thread's files can't be found")`,
         );
         expect(await body()).not.toContain("No versions yet");
         expect(await body()).not.toContain("Nothing is on the timeline yet");

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch } from "./browser.ts";
+import { buildPage, dockShows, launch } from "./browser.ts";
 
 /**
  * The colour tab's still over a render that reframes its clip (#620): a
@@ -106,9 +106,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
         await page.until(`document.querySelector("video")?.videoHeight === 1920`, 60_000);
 
-        await page.eval(
-          `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-        );
+        await dockShows(page, "Colour");
         await page.eval(`document.querySelector("video").currentTime = 1`);
         await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
         await page.until(`document.querySelector("[data-graded-at]")?.textContent === " · 0:01.0"`);

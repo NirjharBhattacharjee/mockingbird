@@ -131,6 +131,7 @@ export function TimelineView(props: {
       saving: hand.busy,
       onOps: edit,
       say,
+      root,
     },
     WORKING,
   );

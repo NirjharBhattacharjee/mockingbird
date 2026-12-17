@@ -6,18 +6,14 @@ import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Player } from "./player";
 import { TimelineView } from "./timeline";
-import { MISSING, Versions } from "./versions";
+import { MISSING } from "./versions";
 
 /**
- * The video beside the conversation: what it rendered, its timeline, and
- * what each version changed. A part the dock shows (`drop`) is left out
- * here, so nothing is on the page twice.
+ * The Video tab (#663): what the thread rendered and its timeline, stacked,
+ * or side by side where it's wide, as in the dock. What each version changed
+ * is the Review tab's.
  */
-export function VideoPanel(props: {
-  state: VideoState;
-  className?: string;
-  drop?: "timeline" | "versions";
-}) {
+export function VideoPanel(props: { state: VideoState; className?: string }) {
   const { error, video } = props.state;
   const editor = useEditor();
   const loading = !editor && !error;
@@ -28,17 +24,19 @@ export function VideoPanel(props: {
 
   return (
     <section
-      id="review-panel"
       aria-label="Video"
-      className={cn("min-h-0 min-w-0 flex-col overflow-y-auto", props.className)}
+      className={cn("@container min-h-0 min-w-0 flex-col overflow-y-auto", props.className)}
     >
       {/* One column as wide as the panel: an auto column grows to its widest child, such as the empty player, whose ratio makes its least width 427 px (#402). */}
-      <div className="grid grid-cols-1 gap-6 p-4 md:p-5">
+      <div className="grid grid-cols-1 gap-6 p-4 md:p-5 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:items-start">
         <p role="status" className="sr-only">
           {said}
         </p>
         {error && (
-          <div role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div
+            role="alert"
+            className="col-span-full flex items-center gap-2 text-sm text-muted-foreground"
+          >
             <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
             <p className="min-w-0 flex-1">{video ? "Couldn't update the video." : error}</p>
             <Button variant="outline" size="sm" onClick={props.state.reload}>
@@ -51,15 +49,7 @@ export function VideoPanel(props: {
         ) : (
           <>
             <EditorPlayer />
-            {props.drop !== "timeline" && <EditorTimeline />}
-            {props.drop !== "versions" && (
-              <Versions
-                thread={editor.thread}
-                video={editor.video}
-                reload={editor.state.reload}
-                older={editor.state.older}
-              />
-            )}
+            <EditorTimeline />
           </>
         )}
       </div>

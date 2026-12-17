@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 
 /**
  * The video panel in the pinned headless Chrome, on the in-page fake server
@@ -18,8 +18,8 @@ const shot = async (page: Page, name: string) => {
   await page.shot(join(shots, `${name}.png`));
 };
 
-const PANEL = `document.querySelector('section[aria-label="Video"]')`;
-const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+const PANEL = `document.querySelector('#review-panel')`;
+const panelText = (page: Page) => page.eval<string>(`${allText(PANEL)}`);
 const count = (page: Page, selector: string) =>
   page.eval<number>(`${PANEL}.querySelectorAll(${JSON.stringify(selector)}).length`);
 const visible = (page: Page, expression: string) =>
@@ -136,10 +136,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     for (const seen of ["Preview", "Timeline", "What changed", "Latest", "Keep this version"]) {
       expect(text).toContain(seen);
     }
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(page, "panel-light");
 
-    await page.click("All rows", '[aria-label="Video"] button');
+    await page.click("All rows", "#review-panel button");
     await page.until(`${PANEL}.querySelector('[data-row="Overlays"]')`);
     for (const row of ["Text", "Overlays", "Sound", "Captions"]) {
       expect(await count(page, `[data-row="${row}"]`)).toBe(1);
@@ -169,7 +171,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`!document.querySelector('[role="dialog"]')`);
 
     const before = await versions(page);
-    await page.click("Go back to this", '[aria-label="Video"] button');
+    await page.click("Go back to this", "#review-panel button");
     await page.until(
       `document.querySelector('[role="dialog"]')?.innerText.includes("Nothing is lost")`,
     );
@@ -180,13 +182,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.click("Go back", '[role="dialog"] button');
     await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
     // The picture is of the edit before going back, and says so (#403).
-    await page.until(`${PANEL}.innerText.includes("from before the last change")`);
+    await page.until(`${allText(PANEL)}.includes("from before the last change")`);
 
     // The video was kept from another thread since: keeping says what it replaces, and how (#421).
     expect(await panelText(page)).toContain(
       "The video's current version is newer than this thread's start.",
     );
-    await page.click("Keep this version", '[aria-label="Video"] button');
+    await page.click("Keep this version", "#review-panel button");
     await page.until(
       `document.querySelector('[role="dialog"]')?.innerText.includes('"Kept: Tighter intro"')`,
     );
@@ -206,13 +208,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     ]);
     await shot(page, "keep-replaces");
     await page.click("Keep it", '[role="dialog"] button');
-    await page.until(`!${PANEL}.innerText.includes("Keep this version")`);
+    await page.until(`!${allText(PANEL)}.includes("Keep this version")`);
     expect(await panelText(page)).toContain("This thread's edit is the video's current one.");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
 
     const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
     await dark.until(`${PANEL}?.querySelector('[data-row="Clips"] button')`);
-    await dark.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await dark.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(dark, "panel-dark");
   }, 60_000);
 
@@ -224,7 +228,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await shot(page, "panel-empty");
     // The draft is held before it's done, so its progress can be looked at.
     await page.eval("window.holdFake = true");
-    await page.click("Render a preview", '[aria-label="Video"] button');
+    await page.click("Render a preview", "#review-panel button");
     await page.until(
       `${PANEL}.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === "80"`,
     );
@@ -235,7 +239,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}.querySelector("video")`);
     await page.until(`!${PANEL}.querySelector('[role="progressbar"]')`);
     expect(await panelText(page)).toContain("Preview");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
 
     // A thread with no video at all has nothing to render, so it offers nothing.
     await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
@@ -249,8 +253,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     // A preview isn't a finished video: nothing to save yet.
     expect(await panelText(page)).not.toContain("Save a copy");
     await page.eval("window.holdFake = true");
-    await page.click("Render the full video", '[aria-label="Video"] button');
-    await page.until(`${PANEL}.innerText.includes("Making the full video, 80%")`);
+    await page.click("Render the full video", "#review-panel button");
+    await page.until(`${allText(PANEL)}.includes("Making the full video, 80%")`);
     await page.eval("delete window.holdFake");
     await page.until(`${PANEL}.querySelector("video")`);
     await page.until(`!${PANEL}.querySelector('[role="progressbar"]')`);
@@ -260,7 +264,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       `${PANEL}.querySelector('a[aria-label="Save a copy of Episode 12"][download]')?.getAttribute("href") ?? null`,
     );
     expect(save).toMatch(/[?&]download$/);
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
     await shot(page, "panel-full-video");
   }, 30_000);
 
@@ -270,18 +274,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     // The desktop app is there, and the video has no copy in the project's folder.
     await page.eval(`window.mockingbirdDesktop = { showInFolder: () => Promise.resolve(false) }`);
     await page.eval("window.holdFake = true");
-    await page.click("Render the full video", '[aria-label="Video"] button');
-    await page.until(`${PANEL}.innerText.includes("Making the full video, 80%")`);
+    await page.click("Render the full video", "#review-panel button");
+    await page.until(`${allText(PANEL)}.includes("Making the full video, 80%")`);
     await page.eval("delete window.holdFake");
-    await page.until(`${PANEL}.innerText.includes("Show in folder")`);
-    await page.click("Show in folder", '[aria-label="Video"] button');
+    await page.until(`${allText(PANEL)}.includes("Show in folder")`);
+    await page.click("Show in folder", "#review-panel button");
     await page.until(
       `${PANEL}.querySelector('a[aria-label="Save a copy of Episode 12"][download]')`,
     );
     expect(
       await page.eval<string>(`document.querySelector('main [role="status"]').innerText`),
     ).toBe("Episode 12 isn't in the project's folder yet. Save a copy of it instead.");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 30_000);
 
   test("a look board is called one, and the question about it shows it (#420)", async () => {
@@ -319,10 +323,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await Bun.sleep(300);
     expect(await page.eval<string>(which)).toBe("Episode 12");
     // A clip picked there, whose id the other video's clip has too.
-    await page.click("All rows", '[aria-label="Video"] button');
+    await page.click("All rows", "#review-panel button");
     await page.until(`${PANEL}.querySelector('[data-row="Sound"]')`);
     await page.eval(`${PANEL}.querySelector('[data-row="Clips"] button[title="Intro"]').click()`);
-    await page.until(`${PANEL}.querySelector('[aria-pressed="true"]')`);
+    await page.until(`${PANEL}.querySelector('[role="tabpanel"] [aria-pressed="true"]')`);
     // Picking a render then shows that render's video on the timeline, not the one picked before.
     // The menu opens on a real press, not a scripted click.
     const at = await page.eval<{ x: number; y: number }>(
@@ -335,24 +339,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`${PANEL}.querySelectorAll('[data-row="Clips"] button').length === 1`);
     expect(await page.eval<string>(which)).toBe("Episode 12 short");
     // The pick was of the other video, so nothing here is picked.
-    expect(await count(page, '[aria-pressed="true"]')).toBe(0);
+    expect(await count(page, '[role="tabpanel"] [aria-pressed="true"]')).toBe(0);
   }, 30_000);
 
   test("narrow windows switch between the conversation and the video", async () => {
     const page = await open({ width: 800, height: 900 }, "#t2");
     await page.until(`document.querySelector('[role="log"]')`);
     expect(await visible(page, PANEL)).toBe(false);
-    await page.click("Video", "header button");
+    await page.click("Tabs", "header button");
     await page.until(`${PANEL}.getBoundingClientRect().width > 400`);
     expect(await visible(page, `document.querySelector('[role="log"]')`)).toBe(false);
-    await page.click("Chat", "header button");
+    await page.click("Conversation", "header button");
     await page.until(`document.querySelector('[role="log"]').getBoundingClientRect().width > 0`);
     expect(await visible(page, PANEL)).toBe(false);
 
     const phone = await open({ width: 390, height: 844 }, "#t2");
-    await phone.click("Video", "header button");
+    await phone.click("Tabs", "header button");
     await phone.until(`${PANEL}?.querySelector('[data-row="Clips"] button')`);
-    await phone.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await phone.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     const wide = `document.documentElement.scrollWidth > window.innerWidth || ${PANEL}.scrollWidth > ${PANEL}.clientWidth`;
     expect(await phone.eval<boolean>(wide)).toBe(false);
     await shot(phone, "panel-phone");
@@ -364,7 +370,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
       const page = await open({ width, height: 900 }, "");
       // A new thread has nothing rendered: the empty player is what used to push the panel wide.
       await page.eval(`document.querySelector('nav button[aria-label^="New thread in"]').click()`);
-      if (width < 1024) await page.click("Video", "header button");
+      if (width < 1024) await page.click("Tabs", "header button");
       await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet")`);
       expect({ width, wide: await page.eval<boolean>(wide) }).toEqual({ width, wide: false });
     }

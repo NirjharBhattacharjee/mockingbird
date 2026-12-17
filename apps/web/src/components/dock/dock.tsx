@@ -1,5 +1,6 @@
-import { X } from "lucide-react";
-import { type CSSProperties, type ReactNode, useRef } from "react";
+import type { Project } from "@mockingbird/wire";
+import { Check, ChevronDown, X } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
   colourTall,
   DOCK,
@@ -7,44 +8,62 @@ import {
   dockHeightOf,
   type Layout,
   type SetLayout,
-  TABS,
-  type Tab,
   useFolding,
   useRefocus,
 } from "@/lib/layout";
+import { KINDS, NAMES, surface, toDock, toggleDock } from "@/lib/surfaces";
+import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
+import { Actions } from "../shell/actions";
 import { Splitter } from "../shell/splitter";
+import { ICONS, SurfaceBody } from "../shell/surface";
 import { Button } from "../ui/button";
-import { Segmented } from "../ui/segmented";
-import { ColourTab } from "./colour-tab";
-import { ReviewTab } from "./review-tab";
-import { TimelineTab } from "./timeline-tab";
-
-const NAMES: Record<Tab, string> = { review: "Review", timeline: "Timeline", colour: "Colour" };
-const BODY: Record<Tab, () => ReactNode> = {
-  review: () => <ReviewTab />,
-  timeline: () => <TimelineTab />,
-  colour: () => <ColourTab />,
-};
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 
 const shown = () => document.querySelector<HTMLElement>('button[aria-controls="dock"]');
 
 /**
- * The dock under the conversation and the review panel, with a tab each for
- * Review, Timeline and Colour. Closed, it folds to nothing and can't be
- * tabbed into. Its top edge drags between 180 px and 70% of the window, and leaves the
- * conversation above it its least height.
+ * The dock under the conversation and the side panel (#663). It shows one
+ * thing at a time, picked from the menu in its corner, and what it shows
+ * leaves the side panel. Closed, it folds to nothing and can't be tabbed
+ * into. Its top edge drags between 180 px and 70% of the window, and leaves
+ * the conversation above it its least height.
  */
-export function Dock(props: { layout: Layout; set: SetLayout; className?: string }) {
-  const { layout, set } = props;
-  const { dock: open, tab } = layout;
+export function Dock(props: {
+  layout: Layout;
+  set: SetLayout;
+  project: Project;
+  state: VideoState;
+  className?: string;
+}) {
+  const { layout, set, project } = props;
+  const { docked } = layout;
+  // A side chat is its own project's: in another, the dock shuts and the chat waits as a tab there.
+  const elsewhere = docked.kind === "chat" && docked.project !== project.id;
+  const open = layout.dock && !elsewhere;
   const box = useRef<HTMLElement>(null);
+  // Where a tab's own actions go, such as Colour's Save grade.
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const height = dockHeightOf(layout);
+  const Icon = ICONS[docked.kind];
   // Opening, shutting and the Colour tab taking its own height all ease: each changes this.
   // A drag doesn't: it changes none.
   useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
-  // Closed from inside, the keyboard goes to the header's button that opens it again.
+  // Closed from inside, the keyboard goes to the button that opens it again.
   useRefocus(open, shown);
+  // The dock forgets it too, open or shut: kept there, ⌘J here would open it only to shut it.
+  useEffect(() => {
+    if (!elsewhere) return;
+    set((l) => ({
+      docked: surface("colour"),
+      ...(l.dock && { dock: false, tabs: toggleDock(l).tabs }),
+    }));
+  }, [elsewhere, set]);
 
   return (
     <section
@@ -71,36 +90,61 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
             reset={() => set({ dockHeight: undefined })}
           />
           <div className="flex h-(--tabs) shrink-0 items-center gap-1 border-b px-2">
-            <Segmented
-              label="Dock"
-              tabs={TABS}
-              value={tab}
-              onChange={(t) => set({ tab: t })}
-              name={(t) => NAMES[t]}
-              id={(t) => `dock-tab-${t}`}
-              controls="dock-panel"
-              title={(t, n) => `${NAMES[t]} (Alt+${n + 1})`}
-            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  id="dock-menu"
+                  variant="ghost"
+                  size="sm"
+                  className="bg-muted"
+                  title="What the dock shows"
+                >
+                  <Icon aria-hidden />
+                  {NAMES[docked.kind]}
+                  <ChevronDown aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" aria-label="Show in the dock">
+                {KINDS.map((k) => {
+                  const KindIcon = ICONS[k];
+                  return (
+                    <DropdownMenuItem
+                      key={k}
+                      onSelect={() => set((l) => toDock(l, surface(k, project.id)))}
+                    >
+                      <KindIcon aria-hidden />
+                      {NAMES[k]}
+                      {k === docked.kind && <Check className="ml-auto" aria-label="Showing" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
             {/* A tab's own actions, such as Colour's Save grade, in this row's free space. */}
-            <div id="dock-actions" className="ml-auto flex min-w-0 items-center gap-2" />
+            <div
+              ref={setActions}
+              id="dock-actions"
+              className="ml-auto flex min-w-0 items-center gap-2"
+            />
             <Button
               variant="ghost"
               size="icon-sm"
               className="size-8"
               aria-label="Close the dock"
               title="Close the dock (⌘J or Ctrl+J)"
-              onClick={() => set({ dock: false })}
+              onClick={() => {
+                // To the dock's icon first, so the tab its thing comes back as doesn't take it.
+                shown()?.focus();
+                set(toggleDock);
+              }}
             >
               <X />
             </Button>
           </div>
-          <div
-            role="tabpanel"
-            id="dock-panel"
-            aria-labelledby={`dock-tab-${tab}`}
-            className="min-h-0 flex-1 overflow-auto p-(--pad) text-(length:--text-panel)"
-          >
-            {BODY[tab]()}
+          <div id="dock-panel" className="flex min-h-0 flex-1 flex-col">
+            <Actions value={actions}>
+              <SurfaceBody s={docked} dock state={props.state} project={project} />
+            </Actions>
           </div>
         </>
       )}

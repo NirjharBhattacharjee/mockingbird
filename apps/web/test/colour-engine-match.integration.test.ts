@@ -13,7 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, SETTLED, saveGrade } from "./browser.ts";
+import { buildPage, dockShows, launch, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab's match on the real workspace server and engine (#566), with a synthetic
@@ -149,9 +149,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.type("#message", "Add the clip");
         await page.click("Send");
         await page.until(`document.body.innerText.includes("Done: Add the clip")`, 30_000);
-        await page.eval(
-          `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-        );
+        await dockShows(page, "Colour");
         await page.until(`document.querySelector('img[data-graded="after"]')`, 20_000);
         await shot("match-1-before.png");
 

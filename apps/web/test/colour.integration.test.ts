@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page } from "./browser.ts";
 
 /**
  * The Colour tab (#539), in the pinned headless Chrome on the in-page fake
@@ -71,10 +71,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.view({ ...size, dark });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#${id}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
-    // Alt+3 opens the dock on Colour.
-    await page.eval(
-      `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-    );
+    // The dock's menu opens it on Colour.
+    await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
     await page.eval("window.fakeGradeOps = []");
     return page;
@@ -164,7 +162,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
       await Bun.sleep(300);
       if (shots) await page.shot(join(shots, `colour-1440-${view}.png`));
       const [scroll, client] = await page.eval<number[]>(
-        `(() => { const p = document.querySelector("#dock-panel"); return [p.scrollHeight, p.clientHeight]; })()`,
+        `(() => { const p = document.querySelector("#dock-panel > div"); return [p.scrollHeight, p.clientHeight]; })()`,
       );
       expect({ view, scroll }).toEqual({ view, scroll: client as number });
     }

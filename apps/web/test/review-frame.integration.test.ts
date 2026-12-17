@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildPage, chromePath, launch, type Page } from "./browser.ts";
+import { allText, buildPage, chromePath, launch, type Page, sideShows } from "./browser.ts";
 
 /**
  * Review's pictures of a change only to layout, a text moved (#608): a frame
@@ -47,7 +47,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.type('[role="dialog"] input', "Frame film");
           await page.click("Create", '[role="dialog"] button');
           await page.until(
-            `document.body.innerText.includes("No versions yet") || document.querySelector('section[aria-label="Video"] ol > li')`,
+            `${allText("document.body")}.includes("No versions yet") || document.querySelector('#review-panel ol > li')`,
           );
 
           const threads = join(root, "home", "threads");
@@ -73,8 +73,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           saveVersion(dir);
 
           await page.eval("window.old = true; location.reload()");
-          await page.until(`!window.old && document.body.innerText.includes("moved down")`);
-          const card = `[...document.querySelectorAll('section[aria-label="Video"] ol > li')][0]`;
+          await page.until(`!window.old && ${allText("document.body")}.includes("moved down")`);
+          // The pictures are on the Review tab, and load once it shows.
+          await sideShows(page, "Review");
+          const card = `[...document.querySelectorAll('#review-panel ol > li')][0]`;
           const pictures = `[...${card}.querySelectorAll("img")]`;
           await page.until(
             `${pictures}.length === 2 && ${pictures}.every((i) => i.complete && i.naturalWidth > 0)`,
@@ -93,8 +95,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           utimesSync(join(dirname(file), "a.mp4"), later, later);
           await page.eval("window.old = true; location.reload()");
           await page.until(
-            `!window.old && document.body.innerText.includes("Footage changed since this version")`,
+            `!window.old && ${allText("document.body")}.includes("Footage changed since this version")`,
           );
+          await sideShows(page, "Review");
           await page.until(
             `${pictures}.length === 2 && ${pictures}.every((i) => i.complete && i.naturalWidth > 0)`,
             60_000,

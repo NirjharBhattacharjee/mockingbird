@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, type Page, rendered } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page, rendered } from "./browser.ts";
 
 /**
  * The colour tab's live view (#543) on the real workspace server and engine:
@@ -114,9 +114,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       await page.until(`document.querySelector("video")?.readyState >= 1`, 120_000);
 
       // The colour tab open, paused two seconds in: the still on top, the live frame under it.
-      await page.eval(
-        `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-      );
+      await dockShows(page, "Colour");
       await page.eval(`document.querySelector("video").currentTime = 2`);
       await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
       await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);

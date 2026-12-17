@@ -192,7 +192,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     expect(await page.eval<string>("location.hash")).toBe("#t2");
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
     expect(
-      await page.eval<boolean>(`!!document.querySelector('section[aria-label="Video"]')`),
+      await page.eval<boolean>(
+        `!!document.querySelector('#review-panel section[aria-label="Video"]')`,
+      ),
     ).toBe(true);
     // Nothing is wider than the window or than the view.
     const wide = `document.documentElement.scrollWidth > window.innerWidth || ${VIEW}.scrollWidth > ${VIEW}.clientWidth || ${SCROLL}.scrollWidth > ${SCROLL}.clientWidth`;

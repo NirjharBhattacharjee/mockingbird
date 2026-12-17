@@ -31,11 +31,14 @@ export const NeedsYou = ({ className = "ml-1.5 inline-block" }: { className?: st
 /**
  * The sidebar's Chat tab: the open project's side chat (#540), a thread of
  * its own that works while the open thread's agent does. It's made the first
- * time the tab shows a project without one.
+ * time the tab shows a project without one. A tab passes the project it
+ * belongs to (#663), so it never shows another project's chat.
  */
-export function SideChat() {
+export function SideChat(props: { project?: string }) {
   const w = useWorkspace();
-  const project = openProject(w.state.projects, w.current);
+  const project = props.project
+    ? w.state.projects.find((p) => p.id === props.project && !p.archived)
+    : openProject(w.state.projects, w.current);
   const side = project?.threads.find((t) => t.side && !t.archived);
   const asked = useRef(new Set<string>());
   // The project whose side chat couldn't be made, until Try again asks once more.

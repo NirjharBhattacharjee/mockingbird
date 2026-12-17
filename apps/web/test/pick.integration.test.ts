@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page, sideShows } from "./browser.ts";
 
 /**
  * Selecting and moving things in the picture itself (#387), in the pinned
@@ -17,9 +17,17 @@ const shot = async (page: Page, name: string) => {
   await page.shot(join(shots, `${name}.png`));
 };
 
-const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const PANEL = `document.querySelector('#review-panel')`;
 const q = (selector: string) => `${PANEL}.querySelector(${JSON.stringify(selector)})`;
+/** What the side panel shows, the picked tab only, as a person sees it. */
 const panelText = (page: Page) => page.eval<string>(`${PANEL}?.innerText ?? ""`);
+/** What the Review tab shows: picked to be read, then Video picked again. */
+const reviewText = async (page: Page) => {
+  await sideShows(page, "Review");
+  const text = await panelText(page);
+  await sideShows(page, "Video");
+  return text;
+};
 const versions = (page: Page) => page.eval<number>(`${PANEL}.querySelectorAll("ol > li").length`);
 const mark = (kind: string, id: string) => q(`[data-mark="${kind}"][data-id="${id}"]`);
 const pressed = (page: Page, el: string) =>
@@ -162,14 +170,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await pressed(page, bar("Text", "Ana Duarte, designer"))).toBe("true");
     expect(await panelText(page)).toContain("drag it anywhere in the picture");
     expect(await page.eval<boolean>(`document.activeElement === ${title}`)).toBe(true);
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(page, "pick-text-selected");
 
     // Dragged down and to the side: it goes both ways, and the change comes back as a version.
     const by = Math.round(layer.h * 0.3);
     await drag(page, title, 80, by);
     await saved(page, start);
-    expect(await panelText(page)).toContain("Changed by hand");
+    expect(await reviewText(page)).toContain("Changed by hand");
     const moved = await placed(page, title);
     expect(moved.x).toBeCloseTo(band.x + 80 / layer.w, 2);
     expect(moved.y).toBeCloseTo(0.2 + by / layer.h, 2);
@@ -188,7 +198,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     await key(page, title, "Escape");
     await page.until(`${title}.getAttribute("aria-pressed") === "false"`);
     expect(await pressed(page, bar("Text", "Ana Duarte, designer"))).toBe("false");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
   test("an overlay: moved, resized by its corner, and one that follows isn't marked", async () => {
@@ -243,7 +253,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     );
     expect(await page.eval<boolean>(`!${mark("overlay", "i3")}`)).toBe(true);
     expect(await versions(page)).toBe(start + 3);
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
   test("the captions: out of the player's controls' way, dragged, and nudged by the keys", async () => {
@@ -271,7 +281,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     ).toBe("VIDEO");
 
     // Their row on the timeline selects them, and then they're there to take hold of.
-    await page.click("All rows", '[aria-label="Video"] button');
+    await page.click("All rows", "#review-panel button");
     await page.eval(`${bar("Captions", "Captions on")}.click()`);
     await page.until(q('section[aria-label="Captions"]'));
     expect(await panelText(page)).toContain("drag them up or down in the picture");
@@ -282,7 +292,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     const up = -Math.round(layer.h * 0.3);
     await drag(page, captions, 50, up);
     await saved(page, start);
-    expect(await panelText(page)).toContain("Moved the captions.");
+    expect(await reviewText(page)).toContain("Moved the captions.");
     const moved = await placed(page, captions);
     expect(moved.y).toBeCloseTo(0.82 + up / layer.h, 2);
 
@@ -301,7 +311,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     await page.eval(`${captions}.blur()`);
     await saved(page, start + 2);
     expect((await placed(page, captions)).y).toBeCloseTo(moved.y - 0.02, 3);
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
   test("locked while the agent works, and the same in the dark", async () => {
@@ -333,13 +343,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     await dark.until(mark("overlay", "i1"));
     await click(dark, mark("overlay", "i1"));
     await dark.until(q('section[aria-label="Overlay: Tram on the hill"]'));
-    await dark.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await dark.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(dark, "pick-dark");
   }, 30_000);
 
   test("at phone width: a finger can take hold of each, and nothing scrolls sideways", async () => {
     const page = await open({ width: 390, height: 844 }, "#t2");
-    await page.click("Video", "header button");
+    await page.click("Tabs", "header button");
     const start = await loaded(page);
     const tram = mark("overlay", "i1");
     await seek(page, 24);
@@ -366,13 +378,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await pressed(page, tram)).toBe("false");
     await click(page, tram);
     await page.until(q('section[aria-label="Overlay: Tram on the hill"]'));
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(page, "pick-phone");
 
     await drag(page, tram, -60, 20);
     await saved(page, start);
     expect((await placed(page, tram)).x).toBeLessThan(was.x);
     expect(await page.eval<boolean>(wide)).toBe(false);
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 30_000);
 });

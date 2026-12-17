@@ -1,10 +1,12 @@
 # The workspace's shell
 
-The frame the page's parts sit in: the list, the conversation, the video
+The frame the page's parts sit in: the list, the conversation, the side
 panel and the dock. Built in
 [#534](https://github.com/NirjharBhattacharjee/mockingbird/issues/534), part
 of [#532](https://github.com/NirjharBhattacharjee/mockingbird/issues/532).
 What a user sees is in [WORKSPACE.md §1](./WORKSPACE.md#1-what-a-user-sees).
+The side panel's tabs and the dock's menu came in
+[#663](https://github.com/NirjharBhattacharjee/mockingbird/issues/663).
 
 ## 1. Layout
 
@@ -13,17 +15,60 @@ At 1024 px and wider:
 | Part | Default | Range | Closed |
 |---|---|---|---|
 | List (`#sidebar`) | 288 px | 220 to 480 px | a 48 px rail: the bird (unfolds it), New project, Open a folder, Settled threads, Agents, Settings |
-| Video panel (`#review-panel`) | 42% of the main area | 360 px to 70%, leaving the conversation 320 px (a narrower area gives the panel less) | hidden by Hide video |
-| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window, leaving the conversation 240 px above it (a shorter window gives the dock less) | folded to nothing, and can't be tabbed into |
+| Side panel (`#review-panel`) | 42% of the main area, at full height | 360 px to 70%, leaving the conversation 320 px (a narrower area gives the panel less) | hidden by its icon; another icon makes it fill the window |
+| Dock (`#dock`) | 320 px, closed at first; on Colour 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window, leaving the conversation 240 px and its header above it (a shorter window gives the dock less) | folded to nothing, and can't be tabbed into |
 
-The main area is a grid: the conversation and the video panel side by
-side, the dock under both. The edges' limits are set together (#570): the
-area is a size container, and the panel's width and the dock's height are
-capped by what the conversation and its message box keep (`CONVERSATION` in
-`lib/layout.ts`), so neither edge, nor a wide list, squeezes it to nothing. The dock's tabs are Review (the versions),
-Timeline (the timeline with all its rows) and Colour. The video panel
-leaves out the part the open tab shows, so nothing is on the page twice.
-Below 1024 px none of this applies and the page is as it was.
+The main area is a grid: the conversation under its header, the side
+panel beside both at full height, and the dock under all of it. The edges'
+limits are set together (#570): the area is a size container, and the
+panel's width and the dock's height are capped by what the conversation and
+its message box keep (`CONVERSATION` and `HEADER` in `lib/layout.ts`), so
+neither edge, nor a wide list, squeezes it to nothing.
+
+**Tabs** (`lib/surfaces.ts`, `components/shell/`). Five things open as tabs:
+
+| Tab | Key | Holds | How many |
+|---|---|---|---|
+| Video | V | the player and the timeline (`components/video/panel.tsx`) | one |
+| Colour | C | grading (§3) | one |
+| Review | R | the versions (§6) | one |
+| Side chat | S | a chat with an agent (§4) | any number, each shown only in its own project |
+| Library | L | the project's files (`LibraryView` in `components/library.tsx`) | one |
+
+- The side panel has a row of tabs, a + that opens the picker, and three
+  icons at the top right: fill the window, the dock, the side panel. Each
+  icon has a tooltip and a label for screen readers, and no words. With the
+  side panel hidden, the icons are in the conversation's header.
+- The picker lists the five with their keys, and each key opens its tab
+  while the picker shows (ahead of the timeline's keys, so S opens a chat
+  and splits nothing). Escape goes back to the tabs. Closing the last tab
+  shows it.
+- The dock shows one thing at a time, picked from the menu in its corner.
+- **One place.** Video, Colour, Review and Library are each in one place.
+  Picked in the dock's menu, one leaves the side panel; opened from the
+  picker, it leaves the dock, which shuts. There's one player, so two Video
+  tabs would fight over it. A thing replaced in the dock's menu goes to the
+  side panel as a tab, not picked. Shutting the dock, from its ✕, its icon
+  or Cmd+J, puts what it showed back in the side panel as the picked tab
+  and shows the side panel, so the player never leaves the screen with it,
+  and opening the dock takes it out again. A side chat docked in one
+  project shuts the dock in another and waits as a tab in its own.
+- The tabs open but not picked stay as they were, hidden, so the player
+  keeps its place and a chat its scroll. Colour is the exception: it's
+  drawn only while it's picked or docked, since it drives the player's
+  picture. Its unsaved moves are kept (`lib/grade-draft.ts`). A hidden
+  Video tab's keys (Space, the arrows, S) do nothing.
+- The open tabs, the picked one and what the dock shows are kept between
+  visits (`layout.tabs`, `layout.picked`, `layout.docked`). A layout saved
+  before the tabs is read once and carried over: its panel becomes the
+  Video and Review tabs, and the dock's old tab (`layout.tab`) what it
+  shows, with Timeline as Video.
+- Colour's Save grade goes in the dock's header row when Colour is in the
+  dock (`components/shell/actions.ts`), and in Colour's own row in the side
+  panel.
+
+Below 1024 px there's no dock, no edges and no icons. The header's switch is
+Conversation / Tabs, and Tabs fills the window with the side panel.
 
 **Edges.** One `Splitter` (`components/shell/splitter.tsx`), a focusable
 `role="separator"`: 1 px to look at, 8 px to grab, the accent colour on
@@ -32,11 +77,13 @@ hover. A drag writes a CSS variable on the panel (`--side`, `--review`,
 size when let go. The arrows move a focused edge 16 px, Home and End take
 it to its limits, a double click puts it back.
 
-**Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens the dock,
-Alt+1, 2 and 3 pick its tab, and the arrows move between tabs. When a fold or a
-close removes the control that had the keyboard, the keyboard goes to the one
-that undoes it (Unfold or Fold the list, Show dock); a change made with the
-keyboard elsewhere leaves it there.
+**Keys.** Cmd+B (Ctrl+B off a Mac) folds the list, Cmd+J opens or shuts the
+dock, Alt+1 to 9 pick the side panel's tabs, and the arrows, Home and End
+move between tabs. The dock's menu opens with Enter or Space and is walked with the
+arrows. When a fold or a close removes the control that had the keyboard,
+the keyboard goes to the one that undoes it (Unfold or Fold the list, the
+dock's icon, the tab picked after a tab is closed, the picker); a change
+made with the keyboard elsewhere leaves it there.
 
 **Motion.** Only folding the list, opening or closing the dock and the
 Colour tab taking its own height ease (`--dur-3`, `--ease-out` arriving,
@@ -71,7 +118,7 @@ may be in an old order, so nothing on it can be changed or dragged.
 
 **One editor.** `lib/editor.tsx` holds what the player, the timeline and
 the versions share (where the player is, what's selected, the one change
-being made) in a context around the video panel and the dock, so a part
+being made) in a context around the side panel and the dock, so a tab
 works the same in either.
 
 ## 2. Themes, fonts and the logo
@@ -109,7 +156,7 @@ puts it on the accent, a press settles it (98%), the keyboard's focus rings
 it in `--ring`, and a picked one (`data-picked`, or a checked radio inside)
 keeps the accent with a primary bar or border. A thread's bar slides from the thread picked before (`lib/slide.ts`). Buttons press the same way (not under reduced motion), and a ghost button's hover is a tint of the text colour, since the accent is the rail's own colour.
 Motion is `--dur-1` and `--dur-2`, so none under reduced motion. The
-sidebar's Projects and Chat and the dock's tabs are one switch,
+sidebar's Projects and Chat are one switch,
 `components/ui/segmented.tsx`, whose thumb slides to the picked tab.
 Pictures sit on `--viewer`, and words or rings drawn over one use
 `--on-viewer`; a dialog's backdrop is `--scrim`. Both are the same in every
@@ -131,7 +178,7 @@ delete. A project's side chat is never listed there.
 
 ## 3. Colour tab
 
-The dock's Colour tab grades the clip under the playhead
+The Colour tab grades the clip under the playhead
 (`components/dock/colour-tab.tsx`, the controls in `components/colour/`).
 Down its left side are the video's clips, with a full dot on each graded
 one and a hollow dot on each with a grade not saved yet. Picking one moves
@@ -173,7 +220,8 @@ out waits, and only the newest waiting move goes next, so the picture never
 steps back. A failed request leaves the last picture and says so. Two
 scopes beside the controls are drawn from that same still
 (`lib/scopes.ts`): a waveform, an RGB parade, a vectorscope with the skin
-line, or a histogram. Holding the compare button, or `\`, shows the frame
+line, or a histogram. Where Colour is narrower than 48rem, as in the side
+panel, the scopes go under the controls. Holding the compare button, or `\`, shows the frame
 as shot.
 
 A move shows at once and isn't saved (#661). Unsaved grades are kept per
@@ -222,7 +270,9 @@ white marks on a wheel's hue disc, are fixed.
 
 ## 4. Side chat
 
-The list has two tabs, Projects and Chat. Chat is the side chat of the open
+The list has two tabs, Projects and Chat, and the Side chat tab (§1) shows
+the same chat in the side panel or the dock. Until #664 a project has one,
+so every Side chat tab of a project is that one. Chat is the side chat of the open
 thread's project (or the first project when no thread is open): the
 project's thread with `side: true`, asked for with `newThread(project, {
 side: true })` the first time the tab shows that project. It has its own
@@ -243,10 +293,11 @@ shows its project and asks for the side chat, the engine brings that one
 back with its messages (`workspace/side-chat.ts`) rather than making a
 second.
 
-## 5. Timeline tab
+## 5. Timeline
 
-Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
-`components/dock/timeline-tab.tsx` shows the timeline with its rows open.
+Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541),
+as a dock tab of its own. Since #663 it's part of the Video tab, under the
+player, or beside it where the tab is wide (a container query).
 
 - **Zoom.** Ctrl (Cmd on a Mac) with the scroll wheel zooms the rows from
   1x to 32x about the pointer: the moment under it stays under it. The
@@ -269,13 +320,13 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541).
 
 - **The same check** (`typing` and `overlayOpen` in `lib/keys.ts`) guards
   the shell's keys in `lib/layout.ts`: none fire while a dialog or a menu
-  is open, and Alt+1, 2 and 3 leave a field alone, where Option+digit types
+  is open, and Alt+1 to 9 leave a field alone, where Option+digit types
   a character on a Mac.
 
 ## 6. Review tab
 
 Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
-`components/dock/review-tab.tsx` shows `Versions` with `strip`.
+`components/dock/review-tab.tsx` shows `Versions`, with `strip` in the dock.
 
 - **The strip** (`components/video/strip.tsx`) is the versions, newest
   first, as a row of pictures with a title and a time under each. The first
@@ -283,7 +334,7 @@ Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
   wipe, and the others in the list beside it pick theirs. The version's
   title carries the "Latest" and "In the video" chips. The keep banner is
   above the pictures, which come before the words, and the wipe is as tall as the dock leaves room for
-  under its tabs and the strip (it reads `--dock-h`). A change with only
+  under its header and the strip (it reads `--dock-h`). A change with only
   one still shows it alone. "Go back to this" and the notes about keeping
   are the list's own.
 - **The wipe** (`Wipe` in `components/video/compare.tsx`) is the picture
@@ -293,5 +344,5 @@ Built in [#542](https://github.com/NirjharBhattacharjee/mockingbird/issues/542).
   the share of the before picture): the arrows move it 2, Shift 10, Home
   and End to either side. The larger comparison in a dialog uses the same
   wipe.
-- **The panel's list** is as it was. `Versions` is memoised, so it doesn't
+- **In the side panel** it's the list, as it was. `Versions` is memoised, so it doesn't
   draw again each time the player's time moves.

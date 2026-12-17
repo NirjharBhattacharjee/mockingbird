@@ -35,7 +35,7 @@ const give = (page: Page, names: string[], how: "pick" | "drop" = "pick") =>
     const files = new DataTransfer();
     for (const name of ${JSON.stringify(names)}) files.items.add(new File(["x"], name));
     if (${how === "drop"}) {
-      return ${LIB}.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true }));
+      return ${LIB}.querySelector("[data-drop]").dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true }));
     }
     const input = ${LIB}.querySelector('input[type="file"]');
     input.files = files.files;
@@ -104,9 +104,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     // The thread it was opened over is still the open one, with its conversation and its video.
     expect(await page.eval<string>("location.hash")).toBe("#t2");
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
-    expect(
-      await page.eval<boolean>(`!!document.querySelector('section[aria-label="Video"]')`),
-    ).toBe(true);
+    expect(await page.eval<boolean>(`!!document.querySelector('#review-panel')`)).toBe(true);
     // Nothing is wider than the window, and what's pressed is big enough for a finger.
     const wide = `document.documentElement.scrollWidth > window.innerWidth || ${LIB}.scrollWidth > ${LIB}.clientWidth`;
     expect(await page.eval<boolean>(wide)).toBe(false);
@@ -333,7 +331,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
 
   test("footage goes on the video picked in the timeline's menu (#460)", async () => {
     const page = await open({ width: 1440, height: 900 });
-    const panel = `document.querySelector('section[aria-label="Video"]')`;
+    const panel = `document.querySelector('#review-panel')`;
     const which = `${panel}.querySelector('[aria-label="Which video"]')`;
     const clips = `[...${panel}.querySelectorAll('[data-row="Clips"] button')].map((b) => b.title)`;
     await page.until(which);

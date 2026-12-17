@@ -42,6 +42,8 @@ export type TimelineKeys = {
   onOps: (ops: HandOp[]) => void;
   /** A line to tell the person, or nothing to clear it. */
   say: (text?: string) => void;
+  /** The timeline: its keys do nothing while it's out of sight, such as in a tab not picked. */
+  root?: RefObject<HTMLElement | null>;
 };
 
 /**
@@ -68,7 +70,8 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Tab") tabbed.current = true;
-      const { tl, time, player, onSeek, working, saving, onOps, say } = now.current;
+      const { tl, time, player, onSeek, working, saving, onOps, say, root } = now.current;
+      if (root?.current && root.current.checkVisibility?.() === false) return;
       if (!tl || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       if (typing(e.target) || overlayOpen()) return;
       const own = e.target instanceof Element && e.target.closest(OWN);

@@ -1,22 +1,12 @@
 import type { Item, Project, Thread } from "@mockingbird/wire";
-import {
-  Clapperboard,
-  Film,
-  Menu,
-  MessageSquare,
-  PanelBottomClose,
-  PanelBottomOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  Plus,
-} from "lucide-react";
+import { Clapperboard, Film, Menu, MessageSquare, Plus } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { storeDraft, storedDraft } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
 import {
   CONVERSATION,
-  DROPS,
+  HEADER,
   type Layout,
   REVIEW,
   reviewBounds,
@@ -28,9 +18,10 @@ import { cn } from "@/lib/utils";
 import { Composer, type Draft, EMPTY } from "./composer";
 import { Conversation, Empty } from "./conversation";
 import { Dock } from "./dock/dock";
+import { ShellIcons } from "./shell/icons";
+import { SidePanel } from "./shell/side-panel";
 import { Splitter } from "./shell/splitter";
 import { Button } from "./ui/button";
-import { VideoPanel } from "./video/panel";
 
 const EXAMPLES = [
   "Cut the pauses and add captions",
@@ -62,18 +53,37 @@ export function ThreadView(props: {
   }, [drafts]);
   const firstProject = w.state.projects.find((p) => !p.archived);
   const video = useVideo(w.t, thread?.id, thread?.project);
-  // On a wide window the panel sits beside the conversation and can be hidden; on a narrow
-  // one the two take turns filling the window.
+  // On a wide window the side panel sits beside the conversation and can be hidden, or fill the
+  // window; on a narrow one the two take turns filling it.
   const shown = layout.panel;
-  const [view, setView] = useState<"chat" | "video">("chat");
+  const [view, setView] = useState<"chat" | "tabs">("chat");
   const panel = !!thread && !video.missing;
-  const docked = wide && panel && layout.dock;
+  const big = panel && shown && layout.big;
   const area = useRef<HTMLDivElement>(null);
   const areaWidth = () => area.current?.clientWidth ?? innerWidth;
 
   return (
-    <div className="flex h-full min-w-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 md:px-5">
+    // At 1024 px and wider a grid: the conversation under its header, the side panel beside both
+    // at full height, and the dock under all of it.
+    <div
+      ref={area}
+      className="flex h-full min-w-0 flex-col lg:grid lg:[container-type:size]"
+      style={
+        {
+          gridTemplateColumns:
+            panel && shown && !big ? "minmax(0, 1fr) var(--review)" : "minmax(0, 1fr)",
+          gridTemplateRows: "auto minmax(0, 1fr) auto",
+          "--review": reviewWidth(layout.review),
+          "--conversation-h": `${CONVERSATION.height + HEADER}px`,
+        } as CSSProperties
+      }
+    >
+      <header
+        className={cn(
+          "flex h-14 shrink-0 items-center gap-2 border-b px-3 md:px-5 lg:col-start-1 lg:row-start-1",
+          big && "lg:hidden",
+        )}
+      >
         <Button
           ref={props.menu}
           variant="ghost"
@@ -94,7 +104,7 @@ export function ThreadView(props: {
           <>
             <fieldset className="flex rounded-md bg-muted p-0.5 lg:hidden">
               <legend className="sr-only">Show</legend>
-              {(["chat", "video"] as const).map((v) => (
+              {(["chat", "tabs"] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -105,32 +115,12 @@ export function ThreadView(props: {
                   )}
                   onClick={() => setView(v)}
                 >
-                  {v === "chat" ? "Chat" : "Video"}
+                  {v === "chat" ? "Conversation" : "Tabs"}
                 </button>
               ))}
             </fieldset>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="max-lg:hidden"
-              aria-pressed={layout.dock}
-              aria-controls="dock"
-              title="The dock (⌘J or Ctrl+J)"
-              onClick={() => setLayout((l) => ({ dock: !l.dock }))}
-            >
-              {layout.dock ? <PanelBottomClose /> : <PanelBottomOpen />}
-              {layout.dock ? "Hide dock" : "Show dock"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="max-lg:hidden"
-              aria-pressed={shown}
-              onClick={() => setLayout((l) => ({ panel: !l.panel }))}
-            >
-              {shown ? <PanelRightClose /> : <PanelRightOpen />}
-              {shown ? "Hide video" : "Show video"}
-            </Button>
+            {/* With the side panel shown, its own row has them. */}
+            {!shown && <ShellIcons layout={layout} set={setLayout} />}
           </>
         )}
       </header>
@@ -159,24 +149,12 @@ export function ThreadView(props: {
           </Button>
         </Empty>
       ) : (
-        // At 1024 px and wider a grid: the conversation and the review panel side by side, the dock under both.
-        <div
-          ref={area}
-          className="flex min-h-0 flex-1 lg:grid lg:[container-type:size]"
-          style={
-            {
-              gridTemplateColumns:
-                panel && shown ? "minmax(0, 1fr) var(--review)" : "minmax(0, 1fr)",
-              gridTemplateRows: "minmax(0, 1fr) auto",
-              "--review": reviewWidth(layout.review),
-              "--conversation-h": `${CONVERSATION.height}px`,
-            } as CSSProperties
-          }
-        >
+        <>
           <div
             className={cn(
-              "flex min-w-0 flex-1 flex-col lg:col-start-1 lg:row-start-1",
-              panel && view === "video" && "max-lg:hidden",
+              "flex min-h-0 min-w-0 flex-1 flex-col lg:col-start-1 lg:row-start-2",
+              panel && view === "tabs" && "max-lg:hidden",
+              big && "lg:hidden",
             )}
           >
             <Conversation
@@ -218,13 +196,13 @@ export function ThreadView(props: {
               />
             </div>
           </div>
-          {panel && wide && shown && (
+          {panel && wide && shown && !big && (
             <Splitter
-              label="Resize the video panel"
+              label="Resize the side panel"
               axis="x"
               grow={-1}
               controls="review-panel"
-              className="z-10 col-start-2 row-start-1 -ml-1 w-2 justify-self-start"
+              className="z-10 col-start-2 row-span-2 row-start-1 -ml-1 w-2 justify-self-start"
               size={() => document.getElementById("review-panel")?.offsetWidth ?? 0}
               bounds={() => reviewBounds(areaWidth())}
               live={(px) => area.current?.style.setProperty("--review", `${px}px`)}
@@ -232,13 +210,18 @@ export function ThreadView(props: {
               reset={() => setLayout({ review: REVIEW.initial })}
             />
           )}
-          {panel && (
+          {panel && project && (
             <EditorProvider thread={thread} state={video}>
-              <VideoPanel
+              <SidePanel
+                layout={layout}
+                set={setLayout}
+                project={project}
                 state={video}
-                drop={docked ? DROPS[layout.tab] : undefined}
+                wide={wide}
+                showing={wide ? shown : view === "tabs"}
                 className={cn(
-                  "flex lg:col-start-2 lg:row-start-1 lg:border-l max-lg:flex-1",
+                  "flex lg:row-span-2 lg:row-start-1 max-lg:flex-1",
+                  big ? "lg:col-start-1" : "lg:col-start-2 lg:border-l",
                   view === "chat" && "max-lg:hidden",
                   !shown && "lg:hidden",
                 )}
@@ -247,12 +230,14 @@ export function ThreadView(props: {
                 <Dock
                   layout={layout}
                   set={setLayout}
-                  className="col-span-full row-start-2 data-[open=true]:border-t"
+                  project={project}
+                  state={video}
+                  className="col-span-full row-start-3 data-[open=true]:border-t"
                 />
               )}
             </EditorProvider>
           )}
-        </div>
+        </>
       )}
     </div>
   );

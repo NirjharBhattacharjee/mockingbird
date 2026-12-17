@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch } from "./browser.ts";
+import { buildPage, dockShows, launch } from "./browser.ts";
 
 /**
  * The type, padding and scrollbars (#662), measured in the pinned Chrome on
@@ -25,13 +25,13 @@ const MEASURE = `(() => {
   const css = (el) => getComputedStyle(el);
   const px = (v) => Number.parseFloat(v);
   const label = document.querySelector('#dock-panel [class*="--text-label"]');
-  const panel = document.querySelector("#dock-panel");
-  const row = document.querySelector('#dock [role="tablist"][aria-label="Dock"]').parentElement;
+  // The dock's tab's scrolling body, and the dock's header row with its menu.
+  const panel = document.querySelector("#dock-panel > div");
+  const row = document.querySelector("#dock-menu").parentElement;
   const seen = (el) => el.offsetHeight > 0;
   const names = [...document.querySelectorAll('section[aria-label="Look"] [role="toolbar"] button > span:last-child')].filter(seen);
-  // The dock's switch, its other buttons and the Colour tab's toolbar.
+  // The dock's menu, its other buttons and the Colour tab's toolbar.
   const controls = [
-    row.querySelector('[role="tablist"]'),
     ...row.querySelectorAll(":scope > button, #dock-actions button"),
     ...panel.querySelector('[role="tablist"]').parentElement.querySelectorAll(":scope > button, :scope > span > button"),
   ].filter(seen);
@@ -85,9 +85,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("type and padding", () => 
     await page.view({ width, height, dark });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
-    await page.eval(
-      `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-    );
+    // Below 1024 px there's no dock.
+    if (width >= 1024) await dockShows(page, "Colour");
     return page;
   };
 

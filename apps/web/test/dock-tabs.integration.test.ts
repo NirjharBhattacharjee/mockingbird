@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { buildPage, launch, type Page } from "./browser.ts";
 
 /**
- * The Timeline and Review tabs (#541, #542), in the pinned headless Chrome on
- * the in-page fake server: Ctrl+scroll zooms the timeline, the keys step and
+ * The timeline and the versions in the dock (#541, #542), shown there as the
+ * Video and Review tabs (#663), in the pinned headless Chrome on the in-page
+ * fake server: Ctrl+scroll zooms the timeline, the keys step and
  * split, the wipe's handle follows a drag and the arrow keys. With
  * MOCKINGBIRD_SHOTS set to a folder, it saves each tab's page.
  */
@@ -24,7 +25,7 @@ const clips = (page: Page) =>
     `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length`,
   );
 
-describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and Review tabs", () => {
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Review tabs", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let server: ReturnType<typeof Bun.serve>;
 
@@ -182,16 +183,5 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
       `document.querySelector('#dock-panel [data-version="v2"]').getAttribute("aria-pressed") === "true"`,
     );
     expect(await value()).toBe(50);
-  }, 30_000);
-
-  test("Home and End on the tab switch go to the first and last tab (#558)", async () => {
-    const page = await open("timeline");
-    const list = `document.querySelector('[role="tablist"][aria-label="Dock"]')`;
-    await page.until(list);
-    const picked = `document.querySelector('[aria-label="Dock"] [aria-selected="true"]')`;
-    await keydown(page, list, `{ key: "End" }`);
-    await page.until(`${picked}?.dataset.tab === "colour" && document.activeElement === ${picked}`);
-    await keydown(page, list, `{ key: "Home" }`);
-    await page.until(`${picked}?.dataset.tab === "review" && document.activeElement === ${picked}`);
   }, 30_000);
 });

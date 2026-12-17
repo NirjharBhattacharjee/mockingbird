@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab on the real workspace server and engine (#552), with a
@@ -123,10 +123,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       await page.click("Send");
       await page.until(`document.body.innerText.includes("Done: Add the clip")`, 30_000);
 
-      // Alt+3 opens the dock on Colour. Nothing is rendered yet: the engine's still is the picture.
-      await page.eval(
-        `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-      );
+      // The dock's menu opens it on Colour. Nothing is rendered yet: the engine's still is the picture.
+      await dockShows(page, "Colour");
       await page.until(`document.querySelector('img[data-graded="after"]')`, 20_000);
       expect(await page.eval<string>(BADGE)).toBe(" · 0:00.0");
       await shot("colour-engine-1-before.png");
