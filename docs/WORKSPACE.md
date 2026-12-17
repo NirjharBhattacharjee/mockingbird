@@ -53,12 +53,16 @@ are and stay usable without it.
   finished videos, opened from the project in the list. Footage and
   pictures show as thumbnails, a clip or a sound plays there, and Add files
   or a drop on it brings more in.
-- **Agents.** Opened from the bottom of the list and shown over the page.
-  It lists the agent CLIs on this computer, whether each is installed (not
-  whether it's signed in, which mockingbird can't tell) and its version,
-  what an agent said about its own plan's limits, and what the
-  agents used on the user's videos: a chart of the last 14 days, then by
-  model, then by project and thread.
+- **Agents.** Opened from the bottom of the list and shown over the page,
+  one section at a time: Your agents, Usage, By model and By project. Your
+  agents lists the agent CLIs on this computer, whether each is installed
+  (not whether it's signed in, which mockingbird can't tell) and its
+  version, and what an agent said about its own plan's limits. Usage has
+  three figures (the 14 days, this week, the busiest day) and a line of the
+  last 14 days with its area shaded in the theme's accent colour. The
+  line is one small SVG (`line-chart.tsx`, no chart library) read by
+  pointer or by the arrow keys, with a live readout, and the table of days
+  is under "Show the numbers". By model and By project are tables.
 
 ## 2. Rules the workspace is built inside
 

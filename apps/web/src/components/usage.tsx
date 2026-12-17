@@ -1,9 +1,10 @@
 import type { UsageReport, Used } from "@mockingbird/wire";
 import { useState } from "react";
-import { count, dayName, dayNumber, hasCost, money, parts, tokens, total } from "@/lib/usage";
+import { count, dayName, dayNumber, hasCost, money, parts, sum, tokens, total } from "@/lib/usage";
 import { cn } from "@/lib/utils";
+import { LineChart } from "./line-chart";
 
-/** What the agents used (#394): a bar a day for the last two weeks, and the numbers in tables. */
+/** What the agents used (#394): three figures, a shaded line for the last two weeks, and the numbers in tables. */
 
 type Row = { key: string; name: string; used: Used; strong?: boolean; inside?: boolean };
 
@@ -60,158 +61,142 @@ function UsedTable({ label, first, rows }: { label: string; first: string; rows:
 const withCost = (u: Used) =>
   `${tokens(total(u))}${u.costUsd === undefined ? "" : `, ${money(u.costUsd)}`}`;
 
-/**
- * A bar for each of the last 14 days, as tall as the tokens used that day.
- * The line above it says what the pointer is on, or the two weeks in all.
- *
- * ponytail: that line follows the pointer or a tap only. The table under the
- * chart has every day's numbers, for the keyboard and for a screen reader.
- */
-function DaysChart({ days }: { days: UsageReport["days"] }) {
-  const [at, setAt] = useState<number>();
-  const most = Math.max(...days.map(total));
-  const on = at === undefined ? undefined : days[at];
-  const whole: Used = {
-    inputTokens: days.reduce((n, d) => n + d.inputTokens, 0),
-    outputTokens: days.reduce((n, d) => n + d.outputTokens, 0),
-    cachedTokens: days.reduce((n, d) => n + d.cachedTokens, 0),
-    ...(days.some((d) => d.costUsd !== undefined) && {
-      costUsd: days.reduce((n, d) => n + (d.costUsd ?? 0), 0),
-    }),
-  };
+/** One number with what it is. */
+function Figure({ name, value, note }: { name: string; value: string; note?: string }) {
   return (
-    <div aria-hidden data-chart>
-      <p className="text-sm">
-        {on ? (
-          <>
-            <span className="font-medium">{dayName(on.day)}</span>{" "}
-            <span className="text-muted-foreground">
-              {total(on) > 0 || (on.costUsd ?? 0) > 0 ? withCost(on) : "Nothing used"}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="font-medium">{withCost(whole)}</span>{" "}
-            <span className="text-muted-foreground">in the last 14 days</span>
-          </>
-        )}
-      </p>
-      <p className="mt-3 border-b border-dashed pb-0.5 text-right text-[11px] text-muted-foreground">
-        {count(most)} on the fullest day
-      </p>
-      {/* The pointer only changes the line above, and the table below has every number. */}
-      <div className="flex h-32 items-end border-b" onPointerLeave={() => setAt(undefined)}>
-        {days.map((d, i) => (
-          // The whole column takes the pointer, so a day with a sliver of a bar can be picked too.
-          <div
-            key={d.day}
-            data-day={d.day}
-            className={cn(
-              "flex h-full min-w-0 flex-1 items-end justify-center px-px",
-              at === i && "bg-muted",
-            )}
-            onPointerEnter={() => setAt(i)}
-            onPointerDown={() => setAt(i)}
-          >
-            {total(d) > 0 && (
-              <div
-                className="w-full max-w-6 rounded-t-[4px] bg-chart-1"
-                // A day with anything at all shows, however small beside the fullest.
-                style={{ height: `max(2px, ${(total(d) / most) * 100}%)` }}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="flex pt-1 text-[11px] text-muted-foreground tabular-nums">
-        {days.map((d) => (
-          <span key={d.day} className="min-w-0 flex-1 text-center">
-            {dayNumber(d.day)}
-          </span>
-        ))}
-      </div>
+    <div className="min-w-0 rounded-lg border bg-card px-3 py-2.5" data-figure={name}>
+      <dt className="text-xs text-muted-foreground">{name}</dt>
+      <dd className="mt-0.5 text-lg font-semibold tabular-nums [overflow-wrap:anywhere]">
+        {value}
+      </dd>
+      {note && <dd className="text-xs text-muted-foreground">{note}</dd>}
     </div>
   );
 }
 
-function Part({
-  title,
-  note,
-  children,
-}: {
-  title: string;
-  note?: string;
-  children: React.ReactNode;
-}) {
+/**
+ * Three figures, then the last 14 days as a shaded line. The pointer and the arrow keys read a
+ * day off it, and the table of every day is under "Show the numbers".
+ */
+function Days({ days }: { days: UsageReport["days"] }) {
+  const [on, setOn] = useState<number>();
+  const week = sum(days.slice(-7));
+  const busiest = days.reduce(
+    (a, d) => (total(d) > total(a) ? d : a),
+    days[0] as Used & { day: string },
+  );
+  const points = days.map((d) => ({
+    key: d.day,
+    label: dayNumber(d.day),
+    value: total(d),
+    said: `${dayName(d.day)}: ${total(d) > 0 || (d.costUsd ?? 0) > 0 ? withCost(d) : "Nothing used"}`,
+  }));
+  const used = days.filter((d) => total(d) > 0 || (d.costUsd ?? 0) > 0).reverse();
   return (
-    <section className="mt-6" data-part={title}>
-      <h4 className="text-sm font-semibold">{title}</h4>
-      {note && <p className="mb-2 text-xs text-muted-foreground">{note}</p>}
-      <div className="mt-2">{children}</div>
-    </section>
+    <>
+      <dl className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
+        <Figure name="Last 14 days" value={count(total(sum(days)))} note="tokens" />
+        <Figure name="This week" value={count(total(week))} note="tokens, the last 7 days" />
+        <Figure name="Busiest day" value={count(total(busiest))} note={dayName(busiest.day)} />
+      </dl>
+      <div className="mt-5">
+        <p className="mb-1 min-h-5 text-sm" aria-live="polite" data-readout>
+          {on === undefined ? (
+            <span className="text-muted-foreground">
+              Point at a day, or use the left and right arrow keys.
+            </span>
+          ) : (
+            points[on]?.said
+          )}
+        </p>
+        <LineChart points={points} label="Tokens used each day" onMark={setOn} />
+      </div>
+      <details className="mt-4" data-part="Last 14 days">
+        <summary className="cursor-pointer text-sm font-medium">Show the numbers</summary>
+        <div className="mt-2">
+          <UsedTable
+            label="Tokens used each day, the latest first"
+            first="Day"
+            rows={used.map((d) => ({ key: d.day, name: dayName(d.day), used: d }))}
+          />
+        </div>
+      </details>
+    </>
   );
 }
 
-export function Usage({ usage }: { usage: UsageReport }) {
-  if (usage.models.length === 0) {
-    return (
-      <p className="mt-3 rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-        Nothing has been used yet. Once an agent works on one of your videos, what it used shows up
-        here.
-      </p>
-    );
-  }
-  // A day can have a cost and no tokens: an agent can put its cost up after the tokens were counted.
-  const used = usage.days.filter((d) => total(d) > 0 || (d.costUsd ?? 0) > 0).reverse();
-  const first = usage.days[0];
-  const last = usage.days.at(-1);
+export const NOTHING_USED =
+  "Nothing has been used yet. Once an agent works on one of your videos, what it used shows up here.";
+
+/** The Usage section. */
+export function UsageSection({ usage }: { usage: UsageReport }) {
+  const any = usage.days.some((d) => total(d) > 0 || (d.costUsd ?? 0) > 0);
   return (
     <>
-      <Part
-        title="Last 14 days"
-        note={first && last ? `${dayName(first.day)} to ${dayName(last.day)}` : undefined}
-      >
-        {used.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing was used in the last 14 days.</p>
-        ) : (
-          <>
-            <DaysChart days={usage.days} />
-            <div className="mt-4">
-              <UsedTable
-                label="Tokens used each day, the latest first"
-                first="Day"
-                rows={used.map((d) => ({ key: d.day, name: dayName(d.day), used: d }))}
-              />
-            </div>
-          </>
-        )}
-      </Part>
-      <Part title="By model" note="Everything recorded so far.">
-        <UsedTable
-          label="Tokens used by each model"
-          first="Model"
-          rows={usage.models.map((m) => ({
-            key: `${m.agent} ${m.model}`,
-            name: `${m.model} (${m.agent})`,
-            used: m,
-          }))}
-        />
-      </Part>
-      <Part title="By project and thread" note="Everything recorded so far.">
-        <UsedTable
-          label="Tokens used by each project and its threads"
-          first="Project"
-          rows={usage.projects.flatMap((p) => [
-            { key: p.id, name: p.name, used: p, strong: true },
-            ...p.threads.map((t) => ({
-              key: `${p.id} ${t.id}`,
-              name: t.title,
-              used: t,
-              inside: true,
-            })),
-          ])}
-        />
-      </Part>
+      <p className="text-sm text-muted-foreground">
+        Agents count their work in tokens. A token is a small piece of text, about three quarters of
+        a word. An agent reads tokens, writes them, and reads earlier ones again as a conversation
+        goes on, which usually costs much less.
+      </p>
+      <p className="mt-2 mb-4 text-sm text-muted-foreground">
+        These are your own agents' numbers, as they reported them on this computer. mockingbird only
+        shows them. It limits nothing by them and sends them nowhere.
+      </p>
+      {usage.models.length === 0 ? (
+        <Nothing />
+      ) : any ? (
+        <Days days={usage.days} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Nothing was used in the last 14 days.</p>
+      )}
     </>
+  );
+}
+
+export const Nothing = () => (
+  <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+    {NOTHING_USED}
+  </p>
+);
+
+/** The By model section. */
+export function ModelSection({ usage }: { usage: UsageReport }) {
+  if (usage.models.length === 0) return <Nothing />;
+  return (
+    <div data-part="By model">
+      <p className="mb-2 text-xs text-muted-foreground">Everything recorded so far.</p>
+      <UsedTable
+        label="Tokens used by each model"
+        first="Model"
+        rows={usage.models.map((m) => ({
+          key: `${m.agent} ${m.model}`,
+          name: `${m.model} (${m.agent})`,
+          used: m,
+        }))}
+      />
+    </div>
+  );
+}
+
+/** The By project section. */
+export function ProjectSection({ usage }: { usage: UsageReport }) {
+  if (usage.models.length === 0) return <Nothing />;
+  return (
+    <div data-part="By project and thread">
+      <p className="mb-2 text-xs text-muted-foreground">Everything recorded so far.</p>
+      <UsedTable
+        label="Tokens used by each project and its threads"
+        first="Project"
+        rows={usage.projects.flatMap((p) => [
+          { key: p.id, name: p.name, used: p, strong: true },
+          ...p.threads.map((t) => ({
+            key: `${p.id} ${t.id}`,
+            name: t.title,
+            used: t,
+            inside: true,
+          })),
+        ])}
+      />
+    </div>
   );
 }

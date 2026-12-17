@@ -3,6 +3,20 @@ import type { AgentLimit, Used } from "@mockingbird/wire";
 /** Every token a row counts: read, written and read again. */
 export const total = (u: Used) => u.inputTokens + u.outputTokens + u.cachedTokens;
 
+/** What several rows used together, with a cost only when one of them reported one. */
+export function sum(rows: Used[]): Used {
+  const add = (k: "inputTokens" | "outputTokens" | "cachedTokens") =>
+    rows.reduce((n, r) => n + r[k], 0);
+  return {
+    inputTokens: add("inputTokens"),
+    outputTokens: add("outputTokens"),
+    cachedTokens: add("cachedTokens"),
+    ...(rows.some((r) => r.costUsd !== undefined) && {
+      costUsd: rows.reduce((n, r) => n + (r.costUsd ?? 0), 0),
+    }),
+  };
+}
+
 /** A count as a person reads it: "840", "12,400", "1.2 million". */
 export function count(n: number): string {
   // A little under each step, so 999,960 reads as 1 million and not as 1000 thousand.
@@ -44,7 +58,7 @@ export const dayName = (day: string) =>
     .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
     .replace(",", "");
 
-/** The day of the month alone, for under a bar: "7". */
+/** The day of the month alone, for under the chart: "7". */
 export const dayNumber = (day: string) => String(dateOf(day).getDate());
 
 const WHEN = { hour: "numeric", minute: "2-digit" } as const;
