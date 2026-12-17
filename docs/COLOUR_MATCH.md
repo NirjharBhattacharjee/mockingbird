@@ -172,11 +172,12 @@ has no mid-tones to carry it. With the wheels kept, the backdrop went
 dark brown and the face orange-gold. An earlier version lifted black to
 the film's 5th percentile and turned the backdrop into an olive haze,
 which looked worse. The bars keep their colours, muted, warmer and
-darker, with the cyan pulled toward teal. Where the ramp turns from cyan to
-blue it looks like a step. The turn is the source's own: the ramp's hue
-moves 13° to 14° a source pixel there and about 5° elsewhere, and the
-grade darkens the blue side. The match adds no break (section 8). Colour bars can't look like that
-film without losing their colours, and the match doesn't pay that price.
+darker, with the cyan pulled toward teal. Where the ramp turns from cyan
+to blue it looks like a step. The turn is the source's own: the ramp's
+hue moves 13° to 14° a source pixel there and about 5° elsewhere, and
+the grade darkens the blue side. The match adds no break (section 8).
+Colour bars can't look like that film without losing their colours, and
+the match doesn't pay that price.
 
 ## 7. Left for later
 

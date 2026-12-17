@@ -206,11 +206,15 @@ describe("modes, strength and what's kept", () => {
         ] as const;
       };
       const [first, slow] = time(1);
+      const kept = structuredClone(first);
+      first.notes.push("changed by a caller");
+      first.checks.length = 0;
       const [half, fast] = time(0.5);
       const [again] = time(1);
       expect(fast).toBeLessThan(slow / 3);
-      expect(again).toEqual(first);
-      expect(half.before).toEqual(first.before);
+      // What a caller does to a result doesn't reach the cached fit.
+      expect(again).toEqual(kept);
+      expect(half.before).toEqual(kept.before);
       if (half.grade.lut) expect(half.grade.lutMix).toBe(0.5);
     },
     SLOW,

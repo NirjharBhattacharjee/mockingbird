@@ -306,7 +306,10 @@ export function matchSamples(
   options_: Partial<MatchOptions> = {},
 ): MatchResult {
   const o = options(options_);
-  const { checks, confidence, notes, residual, lut, before, ...fit } = fitted(reference, clip, o);
+  // A copy, so a caller changing what it's given can't change the cached fit. `lut` is only read.
+  const { checks, confidence, notes, residual, lut, before, ...fit } = structuredClone(
+    fitted(reference, clip, o),
+  );
   const settings = scaled(fit.settings, o.strength);
   const cube = lut && cubeText(lut);
   const kept: Partial<Grade> = {
@@ -333,7 +336,7 @@ export function matchSamples(
     residual,
     confidence,
     checks,
-    notes: [...notes],
+    notes,
     before,
     after: compare(through(clip, final), reference),
   };
