@@ -8,6 +8,7 @@ import {
   type Changed,
   type GoBack,
   GRADE_LOOKS,
+  kindOf as libraryKind,
   type Output,
   type ThreadVideo,
   type VersionInfo,
@@ -235,6 +236,30 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     }
   };
 
+  /**
+   * The real path of the still and source routes' `file`: one in the thread's folder, or
+   * outside it when one of its project files names it (#559) and the address is the
+   * server's own, signed when the video was listed.
+   */
+  const footage = (t: WorkspaceThread, url: URL): string => {
+    const file = url.searchParams.get("file");
+    const named = !!file && signedStill(t.id, file, url.searchParams.get("k") ?? "");
+    const path = named ? file : within(t.dir, file);
+    try {
+      // `footage/` is a link to the library: the file is wherever it leads, as long as
+      // that's still the thread's folder or its project's.
+      const real = realpathSync.native(path);
+      const roots = [t.dir, ctx.ws.project(t.projectId)?.dir ?? t.dir].map((d) =>
+        realpathSync.native(d),
+      );
+      if (!named && !roots.some((r) => real.startsWith(r + sep))) throw new Error();
+      if (!statSync(real).isFile()) throw new Error();
+      return real;
+    } catch {
+      throw new Refuse(400, "That file isn't part of this thread's video.");
+    }
+  };
+
   return {
     async get(t: WorkspaceThread, what: string, req: Request, url: URL): Promise<Response> {
       if (what === "video") return Response.json(await threadVideo(t, shownOf(url)));
@@ -248,30 +273,19 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const type = TYPES[extname(path).toLowerCase()] ?? "video/mp4";
         return send(path, type, req, saving(url, name as string));
       }
-      // A file outside the thread's folder that one of its project files names (#559): the
-      // address is the server's own, signed when the video was listed.
-      const file = url.searchParams.get("file");
-      const named = !!file && signedStill(t.id, file, url.searchParams.get("k") ?? "");
-      const path = named ? file : within(t.dir, file);
+      const real = footage(t, url);
+      // The clip's own file, for the colour tab's live view (docs/COLOUR.md §5). The whole
+      // file goes out, so only a video: a project file can name any path.
+      if (what === "source") {
+        if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");
+        return send(real, TYPES[extname(real).toLowerCase()] ?? "video/mp4", req);
+      }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);
       const w = Math.round(Number(url.searchParams.get("w") ?? 480));
       if (!Number.isFinite(at) || at < 0 || !(w >= 64 && w <= 1280)) {
         throw new Refuse(400, "A still needs a time from 0 and a width from 64 to 1280.");
-      }
-      let real: string;
-      try {
-        // `footage/` is a link to the library: the file is wherever it leads, as long as
-        // that's still the thread's folder or its project's.
-        real = realpathSync.native(path);
-        const roots = [t.dir, ctx.ws.project(t.projectId)?.dir ?? t.dir].map((d) =>
-          realpathSync.native(d),
-        );
-        if (!named && !roots.some((r) => real.startsWith(r + sep))) throw new Error();
-        if (!statSync(real).isFile()) throw new Error();
-      } catch {
-        throw new Refuse(400, "That file isn't part of this thread's video.");
       }
       const jpg = await still(ctx.home, real, at, w, grade);
       if (!jpg) throw new Refuse(404, "There's no picture of that moment.");

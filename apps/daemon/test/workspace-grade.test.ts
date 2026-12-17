@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
 import { load } from "@mockingbird/timeline";
+import { lutOf } from "../src/workspace/grade.ts";
 import { CLIP, cleanup, setup } from "./workspace-setup.ts";
 
 afterEach(cleanup);
@@ -75,4 +77,36 @@ test("the still route refuses a grade that isn't one", async () => {
   expect((await get(`grade=${encodeURIComponent('{"input":"dlog"}')}`)).status).toBe(400);
   // Footage ffmpeg can't read is no picture, graded or not.
   expect((await get(`grade=${encodeURIComponent('{"input":"slog3"}')}`)).status).toBe(404);
+});
+
+test("the source route serves a clip's video whole, and no other kind of file", async () => {
+  const { base, thread, dir, r } = await setup({ first: FIRST });
+  const get = (file: string) =>
+    fetch(`${base}/api/threads/${thread}/source?file=${encodeURIComponent(file)}`, {
+      headers: { authorization: `Bearer ${r.token}` },
+    });
+  const video = await get("footage/a.mp4");
+  expect([video.status, await video.text()]).toEqual([200, "not really a video"]);
+  writeFileSync(join(dir, "notes.txt"), "private");
+  const other = await get("notes.txt");
+  expect([other.status, await other.json()]).toEqual([400, { error: "That file isn't a video." }]);
+});
+
+test("the LUT route answers a grade's .cube, a 304 for the one the page has, and refuses no grade", async () => {
+  const at = (g?: object) =>
+    new URL(
+      `http://127.0.0.1/api/lut${g ? `?grade=${encodeURIComponent(JSON.stringify(g))}` : ""}`,
+    );
+  const get = (u: URL, etag?: string) =>
+    lutOf(new Request(u.href, { headers: etag ? { "if-none-match": etag } : {} }), u);
+  const g = { input: "slog3", look: "teal-orange" };
+  const res = get(at(g));
+  expect(res.status).toBe(200);
+  expect(await res.text()).toContain("LUT_3D_SIZE 33");
+  const etag = res.headers.get("etag") ?? "";
+  expect(etag).toMatch(/^"mockingbird-grade-[0-9a-f]{12}"$/);
+  expect(get(at(g), etag).status).toBe(304);
+  expect(get(at({ ...g, saturation: 1.2 }), etag).status).toBe(200);
+  expect(() => get(at())).toThrow("A LUT needs a grade.");
+  expect(() => get(at({ saturation: "lots" }))).toThrow("That grade can't be used");
 });

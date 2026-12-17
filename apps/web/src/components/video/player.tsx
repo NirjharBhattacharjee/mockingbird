@@ -1,4 +1,4 @@
-import type { Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
+import type { Grade, Output, Rendering, Thread, ThreadVideo, Timeline } from "@mockingbird/wire";
 import { Check, ChevronDown, CircleAlert, Film } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
@@ -7,6 +7,7 @@ import { useViewer, viewer } from "@/lib/use-grade";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { clock, emptied, kindSaid, madeWhen } from "@/lib/video";
+import { useLive } from "../colour/live";
 import { SaveCopy } from "../save-copy";
 import { Button } from "../ui/button";
 import {
@@ -172,7 +173,14 @@ export function Player(props: {
           onEmptied={() => viewer.set({ playing: false })}
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
-        {!graded.playing && <Graded {...graded} controls />}
+        {/* The player's time picks the live view's clip, so only over a render of this timeline
+            as it is now: not an older one (`stale`), another video's or a look board. */}
+        <Graded
+          {...graded}
+          controls
+          tl={of === props.tl && !shown.stale ? of : undefined}
+          time={props.time}
+        />
         {/* Over a render older than the timeline, the marks would be of things it doesn't show
             (#569), so they wait for the draft on its way. With none coming, they show again. */}
         {of && !graded.graded && !(shown.stale && making?.video === of.name) && (
@@ -238,7 +246,9 @@ const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10
  * so each graded pixel sits on the video's, and over the player's controls
  * (`controls`) its bottom strip is cut away and the pointer goes through,
  * so play and scrub still work. Neither set, there's nothing over the video.
- * `plain` is a clip with no grade, which the badge says.
+ * `plain` is a clip with no grade, which the badge says. While it plays, the
+ * live view (`tl` at `time` through `grade`'s LUT) takes the still's place,
+ * once it has drawn a frame; until then, or without one, the video shows.
  */
 function Graded(props: {
   graded?: string;
@@ -246,24 +256,49 @@ function Graded(props: {
   compare?: boolean;
   at?: number;
   plain?: boolean;
+  playing?: boolean;
+  grade?: Grade;
+  tl?: Timeline;
+  time?: number;
   controls: boolean;
 }) {
+  const live = useLive(props.tl, props.time ?? 0, props.grade, !!props.playing);
   const src = props.compare ? props.before : props.graded;
-  if (!props.graded || !src) return null;
+  const still = !props.playing && !!props.graded && !!src;
+  const moving = !!props.playing && live.ready;
+  // The canvas stays while the tab is open, so its video and LUT are ready when play is pressed.
+  if (!still && !live.on) return null;
   return (
     <div
-      className="pointer-events-none absolute inset-0 bg-(--viewer)"
+      className={cn(
+        "pointer-events-none absolute inset-0 bg-(--viewer)",
+        !still && !moving && "invisible",
+      )}
       style={props.controls ? { clipPath: "inset(0 0 40px 0)" } : undefined}
     >
-      <img
-        src={src}
-        alt={props.compare ? "The frame as shot" : "The frame with the grade"}
-        data-graded={props.compare ? "before" : "after"}
-        className="size-full object-contain"
-      />
-      <span className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase">
-        {props.compare ? "As shot" : props.plain ? "Ungraded" : "Graded"}
-        {props.at !== undefined && <span data-graded-at> · {tenths(props.at)}</span>}
+      {live.on && (
+        <canvas ref={live.canvas} data-live className="absolute inset-0 size-full object-contain" />
+      )}
+      {still && (
+        <img
+          src={src}
+          alt={props.compare ? "The frame as shot" : "The frame with the grade"}
+          data-graded={props.compare ? "before" : "after"}
+          className="relative size-full object-contain"
+        />
+      )}
+      <span
+        className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium tracking-[0.04em] text-foreground uppercase"
+        title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
+      >
+        {!moving && props.compare
+          ? "As shot"
+          : props.plain
+            ? "Ungraded"
+            : moving
+              ? "Live"
+              : "Graded"}
+        {!moving && props.at !== undefined && <span data-graded-at> · {tenths(props.at)}</span>}
       </span>
     </div>
   );

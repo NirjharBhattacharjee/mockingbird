@@ -8,10 +8,12 @@ import { changed, colour, noPicture, stills } from "./grade";
  * timeline's moment they're of. The player shows `before` over `graded`
  * when `compare` is on, and the video when neither is set or it's playing.
  * `plain` when the clip has no grade. `playing` is the player's side: the
- * tab holds its moment while it's on.
+ * tab holds its moment while it's on. `grade` is the tab's grade, unsaved
+ * moves included, which the live view plays (components/colour/live.ts).
  */
 export type Shown = {
   graded?: string;
+  grade?: Grade;
   before?: string;
   compare?: boolean;
   at?: number;

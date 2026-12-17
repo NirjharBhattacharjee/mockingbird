@@ -213,6 +213,12 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   that moment then runs only the LUT and the scale on it, not the seek and
   the decode. The JPEGs are kept in `<home>/cache/stills/` by the frame and
   the filter, which names the LUT's hash. A bad grade is a 400.
+- **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
+  `lutOf`), answers the `.cube` the grade bakes to, the same file `render`
+  and the still read. Its ETag is the hash in the file's name, so asking
+  again for a LUT the page has is a 304. The clip's own file comes from
+  the `source` route, the still's address without `t`, under the still's
+  rules and only for a video. The colour tab's live view (§11) plays both.
 
 ## 6. How close the still is
 
@@ -458,7 +464,25 @@ and both write the same flat `grade`.
   it is refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
+- **Live.** While the video plays, the clip under the playhead plays from
+  its own file, muted and kept within a quarter second of the player,
+  through the grade's LUT in a WebGL2 shader (`components/colour/live.ts`:
+  a 3D texture read trilinearly) on a canvas over the player. Paused, the
+  engine's still is shown again, as the reference. The live view is the
+  LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks
+  show in the still, not while it plays. Captions and texts aren't drawn in
+  the live view. There's none over a render older than the timeline or of
+  another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
+  its own colour tags where the engine always reads BT.709 (BT.2020 for
+  Apple Log), so a mistagged file looks different live. Without WebGL2, or
+  with a file the browser can't play, nothing is drawn over the video.
 
 On the integration fixtures, the page's still against a full render of the
 matched grade differs by a mean of 1.58 in 255 (target under 2); a plain
 grade's still against its render by 1.73.
+A frame of the live view read back off its canvas, paused 2 s into the
+S-Log3 fixture with a look, differs from the engine's still by 3.05 in 255
+(`apps/web/test/colour-live.integration.test.ts`, bound 4). Most of it is
+the still's: against the exact LUT result (the frame decoded at 16 bits,
+through the same `.cube`) the live view is 1.09 off and the still 2.71,
+its 8-bit YUV and JPEG pulling red and blue down by about 1.8.
