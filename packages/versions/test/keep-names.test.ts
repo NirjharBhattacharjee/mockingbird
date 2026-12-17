@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import {
@@ -26,6 +26,9 @@ import {
 } from "../src/index.ts";
 
 /** A file a thread made keeps its own bytes when the project has another by its name (#572). */
+
+// Each test runs many git commands: about 1 s alone, past Bun's 5 s on a busy machine (#615).
+setDefaultTimeout(20_000);
 
 const dirs: string[] = [];
 const temp = () => {

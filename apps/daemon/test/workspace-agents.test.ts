@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent, scripted } from "@mockingbird/agents";
@@ -7,6 +7,7 @@ import { edit } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
+import { until } from "./workspace-setup.ts";
 
 /** What a new conversation starts with (#413): what the last one used, when that's still installed. */
 
@@ -162,21 +163,26 @@ test("a saved model or effort the agent no longer offers is left to its default"
   expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: undefined });
 });
 
-// A shell script stands in for a slow agent; Windows runs none.
+// A shell script stands in for the agent; Windows runs none.
+// The view doesn't wait when the version was asked for at startup and isn't asked again. That's
+// checked by counting the asks, since a time limit on the view fails on a busy machine (#615).
 test.skipIf(process.platform === "win32")(
   "the agents view doesn't wait for a slow agent's version the first time it's opened (#570)",
   async () => {
-    // The test's PATH holds only the agent, so `sleep` is named in full.
-    const sleep = Bun.which("sleep", { PATH });
-    writeFileSync(join(bin, claude), `#!/bin/sh\n'${sleep}' 0.6\necho 'Claude Code 2.1.0'\n`);
+    const asks = join(bin, "asks");
+    writeFileSync(
+      join(bin, claude),
+      `#!/bin/sh\necho asked >> '${asks}'\necho 'Claude Code 2.1.0'\n`,
+    );
     chmodSync(join(bin, claude), 0o755);
     const { call } = await setup();
-    await Bun.sleep(900); // the page is opened a moment after the engine starts
-    const t = performance.now();
+    // Asked by the engine starting, before anyone opens the view.
+    await until(() => Bun.file(asks).size > 0, 10_000);
     const report = (await call("/api/agents")).json as {
       agents: { id: string; version?: string }[];
     };
-    expect(performance.now() - t).toBeLessThan(300);
     expect(report.agents.find((a) => a.id === "claude")?.version).toBe("2.1.0");
+    expect(readFileSync(asks, "utf8")).toBe("asked\n");
   },
+  20_000,
 );
