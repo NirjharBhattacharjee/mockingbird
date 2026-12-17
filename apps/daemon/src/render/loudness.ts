@@ -136,10 +136,16 @@ export type Levelled = { measured: number; reached: number; clamped: boolean };
  * `file` (render's or motion's, its sound not yet levelled) saved as the MP4
  * `out` with its sound at LUFS and its peaks held by LIMIT. The picture and
  * any subtitles are copied, not encoded again. The loudness reached is
- * measured in the same pass, after the limiter.
+ * measured in the same pass, after the limiter. `step` hears how far it is,
+ * 0 to 1: the two measuring passes, then the one that writes `out`.
  */
-export async function level(file: string, out: string): Promise<Levelled> {
+export async function level(
+  file: string,
+  out: string,
+  step?: (fraction: number) => void,
+): Promise<Levelled> {
   const { db, measured, clamped } = await levelGain(file);
+  step?.(0.6);
   const proc = Bun.spawn(
     [
       ...["ffmpeg", "-nostdin", "-y", "-hide_banner", "-nostats", "-i", file],
@@ -153,6 +159,7 @@ export async function level(file: string, out: string): Promise<Levelled> {
   if ((await proc.exited) !== 0) {
     throw new Error(`ffmpeg couldn't bring ${out}'s sound to ${LUFS} LUFS: ${tail(said)}`);
   }
+  step?.(1);
   return { measured, reached: integrated(said), clamped };
 }
 
