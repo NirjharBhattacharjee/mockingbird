@@ -83,6 +83,9 @@ async function until(check: () => boolean, ms = 5000) {
 
 const ended = (items: Item[]) => items.some((i) => i.kind === "end");
 
+// The restart test takes 1-4 s on a Windows runner, and has run past 27 s on a slow one (#653).
+const SLOW_RUNNER_MS = 30_000;
+
 test("every request needs the token, from this computer's own address", async () => {
   const page = temp();
   writeFileSync(join(page, "index.html"), "<p>the page</p>");
@@ -416,7 +419,7 @@ test("after a restart the conversation is there and the next turn resumes its se
   const s = await socket(first.r);
   s.watch(thread);
   await first.call(`/api/threads/${thread}/send`, { text: "one" });
-  await until(() => ended(s.items(thread)));
+  await until(() => ended(s.items(thread)), SLOW_RUNNER_MS);
   const before = s.items(thread);
   s.ws.close();
   await first.r.stop();
@@ -425,10 +428,10 @@ test("after a restart the conversation is there and the next turn resumes its se
   const second = await start({ agents: [recording()], home: first.home });
   const t = await socket(second.r);
   t.watch(thread);
-  await until(() => t.got.some((m) => m.type === "thread"));
+  await until(() => t.got.some((m) => m.type === "thread"), SLOW_RUNNER_MS);
   expect(t.items(thread)).toEqual(before);
   await second.call(`/api/threads/${thread}/send`, { text: "two" });
-  await until(() => t.items(thread).filter((i) => i.kind === "end").length === 2);
+  await until(() => t.items(thread).filter((i) => i.kind === "end").length === 2, SLOW_RUNNER_MS);
   expect(starts.map((o) => o.resume)).toEqual([undefined, "scripted-1"]);
   expect(starts[0]?.servers?.mockingbird?.args?.at(-1)).toBe("mcp");
   expect(starts[0]?.servers?.mockingbird?.env).toEqual({
@@ -442,8 +445,8 @@ test("after a restart the conversation is there and the next turn resumes its se
   // The video already there, so the agent edits it and doesn't make a second (#401).
   expect(starts[0]?.instructions).toContain('already here: "Film" (videos/Film/project.json)');
   expect(t.items(thread).map((i) => i.id)).toContain("2/user");
-  // Two servers and two saved turns take over the default 5 s on a Windows runner.
-}, 20_000);
+  // Two servers and two saved turns: room for a wait at each of the three steps.
+}, 90_000);
 
 test("a turn a crash left open is ended, and its question answered no", async () => {
   const home = temp();
