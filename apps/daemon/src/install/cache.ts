@@ -115,12 +115,13 @@ const TRIM_EVERY = 30_000;
 /**
  * `trim`, but not again within `TRIM_EVERY` of the last one on `folder`, so a
  * page asking for many stills scans it once. The cap can be passed by what's
- * made in that time.
+ * made in that time. `grace` is `trim`'s: pass `GRACE` for a folder a
+ * render reads from.
  */
-export function trimSoon(folder: string, max: number, now = Date.now()): void {
+export function trimSoon(folder: string, max: number, now = Date.now(), grace = 0): void {
   if (now - (trimmed.get(folder) ?? -Infinity) < TRIM_EVERY) return;
   trimmed.set(folder, now);
-  trim(folder, max, now);
+  trim(folder, max, now, grace);
 }
 
 /**
