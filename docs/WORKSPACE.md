@@ -34,9 +34,10 @@ are and stay usable without it.
 - **Threads.** A conversation with an agent about a video, on its own copy of
   the edit, so two never overwrite each other. A new one is numbered until
   its first message names it, and starts with the agent, model and effort
-  picked last on any of its threads, an older one included (#570), else
-  those the last one used (in that project, else anywhere), while that agent
-  is installed. The page names none. With none used yet, it's the first
+  of the first of these whose agent is installed: the last picked on any
+  of this project's threads, an older one included (#570), the newest
+  picked in any project, what this project's last-used thread uses, then
+  what the last-used thread anywhere uses. The page names none. With none used yet, it's the first
   installed one, with "Default model" and "Default effort". A new window
   opens the one opened last. A finished one is settled, listed under Settled
   threads (asked first if its edit was never kept, #441), and Delete, after a confirm, removes its folder and versions.
