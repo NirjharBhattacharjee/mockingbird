@@ -55,6 +55,11 @@ once it answers, and the page waits at most a second for it. The layout
 is one setting per field (`layout.side`, `layout.dock`, and so on), so a
 window with an old copy saves only the field it changed.
 
+**Switching threads.** The page keeps the last conversation and video it
+was sent for each of the 20 threads opened last (`lib/seen.ts`), so going
+back to one shows it at once while it's fetched again behind, with no
+skeleton (#570). Only a thread not yet opened in this page shows one.
+
 **One editor.** `lib/editor.tsx` holds what the player, the timeline and
 the versions share (where the player is, what's selected, the one change
 being made) in a context around the video panel and the dock, so a part
