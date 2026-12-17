@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
+import type { Project } from "@mockingbird/timeline";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import { changes, changesMany, goBack, keep, keeping, versions } from "@mockingbird/versions";
 import {
@@ -14,9 +15,9 @@ import {
 } from "@mockingbird/wire";
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
-import { stillGrade } from "./grade.ts";
+import { changed, gradeOf, stillGrade } from "./grade.ts";
 import { histories } from "./history.ts";
-import { damagedVideos, FOLDER_GONE, readProject, videos } from "./projects.ts";
+import { damagedVideos, FOLDER_GONE, readProject, videoName, videos } from "./projects.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
@@ -27,8 +28,15 @@ import { fontsOf, signedStill, stillOf, timeline } from "./timeline-view.ts";
  * versions with what each changed, its timelines, and keeping or going back.
  */
 
-/** How many versions the page is shown. */
+type Clip = Project["clips"][number];
+type Effect = NonNullable<Change["grade"]>["before"];
+
+/** How many versions the page is shown, and how many more each "Show older" adds (#568). */
 const SHOWN = 30;
+
+/** The route's `shown`: how many versions the page asked for, from SHOWN to some thousands. */
+const shownOf = (url: URL) =>
+  Math.min(Math.max(Math.floor(Number(url.searchParams.get("shown"))) || SHOWN, SHOWN), 5000);
 
 /** `file` from the thread's folder, refused when it could name anything outside it. */
 function within(dir: string, file: string | null): string {
@@ -50,6 +58,12 @@ function videosOf(t: WorkspaceThread): Video[] {
   }
 }
 
+/** The video whose project file is `file`, from the thread's folder. */
+function nameOf(file: string): string {
+  const [top, name, f, ...rest] = file.split("/");
+  return top === "videos" && f && !rest.length ? videoName(f, name) : videoName(basename(file));
+}
+
 /** A project file's text, or "" when it can't be read. */
 function textOf(file: string): string {
   try {
@@ -61,42 +75,61 @@ function textOf(file: string): string {
 
 export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const tab = colour(ctx, turns);
-  /** Changes with the stills of each before and after that the thread's folder has. */
-  const pictured = (t: WorkspaceThread, c: Change[]): Changed[] =>
+  /**
+   * Changes with the stills of each before and after that the thread's folder has. With
+   * `several` videos in the thread, each sentence says which it's in (#568).
+   */
+  const pictured = (t: WorkspaceThread, c: Change[], several = false): Changed[] =>
     c.map((x) => {
-      // The same frame twice is a title or overlay (#425), no pictures; a fixed word's is shown.
+      // The same frame twice is a title or overlay (#425), no pictures; a fixed word's is
+      // shown, and a graded clip's through each grade (#568).
       const same =
-        x.what?.noun !== "word" && x.before?.path === x.after?.path && x.before?.t === x.after?.t;
+        x.what?.noun !== "word" &&
+        !x.grade &&
+        x.before?.path === x.after?.path &&
+        x.before?.t === x.after?.t;
+      // A shot's path is from the thread's top folder; one without a file here gets no address.
+      const shot = (s: Change["before"], grade?: Effect) => {
+        const url = !same && s ? stillOf(t, t.dir, s.path, s.t) : undefined;
+        const g = grade && gradeOf({ effects: [grade] } as Clip);
+        return url && g ? `${url}&grade=${encodeURIComponent(JSON.stringify(changed(g)))}` : url;
+      };
       return {
-        // A shot's path is from the thread's top folder; one without a file here gets no address.
-        before: !same && x.before ? stillOf(t, t.dir, x.before.path, x.before.t) : undefined,
-        after: !same && x.after ? stillOf(t, t.dir, x.after.path, x.after.t) : undefined,
-        text: x.text,
+        before: shot(x.before, x.grade?.before),
+        after: shot(x.after, x.grade?.after),
+        text: several && x.file ? `In ${nameOf(x.file)}: ${x.text}` : x.text,
       };
     });
 
   const history = histories(SHOWN + 1);
 
-  function threadVideo(t: WorkspaceThread): ThreadVideo {
+  function threadVideo(t: WorkspaceThread, shownMost = SHOWN): ThreadVideo {
     const enc = encodeURIComponent;
-    const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir);
-    const { list, dirty, keeping: k, inVideo: here } = past;
+    const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir, shownMost + 1);
+    const { list, dirty, keeping: k, inVideo: here, count } = past;
     // Each version is from the one before it; those not said yet are read together (#584).
     const pairs = list
-      .slice(0, SHOWN)
+      .slice(0, shownMost)
       .map((v, i): [string, string] => [list[i + 1]?.id ?? "root", v.id]);
     const unread = pairs.filter(([, id]) => !said.has(id));
     // A version whose changes can't be read still lists, with none.
     changesMany(t.dir, unread).forEach((c, i) => {
       said.set(unread[i]?.[1] ?? "", c);
     });
-    const shown: VersionInfo[] = list.slice(0, SHOWN).map((v) => ({
+    const listed = videosOf(t);
+    let damaged: string[] = [];
+    try {
+      damaged = damagedVideos(t.dir);
+    } catch {
+      // A thread whose folder is gone has no videos to be damaged.
+    }
+    const several = listed.length + damaged.length > 1;
+    const shown: VersionInfo[] = list.slice(0, shownMost).map((v) => ({
       id: v.id,
       at: v.time * 1000,
       title: v.title,
-      changes: pictured(t, said.get(v.id) ?? []),
+      changes: pictured(t, said.get(v.id) ?? [], several),
     }));
-    const listed = videosOf(t);
     // A render is of the video whose project file's name its own starts with, the longest if
     // several do. One named some other way is of its folder's video, when the folder has one.
     const stems = listed
@@ -145,12 +178,6 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return []; // a project file that can't be read is left out
       }
     });
-    let damaged: string[] = [];
-    try {
-      damaged = damagedVideos(t.dir);
-    } catch {
-      // A thread whose folder is gone has no videos to be damaged.
-    }
     let replaces: ThreadVideo["replaces"];
     const mine = list[0]?.id;
     if (k.replaces && mine) {
@@ -165,7 +192,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         }
         said.set(key, c);
       }
-      replaces = { title: k.replaces.title, at: k.replaces.time * 1000, changes: pictured(t, c) };
+      replaces = {
+        title: k.replaces.title,
+        at: k.replaces.time * 1000,
+        changes: pictured(t, c, several),
+      };
     }
     const rendering = drafts.rendering(t.id);
     // While a turn runs, the agent's changes are on their way to a version.
@@ -179,10 +210,13 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       canKeep: k.canKeep,
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
+      ...(count !== undefined && count > shown.length && { count }),
       ...(replaces && { replaces }),
       ...(rendering && { rendering }),
       ...(damaged.length > 0 && { damaged }),
       ...(behind && { unsaved: true as const }),
+      // Not "no versions yet": the thread isn't new, its files are gone (#568).
+      ...(!existsSync(t.dir) && { missing: true as const }),
     };
   }
 
@@ -201,7 +235,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   return {
     async get(t: WorkspaceThread, what: string, req: Request, url: URL): Promise<Response> {
-      if (what === "video") return Response.json(threadVideo(t));
+      if (what === "video") return Response.json(threadVideo(t, shownOf(url)));
       if (what === "colour") return await tab.get(t, url);
       if (what === "output") {
         const name = url.searchParams.get("name");

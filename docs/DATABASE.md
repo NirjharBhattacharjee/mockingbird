@@ -196,7 +196,7 @@ CREATE TABLE usage (
 
 An agent reports its session's totals, not what a turn used. `thread.usage`
 keeps the last totals, and what a row gets is the new totals less those
-([WORKSPACE.md §5](./WORKSPACE.md#what-the-agents-used)). The row and
+([WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md#what-the-agents-used)). The row and
 `thread.usage` are written in one transaction, so a crash between them
 can't count anything twice. The day is worked out by the engine, not by
 SQLite, so it's the same day the page shows. Usage is reported, never used

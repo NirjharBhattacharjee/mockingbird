@@ -155,7 +155,8 @@ plays, isn't listed, and of each video's drafts only the newest is), its
 last 30 versions with what each changed in plain words, under a heading
 that sums them up, with no path and no name of a file mockingbird made
 (the user's own files keep their name, never their folder; #405, #406),
-and a timeline per project file. A render says which video it's of when
+and a timeline per project file.
+With more versions than that it says how many there are (`count`), and `?shown=` asks for more: the page's "Show older" adds 30 each time (#568). In a thread with more than one video, each change starts with the video it's in ("In Film: …"). A project file that stops reading as a project, and one that reads again, are said as "The project file was damaged" and "The project file was repaired". A source path an older project gave from the thread's top folder and the path `edit` mends it to are one file, not a change. A render says which video it's of when
 its name starts with a project file's name, or when its folder holds only one.
 The timeline shows the video the picture is of (#401): the one the user
 picked, until a newer render arrives; then the one the shown render is of;
@@ -182,7 +183,7 @@ file attached to a message, say) has a still too, by an address the server
 signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
 same frame of the same file, such as a title's words or an overlay's
 place, has its sentence and no pictures (#425): a frame of the source
-can't show what the render draws over it. A render made before its
+can't show what the render draws over it. A clip graded by hand is the exception: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568). A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame. A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
@@ -196,7 +197,14 @@ edit is the project's with no unsaved work there (#421). `inVideo` is the thread
 working both are refused with a 409 and a sentence saying to wait, and the
 user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as
-a motion clip. The agent is told to make every change in the project
+a motion clip. A name the project has already, with other bytes, isn't
+replaced: the thread's file gets its own name with 8 hex of its hash
+(`title-motion-1-1a2b3c4d.mp4`) and the kept edit plays that, with any
+words fixed in it, so older versions still play the file they had (#572).
+The same bytes reuse the project's file. If the hash name already holds other
+bytes, the keep is refused and nothing changes. A keep that fails takes away
+what it copied.
+The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it. Agents didn't
 always listen (#397), so the engine holds `render` and `edit` to the
@@ -242,7 +250,7 @@ whose folder can't be found as `missing`, and its library, keeping, going
 back and a new thread answer with a sentence that says so rather than git's
 words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
-A thread whose own folder is gone says that too. `ThreadVideo` names the
+A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to.
 It says `unsaved` when the thread holds changes no version has, such as a
@@ -309,141 +317,8 @@ library: the message box says so and can add it. Text in an imported font isn't 
 
 ## 5. Agents
 
-`packages/agents` has one interface (start or resume a session in a folder,
-send a turn, stream events, answer a request, stop) and a driver per family:
-
-| Agent | How it's driven |
-|---|---|
-| Claude Code | Anthropic's Agent SDK, which runs the user's `claude` |
-| Gemini CLI, OpenCode and other ACP agents | the Agent Client Protocol over stdin and stdout |
-| Codex | `codex app-server` |
-
-The Agent SDK is under Anthropic's commercial terms, not an open-source
-licence. It's loaded only when the user picks Claude, and nothing else in
-the workspace depends on it.
-
-The Claude driver and the ACP driver are built. Codex isn't yet. An agent
-that isn't installed is listed and can't be picked, with the reason.
-
-The user's own agent may have mockingbird's tools set up too, such as
-mockingbird's plugin for Claude Code, which starts an engine of its own,
-whatever version is installed (#418). The instructions name the
-workspace's engine, the tool server called `mockingbird`. A server of the
-user's own named `mockingbird` is replaced by the workspace's, but one they
-set up under another name isn't caught: only the instructions cover it. The
-Claude driver leaves out the tools of mockingbird's plugin
-(`mcp__plugin_mockingbird_mockingbird`). A copy under another plugin's name
-can't be left out, since Claude Code's permission rules match a server by
-its whole name, so the driver refuses its tools only when the agent asks
-permission for them. The user's settings may already allow them, or the
-agent may run with permissions bypassed, and then nobody is asked. The protocol for Gemini CLI and OpenCode has no
-way to turn off a tool server the user set up, so there the instructions
-are all, and an up to date engine still finds the thread from the folder
-it was started in.
-
-The ACP driver (`packages/agents/src/acp.ts`) starts the user's own
-program, `gemini --acp` or `opencode acp`, in the thread's folder and
-exchanges JSON-RPC messages with it, one a line. Another agent that speaks
-the protocol is one more line there. This is what the driver does:
-
-- **What the agent is given.** The thread's folder, mockingbird's tools as
-  a program it starts itself (`mockingbird mcp`), and the user's message.
-  The driver tells the agent it can't read or write files for it and has no
-  terminal, so the agent uses its own tools under the permissions the user
-  gave it. Any other request from the agent gets a no.
-- **Instructions.** The protocol has no place for them, so they go in front
-  of the first message of a new conversation.
-- **What shows in the conversation.** The agent's text and its tools, as
-  with Claude. Its thoughts, its plans and any kind of update the driver
-  doesn't know are left out.
-- **Questions.** When the agent asks to run a tool, the question shows in
-  the conversation. A yes picks the agent's "allow once" option and a no
-  its "reject once", so one yes never becomes a standing permission. An
-  agent that offers neither gets no answer and its turn ends, saying why. Every
-  tool the agent asks about is a question, mockingbird's own included.
-- **Stop.** The driver sends the protocol's cancel. An agent that hasn't
-  ended the turn two seconds later is closed, which ends it.
-- **Carrying a conversation on.** An agent that can load a session (Gemini
-  CLI and OpenCode both say they can) runs for one turn at a time: each
-  turn starts the program, loads the conversation and ends the program, so
-  nothing is left running between turns. An agent that can't load keeps
-  its program between turns, because the conversation lives nowhere else,
-  until the thread changes agent or the workspace closes. If the agent no
-  longer has the conversation, the turn starts a new one. OpenCode says
-  that with the same error as a passing fault, so a load that fails is
-  tried once more first.
-- **When it goes wrong.** An agent that isn't installed, isn't signed in,
-  can't start or ends mid-turn fails the turn with a sentence that says
-  what to do, such as running it once in a terminal to sign in. That advice
-  comes only when the agent's own words are about signing in. When it
-  refuses the account or the client, which signing in again doesn't fix,
-  its words show alone (#417). The cost column in the usage tables shows
-  only when some agent reported a cost.
-
-Model and effort can't be chosen for these agents yet.
-
-### What the agents used
-
-An agent's `usage` event carries its session's totals so far for each
-model: tokens read, written and read again from a cache, and the cost when
-the agent gives one. The server (`workspace/usage.ts`) turns totals into
-what was newly used. It keeps the last totals per thread and model in
-`thread.usage` and takes them away from the next ones. Totals that went
-down on any count mean the agent started again from zero, so the new
-totals are all new. A new session id clears the kept totals. What was
-newly used is added to that thread and model's row for the computer's
-local day ([DATABASE.md](./DATABASE.md)), in the same step that saves the
-new totals, so nothing is counted twice and nothing goes below zero. A
-count that starts again and has already passed the old totals on every
-number looks carried on, and then too little is counted.
-
-Claude Code's usage is recorded, and no other agent's yet. Its totals
-carry on across a session resumed in a new process (measured on 2.1.337,
-where the second turn's totals were the first turn's plus its own), and
-the SDK says they can start again from zero when the session's own record
-saved none. The ACP driver drops OpenCode's `usage_update`. In the
-recorded sessions its `used` was the size of the last request (what was
-read plus what was read again) against a `size` of 200,000, which is how
-full the conversation is and not what was used, and its cost was 0 both
-times on a free model, so what that number means couldn't be told. No
-Gemini CLI turn has been recorded, so what it reports isn't known.
-
-The Agent SDK's stream has one message about the user's plan,
-`rate_limit_event`, sent to people signed in with a claude.ai plan when
-the plan's state changes. The driver passes it on as a `limit` event:
-whether the limit is fine, close or reached, which limit, the share used
-and when it starts again. The server keeps the last one per agent in
-memory and the view shows it as a sentence. Nothing acts on it. The SDK
-can also be asked for the plan's usage, which has `claude` fetch it from
-Anthropic, so mockingbird doesn't ask. An agent that reports nothing gets
-one sentence saying where its own numbers are: `/usage` in Claude Code,
-`/stats` in Gemini CLI, `opencode stats` in a terminal.
-
-`GET /api/agents` answers with every agent the server knows (name, whether
-it's installed or the reason it isn't, the version its program printed for
-`--version`, the last limit it reported) and the usage: each of the last 14 local days,
-and everything recorded by model and by project and thread. The version is
-read once per program file, given 5 seconds, and a request waits 1.5
-seconds for it at most, so a slow or broken program shows no version and
-fails nothing. The page asks again whenever a thread's state changes. No
-part of mockingbird reads these numbers to allow, slow or refuse anything.
-
-A question reaches the user two ways: the agent's own request (to run a
-tool, or to choose between options), and the engine's, when a tool needs
-the user's own answer (approving a look). The engine asks through the
-agent's client and never through the model, as it does in any MCP client,
-and the driver puts that question in the conversation. Both kinds wait
-there for the user, and a turn that ends first answers them no. A question
-with choices also takes a typed answer under Other, and the user can put it
-aside, which answers it no. While any question waits, the page's title and
-the step held on it say so. With an
-ACP agent the engine's question goes to that agent's own client, and the
-protocol gives the driver no message that carries it. Whether it reaches
-the user then depends on the agent, and that hasn't been checked for
-Gemini CLI or OpenCode.
-
-Every agent is told where it is: the user may not be technical, versions
-are saved for them, and git is never mentioned or touched.
+The drivers, what each agent is given, its usage and its questions are in
+[WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md).
 
 ## 6. Running it
 

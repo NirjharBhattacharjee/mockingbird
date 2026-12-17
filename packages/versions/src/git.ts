@@ -210,10 +210,18 @@ export function fileChanges(status: string, name: string, before?: string, after
   const here = (s?: Shot) =>
     s && { ...s, path: isAbsolute(s.path) ? s.path : join(dirname(name), s.path) };
   const said = isProject
-    ? describe(was, now).map((c) => ({ ...c, before: here(c.before), after: here(c.after) }))
+    ? describe(was, now, dirname(name).replace(/^\.$/, "")).map((c) => ({
+        ...c,
+        ...{ before: here(c.before), after: here(c.after), file: name },
+      }))
     : [];
   // A change with no wording (a reformatted file, a field describe doesn't know) is still a change.
   if (said.length) return said;
+  // A project file that stopped reading as one, or reads as one again (#568).
+  const broke = name.endsWith(".json") && before !== undefined && after !== undefined;
+  if (broke && !was !== !now) {
+    return [{ text: `The project file was ${was ? "damaged" : "repaired"}`, file: name }];
+  }
   const done = status === "A" ? "added" : status === "D" ? "removed" : "changed";
   return [{ text: `${called(name, !!isProject)} ${done}` }];
 }

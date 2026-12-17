@@ -5,5 +5,13 @@ import { Versions } from "../video/versions";
 export function ReviewTab() {
   const e = useEditor();
   if (!e) return null;
-  return <Versions thread={e.thread} video={e.video} reload={e.state.reload} strip />;
+  return (
+    <Versions
+      thread={e.thread}
+      video={e.video}
+      reload={e.state.reload}
+      older={e.state.older}
+      strip
+    />
+  );
 }

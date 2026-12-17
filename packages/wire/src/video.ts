@@ -14,6 +14,10 @@ export type ThreadVideo = {
   outputs: Output[];
   /** The thread's versions, newest first. The first is what the thread holds now. */
   versions: VersionInfo[];
+  /** How many versions the thread has, when `versions` doesn't list them all: `?shown=` asks for more (#568). */
+  count?: number;
+  /** The thread's folder can't be found (#568): it has no versions or timeline to show. */
+  missing?: true;
   /** Each video in the project, as the thread has it now. */
   timelines: Timeline[];
   /** The fonts a text can be set in (#461), by name: the pinned families, then the library's. */

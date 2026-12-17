@@ -121,12 +121,47 @@ function frame(
 }
 
 /**
+ * When the last frame of `real`'s picture starts, in seconds, or undefined
+ * when ffprobe can't say. Read from the end: a seek past it lands on the last
+ * keyframe, and the packets from there are few.
+ */
+async function lastFrame(real: string): Promise<number | undefined> {
+  if (!Bun.which("ffprobe")) return;
+  const proc = Bun.spawn(
+    [
+      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+      ...["-select_streams", "v:0", "-read_intervals", "99999999%"],
+      ...["-show_entries", "packet=pts_time", "-of", "csv=p=0", real],
+    ],
+    { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
+  );
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return;
+  const times = out.split("\n").map(Number.parseFloat).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : undefined;
+}
+
+/**
  * The still of `real` (a file's real path) at `t` seconds, `w` pixels wide,
- * through the filter `grade` if given, under `<home>/cache/stills/`.
- * Undefined when ffmpeg isn't installed or can't read it: the page then
- * shows no picture.
+ * through the filter `grade` if given, under `<home>/cache/stills/`. A time
+ * past the last frame, as a trimmed end of footage with few frames a second
+ * is (#568), gets the last frame. Undefined when ffmpeg isn't installed or
+ * can't read it: the page then shows no picture.
  */
 export async function still(
+  home: string,
+  real: string,
+  t: number,
+  w: number,
+  grade?: string,
+): Promise<string | undefined> {
+  const made = await stillAt(home, real, t, w, grade);
+  if (made || !Bun.which("ffmpeg")) return made;
+  const end = await lastFrame(real);
+  return end !== undefined && end < t ? stillAt(home, real, end, w, grade) : undefined;
+}
+
+async function stillAt(
   home: string,
   real: string,
   t: number,

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Player } from "./player";
 import { TimelineView } from "./timeline";
-import { Versions } from "./versions";
+import { MISSING, Versions } from "./versions";
 
 /**
  * The video beside the conversation: what it rendered, its timeline, and
@@ -44,7 +44,12 @@ export function VideoPanel(props: {
             <EditorPlayer />
             {props.drop !== "timeline" && <EditorTimeline />}
             {props.drop !== "versions" && (
-              <Versions thread={editor.thread} video={editor.video} reload={editor.state.reload} />
+              <Versions
+                thread={editor.thread}
+                video={editor.video}
+                reload={editor.state.reload}
+                older={editor.state.older}
+              />
             )}
           </>
         )}
@@ -81,6 +86,15 @@ function EditorPlayer() {
 export function EditorTimeline() {
   const e = useEditor();
   if (!e) return null;
+  // Not an empty timeline to fill: the thread's files are gone (#568).
+  if (e.video.missing && e.video.timelines.length === 0) {
+    return (
+      <p role="alert" className="flex items-start gap-2 text-sm">
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+        {MISSING}
+      </p>
+    );
+  }
   return (
     <TimelineView
       thread={e.thread}
