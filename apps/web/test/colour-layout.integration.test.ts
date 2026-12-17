@@ -175,6 +175,83 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour layout", () => {
     }
   }, 60_000);
 
+  test("below 1024 px a docked Video isn't on screen, so Colour draws its own picture", async () => {
+    const page = await open(1440, 900);
+    await dockShows(page, "Video");
+    await page.view({ width: 900, height: 900 });
+    await page.until(`!document.querySelector("#dock")`);
+    await page.click("Tabs", "fieldset button");
+    await sideShows(page, "Colour");
+    await page.until(`document.querySelector("#review-panel [aria-label='Clips']")`);
+    if (shots) await page.shot(join(shots, "colour-900.png"));
+    expect(
+      await page.eval<boolean>(`!!document.querySelector("#review-panel [data-colour-picture]")`),
+    ).toBe(true);
+  }, 60_000);
+
+  test("Numbers' CDL is cut off at no width from 360 to 1400 px", async () => {
+    const page = await open(1440, 900);
+    await dockShows(page, "Colour");
+    await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
+    await pick(page, "#dock-panel", "Wheels");
+    await page.eval(`document.querySelector("#dock-panel details").open = true`);
+    await Bun.sleep(300);
+    const cut: Record<number, { clipped: string[]; cols: number; scrolls: boolean }> = {};
+    for (let w = 360; w <= 1400; w += 40) {
+      // The container's width alone changes: the dock's own box is set.
+      cut[w] = await page.eval(`(() => {
+        const d = document.querySelector("#dock-panel details");
+        const box = d.parentElement;
+        box.style.width = "${w}px";
+        box.style.maxWidth = "${w}px";
+        const grid = d.querySelector("div");
+        const r = d.getBoundingClientRect();
+        const cdl = d.querySelector('[aria-label="CDL"]').getBoundingClientRect();
+        const out = [...d.querySelectorAll("section")].filter((el) => {
+          const b = el.getBoundingClientRect();
+          return b.right > r.right + 1 || b.left < r.left - 1;
+        }).map((el) => el.getAttribute("aria-label"));
+        const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        return { clipped: out, cols, scrolls: grid.scrollWidth > grid.clientWidth + 1 || cdl.right > r.right + 1 };
+      })()`);
+      if (w === 800 && shots) {
+        await page.eval(
+          `document.querySelector("#dock-panel details").scrollIntoView({ block: "start" })`,
+        );
+        await Bun.sleep(200);
+        await page.shot(join(shots, "numbers-800.png"));
+      }
+    }
+    console.log(`numbers: ${JSON.stringify(cut)}`);
+    for (const [w, c] of Object.entries(cut)) {
+      expect({ w, clipped: c.clipped, scrolls: c.scrolls }).toEqual({
+        w,
+        clipped: [],
+        scrolls: false,
+      });
+      // The sections sit side by side where they fit, so a page of one column isn't what passes.
+      expect({ w, sideBySide: Number(w) < 800 || c.cols >= 2 }).toEqual({ w, sideBySide: true });
+    }
+  }, 60_000);
+
+  test("Levels redraws in the new theme's colours with the picture paused", async () => {
+    const page = await open(1440, 900, true);
+    await dockShows(page, "Colour");
+    await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
+    await page.eval(`document.querySelector('#dock-panel [aria-label="Levels"]').click()`);
+    const canvas = `document.querySelector('#dock-panel canvas[data-scope="levels"]')`;
+    // A sum over the canvas's pixels that the theme's red, green and blue change.
+    const sum = `(() => { const c = ${canvas}; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let t = 0; for (let i = 0; i < d.length; i++) t += d[i] * (i % 4 + 1); return t; })()`;
+    await page.until(`${canvas} && ${sum} > 0`);
+    await Bun.sleep(500);
+    const before = await page.eval<number>(sum);
+    await page.eval(`document.documentElement.dataset.theme = "latte"`);
+    await Bun.sleep(800);
+    const after = await page.eval<number>(sum);
+    console.log(`levels canvas sum: mocha ${before}, latte ${after}`);
+    expect(after).not.toBe(before);
+  }, 60_000);
+
   test.skipIf(!shots)(
     "every page at 1920 px in Latte and Mocha, and the Levels scope",
     async () => {

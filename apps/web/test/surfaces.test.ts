@@ -10,6 +10,7 @@ import {
   surfacesOf,
   toDock,
   toggleDock,
+  videoShows,
   visible,
 } from "../src/lib/surfaces.ts";
 
@@ -159,4 +160,14 @@ test("a deleted side chat loses its tab, and the dock showing it shuts (#664)", 
   expect(left.docked).toEqual(surface("colour"));
   // Nothing gone, nothing changes.
   expect(forget(left, "p1", ["a"])).toEqual({});
+});
+
+test("a Video in the dock is on screen only where the dock is drawn (1024 px and wider)", () => {
+  // Colour picked in the side panel, Video docked and the dock open.
+  const s: Surfaces = { ...S, picked: "review", dock: true, docked: surface("video") };
+  expect(videoShows(s, undefined, true)).toBe(true);
+  expect(videoShows(s, undefined, false)).toBe(false);
+  // The side panel's own Video tab shows at any width.
+  expect(videoShows(S, undefined, false)).toBe(true);
+  expect(videoShows({ ...S, dock: true, docked: surface("colour") }, undefined, true)).toBe(true);
 });
