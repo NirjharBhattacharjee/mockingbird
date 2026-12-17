@@ -1,11 +1,28 @@
 import { afterEach, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
 import { load } from "@mockingbird/timeline";
-import { lutPath, lutsWith, pendingLuts, saveLut } from "../src/colour/library.ts";
+import {
+  lutPath,
+  lutsWith,
+  PENDING_MAX,
+  PENDING_MS,
+  pendingLuts,
+  prunePending,
+  saveLut,
+} from "../src/colour/library.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 import { lutOf } from "../src/workspace/grade.ts";
 import { CLIP, cleanup, setup } from "./workspace-setup.ts";
@@ -140,4 +157,55 @@ test("a match's LUT waits with the pending ones and reaches the library only whe
   } finally {
     rmSync(lutPath(name, pendingLuts()), { force: true });
   }
+});
+
+test("a kept grade whose pending LUT is gone is refused, and a refused change keeps no LUT (#574)", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const before = readFileSync(file, "utf8");
+  // The OS cleared the temp folder between the match and the keep.
+  const gone = `match-${randomBytes(6).toString("hex")}`;
+  const res = await hand([{ op: "grade", id: "c1", grade: { lut: gone } }]);
+  expect([res.status, res.json.error]).toEqual([
+    400,
+    "That match's LUT is gone, so nothing was changed. Match again.",
+  ]);
+  // A change refused after the grade was read leaves its LUT pending.
+  const name = `match-${randomBytes(6).toString("hex")}`;
+  saveLut(name, readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"), pendingLuts());
+  try {
+    const both = [
+      { op: "grade", id: "c1", grade: { lut: name } },
+      { op: "trim", id: "c9", from: 1 },
+    ];
+    expect((await hand(both)).status).toBe(400);
+    expect(existsSync(lutPath(name))).toBe(false);
+    expect(readFileSync(file, "utf8")).toBe(before);
+  } finally {
+    rmSync(lutPath(name, pendingLuts()), { force: true });
+  }
+});
+
+test("pending match LUTs are pruned: past a day, and past the newest few (#574)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-pending-"));
+  try {
+    const now = Date.now();
+    const put = (name: string, ago: number) => {
+      saveLut(name, "LUT_3D_SIZE 2\n", dir);
+      const t = (now - ago) / 1000;
+      utimesSync(lutPath(name, dir), t, t);
+    };
+    put("old", PENDING_MS + 60_000);
+    for (let i = 0; i < PENDING_MAX + 2; i++) put(`m-${i}`, i * 1000);
+    prunePending(dir, now);
+    const left = readdirSync(dir).sort();
+    expect(left).toHaveLength(PENDING_MAX);
+    expect(left).not.toContain("old.cube");
+    // The newest are kept: m-0 is the newest, m-21 the oldest.
+    expect(left).toContain("m-0.cube");
+    expect(left).not.toContain(`m-${PENDING_MAX + 1}.cube`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // One folder a user, so another's can't hold this user's matches.
+  expect(pendingLuts()).toEndWith(`-${process.getuid?.() ?? "user"}`);
 });

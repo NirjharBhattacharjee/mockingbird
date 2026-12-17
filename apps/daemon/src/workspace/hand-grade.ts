@@ -1,6 +1,6 @@
 import { checkGrade } from "@mockingbird/grade";
-import type { Project } from "@mockingbird/timeline";
-import { keepLut } from "../colour/library.ts";
+import { edit, type Project } from "@mockingbird/timeline";
+import { keepLut, lutGone } from "../colour/library.ts";
 import { changed } from "./grade.ts";
 import { Refuse } from "./runs.ts";
 
@@ -25,7 +25,21 @@ export function gradeOp(raw: object, p: Project): unknown {
   if (grade === null) return { op: "set", id, effects: others.length ? others : null };
   const r = checkGrade(grade);
   if (!r.ok) throw new Refuse(400, `That grade can't be used: ${r.error}.`);
-  // A match's LUT waits with the pending ones until its grade is kept (#574).
-  if (r.grade.lut) keepLut(r.grade.lut);
+  if (r.grade.lut && lutGone(r.grade.lut)) {
+    throw new Refuse(400, "That match's LUT is gone, so nothing was changed. Match again.");
+  }
   return { op: "set", id, effects: [...others, { name: "grade", ...changed(r.grade) }] };
+}
+
+/**
+ * The edit tool's `edit` of `ops`, then the LUT of each grade they set
+ * copied from the pending matches into the library (#574): only once the
+ * edit is applied, so a change that's refused keeps nothing.
+ */
+export function editKeepingLuts(file: string, ops: unknown[]): void {
+  edit(file, ops);
+  for (const op of ops as { effects?: { name: string; lut?: string }[] }[]) {
+    const lut = op.effects?.find((e) => e.name === "grade")?.lut;
+    if (lut) keepLut(lut);
+  }
 }

@@ -216,8 +216,9 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   the filter, which names the LUT's hash. A bad grade is a 400.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
   `lutOf`), answers the `.cube` the grade bakes to, the same file `render`
-  and the still read. Its ETag is the hash in the file's name, so asking
-  again for a LUT the page has is a 304. The clip's own file comes from
+  and the still read, a match's LUT that isn't kept yet included (§11). Its
+  ETag is the hash in the file's name, so asking again for a LUT the page
+  has is a 304. The clip's own file comes from
   the `source` route, the still's address without `t`, under the still's
   rules and only for a video. The colour tab's live view (§11) plays both.
 
@@ -459,9 +460,12 @@ and both write the same flat `grade`.
   and nothing is kept), runs `matchFiles` on the clip under the playhead
   with its saved grade, and answers with the grade, the confidence and how
   much closer the clip got, without the LUT's text. The match's LUT waits
-  in a temporary folder (`pendingLuts` in `colour/library.ts`), where the
-  still is graded from, and reaches the library only when the grade is
-  kept (#574). The page shows the
+  in a temporary folder, one a user (`pendingLuts` in `colour/library.ts`),
+  where the still is graded from, and reaches the library only once the
+  kept grade is written (#574). Each new match drops the pending LUTs
+  older than a day and all but the newest 20. If the LUT is gone by Keep
+  (the system cleared the folder), the change is refused with "Match
+  again" and nothing is written. The page shows the
   matched still at once, the numbers in a few words, and a strength slider
   that matches again. Keep saves the grade as one `grade` hand op, one
   version; Discard puts back what was saved. The page names a reference by

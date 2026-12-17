@@ -12,6 +12,8 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +35,9 @@ export const matchName = (cube: string) =>
 /** Saves `cube` (a `.cube`'s text) as library LUT `name`, replacing one of that name; its path. */
 export function saveLut(name: string, cube: string, dir = userLuts()): string {
   const file = lutPath(name, dir);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Before the write: a folder another user made is refused unwritten.
+  if (dir === pendingLuts()) prunePending(dir);
   const part = `${file}.${process.pid}-${Date.now()}.part`;
   writeFileSync(part, cube);
   renameSync(part, file);
@@ -53,8 +57,38 @@ export function listLuts(dir = userLuts()): string[] {
  * Where the workspace's match keeps its LUT until the user keeps the grade
  * (#574): the temp folder, as baked grades are, so a match that's thrown
  * away, or re-run as the strength slider moves, never reaches the library.
+ * One folder a user: Linux's /tmp is shared.
  */
-export const pendingLuts = () => join(tmpdir(), "mockingbird-match-luts");
+export const pendingLuts = () =>
+  join(tmpdir(), `mockingbird-match-luts-${process.getuid?.() ?? "user"}`);
+
+/** How many pending match LUTs are kept, and for how long. */
+export const PENDING_MAX = 20;
+export const PENDING_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Drops pending match LUTs older than a day, and all but the newest
+ * `PENDING_MAX`. Refuses a folder another user made, as someone could on a
+ * shared /tmp to swap the LUTs.
+ */
+export function prunePending(dir = pendingLuts(), now = Date.now()): void {
+  if (!existsSync(dir)) return;
+  if (process.getuid && statSync(dir).uid !== process.getuid())
+    throw new Error(`${dir} belongs to another user, so a match can't wait there.`);
+  const age = (f: string) => {
+    try {
+      return now - statSync(join(dir, f)).mtimeMs;
+    } catch {
+      return Number.POSITIVE_INFINITY; // gone already
+    }
+  };
+  readdirSync(dir)
+    .map((f) => [f, age(f)] as const)
+    .sort((a, b) => a[1] - b[1])
+    .forEach(([f, t], i) => {
+      if (i >= PENDING_MAX || t > PENDING_MS) rmSync(join(dir, f), { force: true });
+    });
+}
 
 /** The folder that holds library LUT `name`: the library, or the pending matches when only they have it. */
 export function lutsWith(name: string, dir = userLuts()): string {
@@ -62,8 +96,17 @@ export function lutsWith(name: string, dir = userLuts()): string {
   return existsSync(lutPath(name, pendingLuts())) ? pendingLuts() : dir;
 }
 
-/** Copies pending match LUT `name` into the library, when it's pending and the library hasn't got it. */
+/** Whether library LUT `name` is in neither the library nor the pending matches. */
+export const lutGone = (name: string, dir = userLuts()) =>
+  !existsSync(lutPath(name, lutsWith(name, dir)));
+
+/**
+ * Copies pending match LUT `name` into the library, unless the library has
+ * it; an error when neither has it, as when the OS cleared the temp folder
+ * between the match and the keep.
+ */
 export function keepLut(name: string, dir = userLuts()): void {
+  if (lutGone(name, dir)) throw new Error(`LUT "${name}" is gone: match again.`);
   if (lutsWith(name, dir) === dir) return;
   saveLut(name, readFileSync(lutPath(name, pendingLuts()), "utf8"), dir);
 }

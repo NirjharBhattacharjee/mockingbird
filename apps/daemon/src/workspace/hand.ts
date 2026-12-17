@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { apply, edit, load, type Project, starts, TEXT_SIZE } from "@mockingbird/timeline";
+import { apply, load, type Project, starts, TEXT_SIZE } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { Area, HandEdit, RenderDraft } from "@mockingbird/wire";
 import type { Drafts } from "./draft.ts";
-import { gradeOp } from "./hand-grade.ts";
+import { editKeepingLuts, gradeOp } from "./hand-grade.ts";
 import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
@@ -324,7 +324,7 @@ export function hand(
           fixes.check(t.id);
           // The waits were long enough for any added footage to be renamed or removed.
           for (const check of checks) check();
-          edit(v.file, ops);
+          editKeepingLuts(v.file, ops);
         }
       } catch (error) {
         throw error instanceof Refuse ? error : new Refuse(400, plain(error));
