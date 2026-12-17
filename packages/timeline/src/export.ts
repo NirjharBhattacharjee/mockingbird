@@ -236,19 +236,18 @@ function spaced(items: { from: number; to: number; clip: unknown }[], fps: numbe
   return out;
 }
 
-/**
- * `info`, with a still picture given a length: ffprobe says 0 or one frame,
- * and an editor rejects a clip longer than its media. As long as the cut is
- * long enough for any insert of it (#257).
- */
-const stills =
-  (cut: Compiled, info: (path: string) => Source) =>
-  (path: string): Source => {
+/** `info`, with a still given a length (ffprobe says 0 or 1 frame) an editor accepts: the cut, plus
+ *  the most any insert starts in and a frame for rounding, so no insert runs past it (#257). */
+const stills = (cut: Compiled, fps: number, info: (path: string) => Source) => {
+  const seconds =
+    cut.length + Math.max(0, ...cut.inserts.map((i) => (i.trimmed ? i.trimmed + 1 / fps : 0)));
+  return (path: string): Source => {
     const s = info(path);
     return /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(path)
-      ? { ...s, seconds: Math.max(s.seconds, cut.length) }
+      ? { ...s, seconds: Math.max(s.seconds, seconds) }
       : s;
   };
+};
 
 /** `cut` as an OpenTimelineIO timeline (JSON), and what it leaves out. */
 export function toOtio(
@@ -257,7 +256,7 @@ export function toOtio(
   fps: number,
   probed: (path: string) => Source,
 ): { text: string; left: string[] } {
-  const info = stills(cut, probed);
+  const info = stills(cut, fps, probed);
   const main = placed(cut, fps);
   // OTIO lets a transition reach only into its two clips, and two can't overlap:
   // one that doesn't fit beside the transitions before it comes in as a cut.
@@ -333,7 +332,10 @@ export function toOtio(
         `V${k + 2}`,
         "Video",
         spaced(
-          lane.map((i) => ({ ...i, clip: otioClip(i.path, 0, i.to - i.from, fps, info(i.path)) })),
+          lane.map((i) => ({
+            ...i,
+            clip: otioClip(i.path, i.trimmed ?? 0, i.to - i.from, fps, info(i.path)),
+          })),
           fps,
         ),
       ),
@@ -416,7 +418,7 @@ export function toFcpxml(
   fps: number,
   probed: (path: string) => Source,
 ): { text: string; left: string[] } {
-  const info = stills(cut, probed);
+  const info = stills(cut, fps, probed);
   const [num, den] = frameDuration(fps);
   const frames = (s: number) => Math.round((s * den) / num);
   const t = (s: number) => (frames(s) ? `${frames(s) * num}/${den}s` : "0s");
@@ -459,10 +461,7 @@ export function toFcpxml(
       0,
       main.findLastIndex((c) => c.at <= at + 1e-6),
     );
-    return {
-      i,
-      offset: (main[i] as Placed).from + (at - (main[i] as Placed).at),
-    };
+    return { i, offset: (main[i] as Placed).from + (at - (main[i] as Placed).at) };
   };
   const hung = main.map(() => [] as string[]);
   const insertLanes = lanes(cut.inserts);
@@ -470,7 +469,7 @@ export function toFcpxml(
     for (const ins of lane) {
       const h = host(ins.from);
       hung[h.i]?.push(
-        `<asset-clip ref="${asset(ins.path)}" lane="${k + 1}" offset="${t(h.offset)}" start="0s" duration="${t(ins.to - ins.from)}" srcEnable="video" name="${esc(basename(ins.path))}"/>`,
+        `<asset-clip ref="${asset(ins.path)}" lane="${k + 1}" offset="${t(h.offset)}" start="${t(ins.trimmed ?? 0)}" duration="${t(ins.to - ins.from)}" srcEnable="video" name="${esc(basename(ins.path))}"/>`,
       );
     }
   });

@@ -242,3 +242,70 @@ test("a sound a start trim skipped into starts that far into its file, then loop
   const x = toFcpxml(skipped, "cut", "1280x720", 30, info);
   expect(x.text).toContain('lane="-1" offset="0s" start="30/30s"');
 });
+
+test("a trimmed insert's media starts at `trimmed`, an untrimmed one at 0 (#648)", () => {
+  const withInsert = (insert: Record<string, unknown>) =>
+    compile(
+      check({
+        version: 1,
+        clips: [{ id: "c1", path: "/m/a.mp4", from: 0, to: 4 }],
+        inserts: [{ id: "b1", path: "/m/b.mp4", from: 1, to: 2, ...insert }],
+        audio: [],
+      }),
+      "/m",
+    );
+  const trimmed = withInsert({ trimmed: 1.5 });
+  const otio = (c: typeof trimmed) =>
+    JSON.parse(toOtio(c, "cut", 30, () => source).text).tracks.children[1].children[1].source_range
+      .start_time.value;
+  expect(otio(trimmed)).toBe(45);
+  expect(toFcpxml(trimmed, "cut", "1280x720", 30, () => source).text).toContain(
+    'offset="30/30s" start="45/30s" duration="30/30s" srcEnable="video"',
+  );
+  const plain = withInsert({});
+  expect(otio(plain)).toBe(0);
+  expect(toFcpxml(plain, "cut", "1280x720", 30, () => source).text).toContain(
+    'offset="30/30s" start="0s" duration="30/30s" srcEnable="video"',
+  );
+});
+
+test("a trimmed still's media is long enough for where it starts (#648)", () => {
+  const cut = compile(
+    check({
+      version: 1,
+      clips: [{ id: "c1", path: "/m/a.mp4", from: 1.5, to: 4 }],
+      inserts: [{ id: "b1", path: "/m/b.png", from: 0, to: 2.5, trimmed: 1.5 }],
+      audio: [],
+    }),
+    "/m",
+  );
+  const info = (p: string) =>
+    p.endsWith(".png") ? { ...source, audio: false, seconds: 0 } : source;
+  const png = JSON.parse(toOtio(cut, "cut", 30, info).text).tracks.children[1].children[0];
+  const { start_time, duration } = png.source_range;
+  expect(start_time.value + duration.value).toBeLessThanOrEqual(
+    png.media_references.DEFAULT_MEDIA.available_range.duration.value,
+  );
+  expect(toFcpxml(cut, "cut", "1280x720", 30, info).text).toMatch(
+    /name="b.png" start="0s" duration="121\/30s"/,
+  );
+});
+
+test("a still trimmed by a fraction of a frame still fits its media (#650)", () => {
+  const cut = compile(
+    check({
+      version: 1,
+      clips: [{ id: "c1", path: "/m/a.mp4", from: 1.52, to: 4.04 }],
+      inserts: [{ id: "b1", path: "/m/b.png", from: 0, to: 2.52, trimmed: 1.52 }],
+      audio: [],
+    }),
+    "/m",
+  );
+  const info = (p: string) =>
+    p.endsWith(".png") ? { ...source, audio: false, seconds: 0 } : source;
+  const png = JSON.parse(toOtio(cut, "cut", 30, info).text).tracks.children[1].children[0];
+  const { start_time, duration } = png.source_range;
+  expect(start_time.value + duration.value).toBeLessThanOrEqual(
+    png.media_references.DEFAULT_MEDIA.available_range.duration.value,
+  );
+});
