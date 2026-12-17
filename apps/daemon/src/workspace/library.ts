@@ -33,13 +33,16 @@ export { kindOf };
 
 export const folderOf = (kind: Kind) => (kind === "footage" ? "footage" : join("assets", kind));
 
-/** Each file's hash, by its path, time and size: a file brought in again isn't read whole again. */
+/**
+ * Each file's hash, by its path, inode, times and size: a file brought in again isn't read
+ * whole again. The change time is in it, so bytes put back with an old time (`cp -p`) are read.
+ */
 const hashes = new Map<string, Promise<string>>();
 
 /** The SHA-1 of the whole file, read a piece at a time so the server isn't held. */
 function hashOf(file: string): Promise<string> {
   const s = statSync(file);
-  const key = `${realpathSync(file)}\0${s.mtimeMs}\0${s.size}`;
+  const key = [realpathSync(file), s.ino, s.ctimeMs, s.mtimeMs, s.size].join("\0");
   let h = hashes.get(key);
   if (!h) {
     h = (async () => {
@@ -196,7 +199,14 @@ export async function importFile(
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
     }
-    if (existsSync(to) && (await same(from, to))) return { kind, path: relative(dir, to) };
+    // The file there is read a while: another page may remove or replace it meanwhile.
+    const was = lstatSync(to, { throwIfNoEntry: false });
+    const match = await same(from, to).catch(() => false);
+    const now = lstatSync(to, { throwIfNoEntry: false });
+    if (!now) continue; // gone: the name is free again
+    if (match && now.ino === was?.ino && now.mtimeMs === was.mtimeMs) {
+      return { kind, path: relative(dir, to) };
+    }
     to = join(folder, `${name}-${n}${ext}`);
   }
   // A thread links `footage/` and `assets/` when it starts, so one made just now isn't in any yet.
