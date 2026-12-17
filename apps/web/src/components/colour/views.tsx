@@ -1,5 +1,5 @@
 import type { Grade } from "@mockingbird/wire";
-import { WHEELS } from "@/lib/grade";
+import { changed, WHEELS } from "@/lib/grade";
 import { cn } from "@/lib/utils";
 import { CDL } from "./cdl";
 import { FINISH } from "./finish";
@@ -52,9 +52,15 @@ export const GROUPS: Record<Exclude<View, "match">, (keyof Grade)[]> = {
   finish: FINISH,
 };
 
-/** The views as tabs, moved through with the arrows. */
-export function ViewTabs(props: { view: View; set: (v: View) => void }) {
+/** Whether `g` sets anything on page `v`: its tab has a dot. Basic counts the input too. */
+const marked = (set: Partial<Grade>, v: View) =>
+  v !== "match" &&
+  [...GROUPS[v], ...(v === "basic" ? (["input"] as const) : [])].some((k) => k in set);
+
+/** The views as tabs, moved through with the arrows, with a dot on each page the grade sets something on. */
+export function ViewTabs(props: { view: View; set: (v: View) => void; g: Grade }) {
   const { view } = props;
+  const set = changed(props.g);
   return (
     <div
       role="tablist"
@@ -87,6 +93,14 @@ export function ViewTabs(props: { view: View; set: (v: View) => void }) {
           )}
         >
           {VIEW_NAMES[v]}
+          {marked(set, v) && (
+            <span
+              data-dot
+              className="ml-1 inline-block size-1.5 rounded-full bg-primary align-middle"
+              aria-hidden
+            />
+          )}
+          {marked(set, v) && <span className="sr-only">, set</span>}
         </button>
       ))}
     </div>

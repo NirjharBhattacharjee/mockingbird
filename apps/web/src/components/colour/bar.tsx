@@ -19,8 +19,16 @@ function Frame(props: { src: string }) {
   );
 }
 
-/** The video's clips as frames, a dot on each graded one. Picking one moves the playhead to it. */
-export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) => void }) {
+/**
+ * The video's clips as frames: a full dot on each graded one, a hollow one on each with a grade
+ * not saved yet. Picking one moves the playhead to it.
+ */
+export function Clips(props: {
+  clips: Bar[];
+  picked: string;
+  unsaved: Set<string>;
+  onPick: (c: Bar) => void;
+}) {
   return (
     <ol
       aria-label="Clips"
@@ -28,12 +36,13 @@ export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) =>
     >
       {props.clips.map((c, n) => {
         const on = c.id === props.picked;
+        const unsaved = props.unsaved.has(c.id);
         return (
           <li key={c.id}>
             <button
               type="button"
               aria-current={on}
-              aria-label={`Clip ${n + 1}, ${c.label}${c.grade ? ", graded" : ""}`}
+              aria-label={`Clip ${n + 1}, ${c.label}${unsaved ? ", unsaved" : c.grade ? ", graded" : ""}`}
               onClick={() => props.onPick(c)}
               className="group grid w-full gap-0.5 text-left outline-none"
             >
@@ -44,9 +53,13 @@ export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) =>
                 )}
               >
                 {c.still && <Frame src={c.still} />}
-                {c.grade && (
+                {(c.grade || unsaved) && (
                   <span
-                    className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-(--viewer)"
+                    data-dot={unsaved ? "unsaved" : "saved"}
+                    className={cn(
+                      "absolute top-1 right-1 size-2 rounded-full ring-2",
+                      unsaved ? "bg-(--viewer) ring-primary" : "bg-primary ring-(--viewer)",
+                    )}
                     aria-hidden
                   />
                 )}

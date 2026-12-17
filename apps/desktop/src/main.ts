@@ -97,6 +97,21 @@ function openWindow(url: string): BrowserWindow {
     e.preventDefault();
     if (e.isMainFrame) external(e.url);
   });
+  // The page holds back its unload while a grade is unsaved (#661). Electron would then keep
+  // the window open without a word, so the person is asked; a smoke run has nobody to ask.
+  w.webContents.on("will-prevent-unload", (e) => {
+    const go = isSmoke
+      ? 0
+      : dialog.showMessageBoxSync(w, {
+          type: "question",
+          buttons: ["Close anyway", "Stay"],
+          defaultId: 1,
+          cancelId: 1,
+          message: "A grade isn't saved",
+          detail: "Closing drops it. Stay and press Save grade to keep it.",
+        });
+    if (go === 0) e.preventDefault();
+  });
   w.webContents.on("did-fail-load", (_e, code, why, target) => {
     if (isSmoke) process.stderr.write(`failed to load ${target.split("?")[0]}: ${why} (${code})\n`);
   });

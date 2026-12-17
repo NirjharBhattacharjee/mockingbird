@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab's match, its controls for the newer settings and its wipe (#566), in the
@@ -16,7 +16,7 @@ const centre = (page: Page, selector: string) =>
     const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
     return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width };
   })()`);
-const quiet = (page: Page) => page.until(`!document.querySelector("#dock-panel [role=status]")`);
+const quiet = (page: Page) => page.until(SETTLED);
 /** What the page does for a file dropped on the tab. */
 const drop = (page: Page, name: string, type: string) =>
   page.eval(`(() => {
@@ -89,7 +89,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     );
   };
 
-  test("a picture dropped on the tab is matched, shows at once, and Keep saves it as one op", async () => {
+  test("a picture dropped on the tab is matched, shows at once, and Save grade saves it as one op", async () => {
     const page = await open("t2");
     if (shots) await page.shot(join(shots, "colour-before.png"));
     await drop(page, "Sunset.jpg", "image/jpeg");
@@ -107,7 +107,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     expect(found).toContain("The colour transfer is mixed in at 100% over the global match.");
     // Shown, not saved: no op yet, and the player's still is the matched grade.
     expect(await ops(page)).toEqual([]);
-    await page.until(`document.body.textContent.includes("Match not kept yet")`);
+    await page.until(`document.body.textContent.includes("Unsaved on clip 1")`);
     // Touching another control while it waits saves nothing either.
     await view(page, "Tone");
     await nudge(page, "Highlights");
@@ -117,7 +117,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     ).toBe(true);
     if (shots) await page.shot(join(shots, "colour-after.png"));
 
-    await page.click("Keep", "#dock-panel button");
+    await saveGrade(page);
     await page.until(`window.fakeGradeOps.length === 1`);
     const [op] = await ops(page);
     expect(op).toMatchObject({ op: "grade", id: "c1" });
@@ -129,7 +129,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     });
     // The highlight nudge is in the same one version, and the notice is gone.
     expect(typeof op?.grade?.highlights).toBe("number");
-    await page.until(`!document.body.textContent.includes("Match not kept yet")`);
+    await page.until(`document.body.textContent.includes("Saved just now")`);
     await Bun.sleep(300);
     expect((await ops(page)).length).toBe(1);
   }, 60_000);
@@ -150,7 +150,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     );
     expect(temp).toBeGreaterThan(0);
     expect(temp).toBeLessThan(18);
-    await page.click("Discard", "#dock-panel button");
+    await page.click("Discard", "#dock button");
     await page.until(
       `document.querySelector('input[aria-label="Temp, as a number"]').value === "0"`,
     );
@@ -180,7 +180,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
   test("every new control changes the grade the page sends", async () => {
     const page = await open("t2");
     await quiet(page);
+    // Each change is saved on its own, so each is one op to read.
     const sent = async (n: number) => {
+      await saveGrade(page);
       await page.until(`window.fakeGradeOps.length === ${n}`);
       return ((await ops(page))[n - 1]?.grade ?? {}) as Record<string, number | string>;
     };

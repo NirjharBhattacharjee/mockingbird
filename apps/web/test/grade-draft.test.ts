@@ -1,0 +1,49 @@
+import { expect, test } from "bun:test";
+import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
+import { draftsOf, full, moved, setDraft, settle } from "../src/lib/grade-draft.ts";
+
+const g = (p: Partial<Grade>): Grade => ({ ...GRADE_DEFAULTS, ...p });
+const look = g({ look: "warm-film" });
+const both = g({ look: "warm-film", input: "slog3" });
+
+test("a move back to what's saved is no draft; any other keeps the saved grade it came from", () => {
+  expect(moved(undefined, look, look)).toBeUndefined();
+  const d = moved(undefined, look, both);
+  expect(d).toEqual({ g: { look: "warm-film", input: "slog3" }, base: { look: "warm-film" } });
+  // A second move keeps the first one's base.
+  expect(moved(d, look, g({ input: "slog3" }))?.base).toEqual({ look: "warm-film" });
+});
+
+test("a landing save clears a draft only if nothing moved since (#661)", () => {
+  // Saved Warm film, then S-Log3 picked while that save was out.
+  const d = { g: { look: "warm-film", input: "slog3" }, base: {}, sent: { look: "warm-film" } };
+  // The server has the save, not the move since: the draft stays, moved on from what it saved.
+  expect(settle(d, look)).toBe("rebase");
+  // Nothing has landed yet.
+  expect(settle(d, GRADE_DEFAULTS)).toBe("keep");
+  // The server has all of it.
+  expect(settle(d, both)).toBe("clear");
+  // Something else changed the clip: the agent.
+  expect(settle(d, g({ exposure: 1 }))).toBe("conflict");
+  // A draft read back from storage is the same grade as the server's.
+  const stored = JSON.parse(JSON.stringify({ g: { curve: "0/0 0.5/0.6 1/1" }, base: {} }));
+  expect(settle(stored, full({ curve: "0/0 0.5/0.6 1/1" }))).toBe("clear");
+});
+
+test("drafts are kept per thread in storage, and an emptied thread leaves none", () => {
+  const m = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+  setDraft("gd1", "Interview\nc1", { g: { look: "punchy" }, base: {} }, s);
+  expect(JSON.parse(m.get("mockingbird:grade:gd1") ?? "{}")).toEqual({
+    "Interview\nc1": { g: { look: "punchy" }, base: {} },
+  });
+  const before = draftsOf("gd1", s);
+  expect(draftsOf("gd1", s)).toBe(before);
+  setDraft("gd1", "Interview\nc1", undefined, s);
+  expect(m.has("mockingbird:grade:gd1")).toBe(false);
+  expect(draftsOf("gd1", s)).toEqual({});
+});

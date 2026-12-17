@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useChange } from "@/lib/use-change";
 import { useViewer, viewer } from "@/lib/use-grade";
+import { useNow } from "@/lib/use-now";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { emptied, kindSaid, madeWhen } from "@/lib/video";
@@ -42,6 +43,7 @@ export function Player(props: {
   const { outputs } = props.video;
   const w = useWorkspace();
   const graded = useViewer();
+  const now = useNow();
   const asked = useChange(props.video, state.reload, `${thread.id}/preview`);
   const working = thread.running || thread.waiting;
   // The last render's shape holds the player's size while the next one loads, so a new
@@ -213,7 +215,7 @@ export function Player(props: {
           <>
             <span className="font-medium text-foreground">{kindSaid(shown)}</span>
             <span aria-hidden>·</span>
-            <span className="truncate">{madeWhen(shown)}</span>
+            <span className="truncate">{madeWhen(shown, now)}</span>
           </>
         )}
         <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
@@ -228,7 +230,7 @@ export function Player(props: {
                 {outputs.map((o) => (
                   <DropdownMenuItem key={o.name} onSelect={() => props.onPick(o.name)}>
                     <Check className={cn(o !== shown && "invisible")} aria-hidden />
-                    {kindSaid(o)}, {madeWhen(o)}
+                    {kindSaid(o)}, {madeWhen(o, now)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

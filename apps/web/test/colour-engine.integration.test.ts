@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab on the real workspace server and engine (#552), with a
@@ -74,7 +74,7 @@ const centre = (page: Page, selector: string) =>
     const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
     return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   })()`);
-const IDLE = `!document.querySelector("#dock-panel [role=status]")`;
+const IDLE = SETTLED;
 const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
 /** The look picked, by its button's title. */
 const look = (name: string) =>
@@ -132,6 +132,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       await shot("colour-engine-1-before.png");
 
       await page.click("S-Log3", "#dock-panel button");
+      await saveGrade(page);
       await page.until(`document.querySelector('[aria-label="Clip 1, log, graded"]')`, 20_000);
       expect(await gradeSaved()).toEqual({ name: "grade", input: "slog3" });
       await page.until(IDLE);
@@ -139,11 +140,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
 
       await page.click("Warm film", "#dock-panel button");
       await page.until(look("Warm film"));
+      await saveGrade(page);
       await page.until(IDLE, 20_000);
       expect(await gradeSaved()).toEqual({ name: "grade", input: "slog3", look: "warm-film" });
       await shot("colour-engine-3-look.png");
 
-      // The gain wheel dragged towards red, saved when it's let go.
+      // The gain wheel dragged towards red, then saved.
       await page.click("Wheels", '#dock-panel [role="tab"]');
       await page.until(`document.querySelector('[data-wheel="gain"]')`);
       const at = await centre(page, '[data-wheel="gain"]');
@@ -151,6 +153,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       await page.mouse("down", at.x, at.y);
       for (const dx of [10, 20, 30, 40]) await page.mouse("move", at.x + dx, at.y);
       await page.mouse("up", at.x + 40, at.y);
+      await saveGrade(page);
       await page.until(IDLE, 20_000);
       await page.until(`!!document.querySelector('[aria-label="Gain red"]')`);
       const wheel = await gradeSaved();

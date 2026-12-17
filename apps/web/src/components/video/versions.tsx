@@ -2,6 +2,7 @@ import type { Changed, Thread, ThreadVideo, VersionInfo } from "@mockingbird/wir
 import { CircleCheck, History } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { ago, echoes, UNSAVED } from "@/lib/video";
 import { Button } from "../ui/button";
@@ -31,7 +32,7 @@ export const Versions = memo(function Versions(props: {
 }) {
   const { thread, video } = props;
   const w = useWorkspace();
-  const [asking, setAsking] = useState<{ kind: "back"; version: VersionInfo } | { kind: "keep" }>();
+  const [asking, setAsking] = useState<Asking>();
   const [comparing, setComparing] = useState<Changed>();
   const busy = thread.running;
   const { replaces } = video;
@@ -127,47 +128,70 @@ export const Versions = memo(function Versions(props: {
         </div>
       )}
       <Compare change={comparing} onClose={() => setComparing(undefined)} />
-      <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(undefined)}>
-        <DialogContent>
-          <div className="grid gap-1.5 pr-6">
-            <DialogTitle>
-              {asking?.kind === "keep" ? "Keep this version?" : "Go back to this version?"}
-            </DialogTitle>
-            <DialogDescription>
-              {asking?.kind !== "keep"
-                ? "This thread's copy of the video goes back to how it was then. Nothing is lost: going back is saved as a new version."
-                : replaces
-                  ? `The video's current version, "${replaces.title}", saved ${ago(replaces.at)}, is newer than this thread's start. This thread's edit takes its place. That version stays in the video's versions.`
-                  : "This thread's edit becomes the video's current one. The one it replaces stays in its versions."}
-            </DialogDescription>
-          </div>
-          {asking?.kind === "keep" && replaces && replaces.changes.length > 0 && (
-            <section aria-label="What keeping changes" className="grid gap-2">
-              <h3 className="text-sm font-medium">What changes in the video</h3>
-              <ul className="grid max-h-[50vh] gap-3 overflow-y-auto">
-                {replaces.changes.map((c, n) => (
-                  // As in a version: no ids, and the order never changes.
-                  // biome-ignore lint/suspicious/noArrayIndexKey: as above.
-                  <li key={n} className="grid gap-1.5">
-                    <Pictures change={c} />
-                    <p className="text-sm">{c.text}</p>
-                    <Stale change={c} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button variant="ghost">Cancel</Button>
-            </DialogClose>
-            <Button onClick={confirm}>{asking?.kind === "keep" ? "Keep it" : "Go back"}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <Ask
+        asking={asking}
+        replaces={replaces}
+        onClose={() => setAsking(undefined)}
+        onConfirm={confirm}
+      />
     </div>
   );
 });
+
+export type Asking = { kind: "back"; version: VersionInfo } | { kind: "keep" };
+
+/** Asks before keeping the thread's edit in the video, or going back to a version. */
+export function Ask(props: {
+  asking?: Asking;
+  replaces: ThreadVideo["replaces"];
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { asking, replaces } = props;
+  const now = useNow();
+  return (
+    <Dialog open={!!asking} onOpenChange={(open) => !open && props.onClose()}>
+      <DialogContent>
+        <div className="grid gap-1.5 pr-6">
+          <DialogTitle>
+            {asking?.kind === "keep" ? "Keep this version?" : "Go back to this version?"}
+          </DialogTitle>
+          <DialogDescription>
+            {asking?.kind !== "keep"
+              ? "This thread's copy of the video goes back to how it was then. Nothing is lost: going back is saved as a new version."
+              : replaces
+                ? `The video's current version, "${replaces.title}", saved ${ago(replaces.at, now)}, is newer than this thread's start. This thread's edit takes its place. That version stays in the video's versions.`
+                : "This thread's edit becomes the video's current one. The one it replaces stays in its versions."}
+          </DialogDescription>
+        </div>
+        {asking?.kind === "keep" && replaces && replaces.changes.length > 0 && (
+          <section aria-label="What keeping changes" className="grid gap-2">
+            <h3 className="text-sm font-medium">What changes in the video</h3>
+            <ul className="grid max-h-[50vh] gap-3 overflow-y-auto">
+              {replaces.changes.map((c, n) => (
+                // As in a version: no ids, and the order never changes.
+                // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+                <li key={n} className="grid gap-1.5">
+                  <Pictures change={c} />
+                  <p className="text-sm">{c.text}</p>
+                  <Stale change={c} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="ghost">Cancel</Button>
+          </DialogClose>
+          <Button onClick={props.onConfirm}>
+            {asking?.kind === "keep" ? "Keep it" : "Go back"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function Card(props: {
   version: VersionInfo;
@@ -179,6 +203,7 @@ function Card(props: {
   const { version: v } = props;
   const [all, setAll] = useState(false);
   const changes = all ? v.changes : v.changes.slice(0, SHOWN);
+  const now = useNow();
   return (
     <li className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground">
       <div className="flex min-w-0 items-baseline gap-2">
@@ -186,7 +211,7 @@ function Card(props: {
         {/* The thread's own newest, and the one the video is: not always the same (#441). */}
         {props.latest && <Badge>Latest</Badge>}
         {props.inVideo && <Badge>In the video</Badge>}
-        <span className="shrink-0 text-xs text-muted-foreground">{ago(v.at)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{ago(v.at, now)}</span>
       </div>
       <ul className="grid gap-3">
         {changes.map((c, n) => (
