@@ -564,8 +564,7 @@ The export carries:
 - inserts on video tracks above the clips, from where a trim left them;
 - texts, as Basic Title titles in FCPXML and markers in OTIO;
 - sounds on their own audio tracks, with their volume in FCPXML (OTIO has
-  no standard gain, so its export lists the volumes as left out);
-- in OTIO, speed changes and J and L cuts too.
+  no standard gain, so its export lists the volumes as left out).
 
 What an editor can't take this way is listed in the reply, so it can be
 redone there. Before choosing a format, these are what to rebuild after
@@ -574,7 +573,8 @@ either export: effects (grades, keys, masks), adjustment layers, framing
 (they come in full frame), generated music beds, the word captions and
 ducking. FCPXML also leaves out speed changes and J and L cuts, which OTIO
 keeps; OTIO leaves out sound volumes, and a transition with no room for it
-in the clips beside it (picture or sound) comes in as a cut.
+in the clips beside it (picture or sound) comes in as a cut. The reply names
+a file a clip or insert runs past the end of, and by how much (#651).
 
 Checked on a three-clip project with a dissolve, a 2x clip with a J cut, two
 titles, an insert and a sound: OpenTimelineIO 0.18.1 read the `.otio`, and
