@@ -14,6 +14,7 @@ import type {
   ThreadChange,
 } from "@mockingbird/wire";
 import { type AgentsView, describe } from "./agents.ts";
+import { choices } from "./choices.ts";
 import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
@@ -101,64 +102,7 @@ export function api(
     return t;
   };
 
-  /** The agent, model and effort a thread is set to: checked against what the agent offers. */
-  const settings = (b: NewThread, fallback?: string) => {
-    const infos = ctx.agents.map(describe);
-    const agent = b.agent ?? fallback ?? (infos.find((a) => a.ready) ?? infos[0])?.id;
-    const info = infos.find((a) => a.id === agent);
-    if (!info) throw new Refuse(400, "That agent isn't on this computer. Pick another one.");
-    if (b.effort !== undefined && !info.efforts.includes(b.effort)) {
-      throw new Refuse(400, `${info.name} can't work at that effort. Pick another one.`);
-    }
-    // An agent that lists no models takes any name; one that lists them takes only those (#428).
-    const { models } = info;
-    if (
-      b.model !== undefined &&
-      (typeof b.model !== "string" || (models.length > 0 && !models.includes(b.model)))
-    ) {
-      throw new Refuse(400, "Pick a model from the list.");
-    }
-    return { agent: info.id, model: b.model, effort: b.effort };
-  };
-
-  /** The agent, model and effort picked last on any thread, by project (#570). */
-  type Pick = { agent: string; model?: string; effort?: string; at: number };
-  const picks = (): Record<string, Pick> => {
-    try {
-      return JSON.parse(ws.setting("picks") ?? "{}");
-    } catch {
-      return {};
-    }
-  };
-
-  /**
-   * What was picked last sets a new conversation, in this project and else anywhere, then
-   * what the conversation used last, while that agent is still installed. Nothing here
-   * names an agent (#413).
-   */
-  const inherited = (projectId: string): NewThread => {
-    const infos = ctx.agents.map(describe);
-    const ready = (t: { agent: string } | undefined) =>
-      !!t && infos.some((a) => a.id === t.agent && a.ready);
-    const picked = picks();
-    const all = ws.threads();
-    const last = [
-      picked[projectId],
-      Object.values(picked).sort((a, b) => b.at - a.at)[0],
-      all.find((t) => t.projectId === projectId && ready(t)),
-      all.find(ready),
-    ].find(ready);
-    const info = infos.find((a) => a.id === last?.agent);
-    if (!last || !info) return {};
-    // A model or effort the agent has stopped offering is left to its own default.
-    const model = last.model && (!info.models.length || info.models.includes(last.model));
-    const effort = last.effort && info.efforts.includes(last.effort as Effort);
-    return {
-      agent: last.agent,
-      ...(model && { model: last.model }),
-      ...(effort && { effort: last.effort as Effort }),
-    };
-  };
+  const { settings, inherited, picked } = choices(ctx);
 
   async function change(path: string, body: unknown): Promise<unknown> {
     const b = (body ?? {}) as Record<string, unknown>;
@@ -286,11 +230,7 @@ export function api(
           ...(otherAgent && { session: null }),
         });
         // What's picked on any thread, old or new, is what the next one starts with (#570).
-        const now = ws.thread(t.id);
-        if (now) {
-          const pick = { agent: now.agent, model: now.model, effort: now.effort, at: Date.now() };
-          ws.setSetting("picks", JSON.stringify({ ...picks(), [t.projectId]: pick }));
-        }
+        picked(t.id);
         turns.forget(t.id);
       }
       if (c.title !== undefined) {

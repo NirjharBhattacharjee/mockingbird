@@ -3,11 +3,12 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
+import { cameIn, noteCameIn } from "./came-in.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { type Probed, read, seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
-import { kindOf as renderKind, render, renders, same, saving, send, titleOf } from "./renders.ts";
+import { render, kindOf as renderKind, renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 import { usedBy, usedNow } from "./uses.ts";
@@ -84,28 +85,14 @@ const and = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 export function files(ctx: Context & { home: string }) {
-  /**
-   * When each library file came in, by its path, as the server saw it (#570): a rename keeps it.
-   * A file brought in some other way goes by when its entry last changed.
-   */
-  const key = (p: WorkspaceProject) => `library-at:${p.id}`;
-  const cameIn = (p: WorkspaceProject): Record<string, number> => {
-    try {
-      return JSON.parse(ctx.ws.setting(key(p)) ?? "{}");
-    } catch {
-      return {};
-    }
-  };
-  const noteCameIn = (p: WorkspaceProject, change: (m: Record<string, number>) => void) => {
-    const m = cameIn(p);
-    change(m);
-    ctx.ws.setSetting(key(p), JSON.stringify(m));
-  };
+  const came = (p: WorkspaceProject) => cameIn(ctx.ws, p.id);
+  const note = (p: WorkspaceProject, change: (m: Record<string, number>) => void) =>
+    noteCameIn(ctx.ws, p.id, change);
 
   async function list(p: WorkspaceProject): Promise<Library> {
     const at = (what: string, key: string, value: string) =>
       `/api/projects/${enc(p.id)}/library/${what}?${key}=${enc(value)}`;
-    const came = cameIn(p);
+    const since = came(p);
     const items = held(p.dir).map(async (i) => {
       const url = at("file", "path", i.path);
       const seen = i.kind === "footage" || i.kind === "pictures";
@@ -115,7 +102,7 @@ export function files(ctx: Context & { home: string }) {
         kind: i.kind,
         name: i.name,
         bytes: i.bytes,
-        at: came[i.path] ?? i.at,
+        at: since[i.path] ?? i.at,
         url,
         // ffmpeg's still doesn't read a drawing, and the browser draws one at any size.
         ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
@@ -217,14 +204,14 @@ export function files(ctx: Context & { home: string }) {
       const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
       throw new Refuse(409, `${name} can't be ${doing} while ${by} it.`);
     }
-    const at = cameIn(p)[path as string] ?? lstatSync(here).ctimeMs;
+    const at = came(p)[path as string] ?? lstatSync(here).ctimeMs;
     let to: string | false = false;
     if (what === "remove") remove(here, name);
     else {
       to = rename(here, name, b.to);
       if (!to) return {};
     }
-    noteCameIn(p, (m) => {
+    note(p, (m) => {
       delete m[path as string];
       if (to) m[`${dirname(path as string)}/${to}`] = at;
     });
@@ -316,7 +303,11 @@ export function files(ctx: Context & { home: string }) {
           if (seen) seed(join(p.dir, done.path), seen);
           const already = had.has(done.path);
           had.add(done.path);
-          if (!already) noteCameIn(p, (m) => void (m[done.path.split(sep).join("/")] = Date.now()));
+          if (!already) {
+            note(p, (m) => {
+              m[done.path.split(sep).join("/")] = Date.now();
+            });
+          }
           return {
             file: source,
             kind: done.kind,
