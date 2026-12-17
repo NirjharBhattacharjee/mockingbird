@@ -279,7 +279,7 @@ export function hand(
   const saved = (t: WorkspaceThread, v: Video) => {
     saveVersion(t.dir);
     ctx.changed();
-    drafts.start(t.id, t.dir, v);
+    drafts.after(t.id, t.dir, v);
   };
 
   return {
