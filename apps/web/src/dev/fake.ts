@@ -234,10 +234,15 @@ export function fake(
       if (find(id).running) {
         throw new Error("The agent is still working in this thread. Wait for it, or stop it.");
       }
+      // As the daemon does, only the first message names the thread.
+      const first = !(items.get(id) ?? []).some((i) => i.kind === "user");
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, {
         running: true,
-        title: /^New thread( \d+)?$/.test(find(id).title) ? s.text.slice(0, 48) : find(id).title,
+        title:
+          first && /^New thread( \d+)?$/.test(find(id).title)
+            ? s.text.slice(0, 48)
+            : find(id).title,
       });
       reply(
         id,

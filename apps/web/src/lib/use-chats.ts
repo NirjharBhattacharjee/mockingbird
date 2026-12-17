@@ -11,16 +11,19 @@ import { forget, type Surface, type Surfaces, surface, visible } from "./surface
  */
 export function useNewChat(project: Project, then: (s: Surface) => void) {
   const w = useWorkspace();
-  const [made, setMade] = useState<string>();
-  const listed = !!made && project.threads.some((t) => t.id === made);
+  // Every chat made and not yet listed: two made in quick succession each get their tab.
+  const [made, setMade] = useState<string[]>([]);
+  const listed = made.filter((id) => project.threads.some((t) => t.id === id));
+  const key = listed.join(" ");
   useEffect(() => {
-    if (!made || !listed) return;
-    setMade(undefined);
-    then(surface("chat", project.id, made));
-  }, [made, listed, then, project.id]);
+    if (!key) return;
+    const ids = key.split(" ");
+    setMade((m) => m.filter((id) => !ids.includes(id)));
+    for (const id of ids) then(surface("chat", project.id, id));
+  }, [key, then, project.id]);
   return async () => {
     const r = await w.run(() => w.t.newThread(project.id, { side: true }));
-    if (r) setMade(r.thread);
+    if (r) setMade((m) => [...m, r.thread]);
   };
 }
 

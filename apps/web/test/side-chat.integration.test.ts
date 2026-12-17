@@ -57,6 +57,8 @@ const shot = async (page: Page, name: string) => {
 
 /** A new side chat from the picker's S, and a message sent in it. */
 async function chat(page: Page, text: string) {
+  // The side panel is mounted again once the video has loaded, which shuts a picker opened before.
+  await page.until(LOADED);
   const before = await page.eval<number>(`${TABS}.length`);
   await page.eval(PLUS);
   // S from the page, as when the keyboard is on nothing in particular.
@@ -246,6 +248,46 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
       await page.until(`document.querySelector("[data-picker]")`);
       await page.eval(S);
       await page.until(`${TABS}.length === 3 && ${PANEL}?.querySelector("#side-message")`);
+    } finally {
+      await chrome.close();
+      await server.stop();
+    }
+  }, 60_000);
+
+  test("two side chats made before either is listed each get a tab", async () => {
+    const server = await serve(join(root, "home-two"));
+    const chrome = await launch();
+    try {
+      const page = await chrome.open("about:blank");
+      await page.view({ width: 1440, height: 900 });
+      await page.goto(server.url);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      await page.click("New project");
+      await page.type('[role="dialog"] input', "Two film");
+      await page.click("Create", '[role="dialog"] button');
+      await page.until(`document.querySelector("#side-tabs")`);
+      await page.until(LOADED);
+      // Both answers are held until both were asked, then arrive together.
+      await page.eval(`(() => {
+        const real = window.fetch;
+        let asked = 0;
+        let release;
+        const both = new Promise((r) => (release = r));
+        window.fetch = async (url, o) => {
+          const r = await real(url, o);
+          if (!(String(url).endsWith("/threads") && String(o?.body).includes('"side":true'))) return r;
+          if (++asked === 2) release();
+          await both;
+          return r;
+        };
+      })()`);
+      const S = `document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "s" }))`;
+      for (let i = 0; i < 2; i++) {
+        await page.eval(PLUS);
+        await page.until(`document.querySelector("[data-picker]")`);
+        await page.eval(S);
+      }
+      await page.until(`${TABS}.length === 4`);
     } finally {
       await chrome.close();
       await server.stop();
