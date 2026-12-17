@@ -4,7 +4,6 @@
  * Oklab and back. A colour they push out of gamut has its chroma reduced
  * until it fits, so its hue holds instead of clipping channel by channel.
  */
-
 import {
   displayToOklab,
   hueDelta,

@@ -245,16 +245,16 @@ export function Player(props: {
   );
 }
 
-/**
- * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
- * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
- */
 /** "1080 / 1920" as a number. */
 const ratio = (shape: string) => {
   const [w, h] = shape.split("/").map(Number);
   return w && h ? w / h : undefined;
 };
 
+/**
+ * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
+ * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
+ */
 function Making({
   fraction,
   full,

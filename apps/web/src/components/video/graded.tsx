@@ -38,9 +38,11 @@ export function Graded(props: {
   shape?: number;
   controls: boolean;
 }) {
-  const [aspect, setAspect] = useState<number>();
+  const [shot, setShot] = useState<{ src: string; a: number }>();
   const live = useLive(props.tl, props.time ?? 0, props.grade, !!props.playing);
   const src = props.compare ? props.before : props.graded;
+  // The last image's aspect is only this one's once this one has loaded.
+  const aspect = shot && shot.src === src ? shot.a : undefined;
   const still = !props.playing && !!props.graded && !!src;
   const moving = !!props.playing && live.ready;
   const r = props.shape;
@@ -66,7 +68,7 @@ export function Graded(props: {
       }
       onLoad={(e) => {
         const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-        if (w && h) setAspect(w / h);
+        if (w && h && src) setShot({ src, a: w / h });
       }}
     />
   );

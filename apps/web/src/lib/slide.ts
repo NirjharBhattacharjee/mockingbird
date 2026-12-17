@@ -25,6 +25,11 @@ export function useSlide(ref: RefObject<HTMLElement | null>, picked: boolean) {
       const r = el.getBoundingClientRect();
       // A row taken out of the page has no place to slide from.
       if (r.height) last = r.top;
+      // Only the row picked in this same commit slides from it: a row let go with none picked, or
+      // unmounted, leaves nothing for a later pick.
+      queueMicrotask(() => {
+        last = undefined;
+      });
     };
   }, [picked, ref]);
 }
