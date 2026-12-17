@@ -62,13 +62,13 @@ export const Versions = memo(function Versions(props: {
     <div className="grid gap-3" data-versions={video.versions.length}>
       <h2 className="sr-only">Review</h2>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg bg-muted p-0.5">
+        <div role="tablist" aria-label="What to show" className="flex rounded-lg bg-muted p-0.5">
           {(["changes", "history"] as const).map((v) => (
             <button
               key={v}
               type="button"
-              // Not aria-pressed: that's a picked bar's, which the timeline's tests count.
-              aria-current={view === v || undefined}
+              role="tab"
+              aria-selected={view === v}
               onClick={() => setPicked(v)}
               className={cn(
                 "rounded-md px-3 py-1 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -114,6 +114,11 @@ export const Versions = memo(function Versions(props: {
               <ChangeRow key={n} change={c} />
             ))}
           </ul>
+        ) : video.unsaved ? (
+          // The engine sends no changes while there's unsaved work, which isn't "nothing differs".
+          <p className="text-sm text-muted-foreground">
+            What changes shows once the agent's work is saved.
+          </p>
         ) : (
           !video.current && (
             <p className="text-sm text-muted-foreground">Nothing differs from the video now.</p>
@@ -123,7 +128,8 @@ export const Versions = memo(function Versions(props: {
         <ol aria-label="History">
           {rows.map((r, n) => (
             <HistoryRow
-              key={r[0]?.id}
+              // By the oldest, which a new save of the same name doesn't change: an open fold stays open.
+              key={r.at(-1)?.id}
               versions={r}
               latest={n === 0}
               inVideo={video.inVideo}

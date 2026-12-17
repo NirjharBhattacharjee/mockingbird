@@ -68,7 +68,9 @@ export type Known = {
  * None while the project has unsaved work, which no version holds. Work a failed
  * save left unsaved counts: keeping saves it first. The project's history is
  * walked once, and the thread's only when an answer needs it and `known` hasn't
- * got it (#585, #619). `top` is the project's latest version: the video now (#666).
+ * got it (#585, #619). `top` is the project's latest
+ * version, the video now (#666): unsaved work in the project folder isn't in it, so
+ * isn't in `against`.
  */
 export function keeping(
   dir: string,

@@ -160,6 +160,11 @@ export function fakeVideo(o: {
       // With `?fake&long`, a thread like the owner's: 50 versions, most of them one slider's moves (#666).
       const long = new URLSearchParams(globalThis.location?.search).has("long");
       if (thread === "t2" && long) v.versions = fifty(now);
+      // With `?fake&unsaved`, work the agent hasn't saved: the engine says no changes then (#666).
+      if (thread === "t2" && new URLSearchParams(globalThis.location?.search).has("unsaved")) {
+        v.unsaved = true;
+        delete v.against;
+      }
       if (thread === "t6") {
         // A look board is the newest render, and of no video's timeline (#420).
         const board = { name: "videos/Episode 12/look-board-1.mp4", url: "", bytes: 1 };
