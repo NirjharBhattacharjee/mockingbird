@@ -39,11 +39,24 @@ export const folderOf = (kind: Kind) => (kind === "footage" ? "footage" : join("
  */
 const hashes = new Map<string, Promise<string>>();
 
-/** The SHA-1 of the whole file, read a piece at a time so the server isn't held. */
-function hashOf(file: string): Promise<string> {
+/**
+ * `file`'s key in `hashes`, or undefined when its disk can't tell one version of it from
+ * another: one that says 0 for the inode or the change time (#619).
+ */
+function keyOf(file: string): string | undefined {
   const s = statSync(file);
-  const key = [realpathSync(file), s.ino, s.ctimeMs, s.mtimeMs, s.size].join("\0");
-  let h = hashes.get(key);
+  if (!s.ino || !s.ctimeMs) return;
+  return [realpathSync(file), s.ino, s.ctimeMs, s.mtimeMs, s.size].join("\0");
+}
+
+/**
+ * The SHA-1 of the whole file, read a piece at a time so the server isn't held. A hash is
+ * kept only if the file's key is the same once it's read: on a disk whose inode or change
+ * time moves by itself, every hash is read again.
+ */
+function hashOf(file: string): Promise<string> {
+  const key = keyOf(file);
+  let h = key ? hashes.get(key) : undefined;
   if (!h) {
     h = (async () => {
       const sha = createHash("sha1");
@@ -51,9 +64,18 @@ function hashOf(file: string): Promise<string> {
         sha.update(chunk);
       return sha.digest("hex");
     })();
-    // ponytail: never trimmed; a key and a hash per file brought in while the server runs.
-    hashes.set(key, h);
-    h.catch(() => hashes.delete(key));
+    if (key) {
+      // ponytail: never trimmed; a key and a hash per file brought in while the server runs.
+      hashes.set(key, h);
+      const drop = () => hashes.delete(key);
+      h.then(() => {
+        try {
+          if (keyOf(file) !== key) drop();
+        } catch {
+          drop(); // gone since
+        }
+      }, drop);
+    }
   }
   return h;
 }
