@@ -8,6 +8,13 @@ import { type Transfer, transferOf } from "./hdr.ts";
 export const even = (n: number) => Math.trunc(n / 2) * 2;
 
 /**
+ * Square pixels at the width the picture is shown at. Every clip starts with
+ * it: concat refuses clips whose pixel shapes differ, and crops then measure
+ * the picture as it's seen.
+ */
+export const SQUARE = "scale='trunc(iw*sar/2)*2':ih,setsar=1";
+
+/**
  * A path as a filter option inside a graph, escaped at both levels ffmpeg
  * parses: the option value (`\`, `'`, `:`), then the graph (`\`, `'`, `[`, `]`,
  * `,`, `;`). Quoting it instead breaks on an apostrophe: `O'Brien.cube`.
@@ -106,6 +113,17 @@ export async function probe(path: string): Promise<{
     side: Math.min(width, height),
     size: `${width}x${height}`,
   };
+}
+
+/**
+ * What `scopes` reads the picture through, `grade` alone and `sdr` with an
+ * HDR source's tone map (`toSdr`) first: with a grade, square pixels before
+ * it, in render's order, so finishing sized for the picture's width (grain,
+ * bloom, halation) is measured at the size render gives it (#574).
+ */
+export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; sdr?: string } {
+  const squared = grade && `${SQUARE},${grade}`;
+  return { grade: squared, sdr: [toSdr, squared].filter(Boolean).join(",") || undefined };
 }
 
 /**

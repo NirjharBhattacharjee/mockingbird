@@ -2,7 +2,8 @@ import { basename } from "node:path";
 import { checkGrade, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded, gradeLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
-import { LOOKS, userLuts } from "../guide.ts";
+import { lutsWith } from "../colour/library.ts";
+import { LOOKS } from "../guide.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -53,7 +54,8 @@ export function stillGrade(url: URL): string | undefined {
   // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
   const w = Math.round(Number(url.searchParams.get("w") ?? 480));
   return graded(g, LOOKS, {
-    luts: userLuts(),
+    // A match not kept yet has its LUT with the pending ones.
+    luts: lutsWith(g.lut),
     width: Math.round((w * 1.5) / 2) * 2,
     tag: "s",
   });
@@ -71,7 +73,7 @@ export function lutOf(req: Request, url: URL): Response {
   if (!g) throw new Refuse(400, "A LUT needs a grade.");
   let file: string;
   try {
-    file = gradeLut(g, LOOKS, undefined, userLuts());
+    file = gradeLut(g, LOOKS, undefined, lutsWith(g.lut));
   } catch (e) {
     throw new Refuse(400, `That grade can't be baked: ${e instanceof Error ? e.message : e}.`);
   }

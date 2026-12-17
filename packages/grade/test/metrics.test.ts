@@ -197,6 +197,19 @@ test("banding reads a stretched dark gradient as starved levels (#578)", () => {
   expect(banding([16, 16, 40, 40, 90, 90])).toBeNaN();
 });
 
+test("banding doesn't read a gradient's thin dark tail as a starved level (#574)", () => {
+  // Blacks that thin out over three levels, the 1st percentile on the last
+  // of them, then 30 full levels: no gap anywhere, so no banding.
+  const level = (code: number, n: number) => Array<number>(n).fill(code);
+  const codes = [
+    ...level(21, 200),
+    ...level(22, 500),
+    ...level(23, 500),
+    ...Array.from({ length: 30 }, (_, k) => level(24 + k, 3300)).flat(),
+  ];
+  expect(banding(codes)).toBe(0);
+});
+
 test("chroma lost counts vivid colour that went grey (#578)", () => {
   const blue = Array.from({ length: 300 }, (_, i) => (i % 3 === 2 ? 0.7 : 0.15));
   const grey = Array.from({ length: 300 }, () => 0.3);

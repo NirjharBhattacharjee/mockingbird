@@ -4,7 +4,7 @@ import { GRADE_DEFAULTS, MATCH_RANGES } from "@mockingbird/grade";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
 import type { ColourInfo, ColourReference, MatchAsk, Matched } from "@mockingbird/wire";
-import { listLuts } from "../colour/library.ts";
+import { listLuts, pendingLuts } from "../colour/library.ts";
 import { matchFiles } from "../colour/match.ts";
 import { userLuts } from "../guide.ts";
 import { gradeOf } from "./grade.ts";
@@ -204,6 +204,8 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
             reference: { path: join(dir, reference.path) },
             clip: { path, from: clip.from, to: clip.to },
             base: gradeOf(clip) ?? GRADE_DEFAULTS,
+            // Not the library until the grade is kept (`gradeOp`).
+            luts: pendingLuts(),
             ...(strength !== undefined && { options: { strength } }),
           })
           .then(({ cube: _, lutPath: __, ...result }): Matched => result),

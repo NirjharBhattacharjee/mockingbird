@@ -12,7 +12,7 @@
 import { gradePixel } from "./bake.ts";
 import { type Fit, fitStages, gradeAll, skinBump, some } from "./balance.ts";
 import { type BalanceRead, readBalance, SKIN_FULL } from "./balance-read.ts";
-import { hueDelta, luma } from "./colour.ts";
+import { hueDelta, luma, SKIN_MIN } from "./colour.ts";
 import { type Footage, footage, footageStats } from "./footage.ts";
 import {
   GRADE_DEFAULTS,
@@ -22,7 +22,17 @@ import {
   type Samples,
 } from "./index.ts";
 import type { V3 } from "./inputs.ts";
-import { banding, chromaLost } from "./metrics.ts";
+import {
+  type Read,
+  type RegionRead,
+  readRegions,
+  regionDistance,
+  regionsOf,
+  skinGap,
+  WHEEL_KEYS,
+  wheels,
+} from "./match-region.ts";
+import { banding, chromaLost, compare } from "./metrics.ts";
 
 /** Most starved levels a grade may leave in the clip's dark gradients (`banding`): about a slope of 1.25. */
 export const BANDING_MAX = 0.2;
@@ -68,7 +78,11 @@ const clampTo = (k: GradeNumber, v: number) =>
 const r4 = (v: number) => Number(v.toFixed(4));
 
 /** The stages toward `ref`, in a colourist's order; `true` marks one that moves tone. */
-function stages(ref: BalanceRead, darkShare: number): [string, Fit, boolean][] {
+function stages(
+  ref: BalanceRead,
+  regions: RegionRead,
+  darkShare: number,
+): [string, Fit<Read>, boolean][] {
   /** Red and blue gains that bring the channel means onto the reference's, against green. */
   const whiteBalance: Fit = (cur, now) => {
     const ratio = (k: number) => (ref.means[k] as number) / Math.max(1e-6, cur.means[k] as number);
@@ -117,6 +131,7 @@ function stages(ref: BalanceRead, darkShare: number): [string, Fit, boolean][] {
     ["median", median, true],
     ["white balance", whiteBalance, false],
     ["colourfulness", saturation, true],
+    ["zone colour", wheels(regions), true],
     ["skin", skin, false],
   ];
 }
@@ -187,7 +202,17 @@ export type GlobalMatch = {
 /** Settings that move `clip` (as read through its correction) toward `reference`'s global numbers. */
 export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   const px = some(clip);
-  const target = readBalance(some(reference));
+  const refPx = some(reference);
+  // Skin is the pixels that were skin as read, followed through each try.
+  const withRegions = (b: BalanceRead, regions: RegionRead): Read => {
+    const s = regions.skin;
+    const skin = s && s.share >= SKIN_MIN ? { share: s.share, hue: s.hue } : undefined;
+    return { ...b, skin, regions };
+  };
+  const clipRegions = regionsOf(px);
+  const regions = readRegions(refPx, regionsOf(refPx));
+  const target = withRegions(readBalance(refPx), regions);
+  const read = (rgb: Float64Array) => withRegions(readBalance(rgb), readRegions(rgb, clipRegions));
   const ft = { reference: footage(footageStats(reference)), clip: footage(footageStats(clip)) };
   const kinds = [ft.reference.kind, ft.clip.kind];
   // Log against Rec.709 is a missing conversion, not a grade. Ambiguous is
@@ -210,21 +235,51 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   // Each try must not band. Greying is judged on the whole chain, since a
   // later stage (colourfulness) can give back what an earlier one (a warmer
   // white balance on a blue suit) took; only if the chain greys is each try held to it.
-  const fit = (strict: boolean) =>
+  const fit = (strict: boolean, withWheels: boolean) =>
     fitStages(
       (g) => gradeAll(px, { ...GRADE_DEFAULTS, ...g }),
-      stages(target, darkShare(px))
-        .filter(([, , moves]) => tone || !moves)
+      stages(target, regions, darkShare(px))
+        .filter(([name, , moves]) => (tone || !moves) && (withWheels || name !== "zone colour"))
         .map(([, f]) => f),
-      readBalance,
-      (r) => distance(target, r),
+      read,
+      (r) => distance(target, r) + regionDistance(regions, r.regions),
       (g) => {
         const full = { ...GRADE_DEFAULTS, ...g };
         if (bandsUnder(dark, (c) => gradePixel(c, full)) > limit) return false;
         return !strict || lost(g) <= LOST_MAX;
       },
     );
-  let settings = fit(false);
-  if (lost(settings) > LOST_MAX) settings = fit(true);
+  const best = (withWheels: boolean) => {
+    const loose = fit(false, withWheels);
+    return lost(loose) > LOST_MAX ? fit(true, withWheels) : loose;
+  };
+  let settings = best(true);
+  const sw = (g: Partial<Grade>) => {
+    const rgb = gradeAll(px, { ...GRADE_DEFAULTS, ...g });
+    return compare(
+      { rgb: Float32Array.from(rgb), width: rgb.length / 3, height: 1, shots: [0] },
+      reference,
+    ).sw;
+  };
+  const skinOff = (g: Partial<Grade>) =>
+    skinGap(regions, readRegions(gradeAll(px, { ...GRADE_DEFAULTS, ...g }), clipRegions));
+  // The wheels tint every pixel, so they're kept only if the whole picture
+  // lands closer with them and the face doesn't land further: on flat
+  // colours (bars) a wheel that warms the greys also greys the blue, and on
+  // a talking head one that warms the backdrop turns the face orange. The
+  // grade without them is fitted again, so skin's curves are fitted to it.
+  if (WHEEL_KEYS.some((k) => k in settings)) {
+    const global = best(false);
+    if (sw(settings) < sw(global) - 1e-6 && skinOff(settings) <= skinOff(global) + 1e-6)
+      notes.push(
+        "The background's shadows, midtones and highlights were matched apart too, with the colour wheels.",
+      );
+    else {
+      settings = global;
+      notes.push(
+        "The colour wheels were left out: they brought the clip no closer than the global match, or moved its skin further from the reference's.",
+      );
+    }
+  }
   return { settings, tone, footage: ft, notes };
 }

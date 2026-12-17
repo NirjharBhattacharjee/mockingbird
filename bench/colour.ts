@@ -23,12 +23,15 @@ import { LOOKS, userLuts } from "../apps/daemon/src/guide.ts";
 import { probe } from "../apps/daemon/src/inspect/probe.ts";
 import { samples } from "../apps/daemon/src/inspect/samples.ts";
 import { graded } from "../packages/grade/src/bake.ts";
+import { fromLch, SKIN_MIN } from "../packages/grade/src/colour.ts";
 import {
   GRADE_DEFAULTS,
   type Grade,
   type MatchResult,
   type Samples,
 } from "../packages/grade/src/index.ts";
+import type { V3 } from "../packages/grade/src/inputs.ts";
+import { readRegions, regionsOf } from "../packages/grade/src/match-region.ts";
 import { banding, chromaLost, compare } from "../packages/grade/src/metrics.ts";
 import { scoreScenes } from "../packages/grade/test/scenes.ts";
 
@@ -135,6 +138,19 @@ async function bandsOf(clip: Source, filter: string): Promise<[number, number]> 
   return [banding(was), banding(now)];
 }
 
+/** Skin as read, its pixels from `kinds` (the clip before the grade, so after it they're the same ones). */
+const skinOf = (s: Samples, kinds = regionsOf(s.rgb)) => {
+  const skin = readRegions(s.rgb, kinds).skin;
+  return skin && skin.share >= SKIN_MIN ? fromLch([0, skin.C, skin.hue]) : undefined;
+};
+
+/** The mean skin colour's distance (a and b, not lightness) to the reference's, before and after, in JNDs (ΔE_OK 0.02). */
+function skinGap(ref: V3 | undefined, [was, now]: (V3 | undefined)[]): string {
+  if (!(ref && was && now)) return "n/a";
+  const d = (c: V3) => Math.hypot(...c.map((v, k) => v - (ref[k] as number))) / 0.02;
+  return `${f(d(was))} → ${f(d(now))}`;
+}
+
 type Pair = { name: string; reference: Source; clip: Source };
 const TOS = { path: join(CACHE, "tos-720p.mov"), from: 172, to: 182 };
 const NASA = { path: join(CACHE, "nasa-fuhrmann.webm"), from: 30, to: 40 };
@@ -152,8 +168,10 @@ const pairs: Pair[] = [
 ];
 
 console.log("B. Reference match, the clip rendered through the match's grade\n");
-console.log("| Pair | Distance (JND) | Banding | Chroma lost | Time |");
-console.log("|---|---|---|---|---|");
+console.log(
+  "| Pair | Distance (JND) | Tone | Colour | Skin colour | Banding | Chroma lost | Time |",
+);
+console.log("|---|---|---|---|---|---|---|---|");
 const skipped: string[] = [];
 for (const p of pairs) {
   const missing = [p.reference, p.clip].map((s) => s.path).filter((path) => !existsSync(path));
@@ -173,8 +191,11 @@ for (const p of pairs) {
     colours(p.clip, filter),
   ]);
   const [bandBefore, bandAfter] = await bandsOf(p.clip, filter);
+  const [was, now] = [compare(before, ref), compare(after, ref)];
+  const kinds = regionsOf(before.rgb);
+  const skin = skinGap(skinOf(ref), [skinOf(before, kinds), skinOf(after, kinds)]);
   console.log(
-    `| ${p.name} | ${f(compare(before, ref).sw)} → ${f(compare(after, ref).sw)} | ${band(bandBefore)} → ${band(bandAfter)} | ${pct(chromaLost(before.rgb, after.rgb))} | ${f(seconds)} s |`,
+    `| ${p.name} | ${f(was.sw)} → ${f(now.sw)} | ${f(was.swTone)} → ${f(now.swTone)} | ${f(was.swColour)} → ${f(now.swColour)} | ${skin} | ${band(bandBefore)} → ${band(bandAfter)} | ${pct(chromaLost(before.rgb, after.rgb))} | ${f(seconds)} s |`,
   );
 }
 for (const s of skipped) console.log(`\nSkipped ${s}.`);
