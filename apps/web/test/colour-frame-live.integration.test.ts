@@ -17,8 +17,9 @@ import { buildPage, launch, type Page } from "./browser.ts";
 /**
  * The colour tab's live view and still against the render (#633), on one
  * graded log clip of colour bars tagged full range:
- * 1. the live view reads the file as video range, as the engine does, so a
- *    frame of it is the engine's still;
+ * 1. paused, a frame of the live view is the engine's still, for that file
+ *    and for a Rec.709 one tagged BT.601: the browser reads both as the
+ *    engine does;
  * 2. in a 9:16 render whose focus moves across, the live view, read while
  *    it plays, is the render's frame of that moment, and so is the still;
  * 3. with a split layout, the still and the live view are the render's two
@@ -71,6 +72,12 @@ const script: Script = function* (turn) {
     ...["-vf", "eq=contrast=0.55:brightness=0.12,format=yuv420p"],
     ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
     ...["-color_range", "pc", join(footage, "log.mp4")],
+  );
+  // Plain bars whose only odd tag is the YUV matrix: BT.601, where the engine reads BT.709.
+  ffmpeg(
+    ...["-f", "lavfi", "-i", "smptehdbars=size=1920x1080:rate=30:duration=4"],
+    ...["-vf", "format=yuv420p", "-colorspace", "smpte170m", "-color_primaries", "bt709"],
+    ...["-color_trc", "bt709", "-color_range", "tv", join(footage, "matrix.mp4")],
   );
   edit(projectFile(), [{ op: "add", type: "clip", path: "../../footage/log.mp4", from: 0, to: 4 }]);
   const grade = { name: "grade", input: "slog3", look: "teal-orange" };
@@ -136,6 +143,18 @@ const stillDiff = async (page: Page, name: string) => {
   return meanDiff(shown, rendered);
 };
 
+/** The live view paused at 2 s against the engine's still of the same frame, both whole. */
+const pausedDiff = async (page: Page) => {
+  await page.until(`document.querySelector("video").readyState >= 2`, 20_000);
+  await page.eval(`document.querySelector("video").currentTime = 2`);
+  await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
+  await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
+  await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
+  const live = await pixels(page, "canvas[data-live]", 160, 90);
+  const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
+  return meanDiff(live.rgb, still.rgb);
+};
+
 /** The live view read while it plays, against the render's frame of the same moment. */
 const liveDiff = async (page: Page) => {
   await page.eval(`document.querySelector("video").currentTime = 1`);
@@ -192,16 +211,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await page.eval(
         `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
       );
-      await page.eval(`document.querySelector("video").currentTime = 2`);
-      await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
-      await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
-      await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
-      const live = await pixels(page, "canvas[data-live]", 160, 90);
-      const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
-      diffs.range = meanDiff(live.rgb, still.rgb);
+      diffs.range = await pausedDiff(page);
 
-      // 2. 9:16, the focus moving from left to right over the clip.
+      // 2. The same with a Rec.709 file tagged BT.601 (smpte170m): only the YUV matrix differs.
+      const [log, matrix] = ["../../footage/log.mp4", "../../footage/matrix.mp4"] as const;
+      const look = (input: string) => ({ name: "grade", input, look: "teal-orange" });
       edit(projectFile(), [
+        { op: "relink", from: log, to: matrix },
+        { op: "set", id: "c1", effects: [look("rec709")] },
+      ]);
+      await reload(page);
+      await renderDraft(page);
+      diffs.matrix = await pausedDiff(page);
+
+      // 3. 9:16, the focus moving from left to right over the clip.
+      edit(projectFile(), [
+        { op: "relink", from: matrix, to: log },
+        { op: "set", id: "c1", effects: [look("slog3")] },
         { op: "set", size: "1080x1920" },
         {
           op: "set",
@@ -218,7 +244,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       diffs.movesStill = await stillDiff(page, "moves-still");
       diffs.movesLive = await liveDiff(page);
 
-      // 3. A split: the bars' left half on top, their right half under it.
+      // 4. A split: the bars' left half on top, their right half under it.
       edit(projectFile(), [
         {
           op: "set",
@@ -236,9 +262,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await chrome.close();
       await server.stop();
     }
-    // 5.90 on this Mac. The pinned Chrome decodes this file as video range already (its VideoFrame
-    // says so), so the range fix changes nothing here; a browser that follows the tag gets it fixed.
+    // Regression guards, not fixes: 5.90 and 2.81 on this Mac, as on the base. The pinned Chrome
+    // reads both files as the engine does: the full-range one as video range, the BT.601 one as BT.709.
     expect(diffs.range).toBeLessThan(7);
+    expect(diffs.matrix).toBeLessThan(4);
     for (const k of ["movesStill", "movesLive", "splitStill", "splitLive"]) {
       expect(diffs[k]).toBeLessThan(15);
     }
