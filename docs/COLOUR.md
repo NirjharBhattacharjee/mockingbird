@@ -125,14 +125,9 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
-in S-Gamut3 (the wider one) decodes a little off in hue. Every curve
-takes the file's code values, and a camera writes those as they are in a
-file tagged full range too, so a log input is always read as video range
-whatever its tag (`inputDecode`, #620): S-Log3's grey at code value 420
-decodes to 0.178 from either tag, where read by the tag a full-range file
-gave 0.186. The colour tab's live view is the browser's own decode, which
-follows the tag, so on a full-range log file it's off by that much until
-the still comes back.
+in S-Gamut3 (the wider one) decodes a little off in hue. A camera writes
+the curve's code values as they are under a full-range tag too, so log is
+read as video range whatever the tag (#620); the live view follows the tag.
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports it.
@@ -164,15 +159,10 @@ washed out, oversaturated), and the colour-bars fixture, all read Rec.709.
 maths makes a new file. A grade is baked once a process, keyed by its
 colour settings (not the finishing, which isn't in the LUT) and its library
 LUT's contents, so a LUT saved again under its name bakes again. The files
-are about 1 MB each (8 MB at 65 points), held to 256 MB like the render
-caches (least recently used first, never one used in the last hour; a LUT
-found again counts as used), trimmed after a render and, at most every 30
-s, while the colour tab asks for LUTs (#620). Two bakes of one grade at once
-each write their own part file; on Windows the second move fails with EPERM,
-and since the file it lost to has the same text, its part is dropped.
+are about 1 MB each (8 MB at 65 points), held to 256 MB (#620).
 
-`gradeFilter` puts it on the picture with the YUV matrix spelled out (Rec.2020
-for `applelog`, Rec.709 for the rest), at 16 bits a channel, and back to
+`gradeFilter` reads the picture as `inputDecode` says (Rec.2020 for
+`applelog`, Rec.709 for the rest), at 16 bits a channel, and back to
 BT.709 YUV, labelled so. A grade with a hue curve (`hueHue`, `hueSat` or
 `hueLuma`) bakes 65 points a side, read with tetrahedral interpolation; every
 other grade bakes 33, trilinear, so a render made before #560 doesn't change.

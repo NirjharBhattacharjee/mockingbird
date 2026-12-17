@@ -385,10 +385,9 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Music beds: a project's generated sounds | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator |
 | Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB; a draft's in `cache/segments-draft/`, held to 1 GB; their drawn caption lines in `cache/captions/`, held to 256 MB; whether a video's frames are on its stated rate, a byte a file, in `cache/grids/` | `render(project)`, and with `draft: true` |
 | Subject masks: MODNet's matte of a clip's stretch, as grey video | `~/.mockingbird/cache/masks/`, held to 512 MB | `render` with a `subject` mask |
-| Baked grades: each grade's LUT, 1 to 8 MB | `~/.mockingbird/cache/grades/`, held to 256 MB | `render`, `scopes`, `color_match` and the colour tab with a `grade` |
 | Renders, stills | beside the source, or a temp folder for stills | `render`, `motion`, `frames` |
 
-`MOCKINGBIRD_HOME` moves `~/.mockingbird`. A render cache folder over its cap loses its least recently used entries when a render ends, never one used in the last hour, since every thread's engine shares it; `install/cache.ts` has the sizes and why (#586). Words are never trimmed.
+`MOCKINGBIRD_HOME` moves `~/.mockingbird`. Baked grade LUTs, 1 to 8 MB each, are kept in `cache/grades/`, held to 256 MB (#620). A render cache folder over its cap loses its least recently used entries when a render ends, never one used in the last hour, since every thread's engine shares it; `install/cache.ts` has the sizes and why (#586). Words are never trimmed.
 
 ## 9. Everything is local
 
