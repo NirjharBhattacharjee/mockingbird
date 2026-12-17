@@ -9,12 +9,12 @@
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Compiled } from "./index.ts";
-import { left, past } from "./left.ts";
+import { left, past, ranged } from "./left.ts";
 
 /** What the engine measured of a source file. */
 export type Source = { seconds: number; video: boolean; audio: boolean; size: string; fps: number };
 
-type Placed = {
+export type Placed = {
   path: string;
   /** In the finished video, after transitions take half their length off each side. */
   at: number;
@@ -77,12 +77,6 @@ function placed(cut: Compiled, fps: number): Placed[] {
     return p;
   });
 }
-
-/** The source stretch each main clip and insert is written with. */
-const ranged = (cut: Compiled, main: Placed[]) => [
-  ...main,
-  ...cut.inserts.map((i) => ({ path: i.path, from: i.trimmed ?? 0, length: i.to - i.from })),
-];
 
 /**
  * Items laid in lanes, each lane in time order. An item goes one lane above
@@ -355,7 +349,7 @@ export function toOtio(
   return {
     text: `${JSON.stringify(timeline, null, 2)}\n`,
     left: left(cut, false, [
-      ...past(ranged(cut, main), fps, info),
+      ...past(ranged(cut, main, true), fps, info),
       ...(cuts
         ? [
             `${cuts} transitions longer than a clip beside them leaves room for (they come in as cuts)`,
@@ -529,5 +523,5 @@ export function toFcpxml(
     "</fcpxml>",
     "",
   ].join("\n");
-  return { text, left: left(cut, true, past(ranged(cut, main), den / num, info)) };
+  return { text, left: left(cut, true, past(ranged(cut, main, false), den / num, info)) };
 }

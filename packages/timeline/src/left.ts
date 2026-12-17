@@ -1,6 +1,6 @@
 /** What an export leaves out or can't promise, said plainly, for both writers. */
 import { basename } from "node:path";
-import type { Source } from "./export.ts";
+import type { Placed, Source } from "./export.ts";
 import type { Compiled } from "./index.ts";
 
 /** What the export leaves out, said plainly. */
@@ -49,7 +49,10 @@ export function past(
   const frames = (s: number) => Math.round(s * rate);
   const over = new Map<string, number>();
   for (const r of ranges) {
-    const n = frames(r.from) + frames(r.length) - frames(info(r.path).seconds);
+    const seconds = info(r.path).seconds;
+    // A probe that found no length (probe.ts falls back to 0) can't say what runs past it.
+    if (!(seconds > 0)) continue;
+    const n = frames(r.from) + frames(r.length) - frames(seconds);
     if (n > 1) over.set(r.path, Math.max(n, over.get(r.path) ?? 0));
   }
   return [...over].map(
@@ -57,3 +60,17 @@ export function past(
       `${basename(path)} is used ${(n / rate).toFixed(2)} s past its end (relink a longer file or shorten the clip)`,
   );
 }
+
+/**
+ * The source stretch each main clip and insert is written with. OTIO writes a
+ * clip's timeline length with its speed, so it reads `length × speed` of the
+ * source, and its sound's own stretch, which a J or L cut moves off the
+ * picture's. FCPXML drops both and reads `length` at 1x.
+ */
+export const ranged = (cut: Compiled, main: Placed[], otio: boolean) => [
+  ...main.map((c) => ({ path: c.path, from: c.from, length: c.length * (otio ? c.speed : 1) })),
+  ...(otio
+    ? main.map((c) => ({ path: c.path, from: c.sound.from, length: c.sound.length * c.speed }))
+    : []),
+  ...cut.inserts.map((i) => ({ path: i.path, from: i.trimmed ?? 0, length: i.to - i.from })),
+];
