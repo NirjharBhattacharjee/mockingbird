@@ -12,6 +12,12 @@ export const quoted = (path: string) =>
   path.replace(/[\\':]/g, (c) => `\\${c}`).replace(/[\\'[\],;]/g, (c) => `\\${c}`);
 
 /**
+ * Where a picture's frames are: `rate` a second exactly, the first `start`
+ * seconds after the file's start, which is where ffmpeg's `-ss` counts from.
+ */
+export type Grid = { rate: number; start: number };
+
+/**
  * The streams in a media file, how long it is, its picture's size as played
  * (`WxH`, turned for a phone video recorded on its side) and short side, and
  * its frame rate.
@@ -28,12 +34,14 @@ export async function probe(path: string): Promise<{
   pix: string;
   /** Its HDR transfer, or undefined for SDR. */
   transfer?: Transfer;
+  /** Its frames' grid, for a picture at one rate throughout: see Grid. */
+  grid?: Grid;
 }> {
   const proc = Bun.spawn(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,sample_aspect_ratio,avg_frame_rate:stream_side_data=rotation:format=duration",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_side_data=rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -54,6 +62,8 @@ export async function probe(path: string): Promise<{
     height?: number;
     sample_aspect_ratio?: string;
     avg_frame_rate?: string;
+    r_frame_rate?: string;
+    start_time?: string;
     side_data_list?: { rotation?: number }[];
   };
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
@@ -68,8 +78,12 @@ export async function probe(path: string): Promise<{
   // "30000/1001"; a still picture or an odd file says "0/0".
   const [fn, fd] = (picture?.avg_frame_rate ?? "0/0").split("/").map(Number);
   const fps = fn && fd ? Number((fn / fd).toFixed(3)) : 30;
+  // One rate throughout when ffprobe's two rates agree; a phone's variable rate doesn't.
+  const steady = !!(fn && fd) && picture?.r_frame_rate === picture?.avg_frame_rate;
+  const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
   return {
     fps,
+    ...(steady && { grid: { rate: fn / fd, start: Number.isFinite(start) ? start : 0 } }),
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
     transfer: transferOf(picture?.color_transfer),

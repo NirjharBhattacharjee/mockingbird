@@ -57,6 +57,8 @@ export type Transport = {
   edit(thread: string, e: HandEdit): Promise<void>;
   /** Starts a draft; its progress comes as `render` messages. */
   render(thread: string, r: RenderDraft): Promise<void>;
+  /** Stops the video being made, leaving no half-made file; a preview waiting for it starts. */
+  stopRender(thread: string): Promise<void>;
   library(project: string): Promise<Library>;
   /** Brings files on this computer into a project's library by their paths, and says what became of each. */
   addFiles(project: string, files: string[], keep?: boolean): Promise<Imported[]>;
@@ -172,6 +174,7 @@ export function http(): Transport {
     keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
     render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),
+    stopRender: async (t) => void (await post(`/api/threads/${id(t)}/stop-render`, {})),
     library: (p) => call<Library>(`/api/projects/${id(p)}/library`),
     addFiles: async (p, files, keep) =>
       (await post<{ files: Imported[] }>(`/api/projects/${id(p)}/library`, { files, keep })).files,

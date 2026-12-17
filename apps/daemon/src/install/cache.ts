@@ -28,8 +28,9 @@ const GB = 1024 * 1024 * 1024;
  * stays. Overlays are ProRes 4444, tens of MB a second: 2 GB holds a
  * minute or so of them. Segments are H.264 at CRF 18: 2 GB holds a
  * long-form video's. A draft's are half the size, and their float sound is
- * most of them. Proxies are 720-line drafts, masks are small, and a
- * music bed is a WAV of the video's length. `cache/words` isn't here: it's
+ * most of them. Proxies are 720-line drafts, masks are small, a
+ * music bed is a WAV of the video's length, and a caption line is a PNG of
+ * tens of kB. `cache/words` isn't here: it's
  * small, and re-transcribing is the slow case.
  */
 export const CAPS: Record<string, number> = {
@@ -39,6 +40,7 @@ export const CAPS: Record<string, number> = {
   proxies: GB,
   masks: GB / 2,
   music: GB / 2,
+  captions: GB / 4,
 };
 
 /**

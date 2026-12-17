@@ -113,7 +113,8 @@ export function useVideo(
       if (m.type === "thread" || (m.type === "item" && refreshes(m.item))) soon.current();
       if (m.type !== "render") return;
       heard++;
-      const rendering = m.done ? undefined : { video: m.video, fraction: m.fraction, full: m.full };
+      const { video, fraction, full, queued } = m;
+      const rendering = m.done ? undefined : { video, fraction, full, queued };
       // Kept even before the first answer: the video itself never says a draft failed.
       set((now) => ({
         ...(now.thread === thread ? now : {}),

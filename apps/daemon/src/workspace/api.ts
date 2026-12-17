@@ -111,7 +111,7 @@ export function api(
     const threadsPath = path.match(/^\/api\/projects\/([^/]+)\/threads$/);
     const libraryPath = path.match(/^\/api\/projects\/([^/]+)\/library(?:\/(remove|rename))?$/);
     const m = path.match(
-      /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render|delete))?$/,
+      /^\/api\/threads\/([^/]+)(?:\/(send|stop|answer|back|keep|edit|render|stop-render|delete))?$/,
     );
     if (path === "/api/projects") {
       const n = b as NewProject;
@@ -195,6 +195,11 @@ export function api(
       if (m[2] === "keep") return side.keep(t);
       if (m[2] === "edit") return byHand.edit(t, b);
       if (m[2] === "render") return byHand.render(t, b);
+      if (m[2] === "stop-render") {
+        // Cleared like a killed draft, then any preview a change made by hand waits for starts (#567).
+        await drafts.stop(t.id, true);
+        return {};
+      }
       if (m[2] === "delete") {
         await gone.remove(t);
         return {};

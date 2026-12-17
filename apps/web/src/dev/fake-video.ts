@@ -148,6 +148,8 @@ export function fakeVideo(o: {
   const videos = new Map<string, ThreadVideo>();
   /** Each thread's draft on its way, by a number that a newer draft takes over. */
   const drafts = new Map<string, number>();
+  /** A preview waiting for the full video, as the server keeps one (#567). */
+  const queued = new Map<string, string>();
   let ids = 0;
   const made = (thread: string) => {
     let v = videos.get(thread);
@@ -196,6 +198,11 @@ export function fakeVideo(o: {
   /** Plays a draft's (or the `full` video's) messages: started, a few steps, done. A newer one takes over. */
   const draft = async (thread: string, video: string, full?: true) => {
     const v = made(thread);
+    if (v.rendering?.full && !full) {
+      queued.set(thread, video);
+      v.rendering.queued = true;
+      return o.emit({ type: "render", thread, ...v.rendering });
+    }
     const mine = ++ids;
     drafts.set(thread, mine);
     v.rendering = { video, full };
@@ -203,8 +210,8 @@ export function fakeVideo(o: {
     for (const fraction of [0.2, 0.5, 0.8]) {
       await o.pause();
       if (drafts.get(thread) !== mine) return;
-      v.rendering = { video, fraction, full };
-      o.emit({ type: "render", thread, video, fraction, full });
+      v.rendering = { ...v.rendering, video, fraction, full };
+      o.emit({ type: "render", thread, ...v.rendering });
     }
     // A held draft waits here, before it's done.
     do await o.pause();
@@ -229,6 +236,12 @@ export function fakeVideo(o: {
       : { name: `preview-${mine}.webm` };
     v.outputs.unshift({ ...kind, url: "", at: Date.now(), bytes: 8e5, draft: !full, video });
     o.emit({ type: "render", thread, video, full, done: true });
+    next(thread);
+  };
+  const next = (thread: string) => {
+    const q = queued.get(thread);
+    queued.delete(thread);
+    if (q) draft(thread, q);
   };
 
   return {
@@ -276,6 +289,14 @@ export function fakeVideo(o: {
         throw new Error("There's nothing on the timeline to render yet.");
       }
       draft(thread, video, full);
+    },
+    /** Stops the one on its way with nothing made; a preview waiting for it starts. */
+    stop: (thread: string) => {
+      const v = made(thread);
+      drafts.delete(thread);
+      if (v.rendering) o.emit({ type: "render", thread, video: v.rendering.video, done: true });
+      delete v.rendering;
+      next(thread);
     },
   };
 }
