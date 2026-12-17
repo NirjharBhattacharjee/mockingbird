@@ -177,6 +177,27 @@ test("importing sorts by type, never writes over a file, and the copy is read-on
   expect(versions(p.dir).length).toBe(1);
 });
 
+test("a different file of the same name, size and first megabyte is still a new file (#570)", async () => {
+  const ws = db(temp());
+  const p = createProject(ws, "Takes", temp());
+  const from = temp();
+  const take = (last: string) =>
+    writeFileSync(
+      join(from, "take.mov"),
+      Buffer.concat([Buffer.alloc(1 << 20, 7), Buffer.from(last)]),
+    );
+  take("one");
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(join("footage", "take.mov"));
+  take("two");
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(
+    join("footage", "take-2.mov"),
+  );
+  // The same bytes again are the file already there.
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(
+    join("footage", "take-2.mov"),
+  );
+});
+
 test("a thread reads footage imported after it was made", async () => {
   const home = temp();
   const ws = db(home);
