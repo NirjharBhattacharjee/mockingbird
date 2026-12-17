@@ -260,18 +260,16 @@ export function portable(file: string, path: string): string {
 
 /**
  * `ops` for the thread's project file `file`, with every source named as
- * `portable` names it, and a `set` first for each source the file already
- * names another way, so one edit mends an older project.
+ * `portable` names it, and a `relink` first for each source the file already
+ * names another way, so one edit mends an older project. `paths` are the
+ * sources the file names, fixed words' too: a relink moves a source's fixes
+ * with it (#608).
  */
-export function portableOps(
-  file: string,
-  ops: unknown[],
-  items: { id: string; path?: string }[],
-): unknown[] {
+export function portableOps(file: string, ops: unknown[], paths: string[]): unknown[] {
   if (!threadOf() || ops.length === 0) return ops;
-  const mended = items.flatMap((x) => {
-    const to = x.path === undefined ? undefined : portable(file, x.path);
-    return to === undefined || to === x.path ? [] : [{ op: "set", id: x.id, path: to }];
+  const mended = [...new Set(paths)].flatMap((from) => {
+    const to = portable(file, from);
+    return to === from ? [] : [{ op: "relink", from, to }];
   });
   const named = ops.map((o) => {
     const path = (o as { path?: unknown } | null)?.path;

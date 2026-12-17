@@ -177,6 +177,22 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
   if (!p.words?.length) delete p.words;
 }
 
+/**
+ * relink: every clip, insert, sound and fixed word that names the source
+ * `from` names `to` instead (#608). A fixed word is found by its source's
+ * path, so a `set` of the clip's path alone would leave its fixes behind.
+ */
+export function relink(p: Project, a: Record<string, unknown>, what: string) {
+  obj(a, what, ["from", "to"]);
+  const from = str(a.from, `${what}.from`);
+  const to = str(a.to, `${what}.to`);
+  const named = [...p.clips, ...p.inserts, ...p.audio, ...(p.words ?? [])].filter(
+    (x) => x.path === from,
+  );
+  if (!named.length) fail(`${what}: nothing in the project names ${from}`);
+  for (const x of named) x.path = to;
+}
+
 /** What changed in the fixed words between two versions, with where each word is said. */
 export function fixChanges(a: Fix[] = [], b: Fix[] = []) {
   const key = (f: Fix) => `${f.path}\n${f.at}`;

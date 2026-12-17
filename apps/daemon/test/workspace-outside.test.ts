@@ -213,7 +213,7 @@ test("another thread's own file of the same name keeps its path, and a folder th
   }
 });
 
-test("a project file named through a link gets a short path, and a source with fixed words keeps its own", async () => {
+test("a project file named through a link gets a short path, and a source with fixed words too, its fixes with it (#608)", async () => {
   const { one, two } = await setup();
   process.env.MOCKINGBIRD_THREAD = one.dir;
   // The same project file by another spelling: a link to the folder the thread is in.
@@ -237,6 +237,6 @@ test("a project file named through a link gets a short path, and a source with f
   process.env.MOCKINGBIRD_THREAD = two.dir;
   await editTool().run({ project: two.mine, ops: [{ op: "trim", id: "c1", to: 0.5 }] });
   const now = load(two.mine).project;
-  expect(now.clips[0]).toMatchObject({ path: through, to: 0.5 });
-  expect(now.words).toEqual([{ path: through, at: 0.2, word: "Gemini" }]);
+  expect(now.clips[0]).toMatchObject({ path: "../../footage/a.mp4", to: 0.5 });
+  expect(now.words).toEqual([{ path: "../../footage/a.mp4", at: 0.2, word: "Gemini" }]);
 });

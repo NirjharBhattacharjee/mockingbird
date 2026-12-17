@@ -226,3 +226,16 @@ test("a J cut's words are listed with the clip whose sound says them, as caption
     { path: "a.mp4", at: 0.95, word: "sails," },
   ]);
 });
+
+test("relink moves a source and its fixed words together (#608)", () => {
+  const p = fix(talk(), { text: "jemini", clip: "c1", word: "Gemini" });
+  const moved = apply(p, [{ op: "relink", from: "a.mp4", to: "b.mp4" }]).project;
+  expect(moved.clips.map((c) => c.path)).toEqual(["b.mp4", "b.mp4"]);
+  expect(moved.words).toEqual([{ path: "b.mp4", at: 0.5, word: "Gemini" }]);
+  expect(transcript(moved, "p.json", (path) => (path === "b.mp4" ? said : []))).toContain(
+    "Gemini ships",
+  );
+  expect(() => apply(p, [{ op: "relink", from: "c.mp4", to: "b.mp4" }])).toThrow(
+    "ops[0] (relink): nothing in the project names c.mp4",
+  );
+});

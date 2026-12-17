@@ -1,6 +1,6 @@
 import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
-import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
+import { type Fix, fixList, fixWord, heard, relink } from "./fixes.ts";
 import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
 import { carry, cutMasks, dropPast, kept, shift } from "./tied.ts";
 import { type Transcription, transcription } from "./transcription.ts";
@@ -924,7 +924,7 @@ function cutWords(p: Project, a: Obj, what: string, notes: string[], words?: Wor
   cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps, undefined, reach);
 }
 
-const OPS = ["add", "remove", "split", "trim", "move", "set", "cut_words", "fix_word"];
+const OPS = ["add", "remove", "split", "trim", "move", "set", "cut_words", "fix_word", "relink"];
 const READ = { clip, text, insert, audio: sound, adjust } as const;
 const LIST = {
   clip: "clips",
@@ -1067,6 +1067,8 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
       return;
     case "fix_word":
       return fixWord(p, a, what, words);
+    case "relink":
+      return relink(p, a, what);
     default:
       fail(`${what}: op must be one of ${OPS.join(", ")}; got ${JSON.stringify(op)}`);
   }
