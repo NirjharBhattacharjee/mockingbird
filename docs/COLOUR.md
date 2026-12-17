@@ -297,7 +297,8 @@ over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
 `correction(base)`, in 16-bit RGB. It saves the LUT it makes to the library.
 
 Since #574 a global match comes first: black point, median, white balance,
-colourfulness and skin moved toward the reference's in a closed loop. The
+colourfulness, the background's colour in shadows, midtones and highlights,
+and skin moved toward the reference's in a closed loop. The
 steps below then run as a residual, mixed in only as far as they bring the
 clip closer without banding its dark gradients or greying its vivid
 colours, and tone isn't matched between log and Rec.709. The result's
@@ -350,7 +351,7 @@ reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 The test that matters is a different film's look on a different clip: a
 NASA interview and the colour-bars fixture matched to Tears of Steel.
 Before #574 the interview's blue suit went grey and its near-black
-backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results) has the
+backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#6-results) has the
 numbers and stills, before and after.
 
 ## 9. Scopes and match metrics
@@ -457,7 +458,10 @@ and both write the same flat `grade`.
   `references/` (a file ffmpeg can't read as a picture or video is refused
   and nothing is kept), runs `matchFiles` on the clip under the playhead
   with its saved grade, and answers with the grade, the confidence and how
-  much closer the clip got, without the LUT's text. The page shows the
+  much closer the clip got, without the LUT's text. The match's LUT waits
+  in a temporary folder (`pendingLuts` in `colour/library.ts`), where the
+  still is graded from, and reaches the library only when the grade is
+  kept (#574). The page shows the
   matched still at once, the numbers in a few words, and a strength slider
   that matches again. Keep saves the grade as one `grade` hand op, one
   version; Discard puts back what was saved. The page names a reference by
