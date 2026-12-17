@@ -211,14 +211,19 @@ function Card(props: {
   );
 }
 
-/** A change's stills, before the words. A pair opens the larger comparison, where there is one. */
+/**
+ * A change's stills, before the words. A pair opens the larger comparison, where there is one.
+ * Each is asked for when it scrolls into view; one that can't be made, such as a frame of the
+ * video whose look isn't approved yet (#608), leaves the words alone.
+ */
 function Pictures(props: { change: Changed; onCompare?: () => void }) {
   const { before, after, text } = props.change;
+  const [failed, setFailed] = useState(false);
   const pics = [
     before && { src: before, name: "Before" },
     after && { src: after, name: "After" },
   ].filter((p) => !!p);
-  if (pics.length === 0) return null;
+  if (pics.length === 0 || failed) return null;
   const row = (
     <span className="grid grid-cols-2 gap-2">
       {pics.map((p) => (
@@ -226,6 +231,8 @@ function Pictures(props: { change: Changed; onCompare?: () => void }) {
           <img
             src={p.src}
             alt={`${p.name}: ${text}`}
+            loading="lazy"
+            onError={() => setFailed(true)}
             className="aspect-video w-full rounded-md bg-viewer object-contain"
           />
           <span className="text-xs text-muted-foreground">{p.name}</span>

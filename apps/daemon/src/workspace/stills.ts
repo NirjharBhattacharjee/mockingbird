@@ -35,7 +35,7 @@ const FORMATS =
   "mov,matroska,avi,mpegts,mpeg,flv,asf,mxf,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe,gif,apng";
 
 /** The most the stills folder holds, in bytes (#426). */
-const LIMIT = 100 * 1024 * 1024;
+export const LIMIT = 100 * 1024 * 1024;
 
 /**
  * The most the frames folder holds. A frame is 0.2 to 1 MB against a JPEG's

@@ -37,10 +37,10 @@ test("says each change in words, with the frames before and after", () => {
     'Text "Hello" added at 0:01.0',
     "Captions turned on",
   ]);
-  expect(changes[0]?.before).toEqual({ path: "a.mp4", t: 0 });
-  expect(changes[0]?.after).toEqual({ path: "a.mp4", t: 1.2 });
+  expect(changes[0]?.before).toEqual({ path: "a.mp4", t: 0, at: 0 });
+  expect(changes[0]?.after).toEqual({ path: "a.mp4", t: 1.2, at: 3 });
   // The text is 1 s into c2, which now opens the video: 3 s into b.mp4.
-  expect(changes[2]?.after).toEqual({ path: "b.mp4", t: 3 });
+  expect(changes[2]?.after).toEqual({ path: "b.mp4", t: 3, at: 1 });
   expect(titleOf(changes)).toBe("Clip trimmed, clip moved, text added, captions turned on");
 });
 
@@ -331,8 +331,8 @@ test("a source is said by its file's name, never its folders (#559)", () => {
   edit(file, [{ op: "set", id: "c1", path: "../footage/talk.mp4" }]);
   const [up] = describe(far, load(file).project);
   expect(up?.text).toBe("Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)");
-  expect(up?.before).toEqual({ path: "../../footage/talk.mp4", t: 0 });
-  expect(up?.after).toEqual({ path: "../footage/talk.mp4", t: 0 });
+  expect(up?.before).toEqual({ path: "../../footage/talk.mp4", t: 0, at: 0 });
+  expect(up?.after).toEqual({ path: "../footage/talk.mp4", t: 0, at: 0 });
   edit(file, [{ op: "set", id: "c1", path: "../../footage/talk.mp4" }]);
   // Another file of the same name is a change, said without its folders.
   edit(file, [{ op: "set", id: "c1", path: "../../takes/talk.mp4" }]);

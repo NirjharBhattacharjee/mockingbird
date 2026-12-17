@@ -80,24 +80,36 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
    * Changes with the stills of each before and after that the thread's folder has. With
    * `several` videos in the thread, each sentence says which it's in (#568).
    */
-  const pictured = (t: WorkspaceThread, c: Change[], several = false): Changed[] =>
+  const pictured = (
+    t: WorkspaceThread,
+    c: Change[],
+    several = false,
+    pair: string[] = [],
+  ): Changed[] =>
     c.map((x) => {
-      // The same frame twice is a title or overlay (#425), no pictures; a fixed word's is
-      // shown, and a graded clip's through each grade (#568).
+      // The same frame twice is a layout change (#425): a text, an overlay's box, a clip's
+      // framing. Its pictures are that moment of the composed video at each side's version
+      // (#608), but for a sound's. A fixed word's frame is shown, and a graded clip's through
+      // each grade (#568).
       const same =
         x.what?.noun !== "word" &&
         !x.grade &&
         x.before?.path === x.after?.path &&
         x.before?.t === x.after?.t;
+      const composed = (s: Change["before"], v?: string) =>
+        x.what?.noun !== "sound" && s?.at !== undefined && v && v !== "root" && x.file
+          ? `/api/threads/${encodeURIComponent(t.id)}/frame?v=${v}&file=${encodeURIComponent(x.file)}&at=${s.at}&w=480`
+          : undefined;
       // A shot's path is from the thread's top folder; one without a file here gets no address.
-      const shot = (s: Change["before"], grade?: Effect) => {
-        const url = !same && s ? stillOf(t, t.dir, s.path, s.t) : undefined;
+      const shot = (s: Change["before"], grade?: Effect, v?: string) => {
+        if (same) return composed(s, v);
+        const url = s ? stillOf(t, t.dir, s.path, s.t) : undefined;
         const g = grade && gradeOf({ effects: [grade] } as Clip);
         return url && g ? `${url}&grade=${encodeURIComponent(JSON.stringify(changed(g)))}` : url;
       };
       return {
-        before: shot(x.before, x.grade?.before),
-        after: shot(x.after, x.grade?.after),
+        before: shot(x.before, x.grade?.before, pair[0]),
+        after: shot(x.after, x.grade?.after, pair[1]),
         text: several && x.file ? `In ${nameOf(x.file)}: ${x.text}` : x.text,
       };
     });
@@ -125,11 +137,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       // A thread whose folder is gone has no videos to be damaged.
     }
     const several = listed.length + damaged.length > 1;
-    const shown: VersionInfo[] = list.slice(0, shownMost).map((v) => ({
+    const shown: VersionInfo[] = list.slice(0, shownMost).map((v, i) => ({
       id: v.id,
       at: v.time * 1000,
       title: v.title,
-      changes: pictured(t, said.get(v.id) ?? [], several),
+      changes: pictured(t, said.get(v.id) ?? [], several, [list[i + 1]?.id ?? "root", v.id]),
     }));
     // A render is of the video whose project file's name its own starts with, the longest if
     // several do. One named some other way is of its folder's video, when the folder has one.
@@ -198,7 +210,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       replaces = {
         title: k.replaces.title,
         at: k.replaces.time * 1000,
-        changes: pictured(t, c, several),
+        changes: pictured(t, c, several, [k.replaces.id, mine]),
       };
     }
     const rendering = drafts.rendering(t.id);

@@ -11,8 +11,12 @@ export { titleOf } from "./words.ts";
  * source frame that shows each change before and after (#370).
  */
 
-/** A source frame: `t` seconds into the file at `path` (relative to the project). */
-export type Shot = { path: string; t: number };
+/**
+ * A source frame: `t` seconds into the file at `path` (relative to the project), and where it
+ * is in the finished video, `at`, when that's known: a picture of the composed video is drawn
+ * there (#608).
+ */
+export type Shot = { path: string; t: number; at?: number };
 /**
  * One change in plain words, with the frame it shows before and after. `what` is the kind of
  * change, as a version's heading counts them ("2 clips added"): what was changed, which one, and
@@ -47,7 +51,7 @@ export function shotAt(p: Project, t: number): Shot | undefined {
     const s = start.get(c.id) ?? 0;
     // In a transition two clips overlap; the later one is what's coming.
     if (t >= s - 1e-6 && t < s + lengthOf(c))
-      shot = { path: c.path, t: c.from + (t - s) * (c.speed ?? 1) };
+      shot = { path: c.path, t: c.from + (t - s) * (c.speed ?? 1), at: t };
   }
   return shot;
 }
@@ -75,7 +79,7 @@ function clips(a: Project, b: Project, out: Change[], base?: string) {
   const seconds = new Set(halves.values());
   for (const c of b.clips) {
     const was = old.get(c.id);
-    const after = { path: c.path, t: c.from };
+    const after = { path: c.path, t: c.from, at: sb.get(c.id) };
     if (seconds.has(c.id)) continue;
     if (!was) {
       out.push({
@@ -95,7 +99,7 @@ function clips(a: Project, b: Project, out: Change[], base?: string) {
         what: { noun: "clip", id: c.id, verb: "split" },
       });
     }
-    const before = { path: was.path, t: was.from };
+    const before = { path: was.path, t: was.from, at: sa.get(c.id) };
     const trims: string[] = [];
     if (c.from !== was.from)
       trims.push(`starts ${secs(c.from - was.from)} ${c.from > was.from ? "later" : "earlier"}`);

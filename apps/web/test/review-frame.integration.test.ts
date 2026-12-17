@@ -1,0 +1,97 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { buildPage, chromePath, launch, type Page } from "./browser.ts";
+
+/**
+ * Review's pictures of a change only to layout, a text moved (#608): a frame
+ * of the composed video at each version, on the real server and engine.
+ * With MOCKINGBIRD_SHOTS set, the card is saved there as a picture.
+ */
+
+const root = mkdtempSync(join(tmpdir(), "web-frame-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const shots = process.env.MOCKINGBIRD_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "a layout change's pictures (integration)",
+  () => {
+    test("a text moved shows the video's frame before and after", async () => {
+      process.env.MOCKINGBIRD_PROJECTS = join(root, "projects");
+      // The engine the server starts draws the text with the same pinned Chrome.
+      process.env.MOCKINGBIRD_CHROME = chromePath();
+      const { startServer } = await import("../../daemon/src/workspace/server.ts");
+      const { scripted } = await import("../../../packages/agents/src/index.ts");
+      const { edit } = await import("../../../packages/timeline/src/index.ts");
+      const { saveVersion } = await import("../../../packages/versions/src/index.ts");
+      const server = await startServer({
+        home: join(root, "home"),
+        agents: [scripted()],
+        page: buildPage(),
+      });
+      try {
+        const chrome = await launch();
+        try {
+          const page = await chrome.open("about:blank");
+          await page.view({ width: 1440, height: 900 });
+          await page.goto(server.url);
+          await page.until(`document.documentElement.dataset.ready === "true"`);
+          await page.click("New project");
+          await page.type('[role="dialog"] input', "Frame film");
+          await page.click("Create", '[role="dialog"] button');
+          await page.until(
+            `document.body.innerText.includes("No versions yet") || document.querySelector('section[aria-label="Video"] ol > li')`,
+          );
+
+          const threads = join(root, "home", "threads");
+          const [rel] = new Bun.Glob("**/videos/*/project.json").scanSync(threads);
+          const file = join(threads, rel ?? "");
+          const dir = dirname(dirname(dirname(file)));
+          const made = Bun.spawnSync(
+            [
+              ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+              ...["-i", "testsrc=duration=2:size=640x360:rate=25", "-pix_fmt", "yuv420p"],
+              join(dirname(file), "a.mp4"),
+            ],
+            { stdin: "ignore" },
+          );
+          expect(made.exitCode).toBe(0);
+          edit(file, [
+            { op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 },
+            { op: "add", type: "text", text: "Moved", from: 0, to: 2, y: 0.2 },
+            { op: "set", look: { skipped: true, by: "user" } },
+          ]);
+          saveVersion(dir);
+          edit(file, [{ op: "set", id: "t1", y: 0.8 }]);
+          saveVersion(dir);
+
+          await page.eval("window.old = true; location.reload()");
+          await page.until(`!window.old && document.body.innerText.includes("moved down")`);
+          const card = `[...document.querySelectorAll('section[aria-label="Video"] ol > li')][0]`;
+          const pictures = `[...${card}.querySelectorAll("img")]`;
+          await page.until(
+            `${pictures}.length === 2 && ${pictures}.every((i) => i.complete && i.naturalWidth > 0)`,
+            60_000,
+          );
+          await shot(page, "review-frame");
+          const alts = await page.eval<string[]>(`${pictures}.map((i) => i.alt)`);
+          expect(alts).toEqual([
+            'Before: Text "Moved" at 0:00.0 moved down 60% of the picture',
+            'After: Text "Moved" at 0:00.0 moved down 60% of the picture',
+          ]);
+        } finally {
+          await chrome.close();
+        }
+      } finally {
+        await server.stop();
+      }
+    }, 120_000);
+  },
+);
