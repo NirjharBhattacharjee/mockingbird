@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
+import { blobs } from "./blobs.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 
 export { gitRunning };
@@ -83,11 +84,6 @@ export function ownCopy(dir: string): string {
   must(dir, ["config", "mockingbird.id", id]);
   return id;
 }
-
-const head = (dir: string): string | undefined => {
-  const r = git(dir, ["rev-parse", "--verify", "-q", "HEAD"]);
-  return r.ok ? r.out.trim() : undefined;
-};
 
 /** A file's text at `rev` ("" for what's about to be saved), or undefined if it isn't there. */
 function show(dir: string, rev: string, name: string): string | undefined {
@@ -183,10 +179,37 @@ export function saveNow(dir: string, note?: string, ps?: Ps): string | undefined
   }
 }
 
+/**
+ * What's about to be saved, in `fileChanges`' words: one `diff` for the files and their blobs,
+ * one `cat-file` for the blobs' text (#619). Empty when nothing is.
+ */
+function staged(dir: string): Change[] {
+  // Against the latest version, or against nothing before the first.
+  const tokens = must(dir, [
+    "diff",
+    "--cached",
+    "--raw",
+    "-z",
+    "--no-renames",
+    "--no-abbrev",
+  ]).split("\0");
+  const files: { status: string; name: string; was: string; now: string }[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i] ?? "";
+    if (!t.startsWith(":")) continue;
+    const [, , was = "", now = "", status = ""] = t.slice(1).split(" ");
+    files.push({ status, name: tokens[++i] ?? "", was, now });
+  }
+  const none = /^0+$/; // a side the file isn't on
+  const ids = new Set(files.flatMap((f) => [f.was, f.now]).filter((b) => !none.test(b)));
+  const text = blobs(dir, [...ids]);
+  return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
+}
+
 function save(top: string, note?: string): string | undefined {
   must(top, ["add", "-A"]);
-  if (git(top, ["diff", "--cached", "--quiet"]).ok) return; // nothing to save
-  const list = changes(top, head(top) ?? "root", "");
+  const list = staged(top);
+  if (!list.length) return; // nothing to save
   // A title's words can hold a control character, and a version's note can't (#428).
   const title = plainText(note ?? titleOf(list));
   const body = plainText(list.map((c) => `- ${c.text}`).join("\n"));

@@ -1,14 +1,6 @@
 import type { Change } from "@mockingbird/timeline/changes";
+import { blobs, run } from "./blobs.ts";
 import { changes, checkId, fileChanges } from "./git.ts";
-
-/** git in `dir` given `stdin`, its output as bytes. Throws when git fails. */
-function run(dir: string, args: string[], stdin: string): Buffer {
-  const r = Bun.spawnSync(["git", "-C", dir, "-c", "core.quotePath=false", ...args], {
-    stdin: Buffer.from(stdin),
-  });
-  if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
-  return r.stdout;
-}
 
 type File = { status: string; name: string; was: string; now: string };
 
@@ -56,27 +48,6 @@ function filesOf(dir: string, pairs: [string, string][]): File[][] {
   }
   if (all.length !== pairs.length) throw new Error("diff-tree left a version out");
   return all;
-}
-
-/** The text of each blob in `ids`, from one `cat-file --batch`, read by its size as `savedHolding` does. */
-function blobs(dir: string, ids: string[]): Map<string, string> {
-  const text = new Map<string, string>();
-  if (!ids.length) return text;
-  const out = run(dir, ["cat-file", "--batch"], `${ids.join("\n")}\n`);
-  let at = 0;
-  for (const id of ids) {
-    const end = out.indexOf(10, at);
-    const [sha, type, size] = out
-      .subarray(at, end < 0 ? at : end)
-      .toString()
-      .split(" ");
-    if (end < 0 || sha !== id || type !== "blob" || size === undefined) {
-      throw new Error(`cat-file couldn't read ${id}`);
-    }
-    text.set(id, out.subarray(end + 1, end + 1 + Number(size)).toString());
-    at = end + 1 + Number(size) + 1;
-  }
-  return text;
 }
 
 /** A blob id of all zeros: the file isn't there on that side. */
