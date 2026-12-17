@@ -29,3 +29,17 @@ export function blobs(dir: string, ids: string[]): Map<string, string> {
   }
   return text;
 }
+
+/** A changed file from a `--raw` line: its blob before and after, "" for a side with no text. */
+export type RawFile = { status: string; name: string; was: string; now: string };
+
+/**
+ * A `--raw` line (":<mode> <mode> <id> <id> <status>") and its path as a `RawFile`. A side that
+ * isn't there (all zeros) or is a folder with its own git (mode 160000, a commit this project
+ * hasn't got) has no text.
+ */
+export function rawFile(line: string, name: string): RawFile {
+  const [oldMode = "", newMode = "", was = "", now = "", status = ""] = line.slice(1).split(" ");
+  const text = (mode: string, id: string) => (mode === "160000" || /^0+$/.test(id) ? "" : id);
+  return { status, name, was: text(oldMode, was), now: text(newMode, now) };
+}

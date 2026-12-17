@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
-import { blobs } from "./blobs.ts";
+import { blobs, type RawFile, rawFile } from "./blobs.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 
 export { gitRunning };
@@ -193,16 +193,12 @@ function staged(dir: string): Change[] {
     "--no-renames",
     "--no-abbrev",
   ]).split("\0");
-  const files: { status: string; name: string; was: string; now: string }[] = [];
+  const files: RawFile[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i] ?? "";
-    if (!t.startsWith(":")) continue;
-    const [, , was = "", now = "", status = ""] = t.slice(1).split(" ");
-    files.push({ status, name: tokens[++i] ?? "", was, now });
+    if (t.startsWith(":")) files.push(rawFile(t, tokens[++i] ?? ""));
   }
-  const none = /^0+$/; // a side the file isn't on
-  const ids = new Set(files.flatMap((f) => [f.was, f.now]).filter((b) => !none.test(b)));
-  const text = blobs(dir, [...ids]);
+  const text = blobs(dir, [...new Set(files.flatMap((f) => [f.was, f.now]).filter(Boolean))]);
   return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
 }
 

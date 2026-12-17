@@ -1,11 +1,9 @@
 import type { Change } from "@mockingbird/timeline/changes";
-import { blobs, run } from "./blobs.ts";
+import { blobs, type RawFile, rawFile, run } from "./blobs.ts";
 import { changes, checkId, fileChanges } from "./git.ts";
 
-type File = { status: string; name: string; was: string; now: string };
-
 /** Each pair's changed files with their blobs before and after, from one `diff-tree`. */
-function filesOf(dir: string, pairs: [string, string][]): File[][] {
+function filesOf(dir: string, pairs: [string, string][]): RawFile[][] {
   // "<to> <from>" diffs from `from`; a lone "<to>" with --root diffs a first version from nothing.
   const lines = pairs.map(([from, to]) =>
     from === "root" ? checkId(to) : `${checkId(to)} ${checkId(from)}`,
@@ -28,13 +26,12 @@ function filesOf(dir: string, pairs: [string, string][]): File[][] {
   // Each pair starts with "<id> <parents>" (--always: even with nothing changed), then a ":"
   // line and a path for each changed file, all ending in NUL. git puts a newline before a
   // pair's first ":" line.
-  const all: File[][] = [];
+  const all: RawFile[][] = [];
   const tokens = out.split("\0");
   for (let i = 0; i < tokens.length; i++) {
     const t = (tokens[i] ?? "").replace(/^\n/, "");
     if (t.startsWith(":")) {
-      const [, , was = "", now = "", status = ""] = t.slice(1).split(" ");
-      all.at(-1)?.push({ status, name: tokens[++i] ?? "", was, now });
+      all.at(-1)?.push(rawFile(t, tokens[++i] ?? ""));
       continue;
     }
     if (!t) continue;
@@ -49,9 +46,6 @@ function filesOf(dir: string, pairs: [string, string][]): File[][] {
   if (all.length !== pairs.length) throw new Error("diff-tree left a version out");
   return all;
 }
-
-/** A blob id of all zeros: the file isn't there on that side. */
-const NONE = /^0+$/;
 
 /** A version's whole id: `diff-tree --stdin` says back an abbreviated one unread. */
 const FULL = /^[0-9a-f]{40}$/;
@@ -70,11 +64,10 @@ function together(dir: string, pairs: [string, string][]): Change[][] {
   if (!pairs.length) return [];
   try {
     const all = filesOf(dir, pairs);
-    const ids = new Set(all.flat().flatMap((f) => [f.was, f.now].filter((b) => !NONE.test(b))));
+    const ids = new Set(all.flat().flatMap((f) => [f.was, f.now].filter(Boolean)));
     const text = blobs(dir, [...ids]);
-    const of = (b: string) => (NONE.test(b) ? undefined : text.get(b));
     return all.map((files) =>
-      files.flatMap((f) => fileChanges(f.status, f.name, of(f.was), of(f.now))),
+      files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now))),
     );
   } catch (error) {
     console.error(`mockingbird: reading versions together: ${(error as Error).message}`);

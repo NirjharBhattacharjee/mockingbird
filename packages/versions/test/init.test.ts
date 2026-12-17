@@ -62,3 +62,21 @@ test("a save is six git runs however many files changed, the first one too (#619
     "- A style added",
   ]);
 });
+
+test("a folder with its own git beside an edit doesn't stop the save, and isn't read as text", () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-init-")));
+  dirs.push(dir);
+  const top = initProject(dir);
+  writeFileSync(join(top, "a.css"), "a");
+  saveNow(top, "first");
+  // `add -A` stages a folder holding its own `.git` as a link to a commit this project hasn't got.
+  const inner = join(top, "plugin");
+  mkdirSync(inner);
+  git(inner, ["init", "-q"]);
+  writeFileSync(join(inner, "x.txt"), "x");
+  git(inner, ["add", "x.txt"]);
+  git(inner, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]);
+  writeFileSync(join(top, "a.css"), "a, again");
+  expect(saveNow(top)).toBe("A style changed, A file added");
+  expect(git(top, ["status", "--porcelain"]).out.trim()).toBe("");
+});
