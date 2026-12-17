@@ -283,6 +283,37 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     return width(page, "#review-panel");
   };
 
+  test("the picked row's bar slides from the row picked before (#620)", async () => {
+    const page = await open();
+    const rows = `[...document.querySelectorAll("#sidebar li.row")]`;
+    const [from, to] = await page.eval<[number, number]>(`(() => {
+      const r = ${rows};
+      return [r.findIndex((x) => x.dataset.picked === "true"), r.findIndex((x) => x.dataset.picked !== "true")];
+    })()`);
+    expect(from).toBeGreaterThanOrEqual(0);
+    expect(to).toBeGreaterThanOrEqual(0);
+    const top = (i: number) => `${rows}[${i}].getBoundingClientRect().top`;
+    const gap = await page.eval<number>(`${top(from)} - ${top(to)}`);
+    // Its bar starts on the old row and moves home.
+    const start = await page.eval<string>(`(async () => {
+      ${rows}[${to}].querySelector("button").click();
+      for (let i = 0; i < 30; i++) {
+        const [a] = document.getAnimations().filter((x) => x.effect?.pseudoElement === "::before");
+        if (a) return String(a.effect.getKeyframes()[0].transform);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return "none";
+    })()`);
+    expect(start).toBe(`translateY(${gap}px) scaleY(1)`);
+    await page.until(`${rows}[${to}].dataset.picked === "true"`);
+    await page.until(`document.getAnimations().length === 0`);
+    const end = await page.eval<string[]>(
+      `${rows}.map((x) => getComputedStyle(x, "::before").transform)`,
+    );
+    expect(end[to]).toBe("matrix(1, 0, 0, 1, 0, 0)");
+    expect(end[from]).toBe("matrix(1, 0, 0, 0, 0, 0)");
+  }, 30_000);
+
   test("just over 1024 px the video panel is at least 360 px wide", async () => {
     expect(await panelAt(1025)).toBeGreaterThanOrEqual(360);
   }, 30_000);
