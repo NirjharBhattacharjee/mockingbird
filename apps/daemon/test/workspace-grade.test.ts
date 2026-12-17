@@ -58,6 +58,15 @@ test("a grade by hand is one version, keeps the clip's other effects, and null c
   expect((await video()).timelines[0]?.clips[0]?.grade).toBeUndefined();
 });
 
+test("a grade by hand keeps the mask the agent put on it (#558)", async () => {
+  const mask = { shape: "rect", x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+  const { hand, file } = await setup({
+    first: [FIRST[0], { op: "set", id: "c1", effects: [{ name: "grade", exposure: 0.2, mask }] }],
+  });
+  expect((await hand([{ op: "grade", id: "c1", grade: { exposure: 0.5 } }])).status).toBe(200);
+  expect(load(file).project.clips[0]?.effects).toEqual([{ name: "grade", exposure: 0.5, mask }]);
+});
+
 test("a grade that isn't one, or on no clip, changes nothing", async () => {
   const { hand, file } = await setup({ first: FIRST });
   const before = readFileSync(file, "utf8");

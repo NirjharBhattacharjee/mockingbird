@@ -137,6 +137,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("themes", () => {
     );
     await pick(page, "Aa\nMono");
     await page.until(`getComputedStyle(document.body).fontFamily.startsWith("ui-monospace")`);
+    // "Saved" once the engine (the fake's) has taken it, not before (#558).
+    await page.until(
+      `document.querySelector('[role="dialog"] [data-saved="saved"]')?.innerText.includes("Saved")`,
+    );
+
+    // Another window picks Serif while this dialog is open; a theme picked here keeps it.
+    await page.eval(`(() => {
+      const k = "mockingbird:prefs";
+      localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), font: "serif" }));
+      dispatchEvent(new StorageEvent("storage", { key: k }));
+    })()`);
+    await pick(page, "Latte");
+    await page.until(`document.documentElement.dataset.theme === "latte"`);
+    expect(
+      await page.eval<string>(`JSON.parse(localStorage.getItem("mockingbird:prefs")).font`),
+    ).toBe("serif");
   }, 60_000);
 
   test("the screen in each flavour, with Settled open", async () => {

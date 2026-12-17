@@ -72,8 +72,8 @@ export type Transport = {
   agents(): Promise<AgentsReport>;
   /** The page's saved settings, `{}` before any. */
   prefs(): Promise<Record<string, unknown>>;
-  /** Replaces the saved settings with `p`, at most 16 KB of JSON. */
-  savePrefs(p: Record<string, unknown>): Promise<void>;
+  /** Sets the names in `p` on the saved settings (null takes one off), at most 16 KB; answers them all. */
+  mergePrefs(p: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Each change in whether the page can reach mockingbird; returns the way to stop listening. */
   link(fn: (l: Link) => void): () => void;
   /** Every message from the server; returns the way to stop listening. */
@@ -110,7 +110,12 @@ const id = encodeURIComponent;
 export function http(): Transport {
   const listeners = new Set<(m: ServerMessage) => void>();
   const linked = new Set<(l: Link) => void>();
-  const watching = new Set<string>();
+  /**
+   * How many of the page's views watch each thread. The open thread and the side chat can be
+   * one thread (a link to it), and a thread taken away unmounts one view before the other:
+   * the server is told to stop only once the last of them lets go (#558).
+   */
+  const watching = new Map<string, number>();
   /** Those opened while there was no socket to say so on (#443). */
   const unsaid = new Set<string>();
   let socket: WebSocket | undefined;
@@ -138,7 +143,7 @@ export function http(): Transport {
       set("up");
       // The server forgets what a closed socket watched, so say it again: not a new opening,
       // unless the server never heard of it.
-      for (const thread of watching) {
+      for (const thread of watching.keys()) {
         say({ type: "watch", thread, ...(!unsaid.delete(thread) && { again: true }) });
       }
     };
@@ -192,12 +197,12 @@ export function http(): Transport {
     discard: async (path) => void (await post("/api/uploads/discard", { path })),
     agents: () => call<AgentsReport>("/api/agents"),
     prefs: () => call<Record<string, unknown>>("/api/prefs"),
-    savePrefs: async (p) =>
-      void (await call("/api/prefs", {
-        method: "PUT",
+    mergePrefs: (p) =>
+      call<Record<string, unknown>>("/api/prefs", {
+        method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(p),
-      })),
+      }),
     link: (fn) => {
       linked.add(fn);
       return () => linked.delete(fn);
@@ -207,10 +212,12 @@ export function http(): Transport {
       return () => listeners.delete(fn);
     },
     watch: (thread) => {
-      watching.add(thread);
+      watching.set(thread, (watching.get(thread) ?? 0) + 1);
       if (!say({ type: "watch", thread })) unsaid.add(thread);
     },
     unwatch: (thread) => {
+      const n = (watching.get(thread) ?? 0) - 1;
+      if (n > 0) return void watching.set(thread, n);
       watching.delete(thread);
       unsaid.delete(thread);
       say({ type: "unwatch", thread });

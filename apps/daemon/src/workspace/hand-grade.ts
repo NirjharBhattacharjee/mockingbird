@@ -14,7 +14,8 @@ const LUT_GONE = "That match's LUT is gone, so nothing was changed. Match again.
  * `{ op: "grade", id, grade }` from the page as the edit tool's `set` of
  * that clip's effects: its other effects kept as they are, its `grade`
  * replaced by this one, or taken off for `null`. Only what isn't the
- * identity is written, so the project file holds what was changed.
+ * identity is written, so the project file holds what was changed. The page
+ * doesn't edit masks, so one the agent put on the grade is kept.
  */
 export function gradeOp(raw: object, p: Project): unknown {
   const { op: _, id, grade, ...rest } = raw as Record<string, unknown>;
@@ -24,11 +25,13 @@ export function gradeOp(raw: object, p: Project): unknown {
   const clip = p.clips.find((c) => c.id === id);
   if (!clip) throw new Refuse(400, GONE);
   const others = (clip.effects ?? []).filter((e) => e.name !== "grade");
+  const mask = clip.effects?.find((e) => e.name === "grade")?.mask;
   if (grade === null) return { op: "set", id, effects: others.length ? others : null };
   const r = checkGrade(grade);
   if (!r.ok) throw new Refuse(400, `That grade can't be used: ${r.error}.`);
   if (r.grade.lut && lutGone(r.grade.lut)) throw new Refuse(400, LUT_GONE);
-  return { op: "set", id, effects: [...others, { name: "grade", ...changed(r.grade) }] };
+  const next = { name: "grade", ...changed(r.grade), ...(mask ? { mask } : {}) };
+  return { op: "set", id, effects: [...others, next] };
 }
 
 type Effects = { effects?: { name: string; lut?: string }[] | null };

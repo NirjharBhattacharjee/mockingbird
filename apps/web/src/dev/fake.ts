@@ -292,11 +292,14 @@ export function fake(
       g.discarded = [...(g.discarded ?? []), path];
     },
     agents: async () => fakeAgents(AGENTS),
-    // As the server does: the whole object, replaced, at most 16 KB.
+    // As the server does: the names set on what's saved, null taking one off, at most 16 KB.
     prefs: async () => structuredClone(prefs),
-    savePrefs: async (p) => {
-      if (JSON.stringify(p).length > 16_384) throw new Error("Settings are at most 16 KB.");
-      prefs = structuredClone(p);
+    mergePrefs: async (p) => {
+      const next = { ...prefs, ...structuredClone(p) };
+      for (const [k, v] of Object.entries(p)) if (v === null) delete next[k];
+      if (JSON.stringify(next).length > 16_384) throw new Error("Settings are at most 16 KB.");
+      prefs = next;
+      return structuredClone(prefs);
     },
     // The fake is in the page itself, so it can't be out of reach.
     link: () => () => {},

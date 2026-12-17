@@ -124,7 +124,10 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 | `applelog` | Apple Log, Rec.2020 | 0.4883 of the signal | 0.1800 |
 
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
-constants, and can come later.
+constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
+in S-Gamut3 (the wider one) decodes a little off in hue. Every curve
+expects a video-range file, as cameras write; a file tagged full range
+isn't handled yet (#620).
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports
@@ -192,8 +195,7 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 - **`color_match` without a reference** balances a clip: settings fitted by
   grading it and measuring again ([COLOUR_BALANCE.md](./COLOUR_BALANCE.md)).
 - **`scopes`** takes `grade`, the effect's settings without its name, and
-  measures the picture through it, so the agent can check a grade before it
-  saves it.
+  measures the picture through it, to check a grade before it's saved.
 - **The agent** writes `{op: "set", id, effects: [...]}` with `edit`. `set`
   replaces a clip's whole `effects`, so it sends the clip's other effects
   too.
@@ -207,20 +209,20 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   (and `w`, up to 1280): the frame through the grade's filter, then scaled
   and made a JPEG in BT.601 full range, as a JPEG wants. The frame is
   decoded once for each clip, time and width (`workspace/stills.ts`
-  `frame`): made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
-  `w` (a narrower source too, since that's the width the finishing is sized
-  for) and kept as a one-frame FFV1
-  `.mkv` in `<home>/cache/frames/`, apart from the stills. Each new grade of
-  that moment then runs only the LUT and the scale on it, not the seek and
-  the decode. The JPEGs are kept in `<home>/cache/stills/` by the frame and
-  the filter, which names the LUT's hash. A bad grade is a 400.
+  `frame`): an HDR source (HLG, PQ) brought to SDR with render's own LUT
+  first, made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
+  `w` (a narrower source too: the finishing is sized for that width) and
+  kept as a one-frame FFV1 `.mkv` in `<home>/cache/frames/`, apart from the
+  stills. Each new grade of that moment runs only the LUT and the scale on
+  it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
+  filter, which names the LUT's hash. A bad grade is a 400.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
   `lutOf`), answers the `.cube` the grade bakes to, the same file `render`
   and the still read, a match's LUT that isn't kept yet included (§11). Its
   ETag is the hash in the file's name, so asking again for a LUT the page
-  has is a 304. The clip's own file comes from
-  the `source` route, the still's address without `t`, under the still's
-  rules and only for a video. The colour tab's live view (§11) plays both.
+  has is a 304. The clip's own file comes from the `source` route, the
+  still's address without `t`, under the still's rules and only for a
+  video. The colour tab's live view (§11) plays both.
 
 ## 6. How close the still is
 
@@ -299,11 +301,11 @@ over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
 
 Since #574 a global match comes first: black point, median, white balance,
 colourfulness, the background's colour in shadows, midtones and highlights,
-and skin moved toward the reference's in a closed loop. The
-steps below then run as a residual, mixed in only as far as they bring the
-clip closer without banding its dark gradients or greying its vivid
-colours, and tone isn't matched between log and Rec.709. The result's
-`notes` say what was left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
+and skin moved toward the reference's in a closed loop. The steps below
+then run as a residual, mixed in only as far as they bring the clip closer
+without banding its dark gradients or greying its vivid colours, and tone
+isn't matched between log and Rec.709. The result's `notes` say what was
+left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
 
 1. **Read the look apart from the content** (`estimate.ts`). Pixels in
    Oklab, weighted by k-means (k 12) so no one colour rules. For each shot
@@ -460,19 +462,18 @@ and both write the same flat `grade`.
   and nothing is kept), runs `matchFiles` on the clip under the playhead
   with its saved grade, and answers with the grade, the confidence and how
   much closer the clip got, without the LUT's text. The match's LUT waits
-  in `<home>/luts-pending` beside the library (`pendingLuts` in
-  `colour/library.ts`), where the still is graded from, and reaches the
-  library only once the grade is kept (#574). Each new match drops the
-  pending LUTs older than a day and all but the newest 20. Keep copies the
-  LUT into the library before it writes the grade, and takes the copy back
-  if the write is refused, so either both land or neither does. If the LUT
-  is gone by Keep (pruned since the match), the change is refused with
-  "Match again" and nothing is written. The page shows the
-  matched still at once, the numbers in a few words, and a strength slider
-  that matches again. Keep saves the grade as one `grade` hand op, one
-  version; Discard puts back what was saved. The page names a reference by
-  a path the engine listed and never sends its own. Like every hand change
-  it is refused while the agent works.
+  in `<home>/luts-pending` (`pendingLuts` in `colour/library.ts`), where
+  the still is graded from, and reaches the library only once the grade is
+  kept (#574). Each new match drops the pending LUTs older than a day and
+  all but the newest 20. Keep copies the LUT into the library before it
+  writes the grade, and takes the copy back if the write is refused, so
+  both land or neither does. A LUT pruned since the match is refused with
+  "Match again" and nothing is written. The page shows the matched still
+  at once, the numbers in a few words, and a strength slider that matches
+  again. Keep saves the grade as one `grade` hand op, one version; Discard
+  puts back what was saved. The page names a reference by a path the
+  engine listed and never sends its own. Like every hand change it is
+  refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
 - **Live.** While the video plays, the clip under the playhead plays from

@@ -1,6 +1,7 @@
 import type { Bar } from "@mockingbird/wire";
 import { SplitSquareHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
+import { typing } from "@/lib/keys";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 
@@ -65,9 +66,6 @@ export function Clips(props: { clips: Bar[]; picked: string; onPick: (c: Bar) =>
     </ol>
   );
 }
-
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Hold to see the frame as shot: the button, or the \ key anywhere outside a text field. */
 export function Compare(props: { on: boolean; set: (on: boolean) => void; disabled?: boolean }) {

@@ -1,4 +1,5 @@
 import { CircleAlert, RotateCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useEditor } from "@/lib/editor";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,11 @@ export function VideoPanel(props: {
 }) {
   const { error, video } = props.state;
   const editor = useEditor();
+  const loading = !editor && !error;
+  // Mounted empty and filled after, so a screen reader hears it: one that comes with its
+  // words already in it may not be read (#558).
+  const [said, setSaid] = useState("");
+  useEffect(() => setSaid(loading ? "Loading the video" : ""), [loading]);
 
   return (
     <section
@@ -28,6 +34,9 @@ export function VideoPanel(props: {
     >
       {/* One column as wide as the panel: an auto column grows to its widest child, such as the empty player, whose ratio makes its least width 427 px (#402). */}
       <div className="grid grid-cols-1 gap-6 p-4 md:p-5">
+        <p role="status" className="sr-only">
+          {said}
+        </p>
         {error && (
           <div role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
             <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
@@ -38,7 +47,7 @@ export function VideoPanel(props: {
           </div>
         )}
         {!editor ? (
-          !error && <Loading />
+          loading && <Loading />
         ) : (
           <>
             <EditorPlayer />
@@ -111,26 +120,21 @@ export function EditorTimeline() {
 /** The player and the timeline's shapes, shimmering, while the video loads. */
 function Loading() {
   return (
-    <>
-      <p role="status" className="sr-only">
-        Loading the video
-      </p>
-      <div aria-hidden className="grid gap-4">
-        <div className="skeleton skeleton-dark aspect-video w-full rounded-lg" />
-        <div className="flex items-center gap-2">
-          <div className="skeleton h-3 w-24 rounded-full" />
-          <div className="skeleton ml-auto h-7 w-28 rounded-md" />
-          <div className="skeleton h-7 w-32 rounded-md" />
-        </div>
-        <div className="grid gap-2 pt-2">
-          <div className="skeleton h-3.5 w-20 rounded-full" />
-          <div className="flex h-12 gap-1">
-            {[18, 28, 8, 24, 16].map((w) => (
-              <div key={w} className="skeleton h-full rounded-md" style={{ flexGrow: w }} />
-            ))}
-          </div>
+    <div aria-hidden className="grid gap-4">
+      <div className="skeleton skeleton-dark aspect-video w-full rounded-lg" />
+      <div className="flex items-center gap-2">
+        <div className="skeleton h-3 w-24 rounded-full" />
+        <div className="skeleton ml-auto h-7 w-28 rounded-md" />
+        <div className="skeleton h-7 w-32 rounded-md" />
+      </div>
+      <div className="grid gap-2 pt-2">
+        <div className="skeleton h-3.5 w-20 rounded-full" />
+        <div className="flex h-12 gap-1">
+          {[18, 28, 8, 24, 16].map((w) => (
+            <div key={w} className="skeleton h-full rounded-md" style={{ flexGrow: w }} />
+          ))}
         </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { SQUARE } from "../inspect/probe.ts";
 import { trimSoon } from "../install/cache.ts";
 
@@ -47,9 +48,31 @@ const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc
 
 /**
  * In every still's key, so a still made before stills were `SQUARE`d (anamorphic footage, #570)
- * is made again.
+ * or brought to SDR by `sdr` is made again.
  */
-const SHAPE = "square-pixels";
+const SHAPE = "square-pixels,hdr-to-sdr";
+
+/**
+ * An HDR source (HLG, PQ) brought to SDR the way render brings it, ahead of
+ * everything else, so its still is the render's picture and not flat and
+ * grey (#558). Read only when a still is made, not when it's found.
+ */
+async function sdr(real: string): Promise<string> {
+  if (!Bun.which("ffprobe")) return "";
+  // Read with the same whitelists as ffmpeg below, so a playlist sends ffprobe nowhere.
+  const proc = Bun.spawn(
+    [
+      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+      ...["-select_streams", "v:0", "-show_entries", "stream=color_transfer"],
+      ...["-of", "csv=p=0", real],
+    ],
+    { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
+  );
+  const out = (await new Response(proc.stdout).text()).trim();
+  if ((await proc.exited) !== 0) return "";
+  const filters = toSdrFor(transferOf(out));
+  return filters ? `${filters},` : "";
+}
 
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
 const making = new Map<string, Promise<string | undefined>>();
@@ -108,7 +131,7 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
  * It's kept in its own folder, so each new grade of that moment runs only
  * the LUT and the scale, not the seek and the decode.
  */
-function frame(
+async function frame(
   home: string,
   real: string,
   size: number,
@@ -122,9 +145,11 @@ function frame(
   // "fw": a frame kept before #574 may be narrower than `fw`.
   const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, "fw"]);
   const folder = join(home, "cache", "frames");
-  return make(key, folder, FRAMES_LIMIT, join(folder, `${key}.mkv`), (part) => [
+  const file = join(folder, `${key}.mkv`);
+  const hdr = existsSync(file) ? "" : await sdr(real);
+  return make(key, folder, FRAMES_LIMIT, file, (part) => [
     ...["-ss", String(t), "-i", real, "-frames:v", "1"],
-    ...["-vf", `${SQUARE},scale=in_color_matrix=${matrix},format=gbrp16le,scale=${fw}:-2`],
+    ...["-vf", `${hdr}${SQUARE},scale=in_color_matrix=${matrix},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -182,9 +207,10 @@ async function stillAt(
   const folder = join(home, "cache", "stills");
   const file = join(folder, `${key}.jpg`);
   if (!grade) {
+    const hdr = existsSync(file) ? "" : await sdr(real);
     return make(key, folder, LIMIT, file, (part) => [
       ...["-ss", String(t), "-i", real],
-      ...["-frames:v", "1", "-vf", `${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
+      ...["-frames:v", "1", "-vf", `${hdr}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
     ]);
   }
   if (existsSync(file)) return file;
