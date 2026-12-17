@@ -96,7 +96,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
 
     // Right steps a frame at a time, and S cuts the clip under the player in two.
     const before = await clips(page);
-    for (let i = 0; i < 10; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
+    // The fake's video is 60 fps: twenty frames is a third of a second, far enough in to split.
+    for (let i = 0; i < 20; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
     // Typing in a field leaves the keys alone.
     await page.eval(
       `document.body.append(Object.assign(document.createElement("input"), { id: "typed" }))`,
@@ -123,12 +124,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
     // A clicked clip bar keeps focus, and S still splits; so again at a new playhead.
     const bar = `document.querySelector('#dock-panel [data-row="Clips"] [data-bar]')`;
     await page.eval(`${bar}.focus()`);
-    for (let i = 0; i < 10; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
+    for (let i = 0; i < 20; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
     await keydown(page, bar, `{ key: "s" }`);
     await page.until(
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 2}`,
     );
-    for (let i = 0; i < 10; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
+    for (let i = 0; i < 20; i++) await keydown(page, "document.body", `{ key: "ArrowRight" }`);
     await keydown(page, `document.querySelector("#dock-panel [data-rows]")`, `{ key: "s" }`);
     await page.until(
       `document.querySelectorAll('#dock-panel [data-row="Clips"] [data-bar]').length === ${before + 3}`,

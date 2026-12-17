@@ -109,6 +109,8 @@ test("the video side lists versions with what changed, the timeline, and whether
   expect(timeline?.texts[0]).toMatchObject({ start: 0.5, length: 0.5 });
   expect(timeline?.texts[0]?.label.length).toBe(40);
   expect(timeline?.captions).toBe(false);
+  // Footage ffprobe can't read has no frame rate, and the page steps 1/30 s (#569).
+  expect(timeline?.fps).toBeUndefined();
 
   // Keeping makes the project folder's edit the thread's, as a version of its own.
   expect((await call(`/api/threads/${thread}/keep`, {})).status).toBe(200);
@@ -329,6 +331,7 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       ["videos/Film/project-render-1.mp4", "Film", false, undefined],
     ]);
     expect(timelines[0]?.clips.length).toBe(1);
+    expect(timelines[0]?.fps).toBe(25);
     expect(readdirSync(join(folder, "footage"))).toEqual(["a.mp4"]);
   },
   60_000,

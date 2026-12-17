@@ -120,6 +120,8 @@ function timeline(): Timeline {
   return {
     name: "Interview",
     length: 96,
+    // Shot at 60 frames a second, so a frame is 1/60 s (#569).
+    fps: 60,
     clips: [
       bar("c1", 0, 12, "Opening line", { hue: 200, from: 4, to: 16 }),
       bar("c2", 12, 31, "Why Lisbon", { hue: 170, from: 30, to: 61 }),

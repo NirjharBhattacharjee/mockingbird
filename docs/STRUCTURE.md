@@ -105,7 +105,7 @@ what its server sends them.
 | captions | transcript, motion, install |
 | project | transcript, captions, inspect (`probe`, for export), install |
 | render | effects, captions, motion, project, transcript, inspect, install |
-| workspace | colour (the colour tab's Match calls `matchFiles`), install (the cache's trim) |
+| workspace | colour (the colour tab's Match calls `matchFiles`), inspect (`probe`, for a timeline's frame rate), install (the cache's trim) |
 
 A file at the root of `D` is legacy: it may import any domain, and any
 domain may import it, until it moves.

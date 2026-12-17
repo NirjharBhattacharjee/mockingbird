@@ -5,6 +5,7 @@ import { CAPTION_FONTS, findFont, libraryFonts } from "@mockingbird/captions";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
+import { probe } from "../inspect/probe.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
@@ -28,6 +29,37 @@ export function signedStill(thread: string, file: string, k: string): boolean {
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
+/** A network share (`\\server\share` on Windows), never looked at: that would be a call out. */
+const share = (full: string) =>
+  process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
+
+/** Frame rates by footage file as it is now (path, size, time changed): a probe each per server. */
+const rates = new Map<string, Promise<number | undefined>>();
+
+/**
+ * `tl` with its frame rate (#569), as the render takes it: the project's, or
+ * its first clip's footage's. None when that can't be read (no ffprobe, a
+ * file that's gone), and the page steps 1/30 s.
+ */
+export async function withRate(tl: Timeline, file: string, p: Project): Promise<Timeline> {
+  const first = p.clips[0] && resolve(dirname(file), p.clips[0].path);
+  const at = first && !share(first) ? statSync(first, { throwIfNoEntry: false }) : undefined;
+  let fps: number | undefined = p.fps;
+  if (!fps && first && at?.isFile()) {
+    const key = `${first}\0${at.size}\0${at.mtimeMs}`;
+    let rate = rates.get(key);
+    if (!rate) {
+      rate = probe(first).then(
+        (x) => (x.video ? x.fps : undefined),
+        () => undefined,
+      );
+      rates.set(key, rate);
+    }
+    fps = await rate;
+  }
+  return fps ? { ...tl, fps } : tl;
+}
+
 /**
  * A still's address for `path` (from `base`) at `t`. A file in the thread's
  * folder is named from it. One anywhere else, such as a file attached to a
@@ -37,8 +69,7 @@ export function signedStill(thread: string, file: string, k: string): boolean {
  */
 export const stillOf = (t: WorkspaceThread, base: string, path: string, at: number) => {
   const full = resolve(base, path);
-  // A network share (`\\server\share` on Windows) is never looked at: that would be a call out.
-  if (process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full)) return;
+  if (share(full)) return;
   try {
     if (!statSync(full, { throwIfNoEntry: false })?.isFile()) return;
   } catch {

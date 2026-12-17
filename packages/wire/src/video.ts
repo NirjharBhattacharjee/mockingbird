@@ -69,6 +69,8 @@ export type Timeline = Captioned & {
   name: string;
   /** Seconds. */
   length: number;
+  /** Frames a second of the finished video (#569): the project's, or its first clip's; absent when unknown. */
+  fps?: number;
   /** The clips, in order, end to end. */
   clips: Bar[];
   texts: Bar[];
