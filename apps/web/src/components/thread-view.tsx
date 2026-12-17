@@ -2,7 +2,7 @@ import type { Item, Project, Thread } from "@mockingbird/wire";
 import { Clapperboard, Film, Menu, MessageSquare, Plus } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/lib/context";
-import { storeDraft, storedDraft } from "@/lib/drafts";
+import { type Draft, EMPTY, storeDraft, storedDraft } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
 import {
   CONVERSATION,
@@ -15,7 +15,7 @@ import {
 } from "@/lib/layout";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
-import { Composer, type Draft, EMPTY } from "./composer";
+import { Composer } from "./composer";
 import { Conversation, Empty } from "./conversation";
 import { Dock } from "./dock/dock";
 import { ShellIcons } from "./shell/icons";
@@ -120,7 +120,7 @@ export function ThreadView(props: {
               ))}
             </fieldset>
             {/* With the side panel shown, its own row has them. */}
-            {!shown && <ShellIcons layout={layout} set={setLayout} />}
+            {!shown && <ShellIcons layout={layout} set={setLayout} project={project} />}
           </>
         )}
       </header>

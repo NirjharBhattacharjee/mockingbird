@@ -189,22 +189,17 @@ export function fake(
             undefined,
           );
       const mine = projects.find((p) => p.id === project)?.threads;
-      // As the server does, the project's one side chat once it's made, back from Settled if it was there.
-      const made = t.side && mine?.find((x) => x.side);
-      if (made) {
-        if (made.archived) change(made.id, { archived: false });
-        return { thread: made.id };
-      }
       const last =
         t.agent === undefined
           ? (used(mine ?? []) ?? used(projects.flatMap((p) => p.threads)))
           : undefined;
-      // Numbered, as the server does, until the first message names it (#410).
-      const taken = new Set(mine?.map((x) => x.title));
+      // Numbered, as the server does, until the first message names it (#410). A side chat,
+      // a new one each time (#664), takes no number.
+      const taken = new Set(mine?.filter((x) => !x.side).map((x) => x.title));
       let k = taken.size + 1;
       while (taken.has(`New thread ${k}`)) k++;
       const {
-        title = `New thread ${k}`,
+        title = t.side ? "New thread" : `New thread ${k}`,
         agent = last?.agent ?? "claude",
         model = last?.model,
         effort,
@@ -239,10 +234,15 @@ export function fake(
       if (find(id).running) {
         throw new Error("The agent is still working in this thread. Wait for it, or stop it.");
       }
+      // As the daemon does, only the first message names the thread.
+      const first = !(items.get(id) ?? []).some((i) => i.kind === "user");
       add(id, { kind: "user", text: s.text, files: s.files });
       change(id, {
         running: true,
-        title: /^New thread \d+$/.test(find(id).title) ? s.text.slice(0, 48) : find(id).title,
+        title:
+          first && /^New thread( \d+)?$/.test(find(id).title)
+            ? s.text.slice(0, 48)
+            : find(id).title,
       });
       reply(
         id,

@@ -148,7 +148,7 @@ test("a thread whose saved totals can't be read doesn't stop the upgrade", () =>
   const old = new Database(path);
   old.run("DROP TABLE usage");
   old.run("DROP TABLE setting");
-  old.run("DROP INDEX thread_side");
+  old.run("DROP INDEX IF EXISTS thread_side");
   old.run("ALTER TABLE thread DROP COLUMN side");
   old.run("ALTER TABLE thread DROP COLUMN opened_at");
   old.run("UPDATE thread SET usage = 'not json'");
@@ -195,11 +195,11 @@ test("opening a conversation marks it the latest opened, and leaves when it move
   ws.close();
 });
 
-test("an older workspace.db gains settings and side chats, one per project (#536)", () => {
+test("an older workspace.db gains settings and side chats (#536)", () => {
   const path = dbPath();
   withThread(path).close();
   const old = new Database(path);
-  old.run("DROP INDEX thread_side");
+  old.run("DROP INDEX IF EXISTS thread_side");
   old.run("ALTER TABLE thread DROP COLUMN side");
   old.run("DROP TABLE setting");
   old.run("PRAGMA user_version = 4");
@@ -213,8 +213,62 @@ test("an older workspace.db gains settings and side chats, one per project (#536
   expect(ws.setting("prefs")).toBe('{"theme":"mocha"}');
   const side = { projectId: "p1", dir: "/threads/s", title: "Side", agent: "claude", side: true };
   expect(ws.addThread({ id: "s1", name: "s1", ...side }).side).toBe(true);
-  expect(() => ws.addThread({ id: "s2", name: "s2", ...side })).toThrow();
   ws.close();
+});
+
+const side = (id: string) => ({
+  id,
+  name: id,
+  projectId: "p1",
+  dir: `/threads/${id}`,
+  title: "New thread",
+  agent: "claude",
+  side: true,
+});
+
+test("a project holds any number of side chats (#664)", () => {
+  const ws = withThread();
+  ws.addThread(side("s1"));
+  ws.addThread(side("s2"));
+  expect(
+    ws
+      .threads("p1")
+      .filter((t) => t.side)
+      .map((t) => t.id)
+      .sort(),
+  ).toEqual(["s1", "s2"]);
+  ws.close();
+});
+
+test("a workspace.db that allowed one side chat keeps it and takes more (#664)", () => {
+  const path = dbPath();
+  const made = withThread(path);
+  made.addThread(side("s1"));
+  const asked = { id: "1/user", text: "Old question" };
+  made.putItem("s1", asked);
+  made.close();
+  // As the schema was before #664: one side chat per project.
+  const old = new Database(path);
+  old.run("CREATE UNIQUE INDEX thread_side ON thread (project_id) WHERE side = 1");
+  old.run("PRAGMA user_version = 5");
+  expect(() =>
+    old.run(
+      "INSERT INTO thread (id, project_id, name, dir, title, agent, created_at, updated_at, side) VALUES ('x', 'p1', 'x', '/x', 'x', 'claude', 0, 0, 1)",
+    ),
+  ).toThrow();
+  old.close();
+
+  const ws = openWorkspace(path);
+  ws.addThread(side("s2"));
+  ws.addThread(side("s3"));
+  const chats = ws.threads("p1").filter((t) => t.side);
+  expect(chats.map((t) => t.id).sort()).toEqual(["s1", "s2", "s3"]);
+  expect(ws.items("s1")).toEqual([asked]);
+  ws.close();
+  // Opened again, nothing runs twice and nothing is lost.
+  const again = openWorkspace(path);
+  expect(again.threads("p1").filter((t) => t.side)).toHaveLength(3);
+  again.close();
 });
 
 test("what a conversation or a setting mentions is found as written, any case, never as a pattern (#588)", () => {

@@ -1,14 +1,22 @@
+import type { Project } from "@mockingbird/wire";
 import { useEffect, useRef } from "react";
 import { overlayOpen, typing } from "@/lib/keys";
 import { KEYS, KINDS, type Kind, NAMES } from "@/lib/surfaces";
+import { RecentChats } from "./recent-chats";
 import { ICONS } from "./surface";
 
 /**
  * What a new tab can be, shown in the side panel after + and when its last
  * tab is closed. While it shows, each kind's key opens it, wherever the
  * keyboard is but a field; Escape goes back to the tabs, if there are any.
+ * Under the kinds, the project's side chats, to open one again.
  */
-export function Picker(props: { open: (k: Kind) => void; back?: () => void }) {
+export function Picker(props: {
+  project: Project;
+  open: (k: Kind) => void;
+  openChat: (thread: string) => void;
+  back?: () => void;
+}) {
   const list = useRef<HTMLDivElement>(null);
   const now = useRef(props);
   now.current = props;
@@ -52,6 +60,7 @@ export function Picker(props: { open: (k: Kind) => void; back?: () => void }) {
             </button>
           );
         })}
+        <RecentChats project={props.project} open={props.openChat} />
       </div>
     </div>
   );

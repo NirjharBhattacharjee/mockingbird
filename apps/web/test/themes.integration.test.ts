@@ -80,18 +80,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("themes", () => {
       "Unfold the list",
       "New project",
       "Open a folder",
-      "Side chat",
       "Settled threads",
       "Agents",
       "Settings",
     ]);
     await shot(page, "rail");
-    // The rail's chat button unfolds the list to its Chat tab (#540).
-    await page.click("", 'button[aria-label="Side chat"]');
-    await page.until(
-      `document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === "Chat"`,
-    );
-    await page.until(`document.querySelector("#side-message")`);
   }, 30_000);
 
   test("System follows the computer, and a flavour is picked at once with no reload", async () => {

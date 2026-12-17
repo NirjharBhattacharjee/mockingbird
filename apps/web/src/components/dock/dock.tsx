@@ -1,6 +1,6 @@
 import type { Project } from "@mockingbird/wire";
 import { Check, ChevronDown, X } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import {
   colourTall,
   DOCK,
@@ -11,12 +11,23 @@ import {
   useFolding,
   useRefocus,
 } from "@/lib/layout";
-import { KINDS, NAMES, surface, toDock, toggleDock } from "@/lib/surfaces";
+import {
+  KINDS,
+  type Kind,
+  NAMES,
+  type Surface,
+  surface,
+  toDock,
+  toggleDock,
+  visible,
+} from "@/lib/surfaces";
+import { useNewChat } from "@/lib/use-chats";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Actions } from "../shell/actions";
 import { Splitter } from "../shell/splitter";
 import { ICONS, SurfaceBody } from "../shell/surface";
+import { chatName } from "../side-chat";
 import { Button } from "../ui/button";
 import {
   DropdownMenu,
@@ -51,6 +62,26 @@ export function Dock(props: {
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const height = dockHeightOf(layout);
   const Icon = ICONS[docked.kind];
+  // New side chat in the menu makes one (#664) and shows it here.
+  const newChat = useNewChat(
+    project,
+    useCallback((s: Surface) => set((l) => toDock(l, s)), [set]),
+  );
+  const chat = (id: string) => project.threads.find((t) => t.id === id);
+  const name =
+    docked.kind === "chat" ? chatName(chat(docked.id), project.threads) : NAMES[docked.kind];
+  // The project's side chats open in a tab, and the one here, to move between the two.
+  const chats = [...visible(layout, project.id), docked].filter(
+    (t, n, all) => t.kind === "chat" && t.project === project.id && all.indexOf(t) === n,
+  );
+  const items = KINDS.flatMap((kind): { s?: Surface; kind: Kind; label: string }[] =>
+    kind === "chat"
+      ? [
+          ...chats.map((s) => ({ s, kind, label: chatName(chat(s.id), project.threads) })),
+          { kind, label: "New side chat" },
+        ]
+      : [{ s: surface(kind), kind, label: NAMES[kind] }],
+  );
   // Opening, shutting and the Colour tab taking its own height all ease: each changes this.
   // A drag doesn't: it changes none.
   useFolding(box, open ? (colourTall(layout) ? 2 : 1) : 0);
@@ -100,21 +131,21 @@ export function Dock(props: {
                   title="What the dock shows"
                 >
                   <Icon aria-hidden />
-                  {NAMES[docked.kind]}
+                  {name}
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" aria-label="Show in the dock">
-                {KINDS.map((k) => {
-                  const KindIcon = ICONS[k];
+                {items.map(({ s, kind, label }) => {
+                  const KindIcon = ICONS[kind];
                   return (
                     <DropdownMenuItem
-                      key={k}
-                      onSelect={() => set((l) => toDock(l, surface(k, project.id)))}
+                      key={s?.id ?? "new"}
+                      onSelect={() => (s ? set((l) => toDock(l, s)) : newChat())}
                     >
                       <KindIcon aria-hidden />
-                      {NAMES[k]}
-                      {k === docked.kind && <Check className="ml-auto" aria-label="Showing" />}
+                      {label}
+                      {s?.id === docked.id && <Check className="ml-auto" aria-label="Showing" />}
                     </DropdownMenuItem>
                   );
                 })}

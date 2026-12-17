@@ -124,13 +124,16 @@ test("a fixed caption word is checked, made alone, and undone by going back, as 
   expect(await words()).toEqual(heard);
 });
 
-test("a settled side chat comes back when the side chat is asked for (#553)", async () => {
+test("a side chat is a new one each time, unnumbered, named by its first message (#664)", async () => {
   const t = fake({ delay: 1 });
-  const { thread } = await t.newThread("p1", { side: true });
-  await t.changeThread(thread, { archived: true });
-  const side = async () =>
-    (await t.state()).projects.find((p) => p.id === "p1")?.threads.find((x) => x.id === thread);
-  expect((await side())?.archived).toBe(true);
-  expect((await t.newThread("p1", { side: true })).thread).toBe(thread);
-  expect((await side())?.archived).toBe(false);
+  const a = (await t.newThread("p1", { side: true })).thread;
+  const b = (await t.newThread("p1", { side: true })).thread;
+  expect(a).not.toBe(b);
+  await t.send(a, { text: "What changed?" });
+  const titles = async () =>
+    (await t.state()).projects
+      .find((p) => p.id === "p1")
+      ?.threads.filter((x) => x.side)
+      .map((x) => x.title);
+  expect((await titles())?.sort()).toEqual(["New thread", "What changed?"]);
 });

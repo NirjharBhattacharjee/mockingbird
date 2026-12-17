@@ -73,7 +73,7 @@ test("a thread started in a project whose folder is gone says so, and the open p
   expect(states.at(-1)?.projects[0]?.threads).toEqual([]);
 });
 
-test("the side chat takes no number, so the threads in the list count 1, 2", async () => {
+test("side chats take no number, so the threads in the list count 1, 2", async () => {
   const { call, project, states, until } = await start();
   const threads = `/api/projects/${project}/threads`;
   const first = (await call(threads, {})).json.thread;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { storeDraft, storedDraft } from "../src/lib/drafts.ts";
+import { dropDraft, storeDraft, storedDraft } from "../src/lib/drafts.ts";
 
 const store = () => {
   const m = new Map<string, string>();
@@ -34,4 +34,12 @@ test("storage that's missing or refuses loses the draft, never the page", () => 
   expect(() => storeDraft("t1", "x", refusing)).not.toThrow();
   expect(storedDraft("t1", refusing)).toBe("");
   expect(storedDraft("t1", undefined)).toBe("");
+});
+
+test("a deleted chat's draft goes from storage, and the others stay", () => {
+  const s = store();
+  storeDraft("c1", "Half a question", s);
+  storeDraft("c2", "Keep me", s);
+  dropDraft("c1", s);
+  expect([...s.m.keys()]).toEqual(["mockingbird:draft:c2"]);
 });

@@ -49,7 +49,7 @@ export function SurfaceBody(props: {
         </div>
       );
     case "chat":
-      return <SideChat project={props.s.project} />;
+      return <SideChat project={props.project} thread={props.s.id} />;
     case "library":
       return <LibraryView key={props.project.id} project={props.project} />;
   }

@@ -27,7 +27,6 @@ import { prefs } from "./prefs.ts";
 import { createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
-import { sideChat } from "./side-chat.ts";
 import { upload } from "./upload.ts";
 import { discardUpload } from "./uploads.ts";
 import { video } from "./video.ts";
@@ -149,9 +148,8 @@ export function api(
     if (threadsPath) {
       const project = findProject(threadsPath[1] as string);
       const n = b as NewThread;
+      // A side chat is a new one each time (#664), named by its first message as a thread is.
       const side = n.side === true;
-      const had = side ? sideChat(ws, project.id, ctx.changed) : undefined;
-      if (had) return { thread: had };
       if (!existsSync(project.dir)) {
         // Found gone only now: the open pages are told, so the list says so without a reload.
         ctx.changed();
@@ -161,8 +159,8 @@ export function api(
       // Every conversation is a thread of its own; nobody talks in the project folder itself.
       const name = `t-${randomBytes(4).toString("hex")}`;
       const dir = newThread(project.dir, name, threadsHome(ctx.home));
-      // Numbered, so two started in a row can be told apart (#410). The side chat isn't in
-      // the list: it takes no number and isn't counted, so the ones listed never skip one.
+      // Numbered, so two started in a row can be told apart (#410). Side chats aren't in
+      // the list: they take no number and aren't counted, so the ones listed never skip one.
       const listed = ws.threads(project.id).filter((x) => !x.side);
       const taken = new Set(listed.map((x) => x.title));
       let k = taken.size + 1;

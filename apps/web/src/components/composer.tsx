@@ -2,6 +2,7 @@ import { kindOf, type Thread } from "@mockingbird/wire";
 import { ArrowUp, FolderPlus, LoaderCircle, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
+import type { Draft } from "@/lib/drafts";
 import { markSent } from "@/lib/sent";
 import { cn, composing, fileName, within } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -15,14 +16,6 @@ const EFFORT: Record<NonNullable<Thread["effort"]>, string> = {
   xhigh: "Extra high effort",
   max: "Most effort",
 };
-
-/**
- * What's in a thread's message box. It's kept by whoever shows the box, so it's
- * still there after a look at another thread, and an upload that ends while the
- * user is away lands in the thread it was for.
- */
-export type Draft = { text: string; files: string[]; uploading: number; sending: boolean };
-export const EMPTY: Draft = { text: "", files: [], uploading: 0, sending: false };
 
 export function Composer(props: {
   thread: Thread;

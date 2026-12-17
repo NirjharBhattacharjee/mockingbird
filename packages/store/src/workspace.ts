@@ -50,6 +50,7 @@ const MIGRATIONS: Migration[] = [
    );
    ALTER TABLE thread ADD COLUMN side INTEGER NOT NULL DEFAULT 0;
    CREATE UNIQUE INDEX thread_side ON thread (project_id) WHERE side = 1`,
+  "DROP INDEX IF EXISTS thread_side", // Any number of side chats in a project (#664).
 ];
 
 export type WorkspaceProject = {
@@ -83,7 +84,7 @@ export type WorkspaceThread = {
   /** When the user last opened it in a window. */
   openedAt?: number;
   archivedAt?: number;
-  /** The project's side chat, beside its threads. */
+  /** One of the project's side chats, beside its threads. */
   side?: true;
 };
 

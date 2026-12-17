@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   closeTab,
+  forget,
   openTab,
   pickNth,
   type Surfaces,
@@ -143,4 +144,19 @@ test("saved tabs that aren't tabs, or come twice, are dropped; an open dock's th
     picked: "video",
     docked: surface("colour"),
   });
+});
+
+test("a deleted side chat loses its tab, and the dock showing it shuts (#664)", () => {
+  let s = after(S, (s) => openTab(s, surface("chat", "p1", "a")));
+  s = after(s, (s) => openTab(s, surface("chat", "p1", "b")));
+  s = after(s, (s) => openTab(s, surface("chat", "p2", "c")));
+  s = after(s, (s) => toDock(s, surface("chat", "p1", "b")));
+  // A tab saved before #664 names the project, not a chat.
+  s = after(s, (s) => openTab(s, surface("chat", "p1")));
+  const left = after(s, (s) => forget(s, "p1", ["a"]));
+  expect(ids(left)).toEqual(["video", "review", "a", "c"]);
+  expect(left.dock).toBe(false);
+  expect(left.docked).toEqual(surface("colour"));
+  // Nothing gone, nothing changes.
+  expect(forget(left, "p1", ["a"])).toEqual({});
 });
