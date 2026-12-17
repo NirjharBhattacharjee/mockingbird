@@ -1,63 +1,11 @@
 /*
- * How everything that can be picked looks and moves: the tab switch, rows,
- * cards, stand-ins while something loads, and a save's note. Durations are
- * index.css's motion tokens, so nothing moves under reduced motion.
+ * How everything that can be picked looks and moves: rows, cards, stand-ins
+ * while something loads, and a save's note. Durations are index.css's motion
+ * tokens, so nothing moves under reduced motion.
  */
 
 /* In a layer, so a utility on the element wins. */
 @layer components {
-  /* A switch of tabs: the sidebar's Projects and Chat, the dock's tabs (ui/segmented.tsx). */
-  .segmented {
-    position: relative;
-    isolation: isolate;
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-md);
-    background: var(--muted);
-  }
-  .segmented-thumb {
-    position: absolute;
-    inset: 2px auto 2px 0;
-    z-index: -1;
-    border-radius: calc(var(--radius) - 4px);
-    background: var(--background);
-    box-shadow:
-      0 0 0 1px var(--border),
-      0 1px 2px rgb(0 0 0 / 0.12);
-  }
-  .segmented-thumb[data-placed] {
-    transition:
-      transform var(--dur-2) var(--ease-out),
-      width var(--dur-2) var(--ease-out);
-  }
-  .segmented-tab {
-    flex: 1;
-    height: 28px;
-    padding: 0 12px;
-    border-radius: calc(var(--radius) - 4px);
-    font-size: var(--text-secondary);
-    font-weight: 500;
-    white-space: nowrap;
-    color: var(--muted-foreground);
-    outline: none;
-    transition:
-      color var(--dur-1) var(--ease-out),
-      box-shadow var(--dur-1) var(--ease-out);
-  }
-  .segmented-tab:hover,
-  .segmented-tab[aria-selected="true"] {
-    color: var(--foreground);
-  }
-  .segmented-tab:focus-visible {
-    box-shadow: 0 0 0 2px var(--ring);
-  }
-  @media (max-width: 47.99rem), (pointer: coarse) {
-    .segmented-tab {
-      height: 40px;
-    }
-  }
-
   /*
    * One set of states for every row and card that can be picked: hover lifts it onto the accent,
    * pressing settles it, the keyboard's focus rings it, and a picked one keeps the accent with a

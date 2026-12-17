@@ -4,7 +4,6 @@ import { desktop, useWorkspace } from "@/lib/context";
 import { lastUsed } from "@/lib/last";
 import { useRefocus } from "@/lib/layout";
 import { nameHint } from "@/lib/names";
-import { cn } from "@/lib/utils";
 import { AgentsView } from "./agents";
 import { Brand } from "./brand";
 import { Confirm, failed } from "./confirm";
@@ -12,26 +11,22 @@ import { NameDialog } from "./name-dialog";
 import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
-import { NeedsYou, SideChat, sideWaiting } from "./side-chat";
 import { FOLD, Rail } from "./sidebar-rail";
 import { Button } from "./ui/button";
-import { Segmented } from "./ui/segmented";
 
 const unfold = () =>
   document.querySelector<HTMLElement>(
     '#sidebar [aria-label="Unfold the list"], #sidebar [aria-label="Fold the list"]',
   );
 
-const SIDEBAR_TABS = ["projects", "chat"] as const;
-
 /** What opening a folder does to it, said before it's picked in either way (#410). */
 const FOLDER =
   "A folder that already holds an edit. Its versions are kept in a hidden folder inside it.";
 
 /**
- * The list of projects and threads, and in its Chat tab the open project's
- * side chat. `rail` folds it to a 48 px column of
- * buttons at 1024 px and wider; `onRail` folds and unfolds it.
+ * The list of projects and threads. Side chats are tabs in the side panel
+ * (#664). `rail` folds it to a 48 px column of buttons at 1024 px and wider;
+ * `onRail` folds and unfolds it.
  */
 export function Sidebar({
   onClose,
@@ -50,10 +45,8 @@ export function Sidebar({
   const [archived, setArchived] = useState(false);
   const [settled, setSettled] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [tab, setTab] = useState<"projects" | "chat">("projects");
   const projects = w.state.projects.filter((p) => !p.archived);
   const put = w.state.projects.filter((p) => p.archived);
-  const sideAsks = sideWaiting(w.state.projects, w.current);
   const close = (o: boolean) => !o && setAsk(undefined);
 
   /** Opens a folder; one that's open already is gone to, and said so (#410). */
@@ -79,15 +72,9 @@ export function Sidebar({
         <Rail
           onRail={onRail}
           off={w.link !== "up"}
-          sideAsks={sideAsks}
           onProject={() => setAsk({ kind: "project" })}
           onFolder={addFolder}
-          onChat={() => {
-            setTab("chat");
-            onRail?.();
-          }}
           onSettled={() => {
-            setTab("projects");
             setSettled(true);
             onRail?.();
           }}
@@ -120,25 +107,7 @@ export function Sidebar({
               <X />
             </Button>
           </div>
-          <Segmented
-            label="Sidebar"
-            tabs={SIDEBAR_TABS}
-            value={tab}
-            onChange={setTab}
-            name={(t) =>
-              t === "projects" ? (
-                "Projects"
-              ) : (
-                <>
-                  Chat
-                  {sideAsks && <NeedsYou />}
-                </>
-              )
-            }
-            className="mx-3 mb-3"
-          />
-          {tab === "chat" && <SideChat />}
-          <div className={cn("grid gap-1 px-3 pb-3", tab === "chat" && "hidden")}>
+          <div className="grid gap-1 px-3 pb-3">
             <Button
               className="justify-start"
               disabled={w.link !== "up"}
@@ -155,10 +124,7 @@ export function Sidebar({
               <FolderOpen /> Open a folder
             </Button>
           </div>
-          <nav
-            aria-label="Projects"
-            className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-4", tab === "chat" && "hidden")}
-          >
+          <nav aria-label="Projects" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
             {projects.map((p) => (
               <ProjectSection key={p.id} project={p} onAsk={setAsk} onFind={addFolder} />
             ))}
@@ -189,7 +155,7 @@ export function Sidebar({
               </section>
             )}
           </nav>
-          <div className={cn("grid gap-1 border-t p-3", tab === "chat" && "hidden")}>
+          <div className="grid gap-1 border-t p-3">
             <Settled open={settled} onToggle={() => setSettled((s) => !s)} onAsk={setAsk} />
             <div className="flex gap-1">
               <Button

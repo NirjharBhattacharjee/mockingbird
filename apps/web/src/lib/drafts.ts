@@ -1,3 +1,5 @@
+import { useCallback, useSyncExternalStore } from "react";
+
 /**
  * A message being written survives a reload (#422): its text is kept in the
  * tab's session storage, by conversation. Only text, never attached files.
@@ -30,4 +32,47 @@ export function storeDraft(thread: string, text: string, store = session()): voi
   } catch {
     // Full or switched off: the draft lives as long as the page does.
   }
+}
+
+/**
+ * What's in a thread's message box. It's kept by whoever shows the box, so it's
+ * still there after a look at another thread, and an upload that ends while the
+ * user is away lands in the thread it was for.
+ */
+export type Draft = { text: string; files: string[]; uploading: number; sending: boolean };
+export const EMPTY: Draft = { text: "", files: [], uploading: 0, sending: false };
+
+/**
+ * Side chats' boxes, by thread, outside any view (#675): a chat moved between
+ * the dock and the side panel while a send fails gets its message back in the
+ * view it's in now, since the send puts it back here and not in the old view.
+ */
+const live = new Map<string, Draft>();
+const heard = new Set<() => void>();
+
+const draftOf = (thread: string) => {
+  const had = live.get(thread);
+  if (had) return had;
+  const d = { ...EMPTY, text: storedDraft(thread) };
+  live.set(thread, d);
+  return d;
+};
+
+const listen = (on: () => void) => {
+  heard.add(on);
+  return () => heard.delete(on);
+};
+
+export function useDraft(thread: string): [Draft, (to: (d: Draft) => Draft) => void] {
+  const draft = useSyncExternalStore(listen, () => draftOf(thread));
+  const update = useCallback(
+    (to: (d: Draft) => Draft) => {
+      const next = to(draftOf(thread));
+      live.set(thread, next);
+      storeDraft(thread, next.text);
+      for (const on of heard) on();
+    },
+    [thread],
+  );
+  return [draft, update];
 }

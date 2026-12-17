@@ -244,7 +244,7 @@ export const saveGrade = (page: Page) =>
 /** A page expression, true when the Colour tab has nothing unsaved or saving and the agent isn't working. */
 export const SETTLED = `!/Saving|Unsaved|agent is working/.test(document.querySelector("#dock [role=status]")?.textContent ?? "")`;
 
-/** Opens the dock if it's shut (Cmd or Ctrl+J) and picks `name` from its menu (#663): Video, Colour, Review, Side chat or Library. */
+/** Opens the dock if it's shut (Cmd or Ctrl+J) and picks `name` from its menu (#663): Video, Colour, Review, Library, or a side chat by its name. */
 export async function dockShows(page: Page, name: string) {
   await page.eval(
     `void (document.querySelector('#dock[data-open="true"]') || document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "j", ...(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }) })))`,

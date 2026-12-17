@@ -67,8 +67,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await page.until(`document.querySelector('[data-row="Clips"]')`);
     return page;
   };
-  /** The dock opened with Cmd+J if it's shut, and its menu walked from the keyboard to `name`. */
+  /**
+   * The dock opened with Cmd+J if it's shut, and its menu walked from the keyboard to `name`.
+   * New side chat makes a chat (#664), which the dock then shows as Side chat.
+   */
   const dockMenu = async (page: Page, name: string) => {
+    const shows = name === "New side chat" ? "Side chat" : name;
     if (!(await page.eval<boolean>(`!!document.querySelector("#dock-menu")`))) {
       await press(page, mod("j"));
       await page.until(`document.querySelector("#dock-menu")`);
@@ -76,13 +80,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await page.eval(`document.querySelector("#dock-menu").focus()`);
     await press(page, `{ key: "Enter" }`);
     await page.until(`document.activeElement?.getAttribute("role") === "menuitem"`);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       if (await page.eval<boolean>(`document.activeElement.textContent.trim() === "${name}"`))
         break;
       await press(page, `{ key: "ArrowDown" }`);
     }
     await press(page, `{ key: "Enter" }`);
-    await page.until(`${DOCKED} === "${name}"`);
+    await page.until(`${DOCKED} === "${shows}"`);
   };
 
   test("one place: Colour opened in the side panel, then in the dock, leaves the side panel, and back", async () => {
@@ -115,7 +119,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     await page.until(`document.querySelector("#dock").dataset.open === "false"`);
 
     // Each of the five in the dock, and each out of the side panel while it's there.
-    for (const name of ["Video", "Colour", "Review", "Side chat", "Library"]) {
+    for (const name of ["Video", "Colour", "Review", "New side chat", "Library"]) {
       await dockMenu(page, name);
       expect(await page.eval<string[]>(TABS)).not.toContain(name);
     }
@@ -272,7 +276,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     // With the dock left open on the chat, then shut on it.
     for (const close of [false, true]) {
       const page = await open();
-      await dockMenu(page, "Side chat");
+      await dockMenu(page, "New side chat");
       if (close) {
         await press(page, mod("j"));
         await page.until(shut);

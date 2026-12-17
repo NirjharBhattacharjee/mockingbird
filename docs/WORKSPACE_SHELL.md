@@ -155,9 +155,7 @@ in `states.css`: `.row` (the list's threads, Library and toggles) and `.tile`
 puts it on the accent, a press settles it (98%), the keyboard's focus rings
 it in `--ring`, and a picked one (`data-picked`, or a checked radio inside)
 keeps the accent with a primary bar or border. A thread's bar slides from the thread picked before (`lib/slide.ts`). Buttons press the same way (not under reduced motion), and a ghost button's hover is a tint of the text colour, since the accent is the rail's own colour.
-Motion is `--dur-1` and `--dur-2`, so none under reduced motion. The
-sidebar's Projects and Chat are one switch,
-`components/ui/segmented.tsx`, whose thumb slides to the picked tab.
+Motion is `--dur-1` and `--dur-2`, so none under reduced motion.
 Pictures sit on `--viewer`, and words or rings drawn over one use
 `--on-viewer`; a dialog's backdrop is `--scrim`. Both are the same in every
 theme.
@@ -174,7 +172,7 @@ rail shows the bird alone, as the button that unfolds the list.
 
 **Settled.** One entry at the list's foot, above Agents, holds every open
 project's settled threads under their project's name, to bring back or
-delete. A project's side chat is never listed there.
+delete. A project's side chats are never listed there.
 
 ## 3. Colour tab
 
@@ -268,30 +266,33 @@ The scopes, the curve's graph and the picture surrounds use `--viewer`,
 which stays dark in every theme. The channel and hue colours, and the
 white marks on a wheel's hue disc, are fixed.
 
-## 4. Side chat
+## 4. Side chats
 
-The list has two tabs, Projects and Chat, and the Side chat tab (§1) shows
-the same chat in the side panel or the dock. Until #664 a project has one,
-so every Side chat tab of a project is that one. Chat is the side chat of the open
-thread's project (or the first project when no thread is open): the
-project's thread with `side: true`, asked for with `newThread(project, {
-side: true })` the first time the tab shows that project. It has its own
-message box and agent picker, so it answers while the open thread's agent
-works, and a question its agent asks is answered in it. The folded rail's
-chat button unfolds the list to it. If it can't be made, the tab says so
-with Try again, which asks once more.
+A project has any number of side chats (#664), each a tab of its own in
+the side panel or the dock, and shown only in its project. Each is a thread
+with `side: true`: its own copy of the edit, its own agent session and
+message box, so several answer at once while the open thread's agent works,
+and a question its agent asks is answered in it. S in the picker, or New
+side chat in the dock's menu, asks for a new one with `newThread(project, {
+side: true })`, and its tab opens once the server lists it
+(`lib/use-chats.ts`). It's named by its first message; until then the tab
+says Side chat.
+
+Closing a chat's tab keeps the chat. The picker lists the project's side
+chats under the kinds, the latest first, to open one again or delete it
+(`shell/recent-chats.tsx`), and says once that several running at once use
+the plan faster. A deleted chat's tab closes, here or in another window, and
+so does a tab saved before #664, which named its project rather than a chat.
+A chat waiting on an answer marks its tab, its row in the picker, and the
+side panel's icon while its tab isn't open. The list on the left has no
+Chat tab any more.
 
 Both conversations use `components/conversation.tsx` for their messages and
-`lib/use-items.ts` for the stream: one socket watches both threads. The
-side thread never shows in a project's thread list, in Settled or as what a
-new window opens (`lib/last.ts`), and it's called the side chat, never by
-its numbered title. Its draft is kept per thread like any other.
-
-A project has at most one side chat, settled or not. A settled one isn't
-listed in Settled, and the Chat tab doesn't show it. The next time the tab
-shows its project and asks for the side chat, the engine brings that one
-back with its messages (`workspace/side-chat.ts`) rather than making a
-second.
+`lib/use-items.ts` for the stream: one socket watches every thread shown.
+Side chats never show in a project's thread list, in Settled or as what a
+new window opens (`lib/last.ts`). A chat's draft is kept by thread outside
+the view (`useDraft` in `lib/drafts.ts`), so moving it between the side
+panel and the dock while a send fails doesn't lose the message (#675).
 
 ## 5. Timeline
 

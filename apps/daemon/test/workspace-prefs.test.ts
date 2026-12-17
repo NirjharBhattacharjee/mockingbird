@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { scripted } from "@mockingbird/agents";
+import { type Script, scripted } from "@mockingbird/agents";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { edit } from "@mockingbird/timeline";
 import type { ServerMessage, State } from "@mockingbird/wire";
@@ -10,7 +10,7 @@ import { SIDE, startOptions } from "../src/workspace/instructions.ts";
 import { PREFS_MAX } from "../src/workspace/prefs.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
-/** Saved settings and side chats (#536), on a temp MOCKINGBIRD_HOME. */
+/** Saved settings and side chats (#536, #664), on a temp MOCKINGBIRD_HOME. */
 
 const dirs: string[] = [];
 const servers: Running[] = [];
@@ -26,8 +26,8 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-async function start(home = temp()) {
-  const r = await startServer({ home, port: 0, agents: [scripted()] });
+async function start(home = temp(), script?: Script) {
+  const r = await startServer({ home, port: 0, agents: [scripted(script)] });
   servers.push(r);
   const call = async (path: string, method = "GET", body?: string, token = r.token) => {
     const res = await fetch(`http://127.0.0.1:${r.port}${path}`, {
@@ -88,7 +88,88 @@ test("two windows saving different names at once both keep theirs (#558)", async
   expect(Object.keys(all)).toHaveLength(20);
 });
 
-test("a project has one side chat, shown as side, never what a new window opens", async () => {
+/** Watches `threads` over the socket; `got` collects what comes. */
+async function watch(port: number, token: string, threads: string[]) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, {
+    headers: { authorization: `Bearer ${token}` },
+  } as unknown as string[]);
+  sockets.push(ws);
+  const got: ServerMessage[] = [];
+  ws.onmessage = (e) => got.push(JSON.parse(String(e.data)));
+  await new Promise((ok) => {
+    ws.onopen = ok;
+  });
+  for (const thread of threads) ws.send(JSON.stringify({ type: "watch", thread }));
+  while (got.filter((m) => m.type === "thread").length < threads.length) await Bun.sleep(5);
+  return got;
+}
+
+const until = async (ok: () => Promise<boolean>) => {
+  for (let i = 0; i < 400 && !(await ok()); i++) await Bun.sleep(10);
+  expect(await ok()).toBe(true);
+};
+
+test("side chats: a new one each time, two answer at once, both back after a restart (#664)", async () => {
+  // Each turn waits on a question, so a chat is still at work while the other is asked.
+  const script: Script = function* (turn, _n, answers) {
+    yield {
+      type: "question",
+      id: "q1",
+      title: `Go ahead with ${turn.text}?`,
+      tool: "render",
+      input: {},
+    };
+    yield { type: "text", id: "t1", delta: `${answers[0]?.allow ? "Done" : "Left"}: ${turn.text}` };
+  };
+  const home = temp();
+  const folder = join(temp(), "Film");
+  edit(join(folder, "videos", "Film", "project.json"), []);
+  let { r, call } = await start(home, script);
+  const id = (await call("/api/projects", "POST", JSON.stringify({ folder }))).json.project;
+  const make = async () =>
+    (await call(`/api/projects/${id}/threads`, "POST", JSON.stringify({ side: true }))).json
+      .thread as string;
+  const [a, b] = [await make(), await make()];
+  expect(a).not.toBe(b);
+  const chats = async () =>
+    (((await call("/api/state")).json as unknown as State).projects[0]?.threads ?? []).filter(
+      (t) => t.side,
+    );
+
+  for (const [t, text] of [
+    [a, "Cut the intro"],
+    [b, "Add captions"],
+  ] as const) {
+    expect((await call(`/api/threads/${t}/send`, "POST", JSON.stringify({ text }))).status).toBe(
+      200,
+    );
+  }
+  // Both at work at once, each waiting on its own question.
+  await until(async () => (await chats()).every((t) => t.running && t.waiting));
+  for (const t of [a, b]) {
+    const answer = { question: "1:q1", answer: { allow: true } };
+    expect((await call(`/api/threads/${t}/answer`, "POST", JSON.stringify(answer))).status).toBe(
+      200,
+    );
+  }
+  await until(async () => (await chats()).every((t) => !t.running));
+  // Each is named by its first message.
+  expect((await chats()).map((t) => t.title).sort()).toEqual(["Add captions", "Cut the intro"]);
+
+  await r.stop();
+  servers.splice(servers.indexOf(r), 1);
+  ({ r, call } = await start(home, script));
+  expect((await chats()).map((t) => t.id).sort()).toEqual([a, b].sort());
+  const got = await watch(r.port, r.token, [a, b]);
+  const said = (t: string) =>
+    got
+      .flatMap((m) => (m.type === "thread" && m.thread === t ? m.items : []))
+      .flatMap((i) => (i.kind === "text" ? [i.text] : []));
+  expect(said(a)).toEqual(["Done: Cut the intro"]);
+  expect(said(b)).toEqual(["Done: Add captions"]);
+});
+
+test("a side chat is shown as side, never what a new window opens", async () => {
   const { r, call } = await start();
   const folder = join(temp(), "Film");
   edit(join(folder, "videos", "Film", "project.json"), []);
@@ -97,31 +178,9 @@ test("a project has one side chat, shown as side, never what a new window opens"
     (await call(`/api/projects/${id}/threads`, "POST", JSON.stringify(body))).json.thread as string;
   const main = await make({});
   const side = await make({ side: true });
-  expect(await make({ side: true })).toBe(side);
   expect(side).not.toBe(main);
 
-  // Settled, the side chat isn't the project's; asking for it brings that one back (#553).
-  const state = async () => ((await call("/api/state")).json as unknown as State).projects[0];
-  const mine = async () => (await state())?.threads.find((x) => x.id === side);
-  expect(
-    (await call(`/api/threads/${side}`, "POST", JSON.stringify({ archived: true }))).status,
-  ).toBe(200);
-  expect((await mine())?.archived).toBe(true);
-  expect(await make({ side: true })).toBe(side);
-  expect((await mine())?.archived).toBe(false);
-
-  const ws = new WebSocket(`ws://127.0.0.1:${r.port}/api/ws`, {
-    headers: { authorization: `Bearer ${r.token}` },
-  } as unknown as string[]);
-  sockets.push(ws);
-  const got: ServerMessage[] = [];
-  ws.onmessage = (e) => got.push(JSON.parse(String(e.data)));
-  await new Promise((ok) => {
-    ws.onopen = ok;
-  });
-  ws.send(JSON.stringify({ type: "watch", thread: main }));
-  ws.send(JSON.stringify({ type: "watch", thread: side }));
-  while (got.filter((m) => m.type === "thread").length < 2) await Bun.sleep(5);
+  await watch(r.port, r.token, [main, side]);
 
   const threads = ((await call("/api/state")).json as unknown as State).projects[0]?.threads ?? [];
   const byId = (t: string) => threads.find((x) => x.id === t);

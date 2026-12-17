@@ -44,8 +44,8 @@ export type Surfaces = {
 };
 
 /**
- * A tab of `kind`. A side chat gets `id` when given one, else the project's
- * own (#664 gives each chat its thread's).
+ * A tab of `kind`. A side chat's id is its thread's (#664). Before that it was
+ * `chat:` and the project's, which names no thread, so such a tab is let go.
  */
 export const surface = (kind: Kind, project?: string, id?: string): Surface =>
   kind === "chat" ? { kind, id: id ?? `chat:${project ?? ""}`, project } : { kind, id: kind };
@@ -80,6 +80,17 @@ export function openTab(s: Surfaces, t: Surface): Partial<Surfaces> {
 }
 
 export const closeTab = (s: Surfaces, id: string) => without(s, id);
+
+/**
+ * `project`'s side chats with none of `chats` left out: a deleted chat's tab
+ * goes, and so does the dock's, which shuts.
+ */
+export function forget(s: Surfaces, project: string, chats: string[]): Partial<Surfaces> {
+  const gone = (t: Surface) => t.kind === "chat" && t.project === project && !chats.includes(t.id);
+  let out: Partial<Surfaces> = {};
+  for (const t of s.tabs.filter(gone)) out = { ...out, ...without({ ...s, ...out }, t.id) };
+  return gone(s.docked) ? { ...out, docked: surface("colour"), dock: false } : out;
+}
 
 /** Picks the side panel's `n`th tab from 0 in `project`, if there's one. */
 export function pickNth(s: Surfaces, n: number, project?: string): Partial<Surfaces> {

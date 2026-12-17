@@ -14,8 +14,10 @@ import {
   surface,
   visible,
 } from "@/lib/surfaces";
+import { useForget, useNewChat } from "@/lib/use-chats";
 import type { VideoState } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
+import { chatName, NeedsYou } from "../side-chat";
 import { Button } from "../ui/button";
 import { ShellIcons } from "./icons";
 import { Picker } from "./picker";
@@ -48,8 +50,13 @@ export function SidePanel(props: {
   const now = useRef(layout);
   now.current = layout;
 
+  const openSurface = useCallback((s: Surface) => set((l) => openTab(l, s)), [set]);
+  // A side chat is a new one each time (#664); one deleted loses its tab.
+  const newChat = useNewChat(project, openSurface);
+  useForget(project, set);
   const open = (k: Kind) => {
-    set((l) => openTab(l, surface(k, project.id)));
+    if (k === "chat") newChat();
+    else openSurface(surface(k, project.id));
     setPicking(false);
   };
   const pick = (id: string) => {
@@ -63,6 +70,12 @@ export function SidePanel(props: {
   );
   // So does the picker or a tab not picked going away, which leaves the pick as it was.
   useRefocus(`${layout.picked}|${picking}|${tabs.length}`, selected);
+  // A tab picked past the row's edge, such as a new side chat, scrolls into sight, and again
+  // once its first message names it, which widens it.
+  const at = `${current?.id}\n${project.threads.map((t) => t.title).join("\n")}`;
+  useEffect(() => {
+    if (at) selected()?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected, at]);
 
   useEffect(() => {
     if (!wide) return;
@@ -117,7 +130,8 @@ export function SidePanel(props: {
           {tabs.map((t, n) => {
             const Icon = ICONS[t.kind];
             const on = t.id === current?.id;
-            const name = NAMES[t.kind];
+            const chat = t.kind === "chat" ? project.threads.find((x) => x.id === t.id) : undefined;
+            const name = chat ? chatName(chat) : NAMES[t.kind];
             return (
               <div
                 key={t.id}
@@ -139,6 +153,7 @@ export function SidePanel(props: {
                 >
                   <Icon className="size-4 shrink-0" aria-hidden />
                   <span className="truncate">{name}</span>
+                  {chat?.waiting && <NeedsYou className="-ml-1 inline-block shrink-0" />}
                 </button>
                 <button
                   type="button"
@@ -165,10 +180,18 @@ export function SidePanel(props: {
           <Plus />
         </Button>
         <div className="flex-1" />
-        <ShellIcons layout={layout} set={set} />
+        <ShellIcons layout={layout} set={set} project={project} />
       </div>
       {!current && props.showing && (
-        <Picker open={open} back={tabs.length ? () => setPicking(false) : undefined} />
+        <Picker
+          project={project}
+          open={open}
+          openChat={(id) => {
+            openSurface(surface("chat", project.id, id));
+            setPicking(false);
+          }}
+          back={tabs.length ? () => setPicking(false) : undefined}
+        />
       )}
       {tabs.map((t) => (
         <div

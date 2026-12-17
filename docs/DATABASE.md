@@ -138,10 +138,9 @@ CREATE TABLE thread (
   updated_at   INTEGER NOT NULL,      -- a message sent or a turn over; the list puts the latest first
   archived_at  INTEGER,               -- settled; its folder stays
   opened_at    INTEGER,               -- the user opened it in a window (not a page reconnecting); a new window opens the latest
-  side         INTEGER NOT NULL DEFAULT 0 -- 1: the project's side chat
+  side         INTEGER NOT NULL DEFAULT 0 -- 1: one of the project's side chats
 );
 CREATE INDEX thread_project ON thread (project_id);
-CREATE UNIQUE INDEX thread_side ON thread (project_id) WHERE side = 1;
 
 CREATE TABLE item (
   thread_id  TEXT NOT NULL,
@@ -160,9 +159,10 @@ disk is deleted all the same, and a delete cut short (a locked branch)
 finishes on the next try. Its rows in `usage` stay: what the agent used still
 counts, under "A deleted thread".
 
-A project has at most one side chat (#536): a thread like any other, with
-its own copy of the edit, made the first time the page asks for it. It's
-never what a new window opens, so watching it doesn't set its `opened_at`.
+A project has any number of side chats (#536, #664): each a thread like any
+other, with its own copy of the edit and its own agent session, made each
+time the page asks for one and named by its first message. None is ever
+what a new window opens, so watching one doesn't set its `opened_at`.
 
 The sweep of uploads at the server's start (#588) asks whether any item or
 setting names an upload's folder with `mentions`, a case-blind `instr`,
@@ -225,4 +225,5 @@ CREATE TABLE setting (
 | 2 | `thread` and `item` (#376) |
 | 3 | `usage` (#394). Each thread's totals so far become rows on the local day the thread was last updated, under the agent it has now, since the day and agent they were used on were never stored. `thread.usage` stays, so the next totals count on from it. A thread whose `usage` can't be read is skipped. |
 | 4 | `thread.opened_at` (#410), empty for every thread until it's next opened. |
-| 5 | `setting` and `thread.side` (#536). No thread is a side chat yet, and nothing is saved. |
+| 5 | `setting` and `thread.side` (#536), with a unique index `thread_side` that allowed one side chat per project. No thread is a side chat yet, and nothing is saved. |
+| 6 | Drops `thread_side` (#664), so a project can have any number of side chats. Every chat stays. An older mockingbird opening the file afterwards reuses the first side chat it finds; nothing is lost. |
