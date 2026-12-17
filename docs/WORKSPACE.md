@@ -265,7 +265,8 @@ and shown over the page, so the thread underneath keeps its conversation
 and its video. `GET /api/projects/:id/library` lists the files in
 `footage/` and `assets/{pictures,music,fonts}` by kind (a text or the
 captions can be set in a font there, by its file's name: #396), each with
-its name, size, length (footage and music), when it came in and address,
+its name, size, length (footage and music), when it came in (kept through a
+rename, #570) and address,
 and the project's finished videos, its own and its threads', newest first:
 the full renders `render` saved (`-render-N`) and their copies in `renders/`.
 A draft, a look board, a motion clip or any other video in the folder isn't

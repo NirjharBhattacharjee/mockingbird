@@ -84,9 +84,28 @@ const and = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 export function files(ctx: Context & { home: string }) {
+  /**
+   * When each library file came in, by its path, as the server saw it (#570): a rename keeps it.
+   * A file brought in some other way goes by when its entry last changed.
+   */
+  const key = (p: WorkspaceProject) => `library-at:${p.id}`;
+  const cameIn = (p: WorkspaceProject): Record<string, number> => {
+    try {
+      return JSON.parse(ctx.ws.setting(key(p)) ?? "{}");
+    } catch {
+      return {};
+    }
+  };
+  const noteCameIn = (p: WorkspaceProject, change: (m: Record<string, number>) => void) => {
+    const m = cameIn(p);
+    change(m);
+    ctx.ws.setSetting(key(p), JSON.stringify(m));
+  };
+
   async function list(p: WorkspaceProject): Promise<Library> {
     const at = (what: string, key: string, value: string) =>
       `/api/projects/${enc(p.id)}/library/${what}?${key}=${enc(value)}`;
+    const came = cameIn(p);
     const items = held(p.dir).map(async (i) => {
       const url = at("file", "path", i.path);
       const seen = i.kind === "footage" || i.kind === "pictures";
@@ -96,7 +115,7 @@ export function files(ctx: Context & { home: string }) {
         kind: i.kind,
         name: i.name,
         bytes: i.bytes,
-        at: i.at,
+        at: came[i.path] ?? i.at,
         url,
         // ffmpeg's still doesn't read a drawing, and the browser draws one at any size.
         ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
@@ -198,8 +217,17 @@ export function files(ctx: Context & { home: string }) {
       const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
       throw new Refuse(409, `${name} can't be ${doing} while ${by} it.`);
     }
+    const at = cameIn(p)[path as string] ?? lstatSync(here).ctimeMs;
+    let to: string | false = false;
     if (what === "remove") remove(here, name);
-    else if (!rename(here, name, b.to)) return {};
+    else {
+      to = rename(here, name, b.to);
+      if (!to) return {};
+    }
+    noteCameIn(p, (m) => {
+      delete m[path as string];
+      if (to) m[`${dirname(path as string)}/${to}`] = at;
+    });
     ctx.tell({ type: "library", project: p.id });
     return {};
   }
@@ -288,6 +316,7 @@ export function files(ctx: Context & { home: string }) {
           if (seen) seed(join(p.dir, done.path), seen);
           const already = had.has(done.path);
           had.add(done.path);
+          if (!already) noteCameIn(p, (m) => void (m[done.path.split(sep).join("/")] = Date.now()));
           return {
             file: source,
             kind: done.kind,

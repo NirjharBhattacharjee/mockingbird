@@ -72,13 +72,13 @@ export function remove(here: string, name: string): void {
 /** A name with its letter case and its accents' encoding set aside, as a disk may. */
 const spelling = (name: string) => name.normalize("NFC").toLowerCase();
 
-/** Renames the library file at `here` to `given`, a name from the user. False when it's the same name. */
+/** Renames the library file at `here` to `given`, a name from the user. Its new name, or false when it's the same name. */
 export function rename(
   here: string,
   name: string,
   given: unknown,
   fs = { lstatSync, renameSync },
-): boolean {
+): string | false {
   let to = typeof given === "string" ? plainText(given).trim() : "";
   const ending = extname(name);
   if (to && extname(to).toLowerCase() !== ending.toLowerCase()) to += ending;
@@ -99,11 +99,11 @@ export function rename(
   // names are compared too, as two Windows file ids can round to the same `ino`.
   if (spelling(to) === spelling(name) && there?.ino === fs.lstatSync(here).ino) {
     tried(name, "renamed", () => fs.renameSync(here, dest));
-    return true;
+    return to;
   }
   if (there) throw taken(dest);
   tried(name, "renamed", () => move(here, dest));
-  return true;
+  return to;
 }
 
 const taken = (dest: string) =>

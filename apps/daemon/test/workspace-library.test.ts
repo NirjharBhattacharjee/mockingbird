@@ -423,6 +423,28 @@ test("a file can be removed and renamed, and one a video uses can't be", async (
   expect(names(await list())).toEqual(["footage a.mp4", "pictures Mark.PNG"]);
 });
 
+test("a renamed file keeps when it came in (#570)", async () => {
+  const s = await start();
+  const { project, make, add, list } = s;
+  await add([make("logo.png")]);
+  // One put there by hand keeps the time its entry had when it was first renamed.
+  const folder = join(project.dir, "assets", "pictures");
+  writeFileSync(join(folder, "hand.png"), "by hand");
+  const at = (l: Library, name: string) => l.items.find((i) => i.name === name)?.at;
+  const was = await list();
+  await Bun.sleep(30);
+  for (const [name, to] of [
+    ["logo.png", "mark"],
+    ["mark.png", "brand"],
+    ["hand.png", "drawn"],
+  ]) {
+    expect((await changing(s, "rename", { kind: "pictures", name, to })).status).toBe(200);
+  }
+  const now = await list();
+  expect(at(now, "brand.png")).toBe(at(was, "logo.png") as number);
+  expect(at(now, "drawn.png")).toBe(at(was, "hand.png") as number);
+});
+
 test("removing and renaming never reach outside the library's own folders", async () => {
   const s = await start();
   const { project, from, make, add, list } = s;
