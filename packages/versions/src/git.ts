@@ -1,5 +1,4 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
@@ -68,53 +67,6 @@ export function* projectAt(folder: string): Steps<string | undefined> {
 /** The id a project got when it was made: what `workspace.db` and its threads' folder know it by. */
 export const projectIdSteps = (dir: string) => settingSteps(dir, "mockingbird.id");
 export const projectId = (dir: string) => runSync(projectIdSteps(dir));
-
-/** Where `ownCopySteps` moves a copy's threads, until `kept` says what to do with them. */
-const aside = (dir: string) => join(dir, ".git", "mockingbird-worktrees-aside");
-
-/**
- * Makes a copy of a project folder its own project: a new id, and none of the original's
- * threads, which the copied `.git` still listed. They're moved aside, not deleted: `kept`'s
- * `done` deletes them and its `putBack` puts them back. Returns the id.
- */
-export function* ownCopySteps(dir: string): Steps<string> {
-  const listed = join(dir, ".git", "worktrees");
-  rmSync(aside(dir), { recursive: true, force: true }); // left by an open that stopped partway
-  if (existsSync(listed)) renameSync(listed, aside(dir));
-  const id = randomBytes(4).toString("hex");
-  yield* mustSteps(dir, ["config", "mockingbird.id", id]);
-  return id;
-}
-
-/**
- * What adding a repository that's already there as a project can change in it, kept to put
- * back if adding it fails (#642): what's staged, its settings (a copy's id), and a copy's
- * threads. `done` once it's added. Whatever can't be put back is left; it never hides why
- * the folder couldn't be added.
- */
-export function kept(dir: string) {
-  const files = ["index", "config"].map((name) => {
-    const file = join(dir, ".git", name);
-    return { file, had: existsSync(file) ? readFileSync(file) : undefined };
-  });
-  const tidy = (f: () => void) => {
-    try {
-      f();
-    } catch {}
-  };
-  return {
-    done: () => tidy(() => rmSync(aside(dir), { recursive: true, force: true })),
-    putBack() {
-      for (const { file, had } of files) {
-        tidy(() => (had ? writeFileSync(file, had) : rmSync(file, { force: true })));
-      }
-      if (!existsSync(aside(dir))) return;
-      const listed = join(dir, ".git", "worktrees");
-      tidy(() => rmSync(listed, { recursive: true, force: true }));
-      tidy(() => renameSync(aside(dir), listed));
-    },
-  };
-}
 
 /** A file's text at `rev` ("" for what's about to be saved), or undefined if it isn't there. */
 function show(dir: string, rev: string, name: string): string | undefined {

@@ -8,6 +8,7 @@ import {
   kept,
   ownCopySteps,
   projectIdSteps,
+  putThreadsBack,
   relinkThreads,
   repoKey,
   runInRepo,
@@ -160,6 +161,7 @@ function* adoptSteps(
   const fresh = !existsSync(join(real, ".git"));
   const anchored: Anchored[] = [];
   let was: ReturnType<typeof kept> | undefined;
+  let saved = false;
   try {
     const top = yield* initSteps(folder);
     // Only an existing project's top differs from the folder, and finding it wrote nothing,
@@ -178,26 +180,29 @@ function* adoptSteps(
     // The project's own folder, or one inside it, is that project: never a copy of it (#410).
     const known = ws.project(top);
     if (known) return known;
+    putThreadsBack(top);
     let id = yield* projectIdSteps(top);
     const twin = ws.project(id);
     if (twin && !existsSync(twin.dir)) {
       relinkThreads(top);
       return ws.moveProject(id, top);
     }
-    was = kept(top);
+    if (!fresh) was = kept(top);
     if (twin) id = yield* ownCopySteps(top);
     for (const { file } of videos(top)) anchor(file, top, anchored);
     yield* saveSteps(top, "Added to mockingbird");
+    saved = true; // What's staged is now the version just saved: putting it back unstages it.
     const added = ws.addProject({ id, name: basename(top), dir: top });
-    was.done();
+    was?.done();
     return added;
   } catch (error) {
     // The folder is left as the user had it: their project files as they were, a repository
     // that was there with what's staged, its settings and its threads as they were (#642), and
     // versions started in it just now taken away. Left there, they'd make every folder inside
     // it part of a project that isn't in the list. Nothing else of theirs is touched.
+    const back = was?.failed();
     for (const a of anchored) putBack(a);
-    was?.putBack();
+    back?.({ index: !saved });
     if (fresh) undo(join(real, ".git"));
     throw error;
   }

@@ -1,8 +1,7 @@
+export { kept, ownCopySteps, putThreadsBack } from "./copy.ts";
 export {
   changes,
   goBack,
-  kept,
-  ownCopySteps,
   plainText,
   projectId,
   projectIdSteps,

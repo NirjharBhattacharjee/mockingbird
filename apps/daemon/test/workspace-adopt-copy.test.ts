@@ -7,12 +7,14 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { edit } from "@mockingbird/timeline";
+import { kept } from "@mockingbird/versions";
 import { adoptProject, adoptProjectAsync } from "../src/workspace/adopt.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 
@@ -140,4 +142,45 @@ test("a copy that opens has its own id and none of the original's threads", () =
   expect(readdirSync(join(b, ".git")).filter((f) => f.includes("worktrees"))).toEqual([]);
   expect(git(b, "status", "--porcelain")).toBe("");
   expect(git(a, "worktree", "list")).toContain("thread");
+});
+
+test("a copy's open that fails once its version is saved leaves nothing staged or unstaged", () => {
+  const { ws, a, b } = copied();
+  const add = spyOn(ws, "addProject").mockImplementation(() => {
+    throw new Error("disk full");
+  });
+  expect(() => adoptProject(ws, b)).toThrow("disk full");
+  add.mockRestore();
+  expect(git(b, "status", "--porcelain")).toBe("");
+  expect(ws.projects().map((p) => p.dir)).toEqual([a]);
+});
+
+test("threads an open left aside when it stopped partway are back when the folder opens again", () => {
+  const { ws, a, b } = copied();
+  // The engine killed while a copy's open had moved its threads aside; then A is gone.
+  renameSync(join(b, ".git", "worktrees"), join(b, ".git", "mockingbird-worktrees-aside"));
+  rmSync(a, { recursive: true, force: true });
+  const p = adoptProject(ws, b);
+  expect(p.dir).toBe(b);
+  expect(existsSync(join(b, ".git", "mockingbird-worktrees-aside"))).toBe(false);
+  expect(git(b, "worktree", "list")).toContain("thread");
+});
+
+test("what the user staged while an open was failing is left as they staged it", () => {
+  const { b } = copied();
+  const was = kept(b);
+  git(b, "add", "new.json"); // the open's own staging
+  const back = was.failed();
+  writeFileSync(join(b, "mine.json"), "{}\n");
+  git(b, "add", "mine.json"); // the user's, after the open failed
+  const theirs = readFileSync(join(b, ".git", "index"));
+  back();
+  expect(readFileSync(join(b, ".git", "index"))).toEqual(theirs);
+
+  // Left as the open had it, it's put back.
+  const before = readFileSync(join(b, ".git", "index"));
+  const again = kept(b);
+  git(b, "reset", "-q", "mine.json");
+  again.failed()();
+  expect(readFileSync(join(b, ".git", "index"))).toEqual(before);
 });

@@ -188,7 +188,9 @@ index lock. An Open a folder that fails leaves the folder as the user had
 it: a project file it made a clip path absolute in is put back, a `.git` it
 made is taken away, and nothing is listed. In a `.git` that was there, what
 was staged and its settings are put back, and a copied project's threads,
-moved aside for its new id, are moved back (#642). Two opens of folders one
+moved aside for its new id, are moved back (#642), except a file the user
+changed meanwhile, and what's staged once the open's version is saved. Threads
+an open that stopped partway left aside are moved back by the next open. Two opens of folders one
 inside the other, neither a project yet, run one after the other, the later
 one after the earlier, so they make one project, never one inside the other.
 Whether the folder had a `.git` is looked at before `git init`, and the
