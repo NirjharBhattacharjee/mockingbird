@@ -236,12 +236,11 @@ function spaced(items: { from: number; to: number; clip: unknown }[], fps: numbe
   return out;
 }
 
-/**
- * `info`, with a still picture given a length: ffprobe says 0 or one frame, and an editor rejects a
- * clip past its media's end. The cut plus the most any insert starts in, so every insert fits (#257).
- */
-const stills = (cut: Compiled, info: (path: string) => Source) => {
-  const seconds = cut.length + Math.max(0, ...cut.inserts.map((i) => i.trimmed ?? 0));
+/** `info`, with a still given a length (ffprobe says 0 or 1 frame) an editor accepts: the cut, plus
+ *  the most any insert starts in and a frame for rounding, so no insert runs past it (#257). */
+const stills = (cut: Compiled, fps: number, info: (path: string) => Source) => {
+  const seconds =
+    cut.length + Math.max(0, ...cut.inserts.map((i) => (i.trimmed ? i.trimmed + 1 / fps : 0)));
   return (path: string): Source => {
     const s = info(path);
     return /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(path)
@@ -257,7 +256,7 @@ export function toOtio(
   fps: number,
   probed: (path: string) => Source,
 ): { text: string; left: string[] } {
-  const info = stills(cut, probed);
+  const info = stills(cut, fps, probed);
   const main = placed(cut, fps);
   // OTIO lets a transition reach only into its two clips, and two can't overlap:
   // one that doesn't fit beside the transitions before it comes in as a cut.
@@ -419,7 +418,7 @@ export function toFcpxml(
   fps: number,
   probed: (path: string) => Source,
 ): { text: string; left: string[] } {
-  const info = stills(cut, probed);
+  const info = stills(cut, fps, probed);
   const [num, den] = frameDuration(fps);
   const frames = (s: number) => Math.round((s * den) / num);
   const t = (s: number) => (frames(s) ? `${frames(s) * num}/${den}s` : "0s");

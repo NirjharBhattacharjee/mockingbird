@@ -287,6 +287,25 @@ test("a trimmed still's media is long enough for where it starts (#648)", () => 
     png.media_references.DEFAULT_MEDIA.available_range.duration.value,
   );
   expect(toFcpxml(cut, "cut", "1280x720", 30, info).text).toMatch(
-    /name="b.png" start="0s" duration="120\/30s"/,
+    /name="b.png" start="0s" duration="121\/30s"/,
+  );
+});
+
+test("a still trimmed by a fraction of a frame still fits its media (#650)", () => {
+  const cut = compile(
+    check({
+      version: 1,
+      clips: [{ id: "c1", path: "/m/a.mp4", from: 1.52, to: 4.04 }],
+      inserts: [{ id: "b1", path: "/m/b.png", from: 0, to: 2.52, trimmed: 1.52 }],
+      audio: [],
+    }),
+    "/m",
+  );
+  const info = (p: string) =>
+    p.endsWith(".png") ? { ...source, audio: false, seconds: 0 } : source;
+  const png = JSON.parse(toOtio(cut, "cut", 30, info).text).tracks.children[1].children[0];
+  const { start_time, duration } = png.source_range;
+  expect(start_time.value + duration.value).toBeLessThanOrEqual(
+    png.media_references.DEFAULT_MEDIA.available_range.duration.value,
   );
 });
