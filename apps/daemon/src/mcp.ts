@@ -66,6 +66,7 @@ import {
   loudness,
   MAX_GAIN,
 } from "./render/loudness.ts";
+import { inPieces } from "./render/pieces.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -1107,6 +1108,12 @@ const ENGINE = createHash("sha256")
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions/page", import.meta.dir)))
   .digest("hex");
 
+/** Where drawn caption lines are kept between renders (#567), for the fonts they're drawn with. */
+const lineCache = (fonts: PageFont[]) => ({
+  dir: join(mockingbirdHome(), "cache", "captions"),
+  salt: JSON.stringify([ENGINE, fontStamps(fonts)]),
+});
+
 /**
  * How long a cached segment runs: from the `.seconds` file beside it, or
  * probed and written there for next time, as for a segment cached before
@@ -1129,7 +1136,7 @@ const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
 
 /**
  * A project's render from segments kept under ~/.mockingbird/cache/segments/
- * (#165), or a draft's under cache/segments-draft/ (#587): each run of clips from `segments` is rendered with the captions,
+ * (#165), or a draft's under cache/segments-draft/ (#587): each run of clips from `segments`, a long clip in pieces (#567), is rendered with the captions,
  * texts and inserts over it, keyed by all of those, the look and the engine,
  * so an edit renders again only the segments it touches. The segments are
  * joined without encoding again, then the sounds are mixed and levelled over
@@ -1138,7 +1145,7 @@ const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  */
 async function segmented(
   path: string,
-  clips: Shaped[],
+  whole: Shaped[],
   {
     audio,
     size,
@@ -1177,6 +1184,7 @@ async function segmented(
     draft?: boolean;
   },
 ): Promise<string | undefined> {
+  const clips = inPieces(whole);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
   let made = false;
@@ -1196,6 +1204,7 @@ async function segmented(
           fonts,
           language,
           style,
+          cache: lineCache(fonts),
         })
       : { files: [], unloaded: [] };
     if (!("files" in drawn)) return undefined;
@@ -1589,12 +1598,10 @@ async function renderCut(
     // Drawn in the pinned Chrome, started under the no-network sandbox where there is one (#157).
     const chrome = lines.length ? findChrome() : undefined;
     const wrap = noNetwork();
+    const fonts = captionFonts(style, texts);
     const drawn = await drawCaptions(lines, dir, width ?? 1080, height, {
-      chrome,
-      wrap,
-      fonts: captionFonts(style, texts),
-      language: language ?? spokenLanguage(),
-      style,
+      ...{ chrome, wrap, fonts, language: language ?? spokenLanguage(), style },
+      cache: lineCache(fonts),
     });
     const images = "files" in drawn ? drawn.files : undefined;
     const why = "error" in drawn ? ` (${drawn.error})` : "";

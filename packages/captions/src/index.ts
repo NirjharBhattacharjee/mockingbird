@@ -2,9 +2,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Chrome, launchChrome, type PageFont } from "@mockingbird/motion";
 import { findFont, fontChoices, type LibraryFont } from "./fonts.ts";
+import { keep, keptLines, type LineCache } from "./kept.ts";
 import { type Line, linePage, wordsOf } from "./page.ts";
 
 export { CAPTION_FONTS, findFont, fontChoices, libraryFace, libraryFonts } from "./fonts.ts";
+export type { LineCache } from "./kept.ts";
 export { type Line, lineOf, linePage, type Placed, pieces } from "./page.ts";
 export { type Cue, parseSrt, srtClock, toSrt } from "./srt.ts";
 
@@ -227,6 +229,10 @@ export function captionStyle(
  * `language` (a Whisper code) picks which shapes Han characters take; see
  * hanOrder. Returns the files in order and the families whose file Chrome
  * couldn't load (`unloaded`), or why nothing could be drawn.
+ *
+ * With `cache`, only the lines not kept there yet are drawn (kept.ts), and
+ * Chrome starts only when one is missing. Lines drawn while a font failed
+ * aren't kept, so the failure is said again next time.
  */
 export async function drawCaptions(
   texts: Line[],
@@ -239,16 +245,21 @@ export async function drawCaptions(
     fonts = [],
     language,
     style = CAPTION_PRESETS.classic,
+    cache,
   }: {
     chrome?: string;
     wrap?: string[];
     fonts?: PageFont[];
     language?: string;
     style?: CaptionStyle;
+    cache?: LineCache;
   } = {},
 ): Promise<{ files: string[]; unloaded: string[] } | { error: string }> {
   if (!chromePath) return { error: "no Chrome; `mockingbird models pull chrome` gets it" };
   const look = { side, height, style, han: hanOrder(language, texts), fonts };
+  const pages = texts.map((text) => linePage(text, look));
+  const kept = cache ? keptLines(pages, chromePath, cache) : [];
+  if (cache && kept.every((k) => k.hit)) return { files: kept.map((k) => k.file), unloaded: [] };
   let chrome: Chrome | undefined;
   try {
     chrome = await launchChrome(chromePath, { wrap });
@@ -286,11 +297,17 @@ export async function drawCaptions(
       color: { r: 0, g: 0, b: 0, a: 0 },
     });
     const files: string[] = [];
-    for (const [n, text] of texts.entries()) {
+    const drawn: [string, string][] = [];
+    for (const [n, expression] of pages.entries()) {
+      const k = kept[n];
+      if (k?.hit) {
+        files.push(k.file);
+        continue;
+      }
       const { result } = await send<{ result: { value: number } }>("Runtime.evaluate", {
         awaitPromise: true,
         returnByValue: true,
-        expression: linePage(text, look),
+        expression,
       });
       const { data } = await send<{ data: string }>("Page.captureScreenshot", {
         format: "png",
@@ -300,13 +317,16 @@ export async function drawCaptions(
       const file = join(dir, `caption-${n}.png`);
       writeFileSync(file, Buffer.from(data, "base64"));
       files.push(file);
+      if (k) drawn.push([file, k.file]);
     }
     // A face Chrome asked for and couldn't read: what was set in it is drawn in the next family (#396).
     const { result } = await send<{ result: { value: string[] } }>("Runtime.evaluate", {
       returnByValue: true,
       expression: `[...document.fonts].filter((f) => f.status === "error").map((f) => f.family.replace(/^"|"$/g, ""))`,
     });
-    return { files, unloaded: [...new Set(result.value)] };
+    const unloaded = [...new Set(result.value)];
+    if (cache && !unloaded.length) keep(drawn, cache.dir);
+    return { files, unloaded };
   } catch (error) {
     return { error: `drawing in Chrome failed: ${error instanceof Error ? error.message : error}` };
   } finally {

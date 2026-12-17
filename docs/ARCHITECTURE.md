@@ -312,7 +312,7 @@ where concat puts it, the lengths of the segments before it, not the
 timeline's time. The sounds are then mixed under the joined speech, and the
 loudness is levelled over the whole video, as before. A project with nothing
 drawn over it and every clip as recorded keeps #166's stream copy instead,
-since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim renders only that clip's segment again; on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s.
+since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim renders only that clip's segment again; on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
 
 Measured on a loaded M3 (load 5 to 10) with the v2 edit (96 clips, 389 s
 of 1080p60) and four texts:
@@ -383,7 +383,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Draft proxies: 720-line copies of the stretches of 4K sources a project uses | `~/.mockingbird/cache/proxies/`, held to 1 GB | `render(project, draft: true)` |
 | Overlays: a project's HTML pages rendered with their transparency | `~/.mockingbird/cache/overlays/`, held to 2 GB | `render(project)` with an overlay |
 | Music beds: a project's generated sounds | `~/.mockingbird/cache/music/`, held to 512 MB | `render(project)` with a generator |
-| Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB; a draft's in `cache/segments-draft/`, held to 1 GB | `render(project)`, and with `draft: true` |
+| Segments: a project's render in pieces of about 10 s | `~/.mockingbird/cache/segments/`, held to 2 GB; a draft's in `cache/segments-draft/`, held to 1 GB; their drawn caption lines in `cache/captions/`, held to 256 MB | `render(project)`, and with `draft: true` |
 | Subject masks: MODNet's matte of a clip's stretch, as grey video | `~/.mockingbird/cache/masks/`, held to 512 MB | `render` with a `subject` mask |
 | Renders, stills | beside the source, or a temp folder for stills | `render`, `motion`, `frames` |
 

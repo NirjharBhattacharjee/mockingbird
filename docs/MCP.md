@@ -278,7 +278,7 @@ render always reads the source. A draft keeps its own segments in
 
 On an M3, a one-minute 1080x1920 project of two clips from a 4K HEVC phone
 video: the render took 37.4 s, the first draft 29.9 s (making its proxies,
-52 MB), and every draft after it 6.3 s, before drafts kept segments. With them, on an 88 s 1080p cut of nine clips, a draft after a one-clip trim takes 3.1 s instead of 7.6 s, and one after a text change 3.3 s.
+52 MB), and every draft after it 6.3 s, before drafts kept segments. With them, on an 88 s 1080p cut of nine clips, a draft after a one-clip trim takes 3.1 s instead of 7.6 s, and one after a text change 3.3 s. A long clip is kept in 10 s pieces and each caption line once drawn (#567), so on one 75 s clip with 120 lines of text a draft after a text change takes 2.2 s instead of 11.3 s.
 
 ### Overlays
 

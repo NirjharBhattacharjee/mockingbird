@@ -133,6 +133,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drawCaptions (integration
       "files" in d ? d.files : undefined,
     );
 
+  test("a line kept from before isn't drawn again, and Chrome starts only for a new one (#567)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "captions-test-"));
+    const cache = { dir: join(dir, "kept"), salt: "test" };
+    try {
+      const first = await drawCaptions(["Stop watching", "the second line"], dir, 1080, undefined, {
+        chrome,
+        cache,
+      });
+      expect("files" in first && first.files.every((f) => f.startsWith(dir))).toBe(true);
+      // Starting Chrome now would fail: `false` takes its place.
+      const again = await drawCaptions(["Stop watching", "the second line"], dir, 1080, undefined, {
+        ...{ chrome, cache, wrap: ["false"] },
+      });
+      expect("files" in again && again.files.every((f) => f.startsWith(cache.dir))).toBe(true);
+      expect(readdirSync(cache.dir).filter((f) => f.endsWith(".png"))).toHaveLength(2);
+      const changed = await drawCaptions(["Stop watching", "a new line"], dir, 1080, undefined, {
+        chrome,
+        cache,
+      });
+      const [kept, drawn] = "files" in changed ? changed.files : [];
+      expect(kept?.startsWith(cache.dir)).toBe(true);
+      expect(drawn).toBe(join(dir, "caption-1.png"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("draws one PNG per caption, as wide as the video, taller when it wraps", async () => {
     const dir = mkdtempSync(join(tmpdir(), "captions-test-"));
     try {
