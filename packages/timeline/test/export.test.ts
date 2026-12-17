@@ -368,3 +368,31 @@ test("a file probed at 0 s gets no past-its-end note (#651)", () => {
   expect(toOtio(cut, "cut", 30, unknown).left).toEqual([]);
   expect(toFcpxml(cut, "cut", "1280x720", 30, unknown).left).toEqual([]);
 });
+
+test("a dissolve's handle past a clip's written end is checked against its media (#658)", () => {
+  // A 1 s dissolve at 30 fps writes a.mp4 to 3.5 s; its handle reads on to 4 s.
+  const cut = one([
+    { id: "c1", path: "/m/a.mp4", from: 0, to: 4 },
+    { id: "c2", path: "/m/b.mp4", from: 0, to: 4, transition: { type: "dissolve", duration: 1 } },
+  ]);
+  const note = "a.mp4 is used 0.40 s past its end (relink a longer file or shorten the clip)";
+  expect(toOtio(cut, "cut", 30, sized(3.6)).left).toContain(note);
+  expect(toFcpxml(cut, "cut", "1280x720", 30, sized(3.6)).left).toContain(note);
+  // Handles that fit in the media get no note.
+  expect(toOtio(cut, "cut", 30, sized(4)).left).toEqual([]);
+  expect(toFcpxml(cut, "cut", "1280x720", 30, sized(4)).left).toEqual([]);
+});
+
+test("OTIO counts no handle for a transition it writes as a cut; FCPXML writes them all (#658)", () => {
+  // c2's 0.8 s dissolves leave it too short for OTIO's: c1 is written to 3.6 s, with no handle.
+  const fade = { type: "dissolve", duration: 0.8 };
+  const cut = one([
+    { id: "c1", path: "/m/a.mp4", from: 0, to: 4 },
+    { id: "c2", path: "/m/b.mp4", from: 0, to: 1, transition: fade },
+    { id: "c3", path: "/m/b.mp4", from: 5, to: 9, transition: fade },
+  ]);
+  expect(toOtio(cut, "cut", 30, sized(3.6)).left.join("; ")).not.toContain("a.mp4");
+  expect(toFcpxml(cut, "cut", "1280x720", 30, sized(3.6)).left).toContain(
+    "a.mp4 is used 0.40 s past its end (relink a longer file or shorten the clip)",
+  );
+});

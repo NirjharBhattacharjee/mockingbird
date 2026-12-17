@@ -65,12 +65,27 @@ export function past(
  * The source stretch each main clip and insert is written with. OTIO writes a
  * clip's timeline length with its speed, so it reads `length × speed` of the
  * source, and its sound's own stretch, which a J or L cut moves off the
- * picture's. FCPXML drops both and reads `length` at 1x.
+ * picture's. FCPXML drops both and reads `length` at 1x. A transition written
+ * into clip i (`fits`, per track) also reads the handle frames around its cut
+ * (#658): its `before` from clip i's media ahead of its start (OTIO's
+ * in_offset) and its `after` from clip i-1's media past its end (out_offset).
  */
-export const ranged = (cut: Compiled, main: Placed[], otio: boolean) => [
-  ...main.map((c) => ({ path: c.path, from: c.from, length: c.length * (otio ? c.speed : 1) })),
-  ...(otio
-    ? main.map((c) => ({ path: c.path, from: c.sound.from, length: c.sound.length * c.speed }))
-    : []),
-  ...cut.inserts.map((i) => ({ path: i.path, from: i.trimmed ?? 0, length: i.to - i.from })),
-];
+export function ranged(
+  cut: Compiled,
+  main: Placed[],
+  otio: boolean,
+  picture = main.map((c) => !!c.transition),
+  sound = picture,
+) {
+  const span = (fits: boolean[], c: Placed, i: number, from: number, length: number) => {
+    const scale = otio ? c.speed : 1;
+    const before = fits[i] ? c.before : 0;
+    const after = fits[i + 1] ? (main[i + 1] as Placed).after : 0;
+    return { path: c.path, from: from - before * scale, length: (before + length + after) * scale };
+  };
+  return [
+    ...main.map((c, i) => span(picture, c, i, c.from, c.length)),
+    ...(otio ? main.map((c, i) => span(sound, c, i, c.sound.from, c.sound.length)) : []),
+    ...cut.inserts.map((i) => ({ path: i.path, from: i.trimmed ?? 0, length: i.to - i.from })),
+  ];
+}

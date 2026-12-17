@@ -572,7 +572,8 @@ either export: effects (grades, keys, masks), adjustment layers, framing
 ducking. FCPXML also leaves out speed changes and J and L cuts, which OTIO
 keeps; OTIO leaves out sound volumes, and a transition with no room for it
 in the clips beside it (picture or sound) comes in as a cut. The reply names
-a file a clip or insert runs past the end of, and by how much (#651).
+a file a clip or insert runs past the end of, and by how much (#651), counting the handle a written
+transition reads past the clip before it (#658).
 
 Checked on a three-clip project with a dissolve, a 2x clip with a J cut, two
 titles, an insert and a sound: OpenTimelineIO 0.18.1 read the `.otio`, and
