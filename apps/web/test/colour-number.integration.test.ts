@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab's number fields and its controls shut mid-change (#559), in
@@ -59,12 +59,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
       `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
     );
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
-    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.until(SETTLED);
     await page.eval("window.fakeGradeOps = []");
     return page;
   };
 
-  test("the arrows show each step and save the last one when the field is left", async () => {
+  test("the arrows show each step, and Save grade sends the last one", async () => {
     const page = await open("t2");
     await page.eval(`${EXPOSURE}.focus()`);
     const start = Number(await field(page));
@@ -75,6 +75,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     }
     expect(await ops(page)).toEqual([]);
     await page.eval(`${EXPOSURE}.blur()`);
+    await saveGrade(page);
     await page.until(`window.fakeGradeOps.length === 1`);
     expect(await ops(page)).toEqual([
       { op: "grade", id: "c1", grade: { exposure: Math.round((start + 0.15) * 1000) / 1000 } },
@@ -105,9 +106,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     const page = await open("t2");
     await typeIn(page, "1,5");
     await page.key("Enter");
+    await saveGrade(page);
     await page.until(`window.fakeGradeOps.length === 1`);
     expect((await ops(page))[0]?.grade).toEqual({ exposure: 1.5 });
-    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.until(SETTLED);
     for (const bad of ["abc", "", "Infinity"]) {
       await typeIn(page, bad);
       await page.key("Enter");
@@ -125,7 +127,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     expect(await ops(page)).toHaveLength(1);
   }, 30_000);
 
-  test("a change started when the agent starts working is put back, not left on screen", async () => {
+  test("a change made as the agent starts working stays unsaved, and nothing is sent", async () => {
     const page = await open("t2");
     const box = await page.eval<{ x: number; y: number; w: number }>(`(() => {
       const b = ${SLIDER}.getBoundingClientRect();
@@ -144,8 +146,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's number f
     await page.mouse("move", box.x + box.w * 0.9, box.y);
     await page.mouse("up", box.x + box.w * 0.9, box.y);
     await Bun.sleep(300);
-    expect(await page.eval<string>(`${SLIDER}.getAttribute("aria-valuenow")`)).toBe("0");
-    expect(await field(page)).toBe("0");
+    // The move up to when the controls shut is held, unsaved, and Save grade waits for the agent.
+    expect(await page.eval<string>(`${SLIDER}.getAttribute("aria-valuenow")`)).not.toBe("0");
+    expect(
+      await page.eval<boolean>(
+        `document.querySelector('[aria-label^="Clip 1,"][aria-label$="unsaved"]') !== null`,
+      ),
+    ).toBe(true);
+    await saveGrade(page);
+    await Bun.sleep(300);
     expect(await ops(page)).toEqual([]);
   }, 30_000);
 });

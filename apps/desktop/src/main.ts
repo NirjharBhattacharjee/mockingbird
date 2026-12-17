@@ -97,6 +97,22 @@ function openWindow(url: string): BrowserWindow {
     e.preventDefault();
     if (e.isMainFrame) external(e.url);
   });
+  // The page holds back its unload while a grade is unsaved (#661). Electron would then keep
+  // the window open without a word, so the person is asked; a smoke run has nobody to ask.
+  w.webContents.on("will-prevent-unload", (e) => {
+    const go = isSmoke
+      ? 0
+      : dialog.showMessageBoxSync(w, {
+          type: "question",
+          buttons: ["Leave anyway", "Stay"],
+          defaultId: 1,
+          cancelId: 1,
+          message: "A grade isn't saved",
+          detail:
+            "Closing drops it; reloading keeps it unsaved. Stay and press Save grade to keep it.",
+        });
+    if (go === 0) e.preventDefault();
+  });
   w.webContents.on("did-fail-load", (_e, code, why, target) => {
     if (isSmoke) process.stderr.write(`failed to load ${target.split("?")[0]}: ${why} (${code})\n`);
   });
@@ -169,11 +185,14 @@ async function run() {
   if (isSmoke) void smoke(win, started, screenshot, picks);
 }
 
-// Stop the engine before the process ends, so none lingers, also on macOS.
+// Stop the engine before the process ends, so none lingers, also on macOS. The window closes
+// first: it can ask to keep an unsaved grade (#661), and Stay keeps the engine running. Once it's
+// closed, window-all-closed quits again.
 app.on("before-quit", (e) => {
   if (quitting || !engine) return;
-  quitting = true;
   e.preventDefault();
+  if (win && !win.isDestroyed()) return win.close();
+  quitting = true;
   void engine.stop().then(() => app.quit());
 });
 app.on("window-all-closed", () => app.quit());

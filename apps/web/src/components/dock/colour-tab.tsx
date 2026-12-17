@@ -1,8 +1,9 @@
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
-import { CircleAlert, Columns2, LoaderCircle, Palette, RotateCcw } from "lucide-react";
+import { CircleAlert, Columns2, Palette, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "@/lib/editor";
-import { gradeOp, same, sourceAt, stillAt, WHEELS } from "@/lib/grade";
+import { same, sourceAt, stillAt, WHEELS } from "@/lib/grade";
+import { storedView, storeView, useGrading } from "@/lib/grade-draft";
 import { useColour, usePreview, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Clips, Compare } from "../colour/bar";
@@ -11,10 +12,11 @@ import { Curves } from "../colour/curves";
 import { Easy } from "../colour/easy";
 import { Finish } from "../colour/finish";
 import { Match } from "../colour/match";
+import { SaveGrade } from "../colour/save";
 import { Scopes } from "../colour/scope";
 import { Secondary } from "../colour/secondary";
 import { Tone } from "../colour/tone";
-import { GROUPS, VIEW_NAMES, type View, ViewTabs } from "../colour/views";
+import { GROUPS, VIEW_NAMES, VIEWS, type View, ViewTabs } from "../colour/views";
 import { Wheel } from "../colour/wheel";
 import { Wipe } from "../colour/wipe";
 import { Zones } from "../colour/zones";
@@ -32,8 +34,9 @@ function Empty(props: { children: string }) {
 
 /**
  * The Colour tab: the grade of the clip under the playhead. Every move shows
- * the engine's graded still in the player; letting go saves it as one
- * version through the `grade` op, the same grade the agent writes.
+ * the engine's graded still in the player and is held unsaved
+ * (`lib/grade-draft.ts`) until Save grade sends it as one version through
+ * the `grade` op, the same grade the agent writes.
  */
 export function ColourTab() {
   const e = useEditor();
@@ -59,74 +62,29 @@ function Grading() {
   const clip =
     tl.clips.find((c) => e.time >= c.start && e.time < c.start + c.length) ?? tl.clips[0];
   if (!clip) throw new Error("unreachable");
-  const saved = clip.grade ?? GRADE_DEFAULTS;
-  // The grade being set, and the clip it's of: on the render that picks another clip, that
-  // clip's saved grade shows, so the first still asked for never carries the last clip's grade.
-  const [mine, setMine] = useState({ id: clip.id, g: saved });
-  const g = mine.id === clip.id ? mine.g : saved;
-  const now = useRef(g);
-  const [view, setView] = useState<View>("basic");
-  const working = thread.running || thread.waiting;
-  const off = working;
-  // A match that's shown but not kept: nothing saves until Keep, so a slider touched on the
-  // way doesn't keep it by the way.
-  const [pending, setPending] = useState(false);
-  const holding = useRef(false);
+  const s = useGrading(e, tl, clip);
+  const { g, live, off } = s;
+  const [view, pick] = useState<View>(() => {
+    const v = storedView() as View;
+    return VIEWS.includes(v) ? v : "basic";
+  });
+  // The tab opens again on the page used last.
+  const setView = (v: View) => {
+    storeView(v);
+    pick(v);
+  };
   const col = useColour(thread.id, tl.name, clip.id);
-
-  // What the server saved (or the agent set) shows as soon as it comes, and on a no. When
-  // the agent starts, a change still being made is dropped, as it can't be saved.
-  const savedKey = `${clip.id}|${JSON.stringify(saved)}|${hand.error ?? ""}|${off}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for the clip, its grade, a no and `off`.
-  useEffect(() => {
-    now.current = saved;
-    holding.current = false;
-    setPending(false);
-    setMine({ id: clip.id, g: saved });
-  }, [savedKey]);
-
-  const live = (p: Partial<Grade>) => {
-    if (off) return;
-    now.current = { ...now.current, ...p };
-    setMine({ id: clip.id, g: now.current });
-  };
-  const save = () => {
-    if (off || same(now.current, saved)) return;
-    hand.edit(tl.name, [gradeOp(clip.id, now.current)]);
-  };
-  const commit = () => {
-    if (!holding.current) save();
-  };
-  const reset = (keys: (keyof Grade)[]) => {
+  // A move is saved by Save grade, not when it's let go.
+  const commit = () => {};
+  const reset = (keys: (keyof Grade)[]) =>
     live(Object.fromEntries(keys.map((k) => [k, GRADE_DEFAULTS[k]])) as Partial<Grade>);
-    commit();
-  };
-  const everyClip = () => {
-    if (off) return;
-    hand.edit(
-      tl.name,
-      tl.clips.map((c) => gradeOp(c.id, now.current)),
-    );
-  };
   const match = async (strength: number) => {
     const m = await col.run(strength);
     if (!m) return;
-    // The whole grade it found, in the player now and in the controls; Keep saves it.
+    // The whole grade it found, in the player now and in the controls, unsaved like any move.
     live({ ...GRADE_DEFAULTS, ...m.grade });
-    holding.current = true;
-    setPending(true);
     setWiping(true);
     setAgainst("reference");
-  };
-  const keep = () => {
-    holding.current = false;
-    setPending(false);
-    save();
-  };
-  const discard = () => {
-    holding.current = false;
-    setPending(false);
-    live(saved);
   };
 
   // The frame under the playhead while paused; while it plays, the moment it was paused at.
@@ -151,12 +109,6 @@ function Grading() {
   // A file dropped anywhere on the tab is a reference to match to.
   const [over, setOver] = useState(false);
   const files = (ev: React.DragEvent) => ev.dataTransfer.types.includes("Files");
-
-  const status = working
-    ? "The agent is working. You can grade once it's done."
-    : hand.busy
-      ? "Saving…"
-      : undefined;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the Match view has the same thing as a button.
@@ -183,10 +135,15 @@ function Grading() {
       }}
     >
       <h3 className="sr-only">Colour of {clip.label}</h3>
-      <Clips clips={tl.clips} picked={clip.id} onPick={(c) => e.seek(c.start)} />
+      <Clips
+        clips={tl.clips}
+        picked={clip.id}
+        unsaved={s.unsavedIds}
+        onPick={(c) => e.seek(c.start)}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <ViewTabs view={view} set={setView} />
+          <ViewTabs view={view} set={setView} g={g} />
           {view !== "match" && (
             <Button
               variant="ghost"
@@ -199,36 +156,6 @@ function Grading() {
             </Button>
           )}
           <span className="ml-auto flex items-center gap-1.5">
-            {status && (
-              <span
-                role="status"
-                className="flex items-center gap-1.5 text-(length:--text-secondary) text-muted-foreground"
-              >
-                {hand.busy && !working && (
-                  <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-                )}
-                {status}
-              </span>
-            )}
-            {pending && (
-              <>
-                <span className="text-(length:--text-secondary) text-muted-foreground">
-                  Match not kept yet
-                </span>
-                <Button size="sm" className="h-7" disabled={off} onClick={keep}>
-                  Keep
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7"
-                  disabled={off}
-                  onClick={discard}
-                >
-                  Discard
-                </Button>
-              </>
-            )}
             <Button
               variant={wiping ? "secondary" : "ghost"}
               size="sm"
@@ -244,8 +171,8 @@ function Grading() {
                 variant="outline"
                 size="sm"
                 className="h-7"
-                disabled={off || pending}
-                onClick={everyClip}
+                disabled={off}
+                onClick={s.everyClip}
               >
                 <span aria-hidden>Apply to all</span>
                 <span className="sr-only">Apply to every clip</span>
@@ -255,16 +182,12 @@ function Grading() {
               variant="ghost"
               size="sm"
               className="h-7 text-muted-foreground"
-              disabled={off || (!graded && !clip.grade)}
-              onClick={() => {
-                live(GRADE_DEFAULTS);
-                holding.current = false;
-                setPending(false);
-                if (clip.grade) hand.edit(tl.name, [{ op: "grade", id: clip.id, grade: null }]);
-              }}
+              disabled={off || !graded}
+              onClick={() => live(GRADE_DEFAULTS)}
             >
               Reset all
             </Button>
+            <SaveGrade e={e} s={s} />
           </span>
         </div>
         {(hand.error || preview.error || !clip.still) && (

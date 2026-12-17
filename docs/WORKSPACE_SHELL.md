@@ -133,8 +133,11 @@ delete. A project's side chat is never listed there.
 
 The dock's Colour tab grades the clip under the playhead
 (`components/dock/colour-tab.tsx`, the controls in `components/colour/`).
-Down its left side are the video's clips, with a dot on each graded one.
-Picking one moves the playhead to it. Three views share one grade:
+Down its left side are the video's clips, with a full dot on each graded
+one and a hollow dot on each with a grade not saved yet. Picking one moves
+the playhead to it. The pages share one grade, and a page that sets
+anything has a dot on its tab. The tab opens on the page used last. Three
+of the pages:
 
 - **Basic**: what the footage was shot in (Rec.709, S-Log3, V-Log, C-Log3,
   LogC3, Apple Log), exposure, contrast, temperature, tint and saturation,
@@ -173,22 +176,42 @@ scopes beside the controls are drawn from that same still
 line, or a histogram. Holding the compare button, or `\`, shows the frame
 as shot.
 
-Letting go sends one `grade` op through `POST /api/threads/<id>/edit`:
-`{ video, ops: [{ op: "grade", id, grade }] }`, where `grade` holds only the
-settings away from their defaults, or `null` when there are none. The
-controls then take what the server saved, and they do the same when the
-agent's turn ends with a grade it set. Reset puts back the open view's
-settings but keeps the input. Reset all sends `null`. Apply to every clip
-sends one op per clip in a single edit. While the agent works, the
-controls are shut and say why. With no clips, or an engine that sends no
-`looks`, the tab says what it's for instead.
+A move shows at once and isn't saved (#661). Unsaved grades are kept per
+thread and clip in the tab's session storage (`lib/grade-draft.ts`), so
+moving between clips or tabs, or a reload, keeps them, and the controls
+show the unsaved grade over the saved one. **Save grade** (or Cmd/Ctrl+S),
+in the dock's header row, sends one edit through
+`POST /api/threads/<id>/edit`: `{ video, ops: [{ op: "grade", id, grade }] }`
+with one op per clip that has an unsaved grade, so one save is one
+version. `grade` holds only the settings away from their defaults, or
+`null` when there are none. Discard puts back what's saved on every clip.
+The line beside the buttons says "Unsaved on clip 5", "Saving…" or "Saved
+just now"; after a save in a thread whose edit isn't the video's yet, it
+offers "Keep it in the video", which opens the same question as Keep this
+version.
+
+What the server has settles each unsaved grade once no save is out. If
+it's the unsaved grade, that grade is saved and goes. If it's what the
+last save sent and the person moved on since, the moves since stay
+unsaved; this is what stops a landing save wiping out a change made while
+it was out. Anything else was changed by the agent, and the tab asks: keep
+mine, or use the agent's. Reset puts back the open page's settings but
+keeps the input, and Reset all takes everything off; Apply to all gives
+every clip this grade. All three are unsaved until Save grade. While the
+agent works, the controls are shut and say why, and unsaved grades wait.
+Closing the page with a grade unsaved asks first; the desktop app asks in
+a dialog of its own (`will-prevent-unload`). With no clips, or an engine
+that sends no `looks`, the tab says what it's for instead. Every "2
+minutes ago" in the workspace (versions, the strip, the player) ticks each
+minute (`lib/use-now.ts`).
 
 The page's fake server (`dev/fake-grade.ts`) saves the op as the engine
 would and tints the canned frame in the page, so the tab can be tried and
 tested without the engine. It swaps the still's fetch only on `?fake`: the
 page always loads that file, and on the real server every graded still is
 the engine's. `test/colour.integration.test.ts` drives the tab on the fake
-in the pinned Chrome. `test/colour-engine.integration.test.ts` drives it on
+in the pinned Chrome, including three quick changes over a slow save
+(`window.slowFake`), all of which must reach the saved grade. `test/colour-engine.integration.test.ts` drives it on
 the real server and engine with a synthetic S-Log3 clip: input, look,
 wheel, a reload, the frame two seconds in, a full render, and a grade the
 scripted agent sets with `edit`.

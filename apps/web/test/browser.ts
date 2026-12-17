@@ -234,3 +234,12 @@ export async function launch(): Promise<{
 
 /** Text a user could read that names a git idea. */
 export const GIT_WORDS = /\b(commit|branch|merge|sha|worktree|repository)\b/i;
+
+/** Presses the Colour tab's Save grade (#661), when there is one. */
+export const saveGrade = (page: Page) =>
+  page.eval(
+    `[...document.querySelectorAll("#dock button")].find((b) => b.textContent.includes("Save grade"))?.click()`,
+  );
+
+/** A page expression, true when the Colour tab has nothing unsaved or saving and the agent isn't working. */
+export const SETTLED = `!/Saving|Unsaved|agent is working/.test(document.querySelector("#dock [role=status]")?.textContent ?? "")`;

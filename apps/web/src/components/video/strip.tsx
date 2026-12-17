@@ -1,6 +1,7 @@
 import type { Changed, ThreadVideo, VersionInfo } from "@mockingbird/wire";
 import { History, ImageOff } from "lucide-react";
 import { useState } from "react";
+import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { ago, echoes } from "@/lib/video";
 import { Button } from "../ui/button";
@@ -37,6 +38,7 @@ export function Strip(props: {
 }) {
   const { video, busy } = props;
   const [id, setId] = useState<string>();
+  const now = useNow();
   // The picked change belongs to the version it was picked in: a newer one has changes of its own.
   const [picked, setPicked] = useState<{ of: string; n: number }>();
   // Pictures that couldn't be made, such as one of a video whose look isn't approved: words only.
@@ -79,7 +81,7 @@ export function Strip(props: {
                 </span>
                 <span className="truncate text-xs font-medium">{x.title}</span>
                 <span className="truncate text-(length:--text-label) text-muted-foreground tabular-nums">
-                  {ago(x.at)}
+                  {ago(x.at, now)}
                 </span>
               </button>
             </li>

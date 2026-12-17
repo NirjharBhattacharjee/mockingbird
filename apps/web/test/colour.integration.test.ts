@@ -7,7 +7,7 @@ import { buildPage, launch, type Page } from "./browser.ts";
  * The Colour tab (#539), in the pinned headless Chrome on the in-page fake
  * server (`?fake`): picking the input and a look, dragging a wheel, the
  * graded still in the player and the scopes drawn from it, hold to compare,
- * reset, and the controls shut while the agent works. Each `grade` op the
+ * reset, Save grade, and the controls shut while the agent works. Each `grade` op the
  * page sends is read from `window.fakeGradeOps`. With MOCKINGBIRD_SHOTS set
  * to a folder, it saves the tab's three views.
  */
@@ -28,6 +28,13 @@ const lit = (page: Page, kind: string) =>
     for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) n++;
     return n;
   })()`);
+/** Presses Save grade, when there is one: the base before #661 saved on each release. */
+const save = (page: Page) =>
+  page.eval(
+    `[...document.querySelectorAll("#dock button")].find((b) => b.textContent.includes("Save grade"))?.click()`,
+  );
+const status = (page: Page) =>
+  page.eval<string>(`document.querySelector("#dock [role=status]")?.textContent ?? ""`);
 const press = (page: Page, init: string, type = "keydown") =>
   page.eval(`document.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, ...${init} }))`);
 
@@ -83,34 +90,39 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     expect(flat).toBeGreaterThan(100);
     expect(await lit(page, "vectorscope")).toBeGreaterThan(10);
 
-    // Two clicks: what it was shot in, then a look.
+    // Two clicks: what it was shot in, then a look. Neither is saved yet: a hollow dot says so.
     await page.click("S-Log3", "#dock-panel button");
-    await page.until(`window.fakeGradeOps.length === 1`);
-    expect(await ops(page)).toEqual([{ op: "grade", id: "c1", grade: { input: "slog3" } }]);
-    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
     await page.click("Warm film", "#dock-panel button");
-    await page.until(`window.fakeGradeOps.length === 2`);
-    expect((await ops(page))[1]).toEqual({
-      op: "grade",
-      id: "c1",
-      grade: { input: "slog3", look: "warm-film" },
-    });
-    // The server's grade comes back: the clip is marked graded.
+    await page.until(`document.querySelector('[aria-label="Clip 1, Opening line, unsaved"]')`);
+    expect(await status(page)).toBe("Unsaved on clip 1");
+    expect(await ops(page)).toEqual([]);
+    if (shots) await page.shot(join(shots, "colour-unsaved.png"));
+    // Save grade sends both as one op.
+    await save(page);
+    await page.until(`window.fakeGradeOps.length === 1`);
+    expect(await ops(page)).toEqual([
+      { op: "grade", id: "c1", grade: { input: "slog3", look: "warm-film" } },
+    ]);
+    // The server's grade comes back: the clip is marked graded, and the line says it's saved.
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line, graded"]')`);
+    await page.until(
+      `document.querySelector("#dock [role=status]")?.textContent === "Saved just now"`,
+    );
     if (shots) await page.shot(join(shots, "colour-basic.png"));
 
     // A wheel: dragging the gain puck towards red sends one op when it's let go.
     await page.click("Wheels", '#dock-panel [role="tab"]');
     await page.until(`document.querySelector('[data-wheel="gain"]')`);
-    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
     const at = await centre(page, '[data-wheel="gain"]');
     await page.mouse("move", at.x, at.y);
     await page.mouse("down", at.x, at.y);
     for (const dx of [10, 20, 30, 40]) await page.mouse("move", at.x + dx, at.y);
-    expect((await ops(page)).length).toBe(2);
     await page.mouse("up", at.x + 40, at.y);
-    await page.until(`window.fakeGradeOps.length === 3`);
-    const wheel = (await ops(page))[2] as Op;
+    // Letting go sends nothing; Cmd+S saves it.
+    expect((await ops(page)).length).toBe(1);
+    await press(page, `{ key: "s", metaKey: true }`);
+    await page.until(`window.fakeGradeOps.length === 2`);
+    const wheel = (await ops(page))[1] as Op;
     expect(wheel).toMatchObject({ op: "grade", id: "c1" });
     const g = wheel.grade as Record<string, number>;
     expect(g.input).toBe("slog3");
@@ -133,16 +145,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(`document.querySelector('[aria-label="Luma curve points"]')`);
     if (shots) await page.shot(join(shots, "colour-curves.png"));
 
-    // Reset all takes the grade off.
+    // Reset all takes the grade off, once saved.
+    await page.until(
+      `!document.querySelector("#dock [role=status]")?.textContent.includes("Saving")`,
+    );
     await page.click("Reset all", "#dock-panel button");
-    await page.until(`window.fakeGradeOps.length === 4`);
-    expect((await ops(page))[3]).toEqual({ op: "grade", id: "c1", grade: null });
+    await save(page);
+    await page.until(`window.fakeGradeOps.length === 3`);
+    expect((await ops(page))[2]).toEqual({ op: "grade", id: "c1", grade: null });
     await page.until(`document.querySelector('[aria-label="Clip 1, Opening line"]')`);
   }, 60_000);
 
   test("at 1440 x 900 Basic, Wheels and Curves show whole, with no scrollbar", async () => {
     const page = await open("t2", true, { width: 1440, height: 900 });
-    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.until(`!document.querySelector("#dock [role=status]")`);
     for (const view of ["Basic", "Wheels", "Curves"]) {
       await page.click(view, '#dock-panel [role="tab"]');
       await Bun.sleep(300);
@@ -189,9 +205,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
     await page.until(`document.querySelector('img[data-graded="after"]')`);
   }, 30_000);
 
-  test("a slider moves with the arrows and sends its op on the key's release", async () => {
+  test("a slider moves with the arrows, and Save grade sends it", async () => {
     const page = await open("t2");
-    await page.until(`!document.querySelector("#dock-panel [role=status]")`);
+    await page.until(`!document.querySelector("#dock [role=status]")`);
     await page.eval(`document.querySelector('[role="slider"][aria-label="Exposure"]').focus()`);
     const key = (type: string) =>
       page.eval(
@@ -199,15 +215,52 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
       );
     await key("keydown");
     await key("keyup");
+    await save(page);
     await page.until(`window.fakeGradeOps.length === 1`);
     expect((await ops(page))[0]).toEqual({ op: "grade", id: "c1", grade: { exposure: 0.5 } });
   }, 30_000);
 
+  test("three quick changes over a slow save all reach the saved grade (#661)", async () => {
+    const page = await open("t2");
+    await page.until(`!document.querySelector("#dock [role=status]")`);
+    // Each save takes 0.7 s, as a slow engine's would.
+    await page.eval("window.slowFake = 700");
+    // A look, saved; the input picked while that save is out; then, once it has landed and
+    // before the input is saved, the exposure.
+    await page.click("Warm film", "#dock-panel button");
+    await save(page);
+    await page.click("S-Log3", "#dock-panel button");
+    await page.until(`window.fakeGradeOps.length >= 1`, 5_000);
+    await Bun.sleep(300);
+    await page.eval(`document.querySelector('[role="slider"][aria-label="Exposure"]').focus()`);
+    for (const type of ["keydown", "keyup"]) {
+      await page.eval(
+        `document.activeElement.dispatchEvent(new KeyboardEvent("${type}", { bubbles: true, key: "ArrowRight", shiftKey: true }))`,
+      );
+    }
+    await page.until(
+      `!document.querySelector("#dock [role=status]")?.textContent.includes("Saving")`,
+    );
+    await save(page);
+    // Every save has landed once nothing says "Saving…" and no more ops come.
+    let n = -1;
+    while (n !== (await ops(page)).length) {
+      n = (await ops(page)).length;
+      await page.until(
+        `!document.querySelector("#dock [role=status]")?.textContent.includes("Saving")`,
+        10_000,
+      );
+      await Bun.sleep(1_000);
+    }
+    const last = (await ops(page)).findLast((o) => o.id === "c1");
+    expect(last?.grade).toEqual({ input: "slog3", look: "warm-film", exposure: 0.5 });
+  }, 60_000);
+
   test("while the agent works the controls are shut and say why", async () => {
     const page = await open("t1");
-    await page.until(`document.querySelector("#dock-panel [role=status]")`);
+    await page.until(`document.querySelector("#dock [role=status]")`);
     expect(
-      await page.eval<string>(`document.querySelector("#dock-panel [role=status]").textContent`),
+      await page.eval<string>(`document.querySelector("#dock [role=status]").textContent`),
     ).toContain("The agent is working");
     expect(
       await page.eval<string>(

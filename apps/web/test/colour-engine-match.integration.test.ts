@@ -13,13 +13,13 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch } from "./browser.ts";
+import { buildPage, launch, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab's match on the real workspace server and engine (#566), with a synthetic
  * clip and a synthetic reference picture: the file dropped on the tab is stored in the
  * project's `references/`, the matched grade is shown from the engine's still route (its LUT
- * from the library), Keep saves it as one version, and a full render's frame is that still
+ * from the library), Save grade saves it as one version, and a full render's frame is that still
  * within the 2 in 255 docs/COLOUR.md sets. The engine's `matchFiles` (#561) is stood in for by
  * one that returns a grade with a LUT it saves to the library, so this runs without it. With
  * MOCKINGBIRD_SHOTS set to a folder, it saves a still of each step.
@@ -186,7 +186,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await Bun.sleep(1500);
         await shot("match-3-matched.png");
 
-        await page.click("Keep", "#dock-panel button");
+        await saveGrade(page);
         await page.until(`document.querySelector('[aria-label="Clip 1, bars, graded"]')`, 20_000);
         const effects = JSON.parse(readFileSync(projectFile(), "utf8")).clips[0].effects;
         expect(effects).toEqual([
@@ -199,7 +199,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
             lutMix: 0.7,
           },
         ]);
-        await page.until(`!document.querySelector("#dock-panel [role=status]")`, 20_000);
+        await page.until(SETTLED, 20_000);
         await shot("match-4-kept.png");
 
         await page.until(`document.querySelector("video")?.readyState >= 1`, 60_000);

@@ -81,10 +81,12 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
               controls="dock-panel"
               title={(t, n) => `${NAMES[t]} (Alt+${n + 1})`}
             />
+            {/* A tab's own actions, such as Colour's Save grade, in this row's free space. */}
+            <div id="dock-actions" className="ml-auto flex min-w-0 items-center gap-2" />
             <Button
               variant="ghost"
               size="icon-sm"
-              className="ml-auto size-7"
+              className="size-7"
               aria-label="Close the dock"
               title="Close the dock (⌘J or Ctrl+J)"
               onClick={() => set({ dock: false })}

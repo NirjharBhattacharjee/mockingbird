@@ -465,14 +465,14 @@ and both write the same flat `grade`.
   in `<home>/luts-pending` (`pendingLuts` in `colour/library.ts`), where
   the still is graded from, and reaches the library only once the grade is
   kept (#574). Each new match drops the pending LUTs older than a day and
-  all but the newest 20. Keep copies the LUT into the library before it
-  writes the grade, and takes the copy back if the write is refused, so
-  both land or neither does. A LUT pruned since the match is refused with
+  all but the newest 20. Saving the grade copies the LUT into the library
+  before it writes the grade, and takes the copy back if the write is
+  refused, so both land or neither does. A LUT pruned since the match is refused with
   "Match again" and nothing is written. The page shows the matched still
   at once, the numbers in a few words, and a strength slider that matches
-  again, in under 2 s since the engine keeps the fit (#617). Keep saves
-  the grade as one `grade` hand op, one version; Discard puts back what
-  was saved. The page names a reference by a path the engine listed and
+  again, in under 2 s since the engine keeps the fit (#617). The match is
+  unsaved like any move, until Save grade (#661,
+  [WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab)). The page names a reference by a path the engine listed and
   never sends its own. Like every hand change it's refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
