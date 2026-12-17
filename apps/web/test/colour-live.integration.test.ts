@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, rendered } from "./browser.ts";
 
 /**
  * The colour tab's live view (#543) on the real workspace server and engine:
@@ -160,9 +160,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       expect(await page.eval<boolean>(`!!${LIVE}`)).toBe(false);
 
       // A new render of the timeline as it is: the live view is back, but not under the insert.
+      const before = await page.eval<string>(`document.querySelector("video").src`);
       await page.click("Render a preview", "button:not(:disabled)");
-      await page.until(`!document.body.innerText.includes("from before the last change")`, 120_000);
-      await page.until(`document.querySelector("video")?.readyState >= 1`, 20_000);
+      await page.until(rendered(before), 120_000);
       await page.eval(`document.querySelector("video").currentTime = 1`);
       await page.until(`${LIVE}?.dataset.at === "1.00" && ${LIVE}.dataset.lut`, 20_000);
       await page.eval(`document.querySelector("video").currentTime = 3.2`);

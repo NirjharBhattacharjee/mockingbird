@@ -26,6 +26,20 @@ export function chromePath(): string {
   throw new Error("No Chrome: run `mockingbird models pull chrome`, or set MOCKINGBIRD_CHROME.");
 }
 
+/**
+ * A page expression, true once a draft asked for over the video whose src was `before` is the
+ * one shown and loaded. Each part alone is true in a gap: while the draft is made the progress
+ * bar takes the place of "from before the last change", and between the draft's end and the
+ * page fetching it the bar is gone and the old video, stale, is back. A seek then lands on the
+ * video about to be replaced.
+ */
+export const rendered = (before: string) => `(() => {
+  const v = document.querySelector("video");
+  return !!v && v.src !== ${JSON.stringify(before)} && v.readyState >= 1
+    && !document.querySelector('[role="progressbar"]')
+    && !document.body.innerText.includes("from before the last change");
+})()`;
+
 /** Builds the page into apps/web/dist. */
 export function buildPage(): string {
   const built = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "build.ts")]);
@@ -118,6 +132,20 @@ export async function launch(): Promise<{
       targetId,
       flatten: true,
     });
+    // Motion on, whatever the machine says: GitHub's macOS image turns on Reduce motion, which
+    // makes every transition 0 ms, so a test of one would pass on Linux and fail there.
+    const media = (dark: boolean) =>
+      send(
+        "Emulation.setEmulatedMedia",
+        {
+          features: [
+            { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
+            { name: "prefers-reduced-motion", value: "no-preference" },
+          ],
+        },
+        s,
+      );
+    await media(false);
     const page: Page = {
       eval: async <T>(expression: string) => {
         const r = await send<{ result: { value: T }; exceptionDetails?: { text: string } }>(
@@ -171,11 +199,7 @@ export async function launch(): Promise<{
           { width, height, deviceScaleFactor: 2, mobile: width < 600 },
           s,
         );
-        await send(
-          "Emulation.setEmulatedMedia",
-          { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] },
-          s,
-        );
+        await media(dark);
       },
       goto: async (to) => {
         await send("Page.navigate", { url: to }, s);
