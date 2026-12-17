@@ -135,8 +135,9 @@ test("a file that's already there isn't copied twice", async () => {
     { file: again, kind: "footage", name: "take-2.mov" },
   ]);
   expect(names(await list())).toContain("footage take-2.mov");
+  // Nothing new came in the second time, so nobody was told then: 2, never 3.
+  await until(() => told().length === 2);
   await Bun.sleep(50);
-  // Nothing new came in the second time, so nobody was told then.
   expect(told().length).toBe(2);
 });
 
