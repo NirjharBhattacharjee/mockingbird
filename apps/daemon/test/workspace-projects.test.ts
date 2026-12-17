@@ -11,6 +11,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -175,6 +176,45 @@ test("importing sorts by type, never writes over a file, and the copy is read-on
   ]);
   // Nothing imported is versioned.
   expect(versions(p.dir).length).toBe(1);
+});
+
+test("a different file of the same name, size and first megabyte is still a new file (#570)", async () => {
+  const ws = db(temp());
+  const p = createProject(ws, "Takes", temp());
+  const from = temp();
+  const take = (last: string) =>
+    writeFileSync(
+      join(from, "take.mov"),
+      Buffer.concat([Buffer.alloc(1 << 20, 7), Buffer.from(last)]),
+    );
+  take("one");
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(join("footage", "take.mov"));
+  take("two");
+  const then = 1_700_000_000; // a whole second, so it can be set again exactly
+  utimesSync(join(from, "take.mov"), then, then);
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(
+    join("footage", "take-2.mov"),
+  );
+  // The same bytes again are the file already there.
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(
+    join("footage", "take-2.mov"),
+  );
+  // The first take back, its time kept as `cp -p` keeps it: its bytes are read again.
+  take("one");
+  utimesSync(join(from, "take.mov"), then, then);
+  expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(join("footage", "take.mov"));
+});
+
+test("a library file removed while it's compared is brought in again, not named (#570)", async () => {
+  const ws = db(temp());
+  const p = createProject(ws, "Takes", temp());
+  const from = temp();
+  writeFileSync(join(from, "take.mov"), "a take");
+  await importFile(p.dir, join(from, "take.mov"));
+  const again = importFile(p.dir, join(from, "take.mov"));
+  rmSync(join(p.dir, "footage", "take.mov")); // another page removes it meanwhile
+  expect((await again).path).toBe(join("footage", "take.mov"));
+  expect(readFileSync(join(p.dir, "footage", "take.mov"), "utf8")).toBe("a take");
 });
 
 test("a thread reads footage imported after it was made", async () => {

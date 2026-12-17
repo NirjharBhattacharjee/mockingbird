@@ -64,6 +64,8 @@ export type Transport = {
   changeFile(project: string, what: "remove" | "rename", file: LibraryFile): Promise<void>;
   /** Puts a file from the browser on this computer and gives its path. */
   upload(file: File): Promise<string>;
+  /** Removes the copy `upload` made of an attachment taken off a message, unless something names it. */
+  discard(path: string): Promise<void>;
   /** The user's agents and what they used. */
   agents(): Promise<AgentsReport>;
   /** The page's saved settings, `{}` before any. */
@@ -184,6 +186,7 @@ export function http(): Transport {
           body: file,
         })
       ).path,
+    discard: async (path) => void (await post("/api/uploads/discard", { path })),
     agents: () => call<AgentsReport>("/api/agents"),
     prefs: () => call<Record<string, unknown>>("/api/prefs"),
     savePrefs: async (p) =>

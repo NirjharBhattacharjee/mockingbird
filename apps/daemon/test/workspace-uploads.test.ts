@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject, newThread, projectId, saveNow } from "@mockingbird/versions";
 import { threadsHome, workspaceDb } from "../src/workspace/projects.ts";
-import { sweepUploads, UPLOAD_AGE } from "../src/workspace/uploads.ts";
+import { discardUpload, sweepUploads, UPLOAD_AGE } from "../src/workspace/uploads.ts";
 
 /** The sweep of `<home>/uploads` at the server's start (#588). */
 
@@ -168,5 +168,23 @@ test("a page's packages aren't read: a big file there doesn't stop the sweep", a
   writeFileSync(big, "");
   truncateSync(big, 65 * 1024 * 1024);
   expect((await sweepUploads(h.home, h.ws, LATER)).removed).toEqual([loose.id]);
+  h.ws.close();
+});
+
+test("an attachment taken off a message has its upload removed, unless something names it (#570)", async () => {
+  const h = home();
+  const loose = h.upload();
+  const named = h.upload();
+  h.edit(named.path);
+  expect(await discardUpload(h.home, h.ws, loose.path)).toBe(true);
+  expect(h.there(loose.id)).toBe(false);
+  expect(await discardUpload(h.home, h.ws, named.path)).toBe(false);
+  expect(h.there(named.id)).toBe(true);
+  // Never anything but an upload's own file.
+  const outside = join(h.dir, "videos", "intro", "project.json");
+  for (const path of [outside, join(h.home, "uploads", named.id), "uploads/x/y", 3]) {
+    expect(await discardUpload(h.home, h.ws, path)).toBe(false);
+  }
+  expect(existsSync(outside)).toBe(true);
   h.ws.close();
 });

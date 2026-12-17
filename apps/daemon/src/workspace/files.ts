@@ -2,12 +2,12 @@ import { existsSync, lstatSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WorkspaceProject } from "@mockingbird/store";
 import type { Imported, ImportFiles, Library, LibraryFile, LibraryKind } from "@mockingbird/wire";
-import { DRAFT } from "../runtime.ts";
+import { cameIn, noteCameIn } from "./came-in.ts";
 import { ownFolder, remove, rename } from "./change-file.ts";
 import { folderOf, importFile, KINDS, kindOf, library, linkThreads } from "./library.ts";
 import { type Probed, read, seed } from "./probe.ts";
 import { damagedVideos, FOLDER_GONE } from "./projects.ts";
-import { render, renders, same, saving, send, titleOf } from "./renders.ts";
+import { render, kindOf as renderKind, renders, same, saving, send, titleOf } from "./renders.ts";
 import { type Context, Refuse } from "./runs.ts";
 import { still } from "./stills.ts";
 import { usedBy, usedNow } from "./uses.ts";
@@ -66,17 +66,36 @@ function really(dir: string, roots: string[], path: string) {
 /** A path the listing can hold: a file's own name, straight inside one of the library's folders. */
 const LISTED = /^(?:footage|assets\/(?:pictures|music|fonts))\/([^/\\]+)$/;
 
-/** The full renders under a folder, newest first. A draft isn't a finished video. */
-const finished = (dir: string) => renders(dir).filter((o) => !DRAFT.test(o.name));
+/** `motion` saves a clip as `<name>-motion-N.mp4` when it isn't given an `out`. */
+const MOTION = /-motion-\d+\.[^./]+$/i;
+
+/**
+ * Whether the render `name` is a finished video: any video the engine saved but what it
+ * makes on the way to one, a draft, a look board or a motion clip (#570). A sound-only
+ * `.m4a` isn't a video, so `renders` never finds it.
+ * ponytail: by name, so a board or motion clip saved under an `out` the agent chose is listed.
+ */
+const isFinished = (name: string) => {
+  const kind = renderKind(name);
+  return !kind.draft && !kind.board && !MOTION.test(name);
+};
+
+/** The finished videos under a project's or a thread's folder, newest first. */
+const finished = (dir: string) => renders(dir).filter((o) => isFinished(o.name));
 
 /** "a, b and c" */
 const and = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 export function files(ctx: Context & { home: string }) {
+  const came = (p: WorkspaceProject) => cameIn(ctx.ws, p.id);
+  const note = (p: WorkspaceProject, change: (m: Record<string, number>) => void) =>
+    noteCameIn(ctx.ws, p.id, change);
+
   async function list(p: WorkspaceProject): Promise<Library> {
     const at = (what: string, key: string, value: string) =>
       `/api/projects/${enc(p.id)}/library/${what}?${key}=${enc(value)}`;
+    const since = came(p);
     const items = held(p.dir).map(async (i) => {
       const url = at("file", "path", i.path);
       const seen = i.kind === "footage" || i.kind === "pictures";
@@ -86,7 +105,7 @@ export function files(ctx: Context & { home: string }) {
         kind: i.kind,
         name: i.name,
         bytes: i.bytes,
-        at: i.at,
+        at: since[i.path] ?? i.at,
         url,
         // ffmpeg's still doesn't read a drawing, and the browser draws one at any size.
         ...(seen && { thumb: /\.svg$/i.test(i.name) ? url : at("thumb", "path", i.path) }),
@@ -141,7 +160,7 @@ export function files(ctx: Context & { home: string }) {
 
   /** A finished video's file, by its name in the listing. */
   function video(p: WorkspaceProject, name: string | null): string {
-    if (!name || DRAFT.test(name) || !render(p.dir, name)) {
+    if (!name || !isFinished(name) || !render(p.dir, name)) {
       throw new Refuse(404, "That video isn't in this project any more.");
     }
     return join(p.dir, name);
@@ -188,8 +207,17 @@ export function files(ctx: Context & { home: string }) {
       const by = users.length === 1 ? `${one}${users[0]} uses` : `${many}${and(users)} use`;
       throw new Refuse(409, `${name} can't be ${doing} while ${by} it.`);
     }
+    const at = came(p)[path as string] ?? lstatSync(here).ctimeMs;
+    let to: string | false = false;
     if (what === "remove") remove(here, name);
-    else if (!rename(here, name, b.to)) return {};
+    else {
+      to = rename(here, name, b.to);
+      if (!to) return {};
+    }
+    note(p, (m) => {
+      delete m[path as string];
+      if (to) m[`${dirname(path as string)}/${to}`] = at;
+    });
     ctx.tell({ type: "library", project: p.id });
     return {};
   }
@@ -278,6 +306,11 @@ export function files(ctx: Context & { home: string }) {
           if (seen) seed(join(p.dir, done.path), seen);
           const already = had.has(done.path);
           had.add(done.path);
+          if (!already) {
+            note(p, (m) => {
+              m[done.path.split(sep).join("/")] = Date.now();
+            });
+          }
           return {
             file: source,
             kind: done.kind,

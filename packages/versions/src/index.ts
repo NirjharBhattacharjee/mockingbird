@@ -1,7 +1,6 @@
 export {
   changes,
   goBack,
-  initProject,
   ownCopy,
   plainText,
   projectId,
@@ -12,6 +11,7 @@ export {
   type Version,
   versions,
 } from "./git.ts";
+export { initProject } from "./init.ts";
 export { type Keeping, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";

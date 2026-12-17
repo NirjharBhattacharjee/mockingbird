@@ -120,6 +120,20 @@ export function agentsView(ws: Workspace, agents: Agent[]) {
   };
 
   return {
+    /**
+     * Asks each installed agent its version now, so the agents view needn't wait for it the
+     * first time it's opened (#570): some take a second to answer.
+     */
+    warm(): void {
+      for (const a of agents) {
+        const k = KNOWN[a.id];
+        // One that can't be looked at now is asked again when the view opens; startup goes on.
+        try {
+          if (k && describe(a).ready) version(k.command).catch(() => {});
+        } catch {}
+      }
+    },
+
     /** Keeps what an agent passed on about the user's plan, for showing. Nothing acts on it. */
     heard(agent: string, e: LimitEvent, at = Date.now()): void {
       if (!STATES.includes(e.state)) return;

@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
   constants,
+  createReadStream,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -32,11 +33,38 @@ export { kindOf };
 
 export const folderOf = (kind: Kind) => (kind === "footage" ? "footage" : join("assets", kind));
 
-/** Whether two files hold the same thing: one file, or the same size and the same first megabyte. */
-function same(a: string, b: string): boolean {
+/**
+ * Each file's hash, by its path, inode, times and size: a file brought in again isn't read
+ * whole again. The change time is in it, so bytes put back with an old time (`cp -p`) are read.
+ */
+const hashes = new Map<string, Promise<string>>();
+
+/** The SHA-1 of the whole file, read a piece at a time so the server isn't held. */
+function hashOf(file: string): Promise<string> {
+  const s = statSync(file);
+  const key = [realpathSync(file), s.ino, s.ctimeMs, s.mtimeMs, s.size].join("\0");
+  let h = hashes.get(key);
+  if (!h) {
+    h = (async () => {
+      const sha = createHash("sha1");
+      for await (const chunk of createReadStream(file, { highWaterMark: 1 << 20 }))
+        sha.update(chunk);
+      return sha.digest("hex");
+    })();
+    // ponytail: never trimmed; a key and a hash per file brought in while the server runs.
+    hashes.set(key, h);
+    h.catch(() => hashes.delete(key));
+  }
+  return h;
+}
+
+/**
+ * Whether two files hold the same thing: one file, or the same size, first megabyte and
+ * whole-file hash (#570). The first megabyte turns most different files away unread.
+ */
+async function same(a: string, b: string): Promise<boolean> {
   if (realpathSync(a) === realpathSync(b)) return true;
   if (statSync(a).size !== statSync(b).size) return false;
-  // ponytail: the first megabyte, not a hash of a 4 GB file. Two takes that differ only later get a second copy.
   const head = (file: string) => {
     const fd = openSync(file, "r");
     try {
@@ -46,7 +74,8 @@ function same(a: string, b: string): boolean {
       closeSync(fd);
     }
   };
-  return head(a).equals(head(b));
+  if (!head(a).equals(head(b))) return false;
+  return (await hashOf(a)) === (await hashOf(b));
 }
 
 /** What `link` fails with on a disk with no hard links (FAT, exFAT), or Windows without the right to make one. */
@@ -170,7 +199,14 @@ export async function importFile(
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
     }
-    if (existsSync(to) && same(from, to)) return { kind, path: relative(dir, to) };
+    // The file there is read a while: another page may remove or replace it meanwhile.
+    const was = lstatSync(to, { throwIfNoEntry: false });
+    const match = await same(from, to).catch(() => false);
+    const now = lstatSync(to, { throwIfNoEntry: false });
+    if (!now) continue; // gone: the name is free again
+    if (match && now.ino === was?.ino && now.mtimeMs === was.mtimeMs) {
+      return { kind, path: relative(dir, to) };
+    }
     to = join(folder, `${name}-${n}${ext}`);
   }
   // A thread links `footage/` and `assets/` when it starts, so one made just now isn't in any yet.

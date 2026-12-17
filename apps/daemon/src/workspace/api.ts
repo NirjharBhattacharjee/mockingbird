@@ -14,6 +14,7 @@ import type {
   ThreadChange,
 } from "@mockingbird/wire";
 import { type AgentsView, describe } from "./agents.ts";
+import { choices } from "./choices.ts";
 import { deleter } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
@@ -25,6 +26,7 @@ import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { sideChat } from "./side-chat.ts";
 import { upload } from "./upload.ts";
+import { discardUpload } from "./uploads.ts";
 import { video } from "./video.ts";
 import { captionWords, wordFixes } from "./words.ts";
 
@@ -100,48 +102,7 @@ export function api(
     return t;
   };
 
-  /** The agent, model and effort a thread is set to: checked against what the agent offers. */
-  const settings = (b: NewThread, fallback?: string) => {
-    const infos = ctx.agents.map(describe);
-    const agent = b.agent ?? fallback ?? (infos.find((a) => a.ready) ?? infos[0])?.id;
-    const info = infos.find((a) => a.id === agent);
-    if (!info) throw new Refuse(400, "That agent isn't on this computer. Pick another one.");
-    if (b.effort !== undefined && !info.efforts.includes(b.effort)) {
-      throw new Refuse(400, `${info.name} can't work at that effort. Pick another one.`);
-    }
-    // An agent that lists no models takes any name; one that lists them takes only those (#428).
-    const { models } = info;
-    if (
-      b.model !== undefined &&
-      (typeof b.model !== "string" || (models.length > 0 && !models.includes(b.model)))
-    ) {
-      throw new Refuse(400, "Pick a model from the list.");
-    }
-    return { agent: info.id, model: b.model, effort: b.effort };
-  };
-
-  /**
-   * What the conversation used last sets a new one, in this project and else anywhere,
-   * while that agent is still installed. Nothing here names an agent (#413).
-   */
-  const inherited = (projectId: string): NewThread => {
-    const infos = ctx.agents.map(describe);
-    const all = ws.threads();
-    const last =
-      all.find(
-        (t) => t.projectId === projectId && infos.some((a) => a.id === t.agent && a.ready),
-      ) ?? all.find((t) => infos.some((a) => a.id === t.agent && a.ready));
-    const info = infos.find((a) => a.id === last?.agent);
-    if (!last || !info) return {};
-    // A model or effort the agent has stopped offering is left to its own default.
-    const model = last.model && (!info.models.length || info.models.includes(last.model));
-    const effort = last.effort && info.efforts.includes(last.effort as Effort);
-    return {
-      agent: last.agent,
-      ...(model && { model: last.model }),
-      ...(effort && { effort: last.effort as Effort }),
-    };
-  };
+  const { settings, inherited, picked } = choices(ctx);
 
   async function change(path: string, body: unknown): Promise<unknown> {
     const b = (body ?? {}) as Record<string, unknown>;
@@ -268,6 +229,8 @@ export function api(
           effort: c.effort !== undefined ? c.effort : kept,
           ...(otherAgent && { session: null }),
         });
+        // What's picked on any thread, old or new, is what the next one starts with (#570).
+        picked(t.id);
         turns.forget(t.id);
       }
       if (c.title !== undefined) {
@@ -321,6 +284,11 @@ export function api(
         // Every change is an object; JSON that's null, a string, a number or a list isn't one (#428).
         if (body === null || typeof body !== "object" || Array.isArray(body)) {
           throw new Refuse(400, UNREAD);
+        }
+        if (url.pathname === "/api/uploads/discard") {
+          return Response.json({
+            removed: await discardUpload(ctx.home, ws, (body as { path?: unknown }).path),
+          });
         }
         if (col) {
           const t = findThread(decodeURIComponent(col[1] as string));

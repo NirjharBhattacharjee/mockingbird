@@ -56,6 +56,47 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     return page;
   };
 
+  test("going back to a thread opened a moment ago shows it at once, with no skeleton (#570)", async () => {
+    // t1 has a conversation and a video; t2 a video and no messages yet.
+    const page = await open({ width: 1440, height: 900 }, "#t1");
+    await page.until(`${PANEL}?.querySelector("video")`);
+    const loading = `[...document.querySelectorAll('[role="status"]')].some((e) => e.textContent === "Loading the video")`;
+    // Nor the conversation's empty start, for a thread that has messages: t2's is marked.
+    const starts = `[...document.querySelectorAll("main *")].filter((e) => !e.childElementCount && e.textContent === "What should we do with your video?")`;
+    const empty = `${starts}.some((e) => !e.dataset.old)`;
+    await page.eval(`location.hash = "#t2"`);
+    await page.until(`!(${loading}) && ${empty} && ${PANEL}?.querySelector("video")`);
+    await page.eval(`${starts}.forEach((e) => { e.dataset.old = "1"; })`);
+    await page.eval(`window.flashed = false;
+      new MutationObserver(() => {
+        if (${loading}) window.flashed = "the skeleton";
+        if (${empty}) window.flashed = "an empty conversation";
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })`);
+    await page.eval(`location.hash = "#t1"`);
+    await page.until(`!${starts}.length`);
+    await Bun.sleep(300);
+    expect(await page.eval<boolean | string>("window.flashed")).toBe(false);
+  }, 30_000);
+
+  test("a thread's video from its last visit can't be changed until it's fetched again (#570)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    const clip = `${PANEL}?.querySelector('[data-row="Clips"] button')`;
+    await page.until(clip);
+    await page.eval(`location.hash = "#t1"`);
+    await page.until(`${PANEL}?.querySelector("video")`);
+    await page.eval("window.holdVideo = true");
+    await page.eval(`location.hash = "#t2"`);
+    await page.until(clip);
+    // Its clips show at once, and a clip picked can't be changed or dragged: its order may be old.
+    await page.eval(`${clip}.click()`);
+    const card = `${PANEL}.querySelector('section[aria-label^="Clip: "]')`;
+    await page.until(card);
+    const off = `[...${card}.querySelectorAll("button")].every((b) => b.disabled)`;
+    expect(await page.eval<boolean>(off)).toBe(true);
+    await page.eval("delete window.holdVideo");
+    await page.until(`!(${off})`);
+  }, 30_000);
+
   test("the player, the timeline and the versions, going back and keeping", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await page.until(`${PANEL}?.querySelector("video")`);

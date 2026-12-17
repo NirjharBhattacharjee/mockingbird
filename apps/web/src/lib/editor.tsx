@@ -74,7 +74,8 @@ function Live(props: {
   const [picked, setPicked] = useState<Picked>();
   const change = useChange(video, state.reload, thread.id);
   const working = thread.running || thread.waiting;
-  const off = working || change.busy;
+  // A video from the last visit may have an old order, so nothing is changed until it's fetched again.
+  const off = working || change.busy || !!state.stale;
   /** Where the timeline last sent the player, until the player goes somewhere of its own. */
   const sent = useRef<number>(undefined);
   // Without a render there's no player to move, and the timeline's own marker still does.
@@ -129,7 +130,8 @@ function Live(props: {
     },
     edit: (of, ops) => {
       // One asked for while another is being made waits for it (#424).
-      if (!working && ops.length > 0) change.run(() => w.t.edit(thread.id, { video: of, ops }));
+      if (!working && !state.stale && ops.length > 0)
+        change.run(() => w.t.edit(thread.id, { video: of, ops }));
     },
   };
   // A render picked is of its own video, so the timeline follows it, not a video picked before.

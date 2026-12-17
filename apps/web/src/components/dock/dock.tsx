@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useRef } from "react";
 import {
   colourTall,
   DOCK,
+  dockBounds,
   dockHeightOf,
   type Layout,
   type SetLayout,
@@ -28,13 +29,11 @@ const BODY: Record<Tab, () => ReactNode> = {
 
 const shown = () => document.querySelector<HTMLElement>('button[aria-controls="dock"]');
 
-/** The window's height share the dock may take, in px. */
-const most = () => innerHeight * DOCK.max;
-
 /**
  * The dock under the conversation and the review panel, with a tab each for
  * Review, Timeline and Colour. Closed, it folds to nothing and can't be
- * tabbed into. Its top edge drags between 180 px and 70% of the window.
+ * tabbed into. Its top edge drags between 180 px and 70% of the window, and leaves the
+ * conversation above it its least height.
  */
 export function Dock(props: { layout: Layout; set: SetLayout; className?: string }) {
   const { layout, set } = props;
@@ -66,7 +65,7 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
             controls="dock"
             className="absolute inset-x-0 -top-1"
             size={() => box.current?.offsetHeight ?? layout.dockHeight}
-            bounds={() => [DOCK.min, most()]}
+            bounds={() => dockBounds(box.current?.parentElement?.clientHeight ?? innerHeight)}
             live={(px) => box.current?.style.setProperty("--dock-h", `${px}px`)}
             commit={(px) => set({ dockHeight: px })}
             reset={() => set({ dockHeight: DOCK.initial })}

@@ -205,11 +205,16 @@ to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 The page's settings (theme, font, layout) are one row (#536), saved
 through `PUT /api/prefs`. The desktop app starts the engine on a new port
 each launch and a page's own storage is kept per port, so they live here.
+`library-at:<project id>` holds when each of a project's library files came
+in, by its path from the project's folder, so a rename keeps it (#570). A
+file with no entry goes by when its entry last changed. `picks` holds the
+agent, model and effort picked last in each project, which a new thread
+starts with (#570).
 
 ```sql
 CREATE TABLE setting (
-  key    TEXT PRIMARY KEY,            -- prefs
-  value  TEXT NOT NULL                -- JSON object, at most 16 KB; the engine keeps it whole and reads none of it
+  key    TEXT PRIMARY KEY,            -- prefs, picks, library-at:<project id>
+  value  TEXT NOT NULL                -- JSON object; prefs at most 16 KB, kept whole and never read by the engine
 );
 ```
 

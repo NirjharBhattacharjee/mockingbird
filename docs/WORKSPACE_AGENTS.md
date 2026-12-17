@@ -118,7 +118,8 @@ it's installed or the reason it isn't, the version its program printed for
 and everything recorded by model and by project and thread. The version is
 read once per program file, given 5 seconds, and a request waits 1.5
 seconds for it at most, so a slow or broken program shows no version and
-fails nothing. The page asks again whenever a thread's state changes. No
+fails nothing. It's asked as the engine starts, so the view's first opening
+doesn't wait for it (#570). The page asks again whenever a thread's state changes. No
 part of mockingbird reads these numbers to allow, slow or refuse anything.
 
 A question reaches the user two ways: the agent's own request (to run a

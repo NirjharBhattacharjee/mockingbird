@@ -33,9 +33,11 @@ are and stay usable without it.
   whose folder moved says so, and Find its folder opens it where it is now.
 - **Threads.** A conversation with an agent about a video, on its own copy of
   the edit, so two never overwrite each other. A new one is numbered until
-  its first message names it, and starts with the agent, model and effort the
-  last one used (in that project, else anywhere) while that agent is
-  installed. The page names none. With none used yet, it's the first
+  its first message names it, and starts with the agent, model and effort
+  of the first of these whose agent is installed: the last picked on any
+  of this project's threads, an older one included (#570), the newest
+  picked in any project, what this project's last-used thread uses, then
+  what the last-used thread anywhere uses. The page names none. With none used yet, it's the first
   installed one, with "Default model" and "Default effort". A new window
   opens the one opened last. A finished one is settled, listed under Settled
   threads (asked first if its edit was never kept, #441), and Delete, after a confirm, removes its folder and versions.
@@ -124,7 +126,7 @@ in a rendered video.
 | Versions | a git repository inside the project folder |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
-| Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, and at each start one over a day old that nothing names is (#588) |
+| Files attached to a message from a browser | `~/.mockingbird/uploads/<id>/`; one whose sending stops part way is removed, one taken off its message before it's sent is removed then if nothing names it (#570), and at each start one over a day old that nothing names is (#588) |
 | A file added to the library from a browser, on its way in | `~/.mockingbird/uploads/`, removed when the library takes or refuses it, unless a message carries it |
 | Stills the page shows (timeline, before and after) | `~/.mockingbird/cache/stills/`, held to 100 MB, the oldest made going first; checked at most every 30 seconds, and a half-written still over an hour old is removed |
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
@@ -177,7 +179,9 @@ in, when it has one, and `follows` when that box moves with something in
 the picture. The video has `captionsY` when its captions are on. A text or
 captions with no place of their own are at 0.7, the same default the
 render uses. A still is one ffmpeg frame, cached by the
-source file's path, size and time, with three made at once at most; with
+source file's path, size and time, with three made at once at most, and
+drawn at the shape the render shows it: footage with non-square pixels is
+stretched to its display shape (#570); with
 no ffmpeg the page shows none. A source outside the thread's folder (a
 file attached to a message, say) has a still too, by an address the server
 signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
@@ -260,60 +264,9 @@ once it's 10 seconds old and no git is running (#454). The server takes
 control characters out of titles and names, and notes can't hold them. A model has to be one the agent lists, when it lists any, and
 a request whose body isn't a JSON object is refused in words.
 
-Each project has a library (#392), opened from the project in the list
-and shown over the page, so the thread underneath keeps its conversation
-and its video. `GET /api/projects/:id/library` lists the files in
-`footage/` and `assets/{pictures,music,fonts}` by kind (a text or the
-captions can be set in a font there, by its file's name: #396), each with
-its name, size, length (footage and music), when it came in and address,
-and the project's finished videos, its own and its threads', newest first.
-A draft isn't one. One made in a thread says which and is served by its
-routes; copied to `renders/` (same size, time, ends) it's listed once, as the project's.
-`POST /api/projects/:id/library` takes `{ files }`, full paths on this
-computer, and brings each in with the same import `mockingbird projects
-import` uses: footage to `footage/`, the rest to its folder under
-`assets/`, a file the library already holds left alone, a different file
-of the same name numbered. It answers per file, so one that can't come in
-doesn't lose the others. A refusal is a sentence that names the file: one
-that isn't a file here, isn't video, sound, a picture or a font, is empty,
-or is footage ffprobe can't read. A name loses a first dot, and the page
-says when a file came in under another name. The desktop app gives the page a file's path. A plain
-browser uploads it first, and that copy is removed once the file is in or refused (`keep: true`
-keeps a refused one for the message it's attached to). The copy into the library, like one to
-`renders/`, is a clone on one disk, doesn't hold the server from another, and is hidden until
-whole (a crash's leftover goes at a start an hour on). A finished video put in `renders/` takes
-no second copy's room where it can help it (#583). Where the disk clones (APFS), the project copy
-is its own file; elsewhere it's a hard link to the thread's render, one file on disk; with no
-hard links either, it's a copy. A linked render and the thread's are one file under two names, so
-deleting the thread frees nothing until `renders/`' name is gone too. On a disk where the render
-is linked, something that rewrites a finished render in place in the thread (the agent's own
-`ffmpeg -y` to the same name) changes the project's copy too; mockingbird's own tools never do,
-since they claim fresh names. A name Windows won't remove while it's playing is retried, and a
-delete that still can't finish answers "Try again", and the next try finishes it (#596). A default import is a read-only copy,
-never a hard link to the file given, which would make the user's own file read-only too.
-`mockingbird projects import ... --link` makes a symbolic link instead. A listing runs a few
-ffprobes at a time, reads an imported clip once, and tries a read again when ffprobe couldn't be
-run.
-
-Every thread reads the project's `footage/` and `assets/` through links,
-so a file is in each of them as soon as it's in. A project opened from a
-folder that had no `footage/` or `assets/` gets the folder on its first
-import, and its threads are linked to it then. Every open page hears
-`{ type: "library", project }` on the socket when a library gets a file it
-didn't have, and one showing that library asks for it again. A finished
-video is announced by nothing, so it shows the next time the library is
-opened.
-
-`GET /api/projects/:id/library/file?path=` serves a library file and `.../video?name=` a finished
-video, both with `Range`, and `.../thumb?path=` or `?video=` a 480-pixel still of its first frame,
-made and cached like a thread's. A drawing (SVG) is its own thumbnail. A file ffmpeg can't read, or
-no ffmpeg, gives no picture, and the page shows a plain tile. What these routes will and won't read
-is in [SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace). A font is drawn in itself on
-the page. `POST .../library/remove` and `.../rename` take `{ kind, name, to? }`, refused while a
-video now or in its last 200 versions, or a graphic's page, names the file (a font by name too), or
-a video can't be read, or its folder is a link (#440). Remove takes a read-only file (mockingbird's
-copies are) or a link; a writable one may be the user's only copy. An attached file isn't in the
-library: the message box says so and can add it. Text in an imported font isn't built.
+Each project has a library (#392), opened from the project in the list.
+How it's listed, brought in, served, removed and renamed is in
+[WORKSPACE_LIBRARY.md](./WORKSPACE_LIBRARY.md).
 
 ## 5. Agents
 

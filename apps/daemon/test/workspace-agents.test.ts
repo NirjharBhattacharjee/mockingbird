@@ -99,6 +99,18 @@ test("a new conversation starts with the agent, model and effort the last one us
   expect(await open(p, { agent: "plain" })).toMatchObject({ agent: "plain", model: undefined });
 });
 
+test("a pick on an older conversation is what the next new one starts with (#570)", async () => {
+  install();
+  const { project, open, set } = await setup();
+  const p = await project("A");
+  const older = await open(p);
+  await open(p); // newer, and left as it started
+  await set(older.id, { agent: "claude", model: "opus", effort: "high" });
+  expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: "high" });
+  // A project with no pick of its own takes the latest anywhere.
+  expect(await open(await project("B"))).toMatchObject({ agent: "claude", model: "opus" });
+});
+
 test("the project's own last choice comes first, then the latest anywhere", async () => {
   install();
   const { project, open, set } = await setup();
@@ -134,10 +146,12 @@ test("a saved model or effort the agent no longer offers is left to its default"
   const p = await project("A");
   const first = await open(p);
   await set(first.id, { agent: "claude", model: "opus", effort: "high" });
-  // The API refuses a model Claude doesn't offer, so it's saved as an older version would have.
+  // The API refuses a model Claude doesn't offer, so it's saved as an older version would have,
+  // one that kept no picks (#570).
   const old = (id: string, c: { model?: string; effort?: string }) => {
     const db = workspaceDb(home); // closed again: Windows can't delete a folder with an open database in it
     db.changeThread(id, c);
+    db.setSetting("picks", "{}");
     db.close();
   };
   old(first.id, { model: "retired" });
@@ -147,3 +161,22 @@ test("a saved model or effort the agent no longer offers is left to its default"
   old(second.id, { effort: "ultra" });
   expect(await open(p)).toMatchObject({ agent: "claude", model: "opus", effort: undefined });
 });
+
+// A shell script stands in for a slow agent; Windows runs none.
+test.skipIf(process.platform === "win32")(
+  "the agents view doesn't wait for a slow agent's version the first time it's opened (#570)",
+  async () => {
+    // The test's PATH holds only the agent, so `sleep` is named in full.
+    const sleep = Bun.which("sleep", { PATH });
+    writeFileSync(join(bin, claude), `#!/bin/sh\n'${sleep}' 0.6\necho 'Claude Code 2.1.0'\n`);
+    chmodSync(join(bin, claude), 0o755);
+    const { call } = await setup();
+    await Bun.sleep(900); // the page is opened a moment after the engine starts
+    const t = performance.now();
+    const report = (await call("/api/agents")).json as {
+      agents: { id: string; version?: string }[];
+    };
+    expect(performance.now() - t).toBeLessThan(300);
+    expect(report.agents.find((a) => a.id === "claude")?.version).toBe("2.1.0");
+  },
+);

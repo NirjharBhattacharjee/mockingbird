@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
@@ -17,18 +16,6 @@ export { gitRunning };
 
 /** git's empty tree: what "before" is for a first version. */
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
-const EXCLUDE = `# Written by mockingbird: version the edit (project files, pages, styles), never footage, assets or renders.
-*
-!*/
-!*.json
-!*.html
-!*.css
-!*.js
-/footage/
-/assets/
-/renders/
-`;
 
 /** Text without control characters, which a paste can carry and a version's note can't (#428). */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
@@ -68,7 +55,7 @@ export function must(dir: string, args: string[]): string {
   );
 }
 
-const setting = (dir: string, key: string) => git(dir, ["config", "--get", key]).out.trim();
+export const setting = (dir: string, key: string) => git(dir, ["config", "--get", key]).out.trim();
 
 /**
  * The top folder of the mockingbird project `dir` is in (the project folder
@@ -95,69 +82,6 @@ export function ownCopy(dir: string): string {
   const id = randomBytes(4).toString("hex");
   must(dir, ["config", "mockingbird.id", id]);
   return id;
-}
-
-/** Folders that hold more than one project: never made into one. */
-const SHARED = ["", "Desktop", "Documents", "Downloads"];
-
-/**
- * Whether a project, or a thread of one, is inside `dir`. Made a project
- * itself, such a folder would take those in as its own, and no new project
- * could be made beside them.
- * ponytail: three folders down, which reaches mockingbird's own threads from its home. Deeper if one turns up there.
- */
-function holdsProject(dir: string, depth = 3): boolean {
-  try {
-    return readdirSync(dir, { withFileTypes: true }).some((e) => {
-      if (!e.isDirectory() || e.name === ".git") return false;
-      const inner = join(dir, e.name);
-      if (existsSync(join(inner, ".git"))) return projectOf(inner) !== undefined;
-      return depth > 1 && holdsProject(inner, depth - 1);
-    });
-  } catch {
-    return false; // a folder that can't be read holds nothing a save could take in either
-  }
-}
-
-/**
- * Starts versioning `dir`, and returns its top folder. Refuses a folder
- * inside someone's own repository, one with projects inside it, and the home
- * folder, Desktop, Documents, Downloads and the temp folder themselves: their
- * other files would go into the project's history. A refusal writes nothing.
- */
-export function initProject(dir: string): string {
-  if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
-  // The native one: on Windows it expands a short (8.3) name, as git does.
-  const real = realpathSync.native(dir);
-  const already = projectOf(real);
-  if (already) return already;
-  if (git(real, ["rev-parse", "--show-toplevel"]).ok) {
-    throw new Error(`${dir} is inside another repository, so it can't be a project.`);
-  }
-  // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
-  // Joined, never read: touching Desktop or Documents makes macOS ask the user for access.
-  const home = realpathSync.native(homedir());
-  if ([...SHARED.map((d) => join(home, d)), realpathSync.native(tmpdir())].includes(real)) {
-    throw new Error(`${dir} holds more than one thing. Make a folder in it for the project.`);
-  }
-  if (holdsProject(real)) {
-    throw new Error(`${dir} already has projects in it. Open one of them instead.`);
-  }
-  must(real, ["init", "-q", "-b", "main"]);
-  // Local identity, no signing and none of the user's global hooks, so a
-  // save never stops to ask for a key or fails a message rule.
-  for (const [k, v] of [
-    ["core.hooksPath", join(real, ".git", "mockingbird-no-hooks")],
-    ["user.name", "mockingbird"],
-    ["user.email", "mockingbird@localhost"],
-    ["commit.gpgsign", "false"],
-    ["mockingbird.project", "true"],
-    ["mockingbird.id", randomBytes(4).toString("hex")],
-  ] as const) {
-    must(real, ["config", k, v]);
-  }
-  writeFileSync(join(real, ".git", "info", "exclude"), EXCLUDE);
-  return real;
 }
 
 const head = (dir: string): string | undefined => {

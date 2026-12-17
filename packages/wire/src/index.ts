@@ -34,6 +34,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/projects/:id/library/thumb?path= or ?video=   its picture → image/jpeg
  *   GET  /api/agents                    → AgentsReport
  *   POST /api/uploads?name=<file name>  the file's bytes → { path }
+ *   POST /api/uploads/discard      { path } → { removed }: an attachment taken off a message
  *   GET  /api/ws                        a WebSocket: ClientMessage up, ServerMessage down
  *   GET  anything else                  the page
  */

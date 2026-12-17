@@ -14,7 +14,15 @@ import { type CSSProperties, type Ref, useEffect, useRef, useState } from "react
 import { useWorkspace } from "@/lib/context";
 import { storeDraft, storedDraft } from "@/lib/drafts";
 import { EditorProvider } from "@/lib/editor";
-import { DROPS, type Layout, REVIEW, type SetLayout } from "@/lib/layout";
+import {
+  CONVERSATION,
+  DROPS,
+  type Layout,
+  REVIEW,
+  reviewBounds,
+  reviewWidth,
+  type SetLayout,
+} from "@/lib/layout";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Composer, type Draft, EMPTY } from "./composer";
@@ -154,13 +162,14 @@ export function ThreadView(props: {
         // At 1024 px and wider a grid: the conversation and the review panel side by side, the dock under both.
         <div
           ref={area}
-          className="flex min-h-0 flex-1 lg:grid"
+          className="flex min-h-0 flex-1 lg:grid lg:[container-type:size]"
           style={
             {
               gridTemplateColumns:
                 panel && shown ? "minmax(0, 1fr) var(--review)" : "minmax(0, 1fr)",
               gridTemplateRows: "minmax(0, 1fr) auto",
-              "--review": `clamp(${REVIEW.min}px, ${layout.review * 100}%, ${REVIEW.max * 100}%)`,
+              "--review": reviewWidth(layout.review),
+              "--conversation-h": `${CONVERSATION.height}px`,
             } as CSSProperties
           }
         >
@@ -217,7 +226,7 @@ export function ThreadView(props: {
               controls="review-panel"
               className="z-10 col-start-2 row-start-1 -ml-1 w-2 justify-self-start"
               size={() => document.getElementById("review-panel")?.offsetWidth ?? 0}
-              bounds={() => [REVIEW.min, areaWidth() * REVIEW.max]}
+              bounds={() => reviewBounds(areaWidth())}
               live={(px) => area.current?.style.setProperty("--review", `${px}px`)}
               commit={(px) => setLayout({ review: px / areaWidth() })}
               reset={() => setLayout({ review: REVIEW.initial })}

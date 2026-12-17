@@ -159,3 +159,39 @@ describe.skipIf(!Bun.which("ffmpeg"))("a still past the last frame", () => {
     expect(await still(folder, low, 2, 160)).toBeString();
   });
 });
+
+describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
+  "a still of non-square pixels",
+  () => {
+    let folder = "";
+    beforeAll(() => {
+      folder = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-review-sar-")));
+      // Stored 160x120 with pixels twice as wide as tall: shown, and rendered, at 320x120.
+      const made = Bun.spawnSync(
+        [
+          ...["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi"],
+          ...["-i", "testsrc=duration=1:size=160x120:rate=5", "-vf", "setsar=2"],
+          ...["-pix_fmt", "yuv420p", join(folder, "wide.mp4")],
+        ],
+        { stdin: "ignore" },
+      );
+      expect(made.exitCode).toBe(0);
+    });
+    afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+    /** A picture's width and height, as ffprobe reads them. */
+    const size = (file: string) =>
+      Bun.spawnSync([
+        ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
+        ...["-show_entries", "stream=width,height", "-of", "csv=p=0", file],
+      ])
+        .stdout.toString()
+        .trim();
+
+    test("is drawn at the shape it's shown at, plain and graded (#570)", async () => {
+      const wide = join(folder, "wide.mp4");
+      expect(size((await still(folder, wide, 0.4, 160)) ?? "")).toBe("160,60");
+      expect(size((await still(folder, wide, 0.4, 160, "null")) ?? "")).toBe("160,60");
+    });
+  },
+);

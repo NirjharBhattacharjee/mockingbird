@@ -13,11 +13,14 @@ At 1024 px and wider:
 | Part | Default | Range | Closed |
 |---|---|---|---|
 | List (`#sidebar`) | 288 px | 220 to 480 px | a 48 px rail: the bird (unfolds it), New project, Open a folder, Settled threads, Agents, Settings |
-| Video panel (`#review-panel`) | 42% of the main area | 360 px to 70% | hidden by Hide video |
-| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window | folded to nothing, and can't be tabbed into |
+| Video panel (`#review-panel`) | 42% of the main area | 360 px to 70%, leaving the conversation 320 px (a narrower area gives the panel less) | hidden by Hide video |
+| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window, leaving the conversation 240 px above it (a shorter window gives the dock less) | folded to nothing, and can't be tabbed into |
 
 The main area is a grid: the conversation and the video panel side by
-side, the dock under both. The dock's tabs are Review (the versions),
+side, the dock under both. The edges' limits are set together (#570): the
+area is a size container, and the panel's width and the dock's height are
+capped by what the conversation and its message box keep (`CONVERSATION` in
+`lib/layout.ts`), so neither edge, nor a wide list, squeezes it to nothing. The dock's tabs are Review (the versions),
 Timeline (the timeline with all its rows) and Colour. The video panel
 leaves out the part the open tab shows, so nothing is on the page twice.
 Below 1024 px none of this applies and the page is as it was.
@@ -51,6 +54,13 @@ anything is drawn so the theme doesn't flash; the engine's object wins
 once it answers, and the page waits at most a second for it. The layout
 is one setting per field (`layout.side`, `layout.dock`, and so on), so a
 window with an old copy saves only the field it changed.
+
+**Switching threads.** The page keeps the last conversation and video it
+was sent for each of the 20 threads opened last (`lib/seen.ts`), so going
+back to one shows it at once while it's fetched again behind, with no
+skeleton (#570). Only a thread not yet opened in this page shows one.
+Until that fetch lands, the video shown is for looking at only: its clips
+may be in an old order, so nothing on it can be changed or dragged.
 
 **One editor.** `lib/editor.tsx` holds what the player, the timeline and
 the versions share (where the player is, what's selected, the one change

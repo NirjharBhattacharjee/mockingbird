@@ -289,6 +289,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     const buttons = `[...${form}.querySelectorAll('button[aria-label$="to the library"]')].map((b) => b.getAttribute("aria-label"))`;
     expect(await page.eval<string[]>(buttons)).toEqual(["Add beach.mp4 to the library"]);
     await shot(page, "composer-attached");
+    // Taken off, its uploaded copy is let go too (#570).
+    await page.eval(`${form}.querySelector('button[aria-label="Remove notes.txt"]').click()`);
+    await page.until(`(window.discarded ?? []).includes("/uploads/notes.txt")`);
     await page.type("form textarea", "Use the beach");
     const send = `${form}.querySelector('button[type="submit"]')`;
     expect(await page.eval<boolean>(`${send}.disabled`)).toBe(false);
@@ -308,6 +311,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     ).toContain("beach.mp4");
     await library(page, "Lisbon interview");
     expect(await footageText(page)).toContain("beach.mp4");
+    // Removed while it goes in, its uploaded copy is let go only once the library has it.
+    await page.eval(`(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["x"], "surf.mp4"));
+      const input = document.querySelector('form input[type="file"]');
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    const addSurf = `${form}.querySelector('button[aria-label="Add surf.mp4 to the library"]')`;
+    await page.until(addSurf);
+    await page.eval("window.holdFake = true");
+    await page.eval(`${addSurf}.click()`);
+    await page.until(`${send}.disabled`);
+    await page.eval(`${form}.querySelector('button[aria-label="Remove surf.mp4"]').click()`);
+    await Bun.sleep(300);
+    expect(await page.eval<string[]>("window.discarded")).not.toContain("/uploads/surf.mp4");
+    await page.eval("delete window.holdFake");
+    await page.until(`(window.discarded ?? []).includes("/uploads/surf.mp4")`);
   }, 60_000);
 
   test("footage goes on the video picked in the timeline's menu (#460)", async () => {
