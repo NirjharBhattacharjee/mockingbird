@@ -194,6 +194,32 @@ describe("modes, strength and what's kept", () => {
     SLOW,
   );
 
+  test(
+    "matching again at another strength reuses the fit: fast, and the same match (#617)",
+    () => {
+      const [r, c] = [gradeSamples(clip, { saturation: 0.8 }), samplesOf([frame(7)])];
+      const time = (s: number) => {
+        const t = performance.now();
+        return [
+          matchSamples(r, c, GRADE_DEFAULTS, { strength: s }),
+          performance.now() - t,
+        ] as const;
+      };
+      const [first, slow] = time(1);
+      const kept = structuredClone(first);
+      first.notes.push("changed by a caller");
+      first.checks.maxSlope = -1;
+      const [half, fast] = time(0.5);
+      const [again] = time(1);
+      expect(fast).toBeLessThan(slow / 3);
+      // What a caller does to a result doesn't reach the cached fit.
+      expect(again).toEqual(kept);
+      expect(half.before).toEqual(kept.before);
+      if (half.grade.lut) expect(half.grade.lutMix).toBe(0.5);
+    },
+    SLOW,
+  );
+
   test("an option out of its range is an error naming it", () => {
     expect(() => matchSamples(ref, clip, GRADE_DEFAULTS, { skinLock: 40 })).toThrow(/skinLock/);
     expect(() => matchSamples(ref, clip, GRADE_DEFAULTS, { mode: "loose" as "exact" })).toThrow(

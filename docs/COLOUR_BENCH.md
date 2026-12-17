@@ -71,6 +71,13 @@ numbers beside these and the runs between; times vary with the machine's load):
 
 | Pair | Distance (JND) | Tone | Colour | Skin colour | Banding | Chroma lost | Time |
 |---|---|---|---|---|---|---|---|
-| bars to a teal-orange copy | 1.3 → 0.9 | 1.2 → 0.7 | 0.6 → 0.5 | n/a | n/a | 0% | 10.2 s |
-| bars to Tears of Steel | 17.1 → 8.2 | 15.3 → 6.9 | 9.6 → 5.0 | n/a | n/a | 15% | 10.1 s |
-| NASA interview to Tears of Steel | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 11.3 s |
+| bars to a teal-orange copy | 1.3 → 0.9 | 1.2 → 0.7 | 0.6 → 0.5 | n/a | n/a | 0% | 6.9 s |
+| bars to Tears of Steel | 17.1 → 8.2 | 15.3 → 6.9 | 9.6 → 5.0 | n/a | n/a | 15% | 10.0 s |
+| NASA interview to Tears of Steel | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 11.1 s |
+
+The rows are from a run after #617, whose numbers are the same as staging's
+before it: #617 keeps the fit for matching again and leaves the fit alone.
+The bench matches each pair once, so its time is a first match. Matching
+the same pair again at strength 0.5 took 1.4 s (the bars) and 1.6 s (the
+interview), against 17.3 s and 10.3 s before
+([COLOUR_MATCH.md §8](./COLOUR_MATCH.md#8-the-bars-hue-step-and-matching-again-617)).
