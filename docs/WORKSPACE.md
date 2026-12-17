@@ -200,8 +200,9 @@ a motion clip. A name the project has already, with other bytes, isn't
 replaced: the thread's file gets its own name with 8 hex of its hash
 (`title-motion-1-1a2b3c4d.mp4`) and the kept edit plays that, with any
 words fixed in it, so older versions still play the file they had (#572).
-The same bytes reuse the project's file. A keep that fails takes away what
-it copied.
+The same bytes reuse the project's file. If the hash name already holds other
+bytes, the keep is refused and nothing changes. A keep that fails takes away
+what it copied.
 The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it. Agents didn't

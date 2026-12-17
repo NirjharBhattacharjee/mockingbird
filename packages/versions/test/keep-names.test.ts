@@ -212,6 +212,17 @@ test("a date a name ends in stays when the file takes a name of its own", () => 
   );
 });
 
+test("a file the thread doesn't have is left to the project's and the edit is kept", () => {
+  const { dir, home } = project();
+  const t = newThread(dir, "a", home);
+  writeFileSync(join(dir, "title-motion-1.mp4"), "the project's render");
+  edit(join(t, "project.json"), [
+    { op: "add", type: "insert", path: "title-motion-1.mp4", from: 0, to: 1 },
+  ]);
+  keep(t, "A");
+  expect(plays(dir)).toBe("the project's render");
+});
+
 /** The name a file holding `bytes` takes when `title-motion-1.mp4` is taken. */
 const hashed = (bytes: string) =>
   `title-motion-1-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.mp4`;

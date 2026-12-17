@@ -167,7 +167,8 @@ function rename(dir: string, main: string, before: Map<string, string>): void {
       const inside = relative(dir, from);
       if (!ignored.has(inside.split(sep).join("/"))) continue; // a version holds it, or it's outside
       const to = join(main, inside);
-      if (!existsSync(to) || same(from, to) || !lstatSync(from).isFile()) continue;
+      if (!existsSync(to) || same(from, to)) continue;
+      if (!lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
       const ext = extname(from);
       const hash = hashes.get(from) ?? hashOf(from);
       hashes.set(from, hash);
