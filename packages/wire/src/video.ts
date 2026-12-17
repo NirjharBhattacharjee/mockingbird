@@ -79,6 +79,8 @@ export type Timeline = Captioned & {
   inserts: Bar[];
   /** Music and other sound added under the video. */
   sound: Bar[];
+  /** A split layout's two areas of the source, stacked top over bottom (#633); its clips then have no framing. */
+  split?: { top: Area; bottom: Area };
 };
 
 /** A part of the picture, each side from 0 to 1 of its width or height, from the top left. */

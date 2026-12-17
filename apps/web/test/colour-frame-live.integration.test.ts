@@ -1,0 +1,246 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Script } from "../../../packages/agents/src/index.ts";
+import { edit } from "../../../packages/timeline/src/index.ts";
+import { buildPage, launch, type Page } from "./browser.ts";
+
+/**
+ * The colour tab's live view and still against the render (#633), on one
+ * graded log clip of colour bars tagged full range:
+ * 1. the live view reads the file as video range, as the engine does, so a
+ *    frame of it is the engine's still;
+ * 2. in a 9:16 render whose focus moves across, the live view, read while
+ *    it plays, is the render's frame of that moment, and so is the still;
+ * 3. with a split layout, the still and the live view are the render's two
+ *    stacked halves.
+ * Each comparison logs a mean difference in 255, and the asserts come last,
+ * so a run on an older page prints every number.
+ */
+
+const root = mkdtempSync(join(tmpdir(), "web-colour-frame-live-"));
+const home = join(root, "home");
+const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
+const [W, H] = [54, 96];
+
+const ffmpeg = (...args: string[]) => {
+  const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
+  if (made.exitCode !== 0) throw new Error(made.stderr.toString());
+  return made.stdout;
+};
+/** A picture's area as `w`×`h` RGB bytes: `crop` is ffmpeg's crop, or none for the whole. */
+const small = (input: string[], crop?: string, w = W, h = H) =>
+  ffmpeg(
+    ...input,
+    ...["-frames:v", "1", "-vf", [crop, `scale=${w}:${h}`].filter(Boolean).join(",")],
+    ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+  );
+const meanDiff = (a: Buffer, b: Buffer) => {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
+  return sum / a.length;
+};
+const projectFile = () => {
+  const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
+  if (!f) throw new Error("the thread has no project file");
+  return join(home, "threads", f);
+};
+/** The newest draft render. */
+const draft = () => {
+  const dir = join(projectFile(), "..");
+  const all = readdirSync(dir).filter((f) => /-draft-\d+\.mp4$/.test(f));
+  all.sort((a, b) => statSync(join(dir, b)).mtimeMs - statSync(join(dir, a)).mtimeMs);
+  return join(dir, all[0] as string);
+};
+
+const script: Script = function* (turn) {
+  const footage = join(root, "projects", "Live", "footage");
+  mkdirSync(footage, { recursive: true });
+  // Flat bars like S-Log3, their code values kept but the file tagged full range, as some cameras write it.
+  ffmpeg(
+    ...["-f", "lavfi", "-i", "smptehdbars=size=1920x1080:rate=30:duration=4"],
+    ...["-vf", "eq=contrast=0.55:brightness=0.12,format=yuv420p"],
+    ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
+    ...["-color_range", "pc", join(footage, "log.mp4")],
+  );
+  edit(projectFile(), [{ op: "add", type: "clip", path: "../../footage/log.mp4", from: 0, to: 4 }]);
+  const grade = { name: "grade", input: "slog3", look: "teal-orange" };
+  edit(projectFile(), [{ op: "set", id: "c1", effects: [grade] }]);
+  yield { type: "text", id: "t1", delta: `Done: ${turn.text}` };
+};
+
+/** An image or canvas `selector` picks, drawn at `w`×`h`, as RGB bytes, with the canvas's `at`. */
+const pixels = async (page: Page, selector: string, w = W, h = H) => {
+  const [at, b64] = await page.eval<[string, string]>(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    const c = document.createElement("canvas");
+    c.width = ${w};
+    c.height = ${h};
+    const x = c.getContext("2d");
+    x.drawImage(el, 0, 0, ${w}, ${h});
+    const d = x.getImageData(0, 0, ${w}, ${h}).data;
+    let s = "";
+    for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
+    return [el.dataset.at ?? "", btoa(s)];
+  })()`);
+  return { at: Number(at), rgb: Buffer.from(b64, "base64") };
+};
+const LIVE = `document.querySelector("canvas[data-live]")`;
+const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
+const reload = async (page: Page) => {
+  await page.eval("window.old = true; location.reload()");
+  await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
+};
+const renderDraft = async (page: Page) => {
+  await page.click("Render a preview", "button:not(:disabled)");
+  await page.until(`!document.body.innerText.includes("from before the last change")`, 120_000);
+  await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
+  await page.until(`document.querySelector("video")?.readyState >= 1`, 60_000);
+};
+
+/** The paused still at 1 s, as the page shows it in the render's 9:16 box, against the render's frame. */
+const stillDiff = async (page: Page, name: string) => {
+  await page.until(`document.querySelector("video").readyState >= 2`, 20_000);
+  await page.eval(`document.querySelector("video").currentTime = 1`);
+  await page.until(`${BADGE} === " · 0:01.0"`, 20_000);
+  await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
+  await page.eval(
+    `Promise.all([...document.querySelectorAll('img[data-graded="after"]')].map((i) => i.decode()))`,
+  );
+  const r = await page.eval<{ x: number; y: number; w: number; h: number }>(`(() => {
+    const b = document.querySelector("video").getBoundingClientRect();
+    const w = Math.min(b.width, (b.height * 9) / 16);
+    const h = (w * 16) / 9;
+    return { x: b.left + (b.width - w) / 2, y: b.top + (b.height - h) / 2, w, h };
+  })()`);
+  const shot = join(root, `${name}.png`);
+  await page.shot(shot);
+  const shots = process.env.MOCKINGBIRD_SHOTS;
+  if (shots) {
+    mkdirSync(shots, { recursive: true });
+    await page.shot(join(shots, `${name}.png`));
+  }
+  // The screenshot is at twice the page's size; the player's control strip is left out.
+  const [x, y, w, h] = [r.x, r.y, r.w, r.h - 40].map((v) => Math.round(v * 2));
+  const shown = small(["-i", shot], `crop=${w}:${h}:${x}:${y}`);
+  const rendered = small(["-ss", "1", "-i", draft()], `crop=iw:ih*${h / 2 / r.h}:0:0`);
+  return meanDiff(shown, rendered);
+};
+
+/** The live view read while it plays, against the render's frame of the same moment. */
+const liveDiff = async (page: Page) => {
+  await page.eval(`document.querySelector("video").currentTime = 1`);
+  await page.until(`${LIVE}?.dataset.at === "1.00"`, 20_000);
+  await page.eval(`document.querySelector("video").play()`);
+  await page.until(`Number(${LIVE}.dataset.at) > 2.5`, 10_000);
+  const { at, rgb } = await pixels(page, "canvas[data-live]");
+  await page.eval(`document.querySelector("video").pause()`);
+  return meanDiff(rgb, small(["-ss", String(at), "-i", draft()]));
+};
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against the render", () => {
+  beforeAll(() => {
+    mkdirSync(home, { recursive: true });
+    const real = saved.home ?? join(homedir(), ".mockingbird");
+    for (const d of ["bin", "models", "fonts"]) {
+      if (existsSync(join(real, d))) symlinkSync(join(real, d), join(home, d));
+    }
+    process.env.MOCKINGBIRD_HOME = home;
+    process.env.MOCKINGBIRD_PROJECTS = join(root, "projects");
+  });
+  afterAll(() => {
+    for (const [k, v] of [
+      ["MOCKINGBIRD_HOME", saved.home],
+      ["MOCKINGBIRD_PROJECTS", saved.projects],
+    ] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("full-range log, a moving reframe and a split", async () => {
+    const { startServer } = await import("../../daemon/src/workspace/server.ts");
+    const { scripted } = await import("../../../packages/agents/src/index.ts");
+    const server = await startServer({ home, agents: [scripted(script)], page: buildPage() });
+    const chrome = await launch();
+    const diffs: Record<string, number> = {};
+    try {
+      const page = await chrome.open("about:blank");
+      await page.view({ width: 1600, height: 1000, dark: true });
+      await page.goto(server.url);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      await page.click("New project");
+      await page.type('[role="dialog"] input', "Live");
+      await page.click("Create", '[role="dialog"] button');
+      await page.until(`document.querySelector("#message")`);
+      await page.type("#message", "Add the clip");
+      await page.click("Send");
+      await page.until(`document.body.innerText.includes("Done: Add the clip")`, 30_000);
+      await renderDraft(page);
+
+      // 1. The whole frame, paused: the live view against the engine's still.
+      await page.eval(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
+      );
+      await page.eval(`document.querySelector("video").currentTime = 2`);
+      await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
+      await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
+      await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
+      const live = await pixels(page, "canvas[data-live]", 160, 90);
+      const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
+      diffs.range = meanDiff(live.rgb, still.rgb);
+
+      // 2. 9:16, the focus moving from left to right over the clip.
+      edit(projectFile(), [
+        { op: "set", size: "1080x1920" },
+        {
+          op: "set",
+          id: "c1",
+          focus: { x: 0.15, y: 0.5 },
+          moves: [{ at: 4, focus: { x: 0.85, y: 0.5 }, ease: "linear" }],
+        },
+      ]);
+      await reload(page);
+      await renderDraft(page);
+      await page.until(
+        `document.querySelector("video").videoHeight > document.querySelector("video").videoWidth`,
+      );
+      diffs.movesStill = await stillDiff(page, "moves-still");
+      diffs.movesLive = await liveDiff(page);
+
+      // 3. A split: the bars' left half on top, their right half under it.
+      edit(projectFile(), [
+        {
+          op: "set",
+          split: { top: { x: 0, y: 0, w: 0.5, h: 1 }, bottom: { x: 0.5, y: 0, w: 0.5, h: 1 } },
+        },
+      ]);
+      await reload(page);
+      await renderDraft(page);
+      diffs.splitStill = await stillDiff(page, "split-still");
+      diffs.splitLive = await liveDiff(page);
+    } finally {
+      for (const [k, v] of Object.entries(diffs)) {
+        console.log(`colour vs render, ${k}: mean difference ${v.toFixed(2)} in 255`);
+      }
+      await chrome.close();
+      await server.stop();
+    }
+    // 5.90 on this Mac. The pinned Chrome decodes this file as video range already (its VideoFrame
+    // says so), so the range fix changes nothing here; a browser that follows the tag gets it fixed.
+    expect(diffs.range).toBeLessThan(7);
+    for (const k of ["movesStill", "movesLive", "splitStill", "splitLive"]) {
+      expect(diffs[k]).toBeLessThan(15);
+    }
+  }, 400_000);
+});

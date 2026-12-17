@@ -1,5 +1,7 @@
-import type { Grade, Timeline } from "@mockingbird/wire";
+import type { Area, Grade, Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
+import { type Decode, decodeFix } from "@/lib/decode";
+import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 
 /**
@@ -26,10 +28,17 @@ precision highp sampler3D;
 uniform sampler2D frame;
 uniform sampler3D lut;
 uniform float size;
+uniform vec4 box[2];
+uniform vec4 crop[2];
+uniform mat3 fix;
+uniform vec3 shift;
 in vec2 uv;
 out vec4 colour;
 void main() {
-  vec3 c = clamp(texture(frame, uv).rgb, 0.0, 1.0);
+  // Which view of the source this point of the render is in, and where in the source that is.
+  int i = uv.y >= box[1].y ? 1 : 0;
+  vec2 at = crop[i].xy + (uv - box[i].xy) / box[i].zw * crop[i].zw;
+  vec3 c = clamp(fix * texture(frame, at).rgb + shift, 0.0, 1.0);
   colour = vec4(texture(lut, c * ((size - 1.0) / size) + 0.5 / size).rgb, 1.0);
 }`;
 
@@ -48,8 +57,12 @@ export function parseCube(text: string): { size: number; data: Float32Array } {
 
 export type LutView = {
   lut(l: { size: number; data: Float32Array }): void;
-  /** Draws `video`'s current frame through the LUT; false when there's no LUT or frame yet. */
-  draw(video: HTMLVideoElement): boolean;
+  /**
+   * Draws `video`'s current frame through the LUT; false when there's no LUT or frame yet.
+   * With `views` the canvas takes `shape` (width over height) and shows each view's crop in its box.
+   */
+  draw(video: HTMLVideoElement, views?: View[], shape?: number): boolean;
+  decode(d: Decode): void;
   close(): void;
 };
 
@@ -96,6 +109,9 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
   gl.uniform1i(gl.getUniformLocation(program, "frame"), 0);
   gl.uniform1i(gl.getUniformLocation(program, "lut"), 1);
   const size = gl.getUniformLocation(program, "size");
+  const where = (n: string) => gl.getUniformLocation(program, n);
+  const [box, crop, fix, shift] = [where("box"), where("crop"), where("fix"), where("shift")];
+  gl.uniformMatrix3fv(fix, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
   let has = false;
   return {
     lut({ size: n, data }) {
@@ -105,19 +121,32 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
       gl.uniform1f(size, n);
       has = true;
     },
-    draw(video) {
-      const { videoWidth: w, videoHeight: h } = video;
-      if (!has || video.readyState < 2 || !w || !h) return false;
+    draw(video, views, shape) {
+      const { videoWidth: vw, videoHeight: h } = video;
+      if (!has || video.readyState < 2 || !vw || !h) return false;
+      const w = views && shape ? Math.max(1, Math.round(h * shape)) : vw;
       if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+      const all = views?.length ? views : [{ box: ONE, crop: ONE }];
+      // A second view past the bottom when there's one: never picked.
+      const [a, b = { box: { ...ONE, y: 2 }, crop: ONE }] = all as [View, View?];
+      const v4 = (r: Area) => [r.x, r.y, r.w, r.h];
+      gl.uniform4fv(box, [...v4(a.box), ...v4(b.box)]);
+      gl.uniform4fv(crop, [...v4(a.crop), ...v4(b.crop)]);
       gl.viewport(0, 0, w, h);
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
     },
+    decode(d) {
+      gl.uniformMatrix3fv(fix, false, d.fix);
+      gl.uniform3fv(shift, d.shift);
+    },
     close: () => void lose(),
   };
 }
+
+const ONE: Area = { x: 0, y: 0, w: 1, h: 1 };
 
 /** A clip's still address (`Bar.still`) as the address of its whole file; none for a still not the engine's. */
 const sourceOf = (still: string) => {
@@ -135,6 +164,8 @@ type State = {
   shown?: string;
   out?: boolean;
   next?: string;
+  /** The file's YUV matrix and range, as the browser decodes it; unknown without VideoFrame. */
+  space?: { matrix: string | null; full: boolean };
 };
 
 /**
@@ -151,9 +182,16 @@ export function useLive(
   time: number,
   grade: Grade | undefined,
   playing: boolean,
+  viewsAt?: (at: number, src: number) => View[] | undefined,
+  shape?: number,
 ) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const s = useRef<State>({});
+  /** The render's framing at a moment of the clip's file, from the last render; `draw` reads it each frame. */
+  const place = useRef<(video: HTMLVideoElement) => View[] | undefined>(undefined);
+  const shapeOf = useRef(shape);
+  shapeOf.current = shape;
+  const input = useRef<string>(grade?.input ?? "rec709");
   const [ready, setReady] = useState(false);
   const clip = tl?.clips.find((c) => time >= c.start && time < c.start + c.length) ?? tl?.clips[0];
   const source = grade && clip?.still ? sourceOf(clip.still) : undefined;
@@ -162,11 +200,22 @@ export function useLive(
   const on = !!source;
   const at = clip ? Math.max(0, (clip.from ?? 0) + (time - clip.start) * (clip.speed ?? 1)) : 0;
   const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
+  input.current = grade?.input ?? "rec709";
+  // The file's time back to the timeline's, so a move is where the render has it at that frame.
+  place.current = (v) =>
+    clip && v.videoHeight
+      ? viewsAt?.(
+          clip.start + (v.currentTime - (clip.from ?? 0)) / (clip.speed ?? 1),
+          v.videoWidth / v.videoHeight,
+        )
+      : undefined;
 
   const draw = () => {
-    const { view, video, shown } = s.current;
+    const { view, video, shown, space } = s.current;
     const c = canvas.current;
-    if (!view || !video || !c || !view.draw(video)) return;
+    // Every draw, so a grade's input changed meanwhile reads the file its way.
+    if (view && space) view.decode(decodeFix(input.current, space.matrix, space.full));
+    if (!view || !video || !c || !view.draw(video, place.current?.(video), shapeOf.current)) return;
     c.dataset.at = video.currentTime.toFixed(2);
     c.dataset.lut = shown;
     setReady(true);
@@ -183,6 +232,17 @@ export function useLive(
     video.muted = true;
     video.playsInline = true;
     video.preload = "auto";
+    // How the browser decodes this file, so the frame is turned into the engine's reading of it.
+    video.addEventListener("loadeddata", () => {
+      try {
+        const f = new VideoFrame(video);
+        const { matrix, fullRange } = f.colorSpace;
+        f.close();
+        s.current.space = { matrix, full: !!fullRange };
+      } catch {
+        // No VideoFrame: drawn as the browser decodes it.
+      }
+    });
     for (const ev of ["loadeddata", "seeked"]) video.addEventListener(ev, draw);
     video.addEventListener("error", () => setReady(false));
     s.current = { view, video };
@@ -211,6 +271,7 @@ export function useLive(
     if (!v || !source) return;
     if (v.getAttribute("src") !== source) {
       setReady(false);
+      s.current.space = undefined;
       v.src = source;
     }
     if (playing) {

@@ -1,4 +1,4 @@
-import type { Bar, Timeline } from "@mockingbird/wire";
+import type { Area, Bar, Timeline } from "@mockingbird/wire";
 
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
@@ -40,3 +40,40 @@ export function cropOf(tl: Timeline, at: number, shape: number, src: number) {
   const h = Math.min(1, src / shape) / zoom;
   return { x: clamp(focus.x - w / 2, 1 - w), y: clamp(focus.y - h / 2, 1 - h), w, h };
 }
+
+/** Where in the render (`box`) a part of the source (`crop`) shows, each from 0 to 1 of its width and height. */
+export type View = { box: Area; crop: Area };
+
+/**
+ * `area` of a source of width over height `src`, cut to a box of width over
+ * height `to` around its middle: the engine's `fill`
+ * (apps/daemon/src/mcp.ts), which scales the area to cover the box.
+ */
+function fill(area: Area, src: number, to: number): Area {
+  const w = Math.min(area.w, (area.h * to) / src);
+  const h = Math.min(area.h, (area.w * src) / to);
+  return { x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h };
+}
+
+/**
+ * What the render shows at the timeline's moment `at`, for a source of width
+ * over height `src` in a render of `shape`: one view of the whole render
+ * (`cropOf`), or with a split (#633) its top and bottom halves, each its area
+ * of the source filled into it. Undefined when there's no clip.
+ */
+export function viewsOf(tl: Timeline, at: number, shape: number, src: number): View[] | undefined {
+  if (tl.split) {
+    // A half is as wide as the render and half as tall.
+    const half = shape * 2;
+    return [
+      { box: { x: 0, y: 0, w: 1, h: 0.5 }, crop: fill(tl.split.top, src, half) },
+      { box: { x: 0, y: 0.5, w: 1, h: 0.5 }, crop: fill(tl.split.bottom, src, half) },
+    ];
+  }
+  const crop = cropOf(tl, at, shape, src);
+  return crop && [{ box: { x: 0, y: 0, w: 1, h: 1 }, crop }];
+}
+
+/** Views that show the whole source in the whole render, as most renders do. */
+export const whole = (v: View[]) =>
+  v.length === 1 && !!v[0] && v[0].crop.w >= 0.999 && v[0].crop.h >= 0.999;
