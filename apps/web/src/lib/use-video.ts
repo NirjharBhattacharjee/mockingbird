@@ -15,7 +15,12 @@ export type VideoState = {
   failed?: string;
   /** Fetches again at once, after a change the page made. */
   reload: () => void;
+  /** Lists the next older versions too (#568), until the thread changes. */
+  older: () => void;
 };
+
+/** How many more versions each `older` lists: the server's own first page. */
+const PAGE = 30;
 
 /**
  * The open thread's video: fetched when the thread opens, and again when one
@@ -32,11 +37,14 @@ export function useVideo(
   thread: string | undefined,
   project: string | undefined,
 ): VideoState {
-  const [s, set] = useState<Omit<VideoState, "reload"> & { thread?: string }>({});
+  const [s, set] = useState<Omit<VideoState, "reload" | "older"> & { thread?: string }>({});
   const soon = useRef((_fresh?: boolean) => {});
+  /** How many versions to ask for; 0 is the server's own number. */
+  const shown = useRef(0);
 
   useEffect(() => {
     if (!thread) return;
+    shown.current = 0;
     let alive = true;
     let last = 0;
     let asked = 0;
@@ -51,7 +59,7 @@ export function useVideo(
       const current = () => alive && mine === asked;
       const before = heard;
       try {
-        const video = await t.video(thread);
+        const video = await t.video(thread, shown.current || undefined);
         if (!current()) return;
         set((now) => ({
           thread,
@@ -109,6 +117,10 @@ export function useVideo(
   }, [t, thread, project]);
 
   const reload = useCallback(() => soon.current(true), []);
+  const older = useCallback(() => {
+    shown.current = (shown.current || PAGE) + PAGE;
+    soon.current(true);
+  }, []);
   // Another thread's answer, still on screen for a moment after switching, isn't shown.
-  return s.thread === thread ? { ...s, reload } : { reload };
+  return s.thread === thread ? { ...s, reload, older } : { reload, older };
 }

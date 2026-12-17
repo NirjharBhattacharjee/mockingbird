@@ -155,7 +155,8 @@ plays, isn't listed, and of each video's drafts only the newest is), its
 last 30 versions with what each changed in plain words, under a heading
 that sums them up, with no path and no name of a file mockingbird made
 (the user's own files keep their name, never their folder; #405, #406),
-and a timeline per project file. A render says which video it's of when
+and a timeline per project file.
+With more versions than that it says how many there are (`count`), and `?shown=` asks for more: the page's "Show older" adds 30 each time (#568). In a thread with more than one video, each change starts with the video it's in ("In Film: …"). A project file that stops reading as a project, and one that reads again, are said as "The project file was damaged" and "The project file was repaired". A source path an older project gave from the thread's top folder and the path `edit` mends it to are one file, not a change. A render says which video it's of when
 its name starts with a project file's name, or when its folder holds only one.
 The timeline shows the video the picture is of (#401): the one the user
 picked, until a newer render arrives; then the one the shown render is of;
@@ -182,7 +183,7 @@ file attached to a message, say) has a still too, by an address the server
 signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
 same frame of the same file, such as a title's words or an overlay's
 place, has its sentence and no pictures (#425): a frame of the source
-can't show what the render draws over it. A render made before its
+can't show what the render draws over it. A clip graded by hand is the exception: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568). A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame. A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back
@@ -242,7 +243,7 @@ whose folder can't be found as `missing`, and its library, keeping, going
 back and a new thread answer with a sentence that says so rather than git's
 words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
-A thread whose own folder is gone says that too. `ThreadVideo` names the
+A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
 the file is damaged and that a version from before can be gone back to.
 It says `unsaved` when the thread holds changes no version has, such as a
