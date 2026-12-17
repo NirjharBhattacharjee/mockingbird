@@ -233,7 +233,9 @@ export function banding(codes: ArrayLike<number>): number {
     count[codes[i] as number] = (count[codes[i] as number] as number) + 1;
   let [starved, total] = [0, 0];
   for (let c = lo; c <= hi; c++) {
-    const [a, b] = [Math.max(lo, c - 3), Math.min(hi, c + 3)];
+    // The window reaches past the span: clipped to it, the last level of a
+    // dark tail that thins out was measured against the full levels above alone.
+    const [a, b] = [Math.max(0, c - 3), Math.min(255, c + 3)];
     let near = 0;
     for (let k = a; k <= b; k++) near += count[k] as number;
     const mean = near / (b - a + 1);

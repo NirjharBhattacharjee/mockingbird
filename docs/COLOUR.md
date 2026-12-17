@@ -195,8 +195,7 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 - **`color_match` without a reference** balances a clip: settings fitted by
   grading it and measuring again ([COLOUR_BALANCE.md](./COLOUR_BALANCE.md)).
 - **`scopes`** takes `grade`, the effect's settings without its name, and
-  measures the picture through it, so the agent can check a grade before it
-  saves it.
+  measures the picture through it, to check a grade before it's saved.
 - **The agent** writes `{op: "set", id, effects: [...]}` with `edit`. `set`
   replaces a clip's whole `effects`, so it sends the clip's other effects
   too.
@@ -212,17 +211,18 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   decoded once for each clip, time and width (`workspace/stills.ts`
   `frame`): an HDR source (HLG, PQ) brought to SDR with render's own LUT
   first, made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
-  `w` (or the source's width if that's less) and kept as a one-frame FFV1
-  `.mkv` in `<home>/cache/frames/`, apart from the stills. Each new grade of
-  that moment then runs only the LUT and the scale on it, not the seek and
-  the decode. The JPEGs are kept in `<home>/cache/stills/` by the frame and
-  the filter, which names the LUT's hash. A bad grade is a 400.
+  `w` (a narrower source too: the finishing is sized for that width) and
+  kept as a one-frame FFV1 `.mkv` in `<home>/cache/frames/`, apart from the
+  stills. Each new grade of that moment runs only the LUT and the scale on
+  it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
+  filter, which names the LUT's hash. A bad grade is a 400.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
   `lutOf`), answers the `.cube` the grade bakes to, the same file `render`
-  and the still read. Its ETag is the hash in the file's name, so asking
-  again for a LUT the page has is a 304. The clip's own file comes from
-  the `source` route, the still's address without `t`, under the still's
-  rules and only for a video. The colour tab's live view (§11) plays both.
+  and the still read, a match's LUT that isn't kept yet included (§11). Its
+  ETag is the hash in the file's name, so asking again for a LUT the page
+  has is a 304. The clip's own file comes from the `source` route, the
+  still's address without `t`, under the still's rules and only for a
+  video. The colour tab's live view (§11) plays both.
 
 ## 6. How close the still is
 
@@ -300,11 +300,12 @@ over its shots, cut by `scdet` at threshold 10, and 30 of the clip through
 `correction(base)`, in 16-bit RGB. It saves the LUT it makes to the library.
 
 Since #574 a global match comes first: black point, median, white balance,
-colourfulness and skin moved toward the reference's in a closed loop. The
-steps below then run as a residual, mixed in only as far as they bring the
-clip closer without banding its dark gradients or greying its vivid
-colours, and tone isn't matched between log and Rec.709. The result's
-`notes` say what was left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
+colourfulness, the background's colour in shadows, midtones and highlights,
+and skin moved toward the reference's in a closed loop. The steps below
+then run as a residual, mixed in only as far as they bring the clip closer
+without banding its dark gradients or greying its vivid colours, and tone
+isn't matched between log and Rec.709. The result's `notes` say what was
+left out. See [COLOUR_MATCH.md](./COLOUR_MATCH.md).
 
 1. **Read the look apart from the content** (`estimate.ts`). Pixels in
    Oklab, weighted by k-means (k 12) so no one colour rules. For each shot
@@ -353,7 +354,7 @@ reference fell from 0.4 to 2.3 JNDs to 0.14 to 0.54.
 The test that matters is a different film's look on a different clip: a
 NASA interview and the colour-bars fixture matched to Tears of Steel.
 Before #574 the interview's blue suit went grey and its near-black
-backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#5-results) has the
+backdrop banded. [COLOUR_MATCH.md](./COLOUR_MATCH.md#6-results) has the
 numbers and stills, before and after.
 
 ## 9. Scopes and match metrics
@@ -460,12 +461,19 @@ and both write the same flat `grade`.
   `references/` (a file ffmpeg can't read as a picture or video is refused
   and nothing is kept), runs `matchFiles` on the clip under the playhead
   with its saved grade, and answers with the grade, the confidence and how
-  much closer the clip got, without the LUT's text. The page shows the
-  matched still at once, the numbers in a few words, and a strength slider
-  that matches again. Keep saves the grade as one `grade` hand op, one
-  version; Discard puts back what was saved. The page names a reference by
-  a path the engine listed and never sends its own. Like every hand change
-  it is refused while the agent works.
+  much closer the clip got, without the LUT's text. The match's LUT waits
+  in `<home>/luts-pending` (`pendingLuts` in `colour/library.ts`), where
+  the still is graded from, and reaches the library only once the grade is
+  kept (#574). Each new match drops the pending LUTs older than a day and
+  all but the newest 20. Keep copies the LUT into the library before it
+  writes the grade, and takes the copy back if the write is refused, so
+  both land or neither does. A LUT pruned since the match is refused with
+  "Match again" and nothing is written. The page shows the matched still
+  at once, the numbers in a few words, and a strength slider that matches
+  again. Keep saves the grade as one `grade` hand op, one version; Discard
+  puts back what was saved. The page names a reference by a path the
+  engine listed and never sends its own. Like every hand change it is
+  refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
 - **Live.** While the video plays, the clip under the playhead plays from

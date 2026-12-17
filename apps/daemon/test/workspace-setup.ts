@@ -1,3 +1,4 @@
+import { afterAll, beforeAll } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,25 @@ const temp = () => {
   dirs.push(d);
   return d;
 };
+/**
+ * Gives the calling test file a throwaway MOCKINGBIRD_HOME, integration runs
+ * too: scripts/test-home.ts leaves those on the real one for its models, and
+ * these tests write and prune the home's LUTs (#574).
+ */
+export function ownHome() {
+  const real = process.env.MOCKINGBIRD_HOME;
+  let home = "";
+  beforeAll(() => {
+    home = mkdtempSync(join(tmpdir(), "mb-own-home-"));
+    process.env.MOCKINGBIRD_HOME = home;
+  });
+  afterAll(() => {
+    if (real === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = real;
+    rmSync(home, { recursive: true, force: true });
+  });
+}
+
 /** For `afterEach`: closes every socket and server a test opened, and removes its folders. */
 export async function cleanup() {
   for (const s of sockets.splice(0)) s.close();

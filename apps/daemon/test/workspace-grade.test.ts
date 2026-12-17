@@ -1,11 +1,34 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, GRADE_LOOKS } from "@mockingbird/grade";
 import { load } from "@mockingbird/timeline";
+import {
+  lutPath,
+  lutsWith,
+  PENDING_MAX,
+  PENDING_MS,
+  pendingLuts,
+  prunePending,
+  saveLut,
+} from "../src/colour/library.ts";
+import { LOOKS, userLuts } from "../src/guide.ts";
 import { lutOf } from "../src/workspace/grade.ts";
-import { CLIP, cleanup, setup } from "./workspace-setup.ts";
+import { CLIP, cleanup, ownHome, setup } from "./workspace-setup.ts";
+
+ownHome();
 
 afterEach(cleanup);
 
@@ -118,4 +141,127 @@ test("the LUT route answers a grade's .cube, a 304 for the one the page has, and
   expect(get(at({ ...g, saturation: 1.2 }), etag).status).toBe(200);
   expect(() => get(at())).toThrow("A LUT needs a grade.");
   expect(() => get(at({ saturation: "lots" }))).toThrow("That grade can't be used");
+});
+
+test("a match's LUT waits with the pending ones and reaches the library only when its grade is kept (#574)", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const name = `match-${randomBytes(6).toString("hex")}`;
+  const cube = readFileSync(join(LOOKS, "teal-orange.cube"), "utf8");
+  saveLut(name, cube, pendingLuts());
+  try {
+    // Matched and shown, not kept: the still reads it from the pending ones.
+    expect(lutsWith(name)).toBe(pendingLuts());
+    expect(existsSync(lutPath(name))).toBe(false);
+    // The live view's LUT route reads it from there too.
+    const url = new URL(`http://127.0.0.1/api/lut?grade=${JSON.stringify({ lut: name })}`);
+    const live = lutOf(new Request(url.href), url);
+    expect(live.status).toBe(200);
+    expect(await live.text()).toContain("LUT_3D_SIZE 33");
+    const res = await hand([{ op: "grade", id: "c1", grade: { lut: name, lutMix: 0.8 } }]);
+    expect(res.status).toBe(200);
+    expect(load(file).project.clips[0]?.effects?.at(-1)).toEqual({
+      name: "grade",
+      lut: name,
+      lutMix: 0.8,
+    });
+    expect(readFileSync(lutPath(name), "utf8")).toBe(cube);
+    expect(lutsWith(name)).toBe(userLuts());
+  } finally {
+    rmSync(lutPath(name, pendingLuts()), { force: true });
+  }
+});
+
+test("a kept grade whose pending LUT is gone is refused, and a refused change keeps no LUT (#574)", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const before = readFileSync(file, "utf8");
+  // The OS cleared the temp folder between the match and the keep.
+  const gone = `match-${randomBytes(6).toString("hex")}`;
+  const res = await hand([{ op: "grade", id: "c1", grade: { lut: gone } }]);
+  expect([res.status, res.json.error]).toEqual([
+    400,
+    "That match's LUT is gone, so nothing was changed. Match again.",
+  ]);
+  // A change refused after the grade was read leaves its LUT pending.
+  const name = `match-${randomBytes(6).toString("hex")}`;
+  saveLut(name, readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"), pendingLuts());
+  try {
+    const both = [
+      { op: "grade", id: "c1", grade: { lut: name } },
+      { op: "trim", id: "c9", from: 1 },
+    ];
+    expect((await hand(both)).status).toBe(400);
+    expect(existsSync(lutPath(name))).toBe(false);
+    expect(readFileSync(file, "utf8")).toBe(before);
+  } finally {
+    rmSync(lutPath(name, pendingLuts()), { force: true });
+  }
+});
+
+test("pending match LUTs are pruned: past a day, and past the newest few (#574)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-pending-"));
+  try {
+    const now = Date.now();
+    const put = (name: string, ago: number) => {
+      saveLut(name, "LUT_3D_SIZE 2\n", dir);
+      const t = (now - ago) / 1000;
+      utimesSync(lutPath(name, dir), t, t);
+    };
+    put("old", PENDING_MS + 60_000);
+    for (let i = 0; i < PENDING_MAX + 2; i++) put(`m-${i}`, i * 1000);
+    prunePending(dir, now);
+    const left = readdirSync(dir).sort();
+    expect(left).toHaveLength(PENDING_MAX);
+    expect(left).not.toContain("old.cube");
+    // The newest are kept: m-0 is the newest, m-21 the oldest.
+    expect(left).toContain("m-0.cube");
+    expect(left).not.toContain(`m-${PENDING_MAX + 1}.cube`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // In the home, beside the library: never a shared temp folder, and in a
+  // test a throwaway home, integration runs too, so a test never prunes the
+  // user's own matches.
+  expect(pendingLuts()).toBe(join(process.env.MOCKINGBIRD_HOME ?? "", "luts-pending"));
+  expect(pendingLuts()).not.toBe(join(homedir(), ".mockingbird", "luts-pending"));
+});
+
+test("Keep is whole or nothing: a LUT that can't be copied leaves the project, a refused save the library (#574)", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const before = readFileSync(file, "utf8");
+  const name = `match-${randomBytes(6).toString("hex")}`;
+  saveLut(name, readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"), pendingLuts());
+  const keep = () => hand([{ op: "grade", id: "c1", grade: { lut: name } }]);
+  // The library can't be written: a file where its folder goes, in a home of its own.
+  const home = process.env.MOCKINGBIRD_HOME;
+  const other = mkdtempSync(join(tmpdir(), "mb-home-"));
+  try {
+    process.env.MOCKINGBIRD_HOME = other;
+    saveLut(name, readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"), pendingLuts());
+    writeFileSync(userLuts(), "not a folder");
+    // Before, the grade was saved and then the copy failed: a 400 with the project changed.
+    expect((await keep()).status).toBe(400);
+    expect(readFileSync(file, "utf8")).toBe(before);
+  } finally {
+    process.env.MOCKINGBIRD_HOME = home;
+    rmSync(other, { recursive: true, force: true });
+  }
+  // The project can't be saved: a folder where its temp file goes.
+  const temp = `${file}.${process.pid}.tmp`;
+  mkdirSync(temp);
+  try {
+    expect((await keep()).status).toBe(400);
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(existsSync(lutPath(name))).toBe(false);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  // A grade set and cleared in one change keeps nothing either.
+  const cleared = await hand([
+    { op: "grade", id: "c1", grade: { lut: name } },
+    { op: "grade", id: "c1", grade: null },
+  ]);
+  expect(cleared.status).toBe(200);
+  expect(existsSync(lutPath(name))).toBe(false);
+  expect((await keep()).status).toBe(200);
+  expect(existsSync(lutPath(name))).toBe(true);
 });

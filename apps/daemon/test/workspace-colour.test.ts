@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, type MatchResult } from "@mockingbird/grade";
 import type { ColourInfo } from "@mockingbird/wire";
+import { pendingLuts } from "../src/colour/library.ts";
 import { colourEngine } from "../src/workspace/colour.ts";
-import { cleanup, setup } from "./workspace-setup.ts";
+import { cleanup, ownHome, setup } from "./workspace-setup.ts";
+
+ownHome();
 
 /**
  * The colour tab's routes (#566): the reference it's dropped, what a match
@@ -155,6 +158,8 @@ test("a match reads the clip's footage and saved grade against the reference, an
   expect([ask?.clip.from, ask?.clip.to]).toEqual([1, 4]);
   expect(ask?.base).toEqual({ ...GRADE_DEFAULTS, exposure: 0.5 });
   expect(ask?.options).toEqual({ strength: 0.6 });
+  // Its LUT waits outside the library until the grade is kept (#574).
+  expect(ask?.luts).toBe(pendingLuts());
 
   // A reference out of the library is read as it's listed.
   const lib = await s.call(`/api/threads/${s.thread}/colour/match`, {
