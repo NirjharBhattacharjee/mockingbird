@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { scripted } from "@mockingbird/agents";
 import { edit, load } from "@mockingbird/timeline";
-import { versions } from "@mockingbird/versions";
+import { runInRepo, versions } from "@mockingbird/versions";
 import type { State } from "@mockingbird/wire";
 import { adoptProject, adoptProjectAsync } from "../src/workspace/adopt.ts";
 import { createProject, workspaceDb } from "../src/workspace/projects.ts";
@@ -168,84 +168,132 @@ const spawning = (fake: (spawn: typeof Bun.spawn, cmd: string[], o: object) => u
     fake(spawn, cmd, o)) as unknown as typeof Bun.spawn);
 };
 
-test("a project and a folder inside it, opened at once, are one project in one queue", async () => {
-  // A project no list knows yet (made with another database), so both opens would save it.
+/** Holds `dir`'s queue with one git run there, as any request's git work would. */
+const holding = (dir: string) =>
+  runInRepo(
+    dir,
+    (function* () {
+      yield { dir, args: ["status", "--porcelain"] };
+    })(),
+  );
+
+/** A project no list knows yet (made with another database), with a file not saved yet. */
+function unlisted() {
   const made = createProject(db(), "Trip", temp());
-  writeFileSync(join(made.dir, "videos", "Trip", "title.html"), "<h1>Trip</h1>\n"); // not saved yet
+  writeFileSync(join(made.dir, "videos", "Trip", "title.html"), "<h1>Trip</h1>\n");
+  return made.dir;
+}
+
+test("a folder inside an unlisted project waits in that project's queue", async () => {
+  const top = unlisted();
   const ws = db();
-  const inner = join(made.dir, "videos");
-  // The project's open is held before its commit has started, while the inner one is opened.
+  const inner = join(top, "videos");
   const gate = deferred();
   const asked = deferred();
   let commits = 0;
   const spy = spawning((spawn, cmd, o) => {
-    if (cmd.includes("commit")) {
-      commits++;
-      return later(spawn, gate.done, cmd, o);
-    }
+    if (cmd[2] === top && cmd.includes("status")) return later(spawn, gate.done, cmd, o);
+    if (cmd.includes("commit")) commits++;
     const p = spawn(cmd, o as Parameters<typeof Bun.spawn>[1]);
     if (cmd[2] === inner && cmd.includes("rev-parse")) void p.exited.then(asked.go);
     return p;
   });
   try {
-    const top = adoptProjectAsync(ws, made.dir);
-    await until(() => commits === 1);
-    const second = adoptProjectAsync(ws, inner);
+    const held = holding(top);
+    const opened = adoptProjectAsync(ws, inner);
     await asked.done;
-    // In the project's queue, the inner open waits for the first; outside it, it'd save too.
+    // In the project's queue, the open waits for the work held there; outside it, it'd save.
     await Bun.sleep(300);
-    expect(commits).toBe(1);
+    expect(commits).toBe(0);
     gate.go();
-    const [a, b] = await Promise.all([top, second]);
-    expect(b.id).toBe(a.id);
+    await held;
+    expect((await opened).dir).toBe(top);
   } finally {
     gate.go();
     spy.mockRestore();
   }
-  expect(ws.projects().map((p) => p.dir)).toEqual([made.dir]);
-  expect(versions(made.dir).map((v) => v.title)).toEqual([
-    "Added to mockingbird",
-    "Video Trip added",
-  ]);
-  expect(saved(made.dir)[2]).toBe("");
+  expect(ws.projects().map((p) => p.dir)).toEqual([top]);
+  expect(versions(top).map((v) => v.title)).toEqual(["Added to mockingbird", "Video Trip added"]);
+  expect(saved(top)[2]).toBe("");
 });
 
-test("a folder opened while its parent's open fails is left without versions too", async () => {
+test("a folder whose project's .git goes while it waits in that queue opens in its own", async () => {
+  const top = unlisted();
   const ws = db();
-  const parent = picked(temp());
-  const sub = join(parent, "sub");
-  mkdirSync(sub);
-  writeFileSync(join(sub, "title.html"), "<h1>Sub</h1>\n");
-  // Every commit fails. The folder inside is asked for its repository once the parent's
-  // `git init` has run, and the parent's commit waits until it has been.
-  const parentInit = deferred();
-  const subAsked = deferred();
+  const inner = join(top, "videos");
+  const gate = deferred();
+  const asked = deferred();
   const spy = spawning((spawn, cmd, o) => {
-    const run = cmd.map((a) => (a === "commit" ? "no-such-command" : a));
-    if (cmd[2] === sub && cmd.includes("rev-parse")) {
-      const p = later(spawn, parentInit.done, run, o);
-      void p.exited.then(subAsked.go);
-      return p;
-    }
-    if (cmd[2] === parent && cmd.includes("commit")) return later(spawn, subAsked.done, run, o);
-    const p = spawn(run, o as Parameters<typeof Bun.spawn>[1]);
-    if (cmd[2] === parent && cmd.includes("init")) void p.exited.then(parentInit.go);
+    if (cmd[2] === top && cmd.includes("status")) return later(spawn, gate.done, cmd, o);
+    const p = spawn(cmd, o as Parameters<typeof Bun.spawn>[1]);
+    // The last git run of the open's first pass: whether the top it found is a project.
+    if (cmd[2] === top && cmd.includes("mockingbird.project")) void p.exited.then(asked.go);
     return p;
   });
-  let results: PromiseSettledResult<unknown>[];
+  let p: Awaited<ReturnType<typeof adoptProjectAsync>>;
   try {
-    results = await Promise.allSettled([adoptProjectAsync(ws, parent), adoptProjectAsync(ws, sub)]);
+    const held = holding(top);
+    const opened = adoptProjectAsync(ws, inner);
+    await asked.done;
+    rmSync(join(top, ".git"), { recursive: true });
+    gate.go();
+    await held.catch(() => {});
+    p = await opened;
   } finally {
-    parentInit.go();
-    subAsked.go();
+    gate.go();
     spy.mockRestore();
   }
-  expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
-  // The sub folder's second pass ran `git init` in it, after the parent's `.git` was taken away.
-  expect(existsSync(join(sub, ".git"))).toBe(false);
-  expect(existsSync(join(parent, ".git"))).toBe(false);
-  expect(ws.projects()).toEqual([]);
+  expect(p.dir).toBe(inner);
+  expect(ws.projects().map((x) => x.dir)).toEqual([inner]);
+  expect(versions(inner).map((v) => v.title)).toEqual(["Added to mockingbird"]);
 });
+
+for (const outerFirst of [true, false]) {
+  test(`a folder and one inside it, neither a project, opened at once (${outerFirst ? "outer" : "inner"} first) make one project`, async () => {
+    const ws = db();
+    const outer = picked(temp());
+    const inner = join(outer, "sub");
+    mkdirSync(inner);
+    writeFileSync(join(inner, "title.html"), "<h1>Sub</h1>\n");
+    // The order that made both projects: the inner open asks git where its folder is, the
+    // outer one runs `git init`, the inner one `git init` and its commit, then the outer one
+    // `git add`. Half a second at most each, since an open that waits for the other never asks.
+    const innerAsked = deferred();
+    const outerInit = deferred();
+    const innerSaved = deferred();
+    const most = (d: { done: Promise<void> }) => Promise.race([d.done, Bun.sleep(500)]);
+    const spy = spawning((spawn, cmd, o) => {
+      const after = (d: { done: Promise<void> }, then?: () => void) => {
+        const p = later(spawn, most(d), cmd, o);
+        if (then) void p.exited.then(then);
+        return p;
+      };
+      if (cmd[2] === outer && cmd.includes("init")) return after(innerAsked, outerInit.go);
+      if (cmd[2] === outer && cmd.includes("add")) return after(innerSaved);
+      if (cmd[2] === inner && cmd.includes("init")) return after(outerInit);
+      const p = spawn(cmd, o as Parameters<typeof Bun.spawn>[1]);
+      if (cmd[2] === inner && cmd.includes("rev-parse")) void p.exited.then(innerAsked.go);
+      if (cmd[2] === inner && cmd.includes("commit")) void p.exited.then(innerSaved.go);
+      return p;
+    });
+    let results: PromiseSettledResult<{ dir: string }>[];
+    try {
+      const order = outerFirst ? [outer, inner] : [inner, outer];
+      results = await Promise.allSettled(order.map((f) => adoptProjectAsync(ws, f)));
+    } finally {
+      for (const d of [innerAsked, outerInit, innerSaved]) d.go();
+      spy.mockRestore();
+    }
+    const listed = ws.projects().map((p) => p.dir);
+    expect(listed).toEqual([outerFirst ? outer : inner]);
+    // The other open found that project, or was told the folder already holds one.
+    for (const r of results) {
+      if (r.status === "fulfilled") expect(r.value.dir).toBe(listed[0] as string);
+      else expect(String(r.reason)).toContain("already has projects in it");
+    }
+    expect([outer, inner].filter((d) => existsSync(join(d, ".git")))).toEqual(listed);
+  });
+}
 
 /** The two ways a git run fails: it can't be started (too many processes or files), or it says no. */
 const failures = [

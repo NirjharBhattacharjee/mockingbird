@@ -1,5 +1,4 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
@@ -68,19 +67,6 @@ export function* projectAt(folder: string): Steps<string | undefined> {
 /** The id a project got when it was made: what `workspace.db` and its threads' folder know it by. */
 export const projectIdSteps = (dir: string) => settingSteps(dir, "mockingbird.id");
 export const projectId = (dir: string) => runSync(projectIdSteps(dir));
-
-/**
- * Makes a copy of a project folder its own project: a new id, and none of
- * the original's threads, which the copied `.git` still listed. Returns the id.
- */
-export const ownCopy = (dir: string) => runSync(ownCopySteps(dir));
-
-export function* ownCopySteps(dir: string): Steps<string> {
-  rmSync(join(dir, ".git", "worktrees"), { recursive: true, force: true });
-  const id = randomBytes(4).toString("hex");
-  yield* mustSteps(dir, ["config", "mockingbird.id", id]);
-  return id;
-}
 
 /** A file's text at `rev` ("" for what's about to be saved), or undefined if it isn't there. */
 function show(dir: string, rev: string, name: string): string | undefined {
