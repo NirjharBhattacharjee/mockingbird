@@ -356,6 +356,14 @@ export async function renderHtml(
       picture = frame;
       const shot = (queues[k] as Promise<void>).then(async () => {
         const jpeg = pictures ? JSON.stringify((await frame) ?? "") : '""';
+        // The frames before `start`, a second per call: one call for all of them
+        // could outlast Chrome's command timeout on a slow page (#649).
+        const second = Math.max(1, Math.round(fps));
+        for (let a = (stepped[k] as number) + 1; a < first; a += second) {
+          const to = Math.min(a + second - 1, first - 1);
+          await onClock(browser, tab, `step(${a}, ${to}, "")`, to, fps);
+          stepped[k] = to;
+        }
         // Every frame since its last, so its page has seen each of them.
         await onClock(browser, tab, `step(${(stepped[k] as number) + 1}, ${i}, ${jpeg})`, i, fps);
         stepped[k] = i;

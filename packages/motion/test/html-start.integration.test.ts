@@ -75,4 +75,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml's start (integ
       "start must be from 0 to under 2.5 s",
     );
   }, 60_000);
+
+  test("the frames before a late start are stepped a second per call, not all in one (#649)", async () => {
+    // One call for all of them outlasted Chrome's 60 s timeout on a page slow to draw:
+    // this page fails any call that steps more than a second of frames.
+    const page = join(dir, "slow.html");
+    writeFileSync(
+      page,
+      `<!doctype html><body><script>
+         const step = __mockingbird.step;
+         __mockingbird.step = function (from, to, picture) {
+           if (to - from + 1 > 10) throw new Error("stepped " + (to - from + 1) + " frames in one call");
+           return step.call(this, from, to, picture);
+         };
+         mockingbird.draw = () => {};
+       </script></body>`,
+    );
+    const out = join(dir, "slow.mov");
+    const options = { chrome: chrome(), width: 32, height: 24, fps: 10, alpha: true, out };
+    expect(await renderHtml(page, { ...options, duration: 62, start: 61, tabs: 2 })).toBe(10);
+  }, 60_000);
 });
