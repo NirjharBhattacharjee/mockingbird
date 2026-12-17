@@ -33,8 +33,9 @@ export function signedStill(thread: string, file: string, k: string): boolean {
 const share = (full: string) =>
   process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
 
-/** Frame rates by footage file, with its size and time changed then: one probe per file version, the last kept. */
-export const rates = new Map<string, { stamp: string; rate: Promise<number | undefined> }>();
+/** Frame rates and sizes by footage file, with its size and time changed then: one probe per file version, the last kept. */
+type Seen = { fps: number; size: string };
+export const rates = new Map<string, { stamp: string; rate: Promise<Seen | undefined> }>();
 
 /**
  * `tl` with its frame rate (#569), as the render takes it: the project's, or
@@ -44,21 +45,25 @@ export const rates = new Map<string, { stamp: string; rate: Promise<number | und
 export async function withRate(tl: Timeline, file: string, p: Project): Promise<Timeline> {
   const first = p.clips[0] && resolve(dirname(file), p.clips[0].path);
   const at = first && !share(first) ? statSync(first, { throwIfNoEntry: false }) : undefined;
-  let fps: number | undefined = p.fps;
-  if (!fps && first && at?.isFile()) {
+  let seen: Seen | undefined;
+  if ((!p.fps || tl.split) && first && at?.isFile()) {
     const stamp = `${at.size}\0${at.mtimeMs}`;
     let rate = rates.get(first)?.stamp === stamp ? rates.get(first)?.rate : undefined;
     if (!rate) {
       rate = probe(first).then(
-        (x) => (x.video ? x.fps : undefined),
+        (x) => (x.video ? { fps: x.fps, size: x.size } : undefined),
         () => undefined,
       );
       // A changed file replaces its entry, so there's one per path, not one per version (#612).
       rates.set(first, { stamp, rate });
     }
-    fps = await rate;
+    seen = await rate;
   }
-  return fps ? { ...tl, fps } : tl;
+  const fps = p.fps ?? seen?.fps;
+  // A split crops every clip to the first's shape before taking its areas (mcp.ts), so the page does too.
+  const [w = 0, h = 0] = (seen?.size ?? "").split("x").map(Number);
+  const split = tl.split && w && h ? { ...tl.split, aspect: w / h } : tl.split;
+  return { ...tl, ...(fps && { fps }), ...(split && { split }) };
 }
 
 /**
@@ -103,7 +108,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         to: c.to,
         ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
         ...(grade && { grade }),
-        // A split stacks areas of the source instead, which the page doesn't frame.
+        // A split stacks areas of the source instead, sent once below.
         ...(!p.split && { focus: c.focus, zoom: c.zoom, moves: c.moves }),
       };
     }),
@@ -148,6 +153,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
       };
     }),
     ...captioned(p),
+    ...(p.split && { split: p.split }),
   };
 }
 
