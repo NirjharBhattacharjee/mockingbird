@@ -151,7 +151,8 @@ test.skipIf(process.platform === "win32")(
 test("the frame-time checks are held to 1,000, a byte each, the oldest going first (#626)", () => {
   dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
   const grids = join(dir, "cache", "grids");
-  for (let i = 0; i < 1002; i++) put(grids, `${i}`, 1, 2 * HOUR + i);
+  // A second apart: Windows doesn't keep a file's time to the millisecond.
+  for (let i = 0; i < 1002; i++) put(grids, `${i}`, 1, 2 * HOUR + i * 1000);
   trimCache(dir);
   const left = readdirSync(grids);
   expect(left).toHaveLength(1000);
