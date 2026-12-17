@@ -14,11 +14,17 @@ import { edit, load, type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import {
   initProject,
+  initSteps,
   ownCopy,
   projectId,
-  projectOf,
+  projectIdSteps,
+  projectOfSteps,
   relinkThreads,
+  runAsync,
+  runSync,
+  type Steps,
   saveNow,
+  saveSteps,
 } from "@mockingbird/versions";
 import { folderName } from "@mockingbird/wire";
 import { mockingbirdHome } from "../runtime.ts";
@@ -164,22 +170,34 @@ export function damagedVideos(dir: string): string[] {
 }
 
 /** A new, empty video in the project, saved as a version. Returns its project file. */
-export function addVideo(dir: string, name: string): string {
+export const addVideo = (dir: string, name: string) => runSync(addVideoSteps(dir, name));
+
+function* addVideoSteps(dir: string, name: string): Steps<string> {
   const clean = folderName(name);
   if (!clean) throw new Refuse(400, "Give the video a name.");
   const file = join(dir, "videos", clean, "project.json");
   if (existsSync(file)) throw new Refuse(400, `There's already a video called ${clean}.`);
   edit(file, []);
-  saveNow(dir, `Video ${clean} added`);
+  yield* saveSteps(dir, `Video ${clean} added`);
   return file;
 }
 
 /** A new project folder in `parent`, with its first video, versioned and listed. */
-export function createProject(
+export const createProject = (ws: Workspace, name: string, parent?: string) =>
+  runSync(newProject(ws, name, parent));
+
+/**
+ * `createProject` for the server, its git runs off the server's one thread (#629). Of two at
+ * once only one makes the folder, and nothing else knows the project until it's listed.
+ */
+export const createProjectAsync = (ws: Workspace, name: string, parent?: string) =>
+  runAsync(newProject(ws, name, parent));
+
+function* newProject(
   ws: Workspace,
   name: string,
   parent = projectsHome(),
-): WorkspaceProject {
+): Steps<WorkspaceProject> {
   const clean = folderName(name);
   if (!clean) throw new Refuse(400, "Give the project a name.");
   // Said here, in words, before the file system says it with the whole path (#412).
@@ -194,7 +212,7 @@ export function createProject(
   // A folder inside a project is part of that project, so a new one there would change it.
   let exists = parent;
   while (!existsSync(exists) && dirname(exists) !== exists) exists = dirname(exists);
-  const around = projectOf(exists);
+  const around = yield* projectOfSteps(exists);
   if (around) {
     throw new Refuse(
       400,
@@ -214,9 +232,9 @@ export function createProject(
   }
   try {
     for (const f of FOLDERS) mkdirSync(join(dir, f), { recursive: true });
-    const top = initProject(dir);
-    addVideo(top, clean);
-    return ws.addProject({ id: projectId(top), name: clean, dir: top });
+    const top = yield* initSteps(dir);
+    yield* addVideoSteps(top, clean);
+    return ws.addProject({ id: yield* projectIdSteps(top), name: clean, dir: top });
   } catch (error) {
     // Nothing was there before, so a project that couldn't be made leaves nothing: a folder
     // left half made would hold the name, and the next try would be told it's taken.

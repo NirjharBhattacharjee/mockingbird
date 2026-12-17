@@ -23,7 +23,7 @@ import { files } from "./files.ts";
 import { lutOf } from "./grade.ts";
 import { hand, type Probe } from "./hand.ts";
 import { prefs } from "./prefs.ts";
-import { adoptProject, createProject, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
+import { adoptProject, createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { sideChat } from "./side-chat.ts";
@@ -121,7 +121,7 @@ export function api(
         "folder" in n && str(n.folder)
           ? adoptProject(ws, n.folder)
           : "name" in n && str(n.name)
-            ? createProject(ws, n.name)
+            ? await createProjectAsync(ws, n.name)
             : undefined;
       if (!p) throw new Refuse(400, "Give the project a name, or pick its folder.");
       // A folder that's already open in the list is gone to, and the page says so (#410).

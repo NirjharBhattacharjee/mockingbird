@@ -1,8 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  type Dirent,
+  existsSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { git, must, projectOf, setting } from "./git.ts";
+import { mustSteps, projectAt, projectOfSteps } from "./git.ts";
+import { runSync, type Steps } from "./steps.ts";
 
 /** Making a folder a project: what git keeps out of it, and the folders that can't be one. */
 
@@ -27,17 +35,21 @@ const SHARED = ["", "Desktop", "Documents", "Downloads"];
  * could be made beside them.
  * ponytail: three folders down, which reaches mockingbird's own threads from its home. Deeper if one turns up there.
  */
-function holdsProject(dir: string, depth = 3): boolean {
+function* holdsProject(dir: string, depth = 3): Steps<boolean> {
+  let entries: Dirent[];
   try {
-    return readdirSync(dir, { withFileTypes: true }).some((e) => {
-      if (!e.isDirectory() || e.name === ".git") return false;
-      const inner = join(dir, e.name);
-      if (existsSync(join(inner, ".git"))) return projectOf(inner) !== undefined;
-      return depth > 1 && holdsProject(inner, depth - 1);
-    });
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return false; // a folder that can't be read holds nothing a save could take in either
   }
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name === ".git") continue;
+    const inner = join(dir, e.name);
+    if (existsSync(join(inner, ".git"))) {
+      if ((yield* projectOfSteps(inner)) !== undefined) return true;
+    } else if (depth > 1 && (yield* holdsProject(inner, depth - 1))) return true;
+  }
+  return false;
 }
 
 /**
@@ -46,15 +58,17 @@ function holdsProject(dir: string, depth = 3): boolean {
  * folder, Desktop, Documents, Downloads and the temp folder themselves: their
  * other files would go into the project's history. A refusal writes nothing.
  */
-export function initProject(dir: string): string {
+export const initProject = (dir: string) => runSync(initSteps(dir));
+
+export function* initSteps(dir: string): Steps<string> {
   if (!Bun.which("git")) throw new Error("git isn't installed, so versions can't be kept.");
   // The native one: on Windows it expands a short (8.3) name, as git does.
   const real = realpathSync.native(dir);
   // `projectOf`, with the one run of git it starts with kept for the next question.
-  const top = git(real, ["rev-parse", "--show-toplevel"]);
+  const top = yield { dir: real, args: ["rev-parse", "--show-toplevel"] };
   if (top.ok) {
-    const folder = realpathSync.native(top.out.trim());
-    if (setting(folder, "mockingbird.project") === "true") return folder;
+    const folder = yield* projectAt(realpathSync.native(top.out.trim()));
+    if (folder) return folder;
     throw new Error(`${dir} is inside another repository, so it can't be a project.`);
   }
   // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
@@ -63,10 +77,10 @@ export function initProject(dir: string): string {
   if ([...SHARED.map((d) => join(home, d)), realpathSync.native(tmpdir())].includes(real)) {
     throw new Error(`${dir} holds more than one thing. Make a folder in it for the project.`);
   }
-  if (holdsProject(real)) {
+  if (yield* holdsProject(real)) {
     throw new Error(`${dir} already has projects in it. Open one of them instead.`);
   }
-  must(real, ["init", "-q", "-b", "main"]);
+  yield* mustSteps(real, ["init", "-q", "-b", "main"]);
   // Local identity, no signing and none of the user's global hooks, so a
   // save never stops to ask for a key or fails a message rule. Written to the
   // config file in one go, not a git run each (#570). A value is quoted, with
