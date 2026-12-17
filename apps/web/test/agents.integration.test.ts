@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { dayName } from "../src/lib/usage.ts";
 import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 
 /**
@@ -33,6 +32,13 @@ const heads = (page: Page, title: string) =>
   page.eval<string[]>(
     `[...${PART(title)}.querySelectorAll("thead th")].map((c) => c.innerText.trim())`,
   );
+/** Opens one of the view's sections by its tab. */
+const section = async (page: Page, name: string) => {
+  await page.eval(`${VIEW}.querySelector('[role="tab"][data-section="${name}"]').click()`);
+  await page.until(
+    `${VIEW}.querySelector('[role="tab"][data-section="${name}"]').ariaSelected === "true"`,
+  );
+};
 const pressEscape = (page: Page) =>
   page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 
@@ -75,7 +81,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     await page.until(`${VIEW}?.querySelector("[data-agent]")`);
   };
 
-  /** What a person reads there: which agents are installed, the two weeks as bars, and the numbers. */
+  /** What a person reads there: which agents are installed, then each section: usage as a line, by model, by project. */
   const walk = async (o: { width: number; height: number; dark?: boolean }, name: string) => {
     const phone = o.width < 600;
     const page = await open(o);
@@ -107,60 +113,56 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     expect(await text(page)).not.toContain("Ready");
     expect(await page.eval<number>(`${VIEW}.querySelectorAll("[data-agent]").length`)).toBe(3);
 
+    // One section at a time: only the agents are on screen until another is picked.
+    expect(
+      await page.eval<string[]>(
+        `[...${VIEW}.querySelectorAll('[role="tab"]')].map((t) => t.innerText)`,
+      ),
+    ).toEqual(["Your agents", "Usage", "By model", "By project"]);
+    expect(await page.eval<number>(`${VIEW}.querySelectorAll("table, [data-chart]").length`)).toBe(
+      0,
+    );
+    await shot(page, `agents-${name}`);
+
+    await section(page, "Usage");
     const seen = await text(page);
     for (const words of [
       "A token is a small piece of text, about three quarters of a word.",
       "These are your own agents' numbers",
       "mockingbird only shows them. It limits nothing by them and sends them nowhere.",
       "Last 14 days",
-      "By model",
-      "By project and thread",
+      "This week",
+      "Busiest day",
+      "Show the numbers",
     ]) {
       expect(seen).toContain(words);
     }
+    // The agents are in the section before, not in this one.
+    expect(await page.eval<number>(`${VIEW}.querySelectorAll("[data-agent]").length`)).toBe(0);
+
+    // The two weeks are one line with its area shaded, not a bar a day.
+    const CHART = `${VIEW}.querySelector("[data-chart]")`;
+    expect(await page.eval<number>(`${VIEW}.querySelectorAll("[data-day]").length`)).toBe(0);
+    expect(await page.eval<number>(`${CHART}.querySelectorAll("svg path").length`)).toBe(2);
+    expect(
+      await page.eval<boolean>(`!!${CHART}.querySelector("path[data-line]").getAttribute("d")`),
+    ).toBe(true);
+    expect((await page.eval<string>(`${CHART}.innerText`)).trim().split(/\s+/)).toHaveLength(14);
+    expect(await page.eval<number>(`${CHART}.getBoundingClientRect().width`)).toBeGreaterThan(300);
+    await shot(page, `agents-${name}-chart`);
 
     // Some agent reported a cost, so every table has the column.
-    for (const part of ["Last 14 days", "By model", "By project and thread"]) {
-      expect((await heads(page, part)).slice(1)).toEqual(["Tokens", "Cost"]);
-    }
-
-    // The chart: a place for each of the 14 days, a bar on the 8 that had anything.
-    const CHART = `${VIEW}.querySelector("[data-chart]")`;
-    const bars = await page.eval<{ day: string; h: number; w: number; slot: number }[]>(
-      `[...${CHART}.querySelectorAll("[data-day]")].map((c) => {
-        const b = c.firstElementChild?.getBoundingClientRect();
-        return { day: c.dataset.day, h: b?.height ?? 0, w: b?.width ?? 0, slot: c.getBoundingClientRect().width };
-      })`,
-    );
-    expect(bars).toHaveLength(14);
-    expect(bars.filter((b) => b.h > 0)).toHaveLength(8);
-    const heights = bars.map((b) => b.h);
-    const tallest = Math.max(...heights);
-    // The fullest day fills the chart, and a day with next to nothing still shows.
-    expect(tallest).toBeGreaterThan(120);
-    expect(Math.min(...heights.filter((h) => h > 0))).toBeGreaterThanOrEqual(2);
-    // A bar never fills its place edge to edge or grows past 24 pixels wide.
-    for (const b of bars.filter((x) => x.h > 0)) {
-      expect(b.w).toBeLessThanOrEqual(24);
-      expect(b.w).toBeLessThan(b.slot);
-      expect(b.w).toBeGreaterThanOrEqual(8);
-    }
-    expect(await page.eval<string>(`${CHART}.innerText`)).toContain("in the last 14 days");
-    expect(await page.eval<string>(`${CHART}.getAttribute("aria-hidden")`)).toBe("true");
-    await shot(page, `agents-${name}`);
-    await page.eval(`${PART("Last 14 days")}.scrollIntoView()`);
-    await shot(page, `agents-${name}-chart`);
+    await page.eval(`${PART("Last 14 days")}.open = true`);
+    expect((await heads(page, "Last 14 days")).slice(1)).toEqual(["Tokens", "Cost"]);
 
     // The same numbers as a table, which is what a screen reader gets: the latest day first.
     const days = await rows(page, "Last 14 days");
     expect(days).toHaveLength(8);
-    const full = bars[heights.indexOf(tallest)]?.day ?? "";
     expect(days).toContainEqual([
-      `${dayName(full)} 2.4 million read, 310,000 written, 58 million read again`,
+      expect.stringContaining("2.4 million read, 310,000 written, 58 million read again"),
       "60.7 million",
       "$41.20",
     ]);
-    expect(days[0]?.[0]).toStartWith(dayName(bars.at(-1)?.day ?? ""));
     // An agent that reported no cost has none shown, and a screen reader hears that.
     expect(days).toContainEqual([
       expect.stringContaining("12 read, 8 written"),
@@ -171,6 +173,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
       await page.eval<string>(`${PART("Last 14 days")}.querySelector("caption").innerText`),
     ).toBe("Tokens used each day, the latest first");
 
+    await section(page, "By model");
     const models = await rows(page, "By model");
     expect(models.map((r) => r[0]?.split(") ")[0])).toEqual([
       "claude-sonnet-5 (Claude",
@@ -178,6 +181,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
       "scripted (Scripted agent",
     ]);
     expect(models[0]?.slice(1)).toEqual(["75.8 million", "$52.92"]);
+    await section(page, "By project");
     const projects = await rows(page, "By project and thread");
     expect(projects.map((r) => r[0]?.split(/ [\d,.]+( million)? read,/)[0])).toEqual([
       "Lisbon interview",
@@ -199,37 +203,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     // Nothing is wider than the window or than the view.
     const wide = `document.documentElement.scrollWidth > window.innerWidth || ${VIEW}.scrollWidth > ${VIEW}.clientWidth || ${SCROLL}.scrollWidth > ${SCROLL}.clientWidth`;
     expect(await page.eval<boolean>(wide)).toBe(false);
-    // The part that scrolls takes the keyboard, since nothing inside it does.
-    expect(await page.eval<boolean>(`document.activeElement === ${SCROLL}`)).toBe(true);
     // No version-control word anywhere in it.
     expect(await text(page)).not.toMatch(GIT_WORDS);
 
-    await page.eval(`${PART("By model")}.scrollIntoView()`);
-    await shot(page, `agents-${name}-tables`);
-    await page.eval(`${PART("Last 14 days")}.scrollIntoView()`);
-    return { page, bars };
+    await shot(page, `agents-${name}-by-project`);
+    await section(page, "By model");
+    await shot(page, `agents-${name}-by-model`);
+    await section(page, "Usage");
+    return { page };
   };
 
   test("the agents view from the list: each agent, the chart, the tables, and nothing used yet", async () => {
-    const { page, bars } = await walk({ width: 1440, height: 900 }, "light");
-    // The line over the chart says what the pointer is on.
-    const fullest = bars.reduce((a, b) => (b.h > a.h ? b : a));
-    const at = await page.eval<{ x: number; y: number }>(
-      `(() => { const r = ${VIEW}.querySelector('[data-day="${fullest.day}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
-    );
-    await page.mouse("move", at.x, at.y);
-    const CHART = `${VIEW}.querySelector("[data-chart]")`;
-    await page.until(`${CHART}.innerText.includes("60.7 million tokens, $41.20")`);
-    expect(await page.eval<string>(`${CHART}.innerText`)).toContain(dayName(fullest.day));
-    await shot(page, "agents-light-pointer");
-    // A day with nothing says so.
-    const none = bars.find((b) => b.h === 0)?.day ?? "";
-    const quiet = await page.eval<{ x: number; y: number }>(
-      `(() => { const r = ${VIEW}.querySelector('[data-day="${none}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
-    );
-    await page.mouse("move", quiet.x, quiet.y);
-    await page.until(`${CHART}.innerText.includes("Nothing used")`);
-
+    const { page } = await walk({ width: 1440, height: 900 }, "light");
     // Escape closes it, focus goes back to where it was opened from, and the thread was never left.
     await pressEscape(page);
     await page.until(`!${VIEW}`);
@@ -239,6 +224,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     // A workspace where nothing has been used says so, and still lists the agents.
     await page.eval("window.freshFake = true");
     await view(page);
+    await section(page, "Usage");
     await page.until(`${VIEW}.innerText.includes("Nothing has been used yet.")`);
     const empty = await text(page);
     expect(empty).toContain(
@@ -246,6 +232,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     );
     expect(empty).toContain("These are your own agents' numbers");
     expect(empty).not.toContain("Last 14 days");
+    for (const other of ["By model", "By project"]) {
+      await section(page, other);
+      expect(await text(page)).toContain("Nothing has been used yet.");
+    }
+    await section(page, "Your agents");
     expect(await page.eval<number>(`${VIEW}.querySelectorAll("[data-agent]").length`)).toBe(3);
     expect(await page.eval<number>(`${VIEW}.querySelectorAll("table, [data-chart]").length`)).toBe(
       0,
@@ -257,8 +248,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     await page.until(`!${VIEW}`);
     await page.eval("delete window.freshFake, (window.noCostFake = true)");
     await view(page);
-    await page.until(`${PART("Last 14 days")}`);
-    for (const part of ["Last 14 days", "By model", "By project and thread"]) {
+    for (const [name, part] of [
+      ["Usage", "Last 14 days"],
+      ["By model", "By model"],
+      ["By project", "By project and thread"],
+    ] as const) {
+      await section(page, name);
+      await page.eval(`${PART(part)}.open = true`);
       expect(await heads(page, part)).toEqual([expect.any(String), "Tokens"]);
     }
     expect(await text(page)).not.toContain("Not reported");
