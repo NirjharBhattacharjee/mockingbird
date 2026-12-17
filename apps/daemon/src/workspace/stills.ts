@@ -104,9 +104,10 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
  * decoded once, made 16-bit RGB with the YUV matrix the grade's filter
- * names, and scaled to half as wide again as the still, or the source's
- * width if that's less. It's kept in its own folder, so each new grade of
- * that moment runs only the LUT and the scale, not the seek and the decode.
+ * names, and scaled to half as wide again as the still: a narrower source
+ * too, since that's the width `stillGrade` sizes the finishing for (#574).
+ * It's kept in its own folder, so each new grade of that moment runs only
+ * the LUT and the scale, not the seek and the decode.
  */
 function frame(
   home: string,
@@ -119,14 +120,12 @@ function frame(
 ) {
   const matrix = grade.match(/in_color_matrix=(\w+)/)?.[1] ?? "bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE]);
+  // "fw": a frame kept before #574 may be narrower than `fw`.
+  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, "fw"]);
   const folder = join(home, "cache", "frames");
   return make(key, folder, FRAMES_LIMIT, join(folder, `${key}.mkv`), (part) => [
     ...["-ss", String(t), "-i", real, "-frames:v", "1"],
-    ...[
-      "-vf",
-      `${square},scale=in_color_matrix=${matrix},format=gbrp16le,scale='min(iw,${fw})':-2`,
-    ],
+    ...["-vf", `${square},scale=in_color_matrix=${matrix},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -180,7 +179,7 @@ async function stillAt(
   grade?: string,
 ): Promise<string | undefined> {
   const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE]);
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && "fw"]);
   const folder = join(home, "cache", "stills");
   const file = join(folder, `${key}.jpg`);
   if (!grade) {

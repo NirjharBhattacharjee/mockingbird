@@ -208,7 +208,8 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   and made a JPEG in BT.601 full range, as a JPEG wants. The frame is
   decoded once for each clip, time and width (`workspace/stills.ts`
   `frame`): made 16-bit RGB with the input's YUV matrix, scaled to 1.5 times
-  `w` (or the source's width if that's less) and kept as a one-frame FFV1
+  `w` (a narrower source too, since that's the width the finishing is sized
+  for) and kept as a one-frame FFV1
   `.mkv` in `<home>/cache/frames/`, apart from the stills. Each new grade of
   that moment then runs only the LUT and the scale on it, not the seek and
   the decode. The JPEGs are kept in `<home>/cache/stills/` by the frame and
