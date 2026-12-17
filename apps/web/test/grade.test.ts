@@ -43,6 +43,19 @@ test("a wheel's puck and its channels go both ways, and red is to the right", ()
   expect(y).toBeCloseTo(0.2, 1);
 });
 
+test("a wheel's puck keeps a move on all three channels (#558)", () => {
+  // The agent lifted R, G and B together: the puck sits at the centre, and moving it keeps that.
+  const lifted = { ...GRADE_DEFAULTS, liftR: 0.05, liftG: 0.05, liftB: 0.05 };
+  expect(puckOf(lifted, "lift")).toEqual([0, 0]);
+  const moved = { ...lifted, ...wheelAt("lift", 0.5, 0, lifted) };
+  const mean = (moved.liftR + moved.liftG + moved.liftB) / 3;
+  expect(mean).toBeCloseTo(0.05, 2);
+  expect(moved.liftR).toBeGreaterThan(moved.liftG);
+  expect(puckOf(moved, "lift")[0]).toBeCloseTo(0.5, 1);
+  // Centring it takes the colour off and leaves the brightness.
+  expect(wheelAt("lift", 0, 0, moved)).toEqual({ liftR: 0.05, liftG: 0.05, liftB: 0.05 });
+});
+
 test("curves read and write as ffmpeg's points, and stay between them", () => {
   expect(points("")).toEqual([
     [0, 0],

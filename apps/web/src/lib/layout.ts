@@ -54,7 +54,8 @@ export type Layout = {
   panel: boolean;
   dock: boolean;
   tab: Tab;
-  dockHeight: number;
+  /** The height the dock was dragged to; none until it is, which each tab reads as its default. */
+  dockHeight?: number;
 };
 
 export const INITIAL: Layout = {
@@ -64,7 +65,7 @@ export const INITIAL: Layout = {
   panel: true,
   dock: false,
   tab: "timeline",
-  dockHeight: DOCK.initial,
+  dockHeight: undefined,
 };
 
 export const clamp = (n: number, lo: number, hi: number) =>
@@ -83,20 +84,24 @@ export function layoutOf(saved: unknown): Layout {
     panel: typeof s.panel === "boolean" ? s.panel : INITIAL.panel,
     dock: typeof s.dock === "boolean" ? s.dock : INITIAL.dock,
     tab: TABS.includes(s.tab as Tab) ? (s.tab as Tab) : INITIAL.tab,
-    dockHeight: num(s.dockHeight, DOCK.min, 4000, INITIAL.dockHeight),
+    dockHeight:
+      s.dockHeight === undefined ? undefined : num(s.dockHeight, DOCK.min, 4000, DOCK.initial),
   };
 }
 
 /**
  * The saved layout. Each field is its own setting (`layout.side`), so a window saves only the
  * field it changed and can't write its old copy of another over a second window's. An earlier
- * version saved all of it as one `layout` object, which is read still, under the fields.
+ * version saved all of it as one `layout` object, which is read still, under the fields. That
+ * object always held a dock height, 320 px when it was never dragged, so 320 there isn't a drag.
  */
 export function savedLayout(get: (name: string) => unknown = getPref): Layout {
   const old = get("layout");
+  const legacy = { ...(old && typeof old === "object" ? old : {}) } as Record<string, unknown>;
+  if (legacy.dockHeight === DOCK.initial) delete legacy.dockHeight;
   const fields = Object.keys(INITIAL).map((k) => [k, get(`layout.${k}`)] as const);
   return layoutOf({
-    ...(old && typeof old === "object" ? old : {}),
+    ...legacy,
     ...Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
   });
 }
@@ -170,15 +175,17 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
 
 /**
  * The dock's height for its open tab. One height is kept for every tab, but
- * while it's still the default the Colour tab opens taller, so its controls
+ * until the dock is dragged the Colour tab opens taller, so its controls
  * aren't cut off.
  */
 export const dockHeightOf = (l: Layout) =>
-  colourTall(l) ? `min(${DOCK.colour}px, 52vh)` : `${l.dockHeight}px`;
+  colourTall(l) ? `min(${DOCK.colour}px, 52vh)` : `${l.dockHeight ?? DOCK.initial}px`;
 
-/** The Colour tab is open at the default height, so it takes its own (at most about half a short window). */
-// ponytail: a drag that lands on exactly 320 px reads as the default here; per-tab heights if that matters.
-export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === DOCK.initial;
+/**
+ * The Colour tab is open and the dock was never dragged, so it takes its own height (at most
+ * about half a short window). A drag to any height, 320 px too, is kept as it is (#558).
+ */
+export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === undefined;
 
 /** The part of the review panel each dock tab shows instead, so nothing is on the page twice. */
 export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;

@@ -46,10 +46,17 @@ duration is 0. The motion, size and type tokens are on `:root` in
 
 **Kept.** `lib/prefs.ts` keeps the page's settings (the layout, the theme
 and the font) as one object behind `getPref` and `setPref`. The engine
-saves it (`GET` and `PUT /api/prefs`, the whole object, at most 16 KB),
-because the desktop app starts the engine on a new port each launch and a
-browser keeps local storage per port. A change is sent 400 ms after the
-last one, so a drag is one save. Local storage keeps a copy, read before
+saves it (`GET` and `PATCH /api/prefs`, at most 16 KB), because the
+desktop app starts the engine on a new port each launch and a browser
+keeps local storage per port. A change is sent 400 ms after the last one,
+so a drag is one save. A save carries only the names this window changed
+(`null` takes one off), and the engine sets them on what it holds in one
+step, so two windows saving at once each keep theirs. A save that gets no
+answer is sent again on its own, 800 ms later and twice as long each time
+up to 30 s. One the engine refuses (over 16 KB) isn't: its names go with
+the next change. Settings says "Saved" only once the engine answered, and
+says so when it didn't or refused; a pick there is built on the latest look, so a font
+another window chose since isn't written back. Local storage keeps a copy, read before
 anything is drawn so the theme doesn't flash; the engine's object wins
 once it answers, and the page waits at most a second for it. The layout
 is one setting per field (`layout.side`, `layout.dock`, and so on), so a
@@ -206,6 +213,12 @@ Both conversations use `components/conversation.tsx` for their messages and
 side thread never shows in a project's thread list, in Settled or as what a
 new window opens (`lib/last.ts`), and it's called the side chat, never by
 its numbered title. Its draft is kept per thread like any other.
+
+A project has at most one side chat, settled or not. A settled one isn't
+listed in Settled, and the Chat tab doesn't show it. The next time the tab
+shows its project and asks for the side chat, the engine brings that one
+back with its messages (`workspace/side-chat.ts`) rather than making a
+second.
 
 ## 5. Timeline tab
 

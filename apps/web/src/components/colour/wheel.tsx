@@ -179,10 +179,8 @@ export function Wheel(props: {
 }) {
   const { name, g } = props;
   const [x, y] = puckOf(g, name);
-  const reset = () => {
-    const d = GRADE_RANGES[`${name}R`].default;
-    props.onLive({ [`${name}R`]: d, [`${name}G`]: d, [`${name}B`]: d } as Partial<Grade>);
-  };
+  // Centred, the colour goes and a brightness move on all three channels stays.
+  const reset = () => props.onLive(wheelAt(name, 0, 0, g));
   const said = (["R", "G", "B"] as const).map((c) => `${c} ${g[`${name}${c}`]}`).join(", ");
 
   return (
@@ -197,7 +195,7 @@ export function Wheel(props: {
         y={y}
         said={said}
         paint={paintWheel}
-        onMove={(a, b) => props.onLive(wheelAt(name, a, b))}
+        onMove={(a, b) => props.onLive(wheelAt(name, a, b, g))}
         onReset={reset}
         onCommit={props.onCommit}
         disabled={props.disabled}

@@ -132,3 +132,55 @@ test("a thread opened while the socket is down counts as opened once it's up (#4
     server.stop(true);
   }
 }, 30_000);
+
+test("a thread two views watch stays watched until both let go (#558)", async () => {
+  const said: string[] = [];
+  const sockets: { close(): void }[] = [];
+  let refusing = false;
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req, srv) {
+      if (new URL(req.url).pathname === "/api/ws") {
+        return srv.upgrade(req) ? undefined : new Response(null);
+      }
+      return refusing
+        ? new Response("no", { status: 403 })
+        : Response.json({ projects: [], agents: [] });
+    },
+    websocket: {
+      open(ws) {
+        sockets.push(ws);
+      },
+      message(_, raw) {
+        const m = JSON.parse(String(raw));
+        said.push(`${m.type} ${m.thread}`);
+      },
+    },
+  });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    Object.assign(globalThis, { location: new URL(base) });
+    globalThis.fetch = ((path: string, init?: RequestInit) =>
+      realFetch(new URL(path, base), init)) as typeof fetch;
+    const t = http();
+    t.watch("t1");
+    t.watch("t1");
+    await until(() => said.includes("watch t1"));
+    t.unwatch("t1");
+    t.watch("t2");
+    await until(() => said.includes("watch t2"));
+    expect(said).not.toContain("unwatch t1");
+    t.unwatch("t1");
+    await until(() => said.includes("unwatch t1"));
+
+    // Refused, as by a newer start, the page stops trying, so nothing retries after the test.
+    const seen: Link[] = [];
+    t.link((l) => seen.push(l));
+    refusing = true;
+    sockets[0]?.close();
+    await until(() => seen.includes("expired"));
+  } finally {
+    server.stop(true);
+  }
+}, 30_000);

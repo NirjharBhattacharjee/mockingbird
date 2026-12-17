@@ -8,10 +8,25 @@
  */
 
 type Prefs = Record<string, unknown>;
-type Remote = { prefs(): Promise<Prefs>; savePrefs(p: Prefs): Promise<void> };
+/** `mergePrefs` sets the names it's given on the engine's settings (null takes one off) and answers them all. */
+type Remote = { prefs(): Promise<Prefs>; mergePrefs(p: Prefs): Promise<Prefs> };
 const KEY = "mockingbird:prefs";
 /** How long a change waits for the next before it's sent, so a drag sends one save. */
 export const SAVE_AFTER = 400;
+/** The longest a failed save waits before it's sent again; the wait doubles up to this. */
+export const RETRY_MAX = 30_000;
+
+/**
+ * Whether the engine took the last save, for the Settings dialog to say so: `failed` when it
+ * didn't answer (it's sent again), `refused` when it said no, as to settings over 16 KB.
+ */
+export type SaveState = "saved" | "failed" | "refused";
+const told = new Set<(s: SaveState) => void>();
+export function onSave(fn: (s: SaveState) => void): () => void {
+  told.add(fn);
+  return () => told.delete(fn);
+}
+let failures = 0;
 
 const local = (): Storage | undefined => {
   try {
@@ -65,20 +80,20 @@ globalThis.addEventListener?.("storage", (e) => {
 });
 
 /**
- * Saves only what this window changed, onto what the engine has now, so a
- * window with an old copy (or none) can't wipe another's settings. If the
- * engine can't be asked, nothing is sent and the names wait for the next save.
+ * Saves only what this window changed, and the engine sets those names on
+ * what it has now, so a window with an old copy (or none) can't wipe
+ * another's settings (#558). A save that gets no answer is sent again,
+ * waiting twice as long each time. One the engine refuses isn't: the same
+ * save would be refused again, so its names wait for the next change.
  */
 async function send() {
   if (!remote || dirty.size === 0 || sending) return;
   sending = true;
   const names = [...dirty];
   const at = names.map((n) => rev.get(n));
-  let sent = false;
   try {
-    const merged: Prefs = { ...(await remote.prefs()) };
-    for (const n of names) merged[n] = read()[n];
-    await remote.savePrefs(merged);
+    const patch = Object.fromEntries(names.map((n) => [n, read()[n] ?? null]));
+    const merged: Prefs = { ...(await remote.mergePrefs(patch)) };
     // A name set again while the save was in flight keeps its newer value and its mark.
     names.forEach((n, i) => {
       if (rev.get(n) === at[i]) dirty.delete(n);
@@ -87,17 +102,27 @@ async function send() {
     // A name changed during the save (not among `names`) keeps its local value too.
     for (const n of dirty) merged[n] = read()[n];
     keep({ ...read(), ...merged });
-    sent = true;
-  } catch {
-    // The engine is away: the names stay dirty.
+    failures = 0;
+    sending = false;
+    if (dirty.size > 0) schedule();
+    else for (const fn of told) fn("saved");
+  } catch (err) {
+    // The names stay dirty: a refused save goes with the next change, an unanswered one later.
+    sending = false;
+    const status = (err as { status?: number }).status ?? 0;
+    if (status >= 400 && status < 500) {
+      for (const fn of told) fn("refused");
+      return;
+    }
+    failures++;
+    for (const fn of told) fn("failed");
+    schedule(Math.min(SAVE_AFTER * 2 ** failures, RETRY_MAX));
   }
-  sending = false;
-  if (sent && dirty.size > 0) schedule();
 }
 
-function schedule() {
+function schedule(after = SAVE_AFTER) {
   clearTimeout(timer);
-  timer = setTimeout(send, SAVE_AFTER);
+  timer = setTimeout(send, after);
 }
 
 /** The saved value, or undefined. What comes back is unchecked: the caller checks its shape. */
@@ -137,6 +162,8 @@ export function resetPrefs(): void {
   remote = undefined;
   dirty.clear();
   rev.clear();
+  told.clear();
+  failures = 0;
   sending = false;
   refused = false;
   clearTimeout(timer);

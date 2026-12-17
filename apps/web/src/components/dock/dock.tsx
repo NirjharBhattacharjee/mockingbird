@@ -64,11 +64,11 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
             grow={-1}
             controls="dock"
             className="absolute inset-x-0 -top-1"
-            size={() => box.current?.offsetHeight ?? layout.dockHeight}
+            size={() => box.current?.offsetHeight ?? layout.dockHeight ?? DOCK.initial}
             bounds={() => dockBounds(box.current?.parentElement?.clientHeight ?? innerHeight)}
             live={(px) => box.current?.style.setProperty("--dock-h", `${px}px`)}
             commit={(px) => set({ dockHeight: px })}
-            reset={() => set({ dockHeight: DOCK.initial })}
+            reset={() => set({ dockHeight: undefined })}
           />
           <div className="flex h-(--tabs) shrink-0 items-center gap-1 border-b px-2">
             <Segmented

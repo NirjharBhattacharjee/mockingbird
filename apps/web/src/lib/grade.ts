@@ -146,15 +146,20 @@ export function rgbToPuck(r: number, g: number, b: number): [number, number] {
   return [r - (g + b) / 2, (S3 / 2) * (g - b)];
 }
 
-/** The settings a wheel's puck at (x, y) makes from `g`. */
-export function wheelAt(w: WheelName, x: number, y: number): Partial<Grade> {
+/**
+ * The settings a wheel's puck at (x, y) makes from `g`. A move `g` has on all
+ * three channels together (a brightness move, which the puck can't show) is
+ * kept: the puck moves only the colour.
+ */
+export function wheelAt(w: WheelName, x: number, y: number, g?: Grade): Partial<Grade> {
   const k = rim(w);
   const [dr, dg, db] = puckToRgb(x, y);
   const d = GRADE_RANGES[`${w}R`].default;
+  const shared = g ? (g[`${w}R`] + g[`${w}G`] + g[`${w}B`]) / 3 - d : 0;
   return {
-    [`${w}R`]: round(`${w}R`, clamp(`${w}R`, d + dr * k)),
-    [`${w}G`]: round(`${w}G`, clamp(`${w}G`, d + dg * k)),
-    [`${w}B`]: round(`${w}B`, clamp(`${w}B`, d + db * k)),
+    [`${w}R`]: round(`${w}R`, clamp(`${w}R`, d + shared + dr * k)),
+    [`${w}G`]: round(`${w}G`, clamp(`${w}G`, d + shared + dg * k)),
+    [`${w}B`]: round(`${w}B`, clamp(`${w}B`, d + shared + db * k)),
   } as Partial<Grade>;
 }
 

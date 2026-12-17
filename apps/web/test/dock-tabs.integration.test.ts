@@ -183,4 +183,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Timeline and R
     );
     expect(await value()).toBe(50);
   }, 30_000);
+
+  test("Home and End on the tab switch go to the first and last tab (#558)", async () => {
+    const page = await open("timeline");
+    const list = `document.querySelector('[role="tablist"][aria-label="Dock"]')`;
+    await page.until(list);
+    const picked = `document.querySelector('[aria-label="Dock"] [aria-selected="true"]')`;
+    await keydown(page, list, `{ key: "End" }`);
+    await page.until(`${picked}?.dataset.tab === "colour" && document.activeElement === ${picked}`);
+    await keydown(page, list, `{ key: "Home" }`);
+    await page.until(`${picked}?.dataset.tab === "review" && document.activeElement === ${picked}`);
+  }, 30_000);
 });

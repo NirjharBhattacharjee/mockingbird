@@ -43,27 +43,49 @@ async function start(home = temp()) {
   return { r, home, call };
 }
 
-test("settings are {} at first, replaced whole, kept over a restart, and capped", async () => {
+test("settings are {} at first, set a few names at a time, kept over a restart, and capped", async () => {
   const { r, home, call } = await start();
   expect(await call("/api/prefs")).toEqual({ status: 200, json: {} });
   expect((await call("/api/prefs", "GET", undefined, "wrong")).status).toBe(403);
   const saved = { theme: "mocha", font: "Mono", sidebar: { width: 300, open: true } };
-  expect((await call("/api/prefs", "PUT", JSON.stringify(saved))).status).toBe(200);
-  expect((await call("/api/prefs", "PUT", JSON.stringify({ theme: "latte" }))).status).toBe(200);
-  expect((await call("/api/prefs")).json).toEqual({ theme: "latte" });
+  expect(await call("/api/prefs", "PATCH", JSON.stringify(saved))).toEqual({
+    status: 200,
+    json: saved,
+  });
+  // A name set again is replaced, one sent as null is taken off, the rest stay.
+  const patch = JSON.stringify({ theme: "latte", sidebar: null });
+  expect((await call("/api/prefs", "PATCH", patch)).json).toEqual({ theme: "latte", font: "Mono" });
 
   const big = JSON.stringify({ pad: "x".repeat(PREFS_MAX) });
-  expect((await call("/api/prefs", "PUT", big)).status).toBe(413);
+  expect((await call("/api/prefs", "PATCH", big)).status).toBe(413);
+  // Under the cap on its own, over it once merged.
+  const half = JSON.stringify({ pad: "x".repeat(PREFS_MAX / 2) });
+  expect((await call("/api/prefs", "PATCH", half)).status).toBe(200);
+  expect(
+    (await call("/api/prefs", "PATCH", JSON.stringify({ pad2: "x".repeat(PREFS_MAX / 2) }))).status,
+  ).toBe(413);
+  expect((await call("/api/prefs", "PATCH", JSON.stringify({ pad: null }))).status).toBe(200);
   for (const bad of ["[1]", "null", "nope"]) {
-    expect((await call("/api/prefs", "PUT", bad)).status).toBe(400);
+    expect((await call("/api/prefs", "PATCH", bad)).status).toBe(400);
   }
-  expect((await call("/api/prefs", "POST", "{}")).status).toBe(405);
-  expect((await call("/api/prefs")).json).toEqual({ theme: "latte" });
+  expect((await call("/api/prefs", "PUT", "{}")).status).toBe(405);
+  expect((await call("/api/prefs")).json).toEqual({ theme: "latte", font: "Mono" });
 
   await r.stop();
   servers.splice(0);
   const again = await start(home);
-  expect((await again.call("/api/prefs")).json).toEqual({ theme: "latte" });
+  expect((await again.call("/api/prefs")).json).toEqual({ theme: "latte", font: "Mono" });
+});
+
+test("two windows saving different names at once both keep theirs (#558)", async () => {
+  const { call } = await start();
+  await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      call("/api/prefs", "PATCH", JSON.stringify({ [`name${i}`]: i })),
+    ),
+  );
+  const all = (await call("/api/prefs")).json;
+  expect(Object.keys(all)).toHaveLength(20);
 });
 
 test("a project has one side chat, shown as side, never what a new window opens", async () => {
