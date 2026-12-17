@@ -470,10 +470,10 @@ and both write the same flat `grade`.
   both land or neither does. A LUT pruned since the match is refused with
   "Match again" and nothing is written. The page shows the matched still
   at once, the numbers in a few words, and a strength slider that matches
-  again. Keep saves the grade as one `grade` hand op, one version; Discard
-  puts back what was saved. The page names a reference by a path the
-  engine listed and never sends its own. Like every hand change it is
-  refused while the agent works.
+  again, in under 2 s since the engine keeps the fit (#617). Keep saves
+  the grade as one `grade` hand op, one version; Discard puts back what
+  was saved. The page names a reference by a path the engine listed and
+  never sends its own. Like every hand change it's refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
 - **Live.** While the video plays, the clip under the playhead plays from
