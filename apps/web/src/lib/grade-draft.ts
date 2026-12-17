@@ -21,7 +21,7 @@ const KEY = "mockingbird:grade:";
 const VIEW = "mockingbird:colour-view";
 const EMPTY: Drafts = {};
 
-const session = (): Store | undefined => {
+const session = (): Storage | undefined => {
   try {
     return globalThis.sessionStorage;
   } catch {
@@ -36,12 +36,14 @@ export const clipKey = (video: string, clip: string) => `${video}\n${clip}`;
 const cache = new Map<string, Drafts>();
 const heard = new Set<() => void>();
 const savedAt = new Map<string, number>();
+/** Threads with a save out, kept here so it's seen landing after the Colour tab closed and opened again. */
+const pending = new Set<string>();
 const tell = () => {
   for (const fn of heard) fn();
 };
 
 /** The thread's drafts, by `clipKey`. The same object until one changes. */
-export function draftsOf(thread: string, store = session()): Drafts {
+export function draftsOf(thread: string, store: Store | undefined = session()): Drafts {
   let d = cache.get(thread);
   if (!d) {
     try {
@@ -56,7 +58,12 @@ export function draftsOf(thread: string, store = session()): Drafts {
 }
 
 /** Sets one clip's draft, or takes it away with `undefined`. */
-export function setDraft(thread: string, key: string, d: Draft | undefined, store = session()) {
+export function setDraft(
+  thread: string,
+  key: string,
+  d: Draft | undefined,
+  store: Store | undefined = session(),
+) {
   const next = { ...draftsOf(thread, store) };
   if (d) next[key] = d;
   else delete next[key];
@@ -97,6 +104,12 @@ export function settle(d: Draft, saved: Grade): "clear" | "keep" | "rebase" | "c
   return "conflict";
 }
 
+/** A save was refused: the drafts it carried no longer wait on it, so a later change by the agent is a conflict. */
+export function unsend(thread: string, store: Store | undefined = session()) {
+  for (const [k, d] of Object.entries(draftsOf(thread, store)))
+    if (d.sent) setDraft(thread, k, { g: d.g, base: d.base }, store);
+}
+
 /** The keys of `video`'s drafts whose clip isn't in it any more, deleted by the person or the agent. */
 export const gone = (drafts: Drafts, video: string, clips: string[]) =>
   Object.keys(drafts).filter(
@@ -123,14 +136,14 @@ export function useDrafts(thread: string) {
 }
 
 /** The Colour page used last, so the tab opens on it again. */
-export function storedView(store = session()): string | undefined {
+export function storedView(store: Store | undefined = session()): string | undefined {
   try {
     return store?.getItem(VIEW) ?? undefined;
   } catch {
     return undefined;
   }
 }
-export function storeView(view: string, store = session()) {
+export function storeView(view: string, store: Store | undefined = session()) {
   try {
     store?.setItem(VIEW, view);
   } catch {
@@ -138,8 +151,19 @@ export function storeView(view: string, store = session()) {
   }
 }
 
-/** Whether any grade in this page is unsaved, so closing it asks first. */
-export const anyDraft = () => [...cache.values()].some((d) => d !== EMPTY);
+/**
+ * Whether any grade in this page is unsaved, so closing it asks first:
+ * also one kept from before a reload in a thread not opened since.
+ */
+export function anyDraft(store: Pick<Storage, "length" | "key"> | undefined = session()) {
+  if ([...cache.values()].some((d) => d !== EMPTY)) return true;
+  try {
+    for (let i = 0; i < (store?.length ?? 0); i++) if (store?.key(i)?.startsWith(KEY)) return true;
+  } catch {
+    // As above.
+  }
+  return false;
+}
 if (typeof addEventListener === "function") {
   addEventListener("beforeunload", (e) => {
     if (anyDraft()) e.preventDefault();
@@ -186,11 +210,11 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
       if (s === "rebase" && d?.sent) setDraft(thread.id, k, { g: d.g, base: d.sent });
     }
   }, [tl, hand.busy, thread.id]);
-  const saving = useRef(false);
   useEffect(() => {
-    if (hand.busy || !saving.current) return;
-    saving.current = false;
-    if (!hand.error) markSaved(thread.id);
+    if (hand.busy || !pending.has(thread.id)) return;
+    pending.delete(thread.id);
+    if (hand.error) unsend(thread.id);
+    else markSaved(thread.id);
   }, [hand.busy, hand.error, thread.id]);
 
   /** Sets clip `c`'s grade to `next`, read fresh so moves faster than a render all count. */
@@ -210,7 +234,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
       const d = of(c) as Draft;
       setDraft(thread.id, clipKey(tl.name, c.id), { ...d, sent: d.g });
     }
-    saving.current = true;
+    pending.add(thread.id);
     hand.edit(
       tl.name,
       unsaved.map((c) => gradeOp(c.id, full((of(c) as Draft).g))),

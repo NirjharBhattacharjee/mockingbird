@@ -185,11 +185,14 @@ async function run() {
   if (isSmoke) void smoke(win, started, screenshot, picks);
 }
 
-// Stop the engine before the process ends, so none lingers, also on macOS.
+// Stop the engine before the process ends, so none lingers, also on macOS. The window closes
+// first: it can ask to keep an unsaved grade (#661), and Stay keeps the engine running. Once it's
+// closed, window-all-closed quits again.
 app.on("before-quit", (e) => {
   if (quitting || !engine) return;
-  quitting = true;
   e.preventDefault();
+  if (win && !win.isDestroyed()) return win.close();
+  quitting = true;
   void engine.stop().then(() => app.quit());
 });
 app.on("window-all-closed", () => app.quit());

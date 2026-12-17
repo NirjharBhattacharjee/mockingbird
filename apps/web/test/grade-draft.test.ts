@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
 import { changed } from "../src/lib/grade.ts";
 import {
+  anyDraft,
   type Draft,
   draftsOf,
   full,
@@ -9,6 +10,7 @@ import {
   moved,
   setDraft,
   settle,
+  unsend,
 } from "../src/lib/grade-draft.ts";
 
 const g = (p: Partial<Grade>): Grade => ({ ...GRADE_DEFAULTS, ...p });
@@ -74,4 +76,34 @@ test("drafts of clips the video no longer has are gone; other videos' are left (
   };
   expect(gone(drafts, "Interview", ["c1"])).toEqual(["Interview\nc2"]);
   expect(gone(drafts, "Interview", ["c1", "c2"])).toEqual([]);
+});
+
+test("a refused save leaves its drafts waiting on nothing, so the agent's change is a conflict (#671)", () => {
+  const m = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+  // Saved nothing, sent Warm film, moved on to both; the save is refused.
+  setDraft("gd2", "Interview\nc1", { g: changed(both), base: {}, sent: changed(look) }, s);
+  unsend("gd2", s);
+  const d = draftsOf("gd2", s)["Interview\nc1"] as Draft;
+  expect(d).toEqual({ g: changed(both), base: {} });
+  // The agent then sets Warm film: not the refused save landing.
+  expect(settle(d, look)).toBe("conflict");
+  setDraft("gd2", "Interview\nc1", undefined, s);
+});
+
+test("closing asks about drafts kept from before a reload, before their thread is read (#671)", () => {
+  const keys = ["mockingbird:colour-view"];
+  const s = {
+    get length() {
+      return keys.length;
+    },
+    key: (i: number) => keys[i] ?? null,
+  };
+  expect(anyDraft(s)).toBe(false);
+  keys.push("mockingbird:grade:gd3");
+  expect(anyDraft(s)).toBe(true);
 });
