@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { check, compile } from "@mockingbird/timeline";
 import { excerpt } from "@mockingbird/timeline/excerpt";
 import { pictureSteps } from "../src/effects/filters.ts";
 import { maskSteps } from "../src/effects/masks.ts";
 import { along, follow, table } from "../src/inspect/track.ts";
-import { renderGraph } from "../src/mcp.ts";
+import { overlays, renderGraph } from "../src/mcp.ts";
 
 test("track follows a textured square across noisy frames (#200)", async () => {
   const [W, H] = [160, 90];
@@ -321,4 +324,59 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
   });
   expect(plain).toContain("[1:v]trim=duration=2,setpts");
   expect(plain).toContain("clip(((in/30)-0)/2,0,1)");
+  // A page drawn from where the trim left it: its file isn't trimmed again, its moves still are (#649).
+  const page = renderGraph([{ from: 0, to: 4 }], {
+    audio: false,
+    size: "640x360",
+    fps: 30,
+    inserts: [{ start: 0, end: 2, trimmed: 1.5, drawnFrom: 1.5, moves }],
+  });
+  expect(page).toContain("[1:v]trim=duration=2,setpts=PTS-STARTPTS,fps=30,");
+  expect(page).toContain("clip(((in/30+1.5)-0)/2,0,1)");
+});
+
+test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there, its sounds moved (#649)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-page-trimmed-"));
+  const [saved, chrome] = [process.env.MOCKINGBIRD_HOME, process.env.MOCKINGBIRD_CHROME];
+  process.env.MOCKINGBIRD_HOME = join(dir, "home");
+  // Any program that runs: the draw below never starts it.
+  process.env.MOCKINGBIRD_CHROME = process.execPath;
+  try {
+    const page = join(dir, "card.html");
+    writeFileSync(page, "<body></body>");
+    const [early, late] = [join(dir, "early.wav"), join(dir, "late.wav")];
+    for (const f of [early, late]) writeFileSync(f, "");
+    // Stands in for Chrome: says what it was asked to draw, makes the file, lists two sounds.
+    const asked: Record<string, unknown>[] = [];
+    const draw = async (options: object) => {
+      asked.push(options as Record<string, unknown>);
+      writeFileSync(String((options as { out: string }).out), "");
+      const sounds = [
+        { path: early, at: 0.5 },
+        { path: late, at: 2 },
+      ];
+      return `${JSON.stringify({ frames: 90, sounds })}\n`;
+    };
+    const insert = { path: page, from: 2, to: 4, trimmed: 1 };
+    const laid = await overlays([insert], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    // Stepped from its start, as its state may depend on every frame; captured from 1 s in.
+    expect(asked[0]).toMatchObject({ duration: 3, start: 1 });
+    expect(laid.inserts).toEqual([{ ...insert, path: expect.any(String), drawnFrom: 1 }]);
+    expect(laid.sounds).toMatchObject([
+      { path: early, at: 2, skip: 0.5 },
+      { path: late, at: 3 },
+    ]);
+    expect(laid.sounds[1]).not.toHaveProperty("skip");
+    // Under half a frame left on screen: no frame to capture, so it isn't drawn or laid.
+    const sliver = { path: page, from: 2, to: 2.01, trimmed: 2 };
+    const none = await overlays([sliver], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    expect(none).toEqual({ inserts: [], sounds: [] });
+    expect(asked).toHaveLength(1);
+  } finally {
+    if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = saved;
+    if (chrome === undefined) delete process.env.MOCKINGBIRD_CHROME;
+    else process.env.MOCKINGBIRD_CHROME = chrome;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

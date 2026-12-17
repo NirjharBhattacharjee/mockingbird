@@ -85,5 +85,39 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(Math.abs(first - at)).toBeLessThanOrEqual(3);
       expect(at - start).toBeGreaterThan(40);
     }, 120_000);
+
+    test("a page insert a trim hid 1.5 s of starts on the page's 1.5 s frame (#649)", async () => {
+      // Grey brighter by 40 a second, as the ramp above, drawn by the page's clock.
+      const page = join(dir, "ramp.html");
+      writeFileSync(
+        page,
+        `<body style="margin:0"><script>mockingbird.draw = (t) => {
+          const l = Math.round(16 + 40 * t);
+          document.body.style.background = "rgb(" + l + "," + l + "," + l + ")";
+        };</script></body>`,
+      );
+      const file = join(dir, "p", "project.json");
+      edit(file, [
+        { op: "add", type: "clip", id: "c1", path: video, from: 0, to: 8 },
+        { op: "add", type: "overlay", id: "o1", page, clip: "c1", from: 1, to: 5 },
+        { op: "trim", id: "c1", from: 2.5 },
+      ]);
+      const { project } = load(file);
+      expect(project.inserts[0]).toMatchObject({ from: 0, trimmed: 1.5 });
+      writeFileSync(file, JSON.stringify({ ...project, look: { skipped: true } }));
+      const render = mcpTools(
+        async () => ({}),
+        () => {},
+      ).find((t) => t.name === "render") as {
+        run: (a: Record<string, unknown>) => Promise<string>;
+      };
+      const out = join(dir, "page.mp4");
+      await render.run({ project: file, out });
+      const [first, later] = [level(out, 0), level(out, 1)];
+      console.log(`page: first frame ${first}, 1 s later ${later}`);
+      // The page at 1.5 s (76), not its first frame (16) or 3 s (136, trimmed twice), playing on.
+      expect(Math.abs(first - 76)).toBeLessThanOrEqual(12);
+      expect(Math.abs(later - first - 40)).toBeLessThanOrEqual(12);
+    }, 120_000);
   },
 );
