@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
 
@@ -31,9 +32,13 @@ export type Grid = { rate: number; start: number };
 /**
  * The streams in a media file, how long it is, its picture's size as played
  * (`WxH`, turned for a phone video recorded on its side) and short side, and
- * its frame rate.
+ * its frame rate. `grid: false` skips reading every frame's time, for a file
+ * the engine just wrote and only wants the length of (#626).
  */
-export async function probe(path: string): Promise<{
+export async function probe(
+  path: string,
+  { grid = true } = {},
+): Promise<{
   video: boolean;
   audio: boolean;
   seconds: number;
@@ -97,7 +102,7 @@ export async function probe(path: string): Promise<{
     ? 0
     : picture?.r_frame_rate === picture?.avg_frame_rate
       ? fn / fd
-      : Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
+      : grid && Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
         ? said
         : 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
@@ -148,7 +153,9 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   const key = createHash("sha256").update(JSON.stringify([path, size, mtimeMs, rate]));
   const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
   try {
-    return readFileSync(file, "utf8") === "1";
+    const kept = readFileSync(file, "utf8") === "1";
+    hit(file); // used, so a trim takes others first
+    return kept;
   } catch {
     // Not read yet.
   }

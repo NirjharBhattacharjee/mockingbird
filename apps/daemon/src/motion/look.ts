@@ -160,7 +160,7 @@ export async function lookBoard(
         : { size, duration, out: target, gpu, folders },
     );
     // Twelve stills over the clip as drawn: over a shorter `path`, it's shorter than `duration`.
-    const length = (await probe(target)).seconds || duration;
+    const length = (await probe(target, { grid: false })).seconds || duration;
     await host.ffmpeg(
       ["-i", target, "-vf", `fps=12/${length},scale=480:-2,tile=4x3`, "-frames:v", "1", sheet],
       "make the contact sheet",
