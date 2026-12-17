@@ -103,6 +103,8 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         to: c.to,
         ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
         ...(grade && { grade }),
+        // A split stacks areas of the source instead, which the page doesn't frame.
+        ...(!p.split && { focus: c.focus, zoom: c.zoom, moves: c.moves }),
       };
     }),
     texts: p.texts.map((x) => ({

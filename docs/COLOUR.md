@@ -125,9 +125,9 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
-in S-Gamut3 (the wider one) decodes a little off in hue. Every curve
-expects a video-range file, as cameras write; a file tagged full range
-isn't handled yet (#620).
+in S-Gamut3 (the wider one) decodes a little off in hue. A camera writes
+the curve's code values as they are under a full-range tag too, so log is
+read as video range whatever the tag (#620).
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports it.
@@ -154,15 +154,15 @@ washed out, oversaturated), and the colour-bars fixture, all read Rec.709.
 
 ## 4. The LUT and the filter
 
-`gradeLut` writes the `.cube` to the temp folder as
+`gradeLut` writes the `.cube` to `~/.mockingbird/cache/grades/` as
 `mockingbird-grade-<hash>.cube`, the hash of its text, so a change to the
 maths makes a new file. A grade is baked once a process, keyed by its
 colour settings (not the finishing, which isn't in the LUT) and its library
 LUT's contents, so a LUT saved again under its name bakes again. The files
-are about 1 MB each (8 MB at 65 points) and stay for the system to clear.
+are about 1 MB each (8 MB at 65 points), held to 256 MB (#620).
 
-`gradeFilter` puts it on the picture with the YUV matrix spelled out (Rec.2020
-for `applelog`, Rec.709 for the rest), at 16 bits a channel, and back to
+`gradeFilter` reads the picture as `inputDecode` says (Rec.2020 for
+`applelog`, Rec.709 for the rest), at 16 bits a channel, and back to
 BT.709 YUV, labelled so. A grade with a hue curve (`hueHue`, `hueSat` or
 `hueLuma`) bakes 65 points a side, read with tetrahedral interpolation; every
 other grade bakes 33, trilinear, so a render made before #560 doesn't change.
@@ -480,13 +480,13 @@ and both write the same flat `grade`.
   its own file, muted and kept within a quarter second of the player,
   through the grade's LUT in a WebGL2 shader (`components/colour/live.ts`:
   a 3D texture read trilinearly) on a canvas over the player. Paused, the
-  engine's still is shown again, as the reference. The live view is the
+  engine's still is shown again, as the reference, framed as the render
+  frames the clip (#620); the live view keeps the source's shape. It's the
   LUT only: grain, halation, bloom, vignette, diffusion, sharpen and masks
-  show in the still, not while it plays. Captions and texts aren't drawn in
-  the live view. There's none over a render older than the timeline or of
-  another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
+  show in the still, not while it plays, nor captions and texts. There's
+  none over a render older than the timeline or of another video, and it steps aside under an insert that fills the frame. The browser decodes the file by
   its own colour tags where the engine always reads BT.709 (BT.2020 for
-  Apple Log), so a mistagged file looks different live. Without WebGL2, or
+  Apple Log), so a mistagged or full-range log file looks different live. Without WebGL2, or
   with a file the browser can't play, nothing is drawn over the video.
 
 On the integration fixtures, the page's still against a full render of the

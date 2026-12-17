@@ -6,9 +6,10 @@
  * with lut3d, which every ffmpeg has.
  */
 import { createHash } from "node:crypto";
-import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { settle } from "@mockingbird/grade/bake";
 import { quoted } from "./probe.ts";
 
 /** An HDR transfer: hybrid log-gamma, or PQ (SMPTE ST 2084). */
@@ -125,7 +126,7 @@ export function lutFile(transfer: Transfer, dir = tmpdir()): string {
     // Its own temp name, so two renders making it at once don't write one file.
     const part = `${file}.${process.pid}-${Date.now()}.part`;
     writeFileSync(part, text);
-    renameSync(part, file);
+    settle(part, file);
   }
   return file;
 }

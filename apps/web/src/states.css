@@ -99,10 +99,15 @@
     border-radius: 0 3px 3px 0;
     background: var(--primary);
     transform: scaleY(0);
-    transition: transform var(--dur-2) var(--ease-out);
   }
+  /* Picked, it grows in place, or slides from the row picked before (lib/slide.ts); let go, it goes at once. */
   .row[data-picked="true"]::before {
     transform: scaleY(1);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  .row[data-picked="true"][data-sliding]::before {
+    transform: translateY(var(--slide)) scaleY(1);
+    transition: none;
   }
   .tile {
     border: 1px solid var(--border);

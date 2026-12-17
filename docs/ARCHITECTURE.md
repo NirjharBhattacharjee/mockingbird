@@ -387,7 +387,7 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 | Subject masks: MODNet's matte of a clip's stretch, as grey video | `~/.mockingbird/cache/masks/`, held to 512 MB | `render` with a `subject` mask |
 | Renders, stills | beside the source, or a temp folder for stills | `render`, `motion`, `frames` |
 
-`MOCKINGBIRD_HOME` moves `~/.mockingbird`. A render cache folder over its cap loses its least recently used entries when a render ends, never one used in the last hour, since every thread's engine shares it; `install/cache.ts` has the sizes and why (#586). Words are never trimmed.
+`MOCKINGBIRD_HOME` moves `~/.mockingbird`. Baked grade LUTs, 1 to 8 MB each, are kept in `cache/grades/`, held to 256 MB (#620). A render cache folder over its cap loses its least recently used entries when a render ends, never one used in the last hour, since every thread's engine shares it; `install/cache.ts` has the sizes and why (#586). Words are never trimmed.
 
 ## 9. Everything is local
 

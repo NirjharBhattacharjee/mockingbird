@@ -4,7 +4,6 @@
  * Oklab and back. A colour they push out of gamut has its chroma reduced
  * until it fits, so its hue holds instead of clipping channel by channel.
  */
-import { curveOf } from "./bake.ts";
 import {
   displayToOklab,
   hueDelta,
@@ -14,6 +13,7 @@ import {
   toLch,
   zoneWeights,
 } from "./colour.ts";
+import { curveOf } from "./curve.ts";
 import type { Grade } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 

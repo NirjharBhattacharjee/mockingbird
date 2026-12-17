@@ -1,9 +1,11 @@
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { checkGrade, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded, gradeLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
 import { lutsWith } from "../colour/library.ts";
 import { LOOKS } from "../guide.ts";
+import { CAPS, GRACE, trimSoon } from "../install/cache.ts";
+import { mockingbirdHome } from "../runtime.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -77,6 +79,9 @@ export function lutOf(req: Request, url: URL): Response {
   } catch (e) {
     throw new Refuse(400, `That grade can't be baked: ${e instanceof Error ? e.message : e}.`);
   }
+  // A drag through the colour tab bakes a LUT a step: hold them to their cap as it goes (#620),
+  // never taking one a render marked used within `GRACE`.
+  trimSoon(join(mockingbirdHome(), "cache", "grades"), CAPS.grades as number, Date.now(), GRACE);
   const etag = `"${basename(file, ".cube")}"`;
   const headers = { etag, "cache-control": "no-cache" };
   if (req.headers.get("if-none-match") === etag)
