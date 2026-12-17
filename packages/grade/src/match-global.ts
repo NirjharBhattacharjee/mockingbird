@@ -28,6 +28,7 @@ import {
   readRegions,
   regionDistance,
   regionsOf,
+  skinGap,
   WHEEL_KEYS,
   wheels,
 } from "./match-region.ts";
@@ -251,8 +252,10 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   let settings = fit(false);
   if (lost(settings) > LOST_MAX) settings = fit(true);
   // The wheels tint every pixel, so they're kept only if the whole picture
-  // lands closer with them: on flat colours (bars) a wheel that warms the
-  // greys also greys the blue. Skin's curves are kept as the loop fitted them.
+  // lands closer with them and the face doesn't land further: on flat
+  // colours (bars) a wheel that warms the greys also greys the blue, and on
+  // a talking head one that warms the backdrop turns the face orange.
+  // Skin's curves are kept as the loop fitted them.
   const global = Object.fromEntries(
     Object.entries(settings).filter(([k]) => !(WHEEL_KEYS as readonly string[]).includes(k)),
   ) as Partial<Grade>;
@@ -263,15 +266,17 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
       reference,
     ).sw;
   };
+  const skinOff = (g: Partial<Grade>) =>
+    skinGap(regions, readRegions(gradeAll(px, { ...GRADE_DEFAULTS, ...g }), clipRegions));
   if (Object.keys(global).length < Object.keys(settings).length) {
-    if (sw(settings) < sw(global) - 1e-6)
+    if (sw(settings) < sw(global) - 1e-6 && skinOff(settings) <= skinOff(global) + 1e-6)
       notes.push(
         "The background's shadows, midtones and highlights were matched apart too, with the colour wheels.",
       );
     else {
       settings = global;
       notes.push(
-        "The colour wheels were left out: they brought the clip no closer than the global match.",
+        "The colour wheels were left out: they brought the clip no closer than the global match, or moved its skin further from the reference's.",
       );
     }
   }

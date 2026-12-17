@@ -14,7 +14,13 @@ import {
   globalMatch,
   LIFT_MAX,
 } from "../src/match-global.ts";
-import { type RegionRead, readRegions, regionsOf } from "../src/match-region.ts";
+import {
+  type RegionRead,
+  readRegions,
+  regionDistance,
+  regionsOf,
+  skinGap,
+} from "../src/match-region.ts";
 import { chromaLost, read } from "../src/metrics.ts";
 import { random } from "../src/stats.ts";
 import { H, rendered, samplesOf, W } from "./match-frames.ts";
@@ -144,6 +150,24 @@ test("by region: skin is followed through the grade, so the face takes the film'
     Math.hypot(r.zones[0].a - film.zones[0].a, r.zones[0].b - film.zones[0].b);
   expect(shadows(now)).toBeLessThan(shadows(was));
   expect(chromaLost(clip.rgb, out.rgb)).toBeLessThan(0.1);
+}, 60_000);
+
+test("by region: the wheels aren't kept when they move the face further from the film's skin (#574)", () => {
+  const clip = samplesOf([1, 2, 3, 4].map(interview));
+  const ref = samplesOf([5, 6].map((s) => withFace(interior(s))));
+  const g = globalMatch(ref, clip);
+  // Before, the warm wheels that brought the backdrop closer were kept, and
+  // moved the face further from the film's olive skin.
+  expect(g.notes.join(" ")).toMatch(/colour wheels were left out/);
+  for (const k of ["shadowA", "shadowB", "midA", "midB"] as const)
+    expect(g.settings[k]).toBeUndefined();
+  // Skin's a/b gap counts in the distance: the same backdrop with the face off costs more.
+  const kinds = regionsOf(clip.rgb);
+  const film = readRegions(ref.rgb, regionsOf(ref.rgb));
+  const was = readRegions(clip.rgb, kinds);
+  const off = { ...was, skin: was.skin && { ...was.skin, C: was.skin.C + 0.04 } };
+  expect(skinGap(film, off)).toBeGreaterThan(skinGap(film, was));
+  expect(regionDistance(film, off)).toBeGreaterThan(regionDistance(film, was));
 }, 60_000);
 
 test("a region read follows each pixel's region as read, wherever the grade takes it (#574)", () => {

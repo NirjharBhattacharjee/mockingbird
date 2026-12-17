@@ -10,8 +10,8 @@
  * backdrop can enter it.
  */
 import type { Fit } from "./balance.ts";
-import type { BalanceRead } from "./balance-read.ts";
-import { displayToOklab, isSkinRgb, toLch, zoneWeights } from "./colour.ts";
+import { type BalanceRead, SKIN_FULL } from "./balance-read.ts";
+import { displayToOklab, fromLch, isSkinRgb, toLch, zoneWeights } from "./colour.ts";
 import { GRADE_RANGES, type Grade } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 import { VIVID } from "./metrics.ts";
@@ -75,9 +75,24 @@ export function readRegions(rgb: ArrayLike<number>, regions: Uint8Array): Region
 /** A zone counts in full from this share of the picture; under it, by its share. */
 const ZONE_FULL = 0.1;
 
-/** How far `cur`'s background is from `ref`'s, zone by zone, in the global distance's units. */
+/**
+ * How far `cur`'s skin is from `ref`'s on a and b (chroma and hue, not
+ * lightness), as the bench reads it; 0 when either has none.
+ */
+export function skinGap(ref: RegionRead, cur: RegionRead): number {
+  if (!(ref.skin && cur.skin)) return 0;
+  const [, ra, rb] = fromLch([0, ref.skin.C, ref.skin.hue]);
+  const [, ca, cb] = fromLch([0, cur.skin.C, cur.skin.hue]);
+  return Math.hypot(ra - ca, rb - cb);
+}
+
+/**
+ * How far `cur`'s background is from `ref`'s, zone by zone, and its skin
+ * from `ref`'s on a and b, in the global distance's units.
+ */
 export function regionDistance(ref: RegionRead, cur: RegionRead): number {
-  let d = 0;
+  const skins = Math.min(ref.skin?.share ?? 0, cur.skin?.share ?? 0);
+  let d = SKIN_WEIGHT * Math.min(1, skins / SKIN_FULL) * skinGap(ref, cur);
   for (let k = 0; k < 3; k++) {
     const [r, c] = [ref.zones[k] as Zone, cur.zones[k] as Zone];
     const weight = Math.min(1, Math.min(r.share, c.share) / ZONE_FULL);
@@ -88,6 +103,14 @@ export function regionDistance(ref: RegionRead, cur: RegionRead): number {
 
 /** Against `distance`'s weights, where a channel mean off by 0.01 costs 0.02. */
 const WHEEL_WEIGHT = 4;
+
+/**
+ * Skin's a/b gap, at full share: a face off by one JND (0.02) costs 0.24,
+ * as a cast of 0.12 on one channel mean does. At 4 the NASA interview's
+ * face still drifted (1.2 to 1.6 JND), at 12 it stays where the global
+ * match left it (1.5).
+ */
+const SKIN_WEIGHT = 12;
 
 const WHEEL = GRADE_RANGES.shadowA;
 const clampWheel = (v: number) => Math.min(WHEEL.max, Math.max(WHEEL.min, v));

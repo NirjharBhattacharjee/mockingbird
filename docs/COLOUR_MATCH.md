@@ -63,12 +63,16 @@ The zone colour stage moves each wheel by the zone's a and b gap to the
 reference, when both have more than 1% of their background in that zone.
 The distance gains a term for it: each zone's a/b gap counts 4, scaled
 down when either picture has under 10% of its background in the zone, so
-a zone that's nearly empty doesn't pull.
+a zone that's nearly empty doesn't pull. Skin's a/b gap (chroma and hue,
+on the pixels that were skin before the grade, as the bench reads it)
+counts 12, scaled down under 6% of skin (`SKIN_FULL`). At 4 the
+interview's face still drifted from the film's skin.
 
-After the fit the wheels are checked once more on the plain sliced
-distance (`compare`): if the match without them is as close, they're
-dropped, and `notes` says so. On the bars they are dropped. On the
-interview they're kept and `notes` says the background was matched by zone.
+After the fit the wheels are checked once more: they stay only if the
+plain sliced distance (`compare`) is closer with them and skin's a/b gap
+is no wider. Otherwise they're dropped, and `notes` says so. They're
+dropped on the bars, where they bring nothing, and on the interview,
+where warming the backdrop turned the face orange (skin 1.5 to 2.5 JND).
 
 Tried and left out, because the bench got worse or the stage was never kept:
 skin chroma (`hueSat`) and skin lightness (`hueLuma`). The lightness stage
@@ -119,8 +123,10 @@ The window now runs over the whole 8-bit range.
 lightness and a/b; "Skin colour" is the mean skin's a/b gap to the
 reference's, before and after the grade, read on the same pixels
 ([COLOUR_BENCH.md](./COLOUR_BENCH.md)). Before #574, after the global match
-(#605), and now. The machine was loaded while these ran, so the times
-vary by a few seconds between runs:
+(#605), and now. The bars' rows are the same with skin counted: they have
+no skin. The machine was loaded while the first rows ran, so the times
+vary by several seconds between runs; on the last row's run the version
+that kept the wheels took 10.7 s on the interview:
 
 | Pair | Run | Distance (JND) | Tone | Colour | Skin colour | Banding | Chroma lost | Time |
 |---|---|---|---|---|---|---|---|---|
@@ -132,32 +138,33 @@ vary by a few seconds between runs:
 | | by region | 17.1 → 8.2 | 15.3 → 6.9 | 9.6 → 5.0 | n/a | n/a | 15% | 25.0 s |
 | NASA interview to Tears of Steel | before #574 | 13.7 → 1.4 | | | | 0% → 50% | 100% | 8.1 s |
 | | global (#605) | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 19.1 s |
-| | by region | 13.7 → 12.5 | 13.3 → 12.3 | 3.2 → 2.1 | 1.2 → 2.5 | 0% → 0% | 0% | 25.4 s |
+| | by region, wheels kept | 13.7 → 12.5 | 13.3 → 12.3 | 3.2 → 2.1 | 1.2 → 2.5 | 0% → 0% | 0% | 25.4 s |
+| | by region, skin counted | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 10.9 s |
 
 The distances are worse than before #574, on purpose. Those were bought by
 greying every vivid colour and stretching the backdrop. The bars' gain
 (10.2 to 8.2) is the `banding` fix in section 5 letting the transfer in;
-the wheels are dropped on the bars. On the interview the background's
-colour gap falls by a fifth (2.7 to 2.1) while the tone stays where the
+the wheels are dropped on the bars. On the interview the wheels cut the
+background's colour gap by a fifth (2.7 to 2.1) but took the face from 1.5
+to 2.5 JND off the film's skin, so with skin counted they're dropped and
+the interview lands where the global match did. The tone stays where the
 global match left it: the black point doesn't lift (the backdrop is most of
-the frame), and gamma stops at 1.09, as more would band the backdrop. The
-face's hue moves toward the film's (tested in `match-global.test.ts`), but
-its a/b gap grows, 1.5 to 2.5: with the warm wheels and saturation 1.41
-the face is richer than the film's muted skin. A match is slower: the loop
-grades the clip's pixels for each try, and the transfer is checked at up
-to four strengths.
+the frame), and gamma stops at 1.08, as more would band the backdrop. The
+face's hue moves toward the film's (tested in `match-global.test.ts`). A
+match is slower than before #574: the loop grades the clip's pixels for
+each try, and the transfer is checked at up to four strengths.
 
 Reference, the clip, the global match (#605) and the match by region:
 
 ![A NASA interview matched to Tears of Steel](assets/colour/match-nasa.png)
 ![The colour-bars fixture matched to Tears of Steel](assets/colour/match-fixture.png)
 
-The interview's backdrop goes from near-black to a dark warm brown with no
-rings, the suit stays blue and the face turns golden. It is closer to the
-film than the global match, and it still doesn't read as the film: the
-film's look is a lit, mid-toned set in olive and amber, and a talking head
-on a black backdrop has no mid-tones to carry it. The face is warmer and
-more saturated than the film's skin. An earlier version lifted black to
+The interview's backdrop goes from near-black to a dark warm grey with no
+rings, the suit stays blue and the face stays close to its own colour,
+a little warmer. It doesn't read as the film: the film's look is a lit,
+mid-toned set in olive and amber, and a talking head on a black backdrop
+has no mid-tones to carry it. With the wheels kept, the backdrop went
+dark brown and the face orange-gold. An earlier version lifted black to
 the film's 5th percentile and turned the backdrop into an olive haze,
 which looked worse. The bars keep their colours, muted, warmer and
 darker, with the cyan pulled toward teal. Colour bars can't look like that
@@ -165,9 +172,14 @@ film without losing their colours, and the match doesn't pay that price.
 
 ## 7. Left for later
 
-- The face comes out richer than the reference's skin. A skin chroma stage
-  (`hueSat`) was tried and never kept by the loop; matching it needs the
-  skin's chroma to count in the distance on its own, without unsettling
-  the rest of the fit.
+- The backdrop's zone colour on a talking head. The wheels tint every
+  pixel, the face included, so on the interview they're refused for what
+  they do to skin. Moving the backdrop alone needs a wheel that leaves skin
+  out, as the region read does.
+- The face's chroma. Skin's a/b gap now counts, but a skin chroma stage
+  (`hueSat`) was tried and never kept by the loop.
+- The bars still shows a hue step in the horizontal ramp, cyan jumping to
+  blue, from the colour transfer. The banding check reads only luma, so it
+  doesn't see a step in hue.
 - Tone on a dark clip against a lit reference is bound by the content. The
   backdrop can't take the film's median without banding or haze.
