@@ -53,7 +53,8 @@ const state = (dir: string) => ({
   index: readFileSync(join(dir, ".git", "index")).toString("base64"),
   worktrees: tree(join(dir, ".git", "worktrees")),
   status: git(dir, "--no-optional-locks", "status", "--porcelain"),
-  files: Object.keys(tree(join(dir, ".git"))).filter((f) => !f.startsWith("objects/")),
+  // Loose objects a failed `add -A` leaves are harmless; Windows lists them with backslashes.
+  files: Object.keys(tree(join(dir, ".git"))).filter((f) => !/^objects[\\/]/.test(f)),
 });
 
 /**
