@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab's match, its controls for the newer settings and its wipe (#566), in the
@@ -74,9 +74,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     await page.view({ width: 1600, height: 1000, dark: true });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#${id}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
-    await page.eval(
-      `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-    );
+    await dockShows(page, "Colour");
     await page.until(`document.querySelector("#dock-panel [aria-label='Clips']")`);
     await page.eval("window.fakeGradeOps = []");
     await page.until(`document.querySelector('img[data-graded="after"]')`);

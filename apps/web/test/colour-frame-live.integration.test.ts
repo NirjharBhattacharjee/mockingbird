@@ -12,7 +12,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, launch, type Page, rendered } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page, rendered } from "./browser.ts";
 
 /**
  * The colour tab's live view and still against the render (#633), on one
@@ -207,9 +207,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await renderDraft(page);
 
       // 1. The whole frame, paused: the live view against the engine's still.
-      await page.eval(
-        `document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, altKey: true, key: "3", code: "Digit3" }))`,
-      );
+      await dockShows(page, "Colour");
       diffs.range = await pausedDiff(page);
 
       // 2. The same with a Rec.709 file tagged BT.601 (smpte170m): only the YUV matrix differs.

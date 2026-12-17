@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 import {
   BAR,
   bar,
@@ -75,7 +75,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     // Selected from the keyboard, the player is at the clip's start, where there's nothing to split.
     expect(await page.eval<boolean>(`${hand("Split here")}.disabled`)).toBe(true);
     expect(await panelText(page)).toContain("move the player to a moment inside it");
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(page, "hand-clip-light");
 
     // The clip is 31 s of footage, from 30 to 61. Ending it at 51 leaves 21 s.
@@ -158,7 +160,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(await page.eval<string>(`document.activeElement?.innerText ?? ""`)).toContain(
       "Fewer rows",
     );
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
   test("a field left for the next one saves while focus stays where the person put it (#424)", async () => {
@@ -273,8 +275,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await go(page, "Short for Instagram");
     await go(page, "Colour pass");
     await page.until(q('[data-row="Clips"] button'));
-    await page.until(`document.body.innerText.includes("past the end of the footage")`, 15_000);
-    const text = await page.eval<string>("document.body.innerText");
+    await page.until(`${allText("document.body")}.includes("past the end of the footage")`, 15_000);
+    const text = await page.eval<string>(allText("document.body"));
     expect(text).toContain(
       "Something you asked for before you left this conversation wasn't done.",
     );
@@ -305,7 +307,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await rows(page);
     await pick(page, "Clips", "Why Lisbon");
-    const refused = `document.body.innerText.includes("past the end of the footage")`;
+    const refused = `${allText("document.body")}.includes("past the end of the footage")`;
     await fill(page, "Ends at", "9000");
     await page.until(refused);
     await pick(page, "Clips", "The laugh");
@@ -327,7 +329,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await press(page, "Delete");
     await saved(page, start);
     expect(await clips(page)).not.toContain("Last word");
-    await page.click("Go back to this", 'section[aria-label="Video"] button');
+    await page.click("Go back to this", "#review-panel button");
     await page.click("Go back", '[role="dialog"] button');
     await saved(page, start + 1);
     await page.until(
@@ -391,7 +393,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await pick(page, "Text", "Ana Duarte, designer");
     await page.until(q('section[aria-label="Text: Ana Duarte, designer"]'));
     expect(await page.eval<string>(`${hand("Words")}.value`)).toBe("Ana Duarte, designer");
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(page, "hand-text");
     await fill(page, "Words", "Ana Duarte");
     await saved(page, start);
@@ -418,7 +422,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     const top = () => page.eval<number>(`${q('[data-row="Clips"]')}.getBoundingClientRect().top`);
     const idle = await top();
     await page.eval("window.holdFake = true");
-    await page.click("Render a preview", '[aria-label="Video"] button');
+    await page.click("Render a preview", "#review-panel button");
     await page.until(`${BAR}?.getAttribute("aria-valuenow") === "80"`);
     expect(await panelText(page)).toContain("Making a preview, 80%");
     // The progress takes no line of its own, so the timeline doesn't move under the pointer.
@@ -430,7 +434,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(`!${BAR}`);
     await page.until(`!${button}.disabled`);
     expect(await panelText(page)).toContain("just now");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
   test("locked while the agent works, and the same in the dark", async () => {
@@ -448,21 +452,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
         `[...${PANEL}.querySelectorAll("button")].find((b) => b.innerText.includes("Render a preview")).disabled`,
       ),
     ).toBe(true);
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(page, "hand-locked");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
 
     const dark = await open({ width: 1440, height: 900, dark: true }, "#t2");
     await rows(dark);
     await pick(dark, "Clips", "Why Lisbon");
     await dark.until(q('section[aria-label="Clip: Why Lisbon"]'));
-    await dark.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await dark.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await shot(dark, "hand-clip-dark");
   }, 30_000);
 
   test("at phone width: nothing scrolls sideways and every control fits a finger", async () => {
     const page = await open({ width: 390, height: 844 }, "#t2");
-    await page.click("Video", "header button");
+    await page.click("Tabs", "header button");
     await rows(page);
     const start = await versions(page);
     await pick(page, "Clips", "Why Lisbon");
@@ -477,7 +485,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     expect(
       await page.eval<number>(`${q("[data-handle]")}.getBoundingClientRect().width`),
     ).toBeGreaterThanOrEqual(40);
-    await page.until(`[...${PANEL}.querySelectorAll("img")].every((i) => i.complete)`);
+    await page.until(
+      `[...${PANEL}.querySelectorAll("img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+    );
     await page.eval(`${q('section[aria-label^="Clip:"]')}.scrollIntoView({ block: "end" })`);
     await shot(page, "hand-phone");
 
@@ -497,7 +507,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     );
     await page.until(`${PANEL}?.innerText.includes("Nothing is on the timeline yet.")`);
     await shot(page, "add-empty");
-    await page.click("Add from the library", '[aria-label="Video"] button');
+    await page.click("Add from the library", "#review-panel button");
     const add = `document.querySelector('[role="dialog"] button[aria-label="Add tram on the hill.mp4 to the timeline"]')`;
     await page.until(add);
     await shot(page, "add-library");
@@ -513,7 +523,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(q('section[aria-label="Clip: tram on the hill.mp4"]'));
     expect(await panelText(page)).toContain("Fewer rows");
     await shot(page, "add-picked");
-    expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+    expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 30_000);
 
   test("a text's font from the library and its size, and the list with no font in the library (#463)", async () => {
@@ -561,6 +571,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     );
     await shot(empty, "text-style-empty");
     await empty.eval(`${more}.click()`);
-    await empty.until(`document.body.innerText.includes("Library of Podcast episode 12")`);
+    await empty.until(`${allText("document.body")}.includes("Library of Podcast episode 12")`);
   }, 30_000);
 });

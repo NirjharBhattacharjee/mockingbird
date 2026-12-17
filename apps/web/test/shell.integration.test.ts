@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page, sideShows } from "./browser.ts";
 
 /**
  * The shell (#534), in the pinned headless Chrome on the in-page fake server
  * (`?fake`): each edge dragged, nudged with the arrows and put back with a
- * double click, the list folded to a rail, the dock's tabs, and all of it
+ * double click, the list folded to a rail, what the dock shows, and all of it
  * kept over a reload. Below 1024 px none of it is there. With
  * MOCKINGBIRD_SHOTS set to a folder, it saves the page with the list folded
  * and the dock open.
@@ -15,7 +15,7 @@ import { buildPage, launch, type Page } from "./browser.ts";
 const edge = (label: string) =>
   `document.querySelector('[role="separator"][aria-label="${label}"]')`;
 const LIST = edge("Resize the list");
-const PANEL = edge("Resize the video panel");
+const PANEL = edge("Resize the side panel");
 const DOCK = edge("Resize the dock");
 const width = (page: Page, selector: string) =>
   page.eval<number>(`document.querySelector(${JSON.stringify(selector)}).offsetWidth`);
@@ -107,7 +107,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.eval(`${LIST}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
     expect(await width(page, "#sidebar")).toBe(288);
 
-    // The video panel: 42% of the main area, 360 px to 70%. Its edge grows it leftwards.
+    // The side panel: 42% of the main area, 360 px to 70%. Its edge grows it leftwards.
     const area = 1440 - 288;
     expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.42, -1);
     const before = await width(page, "#review-panel");
@@ -124,8 +124,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(await width(page, "#review-panel")).toBeCloseTo(area * 0.42, -1);
 
     // The dock: 320 px, 180 px to 70% of the window, less what the conversation keeps above it
-    // (240 px of the 844 px main area). Its edge grows it upwards.
-    await chord(page, "j");
+    // (240 px and its 56 px header of the 900 px main area). Its edge grows it upwards. Review,
+    // as Colour opens taller.
+    await dockShows(page, "Review");
     await page.until(DOCK);
     await page.until(`document.querySelector("#dock").offsetHeight === 320`);
     await drag(page, DOCK, 0, -100);
@@ -138,10 +139,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(await height(page, "#dock")).toBe(320);
   }, 30_000);
 
-  test("the list folds to a rail, the dock's tabs take their part from the panel, and a reload keeps it all", async () => {
+  test("the list folds to a rail, the dock takes what it shows from the side panel, and a reload keeps it all", async () => {
     const page = await open();
-    const inPanel = (selector: string) =>
-      page.eval<boolean>(`!!document.querySelector('#review-panel ${selector}')`);
+    const tabs = () =>
+      page.eval<string[]>(
+        `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`,
+      );
     const inDock = (selector: string) =>
       page.eval<boolean>(`!!document.querySelector('#dock-panel ${selector}')`);
 
@@ -154,13 +157,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await page.click("", '[aria-label="Fold the list"]');
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
 
-    // Timeline first, with all its rows, and the panel without its timeline. The rows come
-    // once the thread's video has loaded, which can be after the list has folded.
+    // The side panel opens on Video and Review. Video in the dock: the player and the timeline
+    // go there, and Video leaves the side panel, which shows Review.
+    expect(await tabs()).toEqual(["Video", "Review"]);
     await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
-    await chord(page, "j");
-    await page.until(`document.querySelector('#dock-panel [data-row="Sound"]')`);
-    expect(await inPanel('[data-row="Clips"]')).toBe(false);
-    expect(await inPanel("h2")).toBe(true);
+    await dockShows(page, "Video");
+    await page.until(`document.querySelector('#dock-panel [data-row="Clips"]')`);
+    expect(await inDock("video")).toBe(true);
+    expect(await tabs()).toEqual(["Review"]);
+    expect(await page.eval<number>(`document.querySelectorAll("video").length`)).toBe(1);
 
     const shots = process.env.MOCKINGBIRD_SHOTS;
     if (shots) {
@@ -168,39 +173,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
       await page.shot(join(shots, "shell-rail-dock.png"));
     }
 
-    // Review: the versions move to the dock, the timeline comes back to the panel.
-    await page.click("Review", '[role="tab"]');
-    await page.until(
-      `[...document.querySelectorAll("#dock-panel h2")].some((h) => h.textContent === "What changed")`,
-    );
-    expect(await inPanel('[data-row="Clips"]')).toBe(true);
-    expect(
-      await page.eval<boolean>(
-        `[...document.querySelectorAll("#review-panel h2")].some((h) => h.textContent === "What changed")`,
-      ),
-    ).toBe(false);
-
-    // Colour: an empty state, and the panel whole. Alt+3 picks it too.
-    await key(page, "document", `{ altKey: true, key: "3", code: "Digit3" }`);
-    await page.until(
-      `document.querySelector("#dock-tab-colour").getAttribute("aria-selected") === "true"`,
-    );
+    // Colour in the dock in its place: an empty state, and Video in neither place until it's
+    // opened again, from the picker. The dock stays on Colour.
+    await dockShows(page, "Colour");
     expect(await inDock("h3")).toBe(true);
-    expect(await inPanel('[data-row="Clips"]')).toBe(true);
+    expect(await tabs()).toEqual(["Review"]);
+    await sideShows(page, "Video");
+    await page.until(`document.querySelector('#review-panel [data-row="Clips"]')`);
+    expect(await tabs()).toEqual(["Review", "Video"]);
+    expect(await page.eval<string>(`document.querySelector("#dock-menu").textContent.trim()`)).toBe(
+      "Colour",
+    );
     if (shots) await page.shot(join(shots, "shell-colour.png"));
 
-    // After a reload: still folded, the dock open on Colour, and the list's width kept.
+    // After a reload: still folded, the dock open on Colour, the tabs and the list's width kept.
     await page.click("", '[aria-label="Unfold the list"]');
     await page.until(`document.querySelector("#sidebar").offsetWidth === 288`);
     await drag(page, LIST, 50);
     await page.click("", '[aria-label="Fold the list"]');
     await reload(page);
     await page.until(`document.querySelector("#sidebar").offsetWidth === 48`);
-    expect(
-      await page.eval<string>(
-        `document.querySelector("#dock-tab-colour").getAttribute("aria-selected")`,
-      ),
-    ).toBe("true");
+    expect(await page.eval<string>(`document.querySelector("#dock-menu").textContent.trim()`)).toBe(
+      "Colour",
+    );
+    expect(await tabs()).toEqual(["Review", "Video"]);
     await chord(page, "b");
     await page.until(`document.querySelector("#sidebar").offsetWidth === 338`);
     await chord(page, "j");
@@ -236,7 +232,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     await chord(page, "j");
     await page.until(`document.querySelector('[aria-label="Close the dock"]')`);
     await press("Close the dock");
-    expect(await page.eval<string>(`document.activeElement.textContent.trim()`)).toBe("Show dock");
+    expect(await on()).toBe("Dock");
     // A fold from somewhere else leaves the keyboard where it is.
     await page.eval(`document.querySelector("#message").focus()`);
     await chord(page, "b");
@@ -255,7 +251,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
       const saved = { layout: { side: 480, review: 0.7, dock: true, dockHeight: 4000 } };
       const page = await open({ width, height }, JSON.stringify(saved));
       await page.until(`document.querySelector("#dock")?.offsetHeight > 0`);
-      const column = `document.querySelector("#message").closest(".lg\\\\:col-start-1")`;
+      const column = `document.querySelector("#message").closest(".lg\\\\:row-start-2")`;
       expect(await page.eval<number>(`${column}.offsetWidth`)).toBeGreaterThanOrEqual(320);
       expect(await page.eval<number>(`${column}.offsetHeight`)).toBeGreaterThanOrEqual(240);
       // The message box is whole, above the dock.
@@ -314,14 +310,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(end[from]).toBe("matrix(1, 0, 0, 0, 0, 0)");
   }, 30_000);
 
-  test("just over 1024 px the video panel is at least 360 px wide", async () => {
+  test("just over 1024 px the side panel is at least 360 px wide", async () => {
     expect(await panelAt(1025)).toBeGreaterThanOrEqual(360);
   }, 30_000);
 
   // The pinned Chrome matched Tailwind's `max-lg` (width < 64rem - .001px) at exactly 1024 px, so
   // the panel was hidden while the shell thought the window wide. index.css now defines `max-lg`
   // as the opposite of the JS query.
-  test("at exactly 1024 px the video panel is at least 360 px wide", async () => {
+  test("at exactly 1024 px the side panel is at least 360 px wide", async () => {
     expect(await panelAt(1024)).toBeGreaterThanOrEqual(360);
   }, 30_000);
 

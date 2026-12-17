@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { allText, buildPage, launch, type Page } from "./browser.ts";
 import {
   BAR,
   bar,
@@ -185,7 +185,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline after its QA
       if (name === "Cold open") await page.until(`${PANEL}.querySelector("video") && !${BAR}`);
     }
     const said = "This video has no clips yet, so there's nothing to preview.";
-    await page.until(`(${PANEL}.innerText).includes(${JSON.stringify(said)})`);
+    await page.until(`(${allText(PANEL)}).includes(${JSON.stringify(said)})`);
     // A draft would fail and say it again; none is made.
     await Bun.sleep(1500);
     expect((await panelText(page)).split(said).length - 1).toBe(1);

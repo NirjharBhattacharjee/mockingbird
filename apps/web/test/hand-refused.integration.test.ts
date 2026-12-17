@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch } from "./browser.ts";
+import { allText, buildPage, launch } from "./browser.ts";
 import { BAR, fill, hand, pick, q, rows, saved, versions } from "./hand-page.ts";
 
 /**
@@ -61,7 +61,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a change by hand that's r
     await fill(page, "Starts at", "32");
     await saved(page, start + 1);
     await Bun.sleep(400);
-    expect(await page.eval<string>("document.body.innerText")).toContain(
+    expect(await page.eval<string>(allText("document.body"))).toContain(
       "That's past the end of the footage.",
     );
     expect(await versions(page)).toBe(start + 2);
@@ -77,7 +77,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a change by hand that's r
       await page.eval<string>(`${q('section[aria-label^="Clip:"] [role="alert"]')}?.innerText`),
     ).toBe("That isn't a number of seconds. Type one such as 4.5.");
     // The change after the refusal was a new one, so the sentence about the end has gone.
-    expect(await page.eval<string>("document.body.innerText")).not.toContain("past the end");
+    expect(await page.eval<string>(allText("document.body"))).not.toContain("past the end");
   }, 30_000);
 
   test("the sentence about a number that can't be used stays when the video is only read again (#559)", async () => {
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a change by hand that's r
     expect(await why()).toBe(BEFORE);
     // A preview is made, as after any change: the page reads the video again when it's asked
     // for, as it goes and when it's done. The clip is the same in each answer, and so is the sentence.
-    await page.click("Render a preview", '[aria-label="Video"] button');
+    await page.click("Render a preview", "#review-panel button");
     await page.until(BAR);
     await page.until(`!${BAR}`);
     await Bun.sleep(1300);

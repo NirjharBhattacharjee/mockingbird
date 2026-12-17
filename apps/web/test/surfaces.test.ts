@@ -1,0 +1,129 @@
+import { expect, test } from "bun:test";
+import {
+  closeTab,
+  openTab,
+  pickNth,
+  type Surfaces,
+  shown,
+  surface,
+  surfacesOf,
+  toDock,
+  toggleDock,
+  visible,
+} from "../src/lib/surfaces.ts";
+
+/** The side panel's tabs and the dock's one thing (#663). */
+
+const S: Surfaces = {
+  tabs: [surface("video"), surface("review")],
+  picked: "video",
+  panel: true,
+  dock: false,
+  docked: surface("colour"),
+};
+const ids = (s: Partial<Surfaces>) => s.tabs?.map((t) => t.id);
+const after = (s: Surfaces, change: (s: Surfaces) => Partial<Surfaces>) => ({ ...s, ...change(s) });
+
+test("opening a tab adds it and picks it; opening it again only picks it", () => {
+  const s = after(S, (s) => openTab(s, surface("library")));
+  expect(ids(s)).toEqual(["video", "review", "library"]);
+  expect(s.picked).toBe("library");
+  const again = after(s, (s) => openTab(s, surface("video")));
+  expect(ids(again)).toEqual(["video", "review", "library"]);
+  expect(again.picked).toBe("video");
+});
+
+test("opening a tab shows a hidden side panel", () => {
+  expect(openTab({ ...S, panel: false }, surface("review")).panel).toBe(true);
+});
+
+test("one place: Colour opened in the side panel leaves the open dock, which shuts", () => {
+  const docked = { ...S, dock: true };
+  const s = after(docked, (s) => openTab(s, surface("colour")));
+  expect(ids(s)).toContain("colour");
+  expect(s.dock).toBe(false);
+  // A shut dock keeps what it showed, and opening it again takes that out of the side panel.
+  const back = after(s, toggleDock);
+  expect(back.dock).toBe(true);
+  expect(back.docked.id).toBe("colour");
+  expect(ids(back)).not.toContain("colour");
+});
+
+test("one place: a tab shown in the dock leaves the side panel, and the pick moves to its neighbour", () => {
+  const s = after(S, (s) => toDock(s, surface("video")));
+  expect(s.dock).toBe(true);
+  expect(s.docked.id).toBe("video");
+  expect(ids(s)).toEqual(["review"]);
+  expect(s.picked).toBe("review");
+  // Shut, the dock gives Video back to the side panel, and takes it again when it opens.
+  const shut = after(s, toggleDock);
+  expect(ids(shut)).toEqual(["review", "video"]);
+  expect(ids(after(shut, toggleDock))).toEqual(["review"]);
+  // Review in its place: Video is in neither until it's opened, from the picker or the menu.
+  const t = after(s, (s) => toDock(s, surface("review")));
+  expect(ids(t)).toEqual([]);
+  expect(shown(t)).toBeUndefined();
+  // The last tab into the dock leaves the side panel nothing, so it shows the picker.
+  const none = after({ ...S, tabs: [surface("video")] }, (s) => toDock(s, surface("video")));
+  expect(none.tabs).toEqual([]);
+  expect(none.picked).toBeUndefined();
+});
+
+test("closing the picked tab picks the one after it, or before it at the end; the last leaves none", () => {
+  const three = { ...S, tabs: [...S.tabs, surface("library")], picked: "review" };
+  expect(closeTab(three, "review").picked).toBe("library");
+  expect(closeTab({ ...three, picked: "library" }, "library").picked).toBe("review");
+  expect(closeTab(three, "video").picked).toBe("review");
+  const last = after({ ...S, tabs: [surface("video")] }, (s) => closeTab(s, "video"));
+  expect(last.tabs).toEqual([]);
+  expect(shown(last, "p1")).toBeUndefined();
+  expect(closeTab(S, "colour")).toEqual({});
+});
+
+test("side chats can be any number, each shown only in its own project", () => {
+  let s = after(S, (s) => openTab(s, surface("chat", "p1", "a")));
+  s = after(s, (s) => openTab(s, surface("chat", "p1", "b")));
+  s = after(s, (s) => openTab(s, surface("chat", "p2", "c")));
+  expect(ids(s)).toEqual(["video", "review", "a", "b", "c"]);
+  expect(visible(s, "p1").map((t) => t.id)).toEqual(["video", "review", "a", "b"]);
+  expect(visible(s, "p2").map((t) => t.id)).toEqual(["video", "review", "c"]);
+  // Picked in p2, its chat isn't there in p1, which shows its first tab.
+  expect(shown(s, "p2")?.id).toBe("c");
+  expect(shown(s, "p1")?.id).toBe("video");
+  // Alt+3 is the third tab the project shows.
+  expect(pickNth(s, 2, "p2")).toEqual({ picked: "c", panel: true });
+  expect(pickNth(s, 3, "p2")).toEqual({});
+});
+
+test("a layout from before the tabs carries over: the panel's parts become Video and Review", () => {
+  expect(surfacesOf({})).toEqual({ tabs: S.tabs, picked: "video", docked: surface("colour") });
+  // The old dock's Timeline is the Video tab now, so an open one takes Video out of the side panel.
+  expect(surfacesOf({ dock: true, tab: "timeline" })).toEqual({
+    tabs: [surface("review")],
+    picked: "review",
+    docked: surface("video"),
+  });
+  expect(surfacesOf({ dock: false, tab: "review" }).docked).toEqual(surface("review"));
+});
+
+test("saved tabs that aren't tabs, or come twice, are dropped; an open dock's thing isn't a tab too", () => {
+  const saved = {
+    tabs: [
+      surface("video"),
+      { kind: "terminal", id: "terminal" },
+      surface("video"),
+      3,
+      null,
+      surface("colour"),
+      { kind: "chat", id: "x" },
+    ],
+    picked: "colour",
+    dock: true,
+    docked: surface("colour"),
+  };
+  expect(surfacesOf(saved)).toEqual({
+    tabs: [surface("video")],
+    picked: "video",
+    docked: surface("colour"),
+  });
+});

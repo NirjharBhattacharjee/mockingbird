@@ -36,10 +36,10 @@ test("a layout saved as one object by an earlier version is still read, a field 
 });
 
 test("a dock dragged to exactly 320 px stays there on the Colour tab (#558)", () => {
-  const colour = { ...INITIAL, tab: "colour" as const };
+  const colour = { ...INITIAL, docked: { kind: "colour" as const, id: "colour" } };
   expect(colourTall(colour)).toBe(true);
   expect(dockHeightOf(colour)).toBe(`min(${DOCK.colour}px, 52vh)`);
-  const dragged = layoutOf({ tab: "colour", dockHeight: DOCK.initial });
+  const dragged = layoutOf({ docked: { kind: "colour", id: "colour" }, dockHeight: DOCK.initial });
   expect(dragged.dockHeight).toBe(DOCK.initial);
   expect(colourTall(dragged)).toBe(false);
   expect(dockHeightOf(dragged)).toBe(`${DOCK.initial}px`);
@@ -54,4 +54,14 @@ test("320 px in the old one-object layout is its default, not a drag; 320 saved 
   expect(savedLayout((n) => saved[n]).dockHeight).toBe(DOCK.initial);
   const dragged = { layout: { dockHeight: 400 } } as Record<string, unknown>;
   expect(savedLayout((n) => dragged[n]).dockHeight).toBe(400);
+});
+
+test("a dock's tab saved by the version before the tabs (#663) is what the dock shows", () => {
+  const saved: Record<string, unknown> = { "layout.tab": "timeline", "layout.dock": true };
+  const l = savedLayout((n) => saved[n]);
+  expect(l.docked).toEqual({ kind: "video", id: "video" });
+  expect(l.tabs).toEqual([{ kind: "review", id: "review" }]);
+  // Tabs saved since win over it.
+  saved["layout.tabs"] = [{ kind: "library", id: "library" }];
+  expect(savedLayout((n) => saved[n]).tabs).toEqual([{ kind: "library", id: "library" }]);
 });

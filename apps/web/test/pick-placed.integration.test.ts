@@ -14,7 +14,7 @@ import { buildPage, launch } from "./browser.ts";
 const root = mkdtempSync(join(tmpdir(), "web-placed-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const PANEL = `document.querySelector('#review-panel')`;
 const TITLE = `${PANEL}.querySelector('[data-mark="text"]')`;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a placed text (integration)", () => {

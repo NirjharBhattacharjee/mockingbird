@@ -1,0 +1,231 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { buildPage, launch, type Page } from "./browser.ts";
+
+/**
+ * The side panel's tabs and the dock's one thing (#663), in the pinned
+ * headless Chrome on the in-page fake server (`?fake`): each of the five
+ * opens in both places, one place at a time; all of it from the keyboard;
+ * the tabs kept over a reload; and below 1024 px no dock. With
+ * MOCKINGBIRD_SHOTS set to a folder, it saves the picker, the dock's menu and
+ * a tab moved to the dock and back.
+ */
+
+const TABS = `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`;
+const PICKED = `document.querySelector('#side-tabs [role="tab"][aria-selected="true"]')?.textContent.trim()`;
+const DOCKED = `document.querySelector("#dock-menu")?.textContent.trim()`;
+/** A key pressed wherever the keyboard is, as a person would. */
+const press = (page: Page, init: string) =>
+  page.eval(
+    `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...${init} }))`,
+  );
+const alt = (page: Page, n: number) =>
+  press(page, `{ altKey: true, key: "${n}", code: "Digit${n}" }`);
+const mod = (letter: string) =>
+  `{ key: "${letter}", ...(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }) }`;
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel and the dock", () => {
+  let chrome: Awaited<ReturnType<typeof launch>>;
+  let server: ReturnType<typeof Bun.serve>;
+  const shots = process.env.MOCKINGBIRD_SHOTS;
+  const shot = async (page: Page, name: string) => {
+    if (!shots) return;
+    mkdirSync(shots, { recursive: true });
+    await page.shot(join(shots, name));
+  };
+
+  beforeAll(async () => {
+    const dist = buildPage();
+    server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const path = join(dist, new URL(req.url).pathname);
+        const file = statSync(path, { throwIfNoEntry: false })?.isFile();
+        return new Response(Bun.file(file ? path : join(dist, "index.html")));
+      },
+    });
+    chrome = await launch();
+  });
+  afterAll(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      server?.stop(true);
+    }
+  });
+
+  const open = async (size = { width: 1440, height: 900 }) => {
+    const page = await chrome.open("about:blank");
+    await page.view(size);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    // Nothing kept from the test before: the pages share one browser's storage.
+    await page.eval("localStorage.clear(); window.stale = true; location.reload()");
+    await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
+    await page.until(`document.querySelector('[data-row="Clips"]')`);
+    return page;
+  };
+  /** The dock opened with Cmd+J if it's shut, and its menu walked from the keyboard to `name`. */
+  const dockMenu = async (page: Page, name: string) => {
+    if (!(await page.eval<boolean>(`!!document.querySelector("#dock-menu")`))) {
+      await press(page, mod("j"));
+      await page.until(`document.querySelector("#dock-menu")`);
+    }
+    await page.eval(`document.querySelector("#dock-menu").focus()`);
+    await press(page, `{ key: "Enter" }`);
+    await page.until(`document.activeElement?.getAttribute("role") === "menuitem"`);
+    for (let i = 0; i < 6; i++) {
+      if (await page.eval<boolean>(`document.activeElement.textContent.trim() === "${name}"`))
+        break;
+      await press(page, `{ key: "ArrowDown" }`);
+    }
+    await press(page, `{ key: "Enter" }`);
+    await page.until(`${DOCKED} === "${name}"`);
+  };
+
+  test("one place: Colour opened in the side panel, then in the dock, leaves the side panel, and back", async () => {
+    const page = await open();
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
+    // + and C open Colour in the side panel.
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await page.until(`document.querySelector("[data-picker]")`);
+    await shot(page, "tabs-picker.png");
+    await press(page, `{ key: "c" }`);
+    await page.until(`${PICKED} === "Colour"`);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review", "Colour"]);
+    await shot(page, "tabs-colour-side.png");
+
+    // Cmd+J opens the dock on Colour, its default: it leaves the side panel.
+    await press(page, mod("j"));
+    await page.until(`${DOCKED} === "Colour"`);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
+    expect(
+      await page.eval<number>(
+        `document.querySelectorAll("#dock-panel [aria-label='Clips']").length + document.querySelectorAll("#review-panel [aria-label='Clips']").length`,
+      ),
+    ).toBe(1);
+    await shot(page, "tabs-colour-dock.png");
+
+    // Opened in the side panel again, it leaves the dock, which shuts.
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await press(page, `{ key: "c" }`);
+    await page.until(`${PICKED} === "Colour"`);
+    await page.until(`document.querySelector("#dock").dataset.open === "false"`);
+
+    // Each of the five in the dock, and each out of the side panel while it's there.
+    for (const name of ["Video", "Colour", "Review", "Side chat", "Library"]) {
+      await dockMenu(page, name);
+      expect(await page.eval<string[]>(TABS)).not.toContain(name);
+    }
+    // The dock's menu, open.
+    await page.eval(`document.querySelector("#dock-menu").focus()`);
+    await press(page, `{ key: "Enter" }`);
+    await page.until(`document.querySelector('[role="menuitem"]')`);
+    await shot(page, "tabs-dock-menu.png");
+    await press(page, `{ key: "Escape" }`);
+  }, 60_000);
+
+  test("from the keyboard: the picker's keys, Escape, Alt+digits and closing the last tab", async () => {
+    const page = await open();
+    // Alt+2 picks Review, Alt+1 Video; Alt+9 has no tab and does nothing.
+    await alt(page, 2);
+    await page.until(`${PICKED} === "Review"`);
+    await alt(page, 1);
+    await page.until(`${PICKED} === "Video"`);
+    await alt(page, 9);
+    expect(await page.eval<string>(PICKED)).toBe("Video");
+
+    // The picker takes the keyboard; Escape goes back to the tab that was picked.
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await page.until(`document.activeElement?.closest("[data-picker]")`);
+    await press(page, `{ key: "Escape" }`);
+    await page.until(`${PICKED} === "Video"`);
+
+    // S opens the side chat and splits nothing, though the timeline is on screen.
+    const clips = `document.querySelectorAll('[data-row="Clips"] [data-bar]').length`;
+    const before = await page.eval<number>(clips);
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await press(page, `{ key: "s" }`);
+    await page.until(`${PICKED} === "Side chat"`);
+    await page.until(`document.querySelector("#review-panel #side-message")`);
+    for (const key of ["l", "v", "r", "c"]) {
+      await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+      await press(page, `{ key: "${key}" }`);
+    }
+    expect(await page.eval<string[]>(TABS)).toEqual([
+      "Video",
+      "Review",
+      "Side chat",
+      "Library",
+      "Colour",
+    ]);
+    expect(await page.eval<number>(clips)).toBe(before);
+    // Alt+4 is the fourth tab.
+    await alt(page, 4);
+    await page.until(`${PICKED} === "Library"`);
+
+    // Closing every tab from its own button leaves the keyboard on the next, then the picker.
+    for (let left = 5; left > 0; left--) {
+      await page.eval(
+        `document.querySelector('#side-tabs [role="tab"][aria-selected="true"]').nextElementSibling.click()`,
+      );
+      await page.until(
+        `document.querySelectorAll('#side-tabs [role="tab"]').length === ${left - 1}`,
+      );
+      if (left > 1) await page.until(`document.activeElement?.getAttribute("role") === "tab"`);
+    }
+    await page.until(`document.querySelector("[data-picker]")`);
+    await page.until(`document.activeElement?.closest("[data-picker]")`);
+    // Escape with no tab to go back to keeps the picker.
+    await press(page, `{ key: "Escape" }`);
+    expect(await page.eval<boolean>(`!!document.querySelector("[data-picker]")`)).toBe(true);
+    await press(page, `{ key: "v" }`);
+    await page.until(`${PICKED} === "Video"`);
+  }, 60_000);
+
+  test("the tabs and the dock are kept over a reload, and fill the window takes the conversation's place", async () => {
+    const page = await open();
+    await page.eval(`document.querySelector('[aria-label="Open a tab"]').click()`);
+    await press(page, `{ key: "l" }`);
+    await dockMenu(page, "Review");
+    await page.until(`${PICKED} === "Library"`);
+    await Bun.sleep(500); // the settings save a moment after the last change
+    await page.eval("window.stale = true; location.reload()");
+    await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
+    await page.until(`${DOCKED} === "Review"`);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Library"]);
+    expect(await page.eval<string>(PICKED)).toBe("Library");
+
+    const conversation = `document.querySelector("#message").offsetWidth`;
+    expect(await page.eval<number>(conversation)).toBeGreaterThan(0);
+    await page.eval(`document.querySelector('button[aria-label="Fill the window"]').click()`);
+    await page.until(`${conversation} === 0`);
+    // The three icons have names and tooltips, and no words.
+    const icons = await page.eval<string[][]>(
+      `["Fill the window", "Dock", "Side panel"].map((n) => { const b = document.querySelector('button[aria-label="' + n + '"]'); return [b.title, b.innerText.trim()]; })`,
+    );
+    expect(icons.map(([title]) => !!title)).toEqual([true, true, true]);
+    expect(icons.map(([, words]) => words)).toEqual(["", "", ""]);
+    await shot(page, "tabs-fill.png");
+    await page.eval(`document.querySelector('button[aria-label="Side panel"]').click()`);
+    await page.until(`${conversation} > 0`);
+    expect(await page.eval<boolean>(`!document.querySelector("#review-panel").offsetWidth`)).toBe(
+      true,
+    );
+  }, 60_000);
+
+  test("below 1024 px there's no dock, and the switch is Conversation and Tabs", async () => {
+    const page = await open({ width: 900, height: 800 });
+    expect(await page.eval<boolean>(`!document.querySelector("#dock")`)).toBe(true);
+    const names = await page.eval<string[]>(
+      `[...document.querySelectorAll("header fieldset button")].map((b) => b.textContent)`,
+    );
+    expect(names).toEqual(["Conversation", "Tabs"]);
+    await page.click("Tabs", "header button");
+    await page.until(`document.querySelector("#review-panel").offsetWidth > 0`);
+    expect(await page.eval<string[]>(TABS)).toEqual(["Video", "Review"]);
+    await shot(page, "tabs-narrow.png");
+  }, 30_000);
+});

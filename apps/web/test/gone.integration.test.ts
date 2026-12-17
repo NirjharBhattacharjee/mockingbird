@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPage, GIT_WORDS, launch } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch } from "./browser.ts";
 
 /**
  * A video whose project file is damaged, and a project whose folder was
@@ -32,13 +32,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           // Wide enough for the video beside the conversation.
           await page.view({ width: 1440, height: 900 });
           await page.goto(server.url);
-          const body = () => page.eval<string>("document.body.innerText");
+          const body = () => page.eval<string>(allText("document.body"));
           await page.until(`document.documentElement.dataset.ready === "true"`);
           await page.click("New project");
           await page.type('[role="dialog"] input', "Gone film");
           await page.click("Create", '[role="dialog"] button');
           await page.until(
-            `document.body.innerText.includes("No versions yet") || document.querySelector('section[aria-label="Video"] ol > li')`,
+            `${allText("document.body")}.includes("No versions yet") || document.querySelector('#review-panel ol > li')`,
           );
 
           // A damaged project file: the timeline says so, and the newest version can be gone back to.
@@ -48,14 +48,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           writeFileSync(join(root, "home", "threads", file ?? ""), "{ not json");
           await page.eval("window.old = true; location.reload()");
           await page.until(
-            `!window.old && document.body.innerText.includes("This video's file is damaged")`,
+            `!window.old && ${allText("document.body")}.includes("This video's file is damaged")`,
           );
           expect(await body()).not.toContain("Nothing is on the timeline yet.");
           expect(await body()).toContain("aren't a version yet");
-          await page.click("Go back to this", '[aria-label="Video"] button');
+          await page.click("Go back to this", "#review-panel button");
           await page.click("Go back", '[role="dialog"] button:not([aria-label])');
-          await page.until(`!document.body.innerText.includes("This video's file is damaged")`);
-          await page.until(`document.body.innerText.includes("Nothing is on the timeline yet.")`);
+          await page.until(`!${allText("document.body")}.includes("This video's file is damaged")`);
+          await page.until(
+            `${allText("document.body")}.includes("Nothing is on the timeline yet.")`,
+          );
 
           // A moved project folder: marked, and pointing at where it went brings it back.
           const was = join(root, "projects", "Gone film");
@@ -63,14 +65,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           renameSync(was, moved);
           await page.eval("window.old = true; location.reload()");
           await page.until(
-            `!window.old && document.body.innerText.includes("This project's folder can't be found")`,
+            `!window.old && ${allText("document.body")}.includes("This project's folder can't be found")`,
           );
           await page.click("Find its folder", "nav button");
           await page.until(`document.querySelector('[role="dialog"] input')`);
           await page.type('[role="dialog"] input', moved);
           await page.click("Open", '[role="dialog"] button');
           await page.until(
-            `!document.body.innerText.includes("This project's folder can't be found")`,
+            `!${allText("document.body")}.includes("This project's folder can't be found")`,
           );
           expect(await page.eval<number>(`document.querySelectorAll("nav section").length`)).toBe(
             1,

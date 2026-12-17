@@ -51,7 +51,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
       const item = (file, isDirectory) => ({ kind: "file", getAsFile: () => file, webkitGetAsEntry: () => entry(isDirectory, file.name) });
       const items = [item(new File([""], "dropdir"), true)];
       Object.defineProperty(drop, "dataTransfer", { value: { items, files: items.map((i) => i.getAsFile()) } });
-      ${LIB}.dispatchEvent(drop);
+      ${LIB}.querySelector("[data-drop]").dispatchEvent(drop);
     })()`);
     await page.until(`${LIB}.querySelector('[role="alert"]')`);
     expect(await page.eval<string>(`${LIB}.querySelector('[role="alert"]').innerText`)).toBe(

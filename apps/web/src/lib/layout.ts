@@ -7,8 +7,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { overlayOpen, typing } from "./keys";
+import { overlayOpen } from "./keys";
 import { getPref, setPref } from "./prefs";
+import { type Surfaces, surface, surfacesOf, toggleDock } from "./surfaces";
 
 /** Sizes in px, except the review panel's, which is a share of the main area. */
 export const SIDE = { initial: 288, min: 220, max: 480, rail: 48 };
@@ -20,6 +21,8 @@ export const DOCK = { initial: 320, colour: 460, min: 180, max: 0.7 };
  * edges' limits are set together, so neither can squeeze it, or its message box, to nothing.
  */
 export const CONVERSATION = { width: 320, height: 240 };
+/** The conversation's header, over it alone: the side panel's row of tabs sits beside it. */
+export const HEADER = 56;
 
 /** The video panel's least and most widths in a main area `w` px wide. */
 export function reviewBounds(w: number): [number, number] {
@@ -32,9 +35,9 @@ export function reviewBounds(w: number): [number, number] {
 export const reviewWidth = (share: number) =>
   `clamp(min(${REVIEW.min}px, max(0px, 100% - ${CONVERSATION.width}px)), ${share * 100}%, min(${REVIEW.max * 100}%, 100% - ${CONVERSATION.width}px))`;
 
-/** The dock's least and most heights, in px, under a main area `h` px tall. */
+/** The dock's least and most heights, in px, under a main area `h` px tall, the header in it. */
 export function dockBounds(h: number): [number, number] {
-  const room = Math.max(0, h - CONVERSATION.height);
+  const room = Math.max(0, h - HEADER - CONVERSATION.height);
   const lo = Math.min(DOCK.min, room);
   return [lo, Math.max(lo, Math.min(innerHeight * DOCK.max, room))];
 }
@@ -42,18 +45,15 @@ export function dockBounds(h: number): [number, number] {
 /** How far an arrow key moves a focused edge. */
 export const STEP = 16;
 
-export const TABS = ["review", "timeline", "colour"] as const;
-export type Tab = (typeof TABS)[number];
-
-export type Layout = {
+/** The side panel's tabs and the dock's one thing are in `lib/surfaces.ts`. */
+export type Layout = Surfaces & {
   side: number;
   /** The sidebar is folded to a rail. */
   rail: boolean;
+  /** The side panel's width, as a share of the main area. */
   review: number;
-  /** The review panel shows ("Hide video" hides it). */
-  panel: boolean;
-  dock: boolean;
-  tab: Tab;
+  /** The side panel fills the window, in the conversation's place. */
+  big: boolean;
   /** The height the dock was dragged to; none until it is, which each tab reads as its default. */
   dockHeight?: number;
 };
@@ -63,8 +63,11 @@ export const INITIAL: Layout = {
   rail: false,
   review: REVIEW.initial,
   panel: true,
+  big: false,
   dock: false,
-  tab: "timeline",
+  tabs: [surface("video"), surface("review")],
+  picked: "video",
+  docked: surface("colour"),
   dockHeight: undefined,
 };
 
@@ -82,8 +85,9 @@ export function layoutOf(saved: unknown): Layout {
     rail: typeof s.rail === "boolean" ? s.rail : INITIAL.rail,
     review: num(s.review, 0.05, REVIEW.max, INITIAL.review),
     panel: typeof s.panel === "boolean" ? s.panel : INITIAL.panel,
+    big: typeof s.big === "boolean" ? s.big : INITIAL.big,
     dock: typeof s.dock === "boolean" ? s.dock : INITIAL.dock,
-    tab: TABS.includes(s.tab as Tab) ? (s.tab as Tab) : INITIAL.tab,
+    ...surfacesOf(s),
     dockHeight:
       s.dockHeight === undefined ? undefined : num(s.dockHeight, DOCK.min, 4000, DOCK.initial),
   };
@@ -94,12 +98,13 @@ export function layoutOf(saved: unknown): Layout {
  * field it changed and can't write its old copy of another over a second window's. An earlier
  * version saved all of it as one `layout` object, which is read still, under the fields. That
  * object always held a dock height, 320 px when it was never dragged, so 320 there isn't a drag.
+ * Before the tabs (#663) the dock's tab was `tab`, which is read until there are tabs saved.
  */
 export function savedLayout(get: (name: string) => unknown = getPref): Layout {
   const old = get("layout");
   const legacy = { ...(old && typeof old === "object" ? old : {}) } as Record<string, unknown>;
   if (legacy.dockHeight === DOCK.initial) delete legacy.dockHeight;
-  const fields = Object.keys(INITIAL).map((k) => [k, get(`layout.${k}`)] as const);
+  const fields = [...Object.keys(INITIAL), "tab"].map((k) => [k, get(`layout.${k}`)] as const);
   return layoutOf({
     ...legacy,
     ...Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
@@ -140,10 +145,10 @@ export function useWide(): boolean {
 }
 
 /**
- * Cmd+B (Ctrl+B off a Mac) folds the list to a rail, Cmd+J opens the dock,
- * and Alt+1, 2 and 3 pick its tab. Below 1024 px the page has neither, so
- * the keys do nothing there, nor while a dialog or a menu is open. Alt+digit
- * also stays out of a field, where it types.
+ * Cmd+B (Ctrl+B off a Mac) folds the list to a rail and Cmd+J opens or shuts
+ * the dock. Below 1024 px the page has neither, so the keys do nothing
+ * there, nor while a dialog or a menu is open. Alt+1 to 9, which pick a side
+ * panel tab, are the side panel's (`components/shell/side-panel.tsx`).
  */
 export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
   useEffect(() => {
@@ -155,17 +160,8 @@ export function useLayoutKeys(wide: boolean, setLayout: SetLayout) {
       const mod = (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey;
       const letter = e.key.toLowerCase();
       if (mod && letter === "b") setLayout((l) => ({ rail: !l.rail }));
-      else if (mod && letter === "j") setLayout((l) => ({ dock: !l.dock }));
-      // Option+digit types a character on a Mac (# on a UK layout), so it's left alone in a field.
-      else if (
-        e.altKey &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !typing(e.target) &&
-        /^Digit[1-3]$/.test(e.code)
-      ) {
-        setLayout({ dock: true, tab: TABS[Number(e.code.slice(5)) - 1] });
-      } else return;
+      else if (mod && letter === "j") setLayout(toggleDock);
+      else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", key);
@@ -185,10 +181,7 @@ export const dockHeightOf = (l: Layout) =>
  * The Colour tab is open and the dock was never dragged, so it takes its own height (at most
  * about half a short window). A drag to any height, 320 px too, is kept as it is (#558).
  */
-export const colourTall = (l: Layout) => l.tab === "colour" && l.dockHeight === undefined;
-
-/** The part of the review panel each dock tab shows instead, so nothing is on the page twice. */
-export const DROPS = { review: "versions", timeline: "timeline", colour: undefined } as const;
+export const colourTall = (l: Layout) => l.docked.kind === "colour" && l.dockHeight === undefined;
 
 /**
  * When `state` changes and the keyboard has been dropped on the page (the control that had it was

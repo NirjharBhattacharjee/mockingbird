@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, sideShows } from "./browser.ts";
 
 /**
  * The Review tab on the in-page fake server in the pinned headless Chrome
@@ -51,7 +51,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
     server?.stop(true);
   });
 
-  /** The fake's second thread, with the dock open on Review at its default height, or shut with the list in the panel. */
+  /** The fake's second thread, with the dock open on Review at its default height, or shut with Review picked in the side panel. */
   const open = async (dock = true): Promise<Page> => {
     const page = await chrome.open("about:blank");
     await page.view({ width: 1440, height: 900 });
@@ -66,6 +66,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
         ? `document.querySelector('#dock-panel [data-version]')`
         : `document.querySelector("ol > li")`,
     );
+    if (!dock) await sideShows(page, "Review");
     return page;
   };
 
@@ -84,7 +85,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
 
   test.each([
     ["in the dock's strip", true, "#dock-panel"],
-    ["in the panel's list", false, "section[aria-label=Video]"],
+    ["in the panel's list", false, "#review-panel"],
   ])(
     "the chips' text reads at 4.5:1 in every theme, %s",
     async (_, dock, where) => {

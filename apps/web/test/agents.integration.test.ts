@@ -191,9 +191,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the agents view (integrat
     // The thread it was opened over is still the open one, with its conversation and its video.
     expect(await page.eval<string>("location.hash")).toBe("#t2");
     expect(await page.eval<boolean>(`!!document.querySelector('[role="log"]')`)).toBe(true);
-    expect(
-      await page.eval<boolean>(`!!document.querySelector('section[aria-label="Video"]')`),
-    ).toBe(true);
+    expect(await page.eval<boolean>(`!!document.querySelector('#review-panel')`)).toBe(true);
     // Nothing is wider than the window or than the view.
     const wide = `document.documentElement.scrollWidth > window.innerWidth || ${VIEW}.scrollWidth > ${VIEW}.clientWidth || ${SCROLL}.scrollWidth > ${SCROLL}.clientWidth`;
     expect(await page.eval<boolean>(wide)).toBe(false);

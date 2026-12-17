@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 
 /**
  * Fixing a misheard caption word by hand (#408), in the pinned headless
@@ -41,7 +41,7 @@ const HEARD = (
   ] as const
 ).map(([word, middle]) => ({ word: ` ${word}`, start: middle - 0.05, end: middle + 0.05 }));
 
-const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const PANEL = `document.querySelector('#review-panel')`;
 const CAPTIONS = `document.querySelector('section[aria-label="Captions"]')`;
 const word = (w: string) => `${CAPTIONS}?.querySelector('[data-word="${w}"]')`;
 
@@ -78,7 +78,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.click("New project");
         await page.type('[role="dialog"] input', "Caption film");
         await page.click("Create", '[role="dialog"] button');
-        await page.until(`document.body.innerText.includes("Nothing is on the timeline yet.")`);
+        await page.until(`${allText("document.body")}.includes("Nothing is on the timeline yet.")`);
 
         // The fixture as footage, and a captioned cut of it, as an agent's edit would leave them.
         const footage = join(root, "projects", "Caption film", "footage");
@@ -98,7 +98,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         await page.until(`!window.old && ${PANEL}?.querySelector('[data-row="Clips"] button')`);
 
         // Before: the captions selected show the words as heard, "Mockingbird" as "Mocking".
-        await page.click("All rows", '[aria-label="Video"] button');
+        await page.click("All rows", "#review-panel button");
         await page.until(`${PANEL}.querySelector('[data-row="Captions"] button')`);
         await page.eval(`${PANEL}.querySelector('[data-row="Captions"] button').click()`);
         await page.until(word("Mocking"));
@@ -118,7 +118,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         // After: one version more, saying what changed, and the word fixed where it's said.
         await page.until(word("Mockingbird"));
         await page.until(`${versions} === ${before + 1}`);
-        expect(await page.eval<string>(`${PANEL}.innerText`)).toContain(
+        expect(await page.eval<string>(`${allText(PANEL)}`)).toContain(
           'A word in the captions now reads "Mockingbird"',
         );
         expect(asked).toEqual(["transcribe", "edit", "transcribe"]);
@@ -127,7 +127,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         );
         await page.eval(`${word("Mockingbird")}.focus()`);
         await shot(page, "after");
-        expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+        expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
 
         // An input method's Enter picks its word: nothing is saved yet.
         const field = `document.querySelector('[data-hand="Fixed word"]')`;
@@ -143,7 +143,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         expect(asked).toEqual(["transcribe", "edit", "transcribe"]);
         // A fix refused keeps what was typed, to try again.
         await page.key("Enter");
-        await page.until(`document.body.innerText.includes("No word is said there any more.")`);
+        await page.until(`${allText("document.body")}.includes("No word is said there any more.")`);
         expect(await page.eval<string>(`${field}?.value`)).toBe("diction");
         refuse = false;
         await page.eval(`${field}.focus()`);
@@ -152,7 +152,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         // Going back to a version closes the word open: its clip and time may name another word there.
         await page.eval(`${word("diction")}.click()`);
         await page.until(field);
-        await page.click("Go back to this", '[aria-label="Video"] button');
+        await page.click("Go back to this", "#review-panel button");
         await page.click("Go back", '[role="dialog"] button:not([aria-label])');
         await page.until(word("dictation"));
         expect(await page.eval<boolean>(`!!${field}`)).toBe(false);

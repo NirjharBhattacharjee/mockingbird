@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Running } from "../../daemon/src/workspace/server.ts";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 
 /**
  * Keeping a thread's edit on the real server, with the scripted agent, in
@@ -15,7 +15,7 @@ import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "web-keeping-")));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const PANEL = `document.querySelector('section[aria-label="Video"]')`;
+const PANEL = `document.querySelector('#review-panel')`;
 const cards = `[...${PANEL}.querySelectorAll("ol > li")]`;
 /** Each version's title and badges, newest first. */
 const listed = (page: Page) =>
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     const opened = async (s: Running, thread: string) => {
       const page = await chrome.open(`${s.url}#${thread}`);
       await page.until(`document.documentElement.dataset.ready === "true"`);
-      await page.click("Video", "header button");
+      await page.click("Tabs", "header button");
       await page.until(`${cards}.length > 0`);
       return page;
     };
@@ -149,16 +149,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         'Text "Hello" added at 0:00.0 | Latest',
         "Added to mockingbird | In the video",
       ]);
-      await page.click("Keep this version", '[aria-label="Video"] button');
+      await page.click("Keep this version", "#review-panel button");
       await page.click("Keep it", '[role="dialog"] button');
       await page.until(
-        `${PANEL}.innerText.includes("This thread's edit is the video's current one.")`,
+        `${allText(PANEL)}.includes("This thread's edit is the video's current one.")`,
       );
       expect(await listed(page)).toEqual([
         'Text "Hello" added at 0:00.0 | Latest | In the video',
         "Added to mockingbird",
       ]);
-      expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
+      expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
     }, 60_000);
 
     test("going back shows the new version as soon as the server has it, not a second later", async () => {
@@ -180,7 +180,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       // Something changes in the workspace, so the page has just fetched the video when the user goes back.
       await call(`/api/threads/${ids[0]}`, { title: "Renamed" });
       await page.until(`heard.some(([what]) => what === "video")`);
-      await page.click("Go back to this", `[aria-label="Video"] ol > li:nth-child(3) button`);
+      await page.click("Go back to this", `#review-panel ol > li:nth-child(3) button`);
       await page.until(`document.querySelector('[role="dialog"]')`);
       await page.eval(`new MutationObserver((_, me) => {
       if (${cards}.length < 5) return;

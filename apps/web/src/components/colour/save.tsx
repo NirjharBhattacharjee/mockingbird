@@ -1,11 +1,12 @@
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { use, useState } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspace } from "@/lib/context";
 import type { Editor } from "@/lib/editor";
 import type { useGrading } from "@/lib/grade-draft";
 import { useNow } from "@/lib/use-now";
 import { ago } from "@/lib/video";
+import { Actions } from "../shell/actions";
 import { Button } from "../ui/button";
 import { Ask } from "../video/versions";
 
@@ -19,7 +20,7 @@ const clips = (ns: number[]) =>
  * buttons to save (Cmd/Ctrl+S) or discard it, the question when the agent
  * changed a clip under a grade not saved yet, and, once saved in a thread
  * whose edit isn't the video's yet, a way to keep it in the video. It's
- * drawn in the dock's header row (`#dock-actions`).
+ * drawn in the dock's header row (`#dock-actions`), or in the tab's own row in the side panel.
  */
 export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }) {
   const { e, s } = props;
@@ -27,8 +28,7 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
   const now = useNow();
   const [keeping, setKeeping] = useState(false);
   // It sits in the dock's header, where there's room; in the tab's own row without one.
-  const [to, setTo] = useState<HTMLElement | null>(null);
-  useEffect(() => setTo(document.getElementById("dock-actions")), []);
+  const to = use(Actions);
   const { hand, thread, video } = e;
   const text = s.off
     ? "The agent is working. You can grade once it's done."

@@ -80,18 +80,17 @@ async function addClips() {
  * version and makes a draft, whose progress the page shows.
  */
 async function byHand(page: Page) {
-  const q = (selector: string) =>
-    `document.querySelector('section[aria-label="Video"] ${selector}')`;
-  const saved = `document.querySelectorAll('section[aria-label="Video"] ol > li').length`;
+  const q = (selector: string) => `document.querySelector('#review-panel ${selector}')`;
+  const saved = `document.querySelectorAll('#review-panel ol > li').length`;
   const clip = q('[data-row="Clips"] button');
   await page.until(clip);
   expect(await page.eval<string>(`${clip}.getAttribute("aria-label")`)).toEndWith("0:00 to 0:04");
   const before = await page.eval<number>(saved);
-  await page.click("All rows", '[aria-label="Video"] button');
+  await page.click("All rows", "#review-panel button");
   await page.eval(`${clip}.click()`);
   await page.until(q('[data-hand="Ends at"]'));
   await page.eval(`${q('[data-hand="Ends at"]')}.select()`);
-  await page.type('section[aria-label="Video"] [data-hand="Ends at"]', "3");
+  await page.type('#review-panel [data-hand="Ends at"]', "3");
   await page.eval(
     `${q('[data-hand="Ends at"]')}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
   );
@@ -110,14 +109,14 @@ async function byHand(page: Page) {
   finishDraft();
   await page.until(`!${bar}`);
   // Asking for a preview by hand goes the same way.
-  await page.click("Render a preview", '[aria-label="Video"] button');
+  await page.click("Render a preview", "#review-panel button");
   await page.until(`${bar}?.getAttribute("aria-valuenow") === "50"`);
   finishDraft();
   await page.until(`!${bar}`);
   expect(await page.eval<string>(`${q('[role="alert"]')}?.innerText ?? ""`)).toBe("");
 
   // The other changes, each one a version and a draft on the real server.
-  const clips = `[...document.querySelectorAll('section[aria-label="Video"] [data-row="Clips"] button')]`;
+  const clips = `[...document.querySelectorAll('#review-panel [data-row="Clips"] button')]`;
   const labels = () => page.eval<string[]>(`${clips}.map((b) => b.getAttribute("aria-label"))`);
   let versions = before + 1;
   const made = async () => {
@@ -156,7 +155,7 @@ async function byHand(page: Page) {
   await page.eval(`${text}.click()`);
   await page.until(q('[data-hand="Words"]'));
   await page.eval(`${q('[data-hand="Words"]')}.select()`);
-  await page.type('section[aria-label="Video"] [data-hand="Words"]', "Hello there");
+  await page.type('#review-panel [data-hand="Words"]', "Hello there");
   await page.eval(
     `${q('[data-hand="Words"]')}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
   );
@@ -275,14 +274,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           ).not.toContain("Needs you");
 
           // The video beside the thread: nothing rendered yet, or the versions the turn saved.
-          await page.click("Video", "header button");
-          const panel = `document.querySelector('section[aria-label="Video"]')?.innerText ?? ""`;
+          await page.click("Tabs", "header button");
+          const panel = `document.querySelector('#review-panel')?.innerText ?? ""`;
           await page.until(`/Render a preview|What changed/.test(${panel})`);
           expect(await page.eval<string>(panel)).not.toMatch(GIT_WORDS);
 
           await byHand(page);
           expect(await page.eval<string>(panel)).not.toMatch(GIT_WORDS);
-          await page.click("Chat", "header button");
+          await page.click("Conversation", "header button");
 
           const before = await log();
           // The old page is marked, so the wait can't be answered by it before the reload starts.
