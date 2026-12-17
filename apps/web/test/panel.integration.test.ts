@@ -78,6 +78,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await page.eval<boolean | string>("window.flashed")).toBe(false);
   }, 30_000);
 
+  test("the loading status is there empty first and filled after, so it's read out (#558)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t1");
+    await page.until(`${PANEL}?.querySelector("video")`);
+    const status = `${PANEL}?.querySelector('[role="status"]')`;
+    expect(await page.eval<string>(`${status}?.textContent`)).toBe("");
+    // Each status added, with the text it came with: text put in it by a later change of
+    // its own is taken off, as the records are read in order. And whether it was filled.
+    await page.eval(`window.came = new Map(); window.filled = false;
+      new MutationObserver((ms) => {
+        for (const m of ms) {
+          for (const n of m.addedNodes) {
+            if (n.nodeType !== 1) continue;
+            for (const e of [n, ...n.querySelectorAll('[role="status"]')]) {
+              if (e.getAttribute("role") === "status" && !window.came.has(e)) {
+                window.came.set(e, new Set(e.childNodes));
+              }
+            }
+          }
+          const own = window.came.get(m.target);
+          if (own) for (const n of m.addedNodes) own.delete(n);
+        }
+        if (${status}?.textContent === "Loading the video") window.filled = true;
+      }).observe(document.body, { childList: true, subtree: true })`);
+    await page.eval(`location.hash = "#t2"`);
+    await page.until(`window.filled && ${PANEL}?.querySelector("video")`);
+    const full = `[...window.came.values()].some((kids) => [...kids].some((k) => k.textContent === "Loading the video"))`;
+    expect(await page.eval<boolean>(full)).toBe(false);
+    expect(await page.eval<string>(`${status}?.textContent`)).toBe("");
+  }, 30_000);
+
   test("a thread's video from its last visit can't be changed until it's fetched again (#570)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const clip = `${PANEL}?.querySelector('[data-row="Clips"] button')`;
