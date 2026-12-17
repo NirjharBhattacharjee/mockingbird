@@ -91,9 +91,11 @@ export function fakeAgents(agents: AgentInfo[]): AgentsReport {
   const rows =
     "freshFake" in globalThis
       ? []
-      : "noCostFake" in globalThis
-        ? ROWS.map(({ costUsd: _, ...r }) => r)
-        : ROWS;
+      : "costOnlyFake" in globalThis
+        ? ROWS.map((r) => ({ ...r, inputTokens: 0, outputTokens: 0, cachedTokens: 0 }))
+        : "noCostFake" in globalThis
+          ? ROWS.map(({ costUsd: _, ...r }) => r)
+          : ROWS;
   return structuredClone({
     agents: agents.map((a) => ({
       ...a,

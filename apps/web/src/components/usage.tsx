@@ -97,10 +97,12 @@ function Days({ days }: { days: UsageReport["days"] }) {
       <dl className="grid grid-cols-3 gap-2 max-sm:grid-cols-1">
         <Figure name="Last 14 days" value={count(total(sum(days)))} note="tokens" />
         <Figure name="This week" value={count(total(week))} note="tokens, the last 7 days" />
-        <Figure name="Busiest day" value={count(total(busiest))} note={dayName(busiest.day)} />
+        {total(busiest) > 0 && (
+          <Figure name="Busiest day" value={count(total(busiest))} note={dayName(busiest.day)} />
+        )}
       </dl>
       <div className="mt-5">
-        <p className="mb-1 min-h-5 text-sm" aria-live="polite" data-readout>
+        <p className="mb-1 min-h-5 text-sm" data-readout>
           {on === undefined ? (
             <span className="text-muted-foreground">
               Point at a day, or use the left and right arrow keys.
