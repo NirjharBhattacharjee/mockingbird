@@ -34,6 +34,7 @@ export const Versions = memo(function Versions(props: {
   const w = useWorkspace();
   const [asking, setAsking] = useState<Asking>();
   const [comparing, setComparing] = useState<Changed>();
+  const now = useNow();
   const busy = thread.running;
   const { replaces } = video;
 
@@ -99,6 +100,7 @@ export const Versions = memo(function Versions(props: {
               version={v}
               latest={n === 0}
               inVideo={v.id === video.inVideo}
+              now={now}
               onCompare={setComparing}
             >
               {/* The newest too, when there are changes since: going back to it saves them first. */}
@@ -197,13 +199,14 @@ function Card(props: {
   version: VersionInfo;
   latest: boolean;
   inVideo: boolean;
+  /** The list's one clock, so the rows don't each keep a timer. */
+  now: number;
   onCompare: (c: Changed) => void;
   children?: ReactNode;
 }) {
   const { version: v } = props;
   const [all, setAll] = useState(false);
   const changes = all ? v.changes : v.changes.slice(0, SHOWN);
-  const now = useNow();
   return (
     <li className="grid gap-3 rounded-lg border bg-card p-3 text-card-foreground">
       <div className="flex min-w-0 items-baseline gap-2">
@@ -211,7 +214,7 @@ function Card(props: {
         {/* The thread's own newest, and the one the video is: not always the same (#441). */}
         {props.latest && <Badge>Latest</Badge>}
         {props.inVideo && <Badge>In the video</Badge>}
-        <span className="shrink-0 text-xs text-muted-foreground">{ago(v.at, now)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{ago(v.at, props.now)}</span>
       </div>
       <ul className="grid gap-3">
         {changes.map((c, n) => (

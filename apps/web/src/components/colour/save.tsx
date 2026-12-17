@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { Ask } from "../video/versions";
 
 /** "clip 5", "clips 1 and 5", "clips 1, 2 and 5". */
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const clips = (ns: number[]) =>
   `clip${ns.length > 1 ? "s" : ""} ${ns.length > 1 ? `${ns.slice(0, -1).join(", ")} and ${ns.at(-1)}` : ns[0]}`;
 
@@ -34,7 +35,7 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
     : hand.busy
       ? "Saving…"
       : s.conflicts.length
-        ? `The agent changed ${clips(s.conflicts)} while yours was unsaved.`
+        ? `${cap(clips(s.conflicts))} changed while yours was unsaved.`
         : s.unsaved.length
           ? `Unsaved on ${clips(s.unsaved)}`
           : s.savedTime

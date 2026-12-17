@@ -2,6 +2,7 @@ import { type Bar, GRADE_DEFAULTS, type Grade, type Timeline } from "@mockingbir
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Editor } from "./editor";
 import { changed, gradeOp, same } from "./grade";
+import { typing } from "./keys";
 
 /**
  * Grades moved in the Colour tab and not saved yet (#661), per thread and
@@ -69,9 +70,14 @@ export function setDraft(thread: string, key: string, d: Draft | undefined, stor
   tell();
 }
 
-/** The grade the controls move to `g` from the saved one: a draft, or none when it's back at what's saved. */
+/**
+ * The grade the controls move to `g` from the saved one: a draft, or none
+ * when it's back at what's saved. A draft with a save out stays even then:
+ * that save will land as something else, and `settle` moves the draft back
+ * on top of it.
+ */
 export function moved(old: Draft | undefined, saved: Grade, g: Grade): Draft | undefined {
-  if (same(g, saved)) return undefined;
+  if (same(g, saved) && !old?.sent) return undefined;
   return { ...old, g: changed(g), base: old?.base ?? changed(saved) };
 }
 
@@ -90,6 +96,12 @@ export function settle(d: Draft, saved: Grade): "clear" | "keep" | "rebase" | "c
   if (d.sent && same(full(d.sent), saved)) return "rebase";
   return "conflict";
 }
+
+/** The keys of `video`'s drafts whose clip isn't in it any more, deleted by the person or the agent. */
+export const gone = (drafts: Drafts, video: string, clips: string[]) =>
+  Object.keys(drafts).filter(
+    (k) => k.startsWith(clipKey(video, "")) && !clips.includes(k.slice(video.length + 1)),
+  );
 
 /** When the thread's last save landed, while the page is open. */
 export const lastSaved = (thread: string) => savedAt.get(thread);
@@ -159,6 +171,13 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   // on from what was saved when it moved since. Not while a save is out.
   useEffect(() => {
     if (hand.busy) return;
+    // A deleted clip's draft can't be seen or discarded, and would keep closing the page asking.
+    for (const k of gone(
+      draftsOf(thread.id),
+      tl.name,
+      tl.clips.map((c) => c.id),
+    ))
+      setDraft(thread.id, k, undefined);
     for (const c of tl.clips) {
       const k = clipKey(tl.name, c.id);
       const d = draftsOf(thread.id)[k];
@@ -202,6 +221,8 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   useEffect(() => {
     const down = (ev: KeyboardEvent) => {
       if (ev.key.toLowerCase() !== "s" || !(ev.metaKey || ev.ctrlKey)) return;
+      // Not while typing (the chat), not a key already taken, and not Shift or Alt with it.
+      if (ev.shiftKey || ev.altKey || ev.defaultPrevented || typing(ev.target)) return;
       ev.preventDefault();
       last.current();
     };
@@ -228,7 +249,7 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
     everyClip: () => {
       if (!off) for (const c of tl.clips) put(c, () => g);
     },
-    /** The agent changed a clip with a draft: keep the draft over it, or take the agent's. */
+    /** A clip with a draft changed under it (the agent, or going back to a version): keep the draft over it, or take the agent's. */
     resolve: (keepMine: boolean) => {
       for (const c of conflicts) {
         const k = clipKey(tl.name, c.id);

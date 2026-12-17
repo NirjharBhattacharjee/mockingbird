@@ -104,11 +104,12 @@ function openWindow(url: string): BrowserWindow {
       ? 0
       : dialog.showMessageBoxSync(w, {
           type: "question",
-          buttons: ["Close anyway", "Stay"],
+          buttons: ["Leave anyway", "Stay"],
           defaultId: 1,
           cancelId: 1,
           message: "A grade isn't saved",
-          detail: "Closing drops it. Stay and press Save grade to keep it.",
+          detail:
+            "Closing drops it; reloading keeps it unsaved. Stay and press Save grade to keep it.",
         });
     if (go === 0) e.preventDefault();
   });

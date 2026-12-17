@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
-import { draftsOf, full, moved, setDraft, settle } from "../src/lib/grade-draft.ts";
+import { changed } from "../src/lib/grade.ts";
+import {
+  type Draft,
+  draftsOf,
+  full,
+  gone,
+  moved,
+  setDraft,
+  settle,
+} from "../src/lib/grade-draft.ts";
 
 const g = (p: Partial<Grade>): Grade => ({ ...GRADE_DEFAULTS, ...p });
 const look = g({ look: "warm-film" });
@@ -46,4 +55,23 @@ test("drafts are kept per thread in storage, and an emptied thread leaves none",
   setDraft("gd1", "Interview\nc1", undefined, s);
   expect(m.has("mockingbird:grade:gd1")).toBe(false);
   expect(draftsOf("gd1", s)).toEqual({});
+});
+
+test("a move back to what's saved while a save is out keeps the draft, and it lands on top (#671)", () => {
+  // Saved: Warm film. Both picked and saved; moved back to Warm film before that save landed.
+  const out = { g: changed(both), base: changed(look), sent: changed(both) };
+  const d = moved(out, look, look);
+  expect(d).toEqual({ g: { look: "warm-film" }, base: { look: "warm-film" }, sent: changed(both) });
+  // The save lands as both: the move back stays, moved on from what landed.
+  expect(settle(d as Draft, both)).toBe("rebase");
+});
+
+test("drafts of clips the video no longer has are gone; other videos' are left (#671)", () => {
+  const drafts = {
+    "Interview\nc1": { g: {}, base: {} },
+    "Interview\nc2": { g: {}, base: {} },
+    "Interview 2\nc9": { g: {}, base: {} },
+  };
+  expect(gone(drafts, "Interview", ["c1"])).toEqual(["Interview\nc2"]);
+  expect(gone(drafts, "Interview", ["c1", "c2"])).toEqual([]);
 });
