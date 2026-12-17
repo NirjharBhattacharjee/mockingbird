@@ -30,6 +30,13 @@ export const adoptProject = (ws: Workspace, typed: string) =>
   // With no queue to keep to, the steps always end with a project.
   reopen(ws, runSync(adoptSteps(ws, place(typed))) as WorkspaceProject);
 
+/** The server's opens under way, by their folder's `repoKey` (#642). */
+const opening = new Map<string, Promise<unknown>>();
+
+/** Whether one of two folders, given by `repoKey`, is the other or inside it. */
+const nested = (a: string, b: string) =>
+  [relative(a, b), relative(b, a)].some((r) => !/^\.\.([\\/]|$)/.test(r) && !isAbsolute(r));
+
 /**
  * `adoptProject` for the server (#638): its git runs, `add -A` of a folder that can be large
  * among them, don't hold the server's one thread, and they keep to the folder's repository's
@@ -38,9 +45,24 @@ export const adoptProject = (ws: Workspace, typed: string) =>
  */
 export async function adoptProjectAsync(ws: Workspace, typed: string): Promise<WorkspaceProject> {
   const folder = place(typed);
+  const key = repoKey(folder);
+  // An open under way of a folder this one is in, or that's in it, finishes first. Neither a
+  // project yet, git can't say they're one, and both would become projects, the outer holding
+  // the inner's `.git` (#642). Each waits only for opens that started before it.
+  const first = [...opening].filter(([k]) => nested(k, key)).map(([, p]) => p);
+  const run = Promise.allSettled(first).then(() => inQueue(ws, folder));
+  opening.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (opening.get(key) === run) opening.delete(key);
+  }
+}
+
+async function inQueue(ws: Workspace, folder: string): Promise<WorkspaceProject> {
   let queue = realpathSync.native(folder);
-  // The folder's own queue, its project's, and its own again if that project's open failed
-  // meanwhile and took its versions away. Past that, other opens keep moving it.
+  // The folder's own queue, its project's, and its own again if that project's `.git` went
+  // away meanwhile. Past that, other work keeps moving it.
   for (let pass = 0; pass < 3; pass++) {
     const p = await runInRepo(queue, adoptSteps(ws, folder, queue));
     if (typeof p !== "string") return reopen(ws, p);
@@ -142,8 +164,8 @@ function* adoptSteps(
     const top = yield* initSteps(folder);
     // Only an existing project's top differs from the folder, and finding it wrote nothing,
     if (queue !== undefined && repoKey(top) !== repoKey(queue)) {
-      // Unless that project's open failed just now and `initSteps` versioned this folder
-      // instead: the next pass, in this folder's own queue, starts it again.
+      // Unless that project's versions were taken away meanwhile and `initSteps` versioned
+      // this folder instead: the next pass, in this folder's own queue, starts it again.
       if (fresh) undo(join(real, ".git"));
       return top;
     }
