@@ -367,6 +367,11 @@ test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there
       { path: late, at: 3 },
     ]);
     expect(laid.sounds[1]).not.toHaveProperty("skip");
+    // Under half a frame left on screen: no frame to capture, so it isn't drawn or laid.
+    const sliver = { path: page, from: 2, to: 2.01, trimmed: 2 };
+    const none = await overlays([sliver], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    expect(none).toEqual({ inserts: [], sounds: [] });
+    expect(asked).toHaveLength(1);
   } finally {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
     else process.env.MOCKINGBIRD_HOME = saved;
