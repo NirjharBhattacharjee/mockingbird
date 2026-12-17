@@ -41,7 +41,7 @@ in a file at the root of `apps/daemon/src/`.
 | Colour | reference match, auto-balance, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
 | | look boards | look | moved: `motion/look.ts` | `D/motion/` |
-| Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | mcp.ts | `D/render/` |
+| Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | mcp.ts; moved: the mix, `render/mix.ts` | `D/render/` |
 | | loudness to −14 LUFS | | moved: `render/loudness.ts` | `D/render/` |
 | | music beds | music | mcp.ts | `D/render/` |
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
