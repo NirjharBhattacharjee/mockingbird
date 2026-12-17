@@ -38,7 +38,8 @@ export function oklabToLinear([L, a, b]: V3): V3 {
 }
 
 /** A display colour (0-1, as the LUT sees it) to Oklab, and back. */
-export const displayToOklab = (c: V3) => linearToOklab(c.map(toLinear) as V3);
+export const displayToOklab = (c: V3) =>
+  linearToOklab([toLinear(c[0]), toLinear(c[1]), toLinear(c[2])]);
 export const oklabToDisplay = (c: V3) => oklabToLinear(c).map(toDisplay) as V3;
 
 /** Oklab to OkLCh: lightness, chroma, hue in degrees from 0 to 360. */

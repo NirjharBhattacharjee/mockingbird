@@ -16,38 +16,11 @@ import { cdl, cdlOff } from "./cdl.ts";
 import { finishFilter } from "./finish.ts";
 import { FINISH_KEYS, type Grade, LUT_NAME } from "./index.ts";
 import { apply, DECODE, TO_709, type V3 } from "./inputs.ts";
+import { type Lut, parseCube, sample } from "./lut.ts";
 import { oklabOff, oklabStages } from "./secondary.ts";
 import { tone, toneCurve, toneOff } from "./tone.ts";
 
-/** A parsed `.cube`: `size` points a side, red changing fastest. */
-export type Lut = { size: number; data: Float64Array };
-
-export function parseCube(text: string): Lut {
-  const size = Number(text.match(/^LUT_3D_SIZE\s+(\d+)/m)?.[1]);
-  const rows = text.split("\n").filter((l) => /^\s*[-\d.]/.test(l));
-  const data = new Float64Array(rows.flatMap((l) => l.trim().split(/\s+/).map(Number)));
-  if (!(size >= 2) || data.length !== size ** 3 * 3) throw new Error("not a 3D .cube");
-  return { size, data };
-}
-
-/** `lut` at `c` (0-1 each), interpolated between its eight nearest points. */
-export function sample({ size, data }: Lut, c: V3): V3 {
-  const n = size - 1;
-  const at = c.map((v) => Math.min(n, Math.max(0, v * n)));
-  const lo = at.map((v) => Math.min(n - 1, Math.floor(v)));
-  const t = at.map((v, i) => v - (lo[i] as number));
-  const out: V3 = [0, 0, 0];
-  for (let k = 0; k < 8; k++) {
-    const d = [k & 1, (k >> 1) & 1, (k >> 2) & 1];
-    let w = 1;
-    for (let i = 0; i < 3; i++) w *= d[i] ? (t[i] as number) : 1 - (t[i] as number);
-    if (!w) continue;
-    const [r, g, b] = d.map((x, i) => (lo[i] as number) + x);
-    const p = (((b as number) * size + (g as number)) * size + (r as number)) * 3;
-    for (let i = 0 as 0 | 1 | 2; i < 3; i++) out[i] += w * (data[p + i] as number);
-  }
-  return out;
-}
+export { type Lut, parseCube, sample } from "./lut.ts";
 
 /** A curve's points, as `curveError` allows them, as a smooth function on 0-1 that never overshoots (Fritsch-Butland). */
 export function curveOf(text: string): ((x: number) => number) | undefined {
@@ -100,24 +73,46 @@ const filmic = (x: number) => (x <= 0 ? 0 : (x * (1 + x / WHITE ** 2)) / (1 + x)
 const C = [0, 1, 2] as const;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
-/** What `gradePixel` builds once a grade: each stage's function, absent when it's at its default. */
+/**
+ * What `gradePixel` builds once a grade: each stage's function, absent when it's at its
+ * default, and each channel's lift, gain, gamma and offset, so a point reads no setting
+ * by a name it has to put together (#619).
+ */
 type Stages = {
   cdl: boolean;
   tone?: (y: number) => number;
   master?: (x: number) => number;
   curves: (((x: number) => number) | undefined)[];
   oklab?: (c: V3) => V3;
+  /** The white balance gains, and 2 to the exposure. */
+  gains: V3;
+  norm: number;
+  ev: number;
+  lift: V3;
+  gain: V3;
+  gamma: V3;
+  offset: V3;
 };
 const built = new WeakMap<Grade, Stages>();
 function stagesOf(g: Grade): Stages {
   let s = built.get(g);
   if (!s) {
+    const [k, m] = [g.temperature / 100, g.tint / 100];
+    const gains: V3 = [2 ** (0.5 * k), 2 ** (-0.5 * m), 2 ** (-0.5 * k)];
+    const ch = ["R", "G", "B"] as const;
     s = {
       cdl: !cdlOff(g),
       tone: toneOff(g) ? undefined : toneCurve(g),
       master: curveOf(g.curve),
       curves: [curveOf(g.curveR), curveOf(g.curveG), curveOf(g.curveB)],
       oklab: oklabOff(g) ? undefined : oklabStages(g),
+      gains,
+      norm: 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2],
+      ev: 2 ** g.exposure,
+      lift: ch.map((c) => g.liftM + g[`lift${c}`]) as V3,
+      gain: ch.map((c) => g.gainM * g[`gain${c}`]) as V3,
+      gamma: ch.map((c) => g.gammaM * g[`gamma${c}`]) as V3,
+      offset: ch.map((c) => g.offsetM + g[`offset${c}`]) as V3,
     };
     built.set(g, s);
   }
@@ -136,61 +131,52 @@ function stagesOf(g: Grade): Stages {
  */
 export function gradePixel(rgb: V3, g: Grade, look?: Lut, lib?: Lut): V3 {
   const st = stagesOf(g);
-  let c: V3 = [...rgb];
+  // Loops over one array, never `map`: a 65-point bake is 274,625 points (#619).
+  let c: V3 = [rgb[0], rgb[1], rgb[2]];
   const log = g.input !== "rec709";
   const light = g.exposure !== 0 || g.temperature !== 0 || g.tint !== 0;
   if (log || light) {
-    if (g.input === "rec709") c = c.map((v) => v ** 2.4) as V3;
+    if (g.input === "rec709") for (const i of C) c[i] **= 2.4;
     else {
       const decode = DECODE[g.input];
-      c = apply(TO_709[g.input], c.map(decode) as V3);
+      c = apply(TO_709[g.input], [decode(c[0]), decode(c[1]), decode(c[2])]);
     }
-    if (light) {
-      const [k, m] = [g.temperature / 100, g.tint / 100];
-      const gains: V3 = [2 ** (0.5 * k), 2 ** (-0.5 * m), 2 ** (-0.5 * k)];
-      const norm = 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2];
-      c = C.map((i) => (c[i] * gains[i] * 2 ** g.exposure) / norm) as V3;
-    }
-    c = c.map((v) => (log ? filmic(v) : Math.max(0, v)) ** (1 / 2.4)) as V3;
+    if (light) for (const i of C) c[i] = (c[i] * st.gains[i] * st.ev) / st.norm;
+    for (const i of C) c[i] = (log ? filmic(c[i]) : Math.max(0, c[i])) ** (1 / 2.4);
   }
   if (st.cdl) c = cdl(c, g);
-  const ch = ["R", "G", "B"] as const;
-  c = C.map((i) => {
+  for (const i of C) {
     let v = c[i];
-    const lift = g.liftM + g[`lift${ch[i]}`];
-    const gain = g.gainM * g[`gain${ch[i]}`];
-    const gamma = g.gammaM * g[`gamma${ch[i]}`];
-    const offset = g.offsetM + g[`offset${ch[i]}`];
+    const [lift, gain, gamma, offset] = [st.lift[i], st.gain[i], st.gamma[i], st.offset[i]];
     if (lift) v += lift * (1 - v);
     if (gain !== 1) v *= gain;
     if (gamma !== 1 && v > 0) v **= 1 / gamma;
     if (offset) v += offset;
     if (g.contrast !== 1) v = (v - g.pivot) * g.contrast + g.pivot;
-    return v;
-  }) as V3;
+    c[i] = v;
+  }
   if (st.tone) c = tone(c, st.tone);
   const { master, curves } = st;
-  if (master || curves.some(Boolean))
-    c = C.map((i) => {
+  if (master || curves[0] || curves[1] || curves[2])
+    for (const i of C) {
       const v = master ? master(clamp(c[i])) : c[i];
       const f = curves[i];
-      return f ? f(clamp(v)) : v;
-    }) as V3;
+      c[i] = f ? f(clamp(v)) : v;
+    }
   if (st.oklab) c = st.oklab(c);
   if (g.saturation !== 1) {
     const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    c = c.map((v) => y + g.saturation * (v - y)) as V3;
+    for (const i of C) c[i] = y + g.saturation * (c[i] - y);
   }
-  c = c.map(clamp) as V3;
-  for (const [lut, mix] of [
-    [lib, g.lutMix],
-    [look, g.lookMix],
-  ] as const)
-    if (lut && mix) {
-      const l = sample(lut, c);
-      c = C.map((i) => c[i] + mix * (l[i] - c[i])) as V3;
-    }
+  for (const i of C) c[i] = clamp(c[i]);
+  if (lib && g.lutMix) mix(c, sample(lib, c), g.lutMix);
+  if (look && g.lookMix) mix(c, sample(look, c), g.lookMix);
   return c;
+}
+
+/** `c` moved `amount` of the way to `to`. */
+function mix(c: V3, to: V3, amount: number): void {
+  for (const i of C) c[i] = c[i] + amount * (to[i] - c[i]);
 }
 
 /** `g` as a `.cube`'s text, `size` points a side; `lib` is its library LUT, read. */
@@ -199,14 +185,15 @@ export function cube(g: Grade, look?: Lut, size = 33, lib?: Lut): string {
   const n = size - 1;
   for (let b = 0; b <= n; b++)
     for (let gr = 0; gr <= n; gr++)
-      for (let r = 0; r <= n; r++)
-        lines.push(
-          gradePixel([r / n, gr / n, b / n], g, look, lib)
-            .map((v) => v.toFixed(6))
-            .join(" "),
-        );
+      for (let r = 0; r <= n; r++) {
+        const [x, y, z] = gradePixel([r / n, gr / n, b / n], g, look, lib);
+        lines.push(`${fixed(x)} ${fixed(y)} ${fixed(z)}`);
+      }
   return `${lines.join("\n")}\n`;
 }
+
+/** `v.toFixed(6)`, with the clipped ends (every clipped channel) said at once. */
+const fixed = (v: number) => (v === 0 ? "0.000000" : v === 1 ? "1.000000" : v.toFixed(6));
 
 /** `.cube`s read this process, by the hash of their text. */
 const parsed = new Map<string, Lut>();
