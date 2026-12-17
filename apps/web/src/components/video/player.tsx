@@ -59,6 +59,9 @@ export function Player(props: {
     state.rendering ??
     (asked.busy && render ? { video: render, ...(full && { full: true }) } : undefined);
   const failed = asked.error ?? state.failed;
+  // The full video can be stopped once the server has it (#567); a preview is over in moments.
+  const stop =
+    state.rendering?.full && (() => void w.t.stopRender(thread.id).catch(() => undefined));
   const dir = w.state.projects.find((p) => p.id === thread.project)?.dir;
   // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
   const playingKey = shown && shown.url + shown.name;
@@ -105,8 +108,12 @@ export function Player(props: {
     // what the box said moves under it.
     const still = !none && !!graded.graded;
     const progress = making ? (
-      <span className="grid h-8 content-center gap-1.5 text-xs max-lg:h-10 pointer-coarse:h-10">
-        <Making {...making} bar={still ? "w-40 bg-muted" : "w-40 bg-neutral-700"} />
+      <span className="grid min-h-8 content-center gap-1.5 text-xs max-lg:min-h-10 pointer-coarse:min-h-10">
+        <Making
+          {...making}
+          stop={stop || undefined}
+          bar={still ? "w-40 bg-muted" : "w-40 bg-neutral-700"}
+        />
       </span>
     ) : (
       render && (
@@ -191,7 +198,7 @@ export function Player(props: {
       <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {making ? (
           // The bar sits in the gap between the player and this row.
-          <Making {...making} bar="absolute inset-x-0 -top-1.5 bg-muted" />
+          <Making {...making} stop={stop || undefined} bar="absolute inset-x-0 -top-1.5 bg-muted" />
         ) : (
           <>
             <span className="font-medium text-foreground">{kindSaid(shown)}</span>
@@ -269,16 +276,40 @@ function Graded(props: {
   );
 }
 
-/** A draft or the full video on its way: what it's doing, and a slim bar with the percent once the server knows it. */
-function Making({ fraction, full, bar }: Rendering & { bar: string }) {
+/**
+ * A draft or the full video on its way: what it's doing, and a slim bar with the percent once the
+ * server knows it. `stop` stops it; a change made by hand meanwhile shows once it's done (#567).
+ */
+function Making({
+  fraction,
+  full,
+  queued,
+  bar,
+  stop,
+}: Rendering & { bar: string; stop?: () => void }) {
   const pct =
     fraction === undefined ? undefined : Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   const what = full ? "Making the full video" : "Making a preview";
   return (
     <>
-      <span className="truncate">
-        {what}
-        {pct !== undefined && `, ${pct}%`}
+      <span className="flex min-w-0 items-center gap-2">
+        {/* The sentence about a waiting change is read whole, so it wraps. */}
+        <span className={queued ? "text-pretty" : "truncate"}>
+          {what}
+          {pct !== undefined && `, ${pct}%`}
+          {queued && ". Your change will show when the render finishes."}
+        </span>
+        {stop && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-6 shrink-0 px-2 text-xs max-lg:h-10 pointer-coarse:h-10"
+            aria-label="Stop making the full video"
+            onClick={stop}
+          >
+            Stop
+          </Button>
+        )}
       </span>
       <span
         role="progressbar"

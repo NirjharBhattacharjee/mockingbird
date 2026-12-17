@@ -112,80 +112,107 @@ export function drafts(
 ) {
   /** One draft a thread at most. */
   const running = new Map<string, Running>();
+  /** A thread's draft waiting for its full video to be made (#567): the newest change's. */
+  const queued = new Map<string, { dir: string; video: { name: string; file: string } }>();
   let closing = false;
+
+  /** The render on its way in a thread, as the page is told it. */
+  const said = (r: Running): Rendering => ({
+    video: r.video,
+    ...(r.fraction !== undefined && { fraction: r.fraction }),
+    ...(r.full && { full: true as const }),
+    ...(r.queued && { queued: true as const }),
+  });
+
+  /** Starts the draft waiting in `thread`, if there is one. */
+  const next = (thread: string) => {
+    const q = queued.get(thread);
+    queued.delete(thread);
+    if (q) start(thread, q.dir, q.video);
+  };
+
+  /**
+   * Starts a draft of `video` in the thread at `dir`, in place of one already on its way there.
+   * `full`: the full video instead (#427), copied once done to the folder the project `full.project`
+   * is in then, not when it started. A draft asked for while the full video is made waits for it,
+   * and the page is told it will (#567): a change made by hand doesn't stop the full video.
+   */
+  function start(
+    thread: string,
+    dir: string,
+    video: { name: string; file: string },
+    full?: { project: string },
+  ): void {
+    if (closing) return; // the server is stopping, and nothing would be left to end this one
+    const before = running.get(thread);
+    if (before?.full && !full) {
+      queued.set(thread, { dir, video });
+      before.queued = true;
+      ctx.publish(thread, { type: "render", thread, ...said(before) });
+      return;
+    }
+    const whole = full && { full: true as const };
+    const say = (m: { fraction?: number; done?: true; error?: string }) =>
+      ctx.publish(thread, {
+        ...{ type: "render", thread, video: video.name, ...whole },
+        ...(mine.queued && !m.done && { queued: true }),
+        ...m,
+      });
+    // The one before is gone, with what it left, before this one's engine starts.
+    const gone = Promise.resolve(running.get(thread)?.stop()).catch(() => {});
+    const mine: Running = { video: video.name, ...whole, stop: () => gone };
+    const current = () => running.get(thread) === mine;
+    running.set(thread, mine);
+    say({});
+    let sent = 0;
+    const progress = (f: number) => {
+      const fraction = Math.min(1, Math.max(0, f));
+      if (!current() || !(fraction > (mine.fraction ?? -1))) return;
+      mine.fraction = fraction;
+      if (Date.now() - sent < EVERY) return;
+      sent = Date.now();
+      say({ fraction });
+    };
+    gone
+      .then(() => {
+        if (!current()) return; // another took its place, or the server is closing
+        const engine = ctx.servers.mockingbird;
+        if (!engine) throw new Error("no engine to render with");
+        const draft = startDraft({ engine, dir, file: video.file, full: !!full, progress });
+        mine.stop = draft.stop;
+        return draft.done;
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => ({ error }),
+      )
+      .then((failed) => {
+        if (!current()) return; // stopped: it says nothing more
+        running.delete(thread);
+        // The newest preview of each video is all that's kept (#426). Not while the agent
+        // works there: its own preview may be on its way. Opening the thread clears them later.
+        if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
+        if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell);
+        say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
+        next(thread);
+      });
+  }
 
   return {
     rendering(thread: string): Rendering | undefined {
       const r = running.get(thread);
-      return (
-        r && {
-          video: r.video,
-          ...(r.fraction !== undefined && { fraction: r.fraction }),
-          ...(r.full && { full: true as const }),
-        }
-      );
+      return r && said(r);
     },
 
-    /**
-     * Starts a draft of `video` in the thread at `dir`, in place of one already on its way there.
-     * `full`: the full video instead (#427), copied once done to the folder the project `full.project`
-     * is in then, not when it started.
-     */
-    start(
-      thread: string,
-      dir: string,
-      video: { name: string; file: string },
-      full?: { project: string },
-    ): void {
-      if (closing) return; // the server is stopping, and nothing would be left to end this one
-      const whole = full && { full: true as const };
-      const say = (m: { fraction?: number; done?: true; error?: string }) =>
-        ctx.publish(thread, { type: "render", thread, video: video.name, ...whole, ...m });
-      // The one before is gone, with what it left, before this one's engine starts.
-      const gone = Promise.resolve(running.get(thread)?.stop()).catch(() => {});
-      const mine: Running = { video: video.name, ...whole, stop: () => gone };
-      const current = () => running.get(thread) === mine;
-      running.set(thread, mine);
-      say({});
-      let sent = 0;
-      const progress = (f: number) => {
-        const fraction = Math.min(1, Math.max(0, f));
-        if (!current() || !(fraction > (mine.fraction ?? -1))) return;
-        mine.fraction = fraction;
-        if (Date.now() - sent < EVERY) return;
-        sent = Date.now();
-        say({ fraction });
-      };
-      gone
-        .then(() => {
-          if (!current()) return; // another took its place, or the server is closing
-          const engine = ctx.servers.mockingbird;
-          if (!engine) throw new Error("no engine to render with");
-          const draft = startDraft({ engine, dir, file: video.file, full: !!full, progress });
-          mine.stop = draft.stop;
-          return draft.done;
-        })
-        .then(
-          () => undefined,
-          (error: unknown) => ({ error }),
-        )
-        .then((failed) => {
-          if (!current()) return; // stopped: it says nothing more
-          running.delete(thread);
-          // The newest preview of each video is all that's kept (#426). Not while the agent
-          // works there: its own preview may be on its way. Opening the thread clears them later.
-          if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
-          if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell);
-          say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
-        });
-    },
+    start,
 
     /**
      * A draft of `video` after a change to it. One with no clips left has
      * nothing to preview, which the page says: a draft would only fail and
-     * say it again, as an error (#569). So the draft on its way stops, and
-     * none takes its place. The change is saved by now: a project that can't be
-     * read back just gets no draft.
+     * say it again, as an error (#569). So the preview on its way stops, and
+     * none takes its place. A full video being made keeps going (#567): only
+     * the preview waiting for it is dropped. The change is saved by now: a
+     * project that can't be read back just gets no draft.
      */
     after(thread: string, dir: string, video: { name: string; file: string }): void {
       let clips: number;
@@ -194,26 +221,36 @@ export function drafts(
       } catch {
         return;
       }
-      if (clips) this.start(thread, dir, video);
-      else void this.stop(thread);
+      if (clips) return start(thread, dir, video);
+      const r = running.get(thread);
+      if (!r?.full) return void this.stop(thread);
+      queued.delete(thread);
+      if (!r.queued) return;
+      delete r.queued;
+      ctx.publish(thread, { type: "render", thread, ...said(r) });
     },
 
     /**
-     * Ends the thread's draft and waits for what it left to be cleared. An
-     * agent's turn is about to start there, and its renders are told from a
-     * killed draft's leftovers only by which came first.
+     * Ends the thread's draft and waits for what it left to be cleared, a
+     * half-made video included. An agent's turn is about to start there, and
+     * its renders are told from a killed draft's leftovers only by which came
+     * first. `then`: the user stopped it, and a draft waiting for it starts.
      */
-    async stop(thread: string): Promise<void> {
+    async stop(thread: string, then = false): Promise<void> {
+      if (!then) queued.delete(thread);
       const r = running.get(thread);
-      if (!r) return;
-      running.delete(thread);
-      ctx.publish(thread, { type: "render", thread, video: r.video, done: true });
-      await Promise.resolve(r.stop()).catch(() => {});
+      if (r) {
+        running.delete(thread);
+        ctx.publish(thread, { type: "render", thread, video: r.video, done: true });
+        await Promise.resolve(r.stop()).catch(() => {});
+      }
+      if (then) next(thread);
     },
 
     /** Ends every draft, and waits for them to be gone, for at most `ms`. None starts after. */
     async close(ms = 2000): Promise<void> {
       closing = true;
+      queued.clear();
       const all = [...running.values()];
       running.clear();
       await Promise.race([Promise.allSettled(all.map(async (r) => r.stop())), Bun.sleep(ms)]);

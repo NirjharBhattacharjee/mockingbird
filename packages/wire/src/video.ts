@@ -40,7 +40,8 @@ export type ThreadVideo = {
 };
 
 /** A draft, or the `full` video (#427), on its way: which video, and how far along from 0 to 1. */
-export type Rendering = { video: string; fraction?: number; full?: true };
+/** `queued`: a change made by hand waits for the full video to be made, and its preview shows after (#567). */
+export type Rendering = { video: string; fraction?: number; full?: true; queued?: true };
 
 /** A rendered file: `draft` is a half-size preview, `video` the video it's of if known (#387). */
 export type Output = {

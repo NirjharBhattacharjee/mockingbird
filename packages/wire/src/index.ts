@@ -26,6 +26,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   POST /api/threads/:id/keep          {}              → {}
  *   POST /api/threads/:id/edit          HandEdit        → {}
  *   POST /api/threads/:id/render        RenderDraft     → {}
+ *   POST /api/threads/:id/stop-render   {}              → {}: stops the full video being made
  *   GET  /api/projects/:id/library      → Library
  *   POST /api/projects/:id/library      ImportFiles     → { files: Imported[] }
  *   POST /api/projects/:id/library/remove or /rename   LibraryFile → {}
@@ -194,6 +195,7 @@ export type ServerMessage =
       video: string;
       full?: true;
       fraction?: number;
+      queued?: true;
       done?: true;
       error?: string;
     }
