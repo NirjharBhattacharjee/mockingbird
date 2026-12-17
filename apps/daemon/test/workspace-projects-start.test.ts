@@ -3,12 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync }
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { newThread } from "@mockingbird/versions";
-import {
-  adoptProject,
-  createProject,
-  threadsHome,
-  workspaceDb,
-} from "../src/workspace/projects.ts";
+import { adoptProject } from "../src/workspace/adopt.ts";
+import { createProject, threadsHome, workspaceDb } from "../src/workspace/projects.ts";
 
 /** Starting a project and its first threads, as the QA pass of #559 found them broken. */
 

@@ -73,10 +73,12 @@ export const projectId = (dir: string) => runSync(projectIdSteps(dir));
  * Makes a copy of a project folder its own project: a new id, and none of
  * the original's threads, which the copied `.git` still listed. Returns the id.
  */
-export function ownCopy(dir: string): string {
+export const ownCopy = (dir: string) => runSync(ownCopySteps(dir));
+
+export function* ownCopySteps(dir: string): Steps<string> {
   rmSync(join(dir, ".git", "worktrees"), { recursive: true, force: true });
   const id = randomBytes(4).toString("hex");
-  must(dir, ["config", "mockingbird.id", id]);
+  yield* mustSteps(dir, ["config", "mockingbird.id", id]);
   return id;
 }
 

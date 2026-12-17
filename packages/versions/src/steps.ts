@@ -1,3 +1,6 @@
+import { realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+
 /**
  * git work written once and run two ways (#629). A chain of git runs is a generator that
  * yields each command and is handed its result: `runSync` runs them in turn for the
@@ -98,4 +101,45 @@ export async function runAsync<T>(steps: Steps<T>): Promise<T> {
     s = steps.next(r);
   }
   return s.value;
+}
+
+/**
+ * A repository's folder as one key: its real path, case-folded and in one Unicode form, so two
+ * spellings of one folder are one key. A folder not made yet is its nearest made parent's, with
+ * the rest joined on. ponytail: folded on every file system; where case matters, two folders
+ * whose names differ only in case just wait for each other.
+ */
+export function repoKey(dir: string): string {
+  const real = (d: string): string => {
+    try {
+      return realpathSync.native(d);
+    } catch {
+      const up = dirname(d);
+      return up === d ? d : join(real(up), basename(d));
+    }
+  };
+  return real(resolve(dir)).normalize("NFC").toLowerCase();
+}
+
+/** The last run queued for each repository, by `repoKey`. */
+const queued = new Map<string, Promise<void>>();
+
+/**
+ * `runAsync`, once every run queued before it for the same repository has finished (#638). The
+ * server's async git work on a repository goes through here, so two requests' runs in one
+ * repository never interleave. The command line and the MCP tools are other processes, and
+ * git's index lock (`retry`) is what keeps them apart.
+ */
+export function runInRepo<T>(dir: string, steps: Steps<T>): Promise<T> {
+  const key = repoKey(dir);
+  const run = (queued.get(key) ?? Promise.resolve()).then(() => runAsync(steps));
+  const done = run.then(
+    () => {},
+    () => {},
+  );
+  queued.set(key, done);
+  void done.then(() => {
+    if (queued.get(key) === done) queued.delete(key);
+  });
+  return run;
 }

@@ -13,6 +13,7 @@ import type {
   Thread,
   ThreadChange,
 } from "@mockingbird/wire";
+import { adoptProjectAsync } from "./adopt.ts";
 import { type AgentsView, describe } from "./agents.ts";
 import { choices } from "./choices.ts";
 import { frame } from "./composed.ts";
@@ -23,7 +24,7 @@ import { files } from "./files.ts";
 import { lutOf } from "./grade.ts";
 import { hand, type Probe } from "./hand.ts";
 import { prefs } from "./prefs.ts";
-import { adoptProject, createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
+import { createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
 import { sideChat } from "./side-chat.ts";
@@ -119,7 +120,7 @@ export function api(
       const was = ws.projects(true);
       const p =
         "folder" in n && str(n.folder)
-          ? adoptProject(ws, n.folder)
+          ? await adoptProjectAsync(ws, n.folder)
           : "name" in n && str(n.name)
             ? await createProjectAsync(ws, n.name)
             : undefined;
