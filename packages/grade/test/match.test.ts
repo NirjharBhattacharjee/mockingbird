@@ -208,7 +208,7 @@ describe("modes, strength and what's kept", () => {
       const [first, slow] = time(1);
       const kept = structuredClone(first);
       first.notes.push("changed by a caller");
-      first.checks.length = 0;
+      first.checks.maxSlope = -1;
       const [half, fast] = time(0.5);
       const [again] = time(1);
       expect(fast).toBeLessThan(slow / 3);
