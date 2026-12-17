@@ -12,11 +12,11 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-test("a new project's settings read back as set, a path with quotes or backslashes too", () => {
+test("a new project's settings read back as set, a path with quotes, line breaks or backslashes too", () => {
   const parent = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-init-")));
   dirs.push(parent);
-  // Windows has no quote in a folder name; its paths' own backslashes are the case there.
-  const name = process.platform === "win32" ? "Film" : 'my "best" film';
+  // Windows has no quote or line break in a folder name; its paths' own backslashes are the case there.
+  const name = process.platform === "win32" ? "Film" : 'my "best"\nfilm';
   const dir = join(parent, name);
   mkdirSync(dir);
   const top = initProject(dir);

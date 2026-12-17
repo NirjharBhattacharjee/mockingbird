@@ -70,8 +70,9 @@ export function initProject(dir: string): string {
   // Local identity, no signing and none of the user's global hooks, so a
   // save never stops to ask for a key or fails a message rule. Written to the
   // config file in one go, not a git run each (#570). A value is quoted, with
-  // its backslashes doubled, as git reads a Windows path back.
-  const quoted = (v: string) => `"${v.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  // its backslashes doubled and a line break written as \n, as git reads it back.
+  const quoted = (v: string) =>
+    `"${v.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n")}"`;
   appendFileSync(
     join(real, ".git", "config"),
     [
