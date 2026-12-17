@@ -244,26 +244,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     expect(await page.eval<string>(`document.activeElement.id`)).toBe("message");
   }, 30_000);
 
-  test("the edges at their limits together still leave the conversation and its message box (#570)", async () => {
-    const saved = { layout: { side: 480, review: 0.7, dock: true, dockHeight: 4000 } };
-    const page = await open({ width: 1200, height: 700 }, JSON.stringify(saved));
-    await page.until(`document.querySelector("#dock")?.offsetHeight > 0`);
-    const column = `document.querySelector("#message").closest(".lg\\\\:col-start-1")`;
-    expect(await page.eval<number>(`${column}.offsetWidth`)).toBeGreaterThanOrEqual(320);
-    expect(await page.eval<number>(`${column}.offsetHeight`)).toBeGreaterThanOrEqual(240);
-    // The message box is whole, above the dock.
-    const box = await page.eval<number>(
-      `document.querySelector("#message").closest("form").getBoundingClientRect().bottom`,
-    );
-    expect(box).toBeLessThanOrEqual(
-      await page.eval<number>(`document.querySelector("#dock").getBoundingClientRect().top`),
-    );
-    // A drag can't take them either.
-    await drag(page, PANEL, -1000);
-    expect(await page.eval<number>(`${column}.offsetWidth`)).toBeGreaterThanOrEqual(320);
-    await drag(page, DOCK, 0, -1000);
-    expect(await page.eval<number>(`${column}.offsetHeight`)).toBeGreaterThanOrEqual(240);
-  }, 30_000);
+  // A narrow main area (1024 px less a 480 px sidebar) and a window short of both least heights too.
+  test.each([
+    [1200, 700],
+    [1024, 700],
+    [1200, 450],
+  ])(
+    "the edges at their limits together still leave the conversation and its message box at %ix%i (#570)",
+    async (width, height) => {
+      const saved = { layout: { side: 480, review: 0.7, dock: true, dockHeight: 4000 } };
+      const page = await open({ width, height }, JSON.stringify(saved));
+      await page.until(`document.querySelector("#dock")?.offsetHeight > 0`);
+      const column = `document.querySelector("#message").closest(".lg\\\\:col-start-1")`;
+      expect(await page.eval<number>(`${column}.offsetWidth`)).toBeGreaterThanOrEqual(320);
+      expect(await page.eval<number>(`${column}.offsetHeight`)).toBeGreaterThanOrEqual(240);
+      // The message box is whole, above the dock.
+      const box = await page.eval<number>(
+        `document.querySelector("#message").closest("form").getBoundingClientRect().bottom`,
+      );
+      expect(box).toBeLessThanOrEqual(
+        await page.eval<number>(`document.querySelector("#dock").getBoundingClientRect().top`),
+      );
+      // A drag can't take them either.
+      await drag(page, PANEL, -1000);
+      expect(await page.eval<number>(`${column}.offsetWidth`)).toBeGreaterThanOrEqual(320);
+      await drag(page, DOCK, 0, -1000);
+      expect(await page.eval<number>(`${column}.offsetHeight`)).toBeGreaterThanOrEqual(240);
+    },
+    30_000,
+  );
 
   /** The panel's width with the window `px` wide: 42% of the main area would be under its 360 px floor. */
   const panelAt = async (px: number) => {

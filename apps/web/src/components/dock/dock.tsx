@@ -3,8 +3,8 @@ import { type CSSProperties, type ReactNode, useRef } from "react";
 import {
   colourTall,
   DOCK,
+  dockBounds,
   dockHeightOf,
-  dockMost,
   type Layout,
   type SetLayout,
   TABS,
@@ -65,10 +65,7 @@ export function Dock(props: { layout: Layout; set: SetLayout; className?: string
             controls="dock"
             className="absolute inset-x-0 -top-1"
             size={() => box.current?.offsetHeight ?? layout.dockHeight}
-            bounds={() => [
-              DOCK.min,
-              dockMost(box.current?.parentElement?.clientHeight ?? innerHeight),
-            ]}
+            bounds={() => dockBounds(box.current?.parentElement?.clientHeight ?? innerHeight)}
             live={(px) => box.current?.style.setProperty("--dock-h", `${px}px`)}
             commit={(px) => set({ dockHeight: px })}
             reset={() => set({ dockHeight: DOCK.initial })}

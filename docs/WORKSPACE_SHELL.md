@@ -13,8 +13,8 @@ At 1024 px and wider:
 | Part | Default | Range | Closed |
 |---|---|---|---|
 | List (`#sidebar`) | 288 px | 220 to 480 px | a 48 px rail: the bird (unfolds it), New project, Open a folder, Settled threads, Agents, Settings |
-| Video panel (`#review-panel`) | 42% of the main area | 360 px (at most half the area) to 70%, leaving the conversation 320 px | hidden by Hide video |
-| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window, leaving the conversation 240 px above it | folded to nothing, and can't be tabbed into |
+| Video panel (`#review-panel`) | 42% of the main area | 360 px to 70%, leaving the conversation 320 px (a narrower area gives the panel less) | hidden by Hide video |
+| Dock (`#dock`) | 320 px, closed at first; on the Colour tab 460 px (at most 52% of the window) until it's dragged | 180 px to 70% of the window, leaving the conversation 240 px above it (a shorter window gives the dock less) | folded to nothing, and can't be tabbed into |
 
 The main area is a grid: the conversation and the video panel side by
 side, the dock under both. The edges' limits are set together (#570): the

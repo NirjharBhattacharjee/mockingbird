@@ -23,17 +23,21 @@ export const CONVERSATION = { width: 320, height: 240 };
 
 /** The video panel's least and most widths in a main area `w` px wide. */
 export function reviewBounds(w: number): [number, number] {
-  const lo = Math.min(REVIEW.min, w / 2);
-  return [lo, Math.max(lo, Math.min(w * REVIEW.max, w - CONVERSATION.width))];
+  const room = Math.max(0, w - CONVERSATION.width);
+  const lo = Math.min(REVIEW.min, room);
+  return [lo, Math.max(lo, Math.min(w * REVIEW.max, room))];
 }
 
 /** The same as the CSS width of the video panel's column, from its share of the area. */
 export const reviewWidth = (share: number) =>
-  `clamp(min(${REVIEW.min}px, 50%), ${share * 100}%, min(${REVIEW.max * 100}%, 100% - ${CONVERSATION.width}px))`;
+  `clamp(min(${REVIEW.min}px, max(0px, 100% - ${CONVERSATION.width}px)), ${share * 100}%, min(${REVIEW.max * 100}%, 100% - ${CONVERSATION.width}px))`;
 
-/** The dock's most height, in px, under a main area `h` px tall. */
-export const dockMost = (h: number) =>
-  Math.max(DOCK.min, Math.min(innerHeight * DOCK.max, h - CONVERSATION.height));
+/** The dock's least and most heights, in px, under a main area `h` px tall. */
+export function dockBounds(h: number): [number, number] {
+  const room = Math.max(0, h - CONVERSATION.height);
+  const lo = Math.min(DOCK.min, room);
+  return [lo, Math.max(lo, Math.min(innerHeight * DOCK.max, room))];
+}
 
 /** How far an arrow key moves a focused edge. */
 export const STEP = 16;
