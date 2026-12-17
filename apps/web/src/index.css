@@ -80,19 +80,19 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1); /* leaving */
 
   /* Sizes, on a 4 px grid. */
-  --control-dense: 28px; /* in the dock and the sidebar */
+  --control-dense: 32px; /* in the dock and the sidebar */
   --control: 32px;
   --control-coarse: 44px;
-  --tabs: 32px;
+  --tabs: 40px;
   --rail: 48px;
-  --pad: 12px;
+  --pad: 16px;
   --edge: 8px; /* an edge's grab area; it draws 1 px */
 
-  /* Type: fixed sizes. Labels are uppercase with 0.04em tracking. */
-  --text-label: 11px;
-  --text-secondary: 12px;
-  --text-panel: 13px;
-  --text-chat: 14px;
+  /* Type: fixed sizes. Labels are in sentence case, like the rest. */
+  --text-label: 12px;
+  --text-secondary: 13px;
+  --text-panel: 14px;
+  --text-chat: 15px;
   --text-title: 16px;
   --text-welcome: 20px;
 }
@@ -108,6 +108,8 @@
 
 @theme inline {
   --font-sans: var(--font-ui);
+  /* text-xs is the small text, so its uses follow the token. */
+  --text-xs: var(--text-secondary);
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -158,6 +160,20 @@ body {
 
 * {
   border-color: var(--border);
+  /* Thin scrollbars in the theme's colours. Chrome uses these two; the rules below are for older engines. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--input);
+  border-radius: 8px;
 }
 
 /* The shell's edges, dock and tabs. In a layer, so a utility on the element wins. */

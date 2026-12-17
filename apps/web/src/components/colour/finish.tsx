@@ -61,7 +61,7 @@ export function Finish(props: {
       {GROUPS.map((group) => (
         <div key={group.name} className="grid w-[19rem] max-w-full content-start gap-1">
           <h4
-            className="text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground"
+            className="text-(length:--text-label) font-medium text-muted-foreground"
             title={GRADE_ABOUT[group.rows[0]?.[0] ?? "grain"]}
           >
             {group.name}

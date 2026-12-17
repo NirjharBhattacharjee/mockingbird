@@ -170,7 +170,7 @@ export function CurveEditor(props: {
               setSel(0);
             }}
             className={cn(
-              "flex h-6 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground transition-colors duration-(--dur-1) hover:bg-accent hover:text-foreground",
+              "flex h-6 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-1 text-(length:--text-label) font-medium text-muted-foreground transition-colors duration-(--dur-1) hover:bg-accent hover:text-foreground",
               ch === c.k && "bg-accent text-foreground",
             )}
           >

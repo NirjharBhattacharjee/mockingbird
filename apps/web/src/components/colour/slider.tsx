@@ -77,7 +77,7 @@ export function Slider(props: {
     >
       <span
         className={cn(
-          "truncate text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground",
+          "truncate text-(length:--text-label) font-medium text-muted-foreground",
           props.bare && "sr-only",
         )}
       >

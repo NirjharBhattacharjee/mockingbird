@@ -185,7 +185,7 @@ export function Wheel(props: {
 
   return (
     <div className="grid w-[9.5rem] shrink-0 justify-items-center gap-1.5">
-      <span className="text-(length:--text-label) font-medium uppercase tracking-[0.04em] text-muted-foreground">
+      <span className="text-(length:--text-label) font-medium text-muted-foreground">
         {NAMES[name]}
       </span>
       <Puck
