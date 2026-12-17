@@ -17,6 +17,8 @@ export type History = {
   keeping: Keeping;
   /** The thread's version that the project's video is now, if one is. */
   inVideo?: string;
+  /** How many versions there are, when `list` doesn't hold them all (#568). */
+  count?: number;
 };
 
 /**
@@ -32,18 +34,30 @@ export function state(dir: string): string | undefined {
   return r.exitCode === 0 && out.includes("# branch.oid ") ? out : undefined;
 }
 
-/** `limit` is how many versions are listed. */
+/** How many versions `dir` has, or undefined when git can't say. */
+function count(dir: string): number | undefined {
+  const r = Bun.spawnSync(
+    ["git", "--no-optional-locks", "-C", dir, "rev-list", "--count", "HEAD"],
+    {
+      stdin: "ignore",
+      stderr: "ignore",
+    },
+  );
+  return r.exitCode === 0 ? Number(r.stdout.toString().trim()) || undefined : undefined;
+}
+
+/** `limit` is how many versions are listed, unless a call asks for more (#568). */
 export function histories(limit: number, said = state) {
   // ponytail: a deleted thread's entry stays until the server stops; a few hundred bytes each.
   const kept = new Map<string, { key: string; value: History }>();
-  return (id: string, dir: string, project?: string): History => {
+  return (id: string, dir: string, project?: string, listed = limit): History => {
     // Everything the answer is made from: both folders' latest version and unsaved work.
     // What git couldn't say is no state to keep an answer under, so none is kept then.
     let mine: string | undefined;
     const now = () => {
       const all = [said(dir), project ? said(project) : ""];
       mine = all[0];
-      return all.includes(undefined) ? undefined : JSON.stringify([dir, project, ...all]);
+      return all.includes(undefined) ? undefined : JSON.stringify([dir, project, listed, ...all]);
     };
     const key = now();
     // Unsaved work as that run said it: any line that isn't one of its `#` headers.
@@ -59,7 +73,9 @@ export function histories(limit: number, said = state) {
     } catch {
       // Without a project to compare with there's nothing to keep.
     }
-    const value = { list: versions(dir, limit), dirty, ...k };
+    const list = versions(dir, listed);
+    const more = list.length < listed ? undefined : count(dir);
+    const value = { list, dirty, ...k, ...(more !== undefined && { count: more }) };
     // Kept only if git says the same again and the unsaved work read in between agrees with
     // it: then the agent's own engine changed nothing while the answer was read, and it's of
     // the state it's kept under.

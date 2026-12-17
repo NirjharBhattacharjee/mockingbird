@@ -114,6 +114,12 @@ export function readProject(file: string): Project | undefined {
   return project;
 }
 
+/** The video whose project file is `f`, in `videos/<name>/` or, with no `name`, at the top. */
+export function videoName(f: string, name?: string): string {
+  const own = basename(f, ".json");
+  return name === undefined ? own : f === "project.json" ? name : `${name} (${own})`;
+}
+
 /** A project's videos: each project file in `videos/<name>/`, and any at the top of a folder added as it was. */
 export function videos(dir: string): Video[] {
   const out: Video[] = [];
@@ -123,11 +129,7 @@ export function videos(dir: string): Video[] {
       // A folder called x.json, or a link whose file is gone, isn't a video.
       if (!f.endsWith(".json") || !isA(file, "isFile")) continue;
       if (!readProject(file)) continue;
-      const own = basename(f, ".json");
-      out.push({
-        name: name === undefined ? own : f === "project.json" ? name : `${name} (${own})`,
-        file,
-      });
+      out.push({ name: videoName(f, name), file });
     }
   };
   const inVideos = join(dir, "videos");
