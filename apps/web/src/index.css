@@ -80,7 +80,6 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1); /* leaving */
 
   /* Sizes, on a 4 px grid. */
-  --control-dense: 32px; /* in the dock and the sidebar */
   --control: 32px;
   --control-coarse: 44px;
   --tabs: 40px;

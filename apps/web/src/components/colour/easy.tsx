@@ -150,7 +150,7 @@ export function Easy(props: {
                 disabled={props.disabled}
                 title={on ? `${LOOK_NAMES[l]}: click again for no look` : LOOK_NAMES[l]}
                 onClick={() => pick({ look: on ? "" : l })}
-                className="group grid gap-1 text-left outline-none disabled:opacity-50"
+                className="group grid content-start gap-1 text-left outline-none disabled:opacity-50"
               >
                 <span
                   className={cn(
@@ -168,7 +168,7 @@ export function Easy(props: {
                 </span>
                 <span
                   className={cn(
-                    "truncate text-(length:--text-label)",
+                    "text-(length:--text-label) leading-tight",
                     on ? "text-foreground" : "text-muted-foreground",
                   )}
                 >

@@ -17,6 +17,7 @@ type Measured = {
   pad: number;
   scrollbar: { width: string; colour: string };
   controls: number[];
+  cut: { names: number; clipped: string[] };
   row: { wraps: boolean; height: number };
 };
 
@@ -27,6 +28,7 @@ const MEASURE = `(() => {
   const panel = document.querySelector("#dock-panel");
   const row = document.querySelector('#dock [role="tablist"][aria-label="Dock"]').parentElement;
   const seen = (el) => el.offsetHeight > 0;
+  const names = [...document.querySelectorAll('section[aria-label="Look"] [role="toolbar"] button > span:last-child')].filter(seen);
   // The dock's switch, its other buttons and the Colour tab's toolbar.
   const controls = [
     row.querySelector('[role="tablist"]'),
@@ -42,6 +44,10 @@ const MEASURE = `(() => {
     pad: px(css(panel).paddingTop),
     scrollbar: { width: css(panel).scrollbarWidth, colour: css(panel).scrollbarColor },
     controls: controls.map((el) => Math.round(el.getBoundingClientRect().height)),
+    cut: {
+      names: names.length,
+      clipped: names.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+    },
     row: { wraps: row.scrollWidth > row.clientWidth || row.scrollHeight > row.clientHeight, height: row.offsetHeight },
   };
 })()`;
@@ -105,6 +111,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("type and padding", () => 
       expect(m.controls.length).toBeGreaterThan(4);
       for (const h of m.controls) expect(h).toBeWithin(32, 35);
       expect(m.row.wraps).toBe(false);
+      // Every look's name shows in full.
+      expect(m.cut.names).toBe(5);
+      expect(m.cut.clipped).toEqual([]);
     }, 30_000);
   }
 
