@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   parseSrt,
   pieces,
 } from "../src/index.ts";
+import { keptLines } from "../src/kept.ts";
 
 describe("parseSrt", () => {
   test("reads each cue's times and text", () => {
@@ -124,6 +125,21 @@ test("says why a Chrome that won't start drew nothing", async () => {
     chrome: "/nonexistent/chrome",
   });
   expect("error" in drawn && drawn.error).toStartWith("drawing in Chrome failed: ");
+});
+
+test("a kept line is Chrome's: an updated Chrome draws it again (#567)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "captions-kept-"));
+  try {
+    const chrome = join(dir, "chrome");
+    const cache = { dir: join(dir, "kept"), salt: "test" };
+    writeFileSync(chrome, "version 1");
+    const [before] = keptLines(["a line"], chrome, cache);
+    expect(keptLines(["a line"], chrome, cache)[0]?.file).toBe(before?.file);
+    writeFileSync(chrome, "version 2, a little longer");
+    expect(keptLines(["a line"], chrome, cache)[0]?.file).not.toBe(before?.file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drawCaptions (integration)", () => {
