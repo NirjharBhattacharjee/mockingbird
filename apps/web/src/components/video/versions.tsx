@@ -12,6 +12,10 @@ import { BUSY, Strip } from "./strip";
 
 const SHOWN = 3;
 
+/** What a thread whose folder is gone says in place of its versions and its timeline (#568). */
+export const MISSING =
+  "This thread's files can't be found. They may have been moved or deleted outside mockingbird.";
+
 /**
  * What each version changed, newest first, with a way back to any of them.
  * It doesn't read the editor, so the player's time passing doesn't draw it again.
@@ -20,6 +24,8 @@ export const Versions = memo(function Versions(props: {
   thread: Thread;
   video: ThreadVideo;
   reload: () => void;
+  /** Lists the next older versions too (#568). */
+  older?: () => void;
   /** A strip of the versions' pictures with the picked one's before and after, in place of the list. */
   strip?: boolean;
 }) {
@@ -81,7 +87,7 @@ export const Versions = memo(function Versions(props: {
       {busy && video.versions.length > 1 && <p className="text-xs text-muted-foreground">{BUSY}</p>}
       {video.versions.length === 0 && (
         <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
-          No versions yet. Each edit the agent saves shows up here.
+          {video.missing ? MISSING : "No versions yet. Each edit the agent saves shows up here."}
         </p>
       )}
       {!props.strip && (
@@ -109,6 +115,16 @@ export const Versions = memo(function Versions(props: {
             </Card>
           ))}
         </ol>
+      )}
+      {video.count !== undefined && props.older && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <p>
+            The newest {video.versions.length} of {video.count} versions.
+          </p>
+          <Button variant="outline" size="sm" onClick={props.older}>
+            <History /> Show older
+          </Button>
+        </div>
       )}
       <Compare change={comparing} onClose={() => setComparing(undefined)} />
       <Dialog open={!!asking} onOpenChange={(open) => !open && setAsking(undefined)}>

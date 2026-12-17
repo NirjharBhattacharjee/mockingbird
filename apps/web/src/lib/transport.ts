@@ -44,8 +44,11 @@ export type Transport = {
   send(thread: string, s: Send): Promise<void>;
   stop(thread: string): Promise<void>;
   answer(thread: string, a: AnswerQuestion): Promise<void>;
-  /** The video beside a thread. An error with `status` 404 means this server has no such side. */
-  video(thread: string): Promise<ThreadVideo>;
+  /**
+   * The video beside a thread, with its newest `shown` versions (the server's own number if
+   * left out). An error with `status` 404 means this server has no such side.
+   */
+  video(thread: string, shown?: number): Promise<ThreadVideo>;
   /** A video's caption words, as the engine hears them, with any fixes in (#408). */
   captions(thread: string, video: string): Promise<CaptionWords>;
   back(thread: string, g: GoBack): Promise<void>;
@@ -161,7 +164,7 @@ export function http(): Transport {
     send: async (t, s) => void (await post(`/api/threads/${id(t)}/send`, s)),
     stop: async (t) => void (await post(`/api/threads/${id(t)}/stop`, {})),
     answer: async (t, a) => void (await post(`/api/threads/${id(t)}/answer`, a)),
-    video: (t) => call<ThreadVideo>(`/api/threads/${id(t)}/video`),
+    video: (t, n) => call<ThreadVideo>(`/api/threads/${id(t)}/video${n ? `?shown=${n}` : ""}`),
     captions: (t, v) => call<CaptionWords>(`/api/threads/${id(t)}/captions?video=${id(v)}`),
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
     keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),

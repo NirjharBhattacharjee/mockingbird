@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { fields, val } from "./fields.ts";
 import { fixChanges } from "./fixes.ts";
 import { check, type Insert, lengthOf, type Project, starts } from "./index.ts";
 import { captions, fonted, type Placed, placed, raised, retimed, secs, sized } from "./words.ts";
@@ -22,14 +23,21 @@ export type Change = {
   before?: Shot;
   after?: Shot;
   what?: { noun: string; id?: string; verb: string };
+  /** The project file it's in, from the project's top folder: the versions package sets it. */
+  file?: string;
+  /** A clip's grade effect before and after, for a change that graded it (#568); absent where it has none. */
+  grade?: { before?: Effect; after?: Effect };
 };
+
+type Effect = { name: string } & Record<string, unknown>;
+const gradeIn = (c: { effects?: Effect[] }) => c.effects?.find((e) => e.name === "grade");
+const others = (c: { effects?: Effect[] }) =>
+  JSON.stringify(c.effects?.filter((e) => e.name !== "grade") ?? []);
 
 const EMPTY: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
 
 /** `m:ss.s` in the finished video. */
 export const at = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-const val = (v: unknown) =>
-  v === undefined || v === null ? "none" : typeof v === "object" ? "…" : String(v);
 
 /** The source frame on screen `t` seconds into `p`'s finished video. */
 export function shotAt(p: Project, t: number): Shot | undefined {
@@ -44,53 +52,9 @@ export function shotAt(p: Project, t: number): Shot | undefined {
   return shot;
 }
 
-/** A source as the user knows it: its file's name, never the folders it's in (#559). */
-const fileOf = (v: unknown) => (typeof v === "string" ? basename(v) : val(v));
-
-/**
- * Whether two paths can be one file named two ways: a whole path and the same
- * file from the project file's folder, as `/threads/a/footage/talk.mp4` and
- * `../../footage/talk.mp4` are once `edit` has mended the first. Two paths
- * from the project file's folder are never one file: `footage/talk.mp4`
- * isn't `../footage/talk.mp4` or `backup/footage/talk.mp4`.
- */
-function oneFile(a: unknown, b: unknown): boolean {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const [x, y] = [a, b].map((p) => p.replaceAll("\\", "/")) as [string, string];
-  const whole = (p: string) => /^([a-z]:)?\//i.test(p);
-  if (whole(x) === whole(y)) return false;
-  const [long, short] = whole(x) ? [x, y] : [y, x];
-  // ponytail: by its ending, as nothing here can look at the disk. A whole path to another
-  // folder's file of the same name and last folders reads as no change.
-  return long.endsWith(`/${short.replace(/^(\.{1,2}\/)+/, "")}`);
-}
-
-/**
- * The fields of `a` and `b` that differ, as "zoom 1 → 1.3, moves changed". A
- * source is said by its file's name, and one file named by another path
- * isn't said at all.
- */
-function fields(a: object, b: object, skip: string[] = ["id"]): string {
-  const A = a as Record<string, unknown>;
-  const B = b as Record<string, unknown>;
-  return [...new Set([...Object.keys(A), ...Object.keys(B)])]
-    .filter((k) => !skip.includes(k) && JSON.stringify(A[k]) !== JSON.stringify(B[k]))
-    .filter((k) => k !== "path" || !oneFile(A[k], B[k]))
-    .map((k) =>
-      k === "path"
-        ? fileOf(A[k]) === fileOf(B[k])
-          ? `file changed (${fileOf(B[k])})`
-          : `file ${fileOf(A[k])} → ${fileOf(B[k])}`
-        : typeof (A[k] ?? B[k]) === "object"
-          ? `${k} changed`
-          : `${k} ${val(A[k])} → ${val(B[k])}`,
-    )
-    .join(", ");
-}
-
 const byId = <T extends { id: string }>(list: T[] = []) => new Map(list.map((x) => [x.id, x]));
 
-function clips(a: Project, b: Project, out: Change[]) {
+function clips(a: Project, b: Project, out: Change[], base?: string) {
   const sa = starts(a).at;
   const sb = starts(b).at;
   const old = byId(a.clips);
@@ -148,7 +112,19 @@ function clips(a: Project, b: Project, out: Change[]) {
         what: { noun: "clip", id: c.id, verb: "trimmed" },
       });
     }
-    const rest = fields(was, c, ["id", "from", "to"]);
+    // A grade made by hand is said as one, with its pictures graded (#568).
+    const [g0, g1] = [gradeIn(was), gradeIn(c)];
+    const graded = JSON.stringify(g0) !== JSON.stringify(g1);
+    if (graded)
+      out.push({
+        text: `${named(c)} at ${at(sb.get(c.id) ?? 0)} ${!g0 ? "graded" : g1 ? "grade changed" : "grade taken off"}`,
+        before,
+        after,
+        what: { noun: "clip", id: c.id, verb: "graded" },
+        grade: { ...(g0 && { before: g0 }), ...(g1 && { after: g1 }) },
+      });
+    const only = graded && others(was) === others(c);
+    const rest = fields(was, c, ["id", "from", "to", ...(only ? ["effects"] : [])], base);
     if (rest)
       out.push({
         text: `${named(c)} at ${at(sb.get(c.id) ?? 0)} changed: ${rest}`,
@@ -214,7 +190,7 @@ function label(x: Record<string, unknown>): string {
   return x.generator ? "music" : "";
 }
 
-function items(a: Project, b: Project, out: Change[]) {
+function items(a: Project, b: Project, out: Change[], base?: string) {
   for (const key of Object.keys(KINDS) as (keyof typeof KINDS)[]) {
     const old = byId(a[key] as Timed[]);
     const now = byId(b[key] as Timed[]);
@@ -241,10 +217,12 @@ function items(a: Project, b: Project, out: Change[]) {
       const [was1, now1] = [tied(a, was.clip), tied(b, x.clip)];
       const A = was as Record<string, unknown>;
       const B = x as Record<string, unknown>;
-      const diff = fields(A, B, [
-        ...["id", "y", "x", "size", "font", "box"],
-        ...["from", "to", "at", "clip", "text"],
-      ]);
+      const diff = fields(
+        A,
+        B,
+        [...["id", "y", "x", "size", "font", "box"], ...["from", "to", "at", "clip", "text"]],
+        base,
+      );
       const said = [
         key === "texts" && raised(was, x),
         key === "texts" && sized(was, x),
@@ -281,13 +259,16 @@ function items(a: Project, b: Project, out: Change[]) {
   }
 }
 
-/** What changed from project `a` to `b`, in plain words. */
-export function describe(a: Project | undefined, b: Project | undefined): Change[] {
+/**
+ * What changed from project `a` to `b`, in plain words. `base` is the project
+ * file's folder from the project's top one, when known.
+ */
+export function describe(a: Project | undefined, b: Project | undefined, base?: string): Change[] {
   const A = a ?? EMPTY;
   const B = b ?? EMPTY;
   const out: Change[] = [];
-  clips(A, B, out);
-  items(A, B, out);
+  clips(A, B, out, base);
+  items(A, B, out, base);
   for (const { text, shot, what } of fixChanges(A.words, B.words))
     out.push({ text, before: shot, after: shot, what });
   for (const key of [
