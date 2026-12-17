@@ -23,6 +23,9 @@ beforeAll(async () => {
 const installedHere =
   !WIN && ["/opt/homebrew/bin/mockingbird", "/usr/local/bin/mockingbird"].some(existsSync);
 
+// Its PowerShell start takes 4-6 s on a Windows runner, and has taken over 30 s (#653).
+const COLD_POWERSHELL_MS = 90_000;
+
 test.skipIf(installedHere)(
   "without mockingbird it offers only install_mockingbird",
   async () => {
@@ -32,7 +35,7 @@ test.skipIf(installedHere)(
       "install_mockingbird",
     ]);
   },
-  30_000,
+  COLD_POWERSHELL_MS,
 );
 
 test("with the installer's shim it starts this checkout's engine", async () => {
