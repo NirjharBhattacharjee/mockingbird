@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -206,6 +207,48 @@ test("pending match LUTs are pruned: past a day, and past the newest few (#574)"
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  // One folder a user, so another's can't hold this user's matches.
-  expect(pendingLuts()).toEndWith(`-${process.getuid?.() ?? "user"}`);
+  // In the home, beside the library: never a shared temp folder, and in a
+  // test the throwaway home, so a test never prunes the user's own matches.
+  expect(pendingLuts()).toBe(join(process.env.MOCKINGBIRD_HOME ?? "", "luts-pending"));
+});
+
+test("Keep is whole or nothing: a LUT that can't be copied leaves the project, a refused save the library (#574)", async () => {
+  const { hand, file } = await setup({ first: FIRST });
+  const before = readFileSync(file, "utf8");
+  const name = `match-${randomBytes(6).toString("hex")}`;
+  saveLut(name, readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"), pendingLuts());
+  const keep = () => hand([{ op: "grade", id: "c1", grade: { lut: name } }]);
+  // The library can't be written: a file where its folder goes, in a home of its own.
+  const home = process.env.MOCKINGBIRD_HOME;
+  const other = mkdtempSync(join(tmpdir(), "mb-home-"));
+  try {
+    process.env.MOCKINGBIRD_HOME = other;
+    saveLut(name, readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"), pendingLuts());
+    writeFileSync(userLuts(), "not a folder");
+    // Before, the grade was saved and then the copy failed: a 400 with the project changed.
+    expect((await keep()).status).toBe(400);
+    expect(readFileSync(file, "utf8")).toBe(before);
+  } finally {
+    process.env.MOCKINGBIRD_HOME = home;
+    rmSync(other, { recursive: true, force: true });
+  }
+  // The project can't be saved: a folder where its temp file goes.
+  const temp = `${file}.${process.pid}.tmp`;
+  mkdirSync(temp);
+  try {
+    expect((await keep()).status).toBe(400);
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(existsSync(lutPath(name))).toBe(false);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  // A grade set and cleared in one change keeps nothing either.
+  const cleared = await hand([
+    { op: "grade", id: "c1", grade: { lut: name } },
+    { op: "grade", id: "c1", grade: null },
+  ]);
+  expect(cleared.status).toBe(200);
+  expect(existsSync(lutPath(name))).toBe(false);
+  expect((await keep()).status).toBe(200);
+  expect(existsSync(lutPath(name))).toBe(true);
 });

@@ -460,12 +460,14 @@ and both write the same flat `grade`.
   and nothing is kept), runs `matchFiles` on the clip under the playhead
   with its saved grade, and answers with the grade, the confidence and how
   much closer the clip got, without the LUT's text. The match's LUT waits
-  in a temporary folder, one a user (`pendingLuts` in `colour/library.ts`),
-  where the still is graded from, and reaches the library only once the
-  kept grade is written (#574). Each new match drops the pending LUTs
-  older than a day and all but the newest 20. If the LUT is gone by Keep
-  (the system cleared the folder), the change is refused with "Match
-  again" and nothing is written. The page shows the
+  in `<home>/luts-pending` beside the library (`pendingLuts` in
+  `colour/library.ts`), where the still is graded from, and reaches the
+  library only once the grade is kept (#574). Each new match drops the
+  pending LUTs older than a day and all but the newest 20. Keep copies the
+  LUT into the library before it writes the grade, and takes the copy back
+  if the write is refused, so either both land or neither does. If the LUT
+  is gone by Keep (pruned since the match), the change is refused with
+  "Match again" and nothing is written. The page shows the
   matched still at once, the numbers in a few words, and a strength slider
   that matches again. Keep saves the grade as one `grade` hand op, one
   version; Discard puts back what was saved. The page names a reference by

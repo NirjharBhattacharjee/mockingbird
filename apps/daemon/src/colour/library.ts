@@ -16,10 +16,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LUT_NAME } from "@mockingbird/grade";
 import { userLuts } from "../guide.ts";
+import { mockingbirdHome } from "../runtime.ts";
 
 /** The path of library LUT `name`; an error for a name that isn't one. */
 export function lutPath(name: string, dir = userLuts()): string {
@@ -36,7 +36,6 @@ export const matchName = (cube: string) =>
 export function saveLut(name: string, cube: string, dir = userLuts()): string {
   const file = lutPath(name, dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  // Before the write: a folder another user made is refused unwritten.
   if (dir === pendingLuts()) prunePending(dir);
   const part = `${file}.${process.pid}-${Date.now()}.part`;
   writeFileSync(part, cube);
@@ -55,26 +54,19 @@ export function listLuts(dir = userLuts()): string[] {
 
 /**
  * Where the workspace's match keeps its LUT until the user keeps the grade
- * (#574): the temp folder, as baked grades are, so a match that's thrown
- * away, or re-run as the strength slider moves, never reaches the library.
- * One folder a user: Linux's /tmp is shared.
+ * (#574), so a match that's thrown away, or re-run as the strength slider
+ * moves, never reaches the library. Beside the library in the user's own
+ * home, not the temp folder, which Linux shares between users.
  */
-export const pendingLuts = () =>
-  join(tmpdir(), `mockingbird-match-luts-${process.getuid?.() ?? "user"}`);
+export const pendingLuts = (home = mockingbirdHome()) => join(home, "luts-pending");
 
 /** How many pending match LUTs are kept, and for how long. */
 export const PENDING_MAX = 20;
 export const PENDING_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Drops pending match LUTs older than a day, and all but the newest
- * `PENDING_MAX`. Refuses a folder another user made, as someone could on a
- * shared /tmp to swap the LUTs.
- */
+/** Drops pending match LUTs older than a day, and all but the newest `PENDING_MAX`. */
 export function prunePending(dir = pendingLuts(), now = Date.now()): void {
   if (!existsSync(dir)) return;
-  if (process.getuid && statSync(dir).uid !== process.getuid())
-    throw new Error(`${dir} belongs to another user, so a match can't wait there.`);
   const age = (f: string) => {
     try {
       return now - statSync(join(dir, f)).mtimeMs;
@@ -102,11 +94,12 @@ export const lutGone = (name: string, dir = userLuts()) =>
 
 /**
  * Copies pending match LUT `name` into the library, unless the library has
- * it; an error when neither has it, as when the OS cleared the temp folder
- * between the match and the keep.
+ * it; whether it copied. An error when neither has it, as when the match
+ * was pruned between the match and the keep.
  */
-export function keepLut(name: string, dir = userLuts()): void {
+export function keepLut(name: string, dir = userLuts()): boolean {
   if (lutGone(name, dir)) throw new Error(`LUT "${name}" is gone: match again.`);
-  if (lutsWith(name, dir) === dir) return;
+  if (lutsWith(name, dir) === dir) return false;
   saveLut(name, readFileSync(lutPath(name, pendingLuts()), "utf8"), dir);
+  return true;
 }
