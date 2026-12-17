@@ -185,8 +185,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
 
       // A full render: its frame two seconds in is the still the page shows.
       // What the page shows, read off the picture itself at 640×360, as RGB.
-      const shown = await page.eval<string>(`(() => {
+      // Decoded first: a picture still loading draws nothing, which reads as black, and a broken
+      // one rejects here rather than turning up as a difference in the frame.
+      const shown = await page.eval<string>(`(async () => {
         const img = document.querySelector('img[data-graded="after"]');
+        await img.decode();
         const c = document.createElement("canvas");
         c.width = 640;
         c.height = 360;
@@ -203,8 +206,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       for (let i = 0; i < 240 && !final(); i++) await Bun.sleep(500);
       await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
       const render = join(dir, final() as string);
-      const diff = meanDiff(rgb(["-i", render], 2), Buffer.from(shown, "base64"));
-      console.log(`colour: page still vs full render mean difference ${diff.toFixed(2)} in 255`);
+      const [rendered, still] = [rgb(["-i", render], 2), Buffer.from(shown, "base64")];
+      const diff = meanDiff(rendered, still);
+      // Each side's own level too, so a difference as big as the picture says which side was black.
+      const level = (b: Buffer) => meanDiff(b, Buffer.alloc(b.length)).toFixed(1);
+      console.log(
+        `colour: page still vs full render mean difference ${diff.toFixed(2)} in 255 (levels ${level(still)}, ${level(rendered)})`,
+      );
       expect(diff).toBeLessThanOrEqual(2);
       await shot("colour-engine-5-render.png");
 
