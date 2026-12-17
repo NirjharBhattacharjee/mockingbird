@@ -311,6 +311,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library (integration)
     ).toContain("beach.mp4");
     await library(page, "Lisbon interview");
     expect(await footageText(page)).toContain("beach.mp4");
+    // Removed while it goes in, its uploaded copy is let go only once the library has it.
+    await page.eval(`(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["x"], "surf.mp4"));
+      const input = document.querySelector('form input[type="file"]');
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    const addSurf = `${form}.querySelector('button[aria-label="Add surf.mp4 to the library"]')`;
+    await page.until(addSurf);
+    await page.eval("window.holdFake = true");
+    await page.eval(`${addSurf}.click()`);
+    await page.until(`${send}.disabled`);
+    await page.eval(`${form}.querySelector('button[aria-label="Remove surf.mp4"]').click()`);
+    await Bun.sleep(300);
+    expect(await page.eval<string[]>("window.discarded")).not.toContain("/uploads/surf.mp4");
+    await page.eval("delete window.holdFake");
+    await page.until(`(window.discarded ?? []).includes("/uploads/surf.mp4")`);
   }, 60_000);
 
   test("footage goes on the video picked in the timeline's menu (#460)", async () => {

@@ -43,6 +43,8 @@ export function Composer(props: {
   }, [thread.running]);
   /** Set the moment a send starts, before the box can say so: a second click can come first (#411). */
   const going = useRef(false);
+  /** Each file on its way into the library, so removing it waits for that. */
+  const keeping = useRef(new Map<string, Promise<unknown>>());
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -115,11 +117,14 @@ export function Composer(props: {
   const keep = async (f: string) => {
     if (!project) return;
     update((d) => ({ ...d, uploading: d.uploading + 1 }));
-    const got = await w.run(async () => {
+    const adding = w.run(async () => {
       const [r] = await w.t.addFiles(project.id, [f], true);
       if (!r || "error" in r) throw new Error(r?.error ?? `${fileName(f)} couldn't be added.`);
       return r;
     });
+    keeping.current.set(f, adding);
+    const got = await adding;
+    keeping.current.delete(f);
     const sep = project.dir.includes("\\") ? "\\" : "/";
     const folder = got && (got.kind === "footage" ? ["footage"] : ["assets", got.kind]);
     const kept = got && folder ? [project.dir, ...folder, got.name].join(sep) : f;
@@ -183,8 +188,10 @@ export function Composer(props: {
                 disabled={sending}
                 onClick={() => {
                   update((d) => ({ ...d, files: d.files.filter((x) => x !== f) }));
-                  // The copy a browser sent goes too, unless something else names it (#570).
-                  w.t.discard(f).catch(() => {});
+                  // The copy a browser sent goes too, unless something else names it (#570),
+                  // once a library import reading it is done.
+                  const kept = keeping.current.get(f) ?? Promise.resolve();
+                  kept.then(() => w.t.discard(f)).catch(() => {});
                 }}
               >
                 <X className="size-3" />
