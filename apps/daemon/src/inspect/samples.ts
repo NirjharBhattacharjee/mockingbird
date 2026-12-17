@@ -18,8 +18,8 @@ export type SampleOptions = {
   width?: number;
   /** Filters to put on the picture first, such as a grade's (`graded`). */
   filter?: string;
-  /** The YUV matrix to read an ungraded picture with; a graded one is always BT.709. */
-  matrix?: "bt709" | "bt2020";
+  /** How to read an ungraded picture, as `scale` options (`inputDecode`); a graded one is always BT.709. */
+  decode?: string;
   /** Cut times in seconds (from `scenes`), to number each frame's shot. */
   cuts?: number[];
 };
@@ -67,7 +67,7 @@ export async function samples(
     frames = 60,
     width = 256,
     filter,
-    matrix = "bt709",
+    decode = "in_color_matrix=bt709",
     cuts = [],
   }: SampleOptions = {},
 ): Promise<Samples> {
@@ -83,7 +83,7 @@ export async function samples(
     still ? "" : `fps=${1 / step}`,
     toSdrFor(info.transfer) ?? "",
     filter ?? "",
-    `scale=${width}:${height}:in_color_matrix=${filter ? "bt709" : matrix}:flags=area`,
+    `scale=${width}:${height}:${filter ? "in_color_matrix=bt709" : decode}:flags=area`,
     "format=rgb48le",
   ].filter(Boolean);
   const proc = Bun.spawn(

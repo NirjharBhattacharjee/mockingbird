@@ -125,8 +125,8 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
 
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
- * decoded once, made 16-bit RGB with the YUV matrix the grade's filter
- * names, and scaled to half as wide again as the still: a narrower source
+ * decoded once, made 16-bit RGB with the YUV matrix and range the grade's
+ * filter names, and scaled to half as wide again as the still: a narrower source
  * too, since that's the width `stillGrade` sizes the finishing for (#574).
  * It's kept in its own folder, so each new grade of that moment runs only
  * the LUT and the scale, not the seek and the decode.
@@ -140,7 +140,7 @@ async function frame(
   w: number,
   grade: string,
 ) {
-  const matrix = grade.match(/in_color_matrix=(\w+)/)?.[1] ?? "bt709";
+  const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
   // "fw": a frame kept before #574 may be narrower than `fw`.
   const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, "fw"]);
@@ -149,7 +149,7 @@ async function frame(
   const hdr = existsSync(file) ? "" : await sdr(real);
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
     ...["-ss", String(t), "-i", real, "-frames:v", "1"],
-    ...["-vf", `${hdr}${SQUARE},scale=in_color_matrix=${matrix},format=gbrp16le,scale=${fw}:-2`],
+    ...["-vf", `${hdr}${SQUARE},scale=${matrix},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }

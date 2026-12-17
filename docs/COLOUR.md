@@ -126,8 +126,13 @@ so it's turned back first, while Canon's and Apple's take the 0–1 signal.
 D-Log, F-Log2, N-Log and Blackmagic Film are the same code with other
 constants, and can come later. `slog3` is S-Gamut3.Cine only: footage shot
 in S-Gamut3 (the wider one) decodes a little off in hue. Every curve
-expects a video-range file, as cameras write; a file tagged full range
-isn't handled yet (#620).
+takes the file's code values, and a camera writes those as they are in a
+file tagged full range too, so a log input is always read as video range
+whatever its tag (`inputDecode`, #620): S-Log3's grey at code value 420
+decodes to 0.178 from either tag, where read by the tag a full-range file
+gave 0.186. The colour tab's live view is the browser's own decode, which
+follows the tag, so on a full-range log file it's off by that much until
+the still comes back.
 
 **Is it log?** `footage.ts` (#577, ported from color-grade-ai's
 `footage_type.py`) reads it from the picture's shape, and `scopes` reports it.

@@ -270,13 +270,18 @@ export function gradeLut(g: Grade, looks?: string, dir = tmpdir(), luts?: string
 const quoted = (path: string) =>
   path.replace(/[\\':]/g, (c) => `\\${c}`).replace(/[\\'[\],;]/g, (c) => `\\${c}`);
 
-/** The YUV matrix a clip with log `input` is decoded with: Apple Log is BT.2020, the rest BT.709. */
-export const inputMatrix = (input: Grade["input"]): "bt709" | "bt2020" =>
-  input === "applelog" ? "bt2020" : "bt709";
+/**
+ * How a clip with `input` is read to RGB, as `scale` options: its YUV matrix
+ * (Apple Log is BT.2020, the rest BT.709) and, for log, video range whatever
+ * the file's tag says. The log curves take the file's code values, and a
+ * camera writes those as they are in a file tagged full range too (#620).
+ */
+export const inputDecode = (input: Grade["input"]): string =>
+  `in_color_matrix=${input === "applelog" ? "bt2020" : "bt709"}${input === "rec709" ? "" : ":in_range=tv"}`;
 
 /**
- * The filters that apply a grade's LUT: the picture to RGB with its YUV
- * matrix spelled out (Rec.2020 for Apple Log, Rec.709 for the rest), the
+ * The filters that apply a grade's LUT: the picture to RGB as `inputDecode`
+ * says, the
  * LUT read with `interp`, `finish` (the finishing filters, on the same
  * 16-bit RGB), and back to BT.709 YUV, labelled so; with `rgb`, it stays
  * on the 16-bit RGB.
@@ -289,7 +294,7 @@ export function gradeFilter(
   rgb = false,
 ): string {
   return [
-    `scale=in_color_matrix=${inputMatrix(input)}`,
+    `scale=${inputDecode(input)}`,
     "format=gbrp16le",
     `lut3d=file=${quoted(lut)}:interp=${interp}`,
     finish,
