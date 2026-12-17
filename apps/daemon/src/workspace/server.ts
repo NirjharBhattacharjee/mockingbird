@@ -159,7 +159,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
       return srv.upgrade(req) ? undefined : plain(400, "Connect with a WebSocket.");
     }
     if (url.pathname.startsWith("/api/")) {
-      if (req.method === "POST" || req.method === "PUT") {
+      if (req.method === "POST" || req.method === "PATCH") {
         const wrongType = changeType(req, url);
         if (wrongType) return wrongType;
       }

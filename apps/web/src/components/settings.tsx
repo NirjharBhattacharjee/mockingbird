@@ -1,5 +1,6 @@
-import { Check } from "lucide-react";
-import { useId, useState } from "react";
+import { Check, CircleAlert } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { onSave, type SaveState } from "@/lib/prefs";
 import {
   FONTS,
   installed,
@@ -23,13 +24,19 @@ export function Settings({
   onOpenChange: (o: boolean) => void;
 }) {
   const [look, setLook] = useState(lookOf);
-  // Counts saves, so each one replays the "Applied" note.
-  const [saves, setSaves] = useState(0);
+  // What the engine said of the last save, and a count so each one replays the note.
+  const [saved, setSaved] = useState<{ state: SaveState; n: number }>();
+  useEffect(() => {
+    if (!open) return setSaved(undefined);
+    setLook(lookOf());
+    return onSave((state) => setSaved((s) => ({ state, n: (s?.n ?? 0) + 1 })));
+  }, [open]);
   const put = (to: Partial<Look>) => {
-    const next = { ...look, ...to };
+    // Built on the latest look, not the one the dialog opened with: another window may
+    // have changed the font since, and that stays (#558).
+    const next = { ...lookOf(), ...to };
     setLook(next);
     saveLook(next);
-    setSaves((n) => n + 1);
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -37,15 +44,24 @@ export function Settings({
         <div className="grid gap-1">
           <div className="flex items-center gap-2">
             <DialogTitle>Settings</DialogTitle>
-            {saves > 0 && (
-              <span
-                key={saves}
-                aria-live="polite"
-                className="saved flex items-center gap-1 text-xs text-muted-foreground"
-              >
-                <Check className="size-3.5 text-success" aria-hidden /> Applied
-              </span>
-            )}
+            <span
+              key={saved?.n}
+              aria-live="polite"
+              data-saved={saved?.state}
+              className="saved flex items-center gap-1 text-xs text-muted-foreground"
+            >
+              {saved?.state === "saved" && (
+                <>
+                  <Check className="size-3.5 text-success" aria-hidden /> Saved
+                </>
+              )}
+              {saved?.state === "failed" && (
+                <>
+                  <CircleAlert className="size-3.5 text-destructive" aria-hidden /> Not saved:
+                  mockingbird didn't answer. Trying again.
+                </>
+              )}
+            </span>
           </div>
           <DialogDescription>
             How the workspace looks on this computer. A change shows at once.

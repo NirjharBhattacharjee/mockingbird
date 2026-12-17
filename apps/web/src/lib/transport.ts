@@ -72,8 +72,8 @@ export type Transport = {
   agents(): Promise<AgentsReport>;
   /** The page's saved settings, `{}` before any. */
   prefs(): Promise<Record<string, unknown>>;
-  /** Replaces the saved settings with `p`, at most 16 KB of JSON. */
-  savePrefs(p: Record<string, unknown>): Promise<void>;
+  /** Sets the names in `p` on the saved settings (null takes one off), at most 16 KB; answers them all. */
+  mergePrefs(p: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Each change in whether the page can reach mockingbird; returns the way to stop listening. */
   link(fn: (l: Link) => void): () => void;
   /** Every message from the server; returns the way to stop listening. */
@@ -192,12 +192,12 @@ export function http(): Transport {
     discard: async (path) => void (await post("/api/uploads/discard", { path })),
     agents: () => call<AgentsReport>("/api/agents"),
     prefs: () => call<Record<string, unknown>>("/api/prefs"),
-    savePrefs: async (p) =>
-      void (await call("/api/prefs", {
-        method: "PUT",
+    mergePrefs: (p) =>
+      call<Record<string, unknown>>("/api/prefs", {
+        method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(p),
-      })),
+      }),
     link: (fn) => {
       linked.add(fn);
       return () => linked.delete(fn);

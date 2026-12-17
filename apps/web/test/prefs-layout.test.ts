@@ -11,8 +11,9 @@ test("opening the dock in a window with an old copy leaves another window's list
   let held: Record<string, unknown> = { "layout.side": 400 };
   await loadPrefs({
     prefs: async () => structuredClone(held),
-    savePrefs: async (p) => {
-      held = structuredClone(p);
+    mergePrefs: async (p) => {
+      held = { ...held, ...structuredClone(p) };
+      return structuredClone(held);
     },
   });
   // This window still shows the list at 288 px; it opens the dock.

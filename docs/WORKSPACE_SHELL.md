@@ -46,10 +46,16 @@ duration is 0. The motion, size and type tokens are on `:root` in
 
 **Kept.** `lib/prefs.ts` keeps the page's settings (the layout, the theme
 and the font) as one object behind `getPref` and `setPref`. The engine
-saves it (`GET` and `PUT /api/prefs`, the whole object, at most 16 KB),
-because the desktop app starts the engine on a new port each launch and a
-browser keeps local storage per port. A change is sent 400 ms after the
-last one, so a drag is one save. Local storage keeps a copy, read before
+saves it (`GET` and `PATCH /api/prefs`, at most 16 KB), because the
+desktop app starts the engine on a new port each launch and a browser
+keeps local storage per port. A change is sent 400 ms after the last one,
+so a drag is one save. A save carries only the names this window changed
+(`null` takes one off), and the engine sets them on what it holds in one
+step, so two windows saving at once each keep theirs. A save that fails is
+sent again on its own, 800 ms later and twice as long each time up to
+30 s. Settings says "Saved" only once the engine answered, and says so
+when it didn't; a pick there is built on the latest look, so a font
+another window chose since isn't written back. Local storage keeps a copy, read before
 anything is drawn so the theme doesn't flash; the engine's object wins
 once it answers, and the page waits at most a second for it. The layout
 is one setting per field (`layout.side`, `layout.dock`, and so on), so a
