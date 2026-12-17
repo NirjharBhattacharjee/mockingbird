@@ -23,8 +23,12 @@ type Cuttable = {
   transition?: unknown;
   sound?: unknown;
   effects?: { name: string; mask?: unknown }[];
-  /** A piece's frames: what it keeps of the frames ffmpeg gives it. */
+  /** Its frames: what it keeps of the frames ffmpeg gives it. */
   frames?: number;
+  /** One of the pieces of a clip, each a segment of its own. */
+  piece?: boolean;
+  /** Seconds past `to` the last piece reads its picture for, its sound still ending at `to`. */
+  spare?: number;
 };
 
 const steady = (c: Cuttable) =>
@@ -40,15 +44,19 @@ const up = (x: number) => Math.ceil(x - 1e-6);
 /**
  * `clips` with each steady one cut on its source's own grid of `every`
  * seconds, so trimming a clip's ends keeps the pieces between them. No
- * piece is shorter than half of `every`.
+ * piece is shorter than half of `every`. One too short to cut keeps the
+ * `frames` its pieces would have: a phone's first frame a tick late
+ * otherwise lets the whole keep one that starts at `to` (#622).
  *
  * The pieces have the frames the whole clip has, no more and no fewer, or
  * the picture drifts from the sound by a frame at each cut. ffmpeg keeps a
  * clip's frames from the first at or after `from`, for `to - from` counted
  * from that frame. So each cut is half way between two frames, where it
- * can't land on the wrong side of one; each piece keeps the `frames` it has
- * in the whole; and a clip whose last piece would come up a frame short
- * stays whole. Only for a source whose frames are on a grid (`gridOf`) at
+ * can't land on the wrong side of one; and each piece keeps the `frames` it
+ * has in the whole. The whole runs on past `to` when its first frame comes
+ * after `from`, so the last piece reads a `spare` frame past `to` where it
+ * would come up one short, and a trim doesn't decide whether a clip is cut
+ * (#622). Only for a source whose frames are on a grid (`gridOf`) at
  * the output rate `fps`: at any other rate a piece's frames are chosen from
  * its own start, and they'd differ from the whole's.
  */
@@ -73,11 +81,14 @@ export function inPieces<C extends Cuttable>(
       const next = Math.round(frame(k * every));
       const at = grid.start + (next - 0.5) / grid.rate;
       if (at - from < every / 2) continue;
-      out.push({ ...c, from, to: at, frames: next - start });
+      out.push({ ...c, from, to: at, frames: next - start, piece: true });
       [from, start] = [at, next];
     }
-    if (!out.length || up((c.to - from) * grid.rate) < end - start) return [c];
-    out.push({ ...c, from, to: c.to, frames: end - start });
+    if (!out.length) return [{ ...c, frames: end - first }];
+    // Read on to half a frame before the whole's last, past `to`, if it ends after it.
+    const short = up((c.to - from) * grid.rate) < end - start;
+    const spare = grid.start + (end - 0.5) / grid.rate - c.to;
+    out.push({ ...c, from, to: c.to, frames: end - start, piece: true, ...(short && { spare }) });
     return out;
   });
 }

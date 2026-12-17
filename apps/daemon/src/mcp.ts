@@ -95,9 +95,9 @@ export type Clip = {
 };
 
 /** The stretch of the source a clip's input opens: its picture's and its sound's together. */
-const opened = (c: Clip) => ({
+const opened = (c: Clip & { spare?: number }) => ({
   from: Math.min(c.from, c.sound?.from ?? c.from),
-  to: Math.max(c.to, c.sound?.to ?? c.to),
+  to: Math.max(c.to + (c.spare ?? 0), c.sound?.to ?? c.to),
 });
 
 /**
@@ -219,8 +219,14 @@ function frame({ focus = { x: 0.5, y: 0.5 }, zoom = 1 }: Clip, size: string) {
  * `sdr`, the filters that bring an HDR source's picture to SDR, or label an
  * SDR clip BT.709 to match in an edit with HDR in it (#252).
  */
-/** `frames`: a piece's (#567), see inPieces. */
-type Shaped = Clip & { silent?: boolean; sdr?: string; frames?: number };
+/** `frames`, `piece` and `spare`: see inPieces (#567). */
+type Shaped = Clip & {
+  silent?: boolean;
+  sdr?: string;
+  frames?: number;
+  piece?: boolean;
+  spare?: number;
+};
 
 /**
  * The ffmpeg filter graph that joins `clips` in order, each its own input
@@ -246,9 +252,11 @@ type Shaped = Clip & { silent?: boolean; sdr?: string; frames?: number };
 export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const start = opened(clip).from;
   const heard = clip.sound ?? clip;
-  const acut = clip.sound
-    ? `atrim=start=${heard.from - start}:duration=${heard.to - heard.from},`
-    : "";
+  // A piece that reads its picture past `to` still ends its sound there.
+  const acut =
+    clip.sound || clip.spare
+      ? `atrim=start=${heard.from - start}:duration=${heard.to - heard.from},`
+      : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:a]${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
@@ -1031,7 +1039,7 @@ export function segments(
       (before?.sound && before.sound.to !== before.to);
     const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t);
     // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
-    const piece = next?.frames !== undefined && before?.frames !== undefined;
+    const piece = next?.piece && before?.piece;
     if ((long || piece) && !crossed) {
       runs.push([first, i]);
       first = i;

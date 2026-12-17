@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
+import { probe } from "../src/inspect/probe.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import type { Call } from "../src/mcp/types.ts";
 
@@ -11,7 +12,36 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
   let dir = "";
   let src = "";
   let ntsc = "";
+  let phone = "";
+  let dropped = "";
   const saved = process.env.MOCKINGBIRD_HOME;
+  /**
+   * A phone's video, as an iPhone writes one: 30 frames a second on a 1/600 s
+   * clock, two in five a tick late, so ffprobe says 30/1 against 30.0013 (#622).
+   * `drop` leaves out the frame at 20 s, where a piece starts.
+   */
+  const makePhone = (file: string, drop = false) => {
+    const late = "lt(mod(N*7919\\,5)\\,2)";
+    const vf = drop
+      ? `settb=1/600,select='not(eq(n\\,600))',setpts='PTS+${late}'`
+      : `settb=1/600,setpts='N*20+${late}'`;
+    const made = Bun.spawnSync([
+      ...["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi"],
+      ...[
+        "-i",
+        "testsrc2=size=640x360:rate=30:duration=35",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=duration=35",
+      ],
+      ...["-vf", vf, "-fps_mode", "passthrough", "-enc_time_base", "1/600"],
+      ...["-video_track_timescale", "600", "-pix_fmt", "yuv420p", "-preset", "ultrafast"],
+      ...["-shortest", file],
+    ]);
+    if (made.exitCode !== 0) throw new Error(made.stderr.toString());
+    return file;
+  };
   /** A test picture with a tone under it, `seconds` long at `rate` frames a second. */
   const make = (file: string, rate: string, seconds: number) => {
     const made = Bun.spawnSync([
@@ -28,7 +58,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
     process.env.MOCKINGBIRD_HOME = join(dir, "home");
     src = make(join(dir, "long.mp4"), "25", 30);
     ntsc = make(join(dir, "ntsc.mp4"), "30000/1001", 55);
-  });
+    phone = makePhone(join(dir, "phone.mov"));
+    dropped = makePhone(join(dir, "dropped.mov"), true);
+  }, 30_000);
   afterAll(() => {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
     else process.env.MOCKINGBIRD_HOME = saved;
@@ -91,6 +123,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
     const [s] = JSON.parse(out).streams;
     return { frames: Number(s.nb_read_frames), seconds: Number(s.duration) };
   };
+  /** A video's sound, in seconds. */
+  const sound = (file: string) =>
+    Number(
+      Bun.spawnSync([
+        ...["ffprobe", "-v", "error", "-select_streams", "a:0"],
+        ...["-show_entries", "stream=duration", "-of", "csv=p=0", file],
+      ]).stdout.toString(),
+    );
   /** Each frame of `a` against the same frame of `b`, by number: the least alike, in dB. */
   const leastAlike = (a: string, b: string) => {
     const log = join(dir, "psnr.log");
@@ -105,6 +145,43 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
       .map((l) => Number(/psnr_avg:(\S+)/.exec(l)?.[1]?.replace("inf", "99")));
     return Math.min(...db);
   };
+
+  /** `clip` of `path` drafted whole and from a project in pieces: what the project said, and both pictures. */
+  const both = async (name: string, path: string, clip: { from: number; to: number }) => {
+    const whole = join(dir, `${name}-whole.mp4`);
+    await render().run({ path, clips: [clip], draft: true, out: whole });
+    const file = join(dir, name, "project.json");
+    edit(file, [{ op: "add", type: "clip", id: "c1", path, ...clip }]);
+    const said = await render().run({ project: file, draft: true });
+    const pieces = said.slice(0, said.indexOf(" ("));
+    return { said, whole, pieces, a: picture(whole), b: picture(pieces) };
+  };
+
+  test("a phone's video, its frames a tick off 30 a second, renders in pieces, frame for frame the whole (#622)", async () => {
+    expect((await probe(phone)).grid?.rate).toBe(30);
+    expect((await probe(phone)).fps).toBe(30);
+    // A frame missing where a piece would start moves every frame after it: it stays whole.
+    expect((await probe(dropped)).grid).toBeUndefined();
+    const { said, whole, pieces, a, b } = await both("phone", phone, { from: 3.4, to: 31.75 });
+    expect(said).toContain("0 of 3 segments reused");
+    expect(b.frames).toBe(a.frames);
+    expect(leastAlike(whole, pieces)).toBeGreaterThan(35);
+    // Its first frame a tick late, and a frame at `to`: a cut keeps that one, which
+    // starts after the sound ends; its pieces are as long as the sound.
+    const late = await both("late", phone, { from: 3.3, to: 31.7 });
+    expect(late.b.frames).toBe(852);
+  }, 60_000);
+
+  test("a trim that leaves the last piece a frame short still renders in pieces, frame for frame (#622)", async () => {
+    // The whole runs to 28.84 s from a first frame at 0.04 s; a last piece read to `to` stops at 28.8 s.
+    const { said, whole, pieces, a, b } = await both("short", src, { from: 0.004, to: 28.812 });
+    expect(said).toContain("of 3 segments reused");
+    expect(b.frames).toBe(a.frames);
+    expect(leastAlike(whole, pieces)).toBeGreaterThan(35);
+    // It reads its picture past `to`, and its sound still ends there.
+    expect(sound(pieces)).toBeCloseTo(sound(whole), 2);
+  }, 60_000);
+
 
   test("at 29.97 a clip in pieces has the whole's frames, none repeated at a join", async () => {
     // Each 10 s piece is 299.7 frames: rounded on its own, the picture fell behind the sound.
