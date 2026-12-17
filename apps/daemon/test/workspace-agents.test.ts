@@ -166,7 +166,9 @@ test("a saved model or effort the agent no longer offers is left to its default"
 test.skipIf(process.platform === "win32")(
   "the agents view doesn't wait for a slow agent's version the first time it's opened (#570)",
   async () => {
-    writeFileSync(join(bin, claude), "#!/bin/sh\nsleep 0.6\necho 'Claude Code 2.1.0'\n");
+    // The test's PATH holds only the agent, so `sleep` is named in full.
+    const sleep = Bun.which("sleep", { PATH });
+    writeFileSync(join(bin, claude), `#!/bin/sh\n'${sleep}' 0.6\necho 'Claude Code 2.1.0'\n`);
     chmodSync(join(bin, claude), 0o755);
     const { call } = await setup();
     await Bun.sleep(900); // the page is opened a moment after the engine starts

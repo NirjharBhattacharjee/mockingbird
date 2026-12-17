@@ -127,7 +127,10 @@ export function agentsView(ws: Workspace, agents: Agent[]) {
     warm(): void {
       for (const a of agents) {
         const k = KNOWN[a.id];
-        if (k && describe(a).ready) void version(k.command);
+        // One that can't be looked at now is asked again when the view opens; startup goes on.
+        try {
+          if (k && describe(a).ready) version(k.command).catch(() => {});
+        } catch {}
       }
     },
 
