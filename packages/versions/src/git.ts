@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
+import { blobs, type RawFile, rawFile } from "./blobs.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 
 export { gitRunning };
@@ -83,11 +84,6 @@ export function ownCopy(dir: string): string {
   must(dir, ["config", "mockingbird.id", id]);
   return id;
 }
-
-const head = (dir: string): string | undefined => {
-  const r = git(dir, ["rev-parse", "--verify", "-q", "HEAD"]);
-  return r.ok ? r.out.trim() : undefined;
-};
 
 /** A file's text at `rev` ("" for what's about to be saved), or undefined if it isn't there. */
 function show(dir: string, rev: string, name: string): string | undefined {
@@ -183,10 +179,33 @@ export function saveNow(dir: string, note?: string, ps?: Ps): string | undefined
   }
 }
 
+/**
+ * What's about to be saved, in `fileChanges`' words: one `diff` for the files and their blobs,
+ * one `cat-file` for the blobs' text (#619). Empty when nothing is.
+ */
+function staged(dir: string): Change[] {
+  // Against the latest version, or against nothing before the first.
+  const tokens = must(dir, [
+    "diff",
+    "--cached",
+    "--raw",
+    "-z",
+    "--no-renames",
+    "--no-abbrev",
+  ]).split("\0");
+  const files: RawFile[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i] ?? "";
+    if (t.startsWith(":")) files.push(rawFile(t, tokens[++i] ?? ""));
+  }
+  const text = blobs(dir, [...new Set(files.flatMap((f) => [f.was, f.now]).filter(Boolean))]);
+  return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
+}
+
 function save(top: string, note?: string): string | undefined {
   must(top, ["add", "-A"]);
-  if (git(top, ["diff", "--cached", "--quiet"]).ok) return; // nothing to save
-  const list = changes(top, head(top) ?? "root", "");
+  const list = staged(top);
+  if (!list.length) return; // nothing to save
   // A title's words can hold a control character, and a version's note can't (#428).
   const title = plainText(note ?? titleOf(list));
   const body = plainText(list.map((c) => `- ${c.text}`).join("\n"));
@@ -217,19 +236,27 @@ export function unsaved(dir: string): boolean {
 
 export type Version = { id: string; time: number; title: string };
 
-/** The versions of the project or thread at `dir`, newest first. */
-export function versions(dir: string, limit = 200): Version[] {
-  const log = git(dir, ["log", "-n", String(limit), "--format=%H%x09%ct%x09%s"]);
+/** A version with the tree of files it holds. */
+export type Walked = Version & { tree: string };
+
+/** The versions of the project or thread at `dir`, newest first, with their trees: one `git log`. */
+export function walk(dir: string, limit?: number): Walked[] {
+  const n = limit ? ["-n", String(limit)] : [];
+  const log = git(dir, ["log", ...n, "--format=%H%x09%T%x09%ct%x09%s"]);
   if (!log.ok) return []; // nothing saved yet
   return log.out
     .trim()
     .split("\n")
     .filter(Boolean)
     .map((l) => {
-      const [id = "", time = "0", ...title] = l.split("\t");
-      return { id, time: Number(time), title: title.join("\t") };
+      const [id = "", tree = "", time = "0", ...title] = l.split("\t");
+      return { id, tree, time: Number(time), title: title.join("\t") };
     });
 }
+
+/** The versions of the project or thread at `dir`, newest first. */
+export const versions = (dir: string, limit = 200): Version[] =>
+  walk(dir, limit).map(({ id, time, title }) => ({ id, time, title }));
 
 /**
  * Puts the project back as it was at version `id`, as a new version, so

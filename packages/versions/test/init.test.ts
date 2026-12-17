@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,4 +32,51 @@ test("a new project's settings read back as set, a path with quotes, line breaks
   // A save needs the identity, and runs none of the user's hooks.
   writeFileSync(join(top, "notes.json"), "{}");
   expect(saveNow(top, "first")).toBeTruthy();
+});
+
+test("a save is six git runs however many files changed, the first one too (#619)", () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-init-")));
+  dirs.push(dir);
+  const top = initProject(dir);
+  for (const n of ["a", "b", "c"]) writeFileSync(join(top, `${n}.css`), n);
+  const runs = spyOn(Bun, "spawnSync");
+  try {
+    // Finding the project (2), add, diff, cat-file and commit.
+    expect(saveNow(top, "first")).toBe("first");
+    expect(runs).toHaveBeenCalledTimes(6);
+    runs.mockClear();
+    writeFileSync(join(top, "a.css"), "a, again");
+    rmSync(join(top, "b.css"));
+    writeFileSync(join(top, "d.css"), "d");
+    expect(saveNow(top, "second")).toBe("second");
+    expect(runs).toHaveBeenCalledTimes(6);
+    runs.mockClear();
+    expect(saveNow(top)).toBeUndefined(); // nothing changed: no cat-file, no commit
+    expect(runs).toHaveBeenCalledTimes(4);
+  } finally {
+    runs.mockRestore();
+  }
+  expect(git(top, ["log", "-1", "--format=%b"]).out.trim().split("\n")).toEqual([
+    "- A style changed",
+    "- A style removed",
+    "- A style added",
+  ]);
+});
+
+test("a folder with its own git beside an edit doesn't stop the save, and isn't read as text", () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-init-")));
+  dirs.push(dir);
+  const top = initProject(dir);
+  writeFileSync(join(top, "a.css"), "a");
+  saveNow(top, "first");
+  // `add -A` stages a folder holding its own `.git` as a link to a commit this project hasn't got.
+  const inner = join(top, "plugin");
+  mkdirSync(inner);
+  git(inner, ["init", "-q"]);
+  writeFileSync(join(inner, "x.txt"), "x");
+  git(inner, ["add", "x.txt"]);
+  git(inner, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]);
+  writeFileSync(join(top, "a.css"), "a, again");
+  expect(saveNow(top)).toBe("A style changed, A file added");
+  expect(git(top, ["status", "--porcelain"]).out.trim()).toBe("");
 });

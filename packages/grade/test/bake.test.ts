@@ -161,3 +161,28 @@ test("a look is mixed in by lookMix, and the LUT's file is named by its hash", (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("every stage bakes the same bytes as before the faster bake (#619)", () => {
+  // Hashes baked on staging 99eac89, before the loops lost their arrays and closures.
+  const look = parseCube(readFileSync(join(LOOKS, "teal-orange.cube"), "utf8"));
+  const lib = parseCube(readFileSync(join(LOOKS, "faded.cube"), "utf8"));
+  const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+  const primary = grade({
+    ...{ input: "logc3", exposure: -0.4, temperature: -20, tint: 8, cdlSlopeR: 1.1 },
+    ...{ cdlOffsetB: 0.02, cdlPowerG: 0.9, cdlSat: 0.8, liftB: -0.03, gammaM: 1.1 },
+    ...{ gainG: 0.95, offsetM: 0.01, contrast: 1.15, highlights: -30, shadows: 25 },
+    ...{ whites: 15, blacks: -20, curveR: "0/0.01 0.6/0.62 1/1", saturation: 1.2 },
+    ...{ lut: "faded", lutMix: 0.5, look: "teal-orange", lookMix: 0.7 },
+  });
+  const secondary = grade({
+    ...{ shadowA: 0.03, midB: -0.02, highA: -0.01, zoneBalance: 0.2, vibrance: 40 },
+    ...{ hueHue: "0/0.5 0.3/0.6 1/0.5", hueSat: "0/1 0.5/0.7 1/1", hueLuma: "0.2/0.6" },
+    ...{ lumaSat: "0/0.4 1/0.6", satSat: "0/0.5 1/0.45", exposure: 0.2 },
+  });
+  expect(sha(cube(primary, look, 33, lib))).toBe(
+    "cb498b83c58f764f4f525efa8b050b6e44644398385675912379c0fd2e663544",
+  );
+  expect(sha(cube(secondary, undefined, 65))).toBe(
+    "eeaa17977c9ddbd12019b3e94f9ed99afd737aaa324662e23314364cbcf2818e",
+  );
+});

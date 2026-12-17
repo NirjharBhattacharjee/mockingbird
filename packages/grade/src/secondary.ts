@@ -7,7 +7,6 @@
 import { curveOf } from "./bake.ts";
 import {
   displayToOklab,
-  fromLch,
   hueDelta,
   oklabToLinear,
   SKIN_HUE,
@@ -46,15 +45,24 @@ export const oklabOff = (g: Grade) =>
   !g.satSat.trim() &&
   !g.vibrance;
 
-const inGamut = (c: V3) => c.every((v) => v >= -1e-7 && v <= 1 + 1e-7);
+const inGamut = (c: V3) =>
+  c[0] >= -1e-7 &&
+  c[0] <= 1 + 1e-7 &&
+  c[1] >= -1e-7 &&
+  c[1] <= 1 + 1e-7 &&
+  c[2] >= -1e-7 &&
+  c[2] <= 1 + 1e-7;
 
 /**
  * OkLCh to display, with its chroma reduced by bisection until it's in gamut;
  * L is kept to 0-1. Tested in linear light, which is in 0-1 exactly when the
  * display signal is. 12 halvings leave the chroma within 1/4096 of the edge.
+ * The hue's cosine and sine are worked out once, not at each halving (#619).
  */
 export function fitGamut([L, C, h]: V3): V3 {
-  const at = (k: number) => oklabToLinear(fromLch([clamp(L), C * k, h]));
+  const t = (h * Math.PI) / 180;
+  const [l, cos, sin] = [clamp(L), Math.cos(t), Math.sin(t)];
+  const at = (k: number) => oklabToLinear([l, C * k * cos, C * k * sin]);
   let lin = at(1);
   if (!inGamut(lin)) {
     let [lo, hi] = [0, 1];
@@ -65,7 +73,7 @@ export function fitGamut([L, C, h]: V3): V3 {
     }
     lin = at(lo);
   }
-  return lin.map(toDisplay) as V3;
+  return [toDisplay(lin[0]), toDisplay(lin[1]), toDisplay(lin[2])];
 }
 
 /** How much of vibrance a hue gets: skin's hue 30%, 25° away from it all of it. */
@@ -78,7 +86,7 @@ export function oklabStages(g: Grade): (c: V3) => V3 {
   const [ls, ss] = [curveOf(g.lumaSat), curveOf(g.satSat)];
   const v = g.vibrance / 100;
   return (c) => {
-    const lab = displayToOklab(c.map(clamp) as V3);
+    const lab = displayToOklab([clamp(c[0]), clamp(c[1]), clamp(c[2])]);
     if (wheels) {
       const w = zoneWeights(lab[0], g.zoneBalance);
       lab[1] += w[0] * g.shadowA + w[1] * g.midA + w[2] * g.highA;

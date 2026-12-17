@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { edit } from "@mockingbird/timeline";
@@ -113,4 +113,25 @@ test("a project file that stops reading as one is damaged, and one that reads ag
   ];
   expect(changesMany(dir, pairs)).toEqual(want);
   expect(pairs.map(([a, b]) => changes(dir, a, b))).toEqual(want);
+});
+
+test("a version holding a folder with its own git reads together, as it does alone", () => {
+  const dir = history();
+  const inner = join(dir, "plugin");
+  mkdirSync(inner);
+  git(inner, ["init", "-q"]);
+  writeFileSync(join(inner, "x.txt"), "x");
+  git(inner, ["add", "x.txt"]);
+  git(inner, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]);
+  saveVersion(dir);
+  const pairs = pairsOf(dir);
+  const alone = pairs.map(([from, to]) => changes(dir, from, to));
+  expect(alone[0]?.length).toBe(1);
+  const spawn = spyOn(Bun, "spawnSync");
+  try {
+    expect(changesMany(dir, pairs)).toEqual(alone);
+    expect(spawn).toHaveBeenCalledTimes(2); // not read again one at a time
+  } finally {
+    spawn.mockRestore();
+  }
 });

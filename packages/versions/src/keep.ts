@@ -18,7 +18,7 @@ import {
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
-import { git, must, saveNow, unsaved, type Version, versions } from "./git.ts";
+import { must, saveNow, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { headOf, threadDir } from "./threads.ts";
 
 /**
@@ -27,19 +27,16 @@ import { headOf, threadDir } from "./threads.ts";
  * the keeping itself.
  */
 
-/** The tree a folder's latest version holds, or "" before its first. */
-const tree = (dir: string) => git(dir, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]).out.trim();
-
 /**
- * Whether the thread at `dir`, whose latest version is `mine`, holds work of
- * its own: unsaved changes, or a version the project's history doesn't have.
- * One that only ever had what the project had then has nothing to keep (#421).
+ * Whether the thread at `dir`, whose latest version is `mine`, holds work of its own: unsaved
+ * changes, or a version the project's history (`project`, newest first) doesn't have. One
+ * that only ever had what the project had then has nothing to keep (#421).
  */
-function own(dir: string, main: string, dirty: boolean, mine = () => headOf(dir)): boolean {
+function own(dirty: boolean, mine: () => string, project: () => Walked[]): boolean {
   if (dirty) return true;
   const id = mine();
-  // A project with no version yet has none of the thread's: the run fails.
-  return !!id && !git(main, ["merge-base", "--is-ancestor", id, "HEAD"]).ok;
+  // A project with no version yet has none of the thread's.
+  return !!id && !project().some((v) => v.id === id);
 }
 
 export type Keeping = {
@@ -55,38 +52,49 @@ export type Keeping = {
   replaces?: Version;
 };
 
+/** What a caller has read already, so `keeping` doesn't ask git again (#619). */
+export type Known = {
+  /** The project's folder. */
+  main?: string;
+  /** Whether the project holds unsaved work. */
+  mainDirty?: boolean;
+  /** The thread's versions, as `walk` gives them. */
+  walked?: Walked[];
+};
+
 /**
  * What keeping the thread at `dir` would do, and its newest version holding the
  * project's latest saved edit, if one does: the version the video is now (#441).
  * None while the project has unsaved work, which no version holds. Work a failed
- * save left unsaved counts: keeping saves it first. Each git run is made once at
- * most, and the thread's history is walked only when an answer needs it (#585).
+ * save left unsaved counts: keeping saves it first. The project's history is
+ * walked once, and the thread's only when an answer needs it and `known` hasn't
+ * got it (#585, #619).
  */
-export function keeping(dir: string, dirty = unsaved(dir)): { keeping: Keeping; inVideo?: string } {
-  const main = threadDir(dir, "");
-  const top = tree(main);
-  let mainDirty: boolean | undefined;
+export function keeping(
+  dir: string,
+  dirty = unsaved(dir),
+  known: Known = {},
+): { keeping: Keeping; inVideo?: string } {
+  const main = known.main ?? threadDir(dir, "");
+  // The project's versions: its latest edit, and whether the thread's latest is among them.
+  const project = walk(main);
+  const top = project[0]?.tree ?? "";
+  let mainDirty = known.mainDirty;
   const projectDirty = () => (mainDirty ??= unsaved(main));
-  // "<tree> <id>" for every edit the thread had, newest first: where it started from, its own,
-  // and what it kept. Walked once, and only when an answer needs it.
-  let walked: string[] | undefined;
-  const log = () => (walked ??= git(dir, ["log", "--format=%T %H"]).out.split("\n"));
-  const holds = (l: string) => !!top && l.startsWith(`${top} `);
-  const here =
-    top && !projectDirty()
-      ? log()
-          .find(holds)
-          ?.slice(top.length + 1)
-      : undefined;
+  let walked = known.walked;
+  const log = () => (walked ??= walk(dir));
+  const holds = (v?: Walked) => !!top && v?.tree === top;
+  const here = top && !projectDirty() ? log().find(holds)?.id : undefined;
   const answer = (k: Keeping) => ({ keeping: k, ...(here && { inVideo: here }) });
-  const latest = () => (walked ? (walked[0]?.split(" ")[1] ?? "") : headOf(dir));
-  if (!own(dir, main, dirty, latest)) return answer({ canKeep: false, current: false });
+  const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
+  if (!own(dirty, latest, () => project)) return answer({ canKeep: false, current: false });
   // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.
   // Here the walk is made already: a project with a version and no unsaved work.
-  if (!dirty && top && !projectDirty() && holds(log()[0] ?? "")) {
+  if (!dirty && top && !projectDirty() && holds(log()[0])) {
     return answer({ canKeep: false, current: true });
   }
-  const replaces = top && !log().some(holds) ? versions(main, 1)[0] : undefined;
+  const last = top && !log().some(holds) ? project[0] : undefined;
+  const replaces = last && { id: last.id, time: last.time, title: last.title };
   return answer({ canKeep: true, current: false, ...(replaces && { replaces }) });
 }
 
@@ -246,7 +254,15 @@ function carry(dir: string, main: string, made: string[], folders: string[]): vo
 export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");
   // Keeping it would only put back an edit the project has moved on from.
-  if (!own(dir, main, unsaved(dir))) throw new Error("This thread has no edit of its own to keep.");
+  if (
+    !own(
+      unsaved(dir),
+      () => headOf(dir),
+      () => walk(main),
+    )
+  ) {
+    throw new Error("This thread has no edit of its own to keep.");
+  }
   const before = new Map<string, string>();
   try {
     saveNow(main); // first, so its failing leaves nothing of the thread's to put back

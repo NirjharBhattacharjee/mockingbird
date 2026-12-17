@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   cpSync,
   existsSync,
@@ -203,6 +204,35 @@ test("a different file of the same name, size and first megabyte is still a new 
   take("one");
   utimesSync(join(from, "take.mov"), then, then);
   expect((await importFile(p.dir, join(from, "take.mov"))).path).toBe(join("footage", "take.mov"));
+});
+
+test("on a disk with no inode or change time, a file's hash is read again each time (#619)", async () => {
+  const ws = db(temp());
+  const p = createProject(ws, "Takes", temp());
+  const from = temp();
+  const file = join(from, "take.mov");
+  const take = (last: string) => {
+    writeFileSync(file, Buffer.concat([Buffer.alloc(1 << 20, 7), Buffer.from(last)]));
+    utimesSync(file, 1_700_000_000, 1_700_000_000); // `cp -p`: the same time every take
+  };
+  // What some network and FAT disks say: every file's inode and change time are 0.
+  const real = fs.statSync;
+  const stat = spyOn(fs, "statSync").mockImplementation(((...a: Parameters<typeof real>) => {
+    const s = real(...a);
+    if (s) Object.assign(s, { ino: 0, ctimeMs: 0 });
+    return s;
+  }) as typeof real);
+  try {
+    take("one");
+    expect((await importFile(p.dir, file)).path).toBe(join("footage", "take.mov"));
+    take("two");
+    expect((await importFile(p.dir, file)).path).toBe(join("footage", "take-2.mov"));
+    // Same path, size and time as the second take: only reading it again tells them apart.
+    take("one");
+    expect((await importFile(p.dir, file)).path).toBe(join("footage", "take.mov"));
+  } finally {
+    stat.mockRestore();
+  }
 });
 
 test("a library file removed while it's compared is brought in again, not named (#570)", async () => {
