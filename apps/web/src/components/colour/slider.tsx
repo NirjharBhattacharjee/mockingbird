@@ -72,7 +72,11 @@ export function Slider(props: {
     <div
       className={cn(
         "grid items-center gap-2",
-        props.bare ? "grid-cols-[1fr_auto]" : "grid-cols-[5.5rem_1fr_auto]",
+        // Bare, in a wheel's column: the number goes under the track when the column is narrow,
+        // so the track keeps room to drag.
+        props.bare
+          ? "grid-cols-1 justify-items-center gap-1 @[9rem]:grid-cols-[1fr_auto] @[9rem]:justify-items-stretch @[9rem]:gap-2"
+          : "grid-cols-[5.5rem_1fr_auto]",
       )}
     >
       <span
@@ -94,7 +98,7 @@ export function Slider(props: {
         aria-disabled={props.disabled}
         title={`${name}${props.about ? `, ${props.about}` : ""}: drag, Shift for fine, double-click to reset`}
         className={cn(
-          "group relative h-7 cursor-ew-resize touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "group relative h-8 w-full cursor-ew-resize touch-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
           props.disabled && "pointer-events-none opacity-50",
         )}
         style={

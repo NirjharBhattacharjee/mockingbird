@@ -2,8 +2,11 @@ import { CURVE_POINTS, curveError, type Grade, type GradeCurve } from "@mockingb
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { curveAt, curveText, type Point, points, wrapped } from "@/lib/grade";
 import { cn } from "@/lib/utils";
+import { SECTIONS } from "./easy";
+import { SECONDARY } from "./secondary";
 
-const SIZE = 164;
+/** The curve's height; it is as wide as its column. */
+const HEIGHT = 200;
 /**
  * One curve an editor edits. A `flat` curve is a line across the middle until it's moved (y 0.5
  * changes nothing), and a `wrap` one comes back to where it began, as hue does. `strip` is a
@@ -25,14 +28,22 @@ const CHANNELS: Channel[] = [
 ];
 const HIT = 0.05;
 
-/** The four curves of the picture's light: luma and each colour. */
+/**
+ * The Curves page: the four curves of the picture's light (luma and each colour) beside the
+ * five that set one thing against another (`SECONDARY`).
+ */
 export function Curves(props: {
   g: Grade;
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
   disabled?: boolean;
 }) {
-  return <CurveEditor {...props} label="Curve" channels={CHANNELS} />;
+  return (
+    <div className={SECTIONS}>
+      <CurveEditor {...props} label="Curve" heading="Light" channels={CHANNELS} />
+      <CurveEditor {...props} label="Secondary curve" heading="By hue" channels={SECONDARY} />
+    </div>
+  );
 }
 
 /**
@@ -45,6 +56,7 @@ export function Curves(props: {
 export function CurveEditor(props: {
   g: Grade;
   label: string;
+  heading: string;
   channels: Channel[];
   onLive: (p: Partial<Grade>) => void;
   onCommit: () => void;
@@ -60,34 +72,46 @@ export function CurveEditor(props: {
   const ps = points(props.g[ch], flat);
   const colour = here.colour;
   const all = channels.map((c) => props.g[c.k]).join("|");
+  // Drawn again when its column's width changes.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const cv = canvas.current;
+    if (!cv) return;
+    const seen = new ResizeObserver(() => setWidth(cv.clientWidth));
+    seen.observe(cv);
+    return () => seen.disconnect();
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: redrawn whenever any curve changes.
   useEffect(() => {
     const cv = canvas.current;
     const c = cv?.getContext("2d");
     if (!cv || !c) return;
-    const px = SIZE * devicePixelRatio;
-    cv.width = cv.height = px;
+    const W = width || cv.clientWidth;
+    const H = HEIGHT;
+    cv.width = W * devicePixelRatio;
+    cv.height = H * devicePixelRatio;
     c.scale(devicePixelRatio, devicePixelRatio);
     // The viewer's surround, dark in every theme, as a scope is.
     c.fillStyle = getComputedStyle(cv).getPropertyValue("--viewer").trim() || "#0b0b10";
-    c.fillRect(0, 0, SIZE, SIZE);
+    c.fillRect(0, 0, W, H);
     c.strokeStyle = "rgba(255,255,255,0.08)";
     c.lineWidth = 1;
     for (let i = 1; i < 4; i++) {
-      const v = Math.round((i * SIZE) / 4) + 0.5;
+      const x = Math.round((i * W) / 4) + 0.5;
+      const y = Math.round((i * H) / 4) + 0.5;
       c.beginPath();
-      c.moveTo(v, 0);
-      c.lineTo(v, SIZE);
-      c.moveTo(0, v);
-      c.lineTo(SIZE, v);
+      c.moveTo(x, 0);
+      c.lineTo(x, H);
+      c.moveTo(0, y);
+      c.lineTo(W, y);
       c.stroke();
     }
     c.setLineDash([3, 3]);
     c.beginPath();
     // No change: the diagonal, or for a flat curve the middle.
-    c.moveTo(0, flat ? SIZE / 2 : SIZE);
-    c.lineTo(SIZE, flat ? SIZE / 2 : 0);
+    c.moveTo(0, flat ? H / 2 : H);
+    c.lineTo(W, flat ? H / 2 : 0);
     c.stroke();
     c.setLineDash([]);
     // The other channels' curves, faint, so the whole grade is in view.
@@ -99,15 +123,15 @@ export function CurveEditor(props: {
       c.globalAlpha = mine ? 1 : 0.3;
       c.lineWidth = mine ? 2 : 1;
       c.beginPath();
-      for (let x = 0; x <= SIZE; x++) {
-        const y = SIZE - curveAt(o.wrap ? wrapped(these) : these, x / SIZE) * SIZE;
+      for (let x = 0; x <= W; x++) {
+        const y = H - curveAt(o.wrap ? wrapped(these) : these, x / W) * H;
         if (x === 0) c.moveTo(x, y);
         else c.lineTo(x, y);
       }
       c.stroke();
     }
     c.globalAlpha = 1;
-  }, [all, ch]);
+  }, [all, ch, width]);
 
   const put = (next: Point[]) => props.onLive({ [ch]: curveText(next, flat) } as Partial<Grade>);
   const where = (e: { clientX: number; clientY: number }): Point => {
@@ -153,12 +177,10 @@ export function CurveEditor(props: {
   };
 
   return (
-    <div
-      className={cn(
-        "grid shrink-0 content-start gap-1.5",
-        channels.length > 4 ? "w-[13rem]" : "w-[11rem]",
-      )}
-    >
+    <section className="grid min-w-0 content-start gap-1.5" aria-label={props.heading}>
+      <h4 className="text-(length:--text-label) font-medium text-muted-foreground">
+        {props.heading}
+      </h4>
       <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
         {channels.map((c) => (
           <button
@@ -181,8 +203,8 @@ export function CurveEditor(props: {
         ))}
       </div>
       <div
-        className={cn("relative", props.disabled && "pointer-events-none opacity-50")}
-        style={{ width: SIZE, height: SIZE }}
+        className={cn("relative w-full", props.disabled && "pointer-events-none opacity-50")}
+        style={{ height: HEIGHT }}
       >
         {/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: the curve is drawn, so the canvas itself is the control and says how its keys work. */}
         <canvas
@@ -190,7 +212,7 @@ export function CurveEditor(props: {
           tabIndex={props.disabled ? -1 : 0}
           role="application"
           aria-label={`${here.name} curve: [ and ] pick a point, arrows move it, Delete takes it off`}
-          className="size-full cursor-crosshair touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 size-full cursor-crosshair touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             const p = where(e);
@@ -241,11 +263,7 @@ export function CurveEditor(props: {
         ))}
       </div>
       {here.strip && (
-        <div
-          className="h-1.5 rounded-full"
-          style={{ width: SIZE, background: here.strip }}
-          aria-hidden
-        />
+        <div className="h-1.5 w-full rounded-full" style={{ background: here.strip }} aria-hidden />
       )}
       <CurveText
         key={ch}
@@ -258,7 +276,7 @@ export function CurveEditor(props: {
           props.onCommit();
         }}
       />
-    </div>
+    </section>
   );
 }
 
@@ -289,7 +307,7 @@ function CurveText(props: {
         onChange={(e) => setText(e.target.value)}
         onBlur={keep}
         onKeyDown={(e) => e.key === "Enter" && keep()}
-        className="h-6 w-full rounded-sm border border-input bg-background px-1.5 font-mono text-(length:--text-label) tabular-nums outline-none focus:border-ring aria-invalid:border-destructive"
+        className="h-8 w-full rounded-sm border border-input bg-background px-1.5 font-mono text-(length:--text-label) tabular-nums outline-none focus:border-ring aria-invalid:border-destructive"
       />
       {why && <span className="text-(length:--text-label) text-destructive">{why}</span>}
     </div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { useColour } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import { SECTIONS } from "./easy";
 import { Slider } from "./slider";
 
 /**
@@ -37,8 +38,8 @@ export function Match(props: {
   const [strength, setStrength] = useState<number>(MATCH_RANGES.strength.default);
   const off = props.disabled || c.busy !== undefined;
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-6 gap-y-3">
-      <section className="grid w-[19rem] max-w-full content-start gap-2" aria-label="Reference">
+    <div className={SECTIONS}>
+      <section className="grid min-w-0 content-start gap-2" aria-label="Reference">
         <label
           className={cn(
             "flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-input px-3 py-3 text-(length:--text-panel) text-muted-foreground transition-colors duration-(--dur-1) hover:border-ring hover:text-foreground focus-within:ring-2 focus-within:ring-ring",
@@ -97,7 +98,7 @@ export function Match(props: {
           </ul>
         )}
       </section>
-      <section className="grid w-[19rem] max-w-full content-start gap-2" aria-label="Match">
+      <section className="grid min-w-0 content-start gap-2" aria-label="Match">
         <Slider
           label="Strength"
           range={MATCH_RANGES.strength}

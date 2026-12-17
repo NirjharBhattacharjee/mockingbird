@@ -32,13 +32,15 @@ export function Clips(props: {
   return (
     <ol
       aria-label="Clips"
-      className="grid w-24 shrink-0 content-start gap-1.5 overflow-y-auto pr-1"
+      // A row across the narrow column, or a column down the wide one's left edge, its height
+      // the page's: absolute, so a long list scrolls rather than making the tab taller.
+      className="flex gap-1.5 overflow-x-auto pb-1 @4xl/colour:absolute @4xl/colour:inset-0 @4xl/colour:grid @4xl/colour:content-start @4xl/colour:overflow-x-hidden @4xl/colour:overflow-y-auto @4xl/colour:pr-1 @4xl/colour:pb-0"
     >
       {props.clips.map((c, n) => {
         const on = c.id === props.picked;
         const unsaved = props.unsaved.has(c.id);
         return (
-          <li key={c.id}>
+          <li key={c.id} className="w-24 shrink-0">
             <button
               type="button"
               aria-current={on}

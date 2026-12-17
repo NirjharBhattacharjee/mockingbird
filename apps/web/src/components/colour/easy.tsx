@@ -11,6 +11,7 @@ import { useLookThumbs } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Lut } from "./lut";
 import { Slider } from "./slider";
+import { type Row, Sliders, TONE } from "./tone";
 
 const INPUTS: Record<GradeInput, string> = {
   rec709: "Rec.709",
@@ -28,13 +29,23 @@ const LOOK_NAMES: Record<GradeLook, string> = {
   faded: "Faded",
 };
 
-const EASY = [
-  ["exposure", "Exposure", undefined],
-  ["contrast", "Contrast", undefined],
+/** How bright: the two basics, then the picture's brightest and darkest. */
+const LIGHT: readonly Row[] = [
+  ["exposure", "Exposure"],
+  ["contrast", "Contrast"],
+  ...TONE.filter(([k]) => k !== "vibrance"),
+];
+/** What colour: white balance, then how much colour. */
+const COLOUR: readonly Row[] = [
   ["temperature", "Temp", "linear-gradient(90deg,#4b8bff,#d9d9d9 50%,#ffab4b)"],
   ["tint", "Tint", "linear-gradient(90deg,#4fd36b,#d9d9d9 50%,#e05ad6)"],
   ["saturation", "Saturation", "linear-gradient(90deg,#8a8a8a,#e8e8e8 33%,#ff5d7a 66%,#ffd24b)"],
-] as const;
+  ...TONE.filter(([k]) => k === "vibrance"),
+];
+/** A page's sections side by side, as many as fit, each as wide as the others. */
+export const SECTIONS =
+  "grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] content-start gap-x-6 gap-y-3";
+const HEAD = "text-(length:--text-label) font-medium text-muted-foreground";
 
 /** A row of choices, one picked, moved through with the arrows like any radio group. */
 function Chips<T extends string>(props: {
@@ -75,7 +86,7 @@ function Chips<T extends string>(props: {
           disabled={props.disabled}
           onClick={() => props.onPick(o)}
           className={cn(
-            "h-6 rounded-md border border-border px-2 text-(length:--text-secondary) font-medium text-muted-foreground transition-[background-color,color,border-color] duration-(--dur-1) hover:border-input hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+            "h-8 rounded-md border border-border px-2 text-(length:--text-secondary) font-medium text-muted-foreground transition-[background-color,color,border-color] duration-(--dur-1) hover:border-input hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             value === o &&
               "border-primary bg-primary text-primary-foreground hover:text-primary-foreground",
           )}
@@ -88,9 +99,9 @@ function Chips<T extends string>(props: {
 }
 
 /**
- * The easy set: what the footage was shot in, the five basic settings and a
- * look with how much of it. Picking the input and a look is enough for a
- * good picture from a log clip.
+ * The Basic page: light, colour and what the footage was shot in, and a
+ * look with how much of it and a LUT. Picking the input and a look is enough
+ * for a good picture from a log clip.
  */
 export function Easy(props: {
   g: Grade;
@@ -108,11 +119,18 @@ export function Easy(props: {
     props.onLive(p);
     props.onCommit();
   };
+  const rows = { g, onLive: props.onLive, onCommit: props.onCommit, disabled: props.disabled };
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap content-start gap-x-6 gap-y-3">
-      <div className="grid w-[19rem] max-w-full content-start gap-3">
+    <div className={SECTIONS}>
+      <div className="grid content-start gap-1.5">
+        <h4 className={HEAD}>Light</h4>
+        <Sliders {...rows} label="Light" rows={LIGHT} />
+      </div>
+      <div className="grid content-start gap-1.5">
+        <h4 className={HEAD}>Colour</h4>
+        <Sliders {...rows} label="Colour" rows={COLOUR} />
         <section className="grid gap-1.5">
-          <h4 className="text-(length:--text-label) font-medium text-muted-foreground">Shot in</h4>
+          <h4 className={HEAD}>Shot in</h4>
           <Chips
             label="Shot in"
             options={GRADE_INPUTS}
@@ -122,24 +140,14 @@ export function Easy(props: {
             onPick={(input) => pick({ input })}
           />
         </section>
-        <section className="grid gap-0.5" aria-label="Basic">
-          {EASY.map(([k, label, track]) => (
-            <Slider
-              key={k}
-              label={label}
-              range={GRADE_RANGES[k]}
-              value={g[k]}
-              track={track}
-              disabled={props.disabled}
-              onLive={(v) => props.onLive({ [k]: round(k, v) })}
-              onCommit={props.onCommit}
-            />
-          ))}
-        </section>
       </div>
-      <section className="grid w-[18rem] max-w-full content-start gap-1.5" aria-label="Look">
-        <h4 className="text-(length:--text-label) font-medium text-muted-foreground">Look</h4>
-        <div role="toolbar" aria-label="Look" className="grid grid-cols-5 gap-1.5">
+      <section className="grid min-w-0 content-start gap-1.5" aria-label="Look">
+        <h4 className={HEAD}>Look</h4>
+        <div
+          role="toolbar"
+          aria-label="Look"
+          className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5"
+        >
           {looks.map((l) => {
             const on = g.look === l;
             return (

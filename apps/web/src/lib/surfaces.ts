@@ -60,6 +60,10 @@ export function shown(s: Pick<Surfaces, "tabs" | "picked">, project?: string) {
   return tabs.find((t) => t.id === s.picked) ?? tabs[0];
 }
 
+/** Whether the Video tab is on screen: in the open dock, or picked in the shown side panel. */
+export const videoShows = (s: Surfaces, project?: string) =>
+  (s.dock && s.docked.kind === "video") || (s.panel && shown(s, project)?.kind === "video");
+
 /** The side panel without tab `id`. A picked tab closed hands the pick to its neighbour. */
 function without(s: Surfaces, id: string): Partial<Surfaces> {
   const at = s.tabs.findIndex((t) => t.id === id);

@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { drawScope, type Scope as Kind, SCOPES, targets } from "@/lib/scopes";
+import { drawScope, type Scope as Kind, RGB, SCOPES, targets } from "@/lib/scopes";
 import { cn } from "@/lib/utils";
 
 const NAMES: Record<Kind, string> = {
   waveform: "Wave",
   parade: "Parade",
   vectorscope: "Vector",
-  histogram: "Hist",
+  levels: "Levels",
 };
 /** What a screen reader says for each. */
 const LONG: Record<Kind, string> = {
   waveform: "Waveform",
   parade: "RGB parade",
   vectorscope: "Vectorscope",
-  histogram: "Histogram",
+  levels: "Levels",
 };
 const W = 248;
 const H = 168;
-/** How wide each is shown: a column of two beside the wheels, so Wheels needs no scrolling at 1440 x 900. */
-const SHOWN = 208;
 
 /** The pixels of the picture at `src`, read at 256 px across: plenty for a scope, and quick. */
 async function pixels(src: string) {
@@ -34,6 +32,23 @@ async function pixels(src: string) {
   if (!c) return;
   c.drawImage(img, 0, 0, w, h);
   return c.getImageData(0, 0, w, h);
+}
+
+/** The theme's red, green and blue, for the levels' shading; a theme without them gets pure ones. */
+function shades(el: Element) {
+  const css = getComputedStyle(el);
+  const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext(
+    "2d",
+    { willReadFrequently: true },
+  );
+  return RGB.map((pure, i) => {
+    const colour = css.getPropertyValue(["--ctp-red", "--ctp-green", "--ctp-blue"][i] ?? "").trim();
+    if (!c || !colour) return pure;
+    c.fillStyle = colour;
+    c.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = c.getImageData(0, 0, 1, 1).data;
+    return [r, g, b] as typeof pure;
+  });
 }
 
 /** The lines a scope is read against: levels in tenths, or the vectorscope's targets and skin line. */
@@ -62,7 +77,7 @@ function graticule(c: CanvasRenderingContext2D, kind: Kind) {
     c.stroke();
     return;
   }
-  if (kind === "histogram") return;
+  if (kind === "levels") return;
   for (const v of [0, 25, 50, 75, 100]) {
     const y = Math.round((1 - v / 100) * (H - 1)) + 0.5;
     c.beginPath();
@@ -81,14 +96,20 @@ function graticule(c: CanvasRenderingContext2D, kind: Kind) {
   }
 }
 
-/** The scopes, drawn from the picture the player shows (`src`), with a picker for which. */
-export function Scopes(props: { src?: string }) {
+/**
+ * The scopes, drawn from the picture the player shows (`src`), with a picker for which. `one`
+ * when the tab shows its own picture above them: one scope, so the column still fits the dock.
+ */
+export function Scopes(props: { src?: string; one?: boolean }) {
   const [kind, setKind] = useState<Kind>("waveform");
   const [more, setMore] = useState<Kind>("vectorscope");
   return (
-    <div className="flex shrink-0 flex-col gap-3">
+    // Narrow, side by side as wide as there's room for; wide, a column of two beside the page.
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3 @4xl/colour:w-52 @4xl/colour:grid-cols-1">
       <ScopeView src={props.src} kind={kind} onKind={setKind} label="First scope" />
-      <ScopeView src={props.src} kind={more} onKind={setMore} label="Second scope" />
+      {!props.one && (
+        <ScopeView src={props.src} kind={more} onKind={setMore} label="Second scope" />
+      )}
     </div>
   );
 }
@@ -110,7 +131,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
       .then((px) => {
         if (gone || !px) return;
         const out = c.createImageData(W, H);
-        drawScope(kind, px, out);
+        drawScope(kind, px, out, shades(cv));
         c.putImageData(out, 0, 0);
         graticule(c, kind);
       })
@@ -120,7 +141,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     };
   }, [src, kind]);
   return (
-    <figure className="grid gap-1" style={{ width: SHOWN }}>
+    <figure className="grid min-w-0 gap-1">
       <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">
         {SCOPES.map((k) => (
           <button

@@ -32,7 +32,7 @@ export function Lut(props: {
           props.onLive({ lut: e.target.value });
           props.onCommit();
         }}
-        className="h-7 min-w-0 rounded-md border border-input bg-background px-1.5 text-(length:--text-secondary) outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="h-8 min-w-0 rounded-md border border-input bg-background px-1.5 text-(length:--text-secondary) outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         <option value="">{names.length ? "None" : "None in the library"}</option>
         {names.map((n) => (

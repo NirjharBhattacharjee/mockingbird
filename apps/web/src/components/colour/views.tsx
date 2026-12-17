@@ -7,29 +7,28 @@ import { SECONDARY_KEYS } from "./secondary";
 import { TONE } from "./tone";
 import { ZONES } from "./zones";
 
-export const VIEWS = [
-  "basic",
-  "tone",
-  "wheels",
-  "zones",
-  "curves",
-  "secondary",
-  "cdl",
-  "finish",
-  "match",
-] as const;
+export const VIEWS = ["basic", "wheels", "curves", "finish", "match"] as const;
 export type View = (typeof VIEWS)[number];
 export const VIEW_NAMES: Record<View, string> = {
   basic: "Basic",
-  tone: "Tone",
   wheels: "Wheels",
-  zones: "Zones",
   curves: "Curves",
-  secondary: "Secondary",
-  cdl: "CDL",
   finish: "Finish",
   match: "Match",
 };
+/** Where each of the nine pages before #665 went, for the page saved as the one used last. */
+const MOVED: Record<string, View> = {
+  tone: "basic",
+  zones: "wheels",
+  cdl: "wheels",
+  secondary: "curves",
+};
+/** The page to open on for `saved`, the one used last: Basic when it's none. */
+export const pageOf = (saved?: string): View =>
+  (VIEWS as readonly string[]).includes(saved ?? "")
+    ? (saved as View)
+    : (MOVED[saved ?? ""] ?? "basic");
+
 /** What each view's reset puts back. The input stays: it's what the footage is, not a choice of look. */
 export const GROUPS: Record<Exclude<View, "match">, (keyof Grade)[]> = {
   basic: [
@@ -42,13 +41,14 @@ export const GROUPS: Record<Exclude<View, "match">, (keyof Grade)[]> = {
     "lookMix",
     "lut",
     "lutMix",
+    ...TONE.map(([k]) => k),
   ],
-  tone: TONE.map(([k]) => k),
-  wheels: WHEELS.flatMap((w) => (["R", "G", "B", "M"] as const).map((c) => `${w}${c}` as const)),
-  zones: [...ZONES],
-  curves: ["curve", "curveR", "curveG", "curveB"],
-  secondary: SECONDARY_KEYS,
-  cdl: CDL,
+  wheels: [
+    ...WHEELS.flatMap((w) => (["R", "G", "B", "M"] as const).map((c) => `${w}${c}` as const)),
+    ...ZONES,
+    ...CDL,
+  ],
+  curves: ["curve", "curveR", "curveG", "curveB", ...SECONDARY_KEYS],
   finish: FINISH,
 };
 

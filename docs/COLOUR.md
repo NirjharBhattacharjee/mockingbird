@@ -447,14 +447,11 @@ Built in #566 ([COLOUR_PLAN.md F6](./COLOUR_PLAN.md#f6-colour-tab-566)): what
 an agent does with the tools, a person does in the workspace's Colour tab,
 and both write the same flat `grade`.
 
-- **Controls.** Basic, Tone (highlights, shadows, whites, blacks, vibrance),
-  Wheels, Zones (three wheels and the balance; a puck is Oklab a and b
-  directly, unlike the RGB lift, gamma and gain wheels), Curves, Secondary
-  (the five curves, a flat line at 0.5, hue wrapping round with no seam),
-  CDL (the ten numbers), Finish (grain, halation, bloom, vignette,
-  diffusion, sharpen) and Match. A LUT is picked from the library
-  (`GET /api/threads/:id/colour` lists it with `listLuts`). Each control
-  has a label and works from the keyboard.
+- **Controls.** Five pages (#665, [WORKSPACE_SHELL.md §3](./WORKSPACE_SHELL.md#3-colour-tab)):
+  Basic (with the tone sliders), Wheels (with the three zone wheels, whose
+  puck is Oklab a and b, and the CDL), Curves (with the five secondary
+  curves, flat at 0.5, hue wrapping round), Finish and Match. A LUT is
+  picked from the library (`listLuts`). Each control works from the keyboard.
 - **Match.** Drop a picture or a video on the tab, or pick one of the
   project's sources or an earlier drop, and press Match. The engine
   (`workspace/colour.ts`) keeps a dropped file in the project's

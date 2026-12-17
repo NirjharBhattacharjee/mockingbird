@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { GRADE_DEFAULTS } from "@mockingbird/wire";
+import { pageOf } from "../src/components/colour/views.tsx";
 import {
   changed,
   curveAt,
@@ -88,6 +89,49 @@ test("a scope puts a pixel where its level says", () => {
   // Grey has no colour; red leans to +Cr.
   expect(chroma(128, 128, 128).map((v) => Math.abs(v) < 1e-9)).toEqual([true, true]);
   expect(chroma(255, 0, 0)[1]).toBeGreaterThan(0.4);
+});
+
+test("levels draw a line for each channel at its peak, shaded softly under it", () => {
+  // A picture all red 200: red peaks at 200 of 255, green and blue at 0.
+  const src = { data: new Uint8ClampedArray(64 * 4), width: 64, height: 1 };
+  for (let i = 0; i < 64; i++) src.data.set([200, 0, 0, 255], i * 4);
+  const W = 256;
+  const H = 100;
+  const out = { data: new Uint8ClampedArray(W * H * 4), width: W, height: H };
+  drawScope("levels", src, out);
+  const red = (x: number, y: number) => out.data[(y * W + x) * 4] as number;
+  const column = (x: number) => Array.from({ length: H }, (_, y) => red(x, y));
+  // Over 200: a bright line, a soft shade under it to the bottom, nothing above.
+  const at = column(200);
+  const top = at.findIndex((v) => v > 0);
+  expect(top).toBeGreaterThan(0);
+  expect(at[top]).toBeGreaterThan(150);
+  expect(at[H - 1]).toBeGreaterThan(20);
+  expect(at[H - 1]).toBeLessThan(at[top] as number);
+  // Where no pixel is, nothing but the line along the bottom.
+  expect(Math.max(...column(120).slice(0, H - 1))).toBe(0);
+  // Green's peak is at the dark end, at the top: every channel is scaled to the highest.
+  expect(out.data[(1 * W + 0) * 4 + 1]).toBeGreaterThan(150);
+  // The theme's colours shade it; the line stays pure red.
+  const blue = { data: new Uint8ClampedArray(W * H * 4), width: W, height: H };
+  drawScope("levels", src, blue, [
+    [0, 0, 255],
+    [0, 0, 255],
+    [0, 0, 255],
+  ]);
+  expect(blue.data[((H - 1) * W + 200) * 4 + 2]).toBeGreaterThan(20);
+  expect(blue.data[(top * W + 200) * 4]).toBeGreaterThan(150);
+});
+
+test("a Colour page saved before the five opens on the page it went to", () => {
+  expect(pageOf("tone")).toBe("basic");
+  expect(pageOf("zones")).toBe("wheels");
+  expect(pageOf("cdl")).toBe("wheels");
+  expect(pageOf("secondary")).toBe("curves");
+  expect(pageOf("finish")).toBe("finish");
+  expect(pageOf("match")).toBe("match");
+  expect(pageOf(undefined)).toBe("basic");
+  expect(pageOf("nonsense")).toBe("basic");
 });
 
 test("the still is of the moment under the playhead, to a tenth, inside the clip", () => {

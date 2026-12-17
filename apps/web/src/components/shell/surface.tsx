@@ -32,6 +32,8 @@ export function SurfaceBody(props: {
   dock?: boolean;
   state: VideoState;
   project: Project;
+  /** The Video tab isn't on screen, so Colour shows its own picture. */
+  picture?: boolean;
 }) {
   switch (props.s.kind) {
     case "video":
@@ -39,7 +41,7 @@ export function SurfaceBody(props: {
     case "colour":
       return (
         <div className={PAD}>
-          <ColourTab />
+          <ColourTab picture={props.picture} />
         </div>
       );
     case "review":

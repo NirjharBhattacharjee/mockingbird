@@ -181,16 +181,35 @@ The Colour tab grades the clip under the playhead
 Down its left side are the video's clips, with a full dot on each graded
 one and a hollow dot on each with a grade not saved yet. Picking one moves
 the playhead to it. The pages share one grade, and a page that sets
-anything has a dot on its tab. The tab opens on the page used last. Three
-of the pages:
+anything has a dot on its tab. The tab opens on the page used last, and one
+of the nine pages before #665 opens on the page it went to
+(`pageOf` in `components/colour/views.tsx`). The five pages:
 
-- **Basic**: what the footage was shot in (Rec.709, S-Log3, V-Log, C-Log3,
-  LogC3, Apple Log), exposure, contrast, temperature, tint and saturation,
-  and the five looks as thumbnails of this frame, with a mix. Picking the
-  input and a look is two clicks.
+- **Basic**: Light (exposure, contrast, highlights, whites, shadows,
+  blacks), Colour (temperature, tint, saturation, vibrance, and what the
+  footage was shot in: Rec.709, S-Log3, V-Log, C-Log3, LogC3, Apple Log),
+  and Look (the five looks as thumbnails of this frame, a mix and a LUT).
+  Picking the input and a look is two clicks.
 - **Wheels**: lift, gamma, gain and offset, each a colour wheel with a
-  master slider and its red, green and blue as numbers.
-- **Curves**: luma, red, green and blue, up to 16 points each.
+  master slider, the shadows, midtones and highlights zone wheels and their
+  balance. Under **Numbers**, folded: each wheel's red, green and blue,
+  each zone's a and b, and the CDL's slope, offset, power and saturation.
+- **Curves**: luma, red, green and blue beside the five secondary curves
+  (hue/hue, hue/sat, hue/luma, luma/sat, sat/sat), up to 16 points each.
+- **Finish**: grain, halation, bloom, vignette, diffusion and sharpen, three
+  by two.
+- **Match**: below.
+
+The layout follows Colour's own width (container queries), so the dock and
+the side panel use the same one. From 56rem wide, the clips run down the
+left, the page fills the middle and the scopes sit on the right; each
+page's sections share the width equally, so none leaves a gap at its right
+(`test/colour-layout.integration.test.ts` measures under 10% empty on every
+page at 1440 and 1920 px, from 18 to 86% before). Narrower, it's one
+column: the picture, the page's tabs, the clips as a row, the page, the
+scopes and, in the side panel, Save grade at the bottom. When the Video tab
+isn't on screen (`videoShows` in `lib/surfaces.ts`), Colour shows the graded
+still itself, above one scope rather than two.
 
 Every control has a label and works from the keyboard. Sliders and wheels
 follow the pointer 1:1. Shift drags finely, a double click resets, and the
@@ -218,8 +237,8 @@ out waits, and only the newest waiting move goes next, so the picture never
 steps back. A failed request leaves the last picture and says so. Two
 scopes beside the controls are drawn from that same still
 (`lib/scopes.ts`): a waveform, an RGB parade, a vectorscope with the skin
-line, or a histogram. Where Colour is narrower than 48rem, as in the side
-panel, the scopes go under the controls. Holding the compare button, or `\`, shows the frame
+line, or Levels, a line per channel over a soft shade of its colour
+(#665). Holding the compare button, or `\`, shows the frame
 as shot.
 
 A move shows at once and isn't saved (#661). Unsaved grades are kept per
