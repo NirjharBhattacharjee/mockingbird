@@ -5,6 +5,7 @@ import type { Workspace, WorkspaceProject } from "@mockingbird/store";
 import { load, save } from "@mockingbird/timeline";
 import {
   initSteps,
+  kept,
   ownCopySteps,
   projectIdSteps,
   relinkThreads,
@@ -136,6 +137,7 @@ function* adoptSteps(
   if (holds) throw new Error(`${folder} already has projects in it. Open one of them instead.`);
   const fresh = !existsSync(join(real, ".git"));
   const anchored: Anchored[] = [];
+  let was: ReturnType<typeof kept> | undefined;
   try {
     const top = yield* initSteps(folder);
     // Only an existing project's top differs from the folder, and finding it wrote nothing,
@@ -160,15 +162,20 @@ function* adoptSteps(
       relinkThreads(top);
       return ws.moveProject(id, top);
     }
+    was = kept(top);
     if (twin) id = yield* ownCopySteps(top);
     for (const { file } of videos(top)) anchor(file, top, anchored);
     yield* saveSteps(top, "Added to mockingbird");
-    return ws.addProject({ id, name: basename(top), dir: top });
+    const added = ws.addProject({ id, name: basename(top), dir: top });
+    was.done();
+    return added;
   } catch (error) {
-    // The folder is left as the user had it: their project files as they were, and versions
-    // started in it just now taken away. Left there, they'd make every folder inside it part
-    // of a project that isn't in the list. Nothing else of theirs is touched.
+    // The folder is left as the user had it: their project files as they were, a repository
+    // that was there with what's staged, its settings and its threads as they were (#642), and
+    // versions started in it just now taken away. Left there, they'd make every folder inside
+    // it part of a project that isn't in the list. Nothing else of theirs is touched.
     for (const a of anchored) putBack(a);
+    was?.putBack();
     if (fresh) undo(join(real, ".git"));
     throw error;
   }

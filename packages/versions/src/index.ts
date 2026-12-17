@@ -1,7 +1,7 @@
 export {
   changes,
   goBack,
-  ownCopy,
+  kept,
   ownCopySteps,
   plainText,
   projectId,
