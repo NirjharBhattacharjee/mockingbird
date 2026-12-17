@@ -114,9 +114,24 @@ export function Scopes(props: { src?: string; one?: boolean }) {
   );
 }
 
+/** The page's theme, which changes while a picture is paused when System follows the computer. */
+function useTheme() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme);
+  useEffect(() => {
+    const html = document.documentElement;
+    const seen = new MutationObserver(() => setTheme(html.dataset.theme));
+    seen.observe(html, { attributes: true, attributeFilter: ["data-theme"] });
+    setTheme(html.dataset.theme);
+    return () => seen.disconnect();
+  }, []);
+  return theme;
+}
+
 function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void; label: string }) {
   const { src, kind } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new theme has new shades to draw with.
   useEffect(() => {
     let gone = false;
     const cv = canvas.current;
@@ -139,7 +154,7 @@ function ScopeView(props: { src?: string; kind: Kind; onKind: (k: Kind) => void;
     return () => {
       gone = true;
     };
-  }, [src, kind]);
+  }, [src, kind, theme]);
   return (
     <figure className="grid min-w-0 gap-1">
       <div role="toolbar" aria-label={props.label} className="flex flex-wrap gap-0.5">

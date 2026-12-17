@@ -208,8 +208,9 @@ page's sections share the width equally, so none leaves a gap at its right
 page at 1440 and 1920 px, from 18 to 86% before). Narrower, it's one
 column: the picture, the page's tabs, the clips as a row, the page, the
 scopes and, in the side panel, Save grade at the bottom. When the Video tab
-isn't on screen (`videoShows` in `lib/surfaces.ts`), Colour shows the graded
-still itself, above one scope rather than two.
+isn't on screen (`videoShows` in `lib/surfaces.ts`; a docked Video counts only
+at 1024 px and wider, where the dock is drawn), Colour shows the graded still
+itself, above one scope rather than two.
 
 Every control has a label and works from the keyboard. Sliders and wheels
 follow the pointer 1:1. Shift drags finely, a double click resets, and the

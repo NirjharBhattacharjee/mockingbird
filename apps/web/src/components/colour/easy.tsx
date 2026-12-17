@@ -45,6 +45,9 @@ const COLOUR: readonly Row[] = [
 /** A page's sections side by side, as many as fit, each as wide as the others. */
 export const SECTIONS =
   "grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] content-start gap-x-6 gap-y-3";
+/** SECTIONS for Numbers, whose CDL needs 18.25rem (292 px) for its label and three fields. */
+export const WIDE_SECTIONS =
+  "grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(18.25rem,1fr))] content-start gap-x-6 gap-y-3";
 const HEAD = "text-(length:--text-label) font-medium text-muted-foreground";
 
 /** A row of choices, one picked, moved through with the arrows like any radio group. */

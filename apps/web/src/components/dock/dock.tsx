@@ -180,7 +180,7 @@ export function Dock(props: {
                 dock
                 state={props.state}
                 project={project}
-                picture={!videoShows(layout, project.id)}
+                picture={!videoShows(layout, project.id, true)}
               />
             </Actions>
           </div>

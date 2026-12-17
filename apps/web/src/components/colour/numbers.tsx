@@ -2,7 +2,7 @@ import { GRADE_RANGES, type Grade, type GradeNumber } from "@mockingbird/wire";
 import { ChevronRight } from "lucide-react";
 import { WHEELS, ZONE_WHEELS } from "@/lib/grade";
 import { Cdl } from "./cdl";
-import { SECTIONS } from "./easy";
+import { WIDE_SECTIONS } from "./easy";
 import { NumberField } from "./number";
 import { NAMES } from "./wheel";
 
@@ -88,7 +88,7 @@ export function Numbers(props: {
         />
         Numbers
       </summary>
-      <div className={`${SECTIONS} pt-2`}>
+      <div className={`${WIDE_SECTIONS} pt-2`}>
         <Table
           {...props}
           label="Wheels"
