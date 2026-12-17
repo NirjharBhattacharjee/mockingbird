@@ -192,7 +192,7 @@ file attached to a message, say) has a still too, by an address the server
 signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
 same frame of the same file, such as a title's words or an overlay's
 place, has its sentence and no pictures (#425): a frame of the source
-can't show what the render draws over it. A clip graded by hand is the exception: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568). A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame. A render made before its
+can't show what the render draws over it. A clip graded by hand is the exception: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568). A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back

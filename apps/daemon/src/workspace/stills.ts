@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { SQUARE } from "../inspect/probe.ts";
@@ -179,7 +179,7 @@ async function lastFrame(real: string): Promise<number | undefined> {
  * The still of `real` (a file's real path) at `t` seconds, `w` pixels wide,
  * through the filter `grade` if given, under `<home>/cache/stills/`. A time
  * past the last frame, as a trimmed end of footage with few frames a second
- * is (#568), gets the last frame. Undefined when ffmpeg isn't installed or
+ * is (#568), gets the last frame, kept under t's key (#608). Undefined when ffmpeg isn't installed or
  * can't read it: the page then shows no picture.
  */
 export async function still(
@@ -192,7 +192,22 @@ export async function still(
   const made = await stillAt(home, real, t, w, grade);
   if (made || !Bun.which("ffmpeg")) return made;
   const end = await lastFrame(real);
-  return end !== undefined && end < t ? stillAt(home, real, end, w, grade) : undefined;
+  const last = end !== undefined && end < t ? await stillAt(home, real, end, w, grade) : undefined;
+  if (!last) return;
+  // Kept under t's own key too, so the next ask for t finds it and runs neither ffmpeg nor ffprobe.
+  const { file } = place(home, real, t, w, grade);
+  const part = `${file}.${process.pid}.part`;
+  copyFileSync(last, part);
+  renameSync(part, file);
+  return file;
+}
+
+/** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
+function place(home: string, real: string, t: number, w: number, grade?: string) {
+  const { size, mtimeMs } = statSync(real);
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && "fw"]);
+  const folder = join(home, "cache", "stills");
+  return { size, mtimeMs, key, folder, file: join(folder, `${key}.jpg`) };
 }
 
 async function stillAt(
@@ -202,10 +217,7 @@ async function stillAt(
   w: number,
   grade?: string,
 ): Promise<string | undefined> {
-  const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && "fw"]);
-  const folder = join(home, "cache", "stills");
-  const file = join(folder, `${key}.jpg`);
+  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, grade);
   if (!grade) {
     const hdr = existsSync(file) ? "" : await sdr(real);
     return make(key, folder, LIMIT, file, (part) => [
