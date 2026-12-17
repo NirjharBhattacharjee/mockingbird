@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { check, compile } from "@mockingbird/timeline";
+import { excerpt } from "@mockingbird/timeline/excerpt";
 import { pictureSteps } from "../src/effects/filters.ts";
 import { maskSteps } from "../src/effects/masks.ts";
 import { along, follow, table } from "../src/inspect/track.ts";
@@ -246,4 +248,77 @@ test("track picks the same boxes as summing every pixel of each one (#325)", asy
   const { points } = await follow(list, W, H, box);
   expect(points).toEqual(naive(box));
   expect(points.at(-1)).toEqual({ x: 60 + 3 * 11, y: 40 + 2 * 11 });
+});
+
+// An insert whose start a trim hid plays on from there in the render (#645).
+
+const graphOf = (p: Parameters<typeof compile>[0]) => {
+  const cut = compile(p, "/p");
+  return renderGraph(cut.clips, {
+    audio: false,
+    size: "640x360",
+    fps: 30,
+    inserts: cut.inserts.map(({ from, to, path: _, ...look }) => ({
+      start: from,
+      end: to,
+      ...look,
+    })),
+  });
+};
+
+test("an insert 1.2 s on screen before the excerpt is drawn where its path is then", () => {
+  const p = check({
+    version: 1,
+    clips: [{ id: "c1", path: "a.mp4", from: 0, to: 10 }],
+    inserts: [
+      {
+        id: "b1",
+        path: "b.mp4",
+        from: 3,
+        to: 6,
+        box: {
+          x: 0,
+          y: 0,
+          w: 0.25,
+          h: 0.25,
+          path: [
+            { at: 0, x: 0, y: 0 },
+            { at: 2, x: 0.5, y: 0 },
+          ],
+        },
+      },
+    ],
+  });
+  const cut = excerpt(p, 4.2, "/p")?.project;
+  expect(cut?.inserts[0]).toMatchObject({ from: 0, to: 0.2, trimmed: 1.2 });
+  const graph = graphOf(cut as NonNullable<typeof cut>);
+  // Its picture from 1.2 s in, and its box at x = 0.3 of 640 when the excerpt starts.
+  expect(graph).toContain("[1:v]trim=start=1.2:duration=0.2,");
+  expect(graph).toContain("overlay=x='if(lt((t-0),0),192,");
+});
+
+test("a trimmed insert seeks its source and plays its moves on from there", () => {
+  const moves = [{ at: 2, zoom: 2 }];
+  const graph = renderGraph([{ from: 0, to: 4 }], {
+    audio: false,
+    size: "640x360",
+    fps: 30,
+    inserts: [
+      { start: 0, end: 2, trimmed: 1.5, moves },
+      { start: 2, end: 3, trimmed: 0.5 },
+    ],
+  });
+  expect(graph).toContain("[1:v]trim=start=1.5:duration=2,setpts=PTS-STARTPTS,fps=30,");
+  // Its moves' clock starts 1.5 s in, halfway through the zoom.
+  expect(graph).toContain("clip(((in/30+1.5)-0)/2,0,1)");
+  expect(graph).toContain("[2:v]trim=start=0.5:duration=1,setpts=PTS-STARTPTS+2/TB,");
+  // Without one, nothing changes.
+  const plain = renderGraph([{ from: 0, to: 4 }], {
+    audio: false,
+    size: "640x360",
+    fps: 30,
+    inserts: [{ start: 0, end: 2, moves }],
+  });
+  expect(plain).toContain("[1:v]trim=duration=2,setpts");
+  expect(plain).toContain("clip(((in/30)-0)/2,0,1)");
 });
