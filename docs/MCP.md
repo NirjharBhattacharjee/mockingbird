@@ -179,9 +179,9 @@ call and changing the cut doesn't break the timing of what's laid over it
 | `{op: "relink", from, to}` | Every clip, insert, sound and fixed word that names the source path `from` names `to` instead, written as given. A fixed word is found by its source's path, so this, not a `set` of the clip's `path`, moves a file and keeps its fixes (#608). A `from` nothing names is an error. |
 | `{op: "set", id?, …fields}` | Sets fields of an item (`null` clears one), or without `id` the project's `size`, `fps`, `split`, `captions`, `level`, `look` (asks the user to confirm an approval or skip; see `look` above) and `transcription`. Unlike `trim`, setting a clip's `from`/`to` leaves what's on it where it is. |
 
-New items get ids like `c1`, `t1`, `b1` and `a1` unless given one. A field the project doesn't have is an error, not ignored, so a misspelling is
-caught. The outline `edit` returns lists each clip at its place in the
-finished video, with what's on it under it:
+New items get ids like `c1`, `t1`, `b1` and `a1` unless given one. A field the project
+doesn't have is an error, not ignored, so a misspelling is caught. The outline `edit`
+returns lists each clip at its place in the finished video, with what's on it under it:
 
 ```
 two.json: 1080x1920, 30 fps, 0:15.50, captions on (3 a cue)

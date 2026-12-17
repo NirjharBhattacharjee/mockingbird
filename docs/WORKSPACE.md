@@ -192,17 +192,21 @@ file attached to a message, say) has a still too, by an address the server
 signs ([SECURITY_PRIVACY.md §6](./SECURITY_PRIVACY.md#the-workspace)). A change whose before and after are the
 same frame of the same file, such as a text moved or reworded, an overlay's
 box or a clip's framing, would show nothing in a frame of the source (#425).
-Its pictures are that moment of the composed video at each side's version
+A clip graded by hand is the exception to a source frame: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568).
+Other such changes' pictures are that moment of the composed video at each side's version
 instead (#608): the route `frame?v=&file=&at=&w=` reads the version's project
 file from git, cuts it down to the clip on screen then, trimmed to 0.2 s, with
 what's laid over it and no sound (`excerpt` in packages/timeline), and the
-engine renders that as a draft in a temp folder, one at a time. The JPEG is
-kept with the stills, under the version and moment. The look gate holds as for
-any render: a video whose look isn't approved gets no frame, and the card
+engine renders that as a draft in a temp folder, one at a time, unless the
+page asking has gone. The JPEG is kept with the stills, under the version, the
+moment and the size and time of each file it draws from (footage, overlay,
+look), so a file replaced at the same path gets a new frame. The look gate
+holds as for any render, checked before the engine starts: a video whose look
+isn't approved gets no frame, and the card
 shows the change's words alone, as it does for any picture that can't be
 made. A change to a sound, or one in a project's first version, has none.
 The card asks for a picture only once it scrolls into view, and the strip's
-small pictures never ask for one. A clip graded by hand is the exception: its before and after are that frame through each grade, by the still route's `grade`, as the colour tab draws it (#568). A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
+small pictures never ask for one. A still asked for past a file's last frame, as a trimmed end of footage with few frames a second is, is of the last frame, kept under its own time so asking again runs no ffmpeg (#608). A render made before its
 video's project file last changed says `stale`, and the page labels it
 "from before the last change" (#403); a video emptied of clips shows that
 there's nothing to preview in place of the old picture. Going back

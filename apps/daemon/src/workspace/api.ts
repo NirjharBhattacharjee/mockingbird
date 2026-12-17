@@ -272,7 +272,8 @@ export function api(
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
-          if (seen[2] === "frame") return await frame(ctx, t, ctx.servers.mockingbird, url);
+          if (seen[2] === "frame")
+            return await frame(ctx, t, ctx.servers.mockingbird, url, req.signal);
           return await side.get(t, seen[2] as string, req, url);
         }
         const held = url.pathname.match(
