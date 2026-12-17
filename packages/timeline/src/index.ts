@@ -2,6 +2,7 @@ import { basename, resolve } from "node:path";
 import { captionStyle } from "@mockingbird/captions";
 import { type Fix, fixList, fixWord, heard } from "./fixes.ts";
 import { fontName, placeOf, TEXT_SIZE, type Text } from "./text.ts";
+import { cutMasks, dropPast, shift } from "./tied.ts";
 import { type Transcription, transcription } from "./transcription.ts";
 
 export { CAPTIONS_Y, TEXT_SIZE, type Text } from "./text.ts";
@@ -121,6 +122,8 @@ export type Insert = {
   clip?: string;
   from: number;
   to: number;
+  /** Seconds of its start a trim of its clip's start hid, given back by a trim back out (#569). */
+  trimmed?: number;
   /** `path`, from `track`: the box's top left over time, `at` seconds from the insert's start. */
   box?: Area & { path?: { at: number; x: number; y: number }[] };
   blend?: string;
@@ -128,7 +131,14 @@ export type Insert = {
   moves?: Move[];
 };
 /** An adjustment layer: its effects on everything under the text for its stretch (#198). */
-export type Adjust = { id: string; clip?: string; from: number; to: number; effects: Effects };
+export type Adjust = {
+  id: string;
+  clip?: string;
+  from: number;
+  to: number;
+  trimmed?: number;
+  effects: Effects;
+};
 /** Music made by a generator module (`music`'s), in place of a file (#170). */
 export type Generated = {
   /** The generator: a .js module, as `music` takes. */
@@ -207,7 +217,7 @@ export type Project = {
   adjust?: Adjust[];
 };
 
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 
 export const fail = (message: string): never => {
   throw new Error(message);
@@ -249,7 +259,7 @@ function stretch(o: Obj, what: string) {
   const from = num(o.from, `${what}.from`, 0, Number.MAX_VALUE);
   const to = num(o.to, `${what}.to`, 0, Number.MAX_VALUE);
   if (!(from < to)) fail(`${what} needs from < to; got ${from} and ${to}`);
-  return { from, to };
+  return { from, to, trimmed: maybe(o.trimmed, (n) => num(n, `${what}.trimmed`, 0, 86400)) };
 }
 
 function area(v: unknown, what: string): Area {
@@ -298,9 +308,9 @@ const CLIP = [
   "lead",
   "effects",
 ];
-const TEXT = ["id", "text", "clip", "from", "to", "y", "x", "size", "font"];
-const INSERT = ["id", "path", "clip", "from", "to", "box", "blend", "effects", "moves"];
-const ADJUST = ["id", "clip", "from", "to", "effects"];
+const TEXT = ["id", "text", "clip", "from", "to", "trimmed", "y", "x", "size", "font"];
+const INSERT = ["id", "path", "clip", "from", "to", "trimmed", "box", "blend", "effects", "moves"];
+const ADJUST = ["id", "clip", "from", "to", "trimmed", "effects"];
 const SOUND = ["id", "path", "generator", "clip", "at", "volume", "loop", "duck"];
 const GENERATED = ["generator", "tempo", "key", "energy", "seed", "length"];
 const CAPTIONS = ["perCue", "lit", "upper", "y", "style"];
@@ -632,17 +642,20 @@ export function check(v: unknown): Project {
 }
 
 /** What's laid over the cut for a stretch: texts, inserts, adjustment layers. */
-const stretched = (p: Project): (Text | Insert | Adjust)[] => [
+export const stretched = (p: Project): (Text | Insert | Adjust)[] => [
   ...p.texts,
   ...p.inserts,
   ...(p.adjust ?? []),
 ];
 
 /** Everything laid over the cut. */
-const attached = (p: Project): (Text | Insert | Sound | Adjust)[] => [...stretched(p), ...p.audio];
+export const attached = (p: Project): (Text | Insert | Sound | Adjust)[] => [
+  ...stretched(p),
+  ...p.audio,
+];
 
 /** `p` without the items in `ids`, from whichever list each is in. */
-function drop(p: Project, ids: Set<string>) {
+export function drop(p: Project, ids: Set<string>) {
   p.texts = p.texts.filter((t) => !ids.has(t.id));
   p.inserts = p.inserts.filter((t) => !ids.has(t.id));
   p.audio = p.audio.filter((t) => !ids.has(t.id));
@@ -672,106 +685,8 @@ export function findClip(p: Project, id: unknown): Clip {
   return p.clips[index] as Clip;
 }
 
-type PathPoint = { at: number; x: number; y: number };
-
-/** `path` with its first `cut` seconds gone: the point it had reached then, at 0, and the rest moved up. */
-function rebase(path: PathPoint[], cut: number): PathPoint[] {
-  const next = path.findIndex((q) => q.at > cut);
-  if (next < 0) return [{ ...(path.at(-1) as PathPoint), at: 0 }];
-  const rest = path.slice(next).map((q) => ({ ...q, at: ms(q.at - cut) }));
-  const a = path[next - 1];
-  // Not started by then: it's held at its first point until it does, so it only moves up.
-  if (!a) return rest;
-  const b = path[next] as PathPoint;
-  const k = (cut - a.at) / (b.at - a.at);
-  return [{ at: 0, x: ms(a.x + (b.x - a.x) * k), y: ms(a.y + (b.y - a.y) * k) }, ...rest];
-}
-
 /** To the millisecond, so a file the agent reads says 2.7 and not 2.6999999999999997. */
-const ms = (t: number) => Math.round(t * 1000) / 1000;
-
-/**
- * Clip `c`'s masks kept to the part of it from `a` to `b` (0-1 of its old
- * length), `cut` source seconds now gone from its start (less than 0 when
- * it grew there). A tracked path moves with the picture; a box moving to
- * `end` starts and ends where it was at `a` and `b`, so a split or trim
- * doesn't replay the whole move (#257).
- */
-function cutMasks(c: Clip, a: number, b: number, cut: number) {
-  if (!c.effects?.some((e) => (e as Obj).mask)) return;
-  c.effects = c.effects.map((e) => {
-    const m = (e as Obj).mask as Obj | undefined;
-    if (!m) return e;
-    const next: Obj = { ...m };
-    const path = m.path as PathPoint[] | undefined;
-    if (path?.length && cut > 0) next.path = rebase(path, cut);
-    if (path?.length && cut < 0) next.path = path.map((q) => ({ ...q, at: ms(q.at - cut) }));
-    const end = m.end as { x: number; y: number; w: number; h: number } | undefined;
-    if (end) {
-      const from = {
-        x: (m.x as number) ?? 0,
-        y: (m.y as number) ?? 0,
-        w: (m.w as number) ?? 1,
-        h: (m.h as number) ?? 1,
-      };
-      const at = (f: number) => {
-        const k = Math.min(1, Math.max(0, f));
-        return {
-          x: ms(from.x + (end.x - from.x) * k),
-          y: ms(from.y + (end.y - from.y) * k),
-          w: ms(from.w + (end.w - from.w) * k),
-          h: ms(from.h + (end.h - from.h) * k),
-        };
-      };
-      Object.assign(next, at(a), { end: at(b) });
-    }
-    return { ...e, mask: next } as typeof e;
-  });
-}
-
-/**
- * Moves what's on `clip` by `by` seconds (a trim off its start moves it
- * earlier), so it stays on the same picture. Anything that then starts
- * before the clip is pulled to its start, and anything that ends before
- * it is removed, since what it was on is gone.
- */
-function shift(p: Project, clip: string, by: number, notes: string[]) {
-  const gone = new Set<string>();
-  for (const t of stretched(p)) {
-    if (t.clip !== clip) continue;
-    t.from = ms(t.from + by);
-    t.to = ms(t.to + by);
-    if (t.to <= 0) gone.add(t.id);
-    // A trim into a tracked insert takes the start of its path too, so it carries on from there.
-    const path = "box" in t ? (t as Insert).box?.path : undefined;
-    if (t.from < 0 && path?.length)
-      (t as Insert).box = { ...((t as Insert).box as Area), path: rebase(path, -t.from) };
-    t.from = Math.max(0, t.from);
-  }
-  for (const s of p.audio) {
-    if (s.clip !== clip) continue;
-    s.at = ms(s.at + by);
-    if (s.at < 0) gone.add(s.id);
-  }
-  if (!gone.size) return;
-  drop(p, gone);
-  notes.push(`removed ${[...gone].join(", ")}: what they were on was cut`);
-}
-
-/**
- * Takes away what's on `clip` that starts at or after `length` seconds into
- * it: a trim off its end cut away the picture it was on.
- */
-function dropPast(p: Project, clip: string, length: number, notes: string[]) {
-  const gone = new Set(
-    attached(p)
-      .filter((t) => t.clip === clip && ("at" in t ? t.at : t.from) >= length)
-      .map((t) => t.id),
-  );
-  if (!gone.size) return;
-  drop(p, gone);
-  notes.push(`removed ${[...gone].join(", ")}: what they were on was cut`);
-}
+export const ms = (t: number) => Math.round(t * 1000) / 1000;
 
 /** A word heard in a source: its start and end, in seconds in that source. */
 export type Word = { word: string; start: number; end: number };
@@ -1023,6 +938,7 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
   switch (op) {
     case "add": {
       const { type: asked, index, ...given } = a;
+      if ("trimmed" in given) fail(`${what}: trimmed is kept by trims, not given`);
       // An overlay (#163) is an insert whose picture is an HTML page, rendered
       // with its transparency at render time; it's kept as one, so it stays on
       // its clip through split, trim and remove like any insert.
@@ -1145,8 +1061,12 @@ function step(p: Project, raw: unknown, what: string, notes: string[], words?: W
         return;
       }
       if ("id" in fields) fail(`${what}: an id can't be changed`);
+      if ("trimmed" in fields) fail(`${what}: trimmed is kept by trims, not set`);
       const { key, index } = find(p, id);
-      merge((p[key] as unknown as Obj[])[index] as Obj);
+      const item = (p[key] as unknown as Obj[])[index] as Obj;
+      // A start set anew is where it starts: a trim back out gives nothing back (#569).
+      if ("from" in fields || "clip" in fields) delete item.trimmed;
+      merge(item);
       return;
     }
     case "cut_words":

@@ -8,7 +8,7 @@ import {
   type Matched,
 } from "@mockingbird/wire";
 import { colour, stills } from "@/lib/grade";
-import { still } from "./fake-video";
+import { still } from "./fake-picture";
 
 /**
  * The fake server's colour: it saves a clip's grade as the engine would and

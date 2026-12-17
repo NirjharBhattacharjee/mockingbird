@@ -342,3 +342,27 @@ test("two renders of one size and time are both copied, and a copy is still its 
   expect(same(own, found("x", join(dir, "videos", "a", "project-render-1.mp4")))).toBe(true);
   expect(same(own, found("x", join(dir, "videos", "b", "project-render-1.mp4")))).toBe(false);
 });
+
+test("a project that can't be read back after a change gets no draft, and nothing throws (#569)", () => {
+  const dir = temp();
+  const file = join(dir, "videos", "Film", "project.json");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "{ not json");
+  let started = false;
+  const making = drafts(
+    {
+      servers: { mockingbird: { command: "x" } },
+      publish: () => {},
+      tell: () => {},
+      projectDir: () => undefined,
+      running: () => false,
+    },
+    () => {
+      started = true;
+      return { done: Promise.resolve(), stop() {} };
+    },
+  );
+  making.after("t1", dir, { name: "Film", file });
+  expect(started).toBe(false);
+  expect(making.rendering("t1")).toBeUndefined();
+});

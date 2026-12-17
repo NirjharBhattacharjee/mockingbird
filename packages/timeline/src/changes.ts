@@ -220,7 +220,10 @@ function items(a: Project, b: Project, out: Change[], base?: string) {
       const diff = fields(
         A,
         B,
-        [...["id", "y", "x", "size", "font", "box"], ...["from", "to", "at", "clip", "text"]],
+        [
+          ...["id", "y", "x", "size", "font", "box"],
+          ...["from", "to", "trimmed", "at", "clip", "text"],
+        ],
         base,
       );
       const said = [

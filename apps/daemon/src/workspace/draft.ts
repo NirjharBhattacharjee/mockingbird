@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
+import { load } from "@mockingbird/timeline";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
 import { callTool, ENDED } from "./engine.ts";
 import { older, publish, remove, renders } from "./renders.ts";
@@ -177,6 +178,24 @@ export function drafts(
           if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell);
           say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
         });
+    },
+
+    /**
+     * A draft of `video` after a change to it. One with no clips left has
+     * nothing to preview, which the page says: a draft would only fail and
+     * say it again, as an error (#569). So the draft on its way stops, and
+     * none takes its place. The change is saved by now: a project that can't be
+     * read back just gets no draft.
+     */
+    after(thread: string, dir: string, video: { name: string; file: string }): void {
+      let clips: number;
+      try {
+        clips = load(video.file).project.clips.length;
+      } catch {
+        return;
+      }
+      if (clips) this.start(thread, dir, video);
+      else void this.stop(thread);
     },
 
     /**

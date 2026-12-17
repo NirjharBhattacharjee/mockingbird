@@ -41,6 +41,19 @@ text or overlay has ends to drag (#407). A refusal's sentence goes when
 something else is selected or the rows are shut, and a selection whose bar
 is gone is let go of, so going back a version doesn't select it again (#416).
 
+What the QA pass left (#569). A selected bar's ends sit inside it, each
+less than half of it, so on a narrow clip of a long cut they never overlap or
+take a click meant for the clip beside it, and its middle still moves the
+player. Zoomed in, the view turns a page
+when the playing playhead passes its right edge; a view the person scrolled
+away from the playhead stays where it is. The arrows step one frame at the
+timeline's `fps`: the project's, or, as the render takes it, its first
+clip's footage's, read by ffprobe once per file. With no rate known they
+step 1/30 s. Over a render made before the project file last changed
+(`stale`), the picture has no marks, since they'd be of the newer edit.
+Taking out the last clip makes no draft, which could only fail: the player
+says once that there's nothing to preview.
+
 The page marks each of these over the player at the moment the playhead is
 on, and a mark can be clicked, dragged or moved with the arrow keys: a text
 anywhere in the picture with its words kept inside it, the captions up and

@@ -89,16 +89,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the timeline's keys", () 
     const at = await playhead(page);
     expect(at).toBeGreaterThan(start + 1);
 
-    // Right steps a frame from where the click put the player.
+    // Right steps a frame from where the click put the player: the fake's video is 60 fps (#569).
+    const next = (Math.round(at * 60) + 1) / 60;
     expect(await keydown(page, "ArrowRight")).toBe(false);
     await page.until(
-      `Math.abs(parseFloat(${ROW}.lastElementChild.style.left) / 100 * ${LENGTH} - ${at + 1 / 30}) < 0.001`,
+      `Math.abs(parseFloat(${ROW}.lastElementChild.style.left) / 100 * ${LENGTH} - ${next}) < 0.001`,
     );
     // Space plays, and the player stays where it is: the clip isn't pressed again.
     expect(await keydown(page, " ")).toBe(false);
     expect(await page.eval<number>("window.plays")).toBe(1);
     await Bun.sleep(100);
-    expect(await playhead(page)).toBeCloseTo(at + 1 / 30, 3);
+    expect(await playhead(page)).toBeCloseTo(next, 3);
 
     // A clip the keyboard moved to is a button being driven from the keyboard: Space is its own.
     await page.key("Tab");

@@ -8,7 +8,7 @@ import {
   type ServerMessage,
 } from "@mockingbird/wire";
 import { fileName } from "@/lib/utils";
-import { still } from "./fake-video";
+import { still } from "./fake-picture";
 
 /**
  * The fake server's library: one project with something of every kind, the

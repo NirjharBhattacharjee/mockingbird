@@ -173,7 +173,9 @@ export function Player(props: {
           onSeeked={(e) => props.onSeeked(e.currentTarget)}
         />
         {!graded.playing && <Graded {...graded} controls />}
-        {of && !graded.graded && (
+        {/* Over a render older than the timeline, the marks would be of things it doesn't show
+            (#569), so they wait for the draft on its way. With none coming, they show again. */}
+        {of && !graded.graded && !(shown.stale && making?.video === of.name) && (
           <Picture
             player={props.player}
             render={shown.url + shown.name}

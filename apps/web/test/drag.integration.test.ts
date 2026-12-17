@@ -21,8 +21,16 @@ const clips = (page: Page) =>
 const bar = (row: string, label: string) => q(`[data-row="${row}"] button[aria-label^="${label}"]`);
 const field = (page: Page, name: string) =>
   page.eval<number>(`Number(${q(`[data-hand="${name}"]`)}.value)`);
-const saved = (page: Page, before: number) =>
-  page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+/**
+ * Waits for one more version than `before`, and for its preview: until it's made, the picture
+ * shown is of the edit before, and nothing in it can be selected (#569).
+ */
+const saved = async (page: Page, before: number) => {
+  await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${before + 1}`);
+  await page.until(
+    `!${PANEL}.querySelector('[role="progressbar"]') && ${PANEL}.querySelector("[data-picture]")`,
+  );
+};
 /** The middle of what `expression` finds, and how wide its row is. */
 const middle = (page: Page, expression: string, row: string) =>
   page.eval<{ x: number; y: number; row: number }>(`(() => {

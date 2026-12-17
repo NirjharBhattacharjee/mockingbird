@@ -502,3 +502,20 @@ test("an end at the video's end is kept, and one just past it is refused, as on 
   expect([end.status, end.json]).toEqual([200, {}]);
   expect(load(file).project.texts[0]?.to).toBe(5.5);
 });
+
+test("taking out the last clip makes no draft, which could only fail (#569)", async () => {
+  const { thread, draft, hand, video, renders, engine } = await setup();
+  await draft();
+  await until(() => engine.asked.length === 1);
+  const gone = await hand([
+    { op: "remove", id: "c1" },
+    { op: "remove", id: "c2" },
+  ]);
+  expect(gone.status).toBe(200);
+  await Bun.sleep(20);
+  // The draft of the clips there were is stopped, and none takes its place.
+  expect(engine.asked.map((a) => a.stopped)).toEqual([true]);
+  expect((await video()).rendering).toBeUndefined();
+  const about = { type: "render", thread, video: "Film" } as const;
+  expect(renders()).toEqual([about, { ...about, done: true }]);
+});

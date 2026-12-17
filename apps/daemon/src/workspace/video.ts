@@ -21,7 +21,7 @@ import { damagedVideos, FOLDER_GONE, readProject, videoName, videos } from "./pr
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { still } from "./stills.ts";
-import { fontsOf, signedStill, stillOf, timeline } from "./timeline-view.ts";
+import { fontsOf, signedStill, stillOf, timeline, withRate } from "./timeline-view.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
@@ -103,7 +103,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   const history = histories(SHOWN + 1);
 
-  function threadVideo(t: WorkspaceThread, shownMost = SHOWN): ThreadVideo {
+  async function threadVideo(t: WorkspaceThread, shownMost = SHOWN): Promise<ThreadVideo> {
     const enc = encodeURIComponent;
     const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir, shownMost + 1);
     const { list, dirty, keeping: k, inVideo: here, count } = past;
@@ -170,14 +170,16 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
           ...(video && o.at < (edited.get(video) ?? 0) && { stale: true }),
         };
       });
-    const timelines = listed.flatMap(({ name, file }) => {
-      try {
-        const p = readProject(file);
-        return p ? [timeline(t, name, file, p)] : [];
-      } catch {
-        return []; // a project file that can't be read is left out
-      }
-    });
+    const timelines = await Promise.all(
+      listed.flatMap(({ name, file }) => {
+        try {
+          const p = readProject(file);
+          return p ? [withRate(timeline(t, name, file, p), file, p)] : [];
+        } catch {
+          return []; // a project file that can't be read is left out
+        }
+      }),
+    );
     let replaces: ThreadVideo["replaces"];
     const mine = list[0]?.id;
     if (k.replaces && mine) {
@@ -235,7 +237,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   return {
     async get(t: WorkspaceThread, what: string, req: Request, url: URL): Promise<Response> {
-      if (what === "video") return Response.json(threadVideo(t, shownOf(url)));
+      if (what === "video") return Response.json(await threadVideo(t, shownOf(url)));
       if (what === "colour") return await tab.get(t, url);
       if (what === "output") {
         const name = url.searchParams.get("name");

@@ -12,7 +12,10 @@ const GRAB = 24;
  * where it would sit and how long it would be; letting go makes the change.
  * A clip's ends trim its footage; a text's or an overlay's set when it
  * shows. Dragging is for a pointer only: the fields under the timeline do
- * the same from the keyboard.
+ * the same from the keyboard. Each end sits inside the bar, and on a narrow
+ * bar takes half of it less 4 px (a quarter at least), so the two never
+ * overlap, neither takes a click meant for the bar beside it, and its middle
+ * can still be clicked to move the player there (#569).
  */
 export function TrimHandles(props: {
   /** What's selected; a clip's ends trim, anything else's set its times. */
@@ -33,6 +36,9 @@ export function TrimHandles(props: {
   const [drag, setDrag] = useState<{ edge: Edge; x: number; by: number; least: number }>();
   const shown = drag ? place(drag.edge, drag.by, drag.least) : bar;
   const pct = (seconds: number) => `${Math.min(100, Math.max(0, (seconds / length) * 100))}%`;
+  /** A handle's width: its own, or less than half the bar where that's narrower. */
+  const share = Math.max(0, (shown.length / length) * 100);
+  const wide = `min(var(--grab), max(${share / 4}%, calc(${share / 2}% - 4px)))`;
 
   const handle = (edge: Edge) => {
     /** How far the pointer has gone since it went down, in seconds of the video. */
@@ -46,10 +52,15 @@ export function TrimHandles(props: {
         aria-hidden
         data-handle={edge}
         className={cn(
-          "group/handle absolute inset-y-0 z-30 flex w-6 -translate-x-1/2 touch-none justify-center max-lg:w-10 pointer-coarse:w-10",
+          "group/handle absolute inset-y-0 z-30 flex touch-none [--grab:1.5rem] max-lg:[--grab:2.5rem] pointer-coarse:[--grab:2.5rem]",
+          edge === "start" ? "justify-start" : "justify-end",
           props.disabled ? "cursor-not-allowed" : "cursor-ew-resize",
         )}
-        style={{ left: pct(edge === "start" ? shown.start : shown.start + shown.length) }}
+        style={
+          edge === "start"
+            ? { left: pct(shown.start), width: wide }
+            : { right: `calc(100% - ${pct(shown.start + shown.length)})`, width: wide }
+        }
         onPointerDown={(e) => {
           if (props.disabled) return;
           e.preventDefault();

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPage, launch } from "./browser.ts";
@@ -58,7 +58,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a placed text (integratio
           { op: "add", type: "clip", path: "../../footage/plain.mp4", from: 0, to: 5 },
           { op: "add", type: "text", text: "Hi!", from: 0, to: 5, x: 0.1, y: 0.4, size: 3 },
         ]);
-        await Bun.write(join(file, "..", "draft.mp4"), Bun.file(clip));
+        const draft = join(file, "..", "draft.mp4");
+        await Bun.write(draft, Bun.file(clip));
+        // Made after the edit, as a render is: a copy keeps the footage's older time (#569).
+        utimesSync(draft, new Date(), new Date());
         await page.eval("window.old = true; location.reload()");
         await page.until(`!window.old && ${PANEL}?.querySelector('[data-mark="text"]')`);
 

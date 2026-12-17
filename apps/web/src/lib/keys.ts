@@ -19,8 +19,15 @@ const OWN = 'button, a[href], summary, video, [role="slider"], [role="separator"
 /** The timeline's own bars and rows button, which a click leaves focused. */
 const TIMELINE = "[data-bar], [data-rows]";
 
-/** A frame's length, in seconds. A timeline doesn't carry its frame rate. */
-export const FRAME = 1 / 30; // ponytail: 30 fps assumed; read the rate once the timeline has one.
+/**
+ * Where one frame on from `time` is, `by` 1 or -1: the frame next to the
+ * one at `time`, at the timeline's frame rate, or 30 a second when it
+ * doesn't know its rate (#569).
+ */
+export function frameOn(time: number, fps: number | undefined, by: 1 | -1): number {
+  const rate = fps && fps > 0 ? fps : 30;
+  return (Math.round(time * rate) + by) / rate;
+}
 
 export type TimelineKeys = {
   tl?: Timeline;
@@ -72,7 +79,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
         else v?.pause();
       } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && mine) {
         player?.current?.pause();
-        const to = time + (e.key === "ArrowRight" ? FRAME : -FRAME);
+        const to = frameOn(time, tl.fps, e.key === "ArrowRight" ? 1 : -1);
         onSeek(Math.min(Math.max(to, 0), tl.length));
       } else if (e.key.toLowerCase() === "s" && (!own || own.closest(TIMELINE))) {
         if (working) say(busy);
