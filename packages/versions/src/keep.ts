@@ -139,14 +139,16 @@ function hashOf(path: string): string {
  * Gives a file the thread made a name of its own when the project has a
  * different file by its name (#572): `title-motion-1.mp4` becomes
  * `title-motion-1-<8 hex of its bytes>.mp4`, and the thread's edit plays that,
- * with its word fixes. A hash a name already ends in is replaced, not added to.
+ * with its word fixes. A hash a name already ends in is replaced, not added to,
+ * when the project has the name without it: a date there stays.
  * The old name stays, so the thread is whole whatever fails next. It's a hard
  * link on purpose: a later render over the old name shows in the thread's edit,
  * while the project's copy never follows. A disk without hard links gets a
  * copy, which doesn't follow either. Runs before the thread is saved, so the
  * kept edit and the thread's are one, and older project versions keep playing
  * the old file. A name taken by the same bytes is left alone: `carry` reuses
- * that file. Puts each project file's text from before into `before`.
+ * that file. A hash name taken by other bytes, in either folder, refuses the
+ * keep. Puts each project file's text from before into `before`.
  */
 function rename(dir: string, main: string, before: Map<string, string>): void {
   // What no version holds: only these are the thread's own renders.
@@ -169,14 +171,25 @@ function rename(dir: string, main: string, before: Map<string, string>): void {
       const ext = extname(from);
       const hash = hashes.get(from) ?? hashOf(from);
       hashes.set(from, hash);
-      const stem = from.slice(0, from.length - ext.length).replace(/-[0-9a-f]{8}$/, "");
+      const full = from.slice(0, from.length - ext.length);
+      const bare = full.replace(/-[0-9a-f]{8}$/, "");
+      const stem = existsSync(join(main, relative(dir, `${bare}${ext}`))) ? bare : full;
       const named = `${stem}-${hash}${ext}`;
-      if (existsSync(named) && !same(from, named)) continue; // ponytail: 8 hex colliding; keeps today's skip
+      for (const taken of [named, join(main, relative(dir, named))]) {
+        if (existsSync(taken) && !same(from, taken)) {
+          throw new Error(`${taken} holds other bytes than ${from}`);
+        }
+      }
       if (!existsSync(named)) {
         try {
           linkSync(from, named);
         } catch {
-          copyFileSync(from, named); // a disk without hard links
+          try {
+            copyFileSync(from, named); // a disk without hard links
+          } catch (error) {
+            rmSync(named, { force: true }); // part of a file would block the next keep
+            throw error;
+          }
         }
       }
       item.path = item.path.slice(0, -basename(from).length) + basename(named);
@@ -196,9 +209,10 @@ function rename(dir: string, main: string, before: Map<string, string>): void {
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
  * thread and laid over the video. Without them the kept edit would name
- * files that only the thread has. A name the project has is skipped: by
- * now, `rename` has made it the same file. Adds each file and folder it makes to `made`
- * and `folders`, so a keep that fails can take them away again.
+ * files that only the thread has. A name the project has is skipped: by now
+ * `rename` has made it the same file, or the keep was refused. Adds each file
+ * and folder it makes to `made` and `folders`, so a keep that fails can take
+ * them away again.
  */
 function carry(dir: string, main: string, made: string[], folders: string[]): void {
   for (const name of must(dir, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean)) {

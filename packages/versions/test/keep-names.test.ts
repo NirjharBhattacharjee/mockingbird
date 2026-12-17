@@ -1,5 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -193,4 +196,61 @@ test("renders longer than a chunk are told apart by their last byte", () => {
   keep(a, "A");
   keep(b, "B");
   expect(plays(dir)).toBe(`${long}b`);
+});
+
+test("a date a name ends in stays when the file takes a name of its own", () => {
+  const { dir, home } = project();
+  const t = newThread(dir, "a", home);
+  writeFileSync(join(dir, "talk-20261217.mp4"), "the project's talk");
+  writeFileSync(join(t, "talk-20261217.mp4"), "the thread's talk");
+  edit(join(t, "project.json"), [
+    { op: "add", type: "insert", path: "talk-20261217.mp4", from: 0, to: 1 },
+  ]);
+  keep(t, "A");
+  expect(load(join(dir, "project.json")).project.inserts[0]?.path).toMatch(
+    /^talk-20261217-[0-9a-f]{8}\.mp4$/,
+  );
+});
+
+/** The name a file holding `bytes` takes when `title-motion-1.mp4` is taken. */
+const hashed = (bytes: string) =>
+  `title-motion-1-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.mp4`;
+
+test("a keep is refused when the project has other bytes by the hash name", () => {
+  const { dir, file, home } = project();
+  const a = rendering(dir, home, "a", "A's render");
+  const b = rendering(dir, home, "b", "B's render");
+  keep(a, "A");
+  writeFileSync(join(dir, hashed("B's render")), "something else");
+  const before = readFileSync(file, "utf8");
+  const thread = readFileSync(join(b, "project.json"), "utf8");
+  expect(() => keep(b, "B")).toThrow("so nothing was changed.");
+  expect(readFileSync(file, "utf8")).toBe(before);
+  expect(readFileSync(join(b, "project.json"), "utf8")).toBe(thread);
+  expect(readFileSync(join(dir, hashed("B's render")), "utf8")).toBe("something else");
+  expect(existsSync(join(b, hashed("B's render")))).toBe(false);
+});
+
+test("a copy cut short on a disk without hard links leaves no part of a file", () => {
+  const { dir, home } = project();
+  const a = rendering(dir, home, "a", "A's render");
+  const b = rendering(dir, home, "b", "B's render");
+  keep(a, "A");
+  const link = spyOn(fs, "linkSync").mockImplementation(() => {
+    throw new Error("ENOTSUP");
+  });
+  const copy = spyOn(fs, "copyFileSync").mockImplementation((_, to) => {
+    writeFileSync(to as string, "B's");
+    throw new Error("ENOSPC");
+  });
+  try {
+    expect(() => keep(b, "B")).toThrow("so nothing was changed.");
+    expect(copy).toHaveBeenCalledTimes(1);
+  } finally {
+    link.mockRestore();
+    copy.mockRestore();
+  }
+  expect(existsSync(join(b, hashed("B's render")))).toBe(false);
+  keep(b, "B");
+  expect(plays(dir)).toBe("B's render");
 });
