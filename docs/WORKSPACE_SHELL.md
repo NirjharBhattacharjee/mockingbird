@@ -64,7 +64,8 @@ neither edge, nor a wide list, squeezes it to nothing.
 - What moves between the dock and the side panel keeps what it was doing:
   a side chat's message (`lib/drafts.ts`) and Library's files coming in,
   with how far they've got and which failed (`useImport` in
-  `lib/library.ts`).
+  `lib/library.ts`). Those results go once the import is over and no
+  Library view of the project is open, so the next one opens on the files.
 - The open tabs, the picked one and what the dock shows are kept between
   visits (`layout.tabs`, `layout.picked`, `layout.docked`). A layout saved
   before the tabs is read once and carried over: its panel becomes the

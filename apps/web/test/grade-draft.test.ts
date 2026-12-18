@@ -86,13 +86,31 @@ test("a refused save leaves its drafts waiting on nothing, so the agent's change
     removeItem: (k: string) => void m.delete(k),
   };
   // Saved nothing, sent Warm film, moved on to both; the save is refused.
-  setDraft("gd2", "Interview\nc1", { g: changed(both), base: {}, sent: changed(look) }, s);
-  unsend("gd2", s);
+  setDraft("gd2", "Interview\nc1", { g: changed(both), base: {}, sent: changed(look), by: 1 }, s);
+  unsend("gd2", 1, s);
   const d = draftsOf("gd2", s)["Interview\nc1"] as Draft;
   expect(d).toEqual({ g: changed(both), base: {} });
   // The agent then sets Warm film: not the refused save landing.
   expect(settle(d, look)).toBe("conflict");
   setDraft("gd2", "Interview\nc1", undefined, s);
+});
+
+test("a refused older save leaves a newer save's marker alone (#693)", () => {
+  const m = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+  const key = "Interview\nc1";
+  // Save 1 is out, the clip moves on and save 2 goes; then save 1 is refused.
+  setDraft("gd4", key, { g: changed(both), base: {}, sent: changed(both), by: 2 }, s);
+  unsend("gd4", 1, s);
+  expect(draftsOf("gd4", s)[key]?.sent).toEqual(changed(both));
+  // Save 2's own refusal does clear it.
+  unsend("gd4", 2, s);
+  expect(draftsOf("gd4", s)[key]).toEqual({ g: changed(both), base: {} });
+  setDraft("gd4", key, undefined, s);
 });
 
 test("closing asks about drafts kept from before a reload, before their thread is read (#671)", () => {

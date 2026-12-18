@@ -77,19 +77,7 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
 
   const run = (asked: () => Promise<unknown>) => {
     const done = told;
-    const call = done
-      ? () =>
-          asked().then(
-            (r) => {
-              done(true);
-              return r;
-            },
-            (e) => {
-              done(false);
-              throw e;
-            },
-          )
-      : asked;
+    const call = done ? answering(asked, done) : asked;
     if (busy || out.current) return void waiting.current.push(call);
     // A new change with none going: what was refused before isn't about it.
     setError(undefined);
@@ -98,6 +86,32 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
   /** Forgets the last no, as when the person moves on to something else. */
   const clear = () => setError(undefined);
   return { busy, error, run, clear };
+}
+
+/**
+ * `asked`, with `done` told its answer. `done` runs on its own: a throw in it
+ * (a listener, say) is reported, and neither turns a change that landed into a
+ * refusal nor hides why one was refused.
+ */
+export function answering(asked: () => Promise<unknown>, done: (ok: boolean) => void) {
+  const tell = (ok: boolean) => {
+    try {
+      done(ok);
+    } catch (e) {
+      reportError(e);
+    }
+  };
+  return () =>
+    asked().then(
+      (r) => {
+        tell(true);
+        return r;
+      },
+      (e) => {
+        tell(false);
+        throw e;
+      },
+    );
 }
 
 let told: ((ok: boolean) => void) | undefined;
