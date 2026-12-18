@@ -323,7 +323,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     expect(await page.eval<string>(which)).toBe("Episode 12");
     // A clip picked there, whose id the other video's clip has too.
     await page.click("All rows", "#review-panel button");
-    await page.until(`${PANEL}.querySelector('[data-row="Sound"]')`);
+    await page.until(`${PANEL}.querySelector('[data-row="Captions"]')`);
     await page.eval(`${PANEL}.querySelector('[data-row="Clips"] button[title="Intro"]').click()`);
     await page.until(`${PANEL}.querySelector('[role="tabpanel"] [aria-pressed="true"]')`);
     // Picking a render then shows that render's video on the timeline, not the one picked before.

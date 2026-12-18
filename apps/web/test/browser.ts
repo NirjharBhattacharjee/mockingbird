@@ -59,7 +59,7 @@ export type Page = {
   /** Types into whatever has the keyboard's focus, without moving it. */
   text(text: string): Promise<void>;
   /** Presses and lets go of a key, wherever the keyboard's focus is. */
-  key(name: "Tab" | "Enter" | "ArrowLeft" | "ArrowRight"): Promise<void>;
+  key(name: "Tab" | "Enter" | "Escape" | "ArrowLeft" | "ArrowRight"): Promise<void>;
   /** The left mouse button going down or up at a point, or the mouse moving there with it held. */
   mouse(kind: "down" | "move" | "up", x: number, y: number): Promise<void>;
   /** Width, height and whether the system is dark, as the page sees it. */
@@ -179,7 +179,13 @@ export async function launch(): Promise<{
         await send("Input.insertText", { text }, s);
       },
       key: async (name) => {
-        const windowsVirtualKeyCode = { Tab: 9, Enter: 13, ArrowLeft: 37, ArrowRight: 39 }[name];
+        const windowsVirtualKeyCode = {
+          Tab: 9,
+          Enter: 13,
+          Escape: 27,
+          ArrowLeft: 37,
+          ArrowRight: 39,
+        }[name];
         for (const type of ["rawKeyDown", "keyUp"]) {
           await send(
             "Input.dispatchKeyEvent",

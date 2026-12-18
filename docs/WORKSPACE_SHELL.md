@@ -320,12 +320,25 @@ Built in [#541](https://github.com/NirjharBhattacharjee/mockingbird/issues/541),
 as a dock tab of its own. Since #663 it's part of the Video tab, under the
 player, or beside it where the tab is wide (a container query).
 
+- **The player's shape** (#667). The player is a box of the video's own
+  shape (`width` from its ratio and a height of at most `min(50vh, 28rem)`),
+  so a 9:16, 1:1 or 16:9 video fills it with no black sides. Until the
+  video's size is known the last render's shape holds the place. The kind,
+  age, Other renders and the render buttons sit beside the box where there's
+  room for them (at least 10rem), and wrap under it where there isn't.
+- **Empty rows.** A row with nothing on it (Text, Overlays, Sound) isn't
+  drawn. With all three empty, one line says "Add text, an overlay or sound."
+  The Captions row stays and says "Off" when they're off.
 - **Zoom.** Ctrl (Cmd on a Mac) with the scroll wheel zooms the rows from
   1x to 32x about the pointer: the moment under it stays under it. The
   rows scroll sideways inside one box (`data-zoom` on it holds the zoom),
   so a clip's drag and a click that seeks still read the row's own
   rectangle. The wheel alone scrolls as it did.
-- **Keys** (`lib/keys.ts`). Space plays and pauses the player, Left and
+- **Keys** (`lib/keys.ts`), listed in the ? button beside "All rows"
+  (`components/video/shortcuts.tsx`): it opens a small list, and Esc, a
+  click elsewhere or Tab out of it closes it, with Esc giving the focus back
+  to the button. The line under the rows is only for a notice about the key
+  just pressed. Space plays and pauses the player, Left and
   Right step one frame (1/30 s: a timeline doesn't carry its frame rate),
   S splits the clip under the player through the same `split` hand op the
   inspector uses. While the agent works S changes nothing and a line under
