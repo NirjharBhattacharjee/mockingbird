@@ -17,6 +17,8 @@ export function Row(props: {
   onSeek: (seconds: number) => void;
   tall?: boolean;
   tone?: string;
+  /** What an empty row says; nothing when it says nothing. */
+  empty?: string;
   /** The selected bar, when it's in this row. */
   picked?: string;
   /** Selects a bar; missing where nothing can be selected. */
@@ -58,9 +60,9 @@ export function Row(props: {
         onClick={seekTo}
         data-row={props.name}
       >
-        {placed.length === 0 && (
+        {placed.length === 0 && props.empty && (
           <span className="absolute inset-0 flex items-center px-2 text-xs text-muted-foreground">
-            None
+            {props.empty}
           </span>
         )}
         {placed.map(({ bar, left, width }) => (

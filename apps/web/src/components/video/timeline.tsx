@@ -13,6 +13,7 @@ import { CaptionWords } from "./caption-words";
 import { Inspector, type Kind } from "./inspector";
 import type { Hand } from "./picture";
 import { Row, Ruler } from "./row";
+import { Shortcuts } from "./shortcuts";
 import { TrimHandles } from "./trim-handles";
 
 const MAX_ZOOM = 32;
@@ -63,6 +64,7 @@ export function TimelineView(props: {
   const anchor = useRef<{ share: number; inset: number }>(undefined);
   const barsOf = (kind: Kind | typeof CAPTIONS) =>
     !tl ? [] : kind === "clip" ? tl.clips : (ROWS.find((r) => r.kind === kind)?.of(tl) ?? []);
+  const rows = tl ? ROWS.filter((r) => r.of(tl).length > 0) : [];
   const bar = open && picked ? barsOf(picked.kind).find((b) => b.id === picked.id) : undefined;
 
   // Ctrl or Cmd with the wheel zooms about the pointer. It's a native listener because a React
@@ -180,17 +182,20 @@ export function TimelineView(props: {
           </Select>
         )}
         {!empty && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-muted-foreground"
-            aria-expanded={open}
-            data-rows
-            onClick={() => hand.setOpen(!open)}
-          >
-            {open ? "Fewer rows" : "All rows"}
-            <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
-          </Button>
+          <span className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              aria-expanded={open}
+              data-rows
+              onClick={() => hand.setOpen(!open)}
+            >
+              {open ? "Fewer rows" : "All rows"}
+              <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
+            </Button>
+            <Shortcuts />
+          </span>
         )}
       </div>
       {video.damaged?.map((name) => (
@@ -230,7 +235,8 @@ export function TimelineView(props: {
             </Row>
             {open && (
               <>
-                {ROWS.map((r) => (
+                {/* A row with nothing on it isn't drawn: with none of them filled, one line says so. */}
+                {rows.map((r) => (
                   <Row
                     key={r.kind}
                     name={r.name}
@@ -253,6 +259,9 @@ export function TimelineView(props: {
                     )}
                   </Row>
                 ))}
+                {rows.length === 0 && (
+                  <p className="text-xs text-muted-foreground">Add text, an overlay or sound.</p>
+                )}
                 <Row
                   name="Captions"
                   tl={tl}
@@ -263,6 +272,7 @@ export function TimelineView(props: {
                   }
                   {...row}
                   tone="bg-muted-foreground/20"
+                  empty="Off"
                   picked={picked?.kind === CAPTIONS ? CAPTIONS : undefined}
                   onPick={captions ? (id) => pick(CAPTIONS, id) : undefined}
                 />
@@ -274,8 +284,7 @@ export function TimelineView(props: {
       )}
       {!empty && (
         <p role="status" className="min-h-4 text-(length:--text-label) text-muted-foreground">
-          {notice ??
-            "Space plays, ← → step a frame, S splits at the player, Ctrl or ⌘ and scroll zooms."}
+          {notice}
         </p>
       )}
       {open && !empty && tl && (

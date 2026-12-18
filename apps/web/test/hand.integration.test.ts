@@ -317,7 +317,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await page.until(refused);
     await page.eval(`${q("[data-rows]")}.click()`);
     await page.eval(`${q("[data-rows]")}.click()`);
-    await page.until(q('[data-row="Sound"]'));
+    await page.until(q('[data-row="Captions"]'));
     expect(await page.eval<boolean>(refused)).toBe(false);
   }, 30_000);
 

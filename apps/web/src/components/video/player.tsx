@@ -154,93 +154,110 @@ export function Player(props: {
     if (!v.paused) requestAnimationFrame(() => follow(v));
   };
 
+  const wide = ratio(shape) ?? 16 / 9;
   return (
     <div className="grid gap-2">
-      <div className="relative overflow-hidden rounded-lg bg-neutral-950">
-        {/* biome-ignore lint/a11y/useMediaCaption: the agent's renders carry their captions burned in. */}
-        <video
-          key={shown.url + shown.name}
-          ref={props.player}
-          src={shown.url || undefined}
-          controls
-          preload="metadata"
-          aria-label={kindSaid(shown) === "Final" ? "Final video" : kindSaid(shown)}
-          className="mx-auto block max-h-[min(50vh,28rem)] w-full object-contain"
-          style={{ aspectRatio: shape }}
-          onLoadedMetadata={(e) => {
-            const { videoWidth: vw, videoHeight: vh } = e.currentTarget;
-            if (vw && vh) setShape(`${vw} / ${vh}`);
-            props.onLoaded(!!shown.video && shown.video === last.current);
-            last.current = shown.video;
+      {/* The video's own shape, as large as fits: a vertical one is a narrow box with the buttons
+          beside it, not a wide box with black sides. Where there's no room beside it they go under. */}
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div
+          data-player
+          className="relative max-w-full shrink-0 overflow-hidden rounded-lg bg-neutral-950"
+          style={{
+            aspectRatio: shape,
+            width: `min(100%, calc(min(50vh, 28rem) * ${wide}))`,
           }}
-          onPlay={(e) => {
-            viewer.set({ playing: true });
-            follow(e.currentTarget);
-          }}
-          onPause={() => viewer.set({ playing: false })}
-          onEnded={() => viewer.set({ playing: false })}
-          onEmptied={() => viewer.set({ playing: false })}
-          onSeeked={(e) => props.onSeeked(e.currentTarget)}
-        />
-        {/* The player's time picks the live view's clip, so only over a render of this timeline
-            as it is now: not an older one (`stale`), another video's or a look board. */}
-        <Graded
-          {...graded}
-          controls
-          tl={of === props.tl && !shown.stale ? of : undefined}
-          time={props.time}
-          framed={of}
-          shape={ratio(shape)}
-        />
-        {/* Over a render older than the timeline, the marks would be of things it doesn't show
-            (#569), so they wait for the draft on its way. With none coming, they show again. */}
-        {of && !graded.graded && !(shown.stale && making?.video === of.name) && (
-          <Picture
-            player={props.player}
-            render={shown.url + shown.name}
-            tl={of}
-            time={props.time}
-            picked={hand.open && of === props.tl ? hand.picked : undefined}
-            disabled={hand.off}
-            onPick={(to) => hand.pick(of.name, to)}
-            onOps={(ops) => hand.edit(of.name, ops)}
+        >
+          {/* biome-ignore lint/a11y/useMediaCaption: the agent's renders carry their captions burned in. */}
+          <video
+            key={shown.url + shown.name}
+            ref={props.player}
+            src={shown.url || undefined}
+            controls
+            preload="metadata"
+            aria-label={kindSaid(shown) === "Final" ? "Final video" : kindSaid(shown)}
+            className="block size-full object-contain"
+            onLoadedMetadata={(e) => {
+              const { videoWidth: vw, videoHeight: vh } = e.currentTarget;
+              if (vw && vh) setShape(`${vw} / ${vh}`);
+              props.onLoaded(!!shown.video && shown.video === last.current);
+              last.current = shown.video;
+            }}
+            onPlay={(e) => {
+              viewer.set({ playing: true });
+              follow(e.currentTarget);
+            }}
+            onPause={() => viewer.set({ playing: false })}
+            onEnded={() => viewer.set({ playing: false })}
+            onEmptied={() => viewer.set({ playing: false })}
+            onSeeked={(e) => props.onSeeked(e.currentTarget)}
           />
-        )}
-      </div>
-      <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        {making ? (
-          // The bar sits in the gap between the player and this row.
-          <Making {...making} stop={stop || undefined} bar="absolute inset-x-0 -top-1.5 bg-muted" />
-        ) : (
-          <>
-            <span className="font-medium text-foreground">{kindSaid(shown)}</span>
-            <span aria-hidden>·</span>
-            <span className="truncate">{madeWhen(shown, now)}</span>
-          </>
-        )}
-        <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
-          {outputs.length > 1 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="text-muted-foreground">
-                  Other renders <ChevronDown />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {outputs.map((o) => (
-                  <DropdownMenuItem key={o.name} onSelect={() => props.onPick(o.name)}>
-                    <Check className={cn(o !== shown && "invisible")} aria-hidden />
-                    {kindSaid(o)}, {madeWhen(o, now)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {/* The player's time picks the live view's clip, so only over a render of this timeline
+            as it is now: not an older one (`stale`), another video's or a look board. */}
+          <Graded
+            {...graded}
+            controls
+            tl={of === props.tl && !shown.stale ? of : undefined}
+            time={props.time}
+            framed={of}
+            shape={ratio(shape)}
+          />
+          {/* Over a render older than the timeline, the marks would be of things it doesn't show
+            (#569), so they wait for the draft on its way. With none coming, they show again. */}
+          {of && !graded.graded && !(shown.stale && making?.video === of.name) && (
+            <Picture
+              player={props.player}
+              render={shown.url + shown.name}
+              tl={of}
+              time={props.time}
+              picked={hand.open && of === props.tl ? hand.picked : undefined}
+              disabled={hand.off}
+              onPick={(to) => hand.pick(of.name, to)}
+              onOps={(ops) => hand.edit(of.name, ops)}
+            />
           )}
-          {shown.final && dir && (
-            <SaveCopy url={shown.url} dir={dir} title={shown.video ?? "the video"} />
-          )}
-          {buttons}
-        </span>
+        </div>
+        <div className="flex min-w-40 flex-1 flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
+          <div className="relative flex min-w-0 items-center gap-x-2 pb-1.5">
+            {making ? (
+              // The bar sits under what this row says, in the room kept for it.
+              <Making
+                {...making}
+                stop={stop || undefined}
+                bar="absolute inset-x-0 bottom-0 bg-muted"
+              />
+            ) : (
+              <>
+                <span className="font-medium text-foreground">{kindSaid(shown)}</span>
+                <span aria-hidden>·</span>
+                <span className="truncate">{madeWhen(shown, now)}</span>
+              </>
+            )}
+          </div>
+          <span className="flex flex-wrap items-center gap-1">
+            {outputs.length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="text-muted-foreground">
+                    Other renders <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {outputs.map((o) => (
+                    <DropdownMenuItem key={o.name} onSelect={() => props.onPick(o.name)}>
+                      <Check className={cn(o !== shown && "invisible")} aria-hidden />
+                      {kindSaid(o)}, {madeWhen(o, now)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {shown.final && dir && (
+              <SaveCopy url={shown.url} dir={dir} title={shown.video ?? "the video"} />
+            )}
+            {buttons}
+          </span>
+        </div>
       </div>
       {alert}
     </div>

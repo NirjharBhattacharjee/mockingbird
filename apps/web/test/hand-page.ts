@@ -39,7 +39,7 @@ export const focused = (page: Page) =>
 export async function rows(page: Page) {
   await page.until(q('[data-row="Clips"] button'));
   await page.click("All rows", "#review-panel button");
-  await page.until(q('[data-row="Sound"]'));
+  await page.until(q('[data-row="Captions"]'));
 }
 
 /** Selects a bar as the keyboard does, and waits for its controls. */
