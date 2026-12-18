@@ -127,6 +127,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the video panel (integrat
     await page.until(`!(${off})`);
   }, 30_000);
 
+  test("the side panel and the dock aren't remounted when a new thread's video loads (#678)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t1");
+    await page.until(`${PANEL}?.querySelector("video")`);
+    // t2 hasn't been opened, so its panel and dock are drawn while its video is still coming.
+    await page.eval("window.holdVideo = true");
+    await page.eval(`location.hash = "#t2"`);
+    await page.until(`${PANEL} && document.getElementById("dock")`);
+    await page.eval(
+      `${PANEL}.dataset.mark = "1"; document.getElementById("dock").dataset.mark = "1"`,
+    );
+    await page.eval("delete window.holdVideo");
+    await page.until(`${PANEL}?.querySelector("video")`);
+    expect(await page.eval<string>(`${PANEL}.dataset.mark`)).toBe("1");
+    expect(await page.eval<string>(`document.getElementById("dock").dataset.mark`)).toBe("1");
+  }, 30_000);
+
   test("the player, the timeline and the versions, going back and keeping", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await page.until(`${PANEL}?.querySelector("video")`);

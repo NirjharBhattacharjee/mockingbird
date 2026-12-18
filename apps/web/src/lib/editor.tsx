@@ -43,25 +43,27 @@ const EditorContext = createContext<Editor | undefined>(undefined);
 /** The editor of the open thread's video; undefined until the video has loaded. */
 export const useEditor = () => useContext(EditorContext);
 
-/** Holds one editor for `thread` around the parts of the page that show it. */
+/** What `Live` holds before the thread's video has loaded: nothing to show or change. */
+const NONE: ThreadVideo = { outputs: [], versions: [], timelines: [], fonts: [], canKeep: false };
+
+/**
+ * Holds one editor for `thread` around the parts of the page that show it.
+ * The wrapper is the same element before and after the video loads, so the
+ * panels under it aren't remounted then and keep what's open in them (#678).
+ * A new thread starts with nothing selected and the player at its start: the
+ * `key` remounts everything under it when the thread changes.
+ */
 export function EditorProvider(props: { thread: Thread; state: VideoState; children: ReactNode }) {
-  const { video } = props.state;
-  if (!video) return <EditorContext value={undefined}>{props.children}</EditorContext>;
-  // A new thread starts with nothing selected and the player at its start.
   return (
-    <Live key={props.thread.id} thread={props.thread} state={props.state} video={video}>
+    <Live key={props.thread.id} thread={props.thread} state={props.state}>
       {props.children}
     </Live>
   );
 }
 
-function Live(props: {
-  thread: Thread;
-  state: VideoState;
-  video: ThreadVideo;
-  children: ReactNode;
-}) {
-  const { thread, state, video } = props;
+function Live(props: { thread: Thread; state: VideoState; children: ReactNode }) {
+  const { thread, state } = props;
+  const video = state.video ?? NONE;
   const w = useWorkspace();
   const player = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
@@ -144,20 +146,22 @@ function Live(props: {
 
   return (
     <EditorContext
-      value={{
-        thread,
-        state,
-        video,
-        player,
-        time,
-        shown,
-        tl,
-        hand,
-        seek,
-        played,
-        seeked,
-        pickRender,
-      }}
+      value={
+        state.video && {
+          thread,
+          state,
+          video,
+          player,
+          time,
+          shown,
+          tl,
+          hand,
+          seek,
+          played,
+          seeked,
+          pickRender,
+        }
+      }
     >
       {props.children}
     </EditorContext>
