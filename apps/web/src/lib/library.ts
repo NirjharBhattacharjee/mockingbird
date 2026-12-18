@@ -1,4 +1,5 @@
 import type { Imported, LibraryKind, ThreadVideo } from "@mockingbird/wire";
+import { useSyncExternalStore } from "react";
 import { shownOf, timelineOf } from "./video";
 
 /** The library's groups of files, in the order the page shows them, each with what an empty one says. */
@@ -70,6 +71,26 @@ export function outcome(results: Brought[]): { refused: string[]; already: strin
   }
   return { refused, already };
 }
+
+/**
+ * A project's files on their way in, as done of total, and what became of
+ * each, kept outside any view (#675): Library moved between the dock and the
+ * side panel mid-import still shows how far it's got and which files failed.
+ */
+export type Importing = { busy?: { done: number; total: number }; results: Brought[] };
+const NONE: Importing = { results: [] };
+const imports = new Map<string, Importing>();
+const heard = new Set<() => void>();
+const listen = (fn: () => void) => {
+  heard.add(fn);
+  return () => void heard.delete(fn);
+};
+export const importOf = (project: string) => imports.get(project) ?? NONE;
+export function setImport(project: string, to: (i: Importing) => Importing) {
+  imports.set(project, to(importOf(project)));
+  for (const fn of heard) fn();
+}
+export const useImport = (project: string) => useSyncExternalStore(listen, () => importOf(project));
 
 /** The video each open thread's timeline shows now, by thread (#460). The video panel keeps it. */
 export const onTimeline = new Map<string, string>();

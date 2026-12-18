@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Editor } from "./editor";
 import { changed, gradeOp, same } from "./grade";
 import { typing } from "./keys";
+import { whenAnswered } from "./use-change";
 
 /**
  * Grades moved in the Colour tab and not saved yet (#661), per thread and
@@ -36,8 +37,6 @@ export const clipKey = (video: string, clip: string) => `${video}\n${clip}`;
 const cache = new Map<string, Drafts>();
 const heard = new Set<() => void>();
 const savedAt = new Map<string, number>();
-/** Threads with a save out, kept here so it's seen landing after the Colour tab closed and opened again. */
-const pending = new Set<string>();
 const tell = () => {
   for (const fn of heard) fn();
 };
@@ -210,12 +209,6 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
       if (s === "rebase" && d?.sent) setDraft(thread.id, k, { g: d.g, base: d.sent });
     }
   }, [tl, hand.busy, thread.id]);
-  useEffect(() => {
-    if (hand.busy || !pending.has(thread.id)) return;
-    pending.delete(thread.id);
-    if (hand.error) unsend(thread.id);
-    else markSaved(thread.id);
-  }, [hand.busy, hand.error, thread.id]);
 
   /** Sets clip `c`'s grade to `next`, read fresh so moves faster than a render all count. */
   const put = (c: Bar, next: (now: Grade) => Grade) => {
@@ -234,10 +227,15 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
       const d = of(c) as Draft;
       setDraft(thread.id, clipKey(tl.name, c.id), { ...d, sent: d.g });
     }
-    pending.add(thread.id);
-    hand.edit(
-      tl.name,
-      unsaved.map((c) => gradeOp(c.id, full((of(c) as Draft).g))),
+    // This save's own answer, kept even if Colour is closed before it comes (#675).
+    const id = thread.id;
+    whenAnswered(
+      (ok) => (ok ? markSaved(id) : unsend(id)),
+      () =>
+        hand.edit(
+          tl.name,
+          unsaved.map((c) => gradeOp(c.id, full((of(c) as Draft).g))),
+        ),
     );
   };
   const last = useRef(save);

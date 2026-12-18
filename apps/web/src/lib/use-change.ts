@@ -75,7 +75,21 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
     [thread],
   );
 
-  const run = (call: () => Promise<unknown>) => {
+  const run = (asked: () => Promise<unknown>) => {
+    const done = told;
+    const call = done
+      ? () =>
+          asked().then(
+            (r) => {
+              done(true);
+              return r;
+            },
+            (e) => {
+              done(false);
+              throw e;
+            },
+          )
+      : asked;
     if (busy || out.current) return void waiting.current.push(call);
     // A new change with none going: what was refused before isn't about it.
     setError(undefined);
@@ -84,4 +98,21 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
   /** Forgets the last no, as when the person moves on to something else. */
   const clear = () => setError(undefined);
   return { busy, error, run, clear };
+}
+
+let told: ((ok: boolean) => void) | undefined;
+
+/**
+ * Runs `ask`, which asks for a change, and tells `done` whether that change
+ * was made, when it's answered (#675). Told here, not through a view, so it
+ * reaches the page even if what asked has gone by then, as Colour does when
+ * another tab is picked mid-save.
+ */
+export function whenAnswered(done: (ok: boolean) => void, ask: () => void) {
+  told = done;
+  try {
+    ask();
+  } finally {
+    told = undefined;
+  }
 }

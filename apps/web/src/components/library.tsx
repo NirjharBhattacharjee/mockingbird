@@ -2,7 +2,18 @@ import type { Library, Project } from "@mockingbird/wire";
 import { CircleAlert, LoaderCircle, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
-import { addingTo, type Brought, dropped, folderSaid, onTimeline, outcome } from "@/lib/library";
+import {
+  addingTo,
+  type Brought,
+  dropped,
+  folderSaid,
+  type Importing,
+  importOf,
+  onTimeline,
+  outcome,
+  setImport,
+  useImport,
+} from "@/lib/library";
 import { cn, fileName } from "@/lib/utils";
 import { LibraryGroups } from "./library-groups";
 import { Button } from "./ui/button";
@@ -36,9 +47,14 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
   const w = useWorkspace();
   const [library, setLibrary] = useState<Library>();
   const [failed, setFailed] = useState<string>();
-  /** Files on their way in: how many are done, of how many. */
-  const [busy, setBusy] = useState<{ done: number; total: number }>();
-  const [results, setResults] = useState<Brought[]>([]);
+  /** Files on their way in, how many are done of how many, and what became of each. */
+  const { busy, results } = useImport(project.id);
+  const setBusy = (b: Importing["busy"]) => setImport(project.id, (i) => ({ ...i, busy: b }));
+  const setResults = (to: Brought[] | ((all: Brought[]) => Brought[])) =>
+    setImport(project.id, (i) => ({
+      ...i,
+      results: typeof to === "function" ? to(i.results) : to,
+    }));
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const Title = onAdded ? DialogTitle : "h2";
@@ -71,7 +87,7 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
   // it's in. fetch can't say how much of an upload has gone; XMLHttpRequest can, if that's missed.
   const bring = async (things: (File | string)[], folders: string[] = []) => {
     if (things.length + folders.length === 0) return;
-    if (busy) {
+    if (importOf(project.id).busy) {
       // Dropped while others are still coming in: said, not swallowed.
       const error = "Wait for the files being added to finish, then add those again.";
       return setResults((all) =>
