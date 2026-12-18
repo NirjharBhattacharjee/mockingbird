@@ -12,6 +12,9 @@ import { BUSY, ChangeRow, HistoryRow, Large } from "./review-rows";
 /** History lists older versions by itself until it has this many rows, or has them all (#666). */
 const ROWS = 10;
 
+/** ...and stops at this many versions: one title saved a thousand times isn't paged to its end (#686). */
+const MOST = 300;
+
 /** What a thread whose folder is gone says in place of its versions and its timeline (#568). */
 export const MISSING =
   "This thread's files can't be found. They may have been moved or deleted outside mockingbird.";
@@ -42,10 +45,12 @@ export const Versions = memo(function Versions(props: {
   const view = picked ?? (against.length > 0 ? "changes" : "history");
   const rows = useMemo(() => fold(video.versions), [video.versions]);
   const more = video.count !== undefined;
-  // Folded, a page of versions can be a row or two: older ones are listed until it fills.
+  const loaded = video.versions.length;
+  // Folded, a page of versions can be a row or two: older ones are listed until it fills. A page
+  // that only lengthens the fold leaves the rows as they are, so what's loaded is watched too.
   useEffect(() => {
-    if (view === "history" && more && rows.length < ROWS) older?.();
-  }, [view, more, rows.length, older]);
+    if (view === "history" && more && rows.length < ROWS && loaded < MOST) older?.();
+  }, [view, more, rows.length, loaded, older]);
 
   const confirm = async () => {
     const a = asking;
@@ -114,14 +119,19 @@ export const Versions = memo(function Versions(props: {
               <ChangeRow key={n} change={c} />
             ))}
           </ul>
-        ) : video.unsaved ? (
+        ) : video.unsaved || video.pending ? (
           // The engine sends no changes while there's unsaved work, which isn't "nothing differs".
           <p className="text-sm text-muted-foreground">
             What changes shows once the agent's work is saved.
           </p>
         ) : (
           !video.current && (
-            <p className="text-sm text-muted-foreground">Nothing differs from the video now.</p>
+            <p className="text-sm text-muted-foreground">
+              {video.against
+                ? "Nothing differs from the video now."
+                : // No `against` at all: keeping isn't possible, so nothing was compared.
+                  "This thread has no edit to keep, so there's nothing to compare."}
+            </p>
           )
         )
       ) : (

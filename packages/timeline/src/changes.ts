@@ -27,6 +27,8 @@ export type Change = {
   before?: Shot;
   after?: Shot;
   what?: { noun: string; id?: string; verb: string };
+  /** A file's change by its status (#686): the page marks it added or removed; "changed" for the rest. */
+  status?: "added" | "removed" | "changed";
   /** The project file it's in, from the project's top folder: the versions package sets it. */
   file?: string;
   /** A clip's grade effect before and after, for a change that graded it (#568); absent where it has none. */

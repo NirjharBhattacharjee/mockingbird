@@ -83,6 +83,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(await panelText(page)).not.toContain("Nothing differs");
     }, 60_000);
 
+    test("an agent turn's unsaved work says so too, with the comparison held back (#686)", async () => {
+      const page = await open("&pending");
+      await page.click("What changed", "#review-panel button");
+      await page.until(
+        `${allText(PANEL)}.includes("What changes shows once the agent's work is saved")`,
+      );
+      expect(await panelText(page)).not.toContain("Nothing differs");
+    }, 60_000);
+
+    test("a thread with nothing to keep isn't said to differ in nothing (#686)", async () => {
+      const page = await open("&nokeep");
+      await page.click("What changed", "#review-panel button");
+      await page.until(`${allText(PANEL)}.includes("This thread has no edit to keep")`);
+      expect(await panelText(page)).not.toContain("Nothing differs");
+    }, 60_000);
+
     test("an open fold stays open when another save of its name arrives", async () => {
       const page = await open();
       await rows(page);

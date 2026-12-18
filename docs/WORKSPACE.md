@@ -257,9 +257,10 @@ so the project's edit before it can be gone back to. A thread with nothing of it
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's
 edit is the project's with no unsaved work there (#421). `against` is what
 keeping would change, from the project's latest version to the thread's, said
-by the same `changes()` call as `replaces` and cached the same way (from the project's latest version, so unsaved work in the project folder isn't in it, and none is said while the thread has unsaved work); each change
+by the same `changes()` call as `replaces` and cached the same way (from the project's latest version, so unsaved work in the project folder isn't in it, and none is said while the thread has unsaved work, which `pending` says while the agent works); each change
 of it and of a version carries its `kind` (added, removed or changed) for
-Review's marks (#666). `inVideo` is the thread's version the video is now, badged "In the video"; the newest is "Latest" (#441). A render is `board` (a look board) or `final` (a full render); the engine's look question names its look's file stem, unshown, so the card shows that look's board (#420). While the agent is
+Review's marks (#666), a file added or removed by its status, and its pictures
+are marked stale against the time the project's version was saved (#686). `inVideo` is the thread's version the video is now, badged "In the video"; the newest is "Latest" (#441). A render is `board` (a look board) or `final` (a full render); the engine's look question names its look's file stem, unshown, so the card shows that look's board (#420). While the agent is
 working both are refused with a 409 and a sentence saying to wait, and the
 user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as

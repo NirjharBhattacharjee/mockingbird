@@ -64,7 +64,7 @@ export const pictured = (
       before,
       after,
       text: several && x.file ? `In ${nameOf(x.file)}: ${x.text}` : x.text,
-      kind: KIND[x.what?.verb ?? ""] ?? "changed",
+      kind: KIND[x.what?.verb ?? x.status ?? ""] ?? "changed",
       footageChanged: newer(t.dir, x, [before, after], pair) || undefined,
     };
   });

@@ -76,7 +76,7 @@ export function keeping(
   dir: string,
   dirty = unsaved(dir),
   known: Known = {},
-): { keeping: Keeping; inVideo?: string; top?: string } {
+): { keeping: Keeping; inVideo?: string; top?: string; topTime?: number } {
   const main = known.main ?? threadDir(dir, "");
   // The project's versions: its latest edit, and whether the thread's latest is among them.
   const project = walk(main);
@@ -90,7 +90,7 @@ export function keeping(
   const answer = (k: Keeping) => ({
     keeping: k,
     ...(here && { inVideo: here }),
-    ...(project[0] && { top: project[0].id }),
+    ...(project[0] && { top: project[0].id, topTime: project[0].time }),
   });
   const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
   if (!own(dirty, latest, () => project)) return answer({ canKeep: false, current: false });

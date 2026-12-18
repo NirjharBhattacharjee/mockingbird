@@ -165,6 +165,16 @@ export function fakeVideo(o: {
         v.unsaved = true;
         delete v.against;
       }
+      // `&pending`: the agent is working with changes not yet saved; `&nokeep`: nothing to keep (#686).
+      const flags = new URLSearchParams(globalThis.location?.search);
+      if (thread === "t2" && flags.has("pending")) {
+        v.pending = true;
+        v.against = [];
+      }
+      if (thread === "t2" && flags.has("nokeep")) {
+        v.canKeep = false;
+        delete v.against;
+      }
       if (thread === "t6") {
         // A look board is the newest render, and of no video's timeline (#420).
         const board = { name: "videos/Episode 12/look-board-1.mp4", url: "", bytes: 1 };
