@@ -27,6 +27,8 @@ export type History = {
   inVideo?: string;
   /** The project's latest version, which the video is now: what `against` is from (#666). */
   top?: string;
+  /** When `top` was saved, in seconds: footage changed since makes its pictures stale (#635). */
+  topTime?: number;
   /** How many versions there are, when `list` doesn't hold them all (#568). */
   count?: number;
 };
@@ -63,7 +65,7 @@ export function histories(limit: number, said = state) {
     if (key && was?.key === key) return was.value;
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
-      let k: { keeping: Keeping; inVideo?: string; top?: string } = {
+      let k: { keeping: Keeping; inVideo?: string; top?: string; topTime?: number } = {
         keeping: { canKeep: false, current: false },
       };
       try {

@@ -62,6 +62,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integrati
         await page.until(`${items} === ${all}`);
         expect(await body()).not.toContain("The newest");
 
+        // A page that only lengthens the one fold keeps paging until there are 10 rows (#686):
+        // 70 saves of one title fill two pages, and the 20 titles before them make the rows.
+        for (let n = 1; n <= 70; n++) {
+          edit(file, [{ op: "set", id: "t1", text: `Same ${n}` }]);
+          saveVersion(dir, "Same title");
+        }
+        await page.eval("window.old = true; location.reload()");
+        await page.until(`!window.old && ${items} > 0`);
+        await page.click("History", "#review-panel button");
+        await page.until(`${items} >= 90`, 20_000);
+        expect(await body()).toContain("The newest");
+
         // The thread's folder gone: neither new nor empty.
         rmSync(dir, { recursive: true, force: true });
         await page.eval("window.old = true; location.reload()");

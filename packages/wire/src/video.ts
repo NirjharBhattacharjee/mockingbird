@@ -41,6 +41,8 @@ export type ThreadVideo = {
   damaged?: string[];
   /** Changes no version has (#428, #415): a save that failed, or a file changed elsewhere. The latest version can be gone back to. */
   unsaved?: true;
+  /** The agent is working and has changes no version has yet: `against` is empty until it saves them (#686). */
+  pending?: true;
   /** The names a grade's `look` can take, in the order to show them. Absent while the engine has no grade. */
   looks?: GradeLook[];
 };

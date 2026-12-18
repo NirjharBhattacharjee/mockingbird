@@ -148,6 +148,24 @@ describe.skipIf(!Bun.which("ffmpeg"))("a layout change's pictures", () => {
     expect((await latest())?.footageChanged).toBe(true);
   }, 60_000);
 
+  test("what keeping changes marks the project side's footage changed since its version (#686)", async () => {
+    const footage = join(folder, "footage", "a.mp4");
+    const past = new Date(Date.now() - 3_600_000);
+    utimesSync(footage, past, past);
+    const { dir, mine, video } = await thread();
+    // The thread saves its zoom a second after the project's version was saved.
+    await Bun.sleep(1_100);
+    edit(mine, [{ op: "set", id: "c1", zoom: 1.2 }]);
+    saveVersion(dir);
+    const v = await video();
+    expect(v.against?.[0]?.before).toContain("/frame?");
+    expect(v.against?.[0]?.footageChanged).toBeUndefined();
+    // The footage is replaced after the project's version and before this thread's.
+    const between = new Date((v.versions[0]?.at ?? 0) + 500);
+    utimesSync(footage, between, between);
+    expect((await video()).against?.[0]?.footageChanged).toBe(true);
+  }, 60_000);
+
   test("so does the picture of this thread's version when what it replaces is newer (#635)", async () => {
     const footage = join(folder, "footage", "a.mp4");
     const past = new Date(Date.now() - 3_600_000);

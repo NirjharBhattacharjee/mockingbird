@@ -360,12 +360,17 @@ the side panel. It isn't called Diff, and pictures come before words (WORKSPACE.
   is. It's the tab's first view when there's anything in it, else History.
 - **History** (`components/video/review-rows.tsx`) is the versions, newest
   first, with neighbours of the same title folded into one row ("43 saves"),
-  as each move of a colour slider saves a version (`fold` in `lib/video.ts`).
+  as a long run of grade saves reads (`fold` in `lib/video.ts`). A slider's moves
+  make no version: only Save grade does (#661).
   A row has the mark of all its changes, its "Latest" and "In the video"
   chips, and Go back to this, which goes to its newest. It opens to that
   version's pictures and words, and a fold to each earlier save with its own
   Go back to this. While fewer than 10 rows show and there are older versions,
-  the page lists the next page of them by itself; Show older stays.
+  the page lists the next page of them by itself, also when a page only
+  lengthens the fold, up to 300 versions; Show older stays.
+  With nothing to show, What changed says why: the agent's work isn't saved yet
+  (`unsaved`, or `pending` while it works), the thread has no edit to keep
+  (`against` absent), or, only for a comparison made, that nothing differs.
 - **Keep this version** sits under both, and stays in sight however far
   the rows scroll.
 - **The wipe** (`Wipe` in `components/video/compare.tsx`) is the picture

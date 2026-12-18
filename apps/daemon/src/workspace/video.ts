@@ -148,7 +148,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     const last = list[0];
     // What keeping changes in the video, from its version now (#421, #666). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
-    const from = (v: { id: string }) => {
+    const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
       const key = `${v.id}..${last.id}`;
       let c = dirty ? [] : said.get(key);
@@ -164,10 +164,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     };
     const r = k.replaces;
     const replaces = r && { title: r.title, at: r.time * 1000, changes: from(r) };
-    const against = k.canKeep ? from({ id: past.top ?? "root" }) : undefined;
+    const against = k.canKeep ? from({ id: past.top ?? "root", time: past.topTime }) : undefined;
     const rendering = drafts.rendering(t.id);
     // While a turn runs, the agent's changes are on their way to a version.
-    const behind = !turns.running(t.id) && dirty;
+    const running = turns.running(t.id);
+    const behind = !running && dirty;
     return {
       outputs,
       versions: shown,
@@ -183,6 +184,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       ...(rendering && { rendering }),
       ...(damaged.length > 0 && { damaged }),
       ...(behind && { unsaved: true as const }),
+      ...(running && dirty && { pending: true as const }),
       // Not "no versions yet": the thread isn't new, its files are gone (#568).
       ...(!existsSync(t.dir) && { missing: true as const }),
     };

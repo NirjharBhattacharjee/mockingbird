@@ -105,7 +105,12 @@ function called(name: string, isProject: boolean): string {
  * change's frames name their source from the project folder, wherever under it the file is.
  * `changes` and `changesMany` both say it this way, so the two can't drift apart.
  */
-export function fileChanges(status: string, name: string, before?: string, after?: string) {
+export function fileChanges(
+  status: string,
+  name: string,
+  before?: string,
+  after?: string,
+): Change[] {
   const was = read(before);
   const now = read(after);
   const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
@@ -126,7 +131,8 @@ export function fileChanges(status: string, name: string, before?: string, after
     return [{ text: `The project file was ${was ? "damaged" : "repaired"}`, file: name }];
   }
   const done = status === "A" ? "added" : status === "D" ? "removed" : "changed";
-  return [{ text: `${called(name, !!isProject)} ${done}` }];
+  // Not in `what`, which a version's title is counted from: it says the file by name (#686).
+  return [{ text: `${called(name, !!isProject)} ${done}`, status: done }];
 }
 
 /**
