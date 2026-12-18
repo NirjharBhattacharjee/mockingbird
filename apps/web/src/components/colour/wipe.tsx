@@ -53,7 +53,10 @@ export function Wipe(props: {
           fromPointer(e.clientX);
         }}
         onPointerMove={(e) => dragging.current && fromPointer(e.clientX)}
-        onPointerUp={() => {
+        // Where it's let go is where it stays. A move's update can wait for the next frame,
+        // and a release is drawn at once, so it doesn't leave the split one move behind.
+        onPointerUp={(e) => {
+          if (dragging.current) fromPointer(e.clientX);
           dragging.current = false;
         }}
       >
