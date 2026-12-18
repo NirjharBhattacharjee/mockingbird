@@ -200,7 +200,9 @@ export function useLive(
   const draw = () => {
     const { view, video, shown } = s.current;
     const c = canvas.current;
-    if (!view || !video || !c || !view.draw(video, place.current?.(video), shapeOf.current)) return;
+    // Mid-seek `currentTime` is already the target but the frame isn't: `seeked` draws it.
+    if (!view || !video || !c || video.seeking) return;
+    if (!view.draw(video, place.current?.(video), shapeOf.current)) return;
     c.dataset.at = video.currentTime.toFixed(2);
     c.dataset.lut = shown;
     setReady(true);
