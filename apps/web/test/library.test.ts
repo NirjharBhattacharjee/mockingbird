@@ -2,7 +2,17 @@ import { expect, test } from "bun:test";
 import type { ServerMessage, Timeline } from "@mockingbird/wire";
 import { kindOf } from "@mockingbird/wire";
 import { fake } from "../src/dev/fake.ts";
-import { addingTo, dropped, GROUPS, length, outcome, size } from "../src/lib/library.ts";
+import {
+  addingTo,
+  dropped,
+  GROUPS,
+  importOf,
+  length,
+  outcome,
+  setImport,
+  size,
+  viewing,
+} from "../src/lib/library.ts";
 
 test("a size reads as a person would say it", () => {
   expect(size(0)).toBe("1 KB");
@@ -142,4 +152,28 @@ test("a drop's folders are told apart from its files, and none is read as a file
   const { files, folders } = dropped(data);
   expect(files.map((f) => f.name)).toEqual(["take.mov", "made.png"]);
   expect(folders).toEqual(["clips"]);
+});
+
+test("a finished import's results go once no Library view of the project is mounted (#693)", async () => {
+  const failed = { file: "notes.txt", error: "no" };
+  // Kept while a view is mounted, even when the import is over.
+  const unmount = viewing("imp");
+  setImport("imp", () => ({ busy: { done: 0, total: 1 }, results: [failed] }));
+  setImport("imp", (i) => ({ ...i, busy: undefined }));
+  expect(importOf("imp").results).toEqual([failed]);
+  // A view that moves (one goes, another comes in the same commit) keeps them.
+  const moved = viewing("imp");
+  unmount();
+  await Bun.sleep(5);
+  expect(importOf("imp").results).toEqual([failed]);
+  // Gone with the last view.
+  moved();
+  await Bun.sleep(5);
+  expect(importOf("imp").results).toEqual([]);
+
+  // Kept while busy with no view, and gone when the import finishes.
+  setImport("imp", () => ({ busy: { done: 0, total: 1 }, results: [failed] }));
+  expect(importOf("imp").results).toEqual([failed]);
+  setImport("imp", (i) => ({ ...i, busy: undefined }));
+  expect(importOf("imp").results).toEqual([]);
 });

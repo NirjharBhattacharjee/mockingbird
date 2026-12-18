@@ -11,10 +11,15 @@ import { whenAnswered } from "./use-change";
  * keeps a message, so moving between clips or tabs, or a reload, keeps
  * them. Only what's away from the defaults is stored. A draft holds `g`,
  * the grade the controls show; `base`, the saved grade it was moved from;
- * and `sent`, the grade a save is carrying. What the server saved then
- * says what became of it (`settle`).
+ * and `sent`, the grade a save is carrying, with `by`, which save that was.
+ * What the server saved then says what became of it (`settle`).
  */
-export type Draft = { g: Partial<Grade>; base: Partial<Grade>; sent?: Partial<Grade> };
+export type Draft = {
+  g: Partial<Grade>;
+  base: Partial<Grade>;
+  sent?: Partial<Grade>;
+  by?: number;
+};
 type Drafts = Record<string, Draft>;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -103,10 +108,17 @@ export function settle(d: Draft, saved: Grade): "clear" | "keep" | "rebase" | "c
   return "conflict";
 }
 
-/** A save was refused: the drafts it carried no longer wait on it, so a later change by the agent is a conflict. */
-export function unsend(thread: string, store: Store | undefined = session()) {
+/** Starts at the time, so a number kept in a tab's storage from before a reload isn't a new save's. */
+let saves = Date.now();
+export const newSave = () => ++saves;
+
+/**
+ * Save `by` was refused: the drafts it carried no longer wait on it, so a later change by the
+ * agent is a conflict. A draft a newer save has since taken keeps waiting on that one.
+ */
+export function unsend(thread: string, by: number, store: Store | undefined = session()) {
   for (const [k, d] of Object.entries(draftsOf(thread, store)))
-    if (d.sent) setDraft(thread, k, { g: d.g, base: d.base }, store);
+    if (d.sent && d.by === by) setDraft(thread, k, { g: d.g, base: d.base }, store);
 }
 
 /** The keys of `video`'s drafts whose clip isn't in it any more, deleted by the person or the agent. */
@@ -223,14 +235,15 @@ export function useGrading(e: Editor, tl: Timeline, clip: Bar) {
   const canSave = !hand.off && unsaved.length > 0 && conflicts.length === 0;
   const save = () => {
     if (!canSave) return;
+    const by = newSave();
     for (const c of unsaved) {
       const d = of(c) as Draft;
-      setDraft(thread.id, clipKey(tl.name, c.id), { ...d, sent: d.g });
+      setDraft(thread.id, clipKey(tl.name, c.id), { ...d, sent: d.g, by });
     }
     // This save's own answer, kept even if Colour is closed before it comes (#675).
     const id = thread.id;
     whenAnswered(
-      (ok) => (ok ? markSaved(id) : unsend(id)),
+      (ok) => (ok ? markSaved(id) : unsend(id, by)),
       () =>
         hand.edit(
           tl.name,
