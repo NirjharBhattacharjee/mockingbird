@@ -2,7 +2,15 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page, sideShows } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  GIT_WORDS,
+  launch,
+  type Page,
+  sideShows,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * Fixing a misheard caption word by hand (#408), in the pinned headless
@@ -107,7 +115,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         );
         await shot(page, "before");
 
-        const versions = `${PANEL}.querySelectorAll("ol > li").length`;
+        const versions = `${versionsIn(PANEL)}`;
         const before = await page.eval<number>(versions);
         await page.eval(`${word("Mocking")}.click()`);
         await page.until(`document.activeElement?.dataset.hand === "Fixed word"`);
@@ -155,6 +163,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("caption words (integratio
         // Going back to a version closes the word open: its clip and time may name another word there.
         await page.eval(`${word("diction")}.click()`);
         await page.until(field);
+        await page.click("History", "#review-panel button");
         await page.click("Go back to this", "#review-panel button");
         await page.click("Go back", '[role="dialog"] button:not([aria-label])');
         await page.until(word("dictation"));

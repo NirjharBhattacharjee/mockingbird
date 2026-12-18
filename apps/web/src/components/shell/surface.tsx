@@ -47,7 +47,7 @@ export function SurfaceBody(props: {
     case "review":
       return (
         <div className={PAD}>
-          <ReviewTab strip={props.dock} />
+          <ReviewTab />
         </div>
       );
     case "chat":

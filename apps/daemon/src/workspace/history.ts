@@ -25,6 +25,8 @@ export type History = {
   keeping: Keeping;
   /** The thread's version that the project's video is now, if one is. */
   inVideo?: string;
+  /** The project's latest version, which the video is now: what `against` is from (#666). */
+  top?: string;
   /** How many versions there are, when `list` doesn't hold them all (#568). */
   count?: number;
 };
@@ -61,7 +63,7 @@ export function histories(limit: number, said = state) {
     if (key && was?.key === key) return was.value;
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
-      let k: { keeping: Keeping; inVideo?: string } = {
+      let k: { keeping: Keeping; inVideo?: string; top?: string } = {
         keeping: { canKeep: false, current: false },
       };
       try {

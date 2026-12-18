@@ -2,7 +2,15 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allText, buildPage, chromePath, launch, type Page, sideShows } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  chromePath,
+  launch,
+  type Page,
+  sideShows,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * Review's pictures of a change only to layout, a text moved (#608): a frame
@@ -47,7 +55,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await page.type('[role="dialog"] input', "Frame film");
           await page.click("Create", '[role="dialog"] button');
           await page.until(
-            `${allText("document.body")}.includes("No versions yet") || document.querySelector('#review-panel ol > li')`,
+            `${allText("document.body")}.includes("No versions yet") || ${versionsIn("document.querySelector('#review-panel')")}`,
           );
 
           const threads = join(root, "home", "threads");
@@ -73,11 +81,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           saveVersion(dir);
 
           await page.eval("window.old = true; location.reload()");
-          await page.until(`!window.old && ${allText("document.body")}.includes("moved down")`);
+          await page.until(
+            `!window.old && ${versionsIn("document.querySelector('#review-panel')")} > 2`,
+          );
           // The pictures are on the Review tab, and load once it shows.
           await sideShows(page, "Review");
-          const card = `[...document.querySelectorAll('#review-panel ol > li')][0]`;
-          const pictures = `[...${card}.querySelectorAll("img")]`;
+          // History's newest row, opened to its large pictures (#666).
+          await page.click("History", "#review-panel button");
+          const card = `document.querySelector('#review-panel [aria-label="History"] > li')`;
+          await page.until(card);
+          await page.until(`${card}.innerText.includes("moved down")`);
+          await page.eval(`${card}.querySelector("button").click()`);
+          const pictures = `[...${card}.querySelectorAll('img:not([alt=""])')]`;
           await page.until(
             `${pictures}.length === 2 && ${pictures}.every((i) => i.complete && i.naturalWidth > 0)`,
             60_000,
@@ -85,8 +100,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           await shot(page, "review-frame");
           const alts = await page.eval<string[]>(`${pictures}.map((i) => i.alt)`);
           expect(alts).toEqual([
-            'Before: Text "Moved" at 0:00.0 moved down 60% of the picture',
             'After: Text "Moved" at 0:00.0 moved down 60% of the picture',
+            'Before: Text "Moved" at 0:00.0 moved down 60% of the picture',
           ]);
           expect(await page.eval<string>(`${card}.innerText`)).not.toContain("Footage changed");
 
@@ -95,9 +110,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           utimesSync(join(dirname(file), "a.mp4"), later, later);
           await page.eval("window.old = true; location.reload()");
           await page.until(
-            `!window.old && ${allText("document.body")}.includes("Footage changed since this version")`,
+            `!window.old && ${versionsIn("document.querySelector('#review-panel')")} > 2`,
           );
           await sideShows(page, "Review");
+          await page.click("History", "#review-panel button");
+          await page.until(card);
+          await page.eval(`${card}.querySelector("button").click()`);
+          await page.until(`${card}.innerText.includes("Footage changed since this version")`);
           await page.until(
             `${pictures}.length === 2 && ${pictures}.every((i) => i.complete && i.naturalWidth > 0)`,
             60_000,

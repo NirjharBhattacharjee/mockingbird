@@ -29,6 +29,12 @@ export type ThreadVideo = {
   /** The thread's version the video is now, if one is (#441). */
   inVideo?: string;
   replaces?: { title: string; at: number; changes: Changed[] };
+  /**
+   * What keeping would change in the video (#666): the changes from the version the video is
+   * now to this thread's latest. Absent when keeping changes nothing; empty while the thread
+   * has unsaved work, which keeping saves first.
+   */
+  against?: Changed[];
   /** The draft being rendered for the page now (#384), if one is. */
   rendering?: Rendering;
   /** Videos whose project file can't be read (#415). Their timeline isn't in `timelines`. */
@@ -64,6 +70,8 @@ export type VersionInfo = { id: string; at: number; title: string; changes: Chan
 /** One change in a sentence, with the frame that shows it before and after, when there is one. */
 export type Changed = {
   text: string;
+  /** Whether it adds something, takes something away, or changes it: the page's mark (#666). */
+  kind?: "added" | "removed" | "changed";
   before?: string;
   after?: string;
   /** The footage a frame of the composed video is drawn from changed after its version (#635). */

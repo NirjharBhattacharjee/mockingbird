@@ -11,6 +11,7 @@ import {
 import { PINNED } from "../lib/fonts";
 import { applyOps, videoFor } from "./fake-hand";
 import { record, still } from "./fake-picture";
+import { against, fifty } from "./fake-review";
 import { FONTS, texts, title } from "./fake-text";
 
 /**
@@ -156,6 +157,14 @@ export function fakeVideo(o: {
     if (!v) {
       v = thread === "t1" || thread === "t2" ? rich(now) : empty();
       if (thread === "t4") v.timelines = [{ ...rough(), texts: [title()] }];
+      // With `?fake&long`, a thread like the owner's: 50 versions, most of them one slider's moves (#666).
+      const long = new URLSearchParams(globalThis.location?.search).has("long");
+      if (thread === "t2" && long) v.versions = fifty(now);
+      // With `?fake&unsaved`, work the agent hasn't saved: the engine says no changes then (#666).
+      if (thread === "t2" && new URLSearchParams(globalThis.location?.search).has("unsaved")) {
+        v.unsaved = true;
+        delete v.against;
+      }
       if (thread === "t6") {
         // A look board is the newest render, and of no video's timeline (#420).
         const board = { name: "videos/Episode 12/look-board-1.mp4", url: "", bytes: 1 };
@@ -188,6 +197,7 @@ export function fakeVideo(o: {
     fonts: FONTS,
     looks: [...GRADE_LOOKS],
     canKeep: true, // and the video was kept from another thread since (#421)
+    against: against(),
     replaces: {
       title: "Kept: Tighter intro",
       at: at - 6e5,
@@ -256,6 +266,7 @@ export function fakeVideo(o: {
       const v = made(thread);
       Object.assign(v, { canKeep: false, current: true, inVideo: v.versions[0]?.id });
       delete v.replaces;
+      delete v.against;
     },
     /** A change by hand: all of it or none, saved as one version, and a new draft started. */
     edit: async (thread: string, e: HandEdit) => {
@@ -273,6 +284,11 @@ export function fakeVideo(o: {
         title: "Changed by hand",
         changes: said.map((text) => ({ text })),
       });
+      // As on the server, what keeping would change has it too (#666).
+      v.against = [
+        ...said.map((text) => ({ text, kind: "changed" as const })),
+        ...(v.against ?? []),
+      ];
       v.canKeep = true;
       delete v.current;
       // As on the server, a video with no clips left gets no draft, and one on its way stops (#569).

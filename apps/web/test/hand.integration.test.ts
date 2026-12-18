@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
 import {
   BAR,
   bar,
@@ -10,6 +10,7 @@ import {
   focused,
   go,
   hand,
+  history,
   PANEL,
   panelText,
   pick,
@@ -85,6 +86,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await fill(page, "Ends at", "51");
     await saved(page, start);
     expect(await said(page, "Clips", "Why Lisbon")).toBe("Why Lisbon, 0:12 to 0:33");
+    await history(page);
     expect(await panelText(page)).toContain("Changed by hand");
     // The keyboard is still where it was.
     await page.until(`!${hand("Ends at")}.disabled`);
@@ -297,7 +299,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await rows(page);
     await pick(page, "Clips", "Why Lisbon");
     await fill(page, "Ends at", "45");
-    await page.until(`${PANEL}.querySelectorAll("ol > li").length === ${start + 2}`, 15_000);
+    await page.until(`${versionsIn(PANEL)} === ${start + 2}`, 15_000);
     await Bun.sleep(300);
     // Sent at once, the first would have landed last, and the clip would end at 50.
     expect(await page.eval<string>(`${hand("Ends at")}.value`)).toBe("45");
@@ -329,6 +331,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the timeline by 
     await press(page, "Delete");
     await saved(page, start);
     expect(await clips(page)).not.toContain("Last word");
+    await history(page);
     await page.click("Go back to this", "#review-panel button");
     await page.click("Go back", '[role="dialog"] button');
     await saved(page, start + 1);

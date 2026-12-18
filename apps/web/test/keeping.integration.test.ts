@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Running } from "../../daemon/src/workspace/server.ts";
-import { allText, buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
 
 /**
  * Keeping a thread's edit on the real server, with the scripted agent, in
@@ -16,12 +16,14 @@ const root = realpathSync.native(mkdtempSync(join(tmpdir(), "web-keeping-")));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const PANEL = `document.querySelector('#review-panel')`;
-const cards = `[...${PANEL}.querySelectorAll("ol > li")]`;
-/** Each version's title and badges, newest first. */
-const listed = (page: Page) =>
-  page.eval<string[]>(
-    `${cards}.map((li) => [...li.firstElementChild.children].slice(0, -1).map((e) => e.innerText).join(" | "))`,
+const cards = `[...${PANEL}.querySelectorAll('[aria-label="History"] > li')]`;
+/** Each version's title and badges, newest first, from History (#666). */
+const listed = async (page: Page) => {
+  await page.click("History", "#review-panel button");
+  return page.eval<string[]>(
+    `${cards}.map((li) => [...li.querySelector("button").lastElementChild.firstElementChild.children].slice(0, -1).map((e) => e.innerText).join(" | "))`,
   );
+};
 /** What the list's Settled entry says: "Settled threads (2)". */
 const nav = (page: Page) =>
   page.eval<string>(`document.querySelector('button[aria-label^="Settled threads"]').ariaLabel`);
@@ -94,7 +96,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const page = await chrome.open(`${s.url}#${thread}`);
       await page.until(`document.documentElement.dataset.ready === "true"`);
       await page.click("Tabs", "header button");
-      await page.until(`${cards}.length > 0`);
+      await page.until(`${versionsIn(PANEL)} > 0`);
       return page;
     };
 
@@ -144,7 +146,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(await listed(page)).toEqual(["Added to mockingbird | Latest | In the video"]);
       await edited(dirs[0] ?? "", "Hello");
       await page.eval("window.old = true; location.reload()");
-      await page.until(`!window.old && ${PANEL} && ${cards}.length === 2`);
+      await page.until(`!window.old && ${PANEL} && ${versionsIn(PANEL)} === 2`);
       expect(await listed(page)).toEqual([
         'Text "Hello" added at 0:00.0 | Latest',
         "Added to mockingbird | In the video",
@@ -165,7 +167,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const { s, call, ids, dirs } = await setup(1);
       for (const text of ["One", "Two", "Three"]) await edited(dirs[0] ?? "", text);
       const page = await opened(s, ids[0] ?? "");
-      await page.until(`${cards}.length === 4`);
+      await page.until(`${versionsIn(PANEL)} === 4`);
+      await page.click("History", "#review-panel button");
       // Times, in the page, of each video answer and of the go back's.
       await page.eval(`(() => {
       window.heard = [];
@@ -180,7 +183,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       // Something changes in the workspace, so the page has just fetched the video when the user goes back.
       await call(`/api/threads/${ids[0]}`, { title: "Renamed" });
       await page.until(`heard.some(([what]) => what === "video")`);
-      await page.click("Go back to this", `#review-panel ol > li:nth-child(3) button`);
+      await page.click(
+        "Go back to this",
+        `#review-panel [aria-label="History"] > li:nth-child(3) button`,
+      );
       await page.until(`document.querySelector('[role="dialog"]')`);
       await page.eval(`new MutationObserver((_, me) => {
       if (${cards}.length < 5) return;

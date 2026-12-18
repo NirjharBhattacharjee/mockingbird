@@ -141,8 +141,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("small fixes to the page",
 
   test("a dialog closed any way gives focus back to the button that opened it (#416)", async () => {
     const page = await open({ width: 1280, height: 820 }, "#t2");
-    // Go back to this is on the Review tab.
+    // Go back to this is on the Review tab, in its History.
     await sideShows(page, "Review");
+    await page.click("History", "#review-panel button");
     for (const [opener, close] of [
       ["New project", "Escape"],
       ["New project", "Cancel"],

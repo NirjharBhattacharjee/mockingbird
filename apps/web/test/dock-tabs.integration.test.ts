@@ -137,15 +137,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
     );
   }, 30_000);
 
-  test("a version's before and after wipe with the handle, and with the arrow keys", async () => {
+  test("a change's before and after wipe with the handle, and with the arrow keys", async () => {
     const page = await open("review");
-    const handle = `document.querySelector('#dock-panel [role="slider"]')`;
+    // A row of What changed opens to its wipe (#666).
+    const row = (n: number) =>
+      `document.querySelectorAll('#dock-panel [aria-label="What changed"] > li')[${n}]`;
+    await page.until(row(0));
+    await page.eval(`${row(0)}.querySelector("button").click()`);
+    const handle = `${row(0)}.querySelector('[role="slider"]')`;
     await page.until(handle);
+    await page.eval(`${handle}.scrollIntoView({ block: "center" })`);
     const value = () => page.eval<number>(`Number(${handle}.getAttribute("aria-valuenow"))`);
     expect(await value()).toBe(50);
-    expect(
-      await page.eval<number>(`document.querySelectorAll("#dock-panel [data-version]").length`),
-    ).toBeGreaterThan(1);
     await shot(page, "review-tab.png");
 
     // The frame is the picture's shape, so a vertical video's wipe isn't drawn in a wide box.
@@ -177,11 +180,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
     await keydown(page, handle, `{ key: "End" }`);
     expect(await value()).toBe(100);
 
-    // Another version, another picture to compare.
-    await page.eval(`document.querySelector('#dock-panel [data-version="v2"]').click()`);
-    await page.until(
-      `document.querySelector('#dock-panel [data-version="v2"]').getAttribute("aria-pressed") === "true"`,
-    );
-    expect(await value()).toBe(50);
+    // Another change, another picture to compare, from the middle.
+    await page.eval(`${row(1)}.querySelector("button").click()`);
+    await page.until(`${row(1)}.querySelector('[role="slider"]')`);
+    expect(
+      await page.eval<string>(
+        `${row(1)}.querySelector('[role="slider"]').getAttribute("aria-valuenow")`,
+      ),
+    ).toBe("50");
   }, 30_000);
 });

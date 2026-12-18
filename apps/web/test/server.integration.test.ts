@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent, AgentEvent, Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, GIT_WORDS, launch, type Page } from "./browser.ts";
+import { buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
 
 /**
  * The built page against the real workspace server and the scripted agent:
@@ -81,7 +81,7 @@ async function addClips() {
  */
 async function byHand(page: Page) {
   const q = (selector: string) => `document.querySelector('#review-panel ${selector}')`;
-  const saved = `document.querySelectorAll('#review-panel ol > li').length`;
+  const saved = `${versionsIn("document.querySelector('#review-panel')")}`;
   const clip = q('[data-row="Clips"] button');
   await page.until(clip);
   expect(await page.eval<string>(`${clip}.getAttribute("aria-label")`)).toEndWith("0:00 to 0:04");

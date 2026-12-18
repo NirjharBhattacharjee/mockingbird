@@ -61,12 +61,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
     await page.eval(`localStorage.setItem("mockingbird:prefs", ${JSON.stringify(saved)})`);
     await page.eval("window.stale = true; location.reload()");
     await page.until(`!window.stale && document.documentElement.dataset.ready === "true"`);
-    await page.until(
-      dock
-        ? `document.querySelector('#dock-panel [data-version]')`
-        : `document.querySelector("ol > li")`,
-    );
+    const where = dock ? "#dock-panel" : "#review-panel";
+    await page.until(`document.querySelector('${where} [aria-label="What changed"] > li')`);
     if (!dock) await sideShows(page, "Review");
+    // The chips are History's (#666).
+    await page.click("History", `${where} button`);
     return page;
   };
 
@@ -84,8 +83,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
   }, 30_000);
 
   test.each([
-    ["in the dock's strip", true, "#dock-panel"],
-    ["in the panel's list", false, "#review-panel"],
+    ["in the dock", true, "#dock-panel"],
+    ["in the side panel", false, "#review-panel"],
   ])(
     "the chips' text reads at 4.5:1 in every theme, %s",
     async (_, dock, where) => {

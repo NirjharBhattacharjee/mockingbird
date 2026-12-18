@@ -1,9 +1,7 @@
-import type { Changed } from "@mockingbird/wire";
 import { ChevronsLeftRight } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { shapeOf } from "@/lib/video";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 
 const clamp = (n: number) => Math.min(Math.max(n, 0), 100);
 
@@ -70,6 +68,7 @@ export function Wipe(props: {
         src={props.after}
         alt={`After: ${props.text}`}
         draggable={false}
+        loading="lazy"
         className="absolute inset-0 size-full object-contain"
         onLoad={(e) =>
           setShape(shapeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
@@ -80,6 +79,7 @@ export function Wipe(props: {
         src={props.before}
         alt={`Before: ${props.text}`}
         draggable={false}
+        loading="lazy"
         className="absolute inset-0 size-full object-contain"
         style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}
         onError={() => props.onError?.(props.before)}
@@ -126,26 +126,3 @@ const Tag = (props: { className: string; children: string }) => (
     {props.children}
   </span>
 );
-
-/** A change's before and after, larger, in a dialog. */
-export function Compare(props: { change?: Changed; onClose: () => void }) {
-  const c = props.change;
-  return (
-    <Dialog open={!!c} onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent className="max-w-3xl gap-3">
-        <div className="grid gap-1 pr-6">
-          <DialogTitle>Before and after</DialogTitle>
-          <DialogDescription>{c?.text}</DialogDescription>
-        </div>
-        {c?.before && c.after && (
-          <Wipe
-            before={c.before}
-            after={c.after}
-            text={c.text}
-            className="mx-auto w-[min(100%,calc(60vh*var(--shape)))]"
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
