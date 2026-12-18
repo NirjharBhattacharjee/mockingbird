@@ -68,7 +68,9 @@ neither edge, nor a wide list, squeezes it to nothing.
   panel.
 
 Below 1024 px there's no dock, no edges and no icons. The header's switch is
-Conversation / Tabs, and Tabs fills the window with the side panel.
+Conversation / Tabs, and Tabs fills the window with the side panel. With the icons
+hidden, the Tabs switch takes the needs-you mark (`narrowAsks` in
+`lib/use-chats.ts`) while a side chat waits and its tab isn't the one showing.
 
 **Edges.** One `Splitter` (`components/shell/splitter.tsx`), a focusable
 `role="separator"`: 1 px to look at, 8 px to grab, the accent colour on

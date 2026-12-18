@@ -13,6 +13,7 @@ import {
   reviewWidth,
   type SetLayout,
 } from "@/lib/layout";
+import { narrowAsks } from "@/lib/use-chats";
 import { useVideo } from "@/lib/use-video";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
@@ -21,6 +22,7 @@ import { Dock } from "./dock/dock";
 import { ShellIcons } from "./shell/icons";
 import { SidePanel } from "./shell/side-panel";
 import { Splitter } from "./shell/splitter";
+import { NeedsYou } from "./side-chat";
 import { Button } from "./ui/button";
 
 const EXAMPLES = [
@@ -59,6 +61,7 @@ export function ThreadView(props: {
   const [view, setView] = useState<"chat" | "tabs">("chat");
   const panel = !!thread && !video.missing;
   const big = panel && shown && layout.big;
+  const asks = narrowAsks(layout, project, view === "tabs");
   const area = useRef<HTMLDivElement>(null);
   const areaWidth = () => area.current?.clientWidth ?? innerWidth;
 
@@ -109,6 +112,7 @@ export function ThreadView(props: {
                   key={v}
                   type="button"
                   aria-pressed={view === v}
+                  aria-label={v === "tabs" && asks ? "Tabs, a side chat needs you" : undefined}
                   className={cn(
                     "rounded px-3 py-1 text-xs font-medium max-md:h-11 pointer-coarse:h-11 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     view === v && "bg-background text-foreground shadow-sm",
@@ -116,6 +120,7 @@ export function ThreadView(props: {
                   onClick={() => setView(v)}
                 >
                   {v === "chat" ? "Conversation" : "Tabs"}
+                  {v === "tabs" && asks && <NeedsYou />}
                 </button>
               ))}
             </fieldset>
