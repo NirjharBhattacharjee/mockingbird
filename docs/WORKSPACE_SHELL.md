@@ -56,8 +56,15 @@ neither edge, nor a wide list, squeezes it to nothing.
 - The tabs open but not picked stay as they were, hidden, so the player
   keeps its place and a chat its scroll. Colour is the exception: it's
   drawn only while it's picked or docked, since it drives the player's
-  picture. Its unsaved moves are kept (`lib/grade-draft.ts`). A hidden
-  Video tab's keys (Space, the arrows, S) do nothing.
+  picture. Its unsaved moves are kept (`lib/grade-draft.ts`), and a save
+  out when it closes is told its own answer (`whenAnswered` in
+  `lib/use-change.ts`), so reopening it shows that save saved or refused,
+  whatever a later change did. A hidden Video tab's keys (Space, the
+  arrows, S) do nothing.
+- What moves between the dock and the side panel keeps what it was doing:
+  a side chat's message (`lib/drafts.ts`) and Library's files coming in,
+  with how far they've got and which failed (`useImport` in
+  `lib/library.ts`).
 - The open tabs, the picked one and what the dock shows are kept between
   visits (`layout.tabs`, `layout.picked`, `layout.docked`). A layout saved
   before the tabs is read once and carried over: its panel becomes the

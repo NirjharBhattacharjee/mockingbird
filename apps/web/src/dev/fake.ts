@@ -273,6 +273,13 @@ export function fake(
     edit: async (id, e) => {
       idle(id);
       await new Promise((r) => setTimeout(r, o.save?.() ?? 0));
+      // A browser test sets window.holdEdit to keep a change out, and window.refuseEdit to refuse the next one.
+      const g = globalThis as { holdEdit?: boolean; refuseEdit?: boolean };
+      while (g.holdEdit) await new Promise((r) => setTimeout(r, delay));
+      if (g.refuseEdit) {
+        delete g.refuseEdit;
+        throw new Error("That change couldn't be saved.");
+      }
       const fixed = captions.fix(id, e);
       history.note(id);
       await video.edit(id, e);
