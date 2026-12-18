@@ -283,7 +283,7 @@ export function TimelineView(props: {
         </div>
       )}
       {!empty && (
-        <p role="status" className="min-h-4 text-(length:--text-label) text-muted-foreground">
+        <p role="status" className="text-(length:--text-label) text-muted-foreground">
           {notice}
         </p>
       )}

@@ -14,6 +14,10 @@ import { allText, buildPage, launch, type Page } from "./browser.ts";
 
 const SHAPES = ["16x9", "9x16", "1x1"] as const;
 const PLACES = { panel: "#review-panel", dock: "#dock-panel" } as const;
+const SIZES = [
+  [1440, 900],
+  [1280, 720],
+] as const;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -41,9 +45,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
   });
 
   /** The fake's thread `hash` with its video in `shape`, in the side panel or the dock. */
-  const open = async (shape: string, place: keyof typeof PLACES, hash = "t2") => {
+  const open = async (
+    shape: string,
+    place: keyof typeof PLACES,
+    hash = "t2",
+    [width, height]: readonly number[] = SIZES[0],
+  ) => {
     const page = await chrome.open("about:blank");
-    await page.view({ width: 1440, height: 900, dark: process.env.MOCKINGBIRD_THEME === "dark" });
+    await page.view({ width, height, dark: process.env.MOCKINGBIRD_THEME === "dark" });
     await page.goto(`http://127.0.0.1:${server.port}/?fake&shape=${shape}#${hash}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
     // The pages share a profile, so each says where its tab is.
@@ -72,22 +81,47 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
       return { box: [b.width, b.height], picture: [v.videoWidth * k, v.videoHeight * k] };
     })()`);
 
-  for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
-    for (const shape of SHAPES) {
-      test(`a ${shape} video fills its player in the ${place}, with no black sides`, async () => {
-        const root = PLACES[place];
-        const page = await open(shape, place);
-        await page.until(`document.querySelector("${root} video")?.readyState >= 1`);
-        await page.until(
-          `[...document.querySelectorAll("${root} img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
-        );
-        const { box, picture } = await measure(page, root);
-        const bars = 1 - (picture[0] * picture[1]) / (box[0] * box[1]);
-        console.log(`${place} ${shape}: black bars ${(bars * 100).toFixed(1)}% of the player`);
-        await shot(page, `${place}-${shape}`);
-        expect(Math.abs(box[0] - picture[0])).toBeLessThanOrEqual(2);
-        expect(Math.abs(box[1] - picture[1])).toBeLessThanOrEqual(2);
-      }, 30_000);
+  /**
+   * How far the Video tab scrolls, and whether the render buttons sit beside
+   * the player (their left edge past its right one) rather than under it.
+   */
+  const fit = (page: Page, root: string) =>
+    page.eval<{ scroll: number; beside: boolean }>(`(() => {
+      const tab = document.querySelector('${root} section[aria-label="Video"]');
+      const p = tab.querySelector("[data-player]").getBoundingClientRect();
+      const buttons = [...tab.querySelectorAll("button")].filter((b) => /^Render/.test(b.textContent));
+      return {
+        scroll: tab.scrollHeight - tab.clientHeight,
+        beside: buttons.length > 0 && buttons.every((b) => b.getBoundingClientRect().left >= p.right),
+      };
+    })()`);
+
+  for (const [width, height] of SIZES) {
+    for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
+      for (const shape of SHAPES) {
+        const at = `${width}x${height}`;
+        test(`a ${shape} video fits the ${place} at ${at}, with no black sides or scroll`, async () => {
+          const root = PLACES[place];
+          const page = await open(shape, place, "t2", [width, height]);
+          await page.until(`document.querySelector("${root} video")?.readyState >= 1`);
+          await page.until(
+            `[...document.querySelectorAll("${root} img")].filter((i) => i.offsetParent).every((i) => i.complete)`,
+          );
+          const { box, picture } = await measure(page, root);
+          const bars = 1 - (picture[0] * picture[1]) / (box[0] * box[1]);
+          const { scroll, beside } = await fit(page, root);
+          console.log(
+            `${place} ${shape} ${at}: black bars ${(bars * 100).toFixed(1)}%, scrolls ${scroll} px, buttons ${beside ? "beside" : "under"}`,
+          );
+          await shot(page, `${place}-${shape}-${at}`);
+          expect(Math.abs(box[0] - picture[0])).toBeLessThanOrEqual(2);
+          expect(Math.abs(box[1] - picture[1])).toBeLessThanOrEqual(2);
+          expect(scroll).toBeLessThanOrEqual(0);
+          // The dock is short, so the buttons go beside the player where they're in view, and
+          // beside a vertical one anywhere: under it they'd leave empty space and push the timeline down.
+          if (place === "dock" || shape === "9x16") expect(beside).toBe(true);
+        }, 30_000);
+      }
     }
   }
 
@@ -122,7 +156,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
     await page.key("Tab");
     expect(await page.eval<boolean>(`document.activeElement === ${button}`)).toBe(true);
     await page.eval(`${button}.click()`);
-    const list = `document.querySelector('[role="dialog"][aria-label="Keyboard shortcuts"]')`;
+    const list = `document.querySelector('section[aria-label="Keyboard shortcuts"]')`;
     await page.until(list);
     const said = await page.eval<string>(`${list}.innerText`);
     for (const key of ["Space", "S", "Ctrl or ⌘"]) expect(said).toContain(key);

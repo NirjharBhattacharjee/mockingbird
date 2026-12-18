@@ -56,9 +56,8 @@ export function Shortcuts() {
         <CircleHelp aria-hidden />
       </Button>
       {open && (
-        <div
+        <section
           id={id}
-          role="dialog"
           aria-label="Keyboard shortcuts"
           className="absolute right-0 z-30 mt-1 w-72 rounded-md border bg-popover p-3 text-sm text-popover-foreground shadow-md"
         >
@@ -70,7 +69,7 @@ export function Shortcuts() {
               </div>
             ))}
           </dl>
-        </div>
+        </section>
       )}
     </span>
   );

@@ -158,14 +158,21 @@ export function Player(props: {
   return (
     <div className="grid gap-2">
       {/* The video's own shape, as large as fits: a vertical one is a narrow box with the buttons
-          beside it, not a wide box with black sides. Where there's no room beside it they go under. */}
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          beside it, not a wide box with black sides. Where there's no room beside it they go under.
+          No taller than the tab (cqh), less its padding, so the short dock doesn't scroll. A vertical
+          one, or any beside the timeline as in the dock, leaves room for the buttons' column (--beside). */}
+      <div
+        className={cn(
+          "flex flex-wrap items-end gap-x-4 gap-y-2",
+          wide < 1 ? "[--beside:11rem]" : "@4xl:[--beside:11rem]",
+        )}
+      >
         <div
           data-player
           className="relative max-w-full shrink-0 overflow-hidden rounded-lg bg-neutral-950"
           style={{
             aspectRatio: shape,
-            width: `min(100%, calc(min(50vh, 28rem) * ${wide}))`,
+            width: `min(100% - var(--beside, 0rem), calc(min(50vh, 28rem, 100cqh - 2.5rem) * ${wide}))`,
           }}
         >
           {/* biome-ignore lint/a11y/useMediaCaption: the agent's renders carry their captions burned in. */}
