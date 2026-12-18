@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "./context";
 import { dropDraft } from "./drafts";
 import type { SetLayout } from "./layout";
-import { forget, type Surface, type Surfaces, surface, visible } from "./surfaces";
+import { forget, type Surface, type Surfaces, shown, surface, visible } from "./surfaces";
 
 /**
  * Makes `project` a new side chat (#664) and hands `then` its tab once the
@@ -54,4 +54,13 @@ export const chatAsks = (l: Surfaces, project?: Project) =>
       t.waiting &&
       !(l.panel && visible(l, project.id).some((x) => x.id === t.id)) &&
       !(l.dock && l.docked.id === t.id),
+  );
+
+/**
+ * The same below 1024 px, where there's no dock and the side panel shows one tab while `tabs` is on:
+ * a side chat waits and isn't the tab on screen, so the Tabs switch says so (#677).
+ */
+export const narrowAsks = (l: Surfaces, project: Project | undefined, tabs: boolean) =>
+  !!project?.threads.some(
+    (t) => t.side && t.waiting && !(tabs && shown(l, project.id)?.id === t.id),
   );

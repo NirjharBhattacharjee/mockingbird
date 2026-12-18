@@ -11,7 +11,8 @@ import { buildPage, dockShows, GIT_WORDS, launch, type Page } from "./browser.ts
  * the open thread's agent works; a closed tab keeps its chat, listed in the
  * picker; one waiting on an answer marks its tab, or the side panel's icon
  * when its tab is closed; and both are back after the engine restarts on the
- * same home. With MOCKINGBIRD_SHOTS set to a folder, it saves stills of the
+ * same home; below 1024 px, where the side panel's icon is hidden, the Tabs switch
+ * carries the mark instead (#677). With MOCKINGBIRD_SHOTS set to a folder, it saves stills of the
  * two tabs, the picker's list and the mark.
  */
 
@@ -39,6 +40,9 @@ const MAIN = `document.querySelector('main [role="log"]')`;
 const TABS = `[...document.querySelectorAll('#side-tabs [role="tab"]')].map((t) => t.textContent.trim())`;
 const ICON = `document.querySelector('#review-panel [aria-controls="review-panel"]').getAttribute("aria-label")`;
 const LOADED = `document.querySelector('#review-panel section[aria-label="Video"]') && !document.querySelector("#review-panel .skeleton")`;
+/** The narrow layout's two switches, by their words. */
+const SWITCH = (name: string) =>
+  `[...document.querySelectorAll("fieldset button")].find((b) => b.textContent.trim().startsWith("${name}"))`;
 const PLUS = `document.querySelector('#review-panel [aria-label="Open a tab"]').click()`;
 
 /** A still in Mocha and in Latte, `<name>-mocha.png` and `<name>-latte.png`. */
@@ -288,6 +292,54 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("side chats (integration)"
         await page.eval(S);
       }
       await page.until(`${TABS}.length === 4`);
+    } finally {
+      await chrome.close();
+      await server.stop();
+    }
+  }, 60_000);
+
+  test("below 1024 px the Tabs switch is marked while a side chat waits and isn't showing (#677)", async () => {
+    const server = await serve(join(root, "home-narrow"));
+    const chrome = await launch();
+    try {
+      const page = await chrome.open("about:blank");
+      await page.view({ width: 800, height: 900 });
+      await page.goto(server.url);
+      await page.until(`document.documentElement.dataset.ready === "true"`);
+      await page.click("New project");
+      await page.type('[role="dialog"] input', "Narrow film");
+      await page.click("Create", '[role="dialog"] button');
+      await page.until(`${SWITCH("Tabs")}`);
+      const label = `${SWITCH("Tabs")}.getAttribute("aria-label")`;
+      expect(await page.eval<string | null>(label)).toBeNull();
+      await page.eval(`${SWITCH("Tabs")}.click()`);
+      await page.until(`document.querySelector("#side-tabs")`);
+      await chat(page, "Ask me");
+      await page.until(`${PANEL}.innerText.includes("Go ahead with Ask me?")`);
+      // Its tab is the one showing.
+      expect(await page.eval<string | null>(label)).toBeNull();
+      // Back on the conversation, nothing else on screen says a chat waits.
+      await page.eval(`${SWITCH("Conversation")}.click()`);
+      await page.until(`${label} === "Tabs, a side chat needs you"`);
+      expect(await page.eval<boolean>(`${SWITCH("Tabs")}.textContent.includes("needs you")`)).toBe(
+        true,
+      );
+      await shot(page, "narrow-needs-you");
+      // On Tabs with another tab picked, its own tab holds the mark and the switch still says so.
+      await page.eval(`${SWITCH("Tabs")}.click()`);
+      await page.until(`${label} === null`);
+      await page.click("Video", '#side-tabs [role="tab"]');
+      await page.until(`${label} === "Tabs, a side chat needs you"`);
+      await page.click("Ask me", '#side-tabs [role="tab"]');
+      await page.until(`${label} === null`);
+      await page.click(
+        "Allow",
+        `#review-panel [role="tabpanel"]:not([hidden]) section[aria-label="A question for you"] button`,
+      );
+      await page.until(`${PANEL}.innerText.includes("Went ahead.")`);
+      await page.eval(`${SWITCH("Conversation")}.click()`);
+      await page.until(`${label} === null`);
+      expect(await page.eval<string>("document.body.innerText")).not.toMatch(GIT_WORDS);
     } finally {
       await chrome.close();
       await server.stop();
