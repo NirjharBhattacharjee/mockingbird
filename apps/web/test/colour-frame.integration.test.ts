@@ -110,6 +110,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.eval(`document.querySelector("video").currentTime = 1`);
         await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
         await page.until(`document.querySelector("[data-graded-at]")?.textContent === " · 0:01.0"`);
+        // The 9:16 crop shows once the still's load has re-rendered the page; before that it's the whole 16:9 frame.
+        await page.until(
+          `document.querySelector("[data-graded-frame] img[data-graded]")?.complete`,
+        );
         await page.eval(`document.querySelector('img[data-graded="after"]').decode()`);
 
         // Where the render's picture sits in the player: 9:16, as large as fits, in the middle.
