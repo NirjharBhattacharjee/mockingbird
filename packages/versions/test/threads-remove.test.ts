@@ -33,19 +33,21 @@ test("a thread a process is still working in is deleted once that process exits"
   await reader.read();
   reader.releaseLock();
 
-  removeThread(dir, "idea");
+  await removeThread(dir, "idea");
   expect(existsSync(idea)).toBe(false);
   expect(threads(dir).map((t) => t.name)).toEqual(["main"]);
   await child.exited;
 }, 20_000);
 
-test("a folder still held after every try says so, and any other error isn't retried", () => {
+test("a folder still held after every try says so, and any other error isn't retried", async () => {
   let calls = 0;
   const busy = () => {
     calls++;
     throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
   };
-  expect(() => removeDir("C:/held", busy, 3)).toThrow(/Couldn't delete C:\/held: EBUSY.*\n.+/);
+  await expect(removeDir("C:/held", busy, 3)).rejects.toThrow(
+    /Couldn't delete C:\/held: EBUSY.*\n.+/,
+  );
   expect(calls).toBe(3);
 
   calls = 0;
@@ -53,6 +55,6 @@ test("a folder still held after every try says so, and any other error isn't ret
     calls++;
     throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
   };
-  expect(() => removeDir("C:/gone", missing)).toThrow("ENOENT");
+  await expect(removeDir("C:/gone", missing)).rejects.toThrow("ENOENT");
   expect(calls).toBe(1);
 });
