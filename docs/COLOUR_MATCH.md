@@ -68,13 +68,21 @@ on the pixels that were skin before the grade, as the bench reads it)
 counts 12, scaled down under 6% of skin (`SKIN_FULL`). At 4 the
 interview's face still drifted from the film's skin.
 
+The wheels leave skin out (`spared`): a colour as read gets the grade
+without them by how skin-like it is (`skinWeight`, `isSkinRgb`'s ellipse
+and luma range with soft edges). They're fitted to the background, so on a
+talking head they'd otherwise tint the face with the backdrop's colour. A
+match is baked to a LUT, so this needs no new setting; in `editable` mode
+the part the plain wheels can't say goes to the residual LUT.
+
 After the fit the wheels are checked once more: they stay only if the
 plain sliced distance (`compare`) is closer with them and skin's a/b gap
 is no wider. The grade they're weighed against is fitted again without
 them, so skin's curve, fitted after the wheels, is fitted to the picture
 it will be applied to. Otherwise they're dropped, and `notes` says so. They're
-dropped on the bars, where they bring nothing, and on the interview,
-where warming the backdrop turned the face orange (skin 1.5 to 2.5 JND).
+dropped on the bars, where they bring nothing. On the interview they're
+kept now. Before they left skin out, warming the backdrop turned the face
+orange (skin 1.5 to 2.5 JND) and they were dropped.
 
 Tried and left out, because the bench got worse or the stage was never kept:
 skin chroma (`hueSat`) and skin lightness (`hueLuma`). The lightness stage
@@ -142,14 +150,15 @@ that kept the wheels took 10.7 s on the interview:
 | | global (#605) | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 19.1 s |
 | | by region, wheels kept | 13.7 → 12.5 | 13.3 → 12.3 | 3.2 → 2.1 | 1.2 → 2.5 | 0% → 0% | 0% | 25.4 s |
 | | by region, skin counted | 13.7 → 12.6 | 13.3 → 12.3 | 3.2 → 2.7 | 1.2 → 1.5 | 0% → 0% | 0% | 10.9 s |
+| | wheels spare skin | 13.7 → 12.5 | 13.3 → 12.3 | 3.2 → 2.1 | 1.2 → 1.5 | 0% → 0% | 0% | 11.0 s |
 
 The distances are worse than before #574, on purpose. Those were bought by
 greying every vivid colour and stretching the backdrop. The bars' gain
 (10.2 to 8.2) is the `banding` fix in section 5 letting the transfer in;
 the wheels are dropped on the bars. On the interview the wheels cut the
-background's colour gap by a fifth (2.7 to 2.1) but took the face from 1.5
-to 2.5 JND off the film's skin, so with skin counted they're dropped and
-the interview lands where the global match did. The tone stays where the
+background's colour gap by a fifth (2.7 to 2.1). Tinting every pixel, they
+took the face from 1.5 to 2.5 JND off the film's skin, so with skin counted
+they were dropped. Sparing skin, they keep the 2.1 and the face stays at 1.5. The tone stays where the
 global match left it: the black point doesn't lift (the backdrop is most of
 the frame), and gamma stops at 1.08, as more would band the backdrop. The
 face's hue moves toward the film's (tested in `match-global.test.ts`). A
@@ -159,17 +168,20 @@ that fit depends on the strength, so the engine keeps the last four fits in
 memory (`fitted` in `match.ts`, #617), and Match at another strength skips
 the fit (section 8).
 
-Reference, the clip, the global match (#605) and the match by region:
+Reference, the clip, the match by region with the wheels left out (#616)
+and with them sparing skin:
 
 ![A NASA interview matched to Tears of Steel](assets/colour/match-nasa.png)
 ![The colour-bars fixture matched to Tears of Steel](assets/colour/match-fixture.png)
 
-The interview's backdrop goes from near-black to a dark warm grey with no
-rings, the suit stays blue and the face stays close to its own colour,
-a little warmer. It doesn't read as the film: the film's look is a lit,
-mid-toned set in olive and amber, and a talking head on a black backdrop
-has no mid-tones to carry it. With the wheels kept, the backdrop went
-dark brown and the face orange-gold. An earlier version lifted black to
+The interview's backdrop goes from near-black to a dark olive-amber with
+no rings, close to the film's shadows; with the wheels left out (#616) it
+was a dark warm grey. The suit stays blue and the face stays close to its
+own colour, a little warmer, the same with the wheels as without. It
+still doesn't read as the film: the film's look is a lit, mid-toned set in
+olive and amber, and a talking head on a black backdrop has no mid-tones
+to carry it. With the wheels tinting every pixel, the backdrop went dark
+brown and the face orange-gold. An earlier version lifted black to
 the film's 5th percentile and turned the backdrop into an olive haze,
 which looked worse. The bars keep their colours, muted, warmer and
 darker, with the cyan pulled toward teal. Where the ramp turns from cyan
@@ -181,10 +193,6 @@ the match doesn't pay that price.
 
 ## 7. Left for later
 
-- The backdrop's zone colour on a talking head. The wheels tint every
-  pixel, the face included, so on the interview they're refused for what
-  they do to skin. Moving the backdrop alone needs a wheel that leaves skin
-  out, as the region read does.
 - The face's chroma. Skin's a/b gap now counts, but a skin chroma stage
   (`hueSat`) was tried and never kept by the loop.
 - Tone on a dark clip against a lit reference is bound by the content. The

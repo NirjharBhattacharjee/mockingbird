@@ -9,8 +9,7 @@
  * go grey. Tone isn't matched when one picture reads as log and the other
  * as Rec.709 (`footage.ts`): those differ by a conversion, not a grade.
  */
-import { gradePixel } from "./bake.ts";
-import { type Fit, fitStages, gradeAll, skinBump, some } from "./balance.ts";
+import { type Fit, fitStages, skinBump, some } from "./balance.ts";
 import { type BalanceRead, readBalance, SKIN_FULL } from "./balance-read.ts";
 import { hueDelta, luma, SKIN_MIN } from "./colour.ts";
 import { type Footage, footage, footageStats } from "./footage.ts";
@@ -29,6 +28,8 @@ import {
   regionDistance,
   regionsOf,
   skinGap,
+  spared,
+  sparedAll,
   WHEEL_KEYS,
   wheels,
 } from "./match-region.ts";
@@ -231,21 +232,20 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   // On all the clip's pixels given, as the residual check reads them, not the fit's fewer.
   const dark = bandSample(clip.rgb);
   const limit = Math.max(BANDING_MAX, bandsUnder(dark, (c) => c) + 0.05);
-  const lost = (g: Partial<Grade>) => chromaLost(px, gradeAll(px, { ...GRADE_DEFAULTS, ...g }));
+  const lost = (g: Partial<Grade>) => chromaLost(px, sparedAll(px, { ...GRADE_DEFAULTS, ...g }));
   // Each try must not band. Greying is judged on the whole chain, since a
   // later stage (colourfulness) can give back what an earlier one (a warmer
   // white balance on a blue suit) took; only if the chain greys is each try held to it.
   const fit = (strict: boolean, withWheels: boolean) =>
     fitStages(
-      (g) => gradeAll(px, { ...GRADE_DEFAULTS, ...g }),
+      (g) => sparedAll(px, { ...GRADE_DEFAULTS, ...g }),
       stages(target, regions, darkShare(px))
         .filter(([name, , moves]) => (tone || !moves) && (withWheels || name !== "zone colour"))
         .map(([, f]) => f),
       read,
       (r) => distance(target, r) + regionDistance(regions, r.regions),
       (g) => {
-        const full = { ...GRADE_DEFAULTS, ...g };
-        if (bandsUnder(dark, (c) => gradePixel(c, full)) > limit) return false;
+        if (bandsUnder(dark, spared({ ...GRADE_DEFAULTS, ...g })) > limit) return false;
         return !strict || lost(g) <= LOST_MAX;
       },
     );
@@ -255,19 +255,19 @@ export function globalMatch(reference: Samples, clip: Samples): GlobalMatch {
   };
   let settings = best(true);
   const sw = (g: Partial<Grade>) => {
-    const rgb = gradeAll(px, { ...GRADE_DEFAULTS, ...g });
+    const rgb = sparedAll(px, { ...GRADE_DEFAULTS, ...g });
     return compare(
       { rgb: Float32Array.from(rgb), width: rgb.length / 3, height: 1, shots: [0] },
       reference,
     ).sw;
   };
   const skinOff = (g: Partial<Grade>) =>
-    skinGap(regions, readRegions(gradeAll(px, { ...GRADE_DEFAULTS, ...g }), clipRegions));
-  // The wheels tint every pixel, so they're kept only if the whole picture
-  // lands closer with them and the face doesn't land further: on flat
-  // colours (bars) a wheel that warms the greys also greys the blue, and on
-  // a talking head one that warms the backdrop turns the face orange. The
-  // grade without them is fitted again, so skin's curves are fitted to it.
+    skinGap(regions, readRegions(sparedAll(px, { ...GRADE_DEFAULTS, ...g }), clipRegions));
+  // The wheels tint every pixel but skin, so they're kept only if the whole
+  // picture lands closer with them and the face doesn't land further: on
+  // flat colours (bars) a wheel that warms the greys also greys the blue,
+  // and skin's soft edge still takes some of them. The grade without them
+  // is fitted again, so skin's curves are fitted to it.
   if (WHEEL_KEYS.some((k) => k in settings)) {
     const global = best(false);
     if (sw(settings) < sw(global) - 1e-6 && skinOff(settings) <= skinOff(global) + 1e-6)

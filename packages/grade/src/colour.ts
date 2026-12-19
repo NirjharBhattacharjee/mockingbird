@@ -157,6 +157,16 @@ export function isSkinRgb(c: V3): boolean {
   return y >= 0.1 && y <= 0.96 && skinScore(c) <= 1;
 }
 
+/**
+ * How skin-like a display colour is, 0 to 1: `isSkinRgb`'s ellipse and luma
+ * range with soft edges, the ellipse fading out by 1.25 times its size.
+ */
+export function skinWeight(c: V3): number {
+  const y = luma(c);
+  const unit = (v: number) => Math.min(1, Math.max(0, v));
+  return unit((1.5625 - skinScore(c)) / 0.5625) * unit((y - 0.07) / 0.03) * unit((0.99 - y) / 0.03);
+}
+
 /** Whether an Oklab colour is skin, by `isSkinRgb`. */
 export const isSkin = (lab: V3) => isSkinRgb(oklabToDisplay(lab));
 

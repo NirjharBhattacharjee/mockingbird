@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { gradePixel, parseCube } from "../src/bake.ts";
 import { gradeAll } from "../src/balance.ts";
 import { type BalanceRead, readBalance } from "../src/balance-read.ts";
-import { displayToOklab, hueDelta, oklabToDisplay, zoneWeights } from "../src/colour.ts";
+import {
+  displayToOklab,
+  hueDelta,
+  oklabToDisplay,
+  skinWeight,
+  zoneWeights,
+} from "../src/colour.ts";
 import { GRADE_DEFAULTS, type Grade } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
 import { matchSamples } from "../src/match.ts";
@@ -20,6 +26,8 @@ import {
   regionDistance,
   regionsOf,
   skinGap,
+  spared,
+  sparedAll,
 } from "../src/match-region.ts";
 import { chromaLost, read } from "../src/metrics.ts";
 import { random } from "../src/stats.ts";
@@ -152,25 +160,34 @@ test("by region: skin is followed through the grade, so the face takes the film'
   expect(chromaLost(clip.rgb, out.rgb)).toBeLessThan(0.1);
 }, 60_000);
 
-test("by region: the wheels aren't kept when they move the face further from the film's skin (#574)", () => {
+test("by region: the wheels move the backdrop and leave the face (#574)", () => {
   const clip = samplesOf([1, 2, 3, 4].map(interview));
   const ref = samplesOf([5, 6].map((s) => withFace(interior(s))));
   const g = globalMatch(ref, clip);
-  // Before, the warm wheels that brought the backdrop closer were kept, and
-  // moved the face further from the film's olive skin.
-  expect(g.notes.join(" ")).toMatch(/colour wheels were left out/);
-  for (const k of ["shadowA", "shadowB", "midA", "midB"] as const)
-    expect(g.settings[k]).toBeUndefined();
+  // Before, the wheels tinted the face with the backdrop's warmth and were
+  // dropped for it. They now leave skin out, so they're kept.
+  expect(g.notes.join(" ")).toMatch(/matched apart too, with the colour wheels/);
+  const kinds = regionsOf(clip.rgb);
+  const film = readRegions(ref.rgb, regionsOf(ref.rgb));
+  const was = readRegions(clip.rgb, kinds);
+  const full = { ...GRADE_DEFAULTS, ...g.settings };
+  const now = readRegions(sparedAll(clip.rgb, full), kinds);
+  const shadows = (r: RegionRead) =>
+    Math.hypot(r.zones[0].a - film.zones[0].a, r.zones[0].b - film.zones[0].b);
+  expect(shadows(now)).toBeLessThan(shadows(was));
+  // The face is graded as if there were no wheels.
+  const bare = { ...full, shadowA: 0, shadowB: 0, midA: 0, midB: 0, highA: 0, highB: 0 };
+  const face = clip.rgb.findIndex((_, i) => i % 3 === 0 && kinds[i / 3] === 1) / 3;
+  const c = [0, 1, 2].map((k) => clip.rgb[face * 3 + k]) as V3;
+  expect(skinWeight(c)).toBe(1);
+  expect(spared(full)(c)).toEqual(gradePixel(c, bare));
+  expect(gradePixel(c, full)).not.toEqual(gradePixel(c, bare));
   // Skin's curve is fitted without the wheels: its bump sits on the face's
   // hue as the clip has it. Before, it kept the one fitted after the wheels
   // had moved the face, 2° off (0.1414 against 0.1355).
   const centre = Number(g.settings.hueHue?.split(" ")[1]?.split("/")[0]);
-  const face = readRegions(clip.rgb, regionsOf(clip.rgb)).skin?.hue ?? 0;
-  expect(Math.abs(centre * 360 - face)).toBeLessThan(0.5);
+  expect(Math.abs(centre * 360 - (was.skin?.hue ?? 0))).toBeLessThan(0.5);
   // Skin's a/b gap counts in the distance: the same backdrop with the face off costs more.
-  const kinds = regionsOf(clip.rgb);
-  const film = readRegions(ref.rgb, regionsOf(ref.rgb));
-  const was = readRegions(clip.rgb, kinds);
   const off = { ...was, skin: was.skin && { ...was.skin, C: was.skin.C + 0.04 } };
   expect(skinGap(film, off)).toBeGreaterThan(skinGap(film, was));
   expect(regionDistance(film, off)).toBeGreaterThan(regionDistance(film, was));
