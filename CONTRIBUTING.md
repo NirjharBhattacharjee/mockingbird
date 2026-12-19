@@ -220,10 +220,11 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 checks on Linux (`cli`), and both on Linux and Windows (`check-other`,
 `cli-other`, #151).
 A failure in `check-other` or `web`, which runs the page's Chrome tests on
-macOS, Linux and Windows, fails the run (#466); `cli-other` doesn't yet. `transcribe-other` also
-pulls whisper-server on Linux x64, Linux arm64 and Windows and runs the
-whisper-server and transcribe integration tests there with `base.en`, and
-`install.yml` runs both installers on clean runners when they change. Tests that need a part
+macOS, Linux and Windows, fails the run (#466); `cli-other` doesn't yet.
+`transcribe-other` also pulls whisper-server on Linux x64, Linux arm64 and
+Windows and runs the whisper-server and transcribe integration tests there
+with `base.en`, and `install.yml` runs both installers on clean runners when
+they change. Tests that need a part
 only macOS has skip elsewhere, until the issue that ports that part lands:
 
 | Skipped | Linux | Windows | Why | Ported by |

@@ -44,27 +44,28 @@ export function callTool(o: {
     child.once("error", () => r()); // it never started
   });
 
-  /** Kills the engine and its ffmpeg. On Windows it waits for taskkill, so neither still holds the thread's folder (#466). */
-  const kill = () =>
-    new Promise<void>((done) => {
-      if (child.pid === undefined) return done();
+  /**
+   * Kills the engine and its ffmpeg. On Windows it waits for taskkill, up to five seconds, so
+   * neither still holds the thread's folder (#466); if taskkill fails, the engine alone is killed.
+   */
+  const kill = async () => {
+    if (child.pid === undefined) return;
+    if (posix) {
       try {
-        if (posix) {
-          process.kill(-child.pid, "SIGKILL");
-          return done();
-        }
-        // If taskkill can't start, the engine alone is killed.
-        const tree = ["/pid", String(child.pid), "/T", "/F"];
-        spawn("taskkill", tree, { stdio: "ignore" })
-          .on("error", () => {
-            child.kill();
-            done();
-          })
-          .on("exit", () => done());
+        process.kill(-child.pid, "SIGKILL");
       } catch {
-        done(); // Nothing of it is left to kill.
+        // Nothing of it is left to kill.
       }
+      return;
+    }
+    const tree = ["/pid", String(child.pid), "/T", "/F"];
+    const killed = new Promise<boolean>((finish) => {
+      spawn("taskkill", tree, { stdio: "ignore" })
+        .on("error", () => finish(false))
+        .on("exit", (code) => finish(code === 0));
     });
+    if (!(await Promise.race([killed, Bun.sleep(5000).then(() => false)]))) child.kill();
+  };
 
   const done = new Promise<string>((resolve, reject) => {
     const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
