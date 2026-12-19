@@ -197,6 +197,9 @@ app.on("before-quit", (e) => {
 });
 app.on("window-all-closed", () => app.quit());
 
+// Hardware decode follows a file's range and matrix tags and the engine doesn't: frames were 8.15 and 3.79 in 255 off (#639).
+app.commandLine.appendSwitch("disable-accelerated-video-decode");
+
 // A second launch focuses the window. A smoke run is its own instance.
 if (!isSmoke && !app.requestSingleInstanceLock()) {
   app.quit();

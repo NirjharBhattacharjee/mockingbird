@@ -482,8 +482,9 @@ and both write the same flat `grade`.
   shows over a stale render or under an insert that fills the frame. The
   browser decodes by the file's tags where the engine reads BT.709 (BT.2020
   for Apple Log) and log as video range; the pinned Chrome reads a
-  full-range log file and a BT.601-tagged one as the engine does, but a
-  browser that follows those tags would drift. Without WebGL2 or a file the
+  full-range log file and a BT.601-tagged one as the engine does. Hardware
+  decode follows them (Safari, Electron), so the desktop app decodes in
+  software (#639). Without WebGL2 or a file the
   browser plays, nothing is drawn.
 
 On the integration fixtures the page's still is 1.58 in 255 off a full

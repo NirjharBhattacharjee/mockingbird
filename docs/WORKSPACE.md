@@ -153,6 +153,8 @@ to it at once; Keep saves that as one version. The routes are
 use), `POST .../colour/reference` (moves an upload into the project's
 `references/`) and `POST .../colour/match`; the match is refused while the
 agent works. How it works is in [COLOUR.md §11](./COLOUR.md#11-the-colour-tab).
+The desktop app decodes video in software, so its live view reads a file's
+range and matrix tags as the render does (#639).
 
 Beside the conversation the page shows the thread's video (#382), from
 `GET /api/threads/:id/video`: its renders (the `render` tool writes
