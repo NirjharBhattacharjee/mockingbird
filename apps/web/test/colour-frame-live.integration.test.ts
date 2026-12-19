@@ -9,9 +9,10 @@ import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./
 /**
  * The colour tab's live view and still against the render (#633), on one
  * graded log clip of colour bars tagged full range:
- * 1. paused, a frame of the live view is the engine's still, for that file
- *    and for a Rec.709 one tagged BT.601: the browser reads both as the
- *    engine does;
+ * 1. paused, a frame of the live view is the engine's still, for that file,
+ *    for a Rec.709 one tagged BT.601, and for the log file with its tags in
+ *    the MP4's `colr` box too, as a camera writes them, which the pinned
+ *    Chrome follows and the live view turns back (#639);
  * 2. in a 9:16 render whose focus moves across, the live view, read while
  *    it plays, is the render's frame of that moment, and so is the still;
  * 3. with a split layout, the still and the live view are the render's two
@@ -70,6 +71,12 @@ const script: Script = function* (turn) {
     ...["-f", "lavfi", "-i", "smptehdbars=size=1920x1080:rate=30:duration=4"],
     ...["-vf", "format=yuv420p", "-colorspace", "smpte170m", "-color_primaries", "bt709"],
     ...["-color_trc", "bt709", "-color_range", "tv", join(footage, "matrix.mp4")],
+  );
+  // The log file's picture as it is, its tags also in a `colr` box.
+  ffmpeg(
+    ...["-i", join(footage, "log.mp4"), "-c", "copy", "-colorspace", "bt709"],
+    ...["-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "pc"],
+    join(footage, "boxed.mp4"),
   );
   edit(projectFile(), [{ op: "add", type: "clip", path: "../../footage/log.mp4", from: 0, to: 4 }]);
   const grade = { name: "grade", input: "slog3", look: "teal-orange" };
@@ -134,8 +141,8 @@ const stillDiff = async (page: Page, name: string) => {
   return meanDiff(shown, rendered);
 };
 
-/** The live view paused at 2 s against the engine's still of the same frame, both whole. */
-const pausedDiff = async (page: Page) => {
+/** The live view paused at 2 s against the engine's still of the same frame, both whole, and the live view. */
+const paused = async (page: Page) => {
   await page.until(`document.querySelector("video").readyState >= 2`, 20_000);
   await page.eval(`document.querySelector("video").currentTime = 2`);
   await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
@@ -143,7 +150,7 @@ const pausedDiff = async (page: Page) => {
   await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
   const live = await pixels(page, "canvas[data-live]", 160, 90);
   const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
-  return meanDiff(live.rgb, still.rgb);
+  return { diff: meanDiff(live.rgb, still.rgb), live: live.rgb };
 };
 
 /** The live view read while it plays, against the render's frame of the same moment. */
@@ -200,7 +207,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
 
       // 1. The whole frame, paused: the live view against the engine's still.
       await dockShows(page, "Colour");
-      diffs.range = await pausedDiff(page);
+      const range = await paused(page);
+      diffs.range = range.diff;
 
       // 2. The same with a Rec.709 file tagged BT.601 (smpte170m): only the YUV matrix differs.
       const [log, matrix] = ["../../footage/log.mp4", "../../footage/matrix.mp4"] as const;
@@ -211,11 +219,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       ]);
       await reload(page);
       await renderDraft(page);
-      diffs.matrix = await pausedDiff(page);
+      diffs.matrix = (await paused(page)).diff;
+
+      // 2b. The log file tagged in its `colr` box too, which the pinned Chrome reads full range.
+      const boxed = "../../footage/boxed.mp4";
+      edit(projectFile(), [
+        { op: "relink", from: matrix, to: boxed },
+        { op: "set", id: "c1", effects: [look("slog3")] },
+      ]);
+      await reload(page);
+      await renderDraft(page);
+      // Its live view against the plain log file's, which the pinned Chrome reads as the engine does.
+      diffs.boxed = meanDiff((await paused(page)).live, range.live);
 
       // 3. 9:16, the focus moving from left to right over the clip.
       edit(projectFile(), [
-        { op: "relink", from: matrix, to: log },
+        { op: "relink", from: boxed, to: log },
         { op: "set", id: "c1", effects: [look("slog3")] },
         { op: "set", size: "1080x1920" },
         {
@@ -255,6 +274,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
     // reads both files as the engine does: the full-range one as video range, the BT.601 one as BT.709.
     expect(diffs.range).toBeLessThan(7);
     expect(diffs.matrix).toBeLessThan(4);
+    // The fix (#639): the pinned Chrome follows a `colr` box, and the live view turns that back.
+    expect(diffs.boxed).toBeLessThan(1.5);
     for (const k of ["movesStill", "movesLive", "splitStill", "splitLive"]) {
       expect(diffs[k]).toBeLessThan(15);
     }

@@ -479,13 +479,13 @@ and both write the same flat `grade`.
   still is the reference. Both are framed as the render frames the clip
   (#620, #633): focus, zoom and moves, or a split's two areas stacked.
   It's the LUT only: finishing, masks and texts show in the still. None
-  shows over a stale render or under an insert that fills the frame. The
-  browser decodes by the file's tags where the engine reads BT.709 (BT.2020
-  for Apple Log) and log as video range; the pinned Chrome reads a
-  full-range log file and a BT.601-tagged one as the engine does. Hardware
-  decode follows them (Safari, Electron), so the desktop app decodes in
-  software (#639). Without WebGL2 or a file the
-  browser plays, nothing is drawn.
+  shows over a stale render or under an insert that fills the frame.
+  Without WebGL2 or a file the browser plays, nothing is drawn.
+- **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
+  full-range and BT.601 tags, software Chrome (the pinned one, the desktop
+  app) only an MP4's `colr` box. `colour/decode.ts` learns which once from
+  two 2 KB clips, and the shader turns the browser's read of the clip (its
+  tags from the `tags` route) into the engine's. BT.2020 isn't calibrated.
 
 On the integration fixtures the page's still is 1.58 in 255 off a full
 render of the matched grade (target under 2), a plain grade's 1.73. Paused
@@ -494,5 +494,7 @@ render of the matched grade (target under 2), a plain grade's 1.73. Paused
 the exact 16-bit LUT result the live view is 1.09 off, the still 2.71, its
 8-bit YUV and JPEG pulling red and blue down by about 1.8. In
 `colour-frame-live.integration.test.ts` the two tagged files' live views
-are 5.90 and 2.81 off the still; a 9:16 draft with a moving focus 10.80
-(100.56 unframed), a split 7.48 (107.07) and its still 7.56 (117.92).
+are 5.90 and 2.81 off the still, a `colr`-boxed log file's 0.28 off the
+plain one's (3.53 before), and in Safari, ungraded, 0.42 and 1.78 off the
+engine (8.09, 3.79 before). A 9:16 draft with a moving focus 10.80 (100.56
+unframed), a split 7.48 (107.07) and its still 7.56 (117.92).

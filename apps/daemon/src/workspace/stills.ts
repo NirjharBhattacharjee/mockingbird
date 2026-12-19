@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { SourceTags } from "@mockingbird/wire";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { SQUARE } from "../inspect/probe.ts";
 import { trimSoon } from "../install/cache.ts";
@@ -233,4 +234,33 @@ async function stillAt(
   return make(key, folder, LIMIT, file, (part) => [
     ...["-i", from, "-frames:v", "1", "-vf", `${grade},${toJpeg(w)}`, "-q:v", "2", part],
   ]);
+}
+
+/**
+ * A video's range tag ("pc" for full, "tv" for video range or none) and YUV
+ * matrix tag as ffprobe names it ("" for none), and whether an MP4 or MOV
+ * states them in its `colr` box, which only ffprobe's trace log names. The
+ * colour tab's live view needs all three (#639, docs/COLOUR.md §11). Read
+ * with a still's readers and the `file` protocol only.
+ */
+export async function colourTags(real: string): Promise<SourceTags> {
+  const proc = Bun.spawn(
+    [
+      ...["ffprobe", "-v", "trace", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
+      ...["-probesize", "32", "-analyzeduration", "0", "-select_streams", "v:0"],
+      ...["-show_entries", "stream=color_range,color_space", "-of", "json", real],
+    ],
+    { stdin: "ignore", stderr: "pipe", timeout: 10_000 },
+  );
+  const [out, log] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
+  if ((await proc.exited) !== 0) throw new Error("ffprobe couldn't read the file's tags");
+  const s: { color_range?: string; color_space?: string } = JSON.parse(out).streams?.[0] ?? {};
+  return {
+    range: s.color_range === "pc" ? "pc" : "tv",
+    matrix: s.color_space && s.color_space !== "unknown" ? s.color_space : "",
+    boxed: log.includes("type:'colr'"),
+  };
 }

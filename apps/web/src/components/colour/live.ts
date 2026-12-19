@@ -1,15 +1,18 @@
-import type { Area, Grade, Timeline } from "@mockingbird/wire";
+import type { Area, Grade, SourceTags, Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
+import { fixFor, follows } from "./decode.ts";
 
 /**
  * The colour tab's live view (docs/COLOUR.md §11): while the video plays, the
  * clip under the playhead plays from its own file through the engine's own
  * baked LUT (`GET /api/lut`), in a WebGL2 shader on a canvas over the player.
  * Only the LUT: grain, halation, masks and anything else spatial show in the
- * engine's still, which stays the reference while paused. Without WebGL2, or
- * a file the browser can't play, nothing is drawn and the player is as it was.
+ * engine's still, which stays the reference while paused. The frame is first
+ * turned from this browser's decode into the engine's (`decode.ts`, #639).
+ * Without WebGL2, or a file the browser can't play, nothing is drawn and the
+ * player is as it was.
  */
 
 const VERTEX = `#version 300 es
@@ -27,6 +30,7 @@ precision highp sampler3D;
 uniform sampler2D frame;
 uniform sampler3D lut;
 uniform float size;
+uniform mat4 fix;
 uniform vec4 box[2];
 uniform vec4 crop[2];
 in vec2 uv;
@@ -35,7 +39,7 @@ void main() {
   // Which view of the source this point of the render is in, and where in the source that is.
   int i = uv.y >= box[1].y ? 1 : 0;
   vec2 at = crop[i].xy + (uv - box[i].xy) / box[i].zw * crop[i].zw;
-  vec3 c = clamp(texture(frame, at).rgb, 0.0, 1.0);
+  vec3 c = clamp((fix * vec4(texture(frame, at).rgb, 1.0)).rgb, 0.0, 1.0);
   colour = vec4(texture(lut, c * ((size - 1.0) / size) + 0.5 / size).rgb, 1.0);
 }`;
 
@@ -54,6 +58,8 @@ export function parseCube(text: string): { size: number; data: Float32Array } {
 
 export type LutView = {
   lut(l: { size: number; data: Float32Array }): void;
+  /** The 4×4 matrix (`fixFor`'s) applied to the frame's RGB before the LUT; none to start with. */
+  fix(m: number[]): void;
   /**
    * Draws `video`'s current frame through the LUT; false when there's no LUT or frame yet.
    * With `views` the canvas takes `shape` (width over height) and shows each view's crop in its box.
@@ -107,6 +113,7 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
   const size = gl.getUniformLocation(program, "size");
   const where = (n: string) => gl.getUniformLocation(program, n);
   const [box, crop] = [where("box"), where("crop")];
+  gl.uniformMatrix4fv(where("fix"), false, IDENTITY);
   let has = false;
   return {
     lut({ size: n, data }) {
@@ -116,6 +123,7 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
       gl.uniform1f(size, n);
       has = true;
     },
+    fix: (m) => gl.uniformMatrix4fv(where("fix"), false, m),
     draw(video, views, shape) {
       const { videoWidth: vw, videoHeight: h } = video;
       if (!has || video.readyState < 2 || !vw || !h) return false;
@@ -138,6 +146,7 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
 }
 
 const ONE: Area = { x: 0, y: 0, w: 1, h: 1 };
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 /** A clip's still address (`Bar.still`) as the address of its whole file; none for a still not the engine's. */
 const sourceOf = (still: string) => {
@@ -187,6 +196,7 @@ export function useLive(
   // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.
   const on = !!source;
   const at = clip ? Math.max(0, (clip.from ?? 0) + (time - clip.start) * (clip.speed ?? 1)) : 0;
+  const input = grade?.input;
   const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, kept inside the clip so a frame at a cut never takes the next clip's framing.
@@ -258,6 +268,28 @@ export function useLive(
       if (Math.abs(v.currentTime - at) > 0.01) v.currentTime = at;
     }
   });
+
+  // The file's tags and what this browser does with them, once per file and input.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `draw` reads refs.
+  useEffect(() => {
+    const st = s.current;
+    if (!st.view || !source || !input) return;
+    // Until it's known the frame is drawn as the browser decodes it, as before #639.
+    st.view.fix(IDENTITY);
+    let gone = false;
+    fetch(source.replace(/\/source\?/, "/tags?"), { credentials: "same-origin" })
+      .then((r) => (r.ok ? (r.json() as Promise<SourceTags>) : Promise.reject()))
+      .then(async (tags) => {
+        const f = await follows();
+        if (gone || s.current !== st || !st.view) return;
+        st.view.fix(fixFor(f, tags, input));
+        draw();
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [source, input, on]);
 
   // The LUT, one request at a time and the newest next, so it never steps back to an older grade.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `lut` stands for the grade.
