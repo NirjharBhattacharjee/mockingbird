@@ -237,8 +237,9 @@ It's of the frame under the playhead: `t = from + (time − start) × speed`,
 to a tenth of a second, so each new moment is one new decode. The badge
 over it says the moment, as in "Graded · 0:02.0". While the video plays,
 the still steps aside and holds the moment it was paused at, and the live
-view takes its place ([COLOUR.md §11](./COLOUR.md)) from two routes:
-`GET /api/threads/<id>/source?file=…`, the clip's whole video file, and
+view takes its place ([COLOUR.md §11](./COLOUR.md)) from three routes:
+`GET /api/threads/<id>/source?file=…`, the clip's whole video file,
+`GET /api/threads/<id>/tags?file=…`, its range and matrix tags, and
 `GET /api/lut?grade=<JSON>`, the grade's `.cube`. It stops above
 the player's own controls and lets the pointer through, so play and scrub
 work with the tab open. Before anything is rendered it fills the empty

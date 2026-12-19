@@ -206,6 +206,15 @@ export type GoBack = { version: string };
  */
 export type ColourReference = { name: string; path: string; dropped?: true; still: string };
 
+/**
+ * `GET /api/threads/<id>/tags?file=`: a clip's file's range tag, `pc` for full
+ * range and `tv` for video range or none, and its YUV matrix tag as ffprobe
+ * names it (`bt709`, `smpte170m`, ...), empty when it has none. `boxed` when
+ * an MP4 or MOV states them in its `colr` box, not only in the video stream:
+ * browsers differ in which they follow.
+ */
+export type SourceTags = { range: "pc" | "tv"; matrix: string; boxed: boolean };
+
 /** `GET /api/threads/<id>/colour`: the LUTs in the library, and what a match can be made against. */
 export type ColourInfo = { luts: string[]; references: ColourReference[] };
 
