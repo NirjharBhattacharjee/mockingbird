@@ -157,6 +157,13 @@ test("a resume carries the thread on, and a thread Codex no longer has starts a 
   expect(lost.events[0]).toEqual({ type: "session", id: "thr_new1" });
 });
 
+test("a resume that fails for another reason fails the turn and starts no new thread", async () => {
+  const events = await all(start({ resume: "thr_broken" }).send({ text: "echo" }));
+  expect(kinds(events)).toEqual(["done"]);
+  expect(events[0]).toMatchObject({ type: "done", reason: "failed" });
+  expect(JSON.stringify(events[0])).toContain("rollout file is corrupt");
+});
+
 test("a failed turn, a program that dies and one that isn't installed each end the turn saying so", async () => {
   const session = start({ resume: "thr_saved" });
   const failed = await all(session.send({ text: "fail" }));

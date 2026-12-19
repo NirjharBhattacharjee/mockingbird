@@ -1,4 +1,4 @@
-import { connect, type Handlers, type Peer, RpcError } from "./jsonrpc.ts";
+import { connect, type Handlers, type Obj, obj, type Peer, RpcError, str } from "./jsonrpc.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -19,11 +19,6 @@ import {
  * command or an edit under the user's own approval settings, and each ask is
  * a question in the conversation, answered for that one time only.
  */
-
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {};
-const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
 type ToolState = "running" | "done" | "failed";
 const STATES: Record<string, ToolState> = {
@@ -246,8 +241,9 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
               await p.request("thread/resume", { threadId: thread, excludeTurns: true, ...place });
               return p;
             } catch (e) {
-              // Codex answers "no rollout found" when it no longer has the thread: a new one starts.
-              if (!(e instanceof RpcError)) throw e;
+              // Codex answers "no rollout found" when it no longer has the thread: a new one
+              // starts. Any other failure is the turn's, with Codex's own words.
+              if (!(e instanceof RpcError && /no rollout/i.test(e.message))) throw e;
             }
           }
           thread = str(obj(obj(await p.request("thread/start", place)).thread).id);

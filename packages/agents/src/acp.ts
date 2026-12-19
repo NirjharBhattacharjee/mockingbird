@@ -1,4 +1,4 @@
-import { connect, type Handlers, type Peer, RpcError } from "./jsonrpc.ts";
+import { connect, type Handlers, type Obj, obj, type Peer, RpcError, str } from "./jsonrpc.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -17,11 +17,6 @@ import {
  * say we can't read or write files for it and have no terminal, so it uses
  * its own tools, with the permissions the user gave it.
  */
-
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {};
-const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
 type ToolState = "running" | "done" | "failed";
 const STATES: Record<string, ToolState> = {

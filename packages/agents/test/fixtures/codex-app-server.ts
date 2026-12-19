@@ -165,6 +165,10 @@ for await (const line of console) {
     note("thread/started", { thread: { id: thread } });
   } else if (m.method === "thread/resume") {
     const want = String(params.threadId);
+    if (want === "thr_broken") {
+      send({ id, error: { code: -32603, message: "rollout file is corrupt" } });
+      continue;
+    }
     if (!threads.has(want)) {
       send({ id, error: { code: -32600, message: `no rollout found for thread id ${want}` } });
       continue;
