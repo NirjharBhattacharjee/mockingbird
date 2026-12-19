@@ -13,7 +13,6 @@
  */
 import { createHash } from "node:crypto";
 import { gradePixel, type Lut } from "./bake.ts";
-import { gradeAll } from "./balance.ts";
 import { displayToOklab, oklabToDisplay } from "./colour.ts";
 import { type Pixels, pixels, r9 } from "./estimate.ts";
 import { editable, spread } from "./fit.ts";
@@ -34,6 +33,7 @@ import type { V3 } from "./inputs.ts";
 import { at, check, lattice, regress } from "./lattice.ts";
 import { BANDING_MAX, bandSample, bandsUnder, globalMatch, LOST_MAX } from "./match-global.ts";
 import { refine } from "./match-refine.ts";
+import { spared, sparedAll } from "./match-region.ts";
 import { chromaLost, compare } from "./metrics.ts";
 import { holdSkin, type Plan, plan, transfer } from "./transfer.ts";
 
@@ -193,8 +193,8 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 function fitMatch(reference: Samples, ref: Pixels, clip: Pixels, o: MatchOptions) {
   const gm = globalMatch(reference, asSamples(clip.rgb));
   const g = { ...GRADE_DEFAULTS, ...gm.settings } as Grade;
-  const global = (c: V3) => gradePixel(c, g);
-  const graded = gradeAll(clip.rgb, g);
+  const global = spared(g);
+  const graded = sparedAll(clip.rgb, g);
   const pl = plan(ref, clip, o);
   const notes = [...gm.notes];
   let kept = 0;

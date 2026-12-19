@@ -9,9 +9,10 @@
  * through every try: a graded face can leave skin's locus, and a warmed
  * backdrop can enter it.
  */
+import { gradePixel } from "./bake.ts";
 import type { Fit } from "./balance.ts";
 import { type BalanceRead, SKIN_FULL } from "./balance-read.ts";
-import { displayToOklab, fromLch, isSkinRgb, toLch, zoneWeights } from "./colour.ts";
+import { displayToOklab, fromLch, isSkinRgb, skinWeight, toLch, zoneWeights } from "./colour.ts";
 import { GRADE_RANGES, type Grade } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 import { VIVID } from "./metrics.ts";
@@ -118,6 +119,31 @@ const r4 = (v: number) => Number(v.toFixed(4));
 
 /** The settings the wheels stage sets. */
 export const WHEEL_KEYS = ["shadowA", "shadowB", "midA", "midB", "highA", "highB"] as const;
+
+/**
+ * `g` on a colour as read, with its colour wheels left out of skin: a skin
+ * colour gets the grade without them, by how skin-like it is (`skinWeight`).
+ * The wheels are fitted to the background, and on a talking head they'd
+ * tint the face with it. A match is baked to a LUT, so this needs no setting.
+ */
+export function spared(g: Grade): (c: V3) => V3 {
+  if (WHEEL_KEYS.every((k) => !g[k])) return (c) => gradePixel(c, g);
+  const bare = { ...g, ...Object.fromEntries(WHEEL_KEYS.map((k) => [k, 0])) } as Grade;
+  return (c) => {
+    const [out, s] = [gradePixel(c, g), skinWeight(c)];
+    if (!s) return out;
+    const off = gradePixel(c, bare);
+    return out.map((v, i) => v + s * ((off[i] as number) - v)) as V3;
+  };
+}
+
+/** `px` (display RGB, three numbers a pixel) through `spared(g)`. */
+export function sparedAll(px: ArrayLike<number>, g: Grade): Float64Array {
+  const f = spared(g);
+  const out = new Float64Array(px.length);
+  for (let i = 0; i < px.length; i += 3) out.set(f(colourAt(px, i / 3)), i);
+  return out;
+}
 
 /** The read a region stage fits from: the global one and the regions. */
 export type Read = BalanceRead & { regions: RegionRead };
