@@ -32,7 +32,8 @@ export async function screenPrivacy(a: Record<string, unknown>): Promise<string>
     throw new Error(
       "names must be an array of up to 20 nonempty strings of at most 100 characters.",
     );
-  const tesseract = Bun.which("tesseract");
+  // Bun.which reads the PATH from startup unless given one, so pass the live one.
+  const tesseract = Bun.which("tesseract", { PATH: process.env.PATH ?? "" });
   if (!tesseract)
     throw new Error(
       "Privacy scanning needs a locally installed tesseract on PATH: `brew install tesseract` (or your system's package manager), or run `mockingbird setup`. Other screen tools still work.",
