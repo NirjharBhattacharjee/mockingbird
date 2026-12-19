@@ -74,7 +74,8 @@ describe("dictionary", () => {
       .all()
       .map((t) => t.name);
     expect(tables.sort()).toEqual(["dictionary", "settings"]);
-  });
+    // Four connections to a new file: 0.2-0.4 s on a Windows runner, past 21 s on a slow one (#670).
+  }, 60_000);
 
   test("opens again after a dictation-era mockingbird set it back to version 4", () => {
     const path = dbPath();

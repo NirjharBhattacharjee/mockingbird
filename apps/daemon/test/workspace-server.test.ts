@@ -84,6 +84,7 @@ async function until(check: () => boolean, ms = 5000) {
 const ended = (items: Item[]) => items.some((i) => i.kind === "end");
 
 // The restart test takes 1-4 s on a Windows runner, and has run past 27 s on a slow one (#653).
+// The ACP test takes 1-2 s there, and has run past 23 s (#670).
 const SLOW_RUNNER_MS = 30_000;
 
 test("every request needs the token, from this computer's own address", async () => {
@@ -544,12 +545,12 @@ test("an agent driven over the Agent Client Protocol asks, is answered, and is r
     { id: "fake", name: "Fake", models: [], efforts: [], ready: true },
   ]);
   await call(`/api/threads/${thread}/send`, { text: "ask first" });
-  await until(() => s.items(thread).some((i) => i.kind === "question"));
+  await until(() => s.items(thread).some((i) => i.kind === "question"), SLOW_RUNNER_MS);
   const question = s.items(thread).find((i) => i.kind === "question");
   expect(question).toMatchObject({ title: "Fake wants to use write", tool: "write" });
   const answer = { question: question?.id, answer: { allow: true } };
   expect((await call(`/api/threads/${thread}/answer`, answer)).status).toBe(200);
-  await until(() => ended(s.items(thread)));
+  await until(() => ended(s.items(thread)), SLOW_RUNNER_MS);
   expect(s.items(thread).map(({ at: _, ...i }) => i)).toEqual([
     { id: "1/user", kind: "user", text: "ask first" },
     {
@@ -573,12 +574,13 @@ test("an agent driven over the Agent Client Protocol asks, is answered, and is r
   ]);
 
   // The next turn is a new program that loads the same conversation, in the thread's folder.
-  await until(() => s.state().projects[0]?.threads[0]?.running === false);
+  await until(() => s.state().projects[0]?.threads[0]?.running === false, SLOW_RUNNER_MS);
   await call(`/api/threads/${thread}/send`, { text: "echo" });
-  await until(() => s.items(thread).filter((i) => i.kind === "end").length === 2);
+  await until(() => s.items(thread).filter((i) => i.kind === "end").length === 2, SLOW_RUNNER_MS);
   const said = s.items(thread).findLast((i) => i.kind === "text");
   const heard = JSON.parse(said?.kind === "text" ? said.text : "{}");
   expect(heard).toMatchObject({ loaded: true, text: "echo", started: { sessionId: "ses_new1" } });
   expect(heard.started.cwd).toEndWith(thread);
   expect(heard.started.mcpServers.map((m: { name: string }) => m.name)).toEqual(["mockingbird"]);
-});
+  // Two agent programs and four waits, each of which can stall on a slow runner (#670).
+}, 90_000);
