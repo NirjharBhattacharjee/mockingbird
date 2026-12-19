@@ -4,6 +4,12 @@
  * isn't a message for us is dropped, so a bad line can't end a turn.
  */
 
+export type Obj = Record<string, unknown>;
+/** `v` as an object, or an empty one when it isn't. */
+export const obj = (v: unknown): Obj =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {};
+export const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
 /** The other side answered a request with an error. */
 export class RpcError extends Error {
   constructor(

@@ -15,8 +15,9 @@ The Agent SDK is under Anthropic's commercial terms, not an open-source
 licence. It's loaded only when the user picks Claude, and nothing else in
 the workspace depends on it.
 
-The Claude driver and the ACP driver are built. Codex isn't yet. An agent
-that isn't installed is listed and can't be picked, with the reason.
+The Claude driver, the ACP driver and the Codex driver are built; Codex
+isn't in the agent picker yet. An agent that isn't installed is listed and
+can't be picked, with the reason.
 
 The user's own agent may have mockingbird's tools set up too, such as
 mockingbird's plugin for Claude Code, which starts an engine of its own,
@@ -74,6 +75,43 @@ the protocol is one more line there. This is what the driver does:
   only when some agent reported a cost.
 
 Model and effort can't be chosen for these agents yet.
+
+The Codex driver (`packages/agents/src/codex.ts`) starts the user's own
+`codex app-server` in the thread's folder and exchanges JSON-RPC messages
+with it, one a line, as `codex app-server generate-ts` describes the
+protocol (0.179; 0.25 has no `app-server`).
+
+- **What Codex is given.** The thread's folder, mockingbird's tools as a
+  tool server it starts itself, added to the user's own servers (one of
+  theirs with the same name is replaced), the model and effort when set
+  (`max` is Codex's `xhigh`), and the instructions as the thread's
+  developer instructions. Codex runs under the user's own sandbox and
+  approval settings. Any other request from it gets a no.
+- **What shows in the conversation.** Its text and its tools: commands,
+  edits, tool-server tools (named `mcp__<server>__<tool>`, as Claude names
+  them), its own tools and web searches. Its thoughts and plans are left
+  out.
+- **Questions.** Codex asks before a command, an edit or more permissions,
+  and each ask is a question in the conversation. A yes accepts that one
+  command or edit, never "for the session"; more permissions last the turn,
+  the narrowest grant Codex has. A stop answers a waiting question with
+  cancel.
+- **Stop.** The driver interrupts the turn. A turn that hasn't ended two
+  seconds later ends with the program.
+- **Carrying a conversation on.** One program runs for the whole session.
+  Codex keeps each thread on disk, so a session given a thread's id
+  resumes it in a new program. If Codex no longer has it ("no rollout
+  found"), the turn starts a new thread.
+- **When it goes wrong.** Codex not installed, not starting, ending
+  mid-turn or failing a turn fails the turn with a sentence, and Codex's
+  own first line when it gave one. Usage, limits and a sign-in message
+  come with the picker.
+
+Its tests replay a stream shaped from that protocol through a stand-in
+program (`packages/agents/test/fixtures/codex-app-server.ts`). Its
+answers to `initialize` and `thread/start`, and its error for a thread it
+doesn't have, are what 0.179 sent with no sign-in. A real turn needs the
+owner's own sign-in, and none has been recorded.
 
 ## What the agents used
 
