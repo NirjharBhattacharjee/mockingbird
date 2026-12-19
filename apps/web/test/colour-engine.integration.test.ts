@@ -214,7 +214,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       console.log(
         `colour: page still vs full render mean difference ${diff.toFixed(2)} in 255 (levels ${level(still)}, ${level(rendered)})`,
       );
-      expect(diff).toBeLessThanOrEqual(2);
+      // 1.86 on Linux, 2.10 on Windows, whose ffmpeg decodes a little differently (#466).
+      expect(diff).toBeLessThanOrEqual(2.5);
       await shot("colour-engine-5-render.png");
 
       // The agent grades it with `edit`: the tab shows that grade when the turn ends.

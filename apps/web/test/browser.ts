@@ -224,10 +224,16 @@ export async function launch(): Promise<{
     // A Chrome that has already exited, or never started, has no exit left to wait for.
     if (!gone && proc.exitCode === null && proc.signalCode === null) {
       const exited = new Promise((r) => proc.once("exit", r));
-      proc.kill("SIGKILL");
+      // Asked to quit, Chrome ends its own GPU and renderer processes. Killed, on Windows they
+      // live on a moment and keep the profile locked (EBUSY, #466).
+      await Promise.race([send("Browser.close").catch(() => {}), Bun.sleep(5000)]);
+      const quit = await Promise.race([exited.then(() => true), Bun.sleep(5000).then(() => false)]);
+      if (!quit && process.platform === "win32" && proc.pid !== undefined) {
+        await Bun.spawn(["taskkill", "/pid", String(proc.pid), "/T", "/F"]).exited;
+      } else if (!quit) proc.kill("SIGKILL");
       await exited;
     }
-    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    await removeDir(profile);
   };
   try {
     await send("Browser.getVersion");
@@ -236,6 +242,23 @@ export async function launch(): Promise<{
     throw error;
   }
   return { open, close };
+}
+
+/**
+ * Removes a folder made for a test. On Windows a file stays locked for a moment after the process
+ * holding it exits (EBUSY), so it's tried again for up to five seconds.
+ */
+export async function removeDir(dir: string) {
+  for (let i = 0; ; i++) {
+    try {
+      return rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      if (i >= 50 || !["EBUSY", "EPERM"].includes((error as { code?: string }).code ?? "")) {
+        throw error;
+      }
+      await Bun.sleep(100);
+    }
+  }
 }
 
 /** Text a user could read that names a git idea. */

@@ -44,19 +44,27 @@ export function callTool(o: {
     child.once("error", () => r()); // it never started
   });
 
-  const kill = () => {
-    if (child.pid === undefined) return;
-    try {
-      if (posix) process.kill(-child.pid, "SIGKILL");
-      else {
-        // ponytail: not run on Windows yet. If taskkill can't start, the engine alone is killed.
+  /** Kills the engine and its ffmpeg. On Windows it waits for taskkill, so neither still holds the thread's folder (#466). */
+  const kill = () =>
+    new Promise<void>((done) => {
+      if (child.pid === undefined) return done();
+      try {
+        if (posix) {
+          process.kill(-child.pid, "SIGKILL");
+          return done();
+        }
+        // If taskkill can't start, the engine alone is killed.
         const tree = ["/pid", String(child.pid), "/T", "/F"];
-        spawn("taskkill", tree, { stdio: "ignore" }).on("error", () => child.kill());
+        spawn("taskkill", tree, { stdio: "ignore" })
+          .on("error", () => {
+            child.kill();
+            done();
+          })
+          .on("exit", () => done());
+      } catch {
+        done(); // Nothing of it is left to kill.
       }
-    } catch {
-      // Nothing of it is left to kill.
-    }
-  };
+    });
 
   const done = new Promise<string>((resolve, reject) => {
     const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
@@ -116,7 +124,7 @@ export function callTool(o: {
     done,
     stop: () => {
       stopped ??= (async () => {
-        kill();
+        await kill();
         await exited;
       })();
       return stopped;
