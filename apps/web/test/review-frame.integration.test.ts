@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   chromePath,
   launch,
   type Page,
+  removeDir,
   sideShows,
   versionsIn,
 } from "./browser.ts";
@@ -19,7 +20,7 @@ import {
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-frame-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 const shots = process.env.MOCKINGBIRD_SHOTS;
 const shot = async (page: Page, name: string) => {

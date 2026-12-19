@@ -253,12 +253,19 @@ export async function removeDir(dir: string) {
     try {
       return rmSync(dir, { recursive: true, force: true });
     } catch (error) {
-      if (i >= 50 || !["EBUSY", "EPERM"].includes((error as { code?: string }).code ?? "")) {
-        throw error;
-      }
+      if (!["EBUSY", "EPERM"].includes((error as { code?: string }).code ?? "")) throw error;
+      if (i >= 50) throw new Error(`${(error as Error).message}\n${holders(dir)}`);
       await Bun.sleep(100);
     }
   }
+}
+
+/** On Windows, the processes whose command line names `dir`: who may still hold it. */
+function holders(dir: string): string {
+  if (process.platform !== "win32") return "";
+  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${dir}*' } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`;
+  const out = Bun.spawnSync(["powershell", "-NoProfile", "-Command", ps]).stdout.toString().trim();
+  return `Still running there: ${out || "nothing with it on its command line"}`;
 }
 
 /** Text a user could read that names a git idea. */

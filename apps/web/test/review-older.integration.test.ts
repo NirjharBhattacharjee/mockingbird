@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, versionsIn } from "./browser.ts";
+import { allText, buildPage, GIT_WORDS, launch, removeDir, versionsIn } from "./browser.ts";
 
 /**
  * Review past its first page of versions, and a thread whose files are gone
@@ -10,7 +10,7 @@ import { allText, buildPage, GIT_WORDS, launch, versionsIn } from "./browser.ts"
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-older-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("older versions (integration)", () => {
   test("Show older lists the rest and says how many, and gone files are said as gone", async () => {

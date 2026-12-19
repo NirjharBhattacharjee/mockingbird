@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent, AgentEvent, Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
+import { buildPage, GIT_WORDS, launch, type Page, removeDir, versionsIn } from "./browser.ts";
 
 /**
  * The built page against the real workspace server and the scripted agent:
@@ -12,7 +12,7 @@ import { buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.t
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-server-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 /** A turn like a real one: a tool, then what it did. "Add music" asks before it does it. */
 const script: Script = function* (turn, _n, answers) {

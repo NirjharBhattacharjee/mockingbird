@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
-import { buildPage, launch, type Page } from "./browser.ts";
+import { buildPage, launch, type Page, removeDir } from "./browser.ts";
 
 /**
  * The conversation against the real workspace server and the scripted agent
@@ -12,7 +12,7 @@ import { buildPage, launch, type Page } from "./browser.ts";
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-wide-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 const script: Script = function* (turn) {
   const reply =

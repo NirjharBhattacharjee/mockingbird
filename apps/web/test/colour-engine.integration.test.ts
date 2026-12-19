@@ -1,10 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import {
+  buildPage,
+  dockShows,
+  launch,
+  type Page,
+  removeDir,
+  SETTLED,
+  saveGrade,
+} from "./browser.ts";
 
 /**
  * The Colour tab on the real workspace server and engine (#552), with a
@@ -99,7 +107,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
-    rmSync(root, { recursive: true, force: true });
+    return removeDir(root);
   });
 
   test("grade a log clip, reload, render, and see the agent's grade", async () => {

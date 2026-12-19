@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   GIT_WORDS,
   launch,
   type Page,
+  removeDir,
   sideShows,
   versionsIn,
 } from "./browser.ts";
@@ -21,7 +22,7 @@ import {
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-captions-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 const shots = process.env.MOCKINGBIRD_SHOTS;
 const shot = async (page: Page, name: string) => {

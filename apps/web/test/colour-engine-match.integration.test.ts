@@ -6,14 +6,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   symlinkSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch, SETTLED, saveGrade } from "./browser.ts";
+import { buildPage, dockShows, launch, removeDir, SETTLED, saveGrade } from "./browser.ts";
 
 /**
  * The Colour tab's match on the real workspace server and engine (#566), with a synthetic
@@ -86,7 +85,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      rmSync(root, { recursive: true, force: true });
+      return removeDir(root);
     });
 
     test("drop a reference, match, keep, and the still is the render", async () => {
