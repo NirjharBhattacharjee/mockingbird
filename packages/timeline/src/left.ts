@@ -1,7 +1,7 @@
 /** What an export leaves out or can't promise, said plainly, for both writers. */
 import { basename } from "node:path";
-import type { Placed, Source } from "./export.ts";
 import type { Compiled } from "./index.ts";
+import type { Placed, Source } from "./layout.ts";
 
 /** What the export leaves out, said plainly. */
 export function left(cut: Compiled, fcpxml: boolean, more: string[] = []): string[] {
