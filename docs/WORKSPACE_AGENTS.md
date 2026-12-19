@@ -76,7 +76,8 @@ the protocol is one more line there. This is what the driver does:
 
 Model and effort can't be chosen for these agents yet.
 
-The Codex driver (`packages/agents/src/codex.ts`) starts the user's own
+The Codex driver (`packages/agents/src/codex.ts`, with the items it shows
+in `codex-items.ts` and the questions it asks in `codex-asks.ts`) starts the user's own
 `codex app-server` in the thread's folder and exchanges JSON-RPC messages
 with it, one a line, as `codex app-server generate-ts` describes the
 protocol (0.179; 0.25 has no `app-server`).
@@ -89,15 +90,29 @@ protocol (0.179; 0.25 has no `app-server`).
   approval settings. Any other request from it gets a no.
 - **What shows in the conversation.** Its text and its tools: commands,
   edits, tool-server tools (named `mcp__<server>__<tool>`, as Claude names
-  them), its own tools and web searches. Its thoughts and plans are left
-  out.
+  them), its own tools, web searches, images it views or makes, subagents
+  it hands work to (named `Agent`, as Claude's are) and the conversation
+  being compacted. An item with no status of its own is done once Codex
+  says it's completed. Its thoughts and plans are left out, and so are
+  review mode (mockingbird never starts one), a subagent's comings and
+  goings, which its hand-off already shows, and a hook's prompt.
 - **Questions.** Codex asks before a command, an edit or more permissions,
   and each ask is a question in the conversation. A yes accepts that one
   command or edit, never "for the session"; more permissions last the turn,
-  the narrowest grant Codex has. A stop answers a waiting question with
-  cancel.
+  the narrowest grant Codex has. A tool server's question (MCP
+  elicitation, such as mockingbird's "is this look approved?") is a yes-or-no
+  question; Codex keeps the request's `_meta` but drops schema fields it
+  doesn't know, so the engine sends the look's stem in both and the card
+  still shows the board. One Codex couldn't tie to a turn belongs to the
+  running one; one that sends the user to a web page is declined. Codex's
+  own question with choices (`request_user_input`) is the choices card, and
+  the label picked or words typed go back by the question's id; one that
+  asks for a secret isn't put to the user, since the answer would be kept
+  in the conversation, and gets no answer. A stop answers a waiting
+  question with cancel.
 - **Stop.** The driver interrupts the turn. A turn that hasn't ended two
-  seconds later ends with the program.
+  seconds later ends with the program. A turn sent while one still runs
+  interrupts and ends that one first, along with its two-second timer.
 - **Carrying a conversation on.** One program runs for the whole session.
   Codex keeps each thread on disk, so a session given a thread's id
   resumes it in a new program. If Codex no longer has it ("no rollout
@@ -110,8 +125,10 @@ protocol (0.179; 0.25 has no `app-server`).
 Its tests replay a stream shaped from that protocol through a stand-in
 program (`packages/agents/test/fixtures/codex-app-server.ts`). Its
 answers to `initialize` and `thread/start`, and its error for a thread it
-doesn't have, are what 0.179 sent with no sign-in. A real turn needs the
-owner's own sign-in, and none has been recorded.
+doesn't have, are what 0.179 sent with no sign-in, and so is the
+elicitation it forwarded from a tool server that asked as soon as it
+started. A real turn needs the owner's own sign-in, and none has been
+recorded.
 
 ## What the agents used
 

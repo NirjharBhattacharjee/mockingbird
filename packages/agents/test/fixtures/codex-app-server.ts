@@ -10,6 +10,11 @@ import { join } from "node:path";
  * paid sign-in. Like the real one it leaves out `"jsonrpc"`. A word in the
  * message picks another turn:
  *   ask   asks before a command runs, then runs it or not
+ *   look  mockingbird's look question, as 0.179 forwarded an elicitation
+ *         from a tool server with no sign-in: the look's stem kept in
+ *         `_meta`, dropped from the schema. "unbound" leaves the turn out,
+ *         as 0.179 does when it can't tie one to the question.
+ *   pick  Codex's own question with choices (request_user_input)
  *   wait  says a word, then waits to be interrupted
  *   fail  ends the turn failed, with Codex's words
  *   die   says a word, then exits
@@ -45,6 +50,12 @@ const say = (turnId: string, text: string) => {
   for (const delta of [text.slice(0, half), text.slice(half)]) {
     note("item/agentMessage/delta", { turnId, itemId: `msg_${turnId}`, delta });
   }
+};
+/** Sends a request to the client, and the answer it gets back. */
+const ask = (id: number, method: string, params: object) => {
+  const answer = new Promise<unknown>((r) => asked.set(id, r));
+  send({ id, method, params });
+  return answer;
 };
 const end = (turnId: string, status: string, error: object | null = null) =>
   note("turn/completed", { turn: turn(turnId, status, error) });
@@ -88,21 +99,16 @@ async function play(turnId: string, text: string) {
       aggregatedOutput: null,
     };
     note("item/started", { turnId, item });
-    const answer = new Promise<unknown>((r) => asked.set(7, r));
-    send({
-      id: 7,
-      method: "item/commandExecution/requestApproval",
-      params: {
-        kind: "command",
-        threadId: thread,
-        turnId,
-        itemId: "call_ask",
-        startedAtMs: 1,
-        command: item.command,
-        cwd: "/thread",
-        reason: "Delete old.txt?",
-        proposedExecpolicyAmendment: ["rm"],
-      },
+    const answer = ask(7, "item/commandExecution/requestApproval", {
+      kind: "command",
+      threadId: thread,
+      turnId,
+      itemId: "call_ask",
+      startedAtMs: 1,
+      command: item.command,
+      cwd: "/thread",
+      reason: "Delete old.txt?",
+      proposedExecpolicyAmendment: ["rm"],
     });
     const decision = String((obj(await answer) as { decision?: unknown }).decision);
     const yes = decision === "accept";
@@ -112,6 +118,59 @@ async function play(turnId: string, text: string) {
     });
     if (decision === "cancel") return end(turnId, "interrupted");
     say(turnId, `Got ${decision}.`);
+    return end(turnId, "completed");
+  }
+  if (/\blook\b/.test(text)) {
+    const item = {
+      type: "mcpToolCall",
+      id: "call_look",
+      server: "mockingbird",
+      tool: "edit",
+      status: "inProgress",
+      arguments: { project: "p" },
+      result: null,
+      error: null,
+    };
+    note("item/started", { turnId, item });
+    const answer = ask(0, "mcpServer/elicitation/request", {
+      threadId: thread,
+      turnId: /\bunbound\b/.test(text) ? null : turnId,
+      serverName: "mockingbird",
+      environmentId: null,
+      mode: "form",
+      _meta: { "x-mockingbird-look": "look-stem" },
+      message: "Approve the look 'calm' for this video?",
+      requestedSchema: { type: "object", properties: {} },
+    });
+    const { action, content } = obj(await answer);
+    const yes = action === "accept";
+    note("item/completed", { turnId, item: { ...item, status: yes ? "completed" : "failed" } });
+    if (action === "cancel") return end(turnId, "interrupted");
+    say(turnId, `Got ${action} ${JSON.stringify(content)}.`);
+    return end(turnId, "completed");
+  }
+  if (/\bpick\b/.test(text)) {
+    const answer = ask(8, "item/tool/requestUserInput", {
+      threadId: thread,
+      turnId,
+      itemId: "call_pick",
+      isBlocking: true,
+      autoResolutionMs: null,
+      questions: [
+        {
+          id: "pace",
+          header: "Pace",
+          question: "How fast should it cut?",
+          isOther: true,
+          isSecret: /\bsecret\b/.test(text),
+          options: [
+            { label: "Fast", description: "Cuts every beat" },
+            { label: "Calm", description: "Lets shots breathe" },
+          ],
+        },
+      ],
+    });
+    say(turnId, JSON.stringify(await answer));
     return end(turnId, "completed");
   }
   // Lines a client has to shrug off: an answer to nothing, a method it doesn't know,

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { codex, codexTool } from "../src/codex.ts";
+import { codex } from "../src/codex.ts";
+import { codexTool } from "../src/codex-items.ts";
 import type { AgentEvent, Session, StartOptions } from "../src/index.ts";
 
 /** The stand-in app-server, started as a real program: see its file for the turns it plays. */
@@ -123,6 +124,106 @@ test("a question is asked for each approval, and yes or no counts for that one t
   session.close?.();
 });
 
+test("mockingbird's look question reaches the user with its board, and the answer goes back", async () => {
+  const session = start();
+  for (const [text, allow, back] of [
+    ["look", true, "Got accept {}."],
+    ["look", false, "Got decline null."],
+    // Codex couldn't tie this one to a turn: it's the running turn's.
+    ["look unbound", true, "Got accept {}."],
+  ] as const) {
+    const events: AgentEvent[] = [];
+    for await (const e of session.send({ text })) {
+      events.push(e);
+      if (e.type !== "question") continue;
+      expect(e).toMatchObject({
+        title: "Approve the look 'calm' for this video?",
+        tool: "",
+        input: { look: "look-stem" },
+      });
+      session.answer(e.id, { allow });
+    }
+    expect(kinds(events)).toEqual([
+      "session",
+      "tool mcp__mockingbird__edit running",
+      "question",
+      `tool mcp__mockingbird__edit ${allow ? "done" : "failed"}`,
+      "text",
+      "text",
+      "done",
+    ]);
+    expect(said(events)).toBe(back);
+  }
+  // A stop while it waits cancels it.
+  const stopped: AgentEvent[] = [];
+  for await (const e of session.send({ text: "look" })) {
+    stopped.push(e);
+    if (e.type === "question") session.stop();
+  }
+  expect(stopped.at(-1)).toEqual({ type: "done", reason: "stopped" });
+  session.close?.();
+});
+
+test("Codex's own question is the choices card, and the label picked goes back by its id", async () => {
+  const session = start();
+  const replies: unknown[] = [];
+  for (const allow of [true, false]) {
+    const events: AgentEvent[] = [];
+    for await (const e of session.send({ text: "pick" })) {
+      events.push(e);
+      if (e.type !== "question") continue;
+      expect(e).toMatchObject({
+        tool: "AskUserQuestion",
+        input: {
+          questions: [
+            {
+              question: "How fast should it cut?",
+              header: "Pace",
+              options: [
+                { label: "Fast", description: "Cuts every beat" },
+                { label: "Calm", description: "Lets shots breathe" },
+              ],
+              multiSelect: false,
+            },
+          ],
+        },
+      });
+      // As the workspace answers a choices card: the input, plus the picked label by question.
+      session.answer(
+        e.id,
+        allow
+          ? { allow, input: { ...e.input, answers: { "How fast should it cut?": "Calm" } } }
+          : { allow },
+      );
+    }
+    expect(kinds(events)).toEqual(["session", "question", "text", "text", "done"]);
+    replies.push(JSON.parse(said(events)));
+  }
+  expect(replies).toEqual([{ answers: { pace: { answers: ["Calm"] } } }, { answers: {} }]);
+  // One that asks for a secret isn't put to the user: its answer would be kept in the conversation.
+  const secret = await all(session.send({ text: "pick secret" }));
+  expect(kinds(secret)).toEqual(["session", "text", "text", "done"]);
+  expect(JSON.parse(said(secret))).toEqual({ answers: {} });
+  session.close?.();
+});
+
+test("a turn sent while one runs ends that one, and a stop before it doesn't end the program", async () => {
+  const session = start();
+  const first = session.send({ text: "wait" })[Symbol.asyncIterator]();
+  while ((await first.next()).value?.type !== "text");
+  session.stop();
+  // Sent before the stopped turn has ended.
+  const second = await echo(session);
+  let last: AgentEvent | undefined;
+  for (let r = await first.next(); !r.done; r = await first.next()) last = r.value;
+  expect(last).toEqual({ type: "done", reason: "stopped" });
+  expect(second.text).toBe("echo");
+  // The stop's two seconds pass with the program still there for the next turn.
+  await Bun.sleep(2200);
+  expect((await echo(session)).pid).toBe(second.pid);
+  session.close?.();
+});
+
 test("stop interrupts the turn, and a stop while a question waits cancels it", async () => {
   const session = start();
   const events: AgentEvent[] = [];
@@ -193,8 +294,15 @@ test("a failed turn, a program that dies and one that isn't installed each end t
 });
 
 test("items that aren't tools are no events, and a declined edit is a failed tool", () => {
-  expect(codexTool({ type: "agentMessage", id: "m", text: "hi" })).toBeUndefined();
-  expect(codexTool({ type: "reasoning", id: "r" })).toBeUndefined();
+  for (const type of [
+    "agentMessage",
+    "reasoning",
+    "plan",
+    "enteredReviewMode",
+    "subAgentActivity",
+  ]) {
+    expect(codexTool({ type, id: "m" })).toBeUndefined();
+  }
   expect(
     codexTool({
       type: "fileChange",
@@ -210,4 +318,42 @@ test("items that aren't tools are no events, and a declined edit is a failed too
     input: { files: ["/a.txt"] },
     output: "+x",
   });
+});
+
+test("the other items the user should see are tools, and one with no status is done once completed", () => {
+  const shown = (item: object, completed = false) => {
+    const e = codexTool(item, completed);
+    return e && `${e.name} ${e.state} ${JSON.stringify(e.input ?? null)}`;
+  };
+  expect(shown({ type: "webSearch", id: "w", query: "lut" })).toBe(
+    'web search running {"query":"lut"}',
+  );
+  expect(shown({ type: "webSearch", id: "w", query: "lut" }, true)).toBe(
+    'web search done {"query":"lut"}',
+  );
+  expect(shown({ type: "imageView", id: "i", path: "/a.png" }, true)).toBe(
+    'view image done {"path":"/a.png"}',
+  );
+  expect(
+    shown({
+      type: "collabAgentToolCall",
+      id: "c",
+      tool: "spawnAgent",
+      status: "interrupted",
+      prompt: "p",
+      model: null,
+    }),
+  ).toBe('Agent failed {"action":"spawnAgent","prompt":"p","model":null}');
+  expect(shown({ type: "contextCompaction", id: "k" }, true)).toBe(
+    "compact the conversation done null",
+  );
+  expect(
+    codexTool({
+      type: "imageGeneration",
+      id: "g",
+      status: "completed",
+      revisedPrompt: "a cat",
+      savedPath: "/c.png",
+    }),
+  ).toMatchObject({ name: "make an image", state: "done", output: "/c.png" });
 });
