@@ -49,12 +49,10 @@ export class Client {
         });
         // No fields: the client shows the question with its accept and decline buttons.
         // The look's stem rides along unshown, so the workspace can put its board on the card (#420).
-        const requestedSchema = {
-          type: "object",
-          properties: {},
-          ...(look && { "x-mockingbird-look": look }),
-        };
-        const params = { message: question, requestedSchema };
+        // Codex keeps `_meta` and drops schema fields it doesn't know, so it goes in both (#701).
+        const stem = look ? { "x-mockingbird-look": look } : undefined;
+        const requestedSchema = { type: "object", properties: {}, ...stem };
+        const params = { message: question, requestedSchema, ...(stem && { _meta: stem }) };
         this.send({ jsonrpc: "2.0", id, method: "elicitation/create", params });
       });
   }

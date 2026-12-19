@@ -1,3 +1,5 @@
+import { ASKS } from "./codex-asks.ts";
+import { codexTool } from "./codex-items.ts";
 import { connect, type Handlers, type Obj, obj, type Peer, RpcError, str } from "./jsonrpc.ts";
 import {
   type Agent,
@@ -17,66 +19,9 @@ import {
  * describes it (0.179). One program runs for the whole session; Codex keeps
  * each thread on disk, so a new program can resume one. It asks before a
  * command or an edit under the user's own approval settings, and each ask is
- * a question in the conversation, answered for that one time only.
+ * a question in the conversation, answered for that one time only; so are a
+ * tool server's questions and Codex's own (#701).
  */
-
-type ToolState = "running" | "done" | "failed";
-const STATES: Record<string, ToolState> = {
-  inProgress: "running",
-  completed: "done",
-  failed: "failed",
-  declined: "failed",
-};
-
-/** A thread item that is a tool, as the tool event it stands for. Messages, thoughts and plans are none. */
-export function codexTool(item: unknown): Extract<AgentEvent, { type: "tool" }> | undefined {
-  const i = obj(item);
-  const id = str(i.id);
-  if (!id) return undefined;
-  const state = STATES[str(i.status) ?? ""] ?? "running";
-  const ended = state !== "running";
-  const text = (t: string | undefined) => (ended && t ? { output: clip(t) } : {});
-  const base = { type: "tool" as const, id, state };
-  switch (i.type) {
-    case "commandExecution":
-      return {
-        ...base,
-        name: "command",
-        input: { command: i.command, cwd: i.cwd },
-        ...text(str(i.aggregatedOutput)),
-      };
-    case "fileChange": {
-      const changes = (Array.isArray(i.changes) ? i.changes : []).map(obj);
-      return {
-        ...base,
-        name: "edit",
-        input: { files: changes.map((c) => c.path) },
-        ...text(changes.map((c) => str(c.diff) ?? "").join("\n")),
-      };
-    }
-    case "mcpToolCall": {
-      // Named as Claude names them, so the conversation labels mockingbird's tools the same way.
-      const shown = (
-        Array.isArray(obj(i.result).content) ? obj(i.result).content : []
-      ) as unknown[];
-      const out = shown
-        .map((c) => (obj(c).type === "text" ? (str(obj(c).text) ?? "") : ""))
-        .join("");
-      return {
-        ...base,
-        name: `mcp__${str(i.server)}__${str(i.tool)}`,
-        input: i.arguments,
-        ...text(str(obj(i.error).message) ?? out),
-      };
-    }
-    case "dynamicToolCall":
-      return { ...base, name: str(i.tool) ?? "tool", input: i.arguments };
-    case "webSearch":
-      return { ...base, name: "web search", input: { query: i.query } };
-    default:
-      return undefined;
-  }
-}
 
 /** Codex's efforts stop at `xhigh`. */
 const EFFORT: Record<Effort, string> = {
@@ -85,29 +30,6 @@ const EFFORT: Record<Effort, string> = {
   high: "high",
   xhigh: "xhigh",
   max: "xhigh",
-};
-
-/** The three requests that ask before something runs, and the answers each takes. */
-const ASKS: Record<string, { tool: string; yes(p: Obj): unknown; no: unknown; stop: unknown }> = {
-  "item/commandExecution/requestApproval": {
-    tool: "command",
-    yes: () => ({ decision: "accept" }),
-    no: { decision: "decline" },
-    stop: { decision: "cancel" },
-  },
-  "item/fileChange/requestApproval": {
-    tool: "edit",
-    yes: () => ({ decision: "accept" }),
-    no: { decision: "decline" },
-    stop: { decision: "cancel" },
-  },
-  // ponytail: the narrowest grant there is lasts the turn; a yes asks again next turn.
-  "item/permissions/requestApproval": {
-    tool: "permissions",
-    yes: (p) => ({ permissions: obj(p.permissions), scope: "turn" }),
-    no: { permissions: {}, scope: "turn" },
-    stop: { permissions: {}, scope: "turn" },
-  },
 };
 
 type Live = {
@@ -159,20 +81,25 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
       const ask = (method: string, p: Obj): Promise<unknown> => {
         const kind = ASKS[method] as (typeof ASKS)[string];
         const t = turn;
-        if (!t || stopped || !ours(p)) return Promise.resolve(kind.stop);
-        const tool = t.tools.get(str(p.itemId) ?? "") ?? kind.tool;
-        const input: Obj = {};
-        for (const k of ["command", "cwd", "reason", "grantRoot", "permissions"]) {
-          if (p[k] != null) input[k] = p[k];
+        // A tool server's question that Codex couldn't tie to a turn belongs to the one running.
+        if (!t || stopped || !ours({ ...p, turnId: p.turnId ?? t.id })) {
+          return Promise.resolve(kind.stop);
         }
+        const q = kind.ask(p, (item) => t.tools.get(item));
+        if (!q) return Promise.resolve(kind.no);
         return new Promise((resolve) => {
           const id = `q${++asked}`;
           waiting.set(id, (a) => {
             waiting.delete(id);
-            resolve(!a ? kind.stop : a.allow ? kind.yes(p) : kind.no);
+            resolve(!a ? kind.stop : a.allow ? kind.yes(p, a) : kind.no);
           });
-          t.out.push({ type: "question", id, title: `${name} wants to use ${tool}`, tool, input });
+          t.out.push({ type: "question", id, ...q });
         });
+      };
+      /** Asks Codex to stop a turn it has given an id. */
+      const interrupt = (t: Live) => {
+        if (t.id === undefined) return;
+        peer?.request("turn/interrupt", { threadId: thread, turnId: t.id }).catch(() => {});
       };
 
       const on: Handlers = {
@@ -185,7 +112,7 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
             const delta = str(p.delta);
             if (delta) t.out.push({ type: "text", id: str(p.itemId) ?? "text", delta });
           } else if (method === "item/started" || method === "item/completed") {
-            const e = codexTool(p.item);
+            const e = codexTool(p.item, method === "item/completed");
             if (!e) return;
             t.tools.set(e.id, e.name);
             t.out.push(e);
@@ -270,7 +197,8 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
           const p = peer ?? (await open(program));
           started = true;
           if (thread) t.out.push({ type: "session", id: thread });
-          if (stopped) return t.end({ type: "done", reason: "stopped" });
+          // Stopped, or another turn sent, while it was starting.
+          if (stopped || turn !== t) return t.end({ type: "done", reason: "stopped" });
           t.early = [];
           const answer = await p.request("turn/start", {
             threadId: thread,
@@ -281,7 +209,8 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
           const early = t.early;
           t.early = undefined;
           for (const [method, params] of early) on.notify(method, params);
-          if (stopped) s.stop();
+          if (turn !== t) interrupt(t);
+          else if (stopped) s.stop();
         } catch (e) {
           t.end(stopped ? { type: "done", reason: "stopped" } : failed(why(e, started)));
         }
@@ -289,6 +218,13 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
 
       const s: Session = {
         async *send(t) {
+          // One turn at a time: one still running is stopped and ended now. Its end clears the
+          // timer a stop before set, which would otherwise end the program under the new turn.
+          const before = turn;
+          if (before) {
+            interrupt(before);
+            before.end({ type: "done", reason: "stopped" });
+          }
           stopped = false;
           const out = channel<AgentEvent>();
           let ended = false;
@@ -323,9 +259,7 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
           const p = peer;
           if (!t || !p) return;
           // Still starting, there's no turn to interrupt yet: `run` stops it once there is.
-          if (t.id !== undefined) {
-            p.request("turn/interrupt", { threadId: thread, turnId: t.id }).catch(() => {});
-          }
+          interrupt(t);
           // A turn that hasn't ended two seconds on, or a program still starting, ends with the program.
           giveUp ??= setTimeout(() => p.close(), 2000);
         },

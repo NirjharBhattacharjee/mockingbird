@@ -35,11 +35,11 @@ async function session(answer: string, init: object = ELICITS) {
   const replies: unknown[] = [];
   const send = (m: object) => {
     const { id, method, params } = m as Message & {
-      params: { message: string; requestedSchema: Record<string, unknown> };
+      params: { message: string; requestedSchema: Record<string, unknown>; _meta?: unknown };
     };
     if (method !== "elicitation/create") return;
     asked.push(params.message);
-    schemas.push(params.requestedSchema);
+    schemas.push({ ...params.requestedSchema, _meta: params._meta });
     const back =
       answer === "error"
         ? { jsonrpc: "2.0", id, error: { code: -32601, message: "can't" } }
@@ -89,7 +89,13 @@ test("approving a look asks the user, and their yes is saved as theirs", async (
   expect(s.asked[0]).toContain("look.ts (calm)");
   expect(s.asked[0]).toContain(project);
   // The look's file stem rides along unshown, so the workspace shows its board (#420).
-  expect(s.schemas[0]).toEqual({ type: "object", properties: {}, "x-mockingbird-look": "look" });
+  // Codex drops the schema's field and keeps `_meta` (#701), so it's in both.
+  expect(s.schemas[0]).toEqual({
+    type: "object",
+    properties: {},
+    "x-mockingbird-look": "look",
+    _meta: { "x-mockingbird-look": "look" },
+  });
   expect(saved().look).toEqual({ file: "look.ts", mood: "calm", approved: true, by: "user" });
   expect(text(r)).toContain("look look.ts (calm), approved by the user");
   // The client's answer is a reply, not a request: it gets nothing back.

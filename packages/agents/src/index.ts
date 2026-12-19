@@ -1,6 +1,7 @@
 export { acp, gemini, opencode } from "./acp.ts";
 export { claude, claudeEvents } from "./claude.ts";
-export { codex, codexTool } from "./codex.ts";
+export { codex } from "./codex.ts";
+export { codexTool } from "./codex-items.ts";
 export { type Script, scripted } from "./scripted.ts";
 export {
   type Agent,
