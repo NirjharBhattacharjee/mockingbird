@@ -266,7 +266,7 @@ export function api(
         }
         if (req.method === "GET" && url.pathname === "/api/lut") return lutOf(req, url);
         const seen = url.pathname.match(
-          /^\/api\/threads\/([^/]+)\/(video|still|source|output|captions|colour|frame)$/,
+          /^\/api\/threads\/([^/]+)\/(video|still|source|tags|output|captions|colour|frame)$/,
         );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));

@@ -20,7 +20,7 @@ import { pictured } from "./pictured.ts";
 import { damagedVideos, FOLDER_GONE, readProject, videos } from "./projects.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
-import { still } from "./stills.ts";
+import { colourTags, still } from "./stills.ts";
 import { fontsOf, signedStill, timeline, withRate } from "./timeline-view.ts";
 
 /**
@@ -246,6 +246,14 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       if (what === "source") {
         if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");
         return send(real, TYPES[extname(real).toLowerCase()] ?? "video/mp4", req);
+      }
+      // Its range and matrix tags, which the live view needs to read it as the engine does (#639).
+      if (what === "tags") {
+        if (libraryKind(real) !== "footage") throw new Refuse(400, "That file isn't a video.");
+        const tags = await colourTags(real).catch(() => {
+          throw new Refuse(400, "That video's colour tags can't be read.");
+        });
+        return Response.json(tags);
       }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
       const grade = stillGrade(url);

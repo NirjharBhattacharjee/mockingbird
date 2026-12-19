@@ -325,7 +325,9 @@ flowchart LR
   server doesn't look at the share to see if the file is there. The
   `source` route, for the colour tab's live view, serves the whole file, not
   a frame of it. It finds the file by exactly the still's rules and refuses
-  one whose ending isn't a video's. `/api/lut` reads only the grade it's
+  one whose ending isn't a video's. The `tags` route finds and refuses a
+  file the same way and answers only its range and matrix tags, read by
+  ffprobe with the still's readers and the `file` protocol. `/api/lut` reads only the grade it's
   given. ffmpeg reads a still with
   only the `file` protocol and a fixed list of video and picture formats
   allowed. The protocol alone isn't enough: on Windows a `\\server\share`
