@@ -77,7 +77,8 @@ test("a grade by hand says so, with its before and after through each grade", as
   expect((await get(c?.after ?? "")).status).toBe(404);
 });
 
-// 31 saved versions, each several git runs: past Bun's 5 s on a busy macOS runner (#615).
+// 31 saved versions, each several git runs: past Bun's 5 s on a busy macOS runner (#615), and
+// 7-16 s on a Windows runner, past 22 s on a slow one (#670).
 test("past the first page, versions say how many there are, and more can be listed", async () => {
   const { dir, mine, seen } = await setup();
   for (let n = 1; n <= 31; n++) {
@@ -94,7 +95,7 @@ test("past the first page, versions say how many there are, and more can be list
   expect(more.count).toBeUndefined();
   // The oldest listed is said from the one before it, as the newest are.
   expect(more.versions.at(-2)?.changes.length).toBeGreaterThan(0);
-}, 20_000);
+}, 60_000);
 
 test("with several videos, each change says which it's in; with one, none does", async () => {
   const { dir, mine, seen } = await setup();
