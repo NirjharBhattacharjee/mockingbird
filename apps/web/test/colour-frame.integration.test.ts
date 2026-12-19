@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch } from "./browser.ts";
+import { buildPage, dockShows, launch, removeDir } from "./browser.ts";
 
 /**
  * The colour tab's still over a render that reframes its clip (#620): a
@@ -78,7 +78,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      rmSync(root, { recursive: true, force: true });
+      return removeDir(root);
     });
 
     test("the still is the render's 9:16 frame around the focus", async () => {

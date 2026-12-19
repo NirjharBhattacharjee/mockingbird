@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPage, launch } from "./browser.ts";
+import { buildPage, launch, removeDir } from "./browser.ts";
 
 /**
  * Picking a placed, enlarged text in the picture (#455), in the pinned
@@ -12,7 +12,7 @@ import { buildPage, launch } from "./browser.ts";
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-placed-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 const PANEL = `document.querySelector('#review-panel')`;
 const TITLE = `${PANEL}.querySelector('[data-mark="text"]')`;

@@ -1,10 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch, type Page, SETTLED, saveGrade } from "./browser.ts";
+import {
+  buildPage,
+  dockShows,
+  launch,
+  type Page,
+  removeDir,
+  SETTLED,
+  saveGrade,
+} from "./browser.ts";
 
 /**
  * The Colour tab on the real workspace server and engine (#552), with a
@@ -99,7 +107,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
-    rmSync(root, { recursive: true, force: true });
+    return removeDir(root);
   });
 
   test("grade a log clip, reload, render, and see the agent's grade", async () => {
@@ -214,7 +222,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       console.log(
         `colour: page still vs full render mean difference ${diff.toFixed(2)} in 255 (levels ${level(still)}, ${level(rendered)})`,
       );
-      expect(diff).toBeLessThanOrEqual(2);
+      // 1.86 on Linux, 2.10 on Windows, whose ffmpeg decodes a little differently (#466).
+      expect(diff).toBeLessThanOrEqual(2.5);
       await shot("colour-engine-5-render.png");
 
       // The agent grades it with `edit`: the tab shows that grade when the turn ends.

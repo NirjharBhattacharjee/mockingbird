@@ -1,8 +1,16 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allText, buildPage, GIT_WORDS, launch, sideShows, versionsIn } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  GIT_WORDS,
+  launch,
+  removeDir,
+  sideShows,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * A video whose project file is damaged, and a project whose folder was
@@ -11,7 +19,7 @@ import { allText, buildPage, GIT_WORDS, launch, sideShows, versionsIn } from "./
  */
 
 const root = mkdtempSync(join(tmpdir(), "web-gone-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "folders and files gone (integration)",

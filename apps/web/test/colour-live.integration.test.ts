@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
-import { buildPage, dockShows, launch, type Page, rendered } from "./browser.ts";
+import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
 
 /**
  * The colour tab's live view (#543) on the real workspace server and engine:
@@ -90,7 +90,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
-    rmSync(root, { recursive: true, force: true });
+    return removeDir(root);
   });
 
   test("plays the engine's LUT over the clip and matches the engine's still", async () => {

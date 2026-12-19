@@ -1,9 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Running } from "../../daemon/src/workspace/server.ts";
-import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./browser.ts";
+import {
+  allText,
+  buildPage,
+  GIT_WORDS,
+  launch,
+  type Page,
+  removeDir,
+  versionsIn,
+} from "./browser.ts";
 
 /**
  * Keeping a thread's edit on the real server, with the scripted agent, in
@@ -13,7 +21,7 @@ import { allText, buildPage, GIT_WORDS, launch, type Page, versionsIn } from "./
  */
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "web-keeping-")));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => removeDir(root));
 
 const PANEL = `document.querySelector('#review-panel')`;
 const cards = `[...${PANEL}.querySelectorAll('[aria-label="History"] > li')]`;

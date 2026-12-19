@@ -37,8 +37,8 @@ jobs:
       # downloaded models; they run locally via `bun run test:integration` for now.
       - run: bun test
 
-  # Linux and Windows (#151), not yet required: macOS-only parts (Core Text,
-  # sandbox-exec, launchctl) skip there until they're ported.
+  # Linux and Windows (#151): macOS-only parts (Core Text, sandbox-exec,
+  # launchctl) skip there until they're ported. A failure fails the run (#466).
   check-other:
     strategy:
       fail-fast: false
@@ -46,7 +46,6 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -241,40 +240,22 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-  # A motion page can't reach the network on any OS (#157): the pinned
-  # Chrome, and the test that a page's fetch never reaches a local server.
-  # macOS and Linux run it in `web`, which has the same setup.
-  motion-network:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
-      - run: bun apps/daemon/src/cli.ts models pull chrome
-      - run: choco install ffmpeg -y --no-progress
-      - run: MOCKINGBIRD_INTEGRATION=1 bun test packages/motion/test/html.integration.test.ts -t "network|slow to load|WebRTC|file URL|any tab"
-
-  # The workspace page's Chrome tests (#465), on the pinned Chrome and a
-  # throwaway home. Not required yet. The fonts (#156) and motion-network
-  # (#157) tests ride along, since they need the same ffmpeg and Chrome: one
-  # macOS job instead of three, as macOS runners are the scarce ones. Bengali
-  # and CJK are drawn with the shipped fonts on a Linux runner that has no
-  # font for either, and on macOS; the stills are kept as an artifact.
+  # The workspace page's Chrome tests (#465, Windows #466), on the pinned
+  # Chrome and a throwaway home. The fonts (#156) and motion-network (#157)
+  # tests ride along, since they need the same ffmpeg and Chrome: one macOS
+  # job instead of three, as macOS runners are the scarce ones. Bengali and
+  # CJK are drawn with the shipped fonts on a Linux runner that has no font
+  # for either, and on macOS; the stills are kept as an artifact.
   web:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["macos-15","ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
     env:
       MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
       MOCKINGBIRD_PROJECTS: ${{ github.workspace }}/.mb-projects
@@ -293,6 +274,8 @@ jobs:
         run: brew install ffmpeg
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+      - if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
       - id: chrome
         run: bun apps/daemon/src/cli.ts models pull chrome
       - run: MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test
