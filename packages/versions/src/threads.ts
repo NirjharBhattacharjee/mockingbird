@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { git, must, projectId, projectOf } from "./git.ts";
 import { link, unlinkLibrary } from "./links.ts";
+import { removeDir } from "./remove.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -174,11 +175,10 @@ export function removeThread(dir: string, name: string, folder?: string): void {
   }
   if (t) {
     must(dir, ["config", mark, "true"]);
-    if (existsSync(t.dir)) unlinkLibrary(t.dir);
+    // The folder first, by us: on Windows something can hold it a while, and git doesn't wait (#700).
+    removeThreadFolder(t.dir);
     // Only this thread's entry: a prune would forget every other thread whose folder is gone too.
     must(dir, ["worktree", "remove", "--force", t.dir]);
-    // Whatever git left behind (Windows can hold a file a moment longer).
-    rmSync(t.dir, { recursive: true, force: true, maxRetries: 5 });
   } else if (folder && !listed(dir).some((x) => real(x.dir) === real(folder))) {
     // Git forgot it on a try that couldn't remove its folder (#596).
     removeThreadFolder(folder);
@@ -195,7 +195,7 @@ export function removeThread(dir: string, name: string, folder?: string): void {
 export function removeThreadFolder(thread: string): void {
   if (!existsSync(thread)) return;
   unlinkLibrary(thread);
-  rmSync(thread, { recursive: true, force: true, maxRetries: 5 });
+  removeDir(thread);
 }
 
 /** The latest version of the folder at `dir`, or "" before its first. */
