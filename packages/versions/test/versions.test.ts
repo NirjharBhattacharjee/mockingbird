@@ -238,7 +238,7 @@ test("a thread is its own copy outside .git, sharing the project's footage", () 
   expect(() => newThread(dir, "idea", home)).toThrow("already a thread");
 });
 
-test("deleting a thread takes its folder and versions, never the project's or a library file (#410)", () => {
+test("deleting a thread takes its folder and versions, never the project's or a library file (#410)", async () => {
   const { dir, file } = project();
   const home = join(temp(), "threads");
   mkdirSync(join(dir, "footage"));
@@ -252,14 +252,14 @@ test("deleting a thread takes its folder and versions, never the project's or a 
 
   // The project folder itself isn't a thread, and neither is a branch git lists no thread on.
   git(dir, ["branch", "feature"]);
-  expect(() => removeThread(dir, "main")).toThrow('No thread called "main".');
-  expect(() => removeThread(dir, "feature")).toThrow('No thread called "feature".');
+  await expect(removeThread(dir, "main")).rejects.toThrow('No thread called "main".');
+  await expect(removeThread(dir, "feature")).rejects.toThrow('No thread called "feature".');
   expect(git(dir, ["branch", "--list", "feature"]).out).not.toBe("");
   // A name with nothing left is already deleted (#443).
-  removeThread(dir, "nope");
+  await removeThread(dir, "nope");
   expect(existsSync(file)).toBe(true);
 
-  removeThread(dir, "idea");
+  await removeThread(dir, "idea");
   expect(existsSync(idea)).toBe(false);
   expect(threads(dir).map((t) => t.name)).toEqual(["main", "other"]);
   expect(git(dir, ["branch", "--list", "idea"]).out).toBe("");
@@ -271,11 +271,11 @@ test("deleting a thread takes its folder and versions, never the project's or a 
 
   // A thread whose folder is already gone is still deleted.
   rmSync(other, { recursive: true, force: true });
-  removeThread(dir, "other");
+  await removeThread(dir, "other");
   expect(threads(dir).map((t) => t.name)).toEqual(["main"]);
 });
 
-test("deleting one of two threads whose folders are gone leaves the other deletable", () => {
+test("deleting one of two threads whose folders are gone leaves the other deletable", async () => {
   const { dir } = project();
   saveVersion(dir);
   const home = join(temp(), "threads");
@@ -283,29 +283,29 @@ test("deleting one of two threads whose folders are gone leaves the other deleta
   const b = newThread(dir, "b", home);
   rmSync(a, { recursive: true, force: true });
   rmSync(b, { recursive: true, force: true });
-  removeThread(dir, "a");
+  await removeThread(dir, "a");
   expect(threads(dir).map((t) => t.name)).toEqual(["main", "b"]);
-  removeThread(dir, "b");
+  await removeThread(dir, "b");
   expect(threads(dir).map((t) => t.name)).toEqual(["main"]);
   expect(git(dir, ["branch", "--list", "a", "b"]).out).toBe("");
 });
 
-test("a delete cut short after the folder went finishes on the next try", () => {
+test("a delete cut short after the folder went finishes on the next try", async () => {
   const { dir } = project();
   saveVersion(dir);
   const idea = newThread(dir, "idea", join(temp(), "threads"));
   // A lock left on the branch: its folder goes, the branch can't.
   const lock = join(dir, ".git", "refs", "heads", "idea.lock");
   writeFileSync(lock, "");
-  expect(() => removeThread(dir, "idea")).toThrow();
+  await expect(removeThread(dir, "idea")).rejects.toThrow();
   expect(existsSync(idea)).toBe(false);
   rmSync(lock);
-  removeThread(dir, "idea");
+  await removeThread(dir, "idea");
   expect(git(dir, ["branch", "--list", "idea"]).out).toBe("");
   expect(git(dir, ["config", "--get", "branch.idea.mockingbirdDeleting"]).out).toBe("");
 });
 
-test("every link in a thread goes before its folder, a deep one too, never what it points at (#442)", () => {
+test("every link in a thread goes before its folder, a deep one too, never what it points at (#442)", async () => {
   const { dir } = project();
   saveVersion(dir);
   const idea = newThread(dir, "idea", join(temp(), "threads"));
@@ -318,18 +318,18 @@ test("every link in a thread goes before its folder, a deep one too, never what 
   unlinkLibrary(idea);
   expect(lstatSync(deep, { throwIfNoEntry: false })).toBeUndefined();
   symlinkSync(outside, deep, "junction");
-  removeThread(dir, "idea");
+  await removeThread(dir, "idea");
   expect(existsSync(idea)).toBe(false);
   expect(readFileSync(join(outside, "a.mp4"), "utf8")).toBe("footage");
 });
 
-test("a thread whose branch was deleted some other way is still removed, by its folder (#442)", () => {
+test("a thread whose branch was deleted some other way is still removed, by its folder (#442)", async () => {
   const { dir } = project();
   saveVersion(dir);
   const idea = newThread(dir, "idea", join(temp(), "threads"));
   git(idea, ["checkout", "-q", "--detach"]);
   git(dir, ["branch", "-D", "idea"]);
-  removeThread(dir, "idea", idea);
+  await removeThread(dir, "idea", idea);
   expect(existsSync(idea)).toBe(false);
   expect(git(dir, ["worktree", "list"]).out).not.toContain(idea);
   expect(git(dir, ["config", "--get", "branch.idea.mockingbirdDeleting"]).out).toBe("");

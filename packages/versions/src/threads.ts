@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { git, must, projectId, projectOf } from "./git.ts";
 import { link, unlinkLibrary } from "./links.ts";
+import { removeDir } from "./remove.ts";
 
 /**
  * A project's threads (#370). A thread is its own copy of the edit, a git
@@ -154,7 +155,7 @@ export function newThread(dir: string, name: string, home: string, from?: string
  * the branch is marked before anything goes. `folder` is the thread's folder,
  * for one whose branch or registration is already gone.
  */
-export function removeThread(dir: string, name: string, folder?: string): void {
+export async function removeThread(dir: string, name: string, folder?: string): Promise<void> {
   const [main, ...rest] = threads(dir);
   const real = (p: string) => (existsSync(p) ? realpathSync.native(p) : resolve(p));
   // Its branch deleted some other way: git still lists `folder`, with none, so it goes by its path.
@@ -173,15 +174,15 @@ export function removeThread(dir: string, name: string, folder?: string): void {
     throw new Error(`No thread called ${JSON.stringify(name)}.`);
   }
   if (t) {
+    // The mark stays until the branch goes, so a retry after a half-removed thread finishes it.
     must(dir, ["config", mark, "true"]);
-    if (existsSync(t.dir)) unlinkLibrary(t.dir);
+    // The folder first, by us: on Windows something can hold it a while, and git doesn't wait (#700).
+    await removeThreadFolder(t.dir);
     // Only this thread's entry: a prune would forget every other thread whose folder is gone too.
     must(dir, ["worktree", "remove", "--force", t.dir]);
-    // Whatever git left behind (Windows can hold a file a moment longer).
-    rmSync(t.dir, { recursive: true, force: true, maxRetries: 5 });
   } else if (folder && !listed(dir).some((x) => real(x.dir) === real(folder))) {
     // Git forgot it on a try that couldn't remove its folder (#596).
-    removeThreadFolder(folder);
+    await removeThreadFolder(folder);
   }
   if (branch)
     must(dir, ["branch", "-D", name]); // takes the mark with it
@@ -192,10 +193,10 @@ export function removeThread(dir: string, name: string, folder?: string): void {
  * Deletes a thread's folder when its project's is gone, so there's no git to
  * ask: its links first, never what they point at.
  */
-export function removeThreadFolder(thread: string): void {
+export async function removeThreadFolder(thread: string): Promise<void> {
   if (!existsSync(thread)) return;
   unlinkLibrary(thread);
-  rmSync(thread, { recursive: true, force: true, maxRetries: 5 });
+  await removeDir(thread);
 }
 
 /** The latest version of the folder at `dir`, or "" before its first. */

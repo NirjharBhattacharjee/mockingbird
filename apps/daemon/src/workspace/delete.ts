@@ -41,9 +41,10 @@ export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Dr
         // Real paths: macOS's temp folder is /var to one and /private/var to another.
         const own = relative(real(threadsHome(ctx.home)), real(t.dir));
         try {
-          if (project && existsSync(project.dir)) removeThread(project.dir, t.name, t.dir);
+          if (project && existsSync(project.dir)) await removeThread(project.dir, t.name, t.dir);
           // The project folder moved: its threads' own folders here still go (#443).
-          else if (own && !own.startsWith("..") && !isAbsolute(own)) removeThreadFolder(t.dir);
+          else if (own && !own.startsWith("..") && !isAbsolute(own))
+            await removeThreadFolder(t.dir);
         } catch (error) {
           console.error(`mockingbird: deleting a thread: ${(error as Error).message}`);
           throw new Refuse(409, "The thread couldn't be fully deleted. Try again.");
