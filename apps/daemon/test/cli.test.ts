@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engineStatus, main } from "../src/cli.ts";
+import { wontStart } from "../src/install/whisper.ts";
 import { FONT_FILES } from "../src/models.ts";
-import { wontStart } from "../src/runtime.ts";
 
 /** Runs the router with stdout captured, so help text doesn't pollute the run. */
 async function run(argv: string[]): Promise<{ code: number; out: string }> {

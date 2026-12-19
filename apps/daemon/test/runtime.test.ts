@@ -2,17 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { ffmpegMissing } from "../src/install/probes.ts";
+import { findWhisperServer, pinnedWhisper, WHISPER_BUILD } from "../src/install/whisper.ts";
 import {
   asrChoice,
   DEFAULT_ASR_MODEL,
   englishOnly,
-  ffmpegMissing,
   findAsrModel,
-  findWhisperServer,
   languageCode,
-  pinnedWhisper,
   spokenLanguage,
-  WHISPER_BUILD,
   WHISPER_LANGUAGES,
 } from "../src/runtime.ts";
 import { enginesFor } from "../src/transcript/engines.ts";

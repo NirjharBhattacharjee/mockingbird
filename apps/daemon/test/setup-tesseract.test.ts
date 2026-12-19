@@ -2,9 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FFMPEG_NEEDS } from "../src/runtime.ts";
+import { FFMPEG_NEEDS } from "../src/install/probes.ts";
 import { screenPrivacy } from "../src/screen/inspection/privacy.ts";
-import { doctor, type SetupDeps, setup } from "../src/setup.ts";
+import { doctor, setup } from "../src/setup.ts";
+import type { SetupDeps } from "../src/setup-checks.ts";
 
 const dirs: string[] = [];
 const temp = () => {
