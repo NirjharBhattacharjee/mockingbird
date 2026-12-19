@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FFMPEG_NEEDS } from "../src/install/probes.ts";
 import { FONT_FILES } from "../src/models.ts";
-import { FFMPEG_NEEDS } from "../src/runtime.ts";
 import { setup } from "../src/setup.ts";
 
 test("with no pinned Chrome (linux-arm64), setup asks before downloading the fonts alone (#293)", async () => {

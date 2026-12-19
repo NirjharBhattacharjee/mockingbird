@@ -46,7 +46,7 @@ in a file at the root of `apps/daemon/src/`.
 | | music beds | music | mcp.ts | `D/render/` |
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
-| Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586); `models.ts`, `runtime.ts` still at `D` | `D/install/` |
+| Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586), `whisper.ts` (the whisper-server build, finding and starting it), `probes.ts` (what ffmpeg was built without); `models.ts`, `runtime.ts` (paths, model and language choice) still at `D` | `D/install/` |
 | Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
 | | the server: the page, its API, threads and their turns | none: `mockingbird workspace` | new: `workspace/server.ts`, `auth.ts`, `api.ts`, `runs.ts`, `agents.ts`, `usage.ts`, `page.ts`, `serve.ts`; `packages/agents`, `packages/wire` | `D/workspace/` |
 | Playbooks | the plugin's skills | guide | guide.ts | `D/guide.ts` |
@@ -64,7 +64,8 @@ Three words that mean more than one thing here:
   has code.
 
 The setup, doctor, agents, uninstall and retire commands stay at the root
-of `D` until a change splits them.
+of `D` until a change splits them. `setup-checks.ts` holds the checks
+`doctor` prints and `setup` fixes from.
 
 ## Import rules
 

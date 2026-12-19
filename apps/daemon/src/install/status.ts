@@ -1,18 +1,10 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { findChrome, missingFonts } from "../models.ts";
-import {
-  ffmpegMissingAsync,
-  findAsrModel,
-  findWhisperServer,
-  keptProbe,
-  mockingbirdHome,
-  pinnedWhisper,
-  savedModelFor,
-  spokenLanguage,
-  wontStart,
-} from "../runtime.ts";
+import { findAsrModel, mockingbirdHome, savedModelFor, spokenLanguage } from "../runtime.ts";
 import { OLD_PLUGIN_FIX, oldPlugin } from "../setup-tools.ts";
+import { ffmpegMissingAsync, keptProbe } from "./probes.ts";
+import { findWhisperServer, pinnedWhisper, wontStart } from "./whisper.ts";
 
 /**
  * The Whisper model transcription would load, as a name in models/ or the path

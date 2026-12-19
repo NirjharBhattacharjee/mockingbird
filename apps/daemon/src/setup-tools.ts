@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Check } from "./setup.ts";
+import type { Check } from "./setup-checks.ts";
 
 /** What setup and doctor do about the programs only some tools use (#319). */
 

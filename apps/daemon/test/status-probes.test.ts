@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engineStatus } from "../src/cli.ts";
-import { FFMPEG_NEEDS, ffmpegMissingAsync } from "../src/runtime.ts";
+import { FFMPEG_NEEDS, ffmpegMissingAsync } from "../src/install/probes.ts";
 
 /** A full ffmpeg's `-encoders` and `-filters` listing. */
 const lists = [...FFMPEG_NEEDS.encoders, ...FFMPEG_NEEDS.filters]

@@ -4,13 +4,8 @@ import { correctionsFor, namesFor } from "@mockingbird/store";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
-import {
-  type Engines,
-  languageCode,
-  type ModelChoice,
-  requireFile,
-  WHISPER_LANGUAGES,
-} from "../runtime.ts";
+import type { Engines } from "../install/whisper.ts";
+import { languageCode, type ModelChoice, requireFile, WHISPER_LANGUAGES } from "../runtime.ts";
 import { readDictionary } from "./dictionary.ts";
 import { enginesFor } from "./engines.ts";
 import { languageNotes } from "./languages.ts";

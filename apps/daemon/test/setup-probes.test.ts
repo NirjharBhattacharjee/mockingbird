@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FFMPEG_NEEDS } from "../src/runtime.ts";
+import { FFMPEG_NEEDS } from "../src/install/probes.ts";
 import { setup } from "../src/setup.ts";
 
 /** A full ffmpeg's `-encoders` and `-filters` listing. */

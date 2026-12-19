@@ -1,8 +1,6 @@
 {
   "apps/daemon/src/mcp.ts": { "max": 2500, "why": "legacy, shrink by refactor (#300)" },
   "apps/daemon/src/models.ts": { "max": 1268, "why": "legacy, shrink by refactor (#300)" },
-  "apps/daemon/src/runtime.ts": { "max": 535, "why": "legacy, shrink by refactor (#300)" },
-  "apps/daemon/src/setup.ts": { "max": 478, "why": "legacy, shrink by refactor (#300)" },
   "apps/daemon/test/mcp.test.ts": { "max": 1927, "why": "legacy, shrink by refactor (#300)" },
   "apps/daemon/test/models.test.ts": { "max": 607, "why": "legacy, shrink by refactor (#300)" },
   "docs/ARCHITECTURE.md": { "max": 631, "why": "legacy, shrink by refactor (#300)" },

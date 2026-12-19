@@ -4,11 +4,11 @@ import { dirname, join, resolve } from "node:path";
 import { loadAudio, type PcmAudio } from "@mockingbird/audio";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
+import type { Engines } from "../install/whisper.ts";
 import {
   asrChoice,
   checkChoice,
   choiceEnv,
-  type Engines,
   languageModels,
   type ModelChoice,
   mockingbirdHome,

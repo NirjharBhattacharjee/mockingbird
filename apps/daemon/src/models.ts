@@ -17,23 +17,20 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { findWhisperServer, pinnedWhisper, WHISPER_BUILD, wontStart } from "./install/whisper.ts";
 import {
   ASR_MODEL_SETTING,
   CPU_ASR_MODEL,
   DEFAULT_ASR_MODEL,
   englishOnly,
   findAsrModel,
-  findWhisperServer,
   isWhisperFile,
   languageModels,
   MAC_ASR_MODEL,
   mockingbirdHome,
-  pinnedWhisper,
   savedModelFor,
   spokenLanguage,
-  WHISPER_BUILD,
   WHISPER_LANGUAGES,
-  wontStart,
 } from "./runtime.ts";
 import { withStore } from "./transcript/dictionary.ts";
 

@@ -13,9 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agents, codexMentions } from "../src/agents.ts";
 import { PLUGIN } from "../src/guide.ts";
+import { FFMPEG_NEEDS } from "../src/install/probes.ts";
+import { pinnedWhisper } from "../src/install/whisper.ts";
 import { FONT_FILES, pinnedChrome } from "../src/models.ts";
-import { DEFAULT_ASR_MODEL, FFMPEG_NEEDS, pinnedWhisper } from "../src/runtime.ts";
-import { checks, commandPath, doctor, setup } from "../src/setup.ts";
+import { DEFAULT_ASR_MODEL } from "../src/runtime.ts";
+import { commandPath, doctor, setup } from "../src/setup.ts";
+import { checks } from "../src/setup-checks.ts";
 import { oldPlugin } from "../src/setup-tools.ts";
 
 /** What a full ffmpeg prints for `-encoders` and `-filters`, less `without`. */

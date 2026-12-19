@@ -3,18 +3,16 @@ import { basename, join } from "node:path";
 import type { AsrEngine } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
 import type { SpeechSegment } from "@mockingbird/vad";
+import { type Engines, freePort, startEngines } from "../install/whisper.ts";
 import {
   checkChoice,
   choiceEnv,
-  type Engines,
   englishOnly,
-  freePort,
   languageCode,
   languageModels,
   type ModelChoice,
   mockingbirdHome,
   spokenLanguage,
-  startEngines,
   WHISPER_LANGUAGES,
 } from "../runtime.ts";
 
