@@ -114,6 +114,8 @@ type Live = {
   out: ReturnType<typeof channel<AgentEvent>>;
   /** The turn's id once Codex has given it: notifications for any other are dropped. */
   id?: string;
+  /** Notifications that arrived before `turn/start` answered with the id, to be told apart once it has. */
+  early?: [string, unknown][];
   tools: Map<string, string>;
   end(e: AgentEvent): void;
 };
@@ -177,6 +179,7 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
         notify(method, params) {
           const p = obj(params);
           const t = turn;
+          if (t?.early) return void t.early.push([method, params]);
           if (!t || !ours(p)) return;
           if (method === "item/agentMessage/delta") {
             const delta = str(p.delta);
@@ -268,12 +271,16 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
           started = true;
           if (thread) t.out.push({ type: "session", id: thread });
           if (stopped) return t.end({ type: "done", reason: "stopped" });
+          t.early = [];
           const answer = await p.request("turn/start", {
             threadId: thread,
             input: [{ type: "text", text, text_elements: [] }],
             ...(start.effort && { effort: EFFORT[start.effort] }),
           });
           t.id = str(obj(obj(answer).turn).id);
+          const early = t.early;
+          t.early = undefined;
+          for (const [method, params] of early) on.notify(method, params);
           if (stopped) s.stop();
         } catch (e) {
           t.end(stopped ? { type: "done", reason: "stopped" } : failed(why(e, started)));
