@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, removeDir } from "./browser.ts";
+import { ffmpeg, inside, meanDiff } from "./pixels.ts";
 
 /**
  * The colour tab's still over a render that reframes its clip (#620): a
@@ -18,18 +19,6 @@ const root = mkdtempSync(join(tmpdir(), "web-colour-frame-"));
 const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
 
-const ffmpeg = (...args: string[]) => {
-  const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
-  if (made.exitCode !== 0) throw new Error(made.stderr.toString());
-  return made.stdout;
-};
-/**
- * What the player draws over its picture: the "Ungraded · 0:01.0" badge at the top, Chrome's
- * native controls and their shadow along the bottom, and the rounded corners. Their look
- * changes from run to run on a loaded runner (CI read 12.98 or 15.08 on Windows, 13.23 or
- * 15.46 on Linux, from the same code), so both pictures are cropped to what's under none of them.
- */
-const inside = "crop=iw*0.9:ih*0.68:iw*0.05:ih*0.1";
 /** A picture's area as 54×96 RGB bytes: `crop` is ffmpeg's crop, or none for the whole. */
 const small = (input: string[], crop?: string) =>
   ffmpeg(
@@ -37,11 +26,6 @@ const small = (input: string[], crop?: string) =>
     ...["-frames:v", "1", "-vf", [crop, inside, "scale=54:96"].filter(Boolean).join(",")],
     ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
-const meanDiff = (a: Buffer, b: Buffer) => {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
-  return sum / a.length;
-};
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
   if (!f) throw new Error("the thread has no project file");
