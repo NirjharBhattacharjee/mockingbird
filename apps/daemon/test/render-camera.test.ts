@@ -61,20 +61,26 @@ test("a move's first frame gets its start framing: `in` counts from 1 (#789)", (
   expect(moving({ from: 0, to: 4, moves: [{ at: 2, zoom: 2 }] }, "1080x1920", 30, 0.5)).toContain(
     "((in-1)/30+0.5)",
   );
-  // Through ffmpeg: frame 0 of a move that starts at once is the still framing's, frame 1 is not.
-  const hash = (clip: Clip, n: number) =>
-    Bun.spawnSync([
-      ...["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30"],
-      ...["-vf", moving(clip, "320x180", 30), "-frames:v", String(n + 1), "-f", "framemd5", "-"],
-    ])
-      .stdout.toString()
-      .trim()
-      .split("\n")
-      .pop()
-      ?.split(",")
-      .pop();
-  const still: Clip = { from: 0, to: 4 };
-  const move: Clip = { from: 0, to: 4, moves: [{ at: 0.1, zoom: 3 }] };
-  expect(hash(move, 0)).toBe(hash(still, 0));
-  expect(hash(move, 1)).not.toBe(hash(still, 1));
 });
+
+test.skipIf(!Bun.which("ffmpeg"))(
+  "a move's first frame is the start framing in ffmpeg (#789)",
+  () => {
+    // Through ffmpeg: frame 0 of a move that starts at once is the still framing's, frame 1 is not.
+    const hash = (clip: Clip, n: number) =>
+      Bun.spawnSync([
+        ...["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30"],
+        ...["-vf", moving(clip, "320x180", 30), "-frames:v", String(n + 1), "-f", "framemd5", "-"],
+      ])
+        .stdout.toString()
+        .trim()
+        .split("\n")
+        .pop()
+        ?.split(",")
+        .pop();
+    const still: Clip = { from: 0, to: 4 };
+    const move: Clip = { from: 0, to: 4, moves: [{ at: 0.1, zoom: 3 }] };
+    expect(hash(move, 0)).toBe(hash(still, 0));
+    expect(hash(move, 1)).not.toBe(hash(still, 1));
+  },
+);

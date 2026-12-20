@@ -314,7 +314,7 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
   });
   expect(graph).toContain("[1:v]trim=start=1.5:duration=2,setpts=PTS-STARTPTS,fps=30,");
   // Its moves' clock starts 1.5 s in, halfway through the zoom.
-  expect(graph).toContain("clip(((in/30+1.5)-0)/2,0,1)");
+  expect(graph).toContain("clip((((in-1)/30+1.5)-0)/2,0,1)");
   expect(graph).toContain("[2:v]trim=start=0.5:duration=1,setpts=PTS-STARTPTS+2/TB,");
   // Without one, nothing changes.
   const plain = renderGraph([{ from: 0, to: 4 }], {
@@ -324,7 +324,7 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
     inserts: [{ start: 0, end: 2, moves }],
   });
   expect(plain).toContain("[1:v]trim=duration=2,setpts");
-  expect(plain).toContain("clip(((in/30)-0)/2,0,1)");
+  expect(plain).toContain("clip((((in-1)/30)-0)/2,0,1)");
   // A page drawn from where the trim left it: its file isn't trimmed again, its moves still are (#649).
   const page = renderGraph([{ from: 0, to: 4 }], {
     audio: false,
@@ -333,7 +333,7 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
     inserts: [{ start: 0, end: 2, trimmed: 1.5, drawnFrom: 1.5, moves }],
   });
   expect(page).toContain("[1:v]trim=duration=2,setpts=PTS-STARTPTS,fps=30,");
-  expect(page).toContain("clip(((in/30+1.5)-0)/2,0,1)");
+  expect(page).toContain("clip((((in-1)/30+1.5)-0)/2,0,1)");
 });
 
 /** A page to lay as an overlay, in a home of its own, with a Chrome that never starts. */
