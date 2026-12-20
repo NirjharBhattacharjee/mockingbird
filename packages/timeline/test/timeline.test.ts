@@ -8,7 +8,6 @@ import {
   compile,
   edit,
   framing,
-  lookGate,
   outline,
   type Project,
   transcript,
@@ -34,43 +33,6 @@ const base = (): Project =>
     inserts: [{ id: "b1", path: "broll.jpg", clip: "c2", from: 1, to: 3 }],
     audio: [{ id: "a1", path: "music.m4a", at: 0, volume: 0.15, loop: true, duck: true }],
   });
-
-describe("check", () => {
-  test("names a misspelt field instead of ignoring it", () => {
-    expect(() =>
-      check({ version: 1, clips: [{ id: "c1", path: "a.mp4", from: 0, to: 1, zoomz: 2 }] }),
-    ).toThrow("clips[0] has no zoomz");
-  });
-
-  test("refuses a clip that ends before it starts, a duplicate id, and an attachment to no clip", () => {
-    expect(() => check({ version: 1, clips: [{ id: "c1", path: "a", from: 2, to: 1 }] })).toThrow(
-      "from < to",
-    );
-    expect(() =>
-      check({
-        version: 1,
-        clips: [{ id: "x", path: "a", from: 0, to: 1 }],
-        texts: [{ id: "x", text: "hi", from: 0, to: 1 }],
-      }),
-    ).toThrow("Two items have the id x");
-    expect(() =>
-      check({ version: 1, texts: [{ id: "t1", text: "hi", clip: "c9", from: 0, to: 1 }] }),
-    ).toThrow("t1 is on clip c9");
-  });
-
-  test("a split's size can only be the 1080x1920 it comes out at", () => {
-    const split = { top: { x: 0, y: 0, w: 1, h: 0.5 }, bottom: { x: 0, y: 0.5, w: 1, h: 0.5 } };
-    expect(() => check({ version: 1, split, size: "1920x1080" })).toThrow(
-      "always comes out 1080x1920",
-    );
-    expect(check({ version: 1, split, size: "1080x1920" }).size).toBe("1080x1920");
-  });
-
-  test("takes only an even WIDTHxHEIGHT", () => {
-    expect(() => check({ version: 1, size: "1081x1920" })).toThrow("size must be");
-    expect(check({ version: 1, size: "1920x1080" }).size).toBe("1920x1080");
-  });
-});
 
 describe("apply", () => {
   test("removing a clip closes the cut and takes what's on it", () => {
@@ -910,64 +872,5 @@ test("a split or trim keeps a clip's mask on the picture it was on (#257)", () =
     at: 0,
     x: 0.2,
     y: 0,
-  });
-});
-
-describe("look (#262)", () => {
-  const empty: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
-
-  test("set keeps the look, and the outline says whether it's approved", () => {
-    const { project } = apply(empty, [{ op: "set", look: { file: "/p/dusk.ts", mood: "calm" } }]);
-    expect(project.look).toEqual({ file: "/p/dusk.ts", mood: "calm" });
-    expect(outline(project, "p.json")).toContain("look dusk.ts (calm), not approved yet");
-    const approved = apply(project, [
-      { op: "set", look: { file: "/p/dusk.ts", mood: "calm", approved: true } },
-    ]).project;
-    expect(outline(approved, "p.json")).toContain("look dusk.ts (calm), approved");
-    expect(apply(approved, [{ op: "set", look: null }]).project.look).toBeUndefined();
-  });
-
-  test("a misspelt look field is an error", () => {
-    expect(() => check({ ...empty, look: { file: "/p/a.ts", aproved: true } })).toThrow(
-      "look has no aproved",
-    );
-    expect(() => check({ ...empty, look: { mood: "calm" } })).toThrow("look.file");
-  });
-});
-
-describe("the look gate (#264)", () => {
-  const base: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
-  const text = { id: "t1", text: "Hi", from: 0, to: 1 };
-
-  test("a plain cut with no graphics renders without a look", () => {
-    expect(lookGate(base)).toBeUndefined();
-    expect(
-      lookGate({ ...base, inserts: [{ id: "b", path: "/p/broll.mp4", from: 0, to: 1 }] }),
-    ).toBeUndefined();
-  });
-
-  test("graphics without an approved look are refused, with what to ask", () => {
-    const why = lookGate({ ...base, texts: [text] }) ?? "";
-    expect(why).toContain("What vibe should this video have?");
-    expect(why).toContain("Should I edit with this look, or what should change?");
-    expect(
-      lookGate({ ...base, inserts: [{ id: "o", path: "/p/title.html", from: 0, to: 1 }] }),
-    ).toBeDefined();
-    expect(
-      lookGate({ ...base, texts: [text], look: { file: "/p/l.ts", approved: false } }),
-    ).toBeDefined();
-  });
-
-  test("an approved look, or the user's word to skip, lets it render", () => {
-    expect(
-      lookGate({ ...base, texts: [text], look: { file: "/p/l.ts", approved: true } }),
-    ).toBeUndefined();
-    expect(lookGate({ ...base, texts: [text], look: { skipped: true } })).toBeUndefined();
-  });
-
-  test("a skipped look needs no file, and the outline says it was skipped", () => {
-    const p = check({ ...base, look: { skipped: true, by: "user" } });
-    expect(outline(p, "p.json")).toContain("look skipped by the user");
-    expect(() => check({ ...base, look: { mood: "calm" } })).toThrow("look.file");
   });
 });

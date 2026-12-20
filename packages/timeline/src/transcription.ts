@@ -1,4 +1,4 @@
-import { clean, fail, maybe, num, obj, str } from "./index.ts";
+import { clean, fail, maybe, num, obj, str } from "./read.ts";
 
 /** The model, language and silence level a project's words are heard with. */
 export type Transcription = { model?: string; language?: string; silence?: number };
