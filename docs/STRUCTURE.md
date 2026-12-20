@@ -19,7 +19,7 @@ in a file at the root of `apps/daemon/src/`.
 | Package | `packages/*/src/` | Reusable mechanics with explicit inputs: decoding, VAD, Whisper, Chrome, project files, a project folder's versions. Knows nothing about MCP or the commands. |
 | Domain | `apps/daemon/src/<domain>/` | The engine's decisions for one capability: which clips, which model, which filter graph. Knows nothing about MCP. |
 | Tool surface | `apps/daemon/src/<domain>/tools.ts`, `<name>.schema.ts` | Each tool's schema and a thin handler: check the arguments, call the domain, format the reply. |
-| MCP server | `apps/daemon/src/mcp/` | JSON-RPC (`server.ts`), prompts, the shared `Tool` type (`types.ts`) and argument parsers (`args.ts`), and `tools.ts`, which lists every domain's tools. |
+| MCP server | `apps/daemon/src/mcp/` | JSON-RPC (`server.ts`), prompts, the shared `Tool` type (`types.ts`) and argument parsers (`args.ts`), and `tools.ts`, which lists every domain's tools and defines `guide`. |
 | Entry point | `apps/daemon/src/cli.ts`, `agent.ts`, `motion/runner.ts` | Started as a process; nothing imports it. |
 
 ## Domain map
@@ -46,10 +46,10 @@ in a file at the root of `apps/daemon/src/`.
 | | music beds | music | moved: `render/tools.ts`, `render/music.ts` | `D/render/` |
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
-| Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586), `whisper.ts` (the whisper-server build, finding, downloading and starting it), `probes.ts` (what ffmpeg was built without), `download.ts` (the pinned models and downloading one), `chrome.ts` (the pinned Chrome), `fonts.ts` and `style-fonts.ts` (the pinned fonts), `unpack.ts` (one pull at a time, unpacking), `models-command.ts` (`mockingbird models` and `models use`, whose store access `cli.ts` passes in); `runtime.ts` (paths, model and language choice) still at `D` | `D/install/` |
+| Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/tools.ts` (the `status` tool), `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586), `whisper.ts` (the whisper-server build, finding, downloading and starting it), `probes.ts` (what ffmpeg was built without), `download.ts` (the pinned models and downloading one), `chrome.ts` (the pinned Chrome), `fonts.ts` and `style-fonts.ts` (the pinned fonts), `unpack.ts` (one pull at a time, unpacking), `models-command.ts` (`mockingbird models` and `models use`, whose store access `cli.ts` passes in); `runtime.ts` (paths, model and language choice) still at `D` | `D/install/` |
 | Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
 | | the server: the page, its API, threads and their turns | none: `mockingbird workspace` | new: `workspace/server.ts`, `auth.ts`, `api.ts`, `runs.ts`, `agents.ts`, `usage.ts`, `page.ts`, `serve.ts`; `packages/agents`, `packages/wire` | `D/workspace/` |
-| Playbooks | the plugin's skills | guide | guide.ts | `D/guide.ts` |
+| Playbooks | the plugin's skills | guide | guide.ts; the tool is in `mcp/tools.ts` | `D/guide.ts` |
 
 Three words that mean more than one thing here:
 
