@@ -157,9 +157,9 @@ const paused = async (page: Page) => {
 
 /**
  * The live view read while it plays, twice. Against the render's frame of the same moment: with
- * the focus moving a frame is 3 to 5 in 255, and the live view's framing sits a frame behind
- * the render's, even paused (measured 3.7 to 7 at best, on this Mac): the nearest of the render's
- * frames from two before to the same stands for it, and a wrong framing is still tens off.
+ * the focus moving a frame is 3 to 5 in 255 (3.7 on this Mac, against 8.4 a frame before and
+ * 8.6 a frame after, since the render's moves stopped landing a frame early, #789): the render's
+ * same frame stands for it, and a wrong framing is still tens off.
  * And against itself, which is exact (#773): the frame `dataset.at` says, read again after a
  * seek to it, is the frame read while playing. A `data-at` that ran ahead of the canvas, as
  * `currentTime` does, is a frame of focus off (2 to 6 in 255 on the old page).
@@ -177,10 +177,7 @@ const liveDiff = async (page: Page) => {
     await page.eval(`document.querySelector("video").pause()`);
     const frame = Math.round(at * FPS);
     if (!render) {
-      const near = [-2, -1, 0].map((k) =>
-        meanDiff(rgb, small(["-i", draft()], `select=eq(n\\,${Math.max(0, frame + k)})`)),
-      );
-      render = Math.min(...near);
+      render = meanDiff(rgb, small(["-i", draft()], `select=eq(n\\,${frame})`));
     }
     // Away, then back to that frame (a quarter in, so the seek lands on it), to be drawn from a seek.
     await page.eval(`document.querySelector("video").currentTime = 0.2`);
