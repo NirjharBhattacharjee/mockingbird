@@ -1,7 +1,9 @@
 import { captionsTools } from "../captions/tools.ts";
 import { colourTools } from "../colour/tools.ts";
 import { effectsTools } from "../effects/tools.ts";
+import { guide, PLUGIN, playbooks } from "../guide.ts";
 import { inspectTools } from "../inspect/tools.ts";
+import { installTools } from "../install/tools.ts";
 import { engineTools, motion, motionHost } from "../mcp.ts";
 import { motionTools } from "../motion/tools.ts";
 import { projectTools, projectTranscript } from "../project/tools.ts";
@@ -33,11 +35,36 @@ const ORDER = [
   ...["status", "dictionary_list", "dictionary_add"],
 ];
 
+/** The plugin's playbooks, one job's at a time; built per call, as the plugin's folder is read. */
+const guideTool = (): Tool => ({
+  name: "guide",
+  description: `How to edit with these tools: one job's playbook, from mockingbird's plugin. Call it before an edit and follow it. Topics: ${playbooks()
+    .map((p) => p.topic)
+    .join(", ")}.`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      topic: { type: "string", enum: playbooks().map((p) => p.topic) },
+      section: {
+        type: "string",
+        maxLength: 200,
+        description:
+          'Only the part under the first heading containing this, case ignored, e.g. "Never". Leave out for the whole playbook; a section it doesn\'t have lists its headings.',
+      },
+    },
+    required: ["topic"],
+  },
+  run: async (a) =>
+    guide(String(a.topic), PLUGIN, a.section == null ? undefined : String(a.section)),
+});
+
 /** Every tool, in the order clients list them: the general ones first, screen recording last. */
 export function mcpTools(status: () => Promise<object>, log: (m: string) => void): Tool[] {
   const rank = (t: Tool) => ORDER.indexOf(t.name) + 1 || ORDER.length + 1;
   const general = [
-    ...engineTools(status, log),
+    ...engineTools(log),
+    guideTool(),
+    ...installTools(status),
     ...captionsTools(log),
     ...effectsTools,
     ...colourTools,

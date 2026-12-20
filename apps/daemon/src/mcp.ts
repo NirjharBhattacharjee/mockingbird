@@ -35,7 +35,7 @@ import { type Ctx, EFFECTS, type Effect } from "./effects/catalog.ts";
 import { checkEffects, effectFilters, masked, pictureSteps } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
-import { guide, PLUGIN, playbooks } from "./guide.ts";
+import { PLUGIN } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { copyKeys } from "./inspect/keys.ts";
 import { even, type Grid, probe, quoted, SQUARE } from "./inspect/probe.ts";
@@ -1835,7 +1835,7 @@ function tracked(value: unknown, what: string): NonNullable<Look["box"]> {
 }
 
 /** The tools still defined here, until each moves to its domain's tools.ts (#300). */
-export function engineTools(status: () => Promise<object>, log: (m: string) => void): Tool[] {
+export function engineTools(log: (m: string) => void): Tool[] {
   const path = { type: "string", description: "Absolute path to the file" };
   const areaSchema = {
     type: "object",
@@ -2086,34 +2086,6 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           },
         );
       },
-    },
-    {
-      name: "guide",
-      description: `How to edit with these tools: one job's playbook, from mockingbird's plugin. Call it before an edit and follow it. Topics: ${playbooks()
-        .map((p) => p.topic)
-        .join(", ")}.`,
-      inputSchema: {
-        type: "object",
-        properties: {
-          topic: { type: "string", enum: playbooks().map((p) => p.topic) },
-          section: {
-            type: "string",
-            maxLength: 200,
-            description:
-              'Only the part under the first heading containing this, case ignored, e.g. "Never". Leave out for the whole playbook; a section it doesn\'t have lists its headings.',
-          },
-        },
-        required: ["topic"],
-      },
-      run: async (a) =>
-        guide(String(a.topic), PLUGIN, a.section == null ? undefined : String(a.section)),
-    },
-    {
-      name: "status",
-      description:
-        "Whether mockingbird is ready: the transcription model in use, and whether ffmpeg and whisper-server are installed. A non-null `oldPlugin` means Claude Code still has the out-of-date mockingbird-studio plugin; tell the user how to switch.",
-      inputSchema: { type: "object", properties: {} },
-      run: async () => JSON.stringify(await status()),
     },
   ];
 }
