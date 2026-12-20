@@ -1,0 +1,184 @@
+import type { Cue } from "./index.ts";
+
+/** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
+export type PageScene = {
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  frame: number;
+  cues: Cue[];
+};
+
+/**
+ * Put in every page before its own scripts: the clock, and `mockingbird`.
+ * For frame `t` (in ms here, as the page's clocks count), `step` freezes
+ * `performance.now()` and `Date.now()` at `t`, runs the animation-frame
+ * callbacks, calls `mockingbird.draw`, and seeks every animation to `t`:
+ * the stylesheet's from 0, one started later from when it started. Every
+ * tab steps through every frame, capturing only its own, so they all see
+ * the same history; `Math.random` is seeded the same in each for the same
+ * reason.
+ */
+/** A font file a page can use by its family name: a file URL, its weights and style. */
+export type PageFont = { family: string; url: string; weight: string; style: string };
+
+/**
+ * Page script defining `checkFonts(dom)` (#276). Chrome draws text whose font
+ * the page doesn't have in a system font, and says nothing, so the same page
+ * looks different on every machine. This records a warning in `fontWarnings`
+ * when the first family of a canvas's `font`, or with `dom` of any element
+ * holding text, isn't one in `document.fonts` (a pinned font, or the page's
+ * own @font-face), or is only a generic like `sans-serif`. The render goes on
+ * in the fallback (degrade, don't break) and says so.
+ */
+export const fontCheck = `
+  const fontsAsked = new Set();
+  const fontsSeen = new Set();
+  const fontWarnings = new Set();
+  for (const P of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
+    const d = Object.getOwnPropertyDescriptor(P, "font");
+    Object.defineProperty(P, "font", { ...d, set(v) { fontsAsked.add(v); d.set.call(this, v); } });
+  }
+  const unquote = (s) => s.trim().replace(/^["']|["']$/g, "");
+  const parsed = document.createElement("span").style;
+  const firstFamily = (families) => unquote(families.split(",")[0] ?? "");
+  const checkFamily = (first, where) => {
+    if (!first || fontsSeen.has(first)) return;
+    const have = [...new Set([...document.fonts].map((f) => unquote(f.family)))];
+    // CSS matches family names whatever their case.
+    const known = have.some((f) => f.toLowerCase() === first.toLowerCase());
+    const hint = "Use one of the fonts the page has (" + (have.join(", ") || "none") + "), or load one with @font-face.";
+    if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|emoji|math|fangsong)$/i.test(first))
+      fontWarnings.add(where + " names no font, only the generic " + first + ", which draws differently on every machine. " + hint);
+    else if (!known)
+      fontWarnings.add("the font " + JSON.stringify(first) + " (" + where + ") isn't loaded, so Chrome drew a fallback in its place. If it's one of mockingbird's fonts, run \\\`mockingbird models pull chrome\\\`. " + hint);
+    fontsSeen.add(first);
+  };
+  const checkFonts = (dom) => {
+    for (const font of fontsAsked) {
+      parsed.font = "";
+      parsed.font = font;
+      checkFamily(firstFamily(parsed.fontFamily), "a canvas's font " + JSON.stringify(font));
+    }
+    fontsAsked.clear();
+    if (!dom || !document.body) return;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const el = n.parentElement;
+      // Only text that's drawn: not a canvas's fallback, a template or a hidden element.
+      if (!n.textContent.trim() || !el || el.closest("script, style, noscript, template, canvas")) continue;
+      if (!el.checkVisibility({ visibilityProperty: true })) continue;
+      checkFamily(firstFamily(getComputedStyle(el).fontFamily), "<" + el.tagName.toLowerCase() + ">'s text");
+    }
+  };
+`;
+
+/**
+ * Registers `fonts` with the page, unloaded, as @font-face rules would: each
+ * loads the first time text needs it, and the frame waits for it.
+ */
+export const pageFonts = (fonts: PageFont[]) =>
+  `for (const f of ${JSON.stringify(fonts)}) document.fonts.add(new FontFace(f.family, "url(" + JSON.stringify(f.url) + ")", { weight: f.weight, style: f.style }));`;
+
+export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = []): string {
+  return `(() => {
+  ${pageFonts(fonts)}
+  ${fontCheck}
+  let now = 0;
+  const born = new WeakMap();
+  const callbacks = new Map();
+  let ids = 0;
+  /** What m.video is on a step this tab doesn't capture, when the page draws the video. */
+  let blank = null;
+  performance.now = () => now;
+  Date.now = () => ${epoch} + now;
+  window.requestAnimationFrame = (cb) => (callbacks.set(++ids, cb), ids);
+  window.cancelAnimationFrame = (id) => callbacks.delete(id);
+  let seed = 1;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const errors = [];
+  // Captured, so a script, image or stylesheet that fails to load counts too.
+  addEventListener("error", (e) => {
+    const el = e.target;
+    if (!el || el === window || !el.tagName) return errors.push(e.message);
+    const from = el.src || el.href;
+    // An inline module's failed import names no file here; the element is the best clue.
+    errors.push(from ? "couldn't load " + from : "a <" + el.tagName.toLowerCase() + "> or something it imports didn't load");
+  }, true);
+  addEventListener("unhandledrejection", (e) => errors.push(String(e.reason?.message ?? e.reason)));
+  const seek = () => {
+    for (const a of document.getAnimations()) {
+      if (!born.has(a)) born.set(a, now);
+      a.pause();
+      a.currentTime = now - born.get(a);
+    }
+  };
+  const m = ${JSON.stringify(scene)};
+  window.mockingbird = m;
+  Object.defineProperty(window, "__mockingbird", { value: {
+    async ready() {
+      if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
+      await document.fonts.ready;
+      checkFonts(true);
+      for (const a of document.getAnimations()) born.set(a, 0);
+      const audio = m.audio === undefined ? null : JSON.parse(JSON.stringify(m.audio));
+      return { errors, audio, drawVideo: m.drawVideo === true };
+    },
+    // \`picture\`, a JPEG as base64, is the video's frame \`to\`. It's m.video for that
+    // frame only: the frames before it, stepped through so the page sees each time, get
+    // a blank picture, so no draw sees a frame ahead of its own.
+    async step(from, to, picture) {
+      let bitmap = null;
+      if (picture) {
+        if (m.video !== blank) m.video?.close();
+        blank ??= await createImageBitmap(new ImageData(m.width, m.height));
+        bitmap = await createImageBitmap(await (await fetch("data:image/jpeg;base64," + picture)).blob());
+      }
+      for (let f = from; f <= to; f++) {
+        now = (f * 1000) / m.fps;
+        m.frame = f;
+        if (bitmap) m.video = f === to ? bitmap : blank;
+        seek();
+        const due = [...callbacks.values()];
+        callbacks.clear();
+        for (const cb of due) cb(now);
+        if (typeof m.draw === "function") {
+          await m.draw(now / 1000, m);
+          // A canvas drawn with a font still loading kept the fallback: draw it again.
+          if ([...document.fonts].some((f) => f.status === "loading")) {
+            await document.fonts.ready;
+            await m.draw(now / 1000, m);
+          }
+        }
+        seek();
+        // A font draw used for the first time loads now; the frame waits for it.
+        await document.fonts.ready;
+        checkFonts(false);
+        this.check();
+      }
+    },
+    // An error the page caught nowhere, from a frame or from work it left running.
+    check() {
+      if (errors.length) throw new Error(errors[0]);
+      // A font that failed to load would be drawn as fallback glyphs or boxes.
+      for (const f of document.fonts) {
+        if (f.status === "error") throw new Error("couldn't load the font " + f.family);
+      }
+    },
+    // After the last frame: anything still running gets a turn to fail.
+    async done() {
+      await new Promise((r) => setTimeout(r, 0));
+      checkFonts(true);
+      this.check();
+      // The fonts its text was drawn in, and those it asked for and lacked (#276).
+      return { fonts: [...fontsSeen].sort(), warnings: [...fontWarnings] };
+    },
+  } });
+})();`;
+}
