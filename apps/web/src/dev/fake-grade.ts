@@ -6,6 +6,7 @@ import {
   type HandOp,
   MATCH_RANGES,
   type Matched,
+  type ThreadVideo,
 } from "@mockingbird/wire";
 import { colour, stills } from "@/lib/grade";
 import { still } from "./fake-picture";
@@ -29,6 +30,21 @@ export function gradeClip(clip: Bar, op: Extract<HandOp, { op: "grade" }>): stri
   if (!checked.ok) throw new Error(`That grade can't be used: ${checked.error}.`);
   clip.grade = checked.grade;
   return `Graded ${clip.label}.`;
+}
+
+/**
+ * The agent grading in its turn, as its colour tool would: a browser test sets
+ * window.agentGrade to `{ clip id: grade }` for the next message's turn to save on the
+ * thread's first video.
+ */
+export function agentGrades(v: ThreadVideo) {
+  const g = globalThis as { agentGrade?: Record<string, Partial<Grade>> };
+  for (const [id, grade] of Object.entries(g.agentGrade ?? {})) {
+    const clip = v.timelines[0]?.clips.find((c) => c.id === id);
+    const checked = checkGrade(grade);
+    if (clip && checked.ok) clip.grade = checked.grade;
+  }
+  delete g.agentGrade;
 }
 
 const LOOKS: Record<string, [number, number, number, number]> = {
