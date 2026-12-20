@@ -213,3 +213,16 @@ export type Project = {
   audio: Sound[];
   adjust?: Adjust[];
 };
+
+/** What's laid over the cut for a stretch: texts, inserts, adjustment layers. */
+export const stretched = (p: Project): (Text | Insert | Adjust)[] => [
+  ...p.texts,
+  ...p.inserts,
+  ...(p.adjust ?? []),
+];
+
+/** Everything laid over the cut. */
+export const attached = (p: Project): (Text | Insert | Sound | Adjust)[] => [
+  ...stretched(p),
+  ...p.audio,
+];
