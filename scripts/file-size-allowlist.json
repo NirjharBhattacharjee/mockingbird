@@ -3,7 +3,7 @@
   "apps/daemon/test/mcp.test.ts": { "max": 1347, "why": "legacy, shrink by refactor (#300)" },
   "docs/ARCHITECTURE.md": { "max": 631, "why": "legacy, shrink by refactor (#300)" },
   "docs/MCP.md": { "max": 835, "why": "legacy, shrink by refactor (#300)" },
-  "packages/timeline/src/index.ts": { "max": 1357, "why": "legacy, shrink by refactor (#300)" },
+  "packages/timeline/src/index.ts": { "max": 1177, "why": "legacy, shrink by refactor (#300)" },
   "packages/timeline/test/timeline.test.ts": {
     "max": 973,
     "why": "legacy, shrink by refactor (#300)"
