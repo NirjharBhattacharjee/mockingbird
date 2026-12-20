@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { check, type Project, type Word } from "../src/index.ts";
 
 // "So today I want to um show you this. Then you go on." in a.mp4, with a pause after "um".
@@ -25,3 +26,23 @@ export const talk = (): Project =>
     clips: [{ id: "c1", path: "a.mp4", from: 0, to: 10 }],
     texts: [{ id: "t1", text: "show!", clip: "c1", from: 3, to: 3.5 }],
   });
+
+/** Two clips, with texts, an insert and a sound on them. */
+export const base = (): Project =>
+  check({
+    version: 1,
+    size: "1080x1920",
+    clips: [
+      { id: "c1", path: "talk.mp4", from: 10, to: 16 },
+      { id: "c2", path: "/abs/take2.mov", from: 3, to: 7, zoom: 1.2 },
+    ],
+    texts: [
+      { id: "t1", text: "Title", clip: "c1", from: 0, to: 2, y: 0.2 },
+      { id: "t2", text: "Later", clip: "c1", from: 4, to: 5 },
+    ],
+    inserts: [{ id: "b1", path: "broll.jpg", clip: "c2", from: 1, to: 3 }],
+    audio: [{ id: "a1", path: "music.m4a", at: 0, volume: 0.15, loop: true, duck: true }],
+  });
+
+/** A path as compile resolves it on this OS: "/p/a.wav" is D:\p\a.wav on Windows. */
+export const native = (path: string) => resolve(path);

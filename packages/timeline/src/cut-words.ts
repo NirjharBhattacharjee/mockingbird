@@ -1,16 +1,6 @@
-import { findClip, ms } from "./index.ts";
+import { findClip, freeId, ms, step } from "./ops.ts";
 import { bool, fail, maybe, num, type Obj, obj, str } from "./read.ts";
 import type { Clip, Project } from "./types.ts";
-
-/**
- * What cut_words borrows from the edit ops: applying one op, and the next
- * free id. index.ts passes them in rather than exporting them, until the ops
- * get a file of their own.
- */
-export type Ops = {
-  step: (p: Project, raw: unknown, what: string, notes: string[]) => void;
-  freeId: (p: Project, prefix: string) => string;
-};
 
 /** A word heard in a source: its start and end, in seconds in that source. */
 export type Word = { word: string; start: number; end: number };
@@ -108,7 +98,6 @@ function cutSaid(
   /** Gets the id of each clip a split makes. */
   made: Set<string> | undefined,
   { margin, snap }: Reach,
-  { step, freeId }: Ops,
 ) {
   const cuts: { id: string; from: number; to: number }[] = [];
   const unsnapped = new Set<string>();
@@ -189,7 +178,6 @@ export function cutWords(
   a: Obj,
   what: string,
   notes: string[],
-  ops: Ops,
   words?: Words,
   gaps?: Gaps,
 ) {
@@ -233,7 +221,7 @@ export function cutWords(
       const now = spoken(p, words);
       const at = places(now, q, scope)[0];
       if (at === undefined) break;
-      cutSaid(p, now, at.first, at.last, notes, gaps, scope, reach, ops);
+      cutSaid(p, now, at.first, at.last, notes, gaps, scope, reach);
     }
     return;
   }
@@ -251,5 +239,5 @@ export function cutWords(
   // The first place `to` is said from there on, so a range can run across clips.
   const stop = places(said, end).find((at) => at.first >= first);
   if (stop === undefined) fail(`${what}: "${a.to}" isn't said after "${a.from}"`);
-  cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps, undefined, reach, ops);
+  cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps, undefined, reach);
 }
