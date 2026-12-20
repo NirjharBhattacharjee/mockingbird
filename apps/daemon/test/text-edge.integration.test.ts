@@ -30,6 +30,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text at an edge (integrat
     return rows;
   };
 
+  /** Render leaves a text out, and says why, when it can't draw it (no pulled Chrome in MOCKINGBIRD_HOME). */
+  const drawn = (said: string) => expect(said).not.toContain("couldn't be drawn");
+
   // From a path and clips, and from a project, which goes through the segment cache.
   test("its letters are as tall at the very bottom and top as in the middle", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mb-text-edge-"));
@@ -46,7 +49,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text at an edge (integrat
       const plain = async (y: number) => {
         const out = join(dir, `plain-${y}.mp4`);
         const texts = [{ text: "BIG", from: 0, to: 1, y }];
-        await tool("render").run({ path, clips, texts, out });
+        drawn(await tool("render").run({ path, clips, texts, out }));
         return inked(out);
       };
       const projected = async (y: number) => {
@@ -60,7 +63,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text at an edge (integrat
         const file = await Bun.file(project).json();
         await Bun.write(project, JSON.stringify({ ...file, look: { skipped: true } }));
         const out = join(dir, `project-${y}.mp4`);
-        await tool("render").run({ project, out });
+        drawn(await tool("render").run({ project, out }));
         return inked(out);
       };
       for (const draw of [plain, projected]) {
