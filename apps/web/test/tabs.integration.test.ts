@@ -23,24 +23,25 @@ const press = (page: Page, init: string) =>
 const alt = (page: Page, n: number) =>
   press(page, `{ altKey: true, key: "${n}", code: "Digit${n}" }`);
 /**
- * Alt+n, pressed again until `name` is picked. The first press can land before the side panel's
- * key handler is on (it did on a Windows runner, #750); Alt+n picks the same tab however often.
+ * Alt+n pressed once, once the side panel has its tabs and the window is wide enough for its keys.
+ * On failure the error says what the page looked like, since a Windows runner failed here once
+ * (#750, #776) and a press repeated for ten seconds didn't get past it.
  */
-const altUntil = async (page: Page, n: number, name: string) => {
-  await page.eval(
-    `window.__alts = 0; addEventListener("keydown", (e) => { if (e.altKey) window.__alts++; }, true)`,
-  );
-  for (const end = Date.now() + 10_000; ; await Bun.sleep(100)) {
+const altOnce = async (page: Page, n: number, name: string) => {
+  const state = `JSON.stringify({
+    active: document.activeElement?.outerHTML.slice(0, 120),
+    overlays: document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]').length,
+    wide: matchMedia("(min-width: 64rem)").matches, width: innerWidth,
+    tabs: ${TABS}, picked: ${PICKED},
+    prefs: (localStorage.getItem("mockingbird:prefs") ?? "none").slice(0, 300) })`;
+  try {
+    await page.until(`matchMedia("(min-width: 64rem)").matches && ${TABS}.length >= ${n}`);
     await alt(page, n);
-    if ((await page.eval<string>(PICKED)) === name) return;
-    if (Date.now() > end) {
-      const why = await page.eval<string>(`JSON.stringify({
-        active: document.activeElement?.outerHTML.slice(0, 120),
-        overlay: [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')].map((o) => o.outerHTML.slice(0, 120)),
-        width: innerWidth, tabs: ${TABS}, picked: ${PICKED}, panel: !!document.querySelector("#review-panel"),
-        seen: window.__alts })`);
-      throw new Error(`Alt+${n} never picked ${name}: ${why}`);
-    }
+    await page.until(`${PICKED} === ${JSON.stringify(name)}`);
+  } catch (e) {
+    throw new Error(`Alt+${n} never picked ${name}: ${await page.eval<string>(state)}`, {
+      cause: e,
+    });
   }
 };
 const mod = (letter: string) =>
@@ -77,8 +78,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
     }
   });
 
+  // The page before is closed, so a save it still has pending can't write over the next one's.
+  let last: Page | undefined;
   const open = async (size = { width: 1440, height: 900 }) => {
+    await last?.close();
     const page = await chrome.open("about:blank");
+    last = page;
     await page.view(size);
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
@@ -155,7 +160,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
   test("from the keyboard: the picker's keys, Escape, Alt+digits and closing the last tab", async () => {
     const page = await open();
     // Alt+2 picks Review, Alt+1 Video; Alt+9 has no tab and does nothing.
-    await altUntil(page, 2, "Review");
+    await altOnce(page, 2, "Review");
     await alt(page, 1);
     await page.until(`${PICKED} === "Video"`);
     await alt(page, 9);
