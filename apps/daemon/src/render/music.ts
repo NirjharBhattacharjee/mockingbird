@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { MusicParams } from "@mockingbird/motion";
 import type { compile } from "@mockingbird/timeline";
@@ -12,6 +12,25 @@ import type { Sound } from "./mix.ts";
 import { outputFor } from "./output.ts";
 import { ffmpeg } from "./run.ts";
 import { stampFolder } from "./stamp.ts";
+
+/**
+ * The engine's code that shapes a bed's bytes (this file's levelling, the
+ * loudness meter, the code that plays a generator), so a bed made by older
+ * code isn't used again (#759). Same idea as the segment cache's ENGINE stamp.
+ */
+// ponytail: these files, not everything they import; add any whose change goes unnoticed.
+export const bedCode = (
+  files = [
+    import.meta.path,
+    join(import.meta.dir, "loudness.ts"),
+    Bun.resolveSync("@mockingbird/motion", import.meta.dir).replace(/index\.ts$/, "music.ts"),
+  ],
+) => {
+  const hash = createHash("sha256");
+  for (const f of files) hash.update(readFileSync(f));
+  return hash.digest("hex");
+};
+const BED_CODE = bedCode();
 
 /** The rate every generated track is made at. */
 const MUSIC_RATE = 48000;
@@ -95,7 +114,7 @@ export async function beds(
       energy: g.energy,
     };
     // The generator imports its neighbours (lib.js, lib/harmony.js), so all of them are in the key.
-    const hash = createHash("sha256").update(JSON.stringify([2, params]));
+    const hash = createHash("sha256").update(JSON.stringify([2, params, BED_CODE]));
     stampFolder(hash, dirname(script), (f) => /\.m?js$/i.test(f));
     hash.update(basename(script));
     const wav = join(mockingbirdHome(), "cache", "music", `${hash.digest("hex").slice(0, 32)}.wav`);

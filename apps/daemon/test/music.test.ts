@@ -1,8 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bedCode } from "../src/render/music.ts";
 import { renderTools } from "../src/render/tools.ts";
+
+test("a changed levelling file gives a new bed key (#759)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-bedcode-"));
+  try {
+    const file = join(dir, "loudness.ts");
+    writeFileSync(file, "export const LUFS = -14;");
+    const before = bedCode([file]);
+    expect(bedCode([file])).toBe(before);
+    writeFileSync(file, "export const LUFS = -16;");
+    expect(bedCode([file])).not.toBe(before);
+    // The real list names files that exist, the motion one included.
+    expect(bedCode()).toMatch(/^[0-9a-f]{64}$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("music", () => {
   const music = renderTools.find((t) => t.name === "music");
