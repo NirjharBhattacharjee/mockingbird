@@ -218,6 +218,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     const tram = mark("overlay", "i1");
     await seek(page, 24);
     await page.until(tram);
+    // The click is one on the picture as it'll stay: the layer the player's size, the overlay drawn.
+    // On a loaded Windows runner a click before that landed on nothing (#750).
+    await page.until(
+      `Math.abs(${q("[data-picture]")}.getBoundingClientRect().width - ${q("video")}.getBoundingClientRect().width) < 1`,
+    );
+    await page.until(`[...${tram}.querySelectorAll("img")].every((i) => i.complete)`);
     const layer = await rect(page, q("[data-picture]"));
     expect(await placed(page, tram)).toEqual({ x: 0.55, y: 0.1, w: 0.35, h: 0.35 });
 
