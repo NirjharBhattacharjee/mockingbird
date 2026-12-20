@@ -1,5 +1,5 @@
 {
-  "apps/daemon/src/mcp.ts": { "max": 1636, "why": "legacy, shrink by refactor (#300)" },
+  "apps/daemon/src/mcp.ts": { "max": 1630, "why": "legacy, shrink by refactor (#300)" },
   "apps/daemon/test/mcp.test.ts": { "max": 937, "why": "legacy, shrink by refactor (#300)" },
   "docs/MCP.md": { "max": 835, "why": "legacy, shrink by refactor (#300)" },
   "plugin/skills/faceless-tutorial/neon.html": {
