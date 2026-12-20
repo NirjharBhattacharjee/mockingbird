@@ -65,6 +65,8 @@ export type Page = {
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
+  /** Closes the page, so nothing it has pending runs after the next test starts. */
+  close(): Promise<void>;
   shot(path: string): Promise<void>;
 };
 
@@ -209,6 +211,9 @@ export async function launch(): Promise<{
       },
       goto: async (to) => {
         await send("Page.navigate", { url: to }, s);
+      },
+      close: async () => {
+        await send("Target.closeTarget", { targetId }).catch(() => {});
       },
       shot: async (path) => {
         await Bun.sleep(150); // let a transition finish
