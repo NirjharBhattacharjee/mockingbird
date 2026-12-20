@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { codex } from "../src/codex.ts";
 import { codexTool } from "../src/codex-items.ts";
-import type { AgentEvent, Session, StartOptions } from "../src/index.ts";
+import type { AgentEvent, Answer, Session, StartOptions } from "../src/index.ts";
 
 /** The stand-in app-server, started as a real program: see its file for the turns it plays. */
 const FAKE = join(import.meta.dir, "fixtures", "codex-app-server.ts");
@@ -200,10 +200,59 @@ test("Codex's own question is the choices card, and the label picked goes back b
     replies.push(JSON.parse(said(events)));
   }
   expect(replies).toEqual([{ answers: { pace: { answers: ["Calm"] } } }, { answers: {} }]);
-  // One that asks for a secret isn't put to the user: its answer would be kept in the conversation.
-  const secret = await all(session.send({ text: "pick secret" }));
-  expect(kinds(secret)).toEqual(["session", "text", "text", "done"]);
-  expect(JSON.parse(said(secret))).toEqual({ answers: {} });
+  session.close?.();
+});
+
+test("a card put aside tells Codex so with the user's words, and a blank answer stays blank", async () => {
+  const session = start();
+  const reply = async (answer: (id: string) => Answer) => {
+    const events: AgentEvent[] = [];
+    for await (const e of session.send({ text: "pick" })) {
+      events.push(e);
+      if (e.type === "question") session.answer(e.id, answer(e.id));
+    }
+    return JSON.parse(said(events));
+  };
+  const aside = "The user put the question aside.";
+  expect(await reply(() => ({ allow: false, message: aside }))).toEqual({
+    answers: { pace: { answers: [aside] } },
+  });
+  expect(await reply(() => ({ allow: false }))).toEqual({ answers: {} });
+  expect(await reply(() => ({ allow: true, input: { answers: {} } }))).toEqual({
+    answers: { pace: { answers: [] } },
+  });
+  session.close?.();
+});
+
+test("a question that asks for a secret isn't put to the user, and the conversation says so", async () => {
+  const session = start();
+  const events = await all(session.send({ text: "pick secret" }));
+  expect(kinds(events)).toEqual(["session", "text", "text", "text", "done"]);
+  const line = events[1] as Extract<AgentEvent, { type: "text" }>;
+  expect(line.delta).toContain("asked for a secret");
+  expect(line.delta).toContain("terminal");
+  expect(JSON.parse(said(events.slice(2)))).toEqual({ answers: {} });
+  session.close?.();
+});
+
+test("two questions with the same words, or none with an id, keep their own answers", async () => {
+  const session = start();
+  const events: AgentEvent[] = [];
+  for await (const e of session.send({ text: "pick twice" })) {
+    events.push(e);
+    if (e.type !== "question") continue;
+    const texts = (e.input.questions as { question: string }[]).map((q) => q.question);
+    expect(texts).toEqual(["How fast should it cut?", "How fast should it cut? (2)"]);
+    session.answer(e.id, {
+      allow: true,
+      input: {
+        answers: { "How fast should it cut?": "Calm", "How fast should it cut? (2)": "Slow" },
+      },
+    });
+  }
+  expect(JSON.parse(said(events))).toEqual({
+    answers: { pace: { answers: ["Calm"] }, question2: { answers: ["Slow"] } },
+  });
   session.close?.();
 });
 
