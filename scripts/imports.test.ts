@@ -34,7 +34,7 @@ test("only the frozen list imports mcp.ts, and the list only shrinks", () => {
   expect(forbidden(`${D}track.ts`, `${D}cli.ts`)).toContain("entry point");
   const errors = check(new Map([[`${D}mcp/tools.ts`, 'import { motion } from "../mcp.ts";']]));
   expect(
-    errors.some((e) => e.startsWith("apps/daemon/test/effects.test.ts: no longer imports")),
+    errors.some((e) => e.startsWith("apps/daemon/test/track.test.ts: no longer imports")),
   ).toBe(true);
 });
 

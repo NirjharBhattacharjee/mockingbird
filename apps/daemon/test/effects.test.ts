@@ -6,7 +6,7 @@ import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
 import { maskSource, maskSteps } from "../src/effects/masks.ts";
 import { measure } from "../src/inspect/scopes.ts";
-import { renderGraph } from "../src/mcp.ts";
+import { renderGraph } from "../src/render/graph.ts";
 
 test("effects are checked against the catalog", () => {
   expect(checkEffects([{ name: "color", exposure: 1 }], "fx")).toEqual([

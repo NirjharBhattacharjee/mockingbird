@@ -4,8 +4,8 @@
 import { expect, test } from "bun:test";
 import { parseSrt, toSrt } from "@mockingbird/captions";
 import { wordCaptions } from "../../src/captions/cues.ts";
-import { renderGraph, soundOf } from "../../src/mcp.ts";
 import { moving, seekClips, timeline } from "../../src/render/camera.ts";
+import { renderGraph, soundOf } from "../../src/render/graph.ts";
 import { mixGraph } from "../../src/render/mix.ts";
 
 type Clips = Parameters<typeof renderGraph>[0];

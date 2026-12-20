@@ -41,8 +41,6 @@ export const DOMAINS: Record<string, string[]> = {
 export const MCP_IMPORTERS = [
   "apps/daemon/src/mcp/tools.ts",
   "apps/daemon/test/characterize/cache.test.ts",
-  "apps/daemon/test/characterize/graphs.test.ts",
-  "apps/daemon/test/effects.test.ts",
   "apps/daemon/test/mcp.test.ts",
   "apps/daemon/test/track.test.ts",
 ];

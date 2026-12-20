@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { tempo } from "@mockingbird/audio";
 import {
   type CaptionStyle,
   type Cue,
@@ -31,15 +30,15 @@ import { cutCaptions } from "./captions/cues.ts";
 import { CAPTION_STYLE_SCHEMA } from "./captions/style.schema.ts";
 import { CAPTIONS_Y, lookCaptions } from "./captions/style.ts";
 import { fineClock } from "./clock.ts";
-import { type Ctx, EFFECTS, type Effect } from "./effects/catalog.ts";
-import { checkEffects, effectFilters, masked, pictureSteps } from "./effects/filters.ts";
+import { EFFECTS, type Effect } from "./effects/catalog.ts";
+import { checkEffects } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
 import { PLUGIN } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { copyKeys } from "./inspect/keys.ts";
-import { even, type Grid, probe, quoted, SQUARE } from "./inspect/probe.ts";
-import { along, type TrackPoint } from "./inspect/track.ts";
+import { type Grid, probe, SQUARE } from "./inspect/probe.ts";
+import type { TrackPoint } from "./inspect/track.ts";
 import { hit, trimCache } from "./install/cache.ts";
 import { findChrome } from "./install/chrome.ts";
 import { fontFaces } from "./install/fonts.ts";
@@ -50,8 +49,9 @@ import { needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
-import { fill, frame, moving, opened, seekClips, timeline } from "./render/camera.ts";
+import { opened, seekClips, timeline } from "./render/camera.ts";
 import { DUCK, type Duck, duckNote } from "./render/duck.ts";
+import { CAPTIONS, renderGraph, soundOf } from "./render/graph.ts";
 import {
   level,
   levelGains,
@@ -87,9 +87,6 @@ import {
 } from "./render/types.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
-/** The captions file's name in render's temp folder. */
-const CAPTIONS = "captions.srt";
-
 export { motion, motionHost };
 
 /** render's `ducking` input, each setting inside sidechaincompress's range. */
@@ -102,290 +99,6 @@ function duckFrom(given: unknown): Duck {
     release: within(d.release, 0.01, 9000, "ducking.release", DUCK.release),
   };
 }
-
-/** What SQUARE does to a width: down to an even number. */
-
-/**
- * The ffmpeg filter graph that joins `clips` in order, each its own input
- * (0, 1, …, from seekClips), cropped to `size`'s shape around its focus,
- * punched in by its zoom or moved by its moves, scaled to `size` and set to
- * `fps`, so clips from any sources join; or with `split`'s two areas stacked
- * into 1080x1920. Then,
- * over the picture: `inserts` (images or videos, the inputs after the
- * overlays), and `overlays` (text drawn as images, the inputs after the
- * clips), each for its stretch of the finished video in seconds, its middle
- * at `y` of the height. `burn` draws the captions in CAPTIONS over all of it,
- * at `captionsY`. `sounds` (the inputs after the inserts) are mixed under the
- * speech, the sound cut to the picture's length unless `whole`, and left
- * for `level` to bring to LUFS. `size` is the finished picture's, `WxH` (a
- * split's clips are brought to it before their areas are taken). A `silent`
- * clip's sound is silence; an `sdr` clip's picture goes through those filters first. Ends in [v], and [a] if there's sound.
- */
-/**
- * Clip `i`'s sound as the render hears it, from input `i`: its own stretch
- * (a J or L cut's), its speed and its sound effects. speechGain measures
- * this, so a `gain` effect (a project's `level`) isn't lifted twice.
- */
-export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
-  const start = opened(clip).from;
-  const heard = clip.sound ?? clip;
-  // A piece that reads its picture past `to` still ends its sound there.
-  const acut =
-    clip.sound || clip.spare
-      ? `atrim=start=${heard.from - start}:duration=${heard.to - heard.from},`
-      : "";
-  const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
-  const fx = effectFilters(clip.effects, ctx).audio;
-  return `[${i}:a]${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
-}
-
-export function renderGraph(
-  clips: Shaped[],
-  {
-    audio,
-    size = "1920x1080",
-    fps,
-    split,
-    burn = false,
-    captionsY = CAPTIONS_Y,
-    overlays = [],
-    inserts = [],
-    sounds = [],
-    whole = false,
-    gain = 0,
-    adjust = [],
-  }: {
-    audio: boolean;
-    size?: string;
-    fps: number;
-    split?: { top: Area; bottom: Area };
-    burn?: boolean;
-    captionsY?: number;
-    overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean })[];
-    inserts?: (Omit<Cue, "text"> & Look & { sdr?: string })[];
-    /** Adjustment layers: effects on everything under the text for a stretch (#198). */
-    adjust?: (Omit<Cue, "text"> & { effects: Effect[] })[];
-    sounds?: Sound[];
-    whole?: boolean;
-    /** The speech's gain in dB before sounds are mixed under it: see mixGraph. */
-    gain?: number;
-  },
-): string {
-  const out = split ? "1080x1920" : size;
-  // Transitions overlap clips with xfade, which needs every input on one timebase.
-  const chained = clips.some((c, i) => i > 0 && c.transition);
-  // A J or L cut makes a clip's sound longer or shorter than its picture, so they're joined apart.
-  const apart = clips.some((c) => c.sound);
-  // A split takes its areas from the whole picture, so its clips aren't framed
-  // one by one, only brought to one size if they're from different sources.
-  const parts = clips.map((clip, i) => {
-    const speed = clip.speed && clip.speed !== 1 ? `,setpts=PTS/${clip.speed}` : "";
-    // Slow motion made of new frames, not repeats (#200): motion-compensated, after the
-    // framing so it works on the finished size, before fps would repeat frames.
-    const rate = clip.effects?.some((e) => e.name === "interpolate")
-      ? `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,fps=${fps}`
-      : `fps=${fps}${clip.frames ? `,trim=end_frame=${clip.frames}` : ""}`;
-    const look =
-      split || !clip.moves?.length
-        ? `${frame(split ? { from: 0, to: 0 } : clip, size)},${rate}`
-        : `,${rate},${moving(clip, size, fps)}`;
-    const tb = chained ? `,settb=1/${fps}` : "";
-    // The input opens the picture's and the sound's stretches together; each takes its own.
-    const start = opened(clip).from;
-    const cut = clip.sound
-      ? `trim=start=${clip.from - start}:duration=${clip.to - clip.from},`
-      : "";
-    const [width, height] = size.split("x").map(Number) as [number, number];
-    const ctx = { width, height, fps, length: lengthOf(clip), speed: clip.speed ?? 1 };
-    const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });
-    // A subject mask's video goes through the clip's own speed and framing, so
-    // it stays on the person through a crop, a punch-in or a move (#260).
-    const effects = (clip.effects ?? []).map((e) => {
-      const m = e.mask as Mask | undefined;
-      if (m?.shape !== "subject" || !m.file) return e;
-      // Back to the source's shape first (MODNet's sides are multiples of 32, a
-      // slightly different one), 540 high: the framing scales it from there.
-      const [sw = 16, sh = 9] = (m.size ?? "").split("x").map(Number);
-      const back = m.size ? `,scale=${even((540 * sw) / sh)}:540` : "";
-      const source = `movie=filename=${quoted(m.file)}${back},setpts=PTS-STARTPTS${speed},setsar=1${look},tpad=stop_mode=clone:stop_duration=1,trim=duration=${ctx.length}`;
-      return { ...e, mask: { ...m, source } };
-    });
-    const head = `[${i}:v]${clip.sdr ? `${clip.sdr},` : ""}${cut}setpts=PTS-STARTPTS${speed},${SQUARE}${look}`;
-    // A masked effect needs labels of its own (#198); the rest stay one chain.
-    const v = masked(clip.effects)
-      ? [
-          `${head}[b${i}]`,
-          ...pictureSteps(effects, `[b${i}]`, `[e${i}]`, ctx, `c${i}`),
-          `[e${i}]${tb ? tb.slice(1) : "null"}[v${i}]`,
-        ].join(";")
-      : `${head}${fx.video ? `,${fx.video}` : ""}${tb}[v${i}]`;
-    if (!audio) return v;
-    const heard = clip.sound ?? clip;
-    const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${(heard.to - heard.from) / (clip.speed ?? 1)}[a${i}]`
-      : `${soundOf(clip, i, ctx)}[a${i}]`;
-    return `${v};${a}`;
-  });
-  const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
-  const joined = chained
-    ? chain(clips, audio, fps)
-    : apart
-      ? [
-          `${clips.map((_, i) => `[v${i}]`).join("")}concat=n=${clips.length}:v=1:a=0[joined]`,
-          ...(audio
-            ? [`${clips.map((_, i) => `[a${i}]`).join("")}concat=n=${clips.length}:v=0:a=1[speech]`]
-            : []),
-        ].join(";")
-      : `${inputs}concat=n=${clips.length}:v=1:a=${audio ? 1 : 0}[joined]${audio ? "[speech]" : ""}`;
-  const stacked = split && [
-    "[joined]split[upper][lower]",
-    `[upper]${fill(split.top, "1080x960")}[top]`,
-    `[lower]${fill(split.bottom, "1080x960")}[bottom]`,
-    "[top][bottom]vstack,setsar=1[stacked]",
-  ];
-  const base = stacked ? "[stacked]" : "[joined]";
-  // Inserts go under the text, so captions stay readable over b-roll, and
-  // adjustment layers between them, so they change the inserts too (#198).
-  const [W, H] = out.split("x").map(Number) as [number, number];
-  type Layer = {
-    start: number;
-    end: number;
-    y?: number;
-    held?: boolean;
-    input: number;
-    kind: string;
-    sdr?: string;
-  } & Look;
-  const layers: Layer[] = [
-    ...inserts.map((cue, i) => ({
-      ...cue,
-      y: 0,
-      input: clips.length + overlays.length + i,
-      kind: "insert",
-    })),
-    ...adjust.map((a) => ({ ...a, input: -1, kind: "adjust" })),
-    ...overlays.map((cue, i) => ({ ...cue, input: clips.length + i, kind: "text" })),
-  ];
-  const label = (i: number) => (i < layers.length ? `[c${i}]` : burn ? "[laid]" : "[v]");
-  const laid = layers.flatMap((layer, i) => {
-    const { start, end, y = CAPTIONS_Y, input, kind } = layer;
-    const when = `enable='gte(t,${start})*lt(t,${end})'`;
-    if (kind === "text") {
-      const at = `main_h*${y}-overlay_h/2`;
-      // A text stops at the top and bottom, as its picture does at the sides (#396).
-      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=${layer.held ? `'max(0,min(main_h-overlay_h,${at}))'` : at}:${when}${label(i + 1)}`;
-    }
-    const ctx = { width: W, height: H, fps, length: end - start };
-    if (kind === "adjust") {
-      // Its stretch of everything under it, through its effects, laid back over it. Blank frames
-      // before it stop overlay queueing (#290); one after it, or overlay drops its last frame.
-      const skip = Math.ceil(start * fps - 1e-6);
-      return [
-        `${label(i)}split[ak${i}][ae${i}]`,
-        `[ae${i}]trim=start_frame=${skip}:end=${end},setpts=PTS-STARTPTS[ar${i}]`,
-        ...pictureSteps(layer.effects ?? [], `[ar${i}]`, `[ag${i}]`, ctx, `a${i}`),
-        `[ag${i}]tpad=start=${skip}:stop=1[ad${i}]`,
-        `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
-      ];
-    }
-    const { box, blend, effects = [], moves, trimmed = 0, drawnFrom = 0 } = layer;
-    // HDR b-roll is brought to SDR like the clips under it (#252).
-    const sdr = layer.sdr ? `${layer.sdr},` : "";
-    // A trim hid its start: it plays on from there (#645). A box's `path` was moved by the trim.
-    const skip = Math.round((trimmed - drawnFrom) * 1000) / 1000;
-    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start}`;
-    if (!box && !blend && !effects.length && !moves?.length) {
-      // Its own first frame lands at `start`; once it runs out, the picture underneath shows again.
-      const shaped = `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS+${start}/TB,${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1[i${i}]`;
-      return [shaped, `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`];
-    }
-    // A box is a picture in the picture: the insert filled to the box, laid at its corner.
-    const shape = box ? `${evenSize(box.w * W)}x${evenSize(box.h * H)}` : out;
-    const [bw, bh] = shape.split("x").map(Number) as [number, number];
-    const moved = moves?.length
-      ? `,${moving({ from: 0, to: end - start, moves }, shape, fps, trimmed)}`
-      : "";
-    const steps = [
-      `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS,fps=${fps},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
-      ...pictureSteps(effects, `[ib${i}]`, `[ie${i}]`, { ...ctx, width: bw, height: bh }, `i${i}`),
-      `[ie${i}]setpts=PTS+${start}/TB[i${i}]`,
-    ];
-    if (blend && blend !== "normal") {
-      // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue.
-      return [
-        ...steps,
-        `${label(i)}format=gbrp[ig${i}]`,
-        `[i${i}]format=gbrp[ih${i}]`,
-        `[ig${i}][ih${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p${label(i + 1)}`,
-      ];
-    }
-    const at = box?.path?.length
-      ? `x='${along(box.path, "x", `(t-${start})`, W)}':y='${along(box.path, "y", `(t-${start})`, H)}':`
-      : box
-        ? `x=${Math.round(box.x * W)}:y=${Math.round(box.y * H)}:`
-        : "";
-    return [...steps, `${label(i)}[i${i}]overlay=${at}eof_action=pass:${when}${label(i + 1)}`];
-  });
-  // libass's captions go on last, over the inserts like the images. An .srt is
-  // laid out 288 lines high: its bottom margin puts the line's middle near captionsY.
-  // ffmpeg runs in the folder that holds it, so no path needs escaping in the graph.
-  const margin = Math.max(0, Math.round((1 - captionsY) * 288 - 10));
-  const burnt = burn
-    ? [`[laid]subtitles=filename=${CAPTIONS}:force_style='Alignment=2,MarginV=${margin}'[v]`]
-    : [];
-  const { length } = timeline(clips);
-  return [
-    ...parts,
-    joined,
-    ...(stacked || []),
-    `${base}null${label(0)}`,
-    ...laid,
-    ...burnt,
-    ...mixGraph(sounds, {
-      speech: audio,
-      length,
-      first: clips.length + overlays.length + inserts.length,
-      whole,
-      gain,
-    }),
-  ].join(";");
-}
-
-/**
- * The clips [v0], [v1], … joined one after another into [joined], and their
- * sounds [a0], [a1], … into [speech]: by concat, or by xfade and acrossfade
- * where a clip comes in with a transition, starting that long before the
- * clip ahead of it ends. Picture and sound are joined apart, since a J or L
- * cut makes a clip's sound longer or shorter than its picture.
- */
-function chain(clips: Clip[], audio: boolean, fps: number): string {
-  const steps: string[] = [];
-  let [v, a] = ["[v0]", "[a0]"];
-  let length = lengthOf(clips[0] as Clip);
-  clips.slice(1).forEach((c, k) => {
-    const i = k + 1;
-    const last = i === clips.length - 1;
-    const [nv, na] = last ? ["[joined]", "[speech]"] : [`[jv${i}]`, `[ja${i}]`];
-    const t = c.transition;
-    if (t) {
-      steps.push(
-        `${v}[v${i}]xfade=transition=${t.type}:duration=${t.duration}:offset=${(length - t.duration).toFixed(6)}${nv}`,
-      );
-      if (audio) steps.push(`${a}[a${i}]acrossfade=d=${t.duration}${na}`);
-      length += lengthOf(c) - t.duration;
-    } else {
-      // concat's timebase isn't xfade's: set it back.
-      steps.push(`${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`);
-      if (audio) steps.push(`${a}[a${i}]concat=n=2:v=0:a=1${na}`);
-      length += lengthOf(c);
-    }
-    [v, a] = [nv, na];
-  });
-  return steps.join(";");
-}
-
-/** A size in pixels rounded to an even number, at least 2. */
-const evenSize = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /**
  * The most clips one ffmpeg opens at once. Each is an input with its own
@@ -716,6 +429,7 @@ const ENGINE = createHash("sha256")
   .update(readFileSync(join(import.meta.dir, "captions/burn.ts")))
   .update(readFileSync(join(import.meta.dir, "captions/style.ts")))
   .update(readFileSync(join(import.meta.dir, "render/camera.ts")))
+  .update(readFileSync(join(import.meta.dir, "render/graph.ts")))
   .update(readFileSync(join(import.meta.dir, "render/types.ts")))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions", import.meta.dir)))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions/page", import.meta.dir)))

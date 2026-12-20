@@ -7,7 +7,8 @@ import { excerpt } from "@mockingbird/timeline/excerpt";
 import { pictureSteps } from "../src/effects/filters.ts";
 import { maskSteps } from "../src/effects/masks.ts";
 import { along, follow, table } from "../src/inspect/track.ts";
-import { overlays, renderGraph } from "../src/mcp.ts";
+import { overlays } from "../src/mcp.ts";
+import { renderGraph } from "../src/render/graph.ts";
 
 test("track follows a textured square across noisy frames (#200)", async () => {
   const [W, H] = [160, 90];
