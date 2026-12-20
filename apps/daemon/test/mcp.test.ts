@@ -15,46 +15,11 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
-import {
-  CLIPS_PER_PASS,
-  moving,
-  pieces,
-  renderGraph,
-  seekClips,
-  segments,
-  soundOf,
-  tempo,
-  timeline,
-} from "../src/mcp.ts";
+import { CLIPS_PER_PASS, pieces, renderGraph, segments, soundOf } from "../src/mcp.ts";
+import { seekClips } from "../src/render/camera.ts";
 import { mixGraph } from "../src/render/mix.ts";
 import { mockingbirdHome } from "../src/runtime.ts";
 import { sourceWords } from "../src/transcript/words.ts";
-
-test("each clip is its own input, opened at its start and read for its length", () => {
-  expect(
-    seekClips("/v.mp4", [
-      { from: 1, to: 2.5 },
-      { from: 10, to: 12 },
-    ]),
-  ).toEqual([
-    "-hwaccel",
-    "auto",
-    "-ss",
-    "1",
-    "-t",
-    "1.5",
-    "-i",
-    "/v.mp4",
-    "-hwaccel",
-    "auto",
-    "-ss",
-    "10",
-    "-t",
-    "2",
-    "-i",
-    "/v.mp4",
-  ]);
-});
 
 /** A crop to the whole of a 16:9 picture: what framing a clip to 16:9 does without a zoom. */
 const FULL =
@@ -166,21 +131,6 @@ test("renderGraph adds no colour label of its own (#252)", () => {
   expect(graph).not.toContain("setparams");
 });
 
-test("speed and transitions set where each clip starts and how long the cut is", () => {
-  expect(
-    timeline([
-      { from: 0, to: 4 },
-      { from: 10, to: 18, speed: 2, transition: { type: "fade", duration: 0.5 } },
-      { from: 0, to: 1, speed: 0.5 },
-    ]),
-  ).toEqual({ starts: [0, 3.5, 7.5], length: 9.5 });
-  // atempo takes 0.5-2 a step.
-  expect(tempo(2)).toBe("atempo=2");
-  expect(tempo(4)).toBe("atempo=2,atempo=2");
-  expect(tempo(0.25)).toBe("atempo=0.5,atempo=0.5");
-  expect(tempo(1.5)).toBe("atempo=1.5");
-});
-
 test("a transition joins clips with xfade and acrossfade on one timebase, the rest with concat", () => {
   const graph = renderGraph(
     [
@@ -219,17 +169,6 @@ test("a J cut opens the clip early enough for its sound, and joins picture and s
   expect(graph).toContain("[1:a]atrim=start=0:duration=4.5,asetpts=PTS-STARTPTS[a1]");
   expect(graph).toContain("[0:a]atrim=start=0:duration=3,asetpts=PTS-STARTPTS[a0]");
   expect(graph).toContain("[v0][v1]concat=n=2:v=1:a=0[joined];[a0][a1]concat=n=2:v=0:a=1[speech]");
-});
-
-test("moves frame each frame with perspective, eased between them", () => {
-  const filter = moving(
-    { from: 0, to: 4, zoom: 1, moves: [{ at: 2, zoom: 1.5, focus: { x: 0.3, y: 0.5 } }] },
-    "1080x1920",
-    30,
-  );
-  expect(filter).toStartWith("perspective=x0='clip(if(lt((in/30),2),(0.5+-0.2*");
-  expect(filter).toContain("(min(W,H*9/16)/if(lt((in/30),2),(1+0.5*(clip(((in/30)-0)/2,0,1)*");
-  expect(filter).toEndWith(":interpolation=linear:eval=frame,scale=1080:1920,setsar=1");
 });
 
 test("a split stacks two areas of the picture into 1080x1920", () => {
