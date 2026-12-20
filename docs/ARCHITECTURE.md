@@ -426,7 +426,7 @@ Chrome download only warns, since transcribe and render work without it.
 mockingbird/
 ├── apps/
 │   ├── daemon/src/          the engine (the name predates the pivot)
-│   │   ├── cli.ts · install/   every command · the install report (`status`), `models pull` and the pinned downloads
+│   │   ├── cli.ts · install/   every command · the install report (`status`), `mockingbird models`, `models pull` and the pinned downloads
 │   │   ├── mcp/ · mcp.ts · screen/   the MCP server · the tools not yet moved · screen recording
 │   │   ├── inspect/         `frames`, `scenes`, `scopes`, `pauses`, `measure`, `audio_stats`, `sync`, `track`
 │   │   ├── transcript/      `transcribe`, `dictionary_list`, `dictionary_add`; the word cache; `mockingbird dictionary`
@@ -435,7 +435,6 @@ mockingbird/
 │   │   ├── motion/runner.ts   runs a motion script or page in its own process
 │   │   ├── transcribe.ts    `mockingbird transcribe`
 │   │   ├── record.ts        `mockingbird record`, the mic through ffmpeg
-│   │   ├── models.ts        `mockingbird models` and `models use`
 │   │   ├── runtime.ts       model lookup, VAD + whisper-server startup
 │   │   ├── setup.ts         `mockingbird setup` and `doctor`
 │   │   ├── agents.ts        the coding agents' MCP configs, read and added to

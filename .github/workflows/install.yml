@@ -9,7 +9,7 @@ on:
     paths:
       - scripts/install.sh
       - scripts/install.ps1
-      - apps/daemon/src/models.ts
+      - apps/daemon/src/install/models-command.ts
       - apps/daemon/src/install/chrome.ts
       - apps/daemon/src/install/download.ts
       - apps/daemon/src/install/fonts.ts

@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { ModelFile } from "./install/download.ts";
 import {
   ASR_MODEL_SETTING,
   DEFAULT_ASR_MODEL,
@@ -12,8 +11,8 @@ import {
   savedModelFor,
   spokenLanguage,
   WHISPER_LANGUAGES,
-} from "./runtime.ts";
-import { withStore } from "./transcript/dictionary.ts";
+} from "../runtime.ts";
+import type { ModelFile } from "./download.ts";
 
 export type ModelsDeps = {
   home?: string;
@@ -23,6 +22,17 @@ export type ModelsDeps = {
   log?: (message: string) => void;
   env?: Record<string, string | undefined>;
 };
+
+/**
+ * Saves a setting in data.db. install/ can't open the store, so cli.ts
+ * passes this in, as it does the dictionary count for `status` (#723).
+ */
+export type SaveSetting = (
+  key: string,
+  value: string | undefined,
+  home: string,
+  log: (message: string) => void,
+) => void;
 
 export const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
@@ -157,7 +167,10 @@ export async function resolveModel(
  * `mockingbird models` lists the Whisper models; `models use <file>` picks
  * the one transcription uses, and `models use --default` goes back.
  */
-export function modelsCommand(args: string[], deps: ModelsDeps = {}): number {
+export function modelsCommand(
+  args: string[],
+  deps: ModelsDeps & { saveSetting: SaveSetting },
+): number {
   const env = deps.env ?? process.env;
   const home = deps.home ?? mockingbirdHome(env);
   const out = deps.out ?? ((l: string) => console.log(l));
@@ -215,7 +228,7 @@ export function modelsCommand(args: string[], deps: ModelsDeps = {}): number {
     model = choice;
   }
   const key = language ? `${ASR_MODEL_SETTING}.${language}` : ASR_MODEL_SETTING;
-  withStore((store) => store.setSetting(key, model), home, log);
+  deps.saveSetting(key, model, home, log);
   log(
     language
       ? `transcription model for ${language}: ${model ?? "the one for every language"}`
