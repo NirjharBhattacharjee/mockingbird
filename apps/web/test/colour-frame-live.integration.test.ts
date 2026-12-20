@@ -156,25 +156,43 @@ const paused = async (page: Page) => {
 };
 
 /**
- * The live view read while it plays, against the render's frame of the same moment. While it
- * plays, the video's `currentTime` runs a few frames ahead of the frame `texImage2D` uploaded
- * (normal for an HTMLVideoElement, and well inside the page's own 0.25 s drift allowance), so
- * the canvas can be a frame or two off `dataset.at`. With the focus moving that's 5 in 255 a
- * frame: the nearest of the render's frames within three either side stands for it. A wrong
- * framing is still tens off.
+ * The live view read while it plays, twice. Against the render's frame of the same moment: with
+ * the focus moving a frame is 3 to 5 in 255, and the live view's framing sits a frame behind
+ * the render's, even paused (measured 3.7 to 7 at best, on this Mac): the nearest of the render's
+ * frames from two before to the same stands for it, and a wrong framing is still tens off.
+ * And against itself, which is exact (#773): the frame `dataset.at` says, read again after a
+ * seek to it, is the frame read while playing. A `data-at` that ran ahead of the canvas, as
+ * `currentTime` does, is a frame of focus off (2 to 6 in 255 on the old page).
  */
 const FPS = 30;
 const liveDiff = async (page: Page) => {
   await page.eval(`document.querySelector("video").currentTime = 1`);
   await page.until(`${LIVE}?.dataset.at === "1.00"`, 20_000);
   await page.eval(`document.querySelector("video").play()`);
-  await page.until(`Number(${LIVE}.dataset.at) > 2.5`, 10_000);
-  const { at, rgb } = await pixels(page, "canvas[data-live]");
+  let render = 0;
+  let exact = 0;
+  for (const from of [1.5, 2, 2.5]) {
+    await page.until(`Number(${LIVE}.dataset.at) > ${from}`, 10_000);
+    const { at, rgb } = await pixels(page, "canvas[data-live]");
+    await page.eval(`document.querySelector("video").pause()`);
+    const frame = Math.round(at * FPS);
+    if (!render) {
+      const near = [-2, -1, 0].map((k) =>
+        meanDiff(rgb, small(["-i", draft()], `select=eq(n\\,${Math.max(0, frame + k)})`)),
+      );
+      render = Math.min(...near);
+    }
+    // Away, then back to that frame (a quarter in, so the seek lands on it), to be drawn from a seek.
+    await page.eval(`document.querySelector("video").currentTime = 0.2`);
+    await page.until(`${LIVE}.dataset.at === "0.20"`, 20_000);
+    await page.eval(`document.querySelector("video").currentTime = ${(frame + 0.25) / FPS}`);
+    await page.until(`${LIVE}.dataset.at === "${(frame / FPS).toFixed(2)}"`, 20_000);
+    const again = await pixels(page, "canvas[data-live]");
+    exact = Math.max(exact, meanDiff(rgb, again.rgb));
+    await page.eval(`document.querySelector("video").play()`);
+  }
   await page.eval(`document.querySelector("video").pause()`);
-  const near = [-3, -2, -1, 0, 1, 2, 3].map((k) =>
-    meanDiff(rgb, small(["-ss", String(Math.max(0, at + k / FPS)), "-i", draft()])),
-  );
-  return Math.min(...near);
+  return { render, exact };
 };
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against the render", () => {
@@ -263,7 +281,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
         `document.querySelector("video").videoHeight > document.querySelector("video").videoWidth`,
       );
       diffs.movesStill = await stillDiff(page, "moves-still");
-      diffs.movesLive = await liveDiff(page);
+      const moving = await liveDiff(page);
+      diffs.movesLive = moving.render;
+      diffs.movesExact = moving.exact;
 
       // 4. A split: the bars' left half on top, their right half under it.
       edit(projectFile(), [
@@ -275,7 +295,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await reload(page);
       await renderDraft(page);
       diffs.splitStill = await stillDiff(page, "split-still");
-      diffs.splitLive = await liveDiff(page);
+      diffs.splitLive = (await liveDiff(page)).render;
     } finally {
       for (const [k, v] of Object.entries(diffs)) {
         console.log(`colour vs render, ${k}: mean difference ${v.toFixed(2)} in 255`);
@@ -289,6 +309,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
     expect(diffs.matrix).toBeLessThan(4);
     // The fix (#639): the pinned Chrome follows a `colr` box, and the live view turns that back.
     expect(diffs.boxed).toBeLessThan(1.5);
+    // The same frame read twice: the same pixels but for the LUT's rounding.
+    expect(diffs.movesExact).toBeLessThan(0.5);
     for (const k of ["movesStill", "movesLive", "splitStill", "splitLive"]) {
       expect(diffs[k]).toBeLessThan(15);
     }
