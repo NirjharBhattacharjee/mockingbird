@@ -22,6 +22,17 @@ const press = (page: Page, init: string) =>
   );
 const alt = (page: Page, n: number) =>
   press(page, `{ altKey: true, key: "${n}", code: "Digit${n}" }`);
+/**
+ * Alt+n, pressed again until `name` is picked. The first press can land before the side panel's
+ * key handler is on (it did on a Windows runner, #750); Alt+n picks the same tab however often.
+ */
+const altUntil = async (page: Page, n: number, name: string) => {
+  for (const end = Date.now() + 10_000; ; await Bun.sleep(100)) {
+    await alt(page, n);
+    if ((await page.eval<string>(PICKED)) === name) return;
+    if (Date.now() > end) throw new Error(`Alt+${n} never picked ${name}`);
+  }
+};
 const mod = (letter: string) =>
   `{ key: "${letter}", ...(/Mac/.test(navigator.userAgent) ? { metaKey: true } : { ctrlKey: true }) }`;
 
@@ -134,8 +145,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("tabs in the side panel an
   test("from the keyboard: the picker's keys, Escape, Alt+digits and closing the last tab", async () => {
     const page = await open();
     // Alt+2 picks Review, Alt+1 Video; Alt+9 has no tab and does nothing.
-    await alt(page, 2);
-    await page.until(`${PICKED} === "Review"`);
+    await altUntil(page, 2, "Review");
     await alt(page, 1);
     await page.until(`${PICKED} === "Video"`);
     await alt(page, 9);
