@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { clipWords } from "../src/transcript/clips.ts";
+import { clipWords, spans } from "../src/transcript/clips.ts";
 import { moreLine, transcribe } from "../src/transcript/transcribe.ts";
 
 const hello = join(import.meta.dir, "../../../bench/fixtures/hello.wav");
@@ -103,4 +103,21 @@ describe.skipIf(!Bun.which("ffmpeg"))("ranges through ffmpeg (needs ffmpeg)", ()
       for (const d of decodes) expect(d).toMatch(/-to \d/);
     }, 120_000);
   });
+});
+
+test("clips whose padded stretches overlap are transcribed as one stretch", () => {
+  expect(
+    spans([
+      { from: 30, to: 31 },
+      { from: 1, to: 3 },
+      { from: 4, to: 6 },
+      // Used twice in the edit, heard once.
+      { from: 4, to: 6 },
+      { from: 12, to: 13 },
+    ]),
+  ).toEqual([
+    { from: 0, to: 8 },
+    { from: 10, to: 15 },
+    { from: 28, to: 33 },
+  ]);
 });
