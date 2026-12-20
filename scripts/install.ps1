@@ -118,7 +118,7 @@ Push-Location $dir
 try {
   if ($contributor) { Run $bun install } else { Run $bun install --frozen-lockfile }
   Done "dependencies"
-  # The models, and whisper-server: pinned and sha256-checked (apps/daemon/src/models.ts).
+  # The models, and whisper-server: pinned and sha256-checked (apps/daemon/src/install/download.ts).
   Run $bun apps/daemon/src/cli.ts models pull
   Done "models and whisper-server"
   # The headless Chrome that captions and motion graphics draw in, and its

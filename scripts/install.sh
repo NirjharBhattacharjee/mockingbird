@@ -337,7 +337,7 @@ main() {
   await dependencies $!
   done_ "dependencies"
 
-  # The models (pinned and sha256-checked; see apps/daemon/src/models.ts) and
+  # The models (pinned and sha256-checked; see apps/daemon/src/install/download.ts) and
   # the command, again together. Anything already downloaded is skipped.
   local cli="$dir/apps/cli/mockingbird"
   rm -f "$cli"
