@@ -236,12 +236,15 @@ export function useLive(
     for (const ev of ["loadeddata", "seeked"]) video.addEventListener(ev, draw);
     // A seek's frame can be presented before `seeked` or after it: only what's presented after
     // this counts, and until it is, `currentTime` (paused, exact to within the frame) stands in.
-    video.addEventListener("seeking", () => {
-      s.current.media = undefined;
-    });
-    video.addEventListener("error", () => setReady(false));
+    // A new file (`loadstart`) starts over the same way: the old file's last time isn't this one's.
     s.current = { view, video };
     const st = s.current;
+    for (const ev of ["loadstart", "seeking"]) {
+      video.addEventListener(ev, () => {
+        st.media = undefined;
+      });
+    }
+    video.addEventListener("error", () => setReady(false));
     let next = 0;
     const track = (_now: number, m: VideoFrameCallbackMetadata) => {
       st.media = m.mediaTime;
