@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { captionStyle } from "@mockingbird/captions";
 import { compile, edit, load } from "@mockingbird/timeline";
-import { projectFonts, unloaded } from "../src/captions/burn.ts";
+import { captionFontWarning, projectFonts, unloaded } from "../src/captions/burn.ts";
+import { lookCaptions } from "../src/captions/style.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 
 /** A text placed anywhere, with its own size and font, drawn by render (#396). */
@@ -199,4 +201,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a placed text (integratio
     );
     expect(white(lost.split(" (")[0] as string, 3, [0.5, 0.9], size).wide).toBe(plain.wide);
   }, 240_000);
+});
+
+test("captions in a font that isn't downloaded are drawn anyway, with a warning (#276)", () => {
+  const saved = { home: process.env.MOCKINGBIRD_HOME, chrome: process.env.MOCKINGBIRD_CHROME };
+  process.env.MOCKINGBIRD_HOME = mkdtempSync(join(tmpdir(), "no-fonts-"));
+  process.env.MOCKINGBIRD_CHROME = process.execPath;
+  try {
+    const style = captionStyle("creator");
+    expect(captionFontWarning("1\n00:00:00,000 --> 00:00:01,000\nhi", style)).toMatch(
+      /Montserrat, isn't downloaded.*models pull chrome/,
+    );
+    expect(captionFontWarning(undefined, style)).toBe("");
+  } finally {
+    for (const [k, v] of [
+      ["MOCKINGBIRD_HOME", saved.home],
+      ["MOCKINGBIRD_CHROME", saved.chrome],
+    ] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test("a caption style with a look takes that style's font and accent (#276)", () => {
+  // art-deco's title is Montserrat, a caption font; its accent is gold.
+  expect(lookCaptions({ look: "art-deco", preset: "creator" })).toMatchObject({
+    preset: "creator",
+    font: "Montserrat",
+    active: expect.stringMatching(/^#[0-9a-f]{6}$/),
+  });
+  // A field given still wins.
+  expect(lookCaptions({ look: "art-deco", font: "Anton" })).toMatchObject({ font: "Anton" });
+  expect(() => lookCaptions({ look: "no-such-style" })).toThrow('no style "no-such-style"');
+  // comic's accent is near black, which would vanish on the outline: the preset's stays.
+  expect(lookCaptions({ look: "comic", preset: "creator" })).not.toHaveProperty("active");
+  expect(lookCaptions("creator")).toBe("creator");
+  // pill keeps its dark word and takes the accent behind it; subtitle lights nothing.
+  const pill = lookCaptions({ look: "art-deco", preset: "pill" });
+  expect(pill).toMatchObject({ pill: expect.stringMatching(/^#[0-9a-f]{6}$/) });
+  expect(pill).not.toHaveProperty("active");
+  expect(lookCaptions({ look: "art-deco", preset: "subtitle" })).not.toHaveProperty("active");
 });
