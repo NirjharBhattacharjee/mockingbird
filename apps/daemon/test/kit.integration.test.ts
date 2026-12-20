@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
-import { findChrome, fontFaces } from "../src/models.ts";
+import { findChrome } from "../src/install/chrome.ts";
+import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL } from "../src/motion/kit.ts";
 
 /**

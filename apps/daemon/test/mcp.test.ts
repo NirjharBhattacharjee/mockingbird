@@ -19,6 +19,7 @@ import { captionFontWarning } from "../src/captions/burn.ts";
 import { lookCaptions } from "../src/captions/style.ts";
 import { fineClock } from "../src/clock.ts";
 import { parseScenes } from "../src/inspect/scenes.ts";
+import { findChrome } from "../src/install/chrome.ts";
 import { handle, PROMPTS } from "../src/mcp/server.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import {
@@ -32,7 +33,6 @@ import {
   tempo,
   timeline,
 } from "../src/mcp.ts";
-import { findChrome } from "../src/models.ts";
 import { KIT_URL, STYLES_URL, THREE_ADDONS_URL, THREE_URL, withKit } from "../src/motion/kit.ts";
 import { buildLook, LOOK_BOARD } from "../src/motion/look.ts";
 import { boardFrom } from "../src/motion/motion.schema.ts";

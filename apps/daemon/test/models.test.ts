@@ -12,22 +12,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHROME_VERSION, findChrome, pinnedChrome, pullChrome } from "../src/install/chrome.ts";
 import {
-  CHROME_VERSION,
-  findChrome,
-  listModels,
   MODEL_FILES,
   type ModelFile,
-  modelsCommand,
-  pinnedChrome,
   progressLine,
-  pullChrome,
   pullFile,
   pullModels,
-  resolveModel,
   sha256Of,
-  speechName,
-} from "../src/models.ts";
+} from "../src/install/download.ts";
+import { listModels, modelsCommand, resolveModel, speechName } from "../src/models.ts";
 import { DEFAULT_ASR_MODEL, savedModelFor } from "../src/runtime.ts";
 
 /** Where pullFile keeps an unfinished download of `model`: named for its checksum. */

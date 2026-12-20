@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml, screenOptions, screenPage } from "@mockingbird/motion";
+import { findChrome } from "../../src/install/chrome.ts";
 import { mcpTools } from "../../src/mcp/tools.ts";
-import { findChrome } from "../../src/models.ts";
 import { SCREEN_DEFAULTS } from "../../src/screen/look.ts";
 import { normalizeRecording } from "../../src/screen/render.ts";
 

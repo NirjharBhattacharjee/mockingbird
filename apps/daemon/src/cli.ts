@@ -1,9 +1,12 @@
 import { join } from "node:path";
 import { bakeInto } from "@mockingbird/grade/bake";
+import { pullChrome } from "./install/chrome.ts";
+import { MODNET_FILE, pullModels } from "./install/download.ts";
 import { pullOne, pullWithProgress } from "./install/pull.ts";
 import { installStatus, printStatus } from "./install/status.ts";
+import { pullWhisper } from "./install/whisper.ts";
 import { serve } from "./mcp/server.ts";
-import { MODNET_FILE, modelsCommand, pullChrome, pullModels, pullWhisper } from "./models.ts";
+import { modelsCommand } from "./models.ts";
 import { main as recordMain } from "./record.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { doctor, setup } from "./setup.ts";

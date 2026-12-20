@@ -5,7 +5,8 @@ import { noNetwork } from "@mockingbird/motion/sandbox";
 import { clock } from "../clock.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { probe } from "../inspect/probe.ts";
-import { findChrome, fontFaces } from "../models.ts";
+import { findChrome } from "../install/chrome.ts";
+import { fontFaces } from "../install/fonts.ts";
 import { notDraft, requireFile } from "../runtime.ts";
 import { withKit } from "./kit.ts";
 

@@ -4,7 +4,7 @@ mockingbird ships one third-party file in this repository, three.js (below),
 and has code ported from color-grade-ai (below).
 `mockingbird models pull` and `models pull chrome` download the rest to
 `~/.mockingbird/` when you run them, each pinned and checked against its
-sha256 (`apps/daemon/src/models.ts`).
+sha256 (`apps/daemon/src/install/`).
 
 ## Fonts
 

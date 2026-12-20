@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import { probe } from "../src/inspect/probe.ts";
+import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import type { Call } from "../src/mcp/types.ts";
-import { findChrome } from "../src/models.ts";
 
 /** `render` says how far it is (#567), and a long clip renders in pieces an edit can reuse. */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integration)", () => {
