@@ -250,7 +250,7 @@ When nothing is drawn over the picture and every clip plays as recorded,
 output's size and rate, and encodes only around each cut and the zoomed
 clips. A long-form edit of 35 s clips rendered 4.6x faster this way, and
 the copied frames are the source's, untouched
-([ARCHITECTURE.md](./ARCHITECTURE.md#7-rendering)).
+([RENDER.md](./RENDER.md)).
 
 ### The segment cache
 
@@ -261,7 +261,7 @@ result says how many were reused (`26 of 28 segments reused`). A segment is
 keyed by its clips and their sources, the captions, texts and inserts over
 it, the look and the engine's code, so a changed source file, word or engine
 renders it again. On the 6.5-minute v2 edit, changing one text took 16.4 s
-instead of about 75 s ([ARCHITECTURE.md](./ARCHITECTURE.md#7-rendering)).
+instead of about 75 s ([RENDER.md](./RENDER.md)).
 Deleting the folder is safe.
 
 ### Drafts

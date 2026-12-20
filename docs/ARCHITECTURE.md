@@ -18,6 +18,7 @@ injection, the cleanup model, the launchd agent) is in git:
 
 | Date | Change |
 |---|---|
+| 2026-12-20 | Rendering moved to [RENDER.md](./RENDER.md) (#713), unchanged but for the `pageClock` path (#749). |
 | 2026-12-13 | The grade (#538): a clip's colour is one `grade` effect, baked by `packages/grade` into one `.cube` from the camera's published log formula, used by `render`, `scopes` and the workspace's still alike; see [COLOUR.md](./COLOUR.md). |
 | 2026-12-08 | The workspace is allowed (#368): one UI served by the engine, a desktop shell on Electron that holds no editing logic, a server on this computer, and remote access the user turns on. Its design and rules are in [WORKSPACE.md](./WORKSPACE.md); its server, page and desktop window are built (#376 to #378). |
 | 2026-11-19 | Subject masks (#260): a mask's `shape: "subject"` is MODNet's matte of each frame, run on onnxruntime in a new `packages/matte` and fetched only by `models pull modnet` (26 MB, Apache-2.0). render makes it before the graph, caches it, and reads it back with `movie=` through the clip's own framing. |
@@ -41,7 +42,7 @@ injection, the cleanup model, the launchd agent) is in git:
 | 2026-11-06 | `render` copies the groups of pictures that need no change and encodes only the clip edges and reframed clips: 4.6x faster on a talk cut into 35 s clips, about 1.6x on the 96-clip v2 edit, with copied frames bit-identical to the source (#166). |
 | 2026-11-05 | Fonts ship with Chrome (#156): `models pull chrome` also downloads Inter, Charis SIL, JetBrains Mono and Noto for Bengali, Devanagari, Arabic, Hebrew, Thai, Tamil and CJK (OFL, pinned, [NOTICE.md](../NOTICE.md)); captions and pages use them by name, so a Bengali caption or a CJK title is drawn the same with or without the system's fonts. |
 | 2026-11-05 | A motion page can't reach the network on Linux or Windows either (#157): Chrome resolves no host name and sends the rest to a dead proxy, every request any tab makes is failed at the browser unless it's a file on this computer, and on Linux the runner starts in a network namespace where one can be made. Chrome is pinned for Linux x64 and Windows x64. |
-| 2026-11-05 | Which ffmpeg (#154): the system one, not a pinned LGPL build; VideoToolbox measured slower, bigger and worse than x264 on the v2 edit ([§7](#7-rendering)). |
+| 2026-11-05 | Which ffmpeg (#154): the system one, not a pinned LGPL build; VideoToolbox measured slower, bigger and worse than x264 on the v2 edit ([RENDER.md](./RENDER.md)). |
 | 2026-11-05 | Linux and Windows, first part (pivot step 4): CI runs the checks on all three (#151); `models pull` downloads a pinned whisper-server on Linux and Windows (#153); releases build the command for five targets, `install.sh` runs on Linux, and `install.ps1` installs on Windows (#152). ffmpeg stays the system's, and `status` names any encoder or filter the engine needs that it was built without (#154). |
 | 2026-11-04 | `transcribe` and `captions` take `model` and `language` per call; with the language on `auto` and a per-language map, the language is detected from the first speech and its model used (`enginesFor` in `runtime.ts`, #143). |
 | 2026-11-04 | `models pull <name or URL>` downloads any Whisper model against the sha256 Hugging Face gives (or `--sha256`), pinned to its commit; `models use <file> --language <code>` saves a model per language (#143). |
@@ -231,143 +232,7 @@ over a 30-second window, too far to cut on (#160).
 
 ## 7. Rendering
 
-`render` builds one ffmpeg filter graph from its parameters: each clip is
-its own input, the source opened at the clip's start (`-ss`) and read for
-its length (`-t`), so only what's kept is decoded. Then a crop and scale per
-clip for framing and zoom (or two crops stacked for a split), `concat`,
-overlays for b-roll, then the captions and text as PNG overlays drawn by
-`packages/captions` in the pinned Chrome, and an audio graph that mixes music and
-effects under the speech with sidechain ducking. When there's anything to mix,
-the speech is measured first and raised to −14 LUFS before the mix (#212), so
-a sound's `volume` and the duck's threshold mean the same on a quiet
-recording as on a loud one. The sound is written
-uncompressed, then `level` brings it to −14 LUFS: it measures the file,
-measures again through a 4x-oversampled limiter at −2 dB (peaks stay under
-−1.5 dBTP after AAC), corrects the gain once, and copies the picture into
-the final MP4 without encoding it again. `motion`'s sound mix goes through
-the same step.
-It never overwrites a file.
-
-Each input costs a decoder, about 23 MB at 1080p, so one pass opens at most
-100 clips (`CLIPS_PER_PASS`). More are cut and joined in batches of 100,
-encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
-demuxer, and then given the overlays, sound and loudness in one last pass.
-Measured on an M3 with a 96-clip edit of a 908 s 1080p60 recording
-(#137): 152.9 s with one trimmed input, 63.4 s seeking, 103.1 s in two
-batches.
-
-**Which ffmpeg (#154): the system one.** mockingbird runs whatever `ffmpeg`
-is on the `PATH` (Homebrew, apt, winget) and ships none. A build with x264
-is GPL, so we can't put one in the product. An LGPL build we could download
-would have to encode with the OS's hardware encoder instead, and on the same
-96-clip edit (389 s of 1080p60, Apple M3, VMAF against a lossless render of
-the same cut) that loses on speed, size and quality:
-
-| Encoder | Render | Video size | VMAF |
-|---|---|---|---|
-| x264 CRF 18 `veryfast` (today) | 64.0 s, 61.5 s | 51 MB | 95.6 |
-| VideoToolbox H.264 `-q:v 65` | 121.6 s, 120.9 s | 139 MB | 94.6 |
-
-Encoding the lossless cut alone, VideoToolbox H.264 at x264's bitrate
-(867 kb/s) took 109.6 s against x264's 45.5 s and scored 73.8 against 95.0.
-HEVC VideoToolbox at that bitrate scored 83.8 in 120.8 s. OpenH264, the
-other LGPL option, isn't in Homebrew's build and wasn't measured. The cost of
-using the system ffmpeg is that its version differs between machines, so
-`doctor` has to check for the encoder and filters the engine uses
-(`libx264`, `sidechaincompress`, `aevalsrc`, `ebur128`, `alimiter`).
-
-**Stream copy (#166).** When nothing is drawn over the picture (no
-captions, text or inserts), there's no split or draft, and no clip has a
-transition, a J or L cut or a speed, `render` copies what it can instead
-of encoding it. That needs a source in H.264 yuv420p at the output's size
-and rate, with every frame on that rate's grid. Each unzoomed clip keeps
-the whole groups of pictures inside it: from its first closed keyframe to
-its last, copied as they are. Only the frames before the first and after
-the last are encoded, with zoomed clips encoded whole. All of those are one
-x264 stream with an IDR forced at each piece, split there with the segment
-muxer. x264 numbers its parameter sets 1 (`sps-id=1`), so they never
-overwrite the source's 0 where pieces meet. ffmpeg and AVFoundation both
-decode every frame. The sound is cut to the same whole frames, mixed and
-levelled as before. Each piece's frame count is checked, and any failure
-falls back to encoding everything. Copies come from the first clip's source
-only. On the v2 edit (96 clips averaging 4 s, keyframes every 1.95 s), 57%
-of frames are copied: 72.5 to 90.9 s became 49.7 to 51.5 s on a loaded M3.
-Ten 35 s clips from the same recording went from 57.4 s to 12.4 s.
-Copied frames are bit-identical to the source.
-
-**Segment cache (#165).** A project's render (`segmented` in `mcp.ts`) is
-cut into segments of whole clips: one ends at the first clip edge once it's
-10 s long or holds `CLIPS_PER_PASS` clips, but never where a transition
-joins two clips or an insert plays across the edge (`segments`). Each
-segment is rendered on its own with its part of the captions and texts over
-it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` with its length
-in `<key>.seconds` in `~/.mockingbird/cache/segments/`. The key is made of its clips (each
-source by path, size and modified time, a cached proxy or overlay by path alone,
-as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
-draws the text, and the code of `mcp.ts`, `effects/` and the captions
-package. Text is keyed by its words, not its pixels: Chrome's antialiasing
-varies a little with the line it drew before. The segments are joined by the
-concat demuxer without encoding again. A segment's overlays are timed from
-where concat puts it, the lengths of the segments before it, not the
-timeline's time. The sounds are then mixed under the joined speech, and the
-loudness is levelled over the whole video, as before. A project with nothing
-drawn over it and every clip as recorded keeps #166's stream copy instead,
-since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim renders only that clip's segment again; on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and each piece is capped at its frame count, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says, a tick of its 1/600 s clock off at most: `probe` reads such a file's frame times once (kept in `cache/grids/`), and if every one is within a quarter frame of its place, one to a place, none missing, its rate is 30 and it's cut too (#622). A file the engine just wrote, probed only for its length, isn't read (#626). One missing frame where a piece starts moves every frame after it, so a screen recording, which drops frames when nothing moves, renders whole. A clip too short to cut keeps the frames its pieces would have, and a last piece that would come up a frame short of the whole reads its picture a frame past `to`, its sound still ending there, so a trim doesn't decide whether a clip is cut. Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
-
-Measured on a loaded M3 (load 5 to 10) with the v2 edit (96 clips, 389 s
-of 1080p60) and four texts:
-
-| Render | Time |
-|---|---|
-| Today's render, no cache | 72.8 s, 78.2 s |
-| First render, filling the cache (28 segments) | 81.9 s |
-| Again, nothing changed (28 of 28 reused) | 11.3 s |
-| One text changed (26 of 28 reused) | 16.4 s |
-
-Against today's render of the changed project, compared frame by frame,
-every frame matches at 44 dB PSNR or better except one at 31 dB; both have
-23,311 frames, the text appears and goes on the same frames, and loudness is
-−14.4 against −14.3 LUFS. The cache took 214 MB for this edit, most of it
-the float sound. It's held to 2 GB ([§8](#8-state)); deleting the folder is safe.
-
-A project (`packages/timeline`) compiles into the same inputs: each clip
-with its own source, everything laid over the cut timed in the finished
-video from the clip it's on, and captions made with `wordCaptions` from each
-source's words. Its clips can differ in size and frame rate, so each is
-cropped to the project's shape, scaled to its size and set to its rate
-before `concat`, and a clip from a source with no sound gets silence
-(`aevalsrc`). The package does no I/O beyond reading and writing the
-project file; probing and rendering stay in the engine.
-
-`motion` runs in a separate Bun process with the network denied
-(`apps/daemon/src/motion/runner.ts`): under `sandbox-exec` on macOS, in a
-network namespace (`unshare -rn`) on Linux where one can be made, and with
-Chrome's own blocking alone on Windows (`noNetwork` in
-`packages/motion/src/sandbox.ts`).
-
-`music` uses the same sandboxed process and Chrome:
-`packages/motion/src/music.ts` opens the generator module as a file page,
-seeds `Math.random`, has the module schedule its sound on an
-`OfflineAudioContext`, renders it, and reads the samples back over the
-DevTools pipe ten seconds at a time into a float WAV. The engine then
-levels it to −14 LUFS.
-
-An HTML page is rendered by `packages/motion/src/html.ts` in the pinned
-chrome-headless-shell, started from that sandboxed process, so the sandbox
-covers Chrome too. It's driven over the DevTools protocol on a pipe
-(`--remote-debugging-pipe`), so no port is opened. Each tab gets a script
-before the page's own that freezes the page's clocks and steps them frame
-by frame (`pageClock`). Frame `i` is captured by tab `i mod n` as a PNG with
-transparency, and ffmpeg gets the frames in order and lays them over the
-video or over black. Every tab steps through every frame and captures only
-its own, so all tabs have the same history: an animation a page starts at
-frame 40 starts at frame 40 in every tab.
-A project's clips can also change speed (`setpts`, `atempo`), move
-(`perspective`, evaluated every frame from the frame number, after `fps`),
-and come in with a transition: then the clips are joined one at a time,
-`xfade` and `acrossfade` where there's a transition and `concat` where
-there isn't, each step set back to one timebase (`settb`), which `xfade`
-needs.
+See [RENDER.md](./RENDER.md): the filter graph, the system ffmpeg, stream copy, the segment cache and the motion sandbox.
 
 ## 8. State
 

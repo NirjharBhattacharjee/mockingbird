@@ -232,8 +232,10 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
   never become: free, every feature, open to everyone, local-first.
 - **[MCP.md](./MCP.md)** — the tools an agent gets, their options, and where
   results go.
+- **[RENDER.md](./RENDER.md)** — how `render`, `motion` and `music` build a video:
+  filter graph, ffmpeg, stream copy, the segment cache, the motion sandbox.
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** — stack, how an edit flows,
-  rendering, layout, packaging, CI and the roadmap.
+  layout, packaging, CI and the roadmap.
 - **[SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)** — threat model, data
   inventory, network policy, and the open risks.
 - **[MODELS.md](./MODELS.md)** — Silero VAD and Whisper: why these, measured.
