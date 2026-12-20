@@ -1,5 +1,8 @@
-import { basename } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { inBatches } from "./batch.ts";
+import { graphFile } from "./run.ts";
 
 /** The loudness Shorts, Reels, TikTok and YouTube play at: EBU R128 integrated, in LUFS. */
 export const LUFS = -14;
@@ -168,4 +171,38 @@ export function levelledNote({ measured, reached, clamped }: Levelled): string {
   if (!(measured > -70)) return ", no sound loud enough to level";
   const sound = `sound ${measured.toFixed(1)} LUFS, brought to ${reached.toFixed(1)} LUFS`;
   return clamped ? `, ${sound} (gain clamped at +${MAX_GAIN} dB)` : `, ${sound}`;
+}
+
+/**
+ * The gain in dB that brings the speech to LUFS before sounds are mixed
+ * under it (#212). Without it, a quiet recording (-31 LUFS is common) never
+ * reaches the duck's threshold, and music at a given volume sits far above
+ * it until `level` raises the whole mix. `input` is ffmpeg's inputs and
+ * `streams` the speech in them, joined in order. 0 for silence.
+ */
+export async function speechGain(input: string[], streams: string[]): Promise<number> {
+  if (!streams.length) return 0;
+  // A stream is an input's label ("[0:a]") or a chain ending in its own label.
+  const labels = streams.map((s) => s.match(/\[[^\]]+\]$/)?.[0] ?? s);
+  const chains = streams.filter((s, i) => s !== labels[i]);
+  const graph = [
+    ...chains,
+    `${labels.join("")}concat=n=${streams.length}:v=0:a=1,ebur128=framelog=quiet`,
+  ].join(";");
+  // From a file, as the render's graph is: a hundred clips' chains are longer than a Windows command line.
+  const dir = mkdtempSync(join(tmpdir(), "mockingbird-speech-"));
+  let said: string;
+  try {
+    const proc = Bun.spawn(
+      ["ffmpeg", "-nostdin", "-nostats", ...input, ...graphFile(graph, dir), "-f", "null", "-"],
+      { stderr: "pipe" },
+    );
+    said = await new Response(proc.stderr).text();
+    if ((await proc.exited) !== 0)
+      throw new Error(`ffmpeg couldn't measure the speech: ${said.trim()}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const lufs = integrated(said);
+  return lufs > -70 ? Math.min(MAX_GAIN, LUFS - lufs) : 0;
 }
