@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LOOKS } from "../src/guide.ts";
 import { codeHash, ENGINE_CODE } from "../src/render/stamp.ts";
 
 test("a changed or added engine file gives a new ENGINE stamp (#772)", () => {
@@ -25,8 +26,21 @@ test("a changed or added engine file gives a new ENGINE stamp (#772)", () => {
   }
 });
 
+test("an edited .cube gives a new stamp, so a changed built-in look misses the cache (#782)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-looks-"));
+  try {
+    writeFileSync(join(dir, "punchy.cube"), "LUT_3D_SIZE 2\n0 0 0\n");
+    const before = codeHash([dir]);
+    writeFileSync(join(dir, "punchy.cube"), "LUT_3D_SIZE 2\n0 0 0.1\n");
+    expect(codeHash([dir])).not.toBe(before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the ENGINE list covers timeline, audio and the files graph.ts builds with (#772)", () => {
   for (const p of ENGINE_CODE) expect(existsSync(p)).toBe(true);
+  expect(ENGINE_CODE).toContain(LOOKS);
   const names = ENGINE_CODE.map((p) => p.split(/[\\/]/).slice(-2).join("/"));
   for (const want of [
     "timeline/src",
@@ -34,6 +48,7 @@ test("the ENGINE list covers timeline, audio and the files graph.ts builds with 
     "inspect/probe.ts",
     "inspect/track.ts",
     "render/mix.ts",
+    "color-grade/luts",
   ])
     expect(names).toContain(want);
   expect(codeHash(ENGINE_CODE)).toMatch(/^[0-9a-f]{64}$/);

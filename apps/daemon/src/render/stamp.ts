@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PageFont } from "@mockingbird/motion";
 import type { Effect } from "../effects/catalog.ts";
-import { userLuts } from "../guide.ts";
+import { LOOKS, userLuts } from "../guide.ts";
 import { mockingbirdHome } from "../runtime.ts";
 
 /** What the files a render reads are, for its cache keys (#165): a file changed on disk gets a new key. */
@@ -72,14 +72,14 @@ export function fontStamps(fonts: PageFont[]): [string, number, number][] {
 
 /**
  * The code in `paths`, by content, for a cache key: a file's text, or every
- * `.ts` under a folder, so a file added to or moved within a package is
- * still covered (#772).
+ * `.ts` or `.cube` under a folder, so a file added to or moved within a
+ * package, or a built-in look's LUT edited in place, is still covered (#772, #782).
  */
 export function codeHash(paths: string[]): string {
   const hash = createHash("sha256");
   const add = (p: string) => {
     if (statSync(p).isDirectory()) for (const f of readdirSync(p).sort()) add(join(p, f));
-    else if (p.endsWith(".ts"))
+    else if (p.endsWith(".ts") || p.endsWith(".cube"))
       hash.update(`${p.slice(p.lastIndexOf(sep) + 1)}\n`).update(readFileSync(p));
   };
   for (const p of paths) add(p);
@@ -89,7 +89,8 @@ export function codeHash(paths: string[]): string {
 /**
  * The code that shapes a segment's bytes, for the segment cache's ENGINE
  * stamp: the engine files that build its picture and sound, and every
- * package they call, whole, so a file moved within one isn't missed (#772).
+ * package they call, whole, so a file moved within one isn't missed (#772),
+ * and the built-in look LUTs a grade's `look` names (#782).
  */
 // ponytail: these engine files, not everything they import; add any whose change goes unnoticed.
 export const ENGINE_CODE = [
@@ -109,6 +110,7 @@ export const ENGINE_CODE = [
 ]
   .map((f) => join(import.meta.dir, f))
   .concat(
+    LOOKS,
     ["captions", "timeline", "audio", "grade"].map((p) =>
       dirname(Bun.resolveSync(`@mockingbird/${p}`, import.meta.dir)),
     ),
