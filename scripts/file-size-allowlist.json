@@ -170,10 +170,6 @@
     "max": 364,
     "why": "legacy, shrink by refactor (#300)"
   },
-  "plugin/skills/motion-graphics/styles/roles.json": {
-    "max": 1120,
-    "why": "legacy, shrink by refactor (#300)"
-  },
   "plugin/skills/motion-graphics/styles/screenprint-grid.ts": {
     "max": 361,
     "why": "legacy, shrink by refactor (#300)"

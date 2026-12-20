@@ -16,6 +16,8 @@ export const LIMITS = [
       "plugin/skills/motion-graphics/kit.js",
       "plugin/skills/motion-graphics/styles.js",
       "plugin/skills/motion-graphics/styles/index.ts",
+      // Written by scripts/style-roles.ts.
+      "plugin/skills/motion-graphics/styles/roles.json",
     ],
   },
   {
