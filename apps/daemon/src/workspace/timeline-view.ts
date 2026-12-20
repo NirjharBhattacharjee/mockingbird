@@ -33,37 +33,51 @@ export function signedStill(thread: string, file: string, k: string): boolean {
 const share = (full: string) =>
   process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
 
-/** Frame rates and sizes by footage file, with its size and time changed then: one probe per file version, the last kept. */
-type Seen = { fps: number; size: string };
+/** What a probe of a file found, with its size and time changed then: one probe per file version, the last kept. */
+type Seen = { video: boolean; fps: number; size: string; seconds: number };
 export const rates = new Map<string, { stamp: string; rate: Promise<Seen | undefined> }>();
+
+/** `path`'s probe, once per version of the file. None for a file that's gone or can't be read. */
+function seen(path: string): Promise<Seen | undefined> | undefined {
+  const at = share(path) ? undefined : statSync(path, { throwIfNoEntry: false });
+  if (!at?.isFile()) return;
+  const stamp = `${at.size}\0${at.mtimeMs}`;
+  const had = rates.get(path);
+  if (had?.stamp === stamp) return had.rate;
+  const rate = probe(path).then(
+    (x) => ({ video: x.video, fps: x.fps, size: x.size, seconds: x.seconds }),
+    () => undefined,
+  );
+  // A changed file replaces its entry, so there's one per path, not one per version (#612).
+  rates.set(path, { stamp, rate });
+  return rate;
+}
 
 /**
  * `tl` with its frame rate (#569), as the render takes it: the project's, or
  * its first clip's footage's. None when that can't be read (no ffprobe, a
- * file that's gone), and the page steps 1/30 s.
+ * file that's gone), and the page steps 1/30 s. Each sound's bar is as long
+ * as its file plays from its `skip`, as the render plays it (#721); a looped
+ * one, or one whose file can't be read, runs to the video's end.
  */
 export async function withRate(tl: Timeline, file: string, p: Project): Promise<Timeline> {
   const first = p.clips[0] && resolve(dirname(file), p.clips[0].path);
-  const at = first && !share(first) ? statSync(first, { throwIfNoEntry: false }) : undefined;
-  let seen: Seen | undefined;
-  if ((!p.fps || tl.split) && first && at?.isFile()) {
-    const stamp = `${at.size}\0${at.mtimeMs}`;
-    let rate = rates.get(first)?.stamp === stamp ? rates.get(first)?.rate : undefined;
-    if (!rate) {
-      rate = probe(first).then(
-        (x) => (x.video ? { fps: x.fps, size: x.size } : undefined),
-        () => undefined,
-      );
-      // A changed file replaces its entry, so there's one per path, not one per version (#612).
-      rates.set(first, { stamp, rate });
-    }
-    seen = await rate;
-  }
-  const fps = p.fps ?? seen?.fps;
+  const footage = (!p.fps || tl.split) && first ? await seen(first) : undefined;
+  const picture = footage?.video ? footage : undefined;
+  const fps = p.fps ?? picture?.fps;
   // A split crops every clip to the first's shape before taking its areas (mcp.ts), so the page does too.
-  const [w = 0, h = 0] = (seen?.size ?? "").split("x").map(Number);
+  const [w = 0, h = 0] = (picture?.size ?? "").split("x").map(Number);
   const split = tl.split && w && h ? { ...tl.split, aspect: w / h } : tl.split;
-  return { ...tl, ...(fps && { fps }), ...(split && { split }) };
+  const sound = await Promise.all(
+    (tl.sound ?? []).map(async (bar, i) => {
+      const s = p.audio[i];
+      if (!s?.path || s.loop) return bar;
+      const seconds = (await seen(resolve(dirname(file), s.path)))?.seconds;
+      if (!seconds) return bar;
+      return { ...bar, length: Math.max(0, Math.min(bar.length, seconds - (s.skip ?? 0))) };
+    }),
+  );
+  return { ...tl, ...(fps && { fps }), ...(split && { split }), ...(tl.sound && { sound }) };
 }
 
 /**
@@ -145,7 +159,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
       return {
         id: s.id,
         start,
-        // ponytail: a sound file's own length isn't read, so it's drawn to the video's end; probe it if the bars mislead.
+        // To the video's end until withRate reads the file's length (#721).
         length: s.generator?.length ?? Math.max(0, length - start),
         label: s.path ? basename(s.path) : "music",
         from: s.at,
