@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
 import { hit } from "../install/cache.ts";
-import { MODNET_FILE } from "../models.ts";
+import { MODNET_FILE } from "../install/download.ts";
 import type { Effect } from "./catalog.ts";
 import type { Mask } from "./masks.ts";
 

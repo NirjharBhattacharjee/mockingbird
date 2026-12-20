@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { drawCaptions } from "@mockingbird/captions";
 import { renderHtml } from "@mockingbird/motion";
-import { findChrome, fontFaces, userFonts } from "../src/models.ts";
+import { findChrome } from "../src/install/chrome.ts";
+import { fontFaces, userFonts } from "../src/install/fonts.ts";
 
 /**
  * Bengali and CJK drawn with the fonts mockingbird ships (#156). A glyph a

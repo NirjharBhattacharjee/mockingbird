@@ -8,7 +8,8 @@ import {
 } from "@mockingbird/captions";
 import type { PageFont } from "@mockingbird/motion";
 import type { Compiled } from "@mockingbird/timeline";
-import { findChrome, fontFaces } from "../models.ts";
+import { findChrome } from "../install/chrome.ts";
+import { fontFaces } from "../install/fonts.ts";
 import { lookCaptions } from "./style.ts";
 
 /**

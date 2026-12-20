@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { findChrome, fontFaces } from "../apps/daemon/src/models.ts";
+import { findChrome } from "../apps/daemon/src/install/chrome.ts";
+import { fontFaces } from "../apps/daemon/src/install/fonts.ts";
 import { launchChrome, pageFonts } from "../packages/motion/src/index.ts";
 
 const motion = join(import.meta.dir, "../plugin/skills/motion-graphics");

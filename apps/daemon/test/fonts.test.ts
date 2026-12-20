@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAPTION_FONTS, CAPTION_PRESETS } from "@mockingbird/captions";
-import { FONT_FILES, FONT_LICENCES, userFonts } from "../src/models.ts";
+import { FONT_FILES, FONT_LICENCES, userFonts } from "../src/install/fonts.ts";
 
 /**
  * Every family the motion kit, its styles and the caption presets name is

@@ -10,6 +10,9 @@ on:
       - scripts/install.sh
       - scripts/install.ps1
       - apps/daemon/src/models.ts
+      - apps/daemon/src/install/download.ts
+      - apps/daemon/src/install/unpack.ts
+      - apps/daemon/src/install/whisper.ts
       - apps/cli/**
       - .github/workflows/install.yml
   workflow_dispatch:

@@ -1,7 +1,9 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { type ModelFile, pullModels, pullWhisper, resolveModel } from "../models.ts";
+import { resolveModel } from "../models.ts";
 import { UsageError } from "../transcribe.ts";
+import { type ModelFile, pullModels } from "./download.ts";
+import { pullWhisper } from "./whisper.ts";
 
 const log = (message: string) => console.error(message);
 

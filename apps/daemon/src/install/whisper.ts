@@ -1,9 +1,11 @@
-import { existsSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { basename, join, relative } from "node:path";
 import { type AsrEngine, startWhisperServer } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
 import { detectSpeech, SileroVad, type SpeechSegment } from "@mockingbird/vad";
 import { asrChoice, englishOnly, mockingbirdHome, requireFile, SETUP_HINT } from "../runtime.ts";
+import { type PullDeps, pullFiles } from "./download.ts";
+import { takeLock, unpack } from "./unpack.ts";
 
 /** The whisper-server program: which build, where it is, whether it starts, and starting it with VAD. */
 
@@ -161,4 +163,88 @@ export async function startEngines(
     await vad.close();
     throw error;
   }
+}
+
+/**
+ * `mockingbird models pull` on Linux and Windows also downloads whisper-server
+ * and unpacks it into `~/.mockingbird/bin`. Returns 0 where there's no pin
+ * (macOS: Homebrew's).
+ */
+export async function pullWhisper(
+  deps: PullDeps & { force?: boolean; starts?: typeof wontStart } = {},
+): Promise<number> {
+  const log = deps.log ?? ((m: string) => console.error(m));
+  const home = deps.home ?? mockingbirdHome();
+  const pin = pinnedWhisper(home);
+  if (!pin) return 0;
+  // A plain `models pull` keeps one that's there; `models pull whisper-server`
+  // unpacks it again, to repair a damaged one.
+  if (existsSync(pin.program) && !deps.force) {
+    log(`whisper-server ${WHISPER_BUILD} is downloaded`);
+    return 0;
+  }
+  // The override always wins, so the pin would never run: where whisper.cpp's
+  // build can't (glibc 2.28-2.33), every pull would fetch it again for nothing.
+  const override = process.env.MOCKINGBIRD_WHISPER_SERVER;
+  if (override && !deps.force) {
+    log(`whisper-server: using ${override} (MOCKINGBIRD_WHISPER_SERVER), not downloading one`);
+    return 0;
+  }
+  const bin = join(home, "bin");
+  mkdirSync(bin, { recursive: true });
+  // One pull at a time: two would share the download and the unpacking folder.
+  const lock = join(bin, ".whisper-pull.lock");
+  const holder = takeLock(lock);
+  if (holder) {
+    log(`Another \`mockingbird models pull\` (pid ${holder}) is running; wait for it.`);
+    return 1;
+  }
+  try {
+    await pullFiles([pin.archive], bin, deps);
+    const archive = join(bin, pin.archive.file);
+    // Unpacked beside the target and renamed into place, so a half-unpacked one
+    // is never found.
+    const unpacking = `${pin.dir}.part`;
+    rmSync(unpacking, { recursive: true, force: true });
+    mkdirSync(unpacking, { recursive: true });
+    unpack(archive, unpacking);
+    rmSync(archive, { force: true });
+    // whisper.cpp's Ubuntu build needs a newer glibc than Bun does: on glibc
+    // 2.28-2.33 it unpacks but can't load (#223). It's tried where it was
+    // unpacked, so one that can't run is never where transcribe looks, and a
+    // working one there before (or on the PATH) stays the one used.
+    const starts = deps.starts ?? wontStart;
+    const why = await starts(join(unpacking, relative(pin.dir, pin.program)));
+    if (why) {
+      rmSync(unpacking, { recursive: true, force: true });
+      const other = findWhisperServer(process.env, home);
+      if (other && !(await starts(other))) {
+        log(
+          `whisper.cpp's whisper-server ${WHISPER_BUILD} doesn't run here (${why}); using ${other}.`,
+        );
+        return 0;
+      }
+      log(
+        `whisper.cpp's whisper-server ${WHISPER_BUILD} doesn't run on this computer: ${why}\n` +
+          "Install one built for it (`brew install whisper-cpp`, or build whisper.cpp from source) " +
+          "and put it on your PATH, or set MOCKINGBIRD_WHISPER_SERVER to it, then run this again.",
+      );
+      return 1;
+    }
+    // The one there stays until the new one is in place.
+    const old = `${pin.dir}.old`;
+    rmSync(old, { recursive: true, force: true });
+    if (existsSync(pin.dir)) renameSync(pin.dir, old);
+    try {
+      renameSync(unpacking, pin.dir);
+    } catch (error) {
+      if (existsSync(old)) renameSync(old, pin.dir);
+      throw error;
+    }
+    rmSync(old, { recursive: true, force: true });
+  } finally {
+    rmSync(lock, { force: true });
+  }
+  log(`whisper-server ${WHISPER_BUILD} is downloaded.`);
+  return 0;
 }
