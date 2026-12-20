@@ -44,7 +44,7 @@ framing. Don't run this on footage you wouldn't show Claude.
 Remotion and HyperFrames make video from code by rendering React or HTML in a
 headless Chromium. mockingbird's `motion` tool renders an HTML page in a
 pinned headless Chrome too, frame by frame, without either of them
-([MCP.md](../../docs/MCP.md#motion-graphics)).
+([MCP_MOTION.md](../../docs/MCP_MOTION.md#motion-graphics)).
 Claude writes that page with the kit, `skills/motion-graphics/kit.js` (built
 from `kit.ts`): a design system the page imports by absolute path (themes, camera moves,
 kinetic type, captions, cards, marks, sound effects), with templates for a

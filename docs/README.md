@@ -232,6 +232,8 @@ graphics, storage). The agent skills are a submodule in `agent-skills/`; see
   never become: free, every feature, open to everyone, local-first.
 - **[MCP.md](./MCP.md)** — the tools an agent gets, their options, and where
   results go.
+- **[MCP_PROJECTS.md](./MCP_PROJECTS.md)** — project files and `edit`.
+- **[MCP_MOTION.md](./MCP_MOTION.md)** — `motion`, `look` and `music`.
 - **[RENDER.md](./RENDER.md)** — how `render`, `motion` and `music` build a video:
   filter graph, ffmpeg, stream copy, the segment cache, the motion sandbox.
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** — stack, how an edit flows,

@@ -161,7 +161,7 @@ flowchart LR
     MS -->|spawn, pipe| CH["headless Chrome\n(HTML pages, music)"]
 ```
 
-- **`motion` runs a page the agent wrote** ([MCP.md](./MCP.md#motion-graphics)).
+- **`motion` runs a page the agent wrote** ([MCP_MOTION.md](./MCP_MOTION.md#motion-graphics)).
   Each call starts a new Bun process under `sandbox-exec` with every network
   operation denied, so the page, and the Chrome it runs in, can't reach the
   network. It can still read and write files as you, which is no more than
