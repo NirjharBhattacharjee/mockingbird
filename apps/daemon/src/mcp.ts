@@ -23,14 +23,14 @@ import {
   parseSrt,
   toSrt,
 } from "@mockingbird/captions";
-import type { MusicParams, PageFont } from "@mockingbird/motion";
+import type { PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
 import { type Compiled, compile, lengthOf, load, type Move } from "@mockingbird/timeline";
 import { captionFonts, captionFontWarning, projectFonts, unloaded } from "./captions/burn.ts";
 import { cutCaptions } from "./captions/cues.ts";
 import { CAPTION_STYLE_SCHEMA } from "./captions/style.schema.ts";
 import { CAPTIONS_Y, lookCaptions } from "./captions/style.ts";
-import { clock, fineClock } from "./clock.ts";
+import { fineClock } from "./clock.ts";
 import { type Ctx, EFFECTS, type Effect } from "./effects/catalog.ts";
 import { checkEffects, effectFilters, masked, pictureSteps } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
@@ -46,25 +46,22 @@ import { fontFaces } from "./install/fonts.ts";
 import { area, fromTo, items, projectOnly, srtText, stretch, within } from "./mcp/args.ts";
 import type { Tool } from "./mcp/types.ts";
 import { withKit } from "./motion/kit.ts";
-import { MOTION_MAX_SECONDS, needChrome, sandboxed } from "./motion/run.ts";
+import { needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
 import { DUCK, type Duck, duckNote } from "./render/duck.ts";
 import {
-  LIMIT,
-  LUFS,
   level,
-  levelGain,
   levelGains,
   levelledNote,
   levelNote,
   loudness,
-  MAX_GAIN,
   speechGain,
 } from "./render/loudness.ts";
 import { mixGraph, type Sound } from "./render/mix.ts";
 import { motion, motionHost } from "./render/motion-host.ts";
+import { beds } from "./render/music.ts";
 import { canBurn, outputFor, srtFor } from "./render/output.ts";
 import { inPieces } from "./render/pieces.ts";
 import {
@@ -1546,74 +1543,6 @@ async function renderCut(
   }
 }
 
-/** The rate every generated track is made at. */
-const MUSIC_RATE = 48000;
-
-/**
- * Music written as code: the generator module `script` played into an
- * OfflineAudioContext in the pinned Chrome, sandboxed like `motion`, and
- * saved as a WAV at `out` brought to LUFS through LIMIT, like everything
- * mockingbird makes. The same arguments make the same track, to the last
- * bits: Chrome sums a node's inputs in an order that varies between runs.
- */
-async function music(
-  script: string,
-  out: string,
-  params: Omit<MusicParams, "sampleRate">,
-): Promise<string> {
-  requireFile(script, "Generator");
-  if (!/\.m?js$/i.test(script)) throw new Error(`A generator is a .js module; got ${script}`);
-  if (!/\.wav$/i.test(out)) throw new Error(`out must be a .wav file; got ${out}`);
-  const chrome = needChrome();
-  const target = outputFor(out, out, false);
-  const started = performance.now();
-  const work = mkdtempSync(join(dirname(target), ".mockingbird-music-"));
-  let reached = LUFS;
-  try {
-    const raw = join(work, "raw.wav");
-    await sandboxed(
-      { music: true, script, chrome, out: raw, params: { ...params, sampleRate: MUSIC_RATE } },
-      "the generator",
-    );
-    if (!((await loudness(raw)) > -70)) throw new Error(`${script} made silence.`);
-    // levelGain's one correction falls short on music with big hits (cinematic
-    // drums: -14.9 LUFS). A bed is short, so measure through the limiter once more.
-    let gain = (await levelGain(raw)).db;
-    gain = Math.min(MAX_GAIN, gain + LUFS - (await loudness(raw, `volume=${gain}dB,${LIMIT},`)));
-    const levelled = join(work, "levelled.wav");
-    await ffmpeg(
-      ["-i", raw, "-af", `volume=${gain.toFixed(2)}dB,${LIMIT}`, "-c:a", "pcm_s16le", levelled],
-      `bring ${target} to ${LUFS} LUFS`,
-    );
-    reached = await loudness(levelled);
-    renameSync(levelled, target);
-  } catch (error) {
-    rmSync(target, { force: true });
-    throw error;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
-  const took = ((performance.now() - started) / 1000).toFixed(1);
-  return `${target} (${clock(params.duration * 1000)}, 48 kHz stereo, ${reached.toFixed(1)} LUFS), made in ${took} s`;
-}
-
-/** An `energy` argument: a level 0-1, or [seconds, level] points in time order. */
-function energy(value: unknown): MusicParams["energy"] {
-  if (value === undefined || value === null) return undefined;
-  if (!Array.isArray(value)) return within(value, 0, 1, "energy");
-  if (!value.length) throw new Error("energy's curve needs at least one [seconds, level] point");
-  let last = -1;
-  return value.map((point, i) => {
-    if (!Array.isArray(point) || point.length !== 2) {
-      throw new Error(`energy[${i}] must be [seconds, level]; got ${JSON.stringify(point)}`);
-    }
-    const at = within(point[0], 0, MOTION_MAX_SECONDS, `energy[${i}][0]`);
-    if (at <= last) throw new Error(`energy's points must be in time order; energy[${i}] isn't`);
-    last = at;
-    return [at, within(point[1], 0, 1, `energy[${i}][1]`)];
-  });
-}
-
 /** A source bigger than this on its short side is drafted from a proxy. */
 const PROXY_OVER = 1080;
 
@@ -1811,69 +1740,6 @@ export async function overlays(
     }
   }
   return { inserts: laid, sounds: heard };
-}
-
-/**
- * A project's generated sounds made into WAVs (#170), each as long as the
- * video from where it starts, and kept under ~/.mockingbird/cache/music/ by
- * the generator's folder of modules and its arguments, so a render after an
- * edit doesn't generate the same bed again.
- */
-async function beds(
-  cut: ReturnType<typeof compile>,
-  log: (m: string) => void,
-): Promise<(Sound & { path: string })[]> {
-  const out: (Sound & { path: string })[] = [];
-  for (const { generator: g, path: file, ...rest } of cut.sounds) {
-    if (!g) {
-      out.push({ ...rest, path: file ?? "" });
-      continue;
-    }
-    const script = requireFile(g.generator, "Generator");
-    const params = {
-      // As long as asked (a bed under just the intro), never past the video's end (#266).
-      duration: Math.min(
-        MOTION_MAX_SECONDS,
-        g.length ?? Number.POSITIVE_INFINITY,
-        // Longer by what a trim skipped into it, so it still lasts to the end.
-        Math.max(1, Math.round((cut.length - rest.at + (rest.skip ?? 0)) * 1000) / 1000),
-      ),
-      seed: g.seed ?? 1,
-      tempo: g.tempo,
-      key: g.key,
-      energy: g.energy,
-    };
-    // The generator imports its neighbours (lib.js, lib/harmony.js), so all of them are in the key.
-    const hash = createHash("sha256").update(JSON.stringify([2, params]));
-    stampFolder(hash, dirname(script), (f) => /\.m?js$/i.test(f));
-    hash.update(basename(script));
-    const wav = join(mockingbirdHome(), "cache", "music", `${hash.digest("hex").slice(0, 32)}.wav`);
-    if (hit(wav)) {
-      log(`${basename(script)}: reusing the bed made before`);
-    } else {
-      mkdirSync(dirname(wav), { recursive: true });
-      log(`${basename(script)}: generating ${params.duration.toFixed(1)} s of music`);
-      // Made under a temp name and renamed when whole: music() claims its out
-      // file at the start, and another render would mix that empty file.
-      const part = `${wav.slice(0, -4)}.${process.pid}-${randomUUID()}.part.wav`;
-      try {
-        await music(script, part, params);
-        renameSync(part, wav);
-      } catch (error) {
-        // A generator that schedules every note up front takes time that grows with the square of the length (#272).
-        if (/didn't answer/.test(String(error))) {
-          throw new Error(
-            `${basename(script)} couldn't make ${params.duration.toFixed(0)} s of music in time. If it schedules every note up front, wrap each bar in lib.js's \`soon\` so it's made as it plays. Or give the sound a \`length\` (just the part that needs music), or make a shorter bed with \`music\` and \`loop\` it. (${(error as Error).message})`,
-          );
-        }
-        throw error;
-      } finally {
-        rmSync(part, { force: true });
-      }
-    }
-    out.push({ ...rest, path: wav });
-  }
-  return out;
 }
 
 async function renderProject(
@@ -2220,42 +2086,6 @@ export function engineTools(status: () => Promise<object>, log: (m: string) => v
           },
         );
       },
-    },
-    {
-      name: "music",
-      description:
-        "Background music written as code, with no samples to license: `script` is a generator, a .js module whose `export default function (ctx, params)` schedules sound on `ctx`, an OfflineAudioContext as long as `duration`, with Web Audio nodes (oscillators, filters, gains, buffers of noise, convolvers). It runs in the pinned headless Chrome, in a sandbox with no network. `params` has duration, sampleRate (48000), seed, and the tempo, key and energy given here, for the generator to read. Math.random is seeded from `seed`, so the same arguments make the same track (Chrome's mixer can round the last bits differently between runs, never audibly). Saves a 48 kHz stereo WAV at `out`, brought to -14 LUFS with its peaks held, and never overwrites. Use it as one of render's `audio` tracks (volume about 0.1 to 0.2 under speech, `duck: true`). The plugin's generators and how to choose one are in guide(\"music\").",
-      inputSchema: {
-        type: "object",
-        properties: {
-          script: { type: "string", description: "Absolute path to the generator (.js)" },
-          duration: { type: "number", description: "Seconds, 1 to 7200" },
-          out: { type: "string", description: "Absolute path for the WAV" },
-          tempo: { type: "number", description: "Beats a minute, 30 to 240, for the generator" },
-          key: { type: "string", description: 'A key for the generator, like "A minor"' },
-          energy: {
-            description:
-              "0 to 1, or a curve of [seconds, level] points in time order, eased between: how busy the music is",
-            oneOf: [
-              { type: "number" },
-              { type: "array", items: { type: "array", items: { type: "number" } } },
-            ],
-          },
-          seed: {
-            type: "number",
-            description: "Another whole number makes a variation (default 1)",
-          },
-        },
-        required: ["script", "duration", "out"],
-      },
-      run: async (a) =>
-        music(resolve(String(a.script)), resolve(String(a.out)), {
-          duration: within(a.duration, 1, MOTION_MAX_SECONDS, "duration"),
-          seed: Math.round(within(a.seed, 0, 2 ** 32 - 1, "seed", 1)),
-          tempo: a.tempo === undefined ? undefined : within(a.tempo, 30, 240, "tempo"),
-          key: a.key === undefined ? undefined : String(a.key).slice(0, 40),
-          energy: energy(a.energy),
-        }),
     },
     {
       name: "guide",

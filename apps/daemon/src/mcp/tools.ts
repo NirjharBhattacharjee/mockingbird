@@ -5,6 +5,7 @@ import { inspectTools } from "../inspect/tools.ts";
 import { engineTools, motion, motionHost } from "../mcp.ts";
 import { motionTools } from "../motion/tools.ts";
 import { projectTools, projectTranscript } from "../project/tools.ts";
+import { renderTools } from "../render/tools.ts";
 import { screenTools } from "../screen/tools.ts";
 import { transcriptTools } from "../transcript/tools.ts";
 import type { Tool } from "./types.ts";
@@ -43,6 +44,7 @@ export function mcpTools(status: () => Promise<object>, log: (m: string) => void
     ...inspectTools,
     ...motionTools(motion, motionHost),
     ...projectTools(log),
+    ...renderTools,
     ...transcriptTools(log, (file, choice, progress, words) =>
       projectTranscript(file, log, choice, progress, words),
     ),
