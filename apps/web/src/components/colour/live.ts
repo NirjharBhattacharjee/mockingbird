@@ -164,6 +164,8 @@ type State = {
   shown?: string;
   out?: boolean;
   next?: string;
+  /** The file's time of the frame last presented, where the browser says (`requestVideoFrameCallback`). */
+  media?: number;
 };
 
 /**
@@ -202,7 +204,8 @@ export function useLive(
   // frame, kept inside the clip so a frame at a cut never takes the next clip's framing.
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
-    const t = clip.start + (v.currentTime - (clip.from ?? 0)) / (clip.speed ?? 1);
+    const t =
+      clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / (clip.speed ?? 1);
     const moment = Math.min(Math.max(t, clip.start), clip.start + clip.length - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
@@ -213,7 +216,8 @@ export function useLive(
     // Mid-seek `currentTime` is already the target but the frame isn't: `seeked` draws it.
     if (!view || !video || !c || video.seeking) return;
     if (!view.draw(video, place.current?.(video), shapeOf.current)) return;
-    c.dataset.at = video.currentTime.toFixed(2);
+    // `currentTime` runs a frame or two ahead of what `texImage2D` takes while it plays.
+    c.dataset.at = (s.current.media ?? video.currentTime).toFixed(2);
     c.dataset.lut = shown;
     setReady(true);
   };
@@ -230,8 +234,21 @@ export function useLive(
     video.playsInline = true;
     video.preload = "auto";
     for (const ev of ["loadeddata", "seeked"]) video.addEventListener(ev, draw);
+    // A seek's frame can be presented before `seeked` or after it: only what's presented after
+    // this counts, and until it is, `currentTime` (paused, exact to within the frame) stands in.
+    video.addEventListener("seeking", () => {
+      s.current.media = undefined;
+    });
     video.addEventListener("error", () => setReady(false));
     s.current = { view, video };
+    const st = s.current;
+    const track = (_now: number, m: VideoFrameCallbackMetadata) => {
+      st.media = m.mediaTime;
+      // Paused, nothing else draws a frame once it's presented: a seek's, at its own time.
+      if (video.paused) draw();
+      video.requestVideoFrameCallback(track);
+    };
+    video.requestVideoFrameCallback?.(track);
     // Every frame while it plays, and only then.
     let frame = 0;
     const tick = () => {
