@@ -25,7 +25,7 @@ import {
 } from "@mockingbird/captions";
 import type { PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
-import { type Compiled, compile, lengthOf, load, type Move } from "@mockingbird/timeline";
+import { compile, lengthOf, load } from "@mockingbird/timeline";
 import { captionFonts, captionFontWarning, projectFonts, unloaded } from "./captions/burn.ts";
 import { cutCaptions } from "./captions/cues.ts";
 import { CAPTION_STYLE_SCHEMA } from "./captions/style.schema.ts";
@@ -50,6 +50,7 @@ import { needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
+import { fill, frame, moving, opened, seekClips, timeline } from "./render/camera.ts";
 import { DUCK, type Duck, duckNote } from "./render/duck.ts";
 import {
   level,
@@ -75,108 +76,21 @@ import {
 } from "./render/progress.ts";
 import { ffmpeg, graphFile } from "./render/run.ts";
 import { fontStamps, stamp, stampFiles, stampFolder } from "./render/stamp.ts";
+import {
+  type Area,
+  BLENDS,
+  type Clip,
+  type Insert,
+  type Look,
+  type Shaped,
+  type Text,
+} from "./render/types.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 /** The captions file's name in render's temp folder. */
 const CAPTIONS = "captions.srt";
 
-/**
- * A stretch of the source to keep, in seconds. `focus` is the point to keep
- * in frame (0–1 of the width and height, default the middle) and `zoom`
- * how far to punch in on it (1 to 4, default 1). `path` is its own source,
- * for a project's clips; without it, render's.
- */
-export type Clip = {
-  from: number;
-  to: number;
-  focus?: { x: number; y: number };
-  zoom?: number;
-  path?: string;
-  /** A project's: played faster or slower, framed differently as it plays, and how it comes in. */
-  speed?: number;
-  moves?: Move[];
-  transition?: { type: string; duration: number };
-  /** Where its sound comes from in the source, when a J or L cut moves it off the picture's stretch. */
-  sound?: { from: number; to: number };
-  /** From the effects catalog (#197), on its picture and its sound. */
-  effects?: Effect[];
-};
-
-/** The stretch of the source a clip's input opens: its picture's and its sound's together. */
-const opened = (c: Clip & { spare?: number }) => ({
-  from: Math.min(c.from, c.sound?.from ?? c.from),
-  to: Math.max(c.to + (c.spare ?? 0), c.sound?.to ?? c.to),
-});
-
-/**
- * Each clip's start in the finished video and the video's length: a clip
- * lasts its source stretch over its speed, and one with a transition starts
- * that much before the clip ahead of it ends.
- */
-export function timeline(clips: Clip[]): { starts: number[]; length: number } {
-  const starts: number[] = [];
-  let length = 0;
-  for (const c of clips) {
-    const start = Math.max(0, length - (c.transition?.duration ?? 0));
-    starts.push(start);
-    length = start + lengthOf(c);
-  }
-  return { starts, length };
-}
-
-export { motion, motionHost, tempo };
-
-/**
- * The perspective filter that frames a clip with moves: each frame, a window
- * of `shape`'s width to height around the focus, made smaller by the zoom,
- * mapped onto the whole frame with sub-pixel accuracy, then scaled to
- * `shape`. Measured on a slow push: crop sizes and positions rounded to whole
- * pixels jitter (frame-to-frame change 7.6 ± 3.9 for scale and overlay, 9.0 ±
- * 2.7 for zoompan, against 3.4 ± 0.3 for a 4x supersampled reference);
- * perspective moved 3.1 ± 0.06, at the same speed (#161). The clip's time is
- * its frame number over `fps`, as perspective has no other clock, plus
- * `skip`, the seconds of it a trim hid (#645).
- */
-export function moving(clip: Clip, shape: string, fps: number, skip = 0): string {
-  const [sw = 1, sh = 1] = shape.split("x").map(Number);
-  const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
-  const t = skip ? `(in/${fps}+${skip})` : `(in/${fps})`;
-  // Each value over time: a nested if() of eased segments, then the last value held.
-  const over = (pick: (s: { focus: { x: number; y: number }; zoom: number }) => number) => {
-    let at = 0;
-    let now = { focus: clip.focus ?? { x: 0.5, y: 0.5 }, zoom: clip.zoom ?? 1 };
-    const parts: [number, string][] = [];
-    for (const m of clip.moves ?? []) {
-      const next = { focus: m.focus ?? now.focus, zoom: m.zoom ?? now.zoom };
-      const [from, to] = [pick(now), pick(next)];
-      const u = `clip((${t}-${at})/${Math.max(m.at - at, 1e-3)},0,1)`;
-      const eased = m.ease === "linear" ? u : `(${u}*${u}*(3-2*${u}))`;
-      parts.push([m.at, from === to ? `${from}` : `(${from}+${to - from}*${eased})`]);
-      at = m.at;
-      now = next;
-    }
-    return parts.reduceRight(
-      (rest, [until, value]) => `if(lt(${t},${until}),${value},${rest})`,
-      `${pick(now)}`,
-    );
-  };
-  const z = over((s) => s.zoom);
-  const w = `(min(W,H*${a}/${b})/${z})`;
-  const h = `(min(H,W*${b}/${a})/${z})`;
-  const x = `clip(${over((s) => s.focus.x)}*W-${w}/2,0,W-${w})`;
-  const y = `clip(${over((s) => s.focus.y)}*H-${h}/2,0,H-${h})`;
-  const corners = [
-    [x, y],
-    [`${x}+${w}`, y],
-    [x, `${y}+${h}`],
-    [`${x}+${w}`, `${y}+${h}`],
-  ];
-  const points = corners.flatMap(([cx, cy], i) => [`x${i}='${cx}'`, `y${i}='${cy}'`]).join(":");
-  return `perspective=${points}:interpolation=linear:eval=frame,scale=${shape.replace("x", ":")},setsar=1`;
-}
-
-/** An area of the source: its left, top, width and height, each 0–1 of the picture. */
-export type Area = { x: number; y: number; w: number; h: number };
+export { motion, motionHost };
 
 /** render's `ducking` input, each setting inside sidechaincompress's range. */
 function duckFrom(given: unknown): Duck {
@@ -190,42 +104,6 @@ function duckFrom(given: unknown): Duck {
 }
 
 /** What SQUARE does to a width: down to an even number. */
-
-/** `area` of the picture, scaled and cropped to fill `w`x`h`. Even sizes, which yuv420p needs. */
-const fill = ({ x, y, w, h }: Area, size: string) =>
-  `crop=w='floor(${w}*iw/2)*2':h='floor(${h}*ih/2)*2':x='${x}*iw':y='${y}*ih',` +
-  `scale=${size.replace("x", ":")}:force_original_aspect_ratio=increase,crop=${size.replace("x", ":")}`;
-
-function gcd(a: number, b: number): number {
-  return b ? gcd(b, a % b) : a;
-}
-
-/**
- * The filters that frame one clip: the widest window of `size`'s width to
- * height around its focus, made smaller by its zoom, scaled to `size`.
- */
-function frame({ focus = { x: 0.5, y: 0.5 }, zoom = 1 }: Clip, size: string) {
-  const [sw = 1, sh = 1] = size.split("x").map(Number);
-  const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
-  const crop =
-    `crop=w='floor(min(iw,ih*${a}/${b})/${zoom}/2)*2':h='floor(min(ih,iw*${b}/${a})/${zoom}/2)*2'` +
-    `:x='clip(${focus.x}*iw-ow/2,0,iw-ow)':y='clip(${focus.y}*ih-oh/2,0,ih-oh)'`;
-  return `,${crop},scale=${size.replace("x", ":")},setsar=1`;
-}
-
-/**
- * A clip as render hands it on: `silent` if its source has no sound, and
- * `sdr`, the filters that bring an HDR source's picture to SDR, or label an
- * SDR clip BT.709 to match in an edit with HDR in it (#252).
- */
-/** `frames`, `piece` and `spare`: see inPieces (#567). */
-type Shaped = Clip & {
-  silent?: boolean;
-  sdr?: string;
-  frames?: number;
-  piece?: boolean;
-  spare?: number;
-};
 
 /**
  * The ffmpeg filter graph that joins `clips` in order, each its own input
@@ -506,57 +384,8 @@ function chain(clips: Clip[], audio: boolean, fps: number): string {
   return steps.join(";");
 }
 
-/** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */
-export type Text = Compiled["texts"][number] & { fontFile?: string };
-
-/** A picture or video laid over the finished video from `from` to `to` seconds; its sound isn't used. */
-export type Insert = { path: string; from: number; to: number } & Look;
-
-/** Blend modes an insert can be laid with: ffmpeg's blend names. */
-export const BLENDS = [
-  "normal",
-  "screen",
-  "multiply",
-  "overlay",
-  "softlight",
-  "lighten",
-  "darken",
-  "addition",
-  "difference",
-];
-
-/**
- * How an insert is laid over the cut (#198): in a `box` (0-1 of the picture;
- * a picture in the picture), with a blend mode, through catalog effects (a
- * chroma key keys it over the cut), and moving like a clip's `moves` (a Ken
- * Burns pan over a still).
- */
-export type Look = {
-  /** `path`, from `track`: the box's top left over time, from the insert's start. */
-  box?: { x: number; y: number; w: number; h: number; path?: TrackPoint[] };
-  blend?: string;
-  effects?: Effect[];
-  moves?: Move[];
-  /** Seconds of its start a trim hid: its picture and `moves` play on from there (#645). */
-  trimmed?: number;
-  /** Seconds of `trimmed` its file already starts past: a page drawn from there (#649). */
-  drawnFrom?: number;
-};
-
 /** A size in pixels rounded to an even number, at least 2. */
 const evenSize = (n: number) => Math.max(2, Math.round(n / 2) * 2);
-
-/**
- * ffmpeg's inputs for `clips`: the source once per clip, opened at its start
- * and read for its length. Seeking decodes only what's kept, where trimming
- * one input decodes the whole source and drifts a frame here and there (#137).
- */
-export const seekClips = (path: string, clips: Clip[]) =>
-  clips.flatMap((c) => {
-    const { from, to } = opened(c);
-    // Decoded with the hardware where there's a decoder: a minute of 4K HEVC rendered in 34.0 s against 91.1 s, frame for frame the same (#167).
-    return ["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", c.path ?? path];
-  });
 
 /**
  * The most clips one ffmpeg opens at once. Each is an input with its own
@@ -886,6 +715,8 @@ const ENGINE = createHash("sha256")
   .update(readFileSync(join(import.meta.dir, "effects/masks.ts")))
   .update(readFileSync(join(import.meta.dir, "captions/burn.ts")))
   .update(readFileSync(join(import.meta.dir, "captions/style.ts")))
+  .update(readFileSync(join(import.meta.dir, "render/camera.ts")))
+  .update(readFileSync(join(import.meta.dir, "render/types.ts")))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions", import.meta.dir)))
   .update(readFileSync(Bun.resolveSync("@mockingbird/captions/page", import.meta.dir)))
   .digest("hex");
