@@ -75,7 +75,14 @@ import {
   part,
 } from "./render/progress.ts";
 import { ffmpeg, graphFile } from "./render/run.ts";
-import { fontStamps, stamp, stampFiles, stampFolder } from "./render/stamp.ts";
+import {
+  codeHash,
+  ENGINE_CODE,
+  fontStamps,
+  stamp,
+  stampFiles,
+  stampFolder,
+} from "./render/stamp.ts";
 import {
   type Area,
   BLENDS,
@@ -420,20 +427,7 @@ export function segments(
 }
 
 /** The engine's own code, so a segment drawn by an older engine isn't used again. */
-// ponytail: the files that build the picture, not everything they import; add any whose change goes unnoticed.
-const ENGINE = createHash("sha256")
-  .update(readFileSync(import.meta.path))
-  .update(readFileSync(join(import.meta.dir, "effects/catalog.ts")))
-  .update(readFileSync(join(import.meta.dir, "effects/filters.ts")))
-  .update(readFileSync(join(import.meta.dir, "effects/masks.ts")))
-  .update(readFileSync(join(import.meta.dir, "captions/burn.ts")))
-  .update(readFileSync(join(import.meta.dir, "captions/style.ts")))
-  .update(readFileSync(join(import.meta.dir, "render/camera.ts")))
-  .update(readFileSync(join(import.meta.dir, "render/graph.ts")))
-  .update(readFileSync(join(import.meta.dir, "render/types.ts")))
-  .update(readFileSync(Bun.resolveSync("@mockingbird/captions", import.meta.dir)))
-  .update(readFileSync(Bun.resolveSync("@mockingbird/captions/page", import.meta.dir)))
-  .digest("hex");
+const ENGINE = codeHash(ENGINE_CODE);
 
 /** Where drawn caption lines are kept between renders (#567), for the fonts they're drawn with. */
 const lineCache = (fonts: PageFont[]) => ({

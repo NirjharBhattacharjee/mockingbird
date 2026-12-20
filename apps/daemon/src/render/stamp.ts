@@ -1,6 +1,6 @@
-import type { Hash } from "node:crypto";
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { createHash, type Hash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PageFont } from "@mockingbird/motion";
 import type { Effect } from "../effects/catalog.ts";
@@ -69,3 +69,47 @@ export function fontStamps(fonts: PageFont[]): [string, number, number][] {
     return [f.url, s?.size ?? 0, s?.mtimeMs ?? 0];
   });
 }
+
+/**
+ * The code in `paths`, by content, for a cache key: a file's text, or every
+ * `.ts` under a folder, so a file added to or moved within a package is
+ * still covered (#772).
+ */
+export function codeHash(paths: string[]): string {
+  const hash = createHash("sha256");
+  const add = (p: string) => {
+    if (statSync(p).isDirectory()) for (const f of readdirSync(p).sort()) add(join(p, f));
+    else if (p.endsWith(".ts"))
+      hash.update(`${p.slice(p.lastIndexOf(sep) + 1)}\n`).update(readFileSync(p));
+  };
+  for (const p of paths) add(p);
+  return hash.digest("hex");
+}
+
+/**
+ * The code that shapes a segment's bytes, for the segment cache's ENGINE
+ * stamp: the engine files that build its picture and sound, and every
+ * package they call, whole, so a file moved within one isn't missed (#772).
+ */
+// ponytail: these engine files, not everything they import; add any whose change goes unnoticed.
+export const ENGINE_CODE = [
+  "../mcp.ts",
+  "../effects/catalog.ts",
+  "../effects/filters.ts",
+  "../effects/masks.ts",
+  "../captions/burn.ts",
+  "../captions/style.ts",
+  "../inspect/probe.ts",
+  "../inspect/track.ts",
+  "camera.ts",
+  "duck.ts",
+  "graph.ts",
+  "mix.ts",
+  "types.ts",
+]
+  .map((f) => join(import.meta.dir, f))
+  .concat(
+    ["captions", "timeline", "audio", "grade"].map((p) =>
+      dirname(Bun.resolveSync(`@mockingbird/${p}`, import.meta.dir)),
+    ),
+  );
