@@ -9,6 +9,8 @@ export type Obj = Record<string, unknown>;
 export const obj = (v: unknown): Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {};
 export const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+/** `v` as an array, or an empty one when it isn't. */
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** The other side answered a request with an error. */
 export class RpcError extends Error {

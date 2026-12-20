@@ -1,4 +1,4 @@
-import { type Obj, obj, str } from "./jsonrpc.ts";
+import { list, type Obj, obj, str } from "./jsonrpc.ts";
 import type { AgentEvent, Answer } from "./types.ts";
 
 type Question = Omit<Extract<AgentEvent, { type: "question" }>, "type" | "id">;
@@ -7,12 +7,38 @@ type Question = Omit<Extract<AgentEvent, { type: "question" }>, "type" | "id">;
 export type Ask = {
   /** What the user is asked, given the name of the tool each item is; nothing when there's nothing they could answer, which is a no. */
   ask(p: Obj, tool: (item: string) => string | undefined): Question | undefined;
+  /** A line for the conversation when `ask` gives nothing because it can't be put to the user. */
+  aside?(p: Obj): string | undefined;
   yes(p: Obj, a: Extract<Answer, { allow: true }>): unknown;
-  no: unknown;
+  /** The user's no, with the words they put aside the question with, if any. */
+  no(p: Obj, message?: string): unknown;
   stop: unknown;
 };
 
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** `base`, or `base (2)`, `base (3)`... when `seen` has it: so two that read the same stay apart. */
+const unique = (seen: Set<string>, base: string): string => {
+  let key = base;
+  for (let n = 2; seen.has(key); n++) key = `${base} (${n})`;
+  seen.add(key);
+  return key;
+};
+
+/**
+ * Codex's questions, each with the words the card shows (the answer is picked by them) and the
+ * id Codex takes the answer by. Both are made unique, since a card can repeat a question's words
+ * and Codex can leave out an id.
+ */
+const questionsOf = (p: Obj) => {
+  const texts = new Set<string>();
+  const ids = new Set<string>();
+  return list(p.questions)
+    .map(obj)
+    .map((q, i) => ({
+      q,
+      text: unique(texts, str(q.question) || `Question ${i + 1}`),
+      id: unique(ids, str(q.id) || `question${i + 1}`),
+    }));
+};
 
 /** Asks before something runs: the tool that wants to, and what it would do. */
 const before =
@@ -29,7 +55,7 @@ const before =
 const decision = (kind: string): Ask => ({
   ask: before(kind),
   yes: () => ({ decision: "accept" }),
-  no: { decision: "decline" },
+  no: () => ({ decision: "decline" }),
   stop: { decision: "cancel" },
 });
 
@@ -41,7 +67,7 @@ export const ASKS: Record<string, Ask> = {
   "item/permissions/requestApproval": {
     ask: before("permissions"),
     yes: (p) => ({ permissions: obj(p.permissions), scope: "turn" }),
-    no: { permissions: {}, scope: "turn" },
+    no: () => ({ permissions: {}, scope: "turn" }),
     stop: { permissions: {}, scope: "turn" },
   },
   // A tool server's own yes-or-no question, such as mockingbird's "is this look approved?".
@@ -59,7 +85,7 @@ export const ASKS: Record<string, Ask> = {
       };
     },
     yes: () => ({ action: "accept", content: {}, _meta: null }),
-    no: { action: "decline", content: null, _meta: null },
+    no: () => ({ action: "decline", content: null, _meta: null }),
     stop: { action: "cancel", content: null, _meta: null },
   },
   // Codex's own questions, as the choices card the conversation already draws: each answer is
@@ -67,10 +93,10 @@ export const ASKS: Record<string, Ask> = {
   // ponytail: a secret's answer would be kept in the conversation, so one with a secret isn't asked.
   "item/tool/requestUserInput": {
     ask: (p) => {
-      const qs = list(p.questions).map(obj);
-      if (!qs.length || qs.some((q) => q.isSecret)) return undefined;
-      const questions = qs.map((q) => ({
-        question: str(q.question) ?? "",
+      const qs = questionsOf(p);
+      if (!qs.length || qs.some(({ q }) => q.isSecret)) return undefined;
+      const questions = qs.map(({ q, text }) => ({
+        question: text,
         header: str(q.header),
         options: list(q.options).map((o) => ({
           label: str(obj(o).label) ?? "",
@@ -84,16 +110,25 @@ export const ASKS: Record<string, Ask> = {
         input: { questions },
       };
     },
+    aside: (p) =>
+      questionsOf(p).some(({ q }) => q.isSecret)
+        ? "Codex asked for a secret, such as a password or a key. It isn't asked here, since this conversation would keep the answer. Answer it in a terminal."
+        : undefined,
     yes: (p, a) => {
       const picked = obj(a.input?.answers);
       const answers: Obj = {};
-      for (const q of list(p.questions).map(obj)) {
-        const said = picked[str(q.question) ?? ""];
-        answers[str(q.id) ?? ""] = { answers: said == null ? [] : [String(said)] };
+      for (const { text, id } of questionsOf(p)) {
+        const said = picked[text];
+        answers[id] = { answers: said == null ? [] : [String(said)] };
       }
       return { answers };
     },
-    no: { answers: {} },
+    // Said for every question, so Codex can tell a card put aside from one answered with nothing.
+    no: (p, message) => {
+      const answers: Obj = {};
+      if (message) for (const { id } of questionsOf(p)) answers[id] = { answers: [message] };
+      return { answers };
+    },
     stop: { answers: {} },
   },
 };

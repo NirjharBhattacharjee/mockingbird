@@ -14,7 +14,8 @@ import { join } from "node:path";
  *         from a tool server with no sign-in: the look's stem kept in
  *         `_meta`, dropped from the schema. "unbound" leaves the turn out,
  *         as 0.179 does when it can't tie one to the question.
- *   pick  Codex's own question with choices (request_user_input)
+ *   pick  Codex's own question with choices (request_user_input); "secret" marks
+ *         it secret, "twice" asks two with the same words and the second with no id
  *   wait  says a word, then waits to be interrupted
  *   fail  ends the turn failed, with Codex's words
  *   die   says a word, then exits
@@ -168,6 +169,17 @@ async function play(turnId: string, text: string) {
             { label: "Calm", description: "Lets shots breathe" },
           ],
         },
+        ...(/\btwice\b/.test(text)
+          ? [
+              {
+                header: "Pace",
+                question: "How fast should it cut?",
+                isOther: true,
+                isSecret: false,
+                options: [{ label: "Slow", description: "Holds every shot" }],
+              },
+            ]
+          : []),
       ],
     });
     say(turnId, JSON.stringify(await answer));

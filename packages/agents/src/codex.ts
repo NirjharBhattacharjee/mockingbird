@@ -86,12 +86,16 @@ export function codex(o: { command?: string; args?: string[] } = {}): Agent {
           return Promise.resolve(kind.stop);
         }
         const q = kind.ask(p, (item) => t.tools.get(item));
-        if (!q) return Promise.resolve(kind.no);
+        if (!q) {
+          const line = kind.aside?.(p);
+          if (line) t.out.push({ type: "text", id: `aside${++asked}`, delta: `${line}\n\n` });
+          return Promise.resolve(kind.no(p));
+        }
         return new Promise((resolve) => {
           const id = `q${++asked}`;
           waiting.set(id, (a) => {
             waiting.delete(id);
-            resolve(!a ? kind.stop : a.allow ? kind.yes(p, a) : kind.no);
+            resolve(!a ? kind.stop : a.allow ? kind.yes(p, a) : kind.no(p, a.message));
           });
           t.out.push({ type: "question", id, ...q });
         });

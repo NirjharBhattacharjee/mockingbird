@@ -1,4 +1,4 @@
-import { obj, str } from "./jsonrpc.ts";
+import { list, obj, str } from "./jsonrpc.ts";
 import { type AgentEvent, clip } from "./types.ts";
 
 type ToolState = "running" | "done" | "failed";
@@ -9,8 +9,6 @@ const STATES: Record<string, ToolState> = {
   declined: "failed",
   interrupted: "failed",
 };
-
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /**
  * A thread item that is a tool, as the tool event it stands for. Messages,

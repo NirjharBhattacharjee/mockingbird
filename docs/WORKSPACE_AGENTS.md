@@ -106,10 +106,13 @@ protocol (0.179; 0.25 has no `app-server`).
   still shows the board. One Codex couldn't tie to a turn belongs to the
   running one; one that sends the user to a web page is declined. Codex's
   own question with choices (`request_user_input`) is the choices card, and
-  the label picked or words typed go back by the question's id; one that
-  asks for a secret isn't put to the user, since the answer would be kept
-  in the conversation, and gets no answer. A stop answers a waiting
-  question with cancel.
+  the label picked or words typed go back by the question's id (questions
+  with the same words, or no id, are told apart so their answers can't
+  mix); a card put aside sends Codex the user's words for every question,
+  so it can tell that from a blank answer. One that asks for a secret isn't
+  put to the user, since the answer would be kept in the conversation: it
+  gets no answer, and the conversation gets a line saying to answer it in
+  a terminal. A stop answers a waiting question with cancel.
 - **Stop.** The driver interrupts the turn. A turn that hasn't ended two
   seconds later ends with the program. A turn sent while one still runs
   interrupts and ends that one first, along with its two-second timer.
