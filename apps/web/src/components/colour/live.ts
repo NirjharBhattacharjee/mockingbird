@@ -276,6 +276,7 @@ export function useLive(
     if (!st.view || !source || !input) return;
     // Until it's known the frame is drawn as the browser decodes it, as before #639.
     st.view.fix(IDENTITY);
+    if (canvas.current) delete canvas.current.dataset.fixed;
     let gone = false;
     fetch(source.replace(/\/source\?/, "/tags?"), { credentials: "same-origin" })
       .then((r) => (r.ok ? (r.json() as Promise<SourceTags>) : Promise.reject()))

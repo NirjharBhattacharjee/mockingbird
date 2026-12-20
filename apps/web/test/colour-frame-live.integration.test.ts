@@ -156,11 +156,14 @@ const paused = async (page: Page) => {
 };
 
 /**
- * The live view read while it plays, against the render's frame of the same moment. Its file
- * is a second video on its own clock, so the frame on the canvas can be a frame or two off
- * `dataset.at`, and with the focus moving that's 5 in 255 a frame: the nearest of the render's
- * frames within three either side stands for it. A wrong framing is still tens off.
+ * The live view read while it plays, against the render's frame of the same moment. While it
+ * plays, the video's `currentTime` runs a few frames ahead of the frame `texImage2D` uploaded
+ * (normal for an HTMLVideoElement, and well inside the page's own 0.25 s drift allowance), so
+ * the canvas can be a frame or two off `dataset.at`. With the focus moving that's 5 in 255 a
+ * frame: the nearest of the render's frames within three either side stands for it. A wrong
+ * framing is still tens off.
  */
+const FPS = 30;
 const liveDiff = async (page: Page) => {
   await page.eval(`document.querySelector("video").currentTime = 1`);
   await page.until(`${LIVE}?.dataset.at === "1.00"`, 20_000);
@@ -169,7 +172,7 @@ const liveDiff = async (page: Page) => {
   const { at, rgb } = await pixels(page, "canvas[data-live]");
   await page.eval(`document.querySelector("video").pause()`);
   const near = [-3, -2, -1, 0, 1, 2, 3].map((k) =>
-    meanDiff(rgb, small(["-ss", String(Math.max(0, at + k / 30)), "-i", draft()])),
+    meanDiff(rgb, small(["-ss", String(Math.max(0, at + k / FPS)), "-i", draft()])),
   );
   return Math.min(...near);
 };
