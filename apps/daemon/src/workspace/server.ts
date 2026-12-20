@@ -96,6 +96,8 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   server = Bun.serve<undefined>({
     hostname: "127.0.0.1",
     port: o.port ?? 0,
+    // A frame drawn in Chrome can take over Bun's default 10 s on a loaded Windows runner (#750); 255 s is its most.
+    idleTimeout: 255,
     // ponytail: no cap on a request's size, for uploads of whole videos; the token is the gate.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     async fetch(req, srv) {
