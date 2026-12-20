@@ -245,6 +245,33 @@ process.exit(await serveTools([asks], []));`;
   expect(out).toContain('"text":"answer: cancel"');
 });
 
+test("SIGTERM while a question is open cancels it and exits 143 within the grace (#729)", async () => {
+  const server = join(import.meta.dir, "../src/mcp/server.ts");
+  const script = `import { serveTools } from ${JSON.stringify(server)};
+const asks = { name: "asks", description: "", inputSchema: {},
+  run: async (_a, call) => { await call.ask("yes?"); await new Promise(() => {}); } };
+process.exit(await serveTools([asks], []));`;
+  const proc = Bun.spawn(["bun", "-e", script], { stdin: "pipe", stdout: "pipe" });
+  const lines = [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: ELICITS },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "asks", arguments: {} } },
+  ];
+  proc.stdin.write(lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+  await proc.stdin.flush();
+  const reader = proc.stdout.getReader();
+  let out = "";
+  while (!out.includes("elicitation/create")) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    out += new TextDecoder().decode(value);
+  }
+  // The tool never ends, even once its question is cancelled: only the grace ends it.
+  const asked = performance.now();
+  proc.kill("SIGTERM");
+  expect(await proc.exited).toBe(143);
+  expect(performance.now() - asked).toBeLessThan(4500);
+});
+
 test("a question asked after the client closed is cancelled without being sent", async () => {
   const sent: object[] = [];
   const client = new Client((m) => sent.push(m));

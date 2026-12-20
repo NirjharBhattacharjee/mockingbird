@@ -44,18 +44,26 @@ export class Client {
   }
 
   /**
-   * SIGTERM, as the workspace stops an engine (#729), cancels every call, so
-   * the programs each started in a process group of its own die too, and
-   * exits once `calls` have cleaned up. A client that only closes stdin still
-   * gets its answers. Gives what stops listening.
+   * SIGTERM, as the workspace stops an engine (#729), or Ctrl-C or a closed
+   * terminal, cancels every call and every open question, so the programs
+   * each call started in a process group of its own die too. Exits once
+   * `calls` have cleaned up, or after three seconds for a call that started
+   * a program some other way. A client that only closes stdin still gets its
+   * answers. Gives what stops listening.
    */
   cancelOnTerm(calls: Set<Promise<void>>): () => void {
+    // ponytail: SIGKILL of the engine's group can't be caught, so a call's
+    // programs outlive it then. Upgrade: a watchdog per call that sees its parent die.
     const term = () => {
       for (const controller of this.running.values()) controller.abort();
-      void Promise.all(calls).finally(() => process.exit(143));
+      this.close();
+      void Promise.race([Promise.all(calls), Bun.sleep(3000)]).finally(() => process.exit(143));
     };
-    process.once("SIGTERM", term);
-    return () => process.off("SIGTERM", term);
+    const signals = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
+    for (const signal of signals) process.once(signal, term);
+    return () => {
+      for (const signal of signals) process.off(signal, term);
+    };
   }
 
   /** The client went away: every question still open counts as cancelled. */
