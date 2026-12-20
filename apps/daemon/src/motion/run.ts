@@ -1,6 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseSrt } from "@mockingbird/captions";
+import { spawn } from "@mockingbird/motion/children";
 import { noNetwork } from "@mockingbird/motion/sandbox";
 import { clock } from "../clock.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
@@ -30,10 +31,10 @@ export const MOTION_MAX_SECONDS = 7200;
  * is `models pull`. Returns what it printed.
  */
 export async function sandboxed(options: object, what: string): Promise<string> {
-  const proc = Bun.spawn(
-    [...noNetwork(), process.execPath, MOTION_RUNNER, JSON.stringify(options)],
-    { stdout: "pipe", stderr: "pipe" },
-  );
+  const proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, JSON.stringify(options)], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const [said, why, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),

@@ -1,6 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawn } from "@mockingbird/motion/children";
 import { outTimes, PROGRESS } from "./progress.ts";
+
+/** Starts a program the client can cancel with its call (#729). */
+export { spawn };
 
 /**
  * ffmpeg's `-filter_complex graph`, read from a file in `dir`: 100 clips make
@@ -32,7 +36,7 @@ export async function ffmpeg(
   heard?: (s: number) => void,
 ): Promise<void> {
   const flags = ["-nostdin", "-y", "-loglevel", "error", ...(heard ? PROGRESS : [])];
-  const proc = Bun.spawn(["ffmpeg", ...flags, ...args], { stderr: "pipe" });
+  const proc = spawn(["ffmpeg", ...flags, ...args], { stderr: "pipe" });
   if (heard) await outTimes(proc.stdout, heard);
   if ((await proc.exited) !== 0) {
     throw new Error(`ffmpeg couldn't ${what}: ${(await new Response(proc.stderr).text()).trim()}`);

@@ -10,6 +10,8 @@ export class Client {
   private closed = false;
   private next = 0;
   private waiting = new Map<string, (reply: Message) => void>();
+  /** The client's tool calls still running, by request id, so it can cancel one. */
+  private running = new Map<string, AbortController>();
 
   constructor(private send: (message: object) => void) {}
 
@@ -23,6 +25,22 @@ export class Client {
     const resolve = this.waiting.get(String(reply.id));
     this.waiting.delete(String(reply.id));
     resolve?.(reply);
+  }
+
+  /** A tool call starts: its signal aborts if the client cancels it. */
+  begin(id: string | number): AbortSignal {
+    const controller = new AbortController();
+    this.running.set(String(id), controller);
+    return controller.signal;
+  }
+
+  end(id: string | number) {
+    this.running.delete(String(id));
+  }
+
+  /** `notifications/cancelled`: an id that isn't running (done, or never sent) is ignored. */
+  cancel(id: unknown) {
+    if (typeof id === "string" || typeof id === "number") this.running.get(String(id))?.abort();
   }
 
   /** The client went away: every question still open counts as cancelled. */

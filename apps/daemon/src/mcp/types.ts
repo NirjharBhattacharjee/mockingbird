@@ -42,6 +42,8 @@ export type Message = {
     name?: string;
     arguments?: Record<string, unknown>;
     _meta?: { progressToken?: string | number };
+    /** `notifications/cancelled`: the request to stop. */
+    requestId?: string | number;
   };
   /** A reply to a request the server sent. */
   result?: { action?: string };

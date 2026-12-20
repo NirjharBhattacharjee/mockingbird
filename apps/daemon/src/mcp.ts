@@ -74,7 +74,7 @@ import {
   PROGRESS,
   part,
 } from "./render/progress.ts";
-import { ffmpeg, graphFile } from "./render/run.ts";
+import { ffmpeg, graphFile, spawn } from "./render/run.ts";
 import {
   codeHash,
   ENGINE_CODE,
@@ -1006,7 +1006,7 @@ async function renderCut(
         gain,
       }).catch(() => false));
     if (!copied) {
-      const proc = Bun.spawn(
+      const proc = spawn(
         [
           "ffmpeg",
           ...["-nostdin", "-y", "-loglevel", "error", ...PROGRESS, ...seekClips(path, clips)],
