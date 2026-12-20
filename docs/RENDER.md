@@ -81,7 +81,7 @@ source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772): `mcp.ts`,
 `effects/{catalog,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`,
-`render/{camera,duck,graph,mix,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
+`render/{batch,camera,copy,duck,graph,mix,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment's overlays are timed from
 where concat puts it, the lengths of the segments before it, not the

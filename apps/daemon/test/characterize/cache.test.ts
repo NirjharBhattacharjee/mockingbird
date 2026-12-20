@@ -3,7 +3,9 @@
 // transcript is cut into, and where a render is cut into segments.
 // Don't update these snapshots in a refactor PR.
 import { expect, test } from "bun:test";
-import { CLIPS_PER_PASS, pieces, segments } from "../../src/mcp.ts";
+import { segments } from "../../src/mcp.ts";
+import { CLIPS_PER_PASS } from "../../src/render/batch.ts";
+import { pieces } from "../../src/render/copy.ts";
 import { inPieces } from "../../src/render/pieces.ts";
 import { spans } from "../../src/transcript/clips.ts";
 import { chunks, timedLines, timedWords } from "../../src/transcript/transcribe.ts";
