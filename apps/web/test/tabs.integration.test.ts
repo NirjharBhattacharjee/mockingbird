@@ -27,10 +27,20 @@ const alt = (page: Page, n: number) =>
  * key handler is on (it did on a Windows runner, #750); Alt+n picks the same tab however often.
  */
 const altUntil = async (page: Page, n: number, name: string) => {
+  await page.eval(
+    `window.__alts = 0; addEventListener("keydown", (e) => { if (e.altKey) window.__alts++; }, true)`,
+  );
   for (const end = Date.now() + 10_000; ; await Bun.sleep(100)) {
     await alt(page, n);
     if ((await page.eval<string>(PICKED)) === name) return;
-    if (Date.now() > end) throw new Error(`Alt+${n} never picked ${name}`);
+    if (Date.now() > end) {
+      const why = await page.eval<string>(`JSON.stringify({
+        active: document.activeElement?.outerHTML.slice(0, 120),
+        overlay: [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')].map((o) => o.outerHTML.slice(0, 120)),
+        width: innerWidth, tabs: ${TABS}, picked: ${PICKED}, panel: !!document.querySelector("#review-panel"),
+        seen: window.__alts })`);
+      throw new Error(`Alt+${n} never picked ${name}: ${why}`);
+    }
   }
 };
 const mod = (letter: string) =>
