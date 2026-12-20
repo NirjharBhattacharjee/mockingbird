@@ -43,7 +43,7 @@ in a file at the root of `apps/daemon/src/`.
 | | look boards | look | moved: `motion/look.ts` | `D/motion/` |
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | mcp.ts; moved: the mix, `render/mix.ts` | `D/render/` |
 | | loudness to −14 LUFS | | moved: `render/loudness.ts` | `D/render/` |
-| | music beds | music | mcp.ts | `D/render/` |
+| | music beds | music | moved: `render/tools.ts`, `render/music.ts` | `D/render/` |
 | | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
 | Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586), `whisper.ts` (the whisper-server build, finding, downloading and starting it), `probes.ts` (what ffmpeg was built without), `download.ts` (the pinned models and downloading one), `chrome.ts` (the pinned Chrome), `fonts.ts` and `style-fonts.ts` (the pinned fonts), `unpack.ts` (one pull at a time, unpacking), `models-command.ts` (`mockingbird models` and `models use`, whose store access `cli.ts` passes in); `runtime.ts` (paths, model and language choice) still at `D` | `D/install/` |
