@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "@mockingbird/timeline";
@@ -18,4 +18,29 @@ test("a footage file changed again keeps one frame rate entry, not one per versi
     await withRate({} as Timeline, join(dir, "project.json"), p);
   }
   expect([...rates.keys()].filter((k) => k === footage)).toHaveLength(1);
+});
+
+test("a sound's bar is as long as its file plays, a looped or unread one to the end (#721)", async () => {
+  const sfx = join(dir, "whoosh.wav");
+  writeFileSync(sfx, "x");
+  const at = statSync(sfx);
+  // A probe found a 1.5 s file, as ffprobe would (no ffmpeg on the unit test runners).
+  const found = { video: false, fps: 30, size: "0x0", seconds: 1.5 };
+  rates.set(sfx, { stamp: `${at.size}\0${at.mtimeMs}`, rate: Promise.resolve(found) });
+  const p = check({
+    version: 1,
+    clips: [],
+    audio: [
+      { id: "a1", path: sfx, at: 2 },
+      { id: "a2", path: sfx, at: 2, skip: 1 },
+      { id: "a3", path: sfx, at: 2, loop: true },
+      { id: "a4", path: join(dir, "gone.wav"), at: 2 },
+      { id: "a5", path: sfx, at: 9.5 },
+    ],
+  });
+  const bar = (id: string) => ({ id, start: 2, length: 8, label: id, from: 2, origin: 0 });
+  const tl = { sound: ["a1", "a2", "a3", "a4"].map(bar) } as Timeline;
+  tl.sound.push({ ...bar("a5"), start: 9.5, length: 0.5 });
+  const out = await withRate(tl, join(dir, "project.json"), p);
+  expect(out.sound.map((s) => s.length)).toEqual([1.5, 0.5, 8, 8, 0.5]);
 });
