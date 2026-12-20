@@ -1,20 +1,5 @@
-import {
-  fail,
-  findClip,
-  maybe,
-  num,
-  obj,
-  type Project,
-  places,
-  plainWords,
-  spoken,
-  stamp,
-  starts,
-  str,
-  type Word,
-  type Words,
-  wordsIn,
-} from "./index.ts";
+import { places, plainWords, spoken, type Word, type Words, wordsIn } from "./cut-words.ts";
+import { fail, findClip, maybe, num, obj, type Project, stamp, starts, str } from "./index.ts";
 
 /**
  * Words corrected by hand (#408). A transcription can mishear a word, and
