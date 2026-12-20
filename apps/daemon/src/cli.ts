@@ -2,16 +2,16 @@ import { join } from "node:path";
 import { bakeInto } from "@mockingbird/grade/bake";
 import { pullChrome } from "./install/chrome.ts";
 import { MODNET_FILE, pullModels } from "./install/download.ts";
+import { modelsCommand, type SaveSetting } from "./install/models-command.ts";
 import { pullOne, pullWithProgress } from "./install/pull.ts";
 import { installStatus, printStatus } from "./install/status.ts";
 import { pullWhisper } from "./install/whisper.ts";
 import { serve } from "./mcp/server.ts";
-import { modelsCommand } from "./models.ts";
 import { main as recordMain } from "./record.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { doctor, setup } from "./setup.ts";
 import { main as transcribeMain, UsageError } from "./transcribe.ts";
-import { main as dictionaryMain, readDictionary } from "./transcript/dictionary.ts";
+import { main as dictionaryMain, readDictionary, withStore } from "./transcript/dictionary.ts";
 import { uninstallCommand } from "./uninstall.ts";
 import { main as projectsMain } from "./workspace/command.ts";
 import { main as workspaceMain } from "./workspace/serve.ts";
@@ -61,6 +61,10 @@ type StatusArgs = Parameters<typeof installStatus> extends [unknown, unknown?, .
 export const engineStatus = (home = mockingbirdHome(), ...rest: StatusArgs) =>
   installStatus((dir) => readDictionary(dir).length, home, ...rest);
 
+/** `models use` saves its choice through this: only this file may open the store for install/. */
+export const saveSetting: SaveSetting = (key, value, home, log) =>
+  withStore((store) => store.setSetting(key, value), home, log);
+
 export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> {
   const [command, ...rest] = argv;
   switch (command) {
@@ -97,7 +101,7 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
         return pullWithProgress((deps) => pullWhisper({ ...deps, force: true }));
       }
       if (rest[0] === "pull") return pullOne(rest.slice(1));
-      return modelsCommand(rest);
+      return modelsCommand(rest, { saveSetting });
     case "dictionary":
       return dictionaryMain(rest);
     case "transcribe":
