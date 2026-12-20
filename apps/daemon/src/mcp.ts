@@ -1,11 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -13,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { tempo } from "@mockingbird/audio";
 import {
   type CaptionStyle,
@@ -48,13 +46,12 @@ import { fontFaces } from "./install/fonts.ts";
 import { area, fromTo, items, projectOnly, srtText, stretch, within } from "./mcp/args.ts";
 import type { Tool } from "./mcp/types.ts";
 import { withKit } from "./motion/kit.ts";
-import { type Host, MOTION_MAX_SECONDS, makeMotion, needChrome, sandboxed } from "./motion/run.ts";
+import { MOTION_MAX_SECONDS, needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
 import { inBatches } from "./render/batch.ts";
 import { DUCK, type Duck, duckNote } from "./render/duck.ts";
 import {
-  integrated,
   LIMIT,
   LUFS,
   level,
@@ -64,8 +61,11 @@ import {
   levelNote,
   loudness,
   MAX_GAIN,
+  speechGain,
 } from "./render/loudness.ts";
 import { mixGraph, type Sound } from "./render/mix.ts";
+import { motion, motionHost } from "./render/motion-host.ts";
+import { canBurn, outputFor, srtFor } from "./render/output.ts";
 import { inPieces } from "./render/pieces.ts";
 import {
   DRAWING,
@@ -76,6 +76,7 @@ import {
   PROGRESS,
   part,
 } from "./render/progress.ts";
+import { ffmpeg, graphFile } from "./render/run.ts";
 import { fontStamps, stamp, stampFiles, stampFolder } from "./render/stamp.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
@@ -126,7 +127,7 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
   return { starts, length };
 }
 
-export { tempo };
+export { motion, motionHost, tempo };
 
 /**
  * The perspective filter that frames a clip with moves: each frame, a window
@@ -508,67 +509,6 @@ function chain(clips: Clip[], audio: boolean, fps: number): string {
   return steps.join(";");
 }
 
-/** Whether this ffmpeg can draw subtitles onto the picture. Homebrew's is built without libass. */
-let burnable: Promise<boolean> | undefined;
-const canBurn = () => {
-  burnable ??= (async () => {
-    const proc = Bun.spawn(["ffmpeg", "-hide_banner", "-filters"], { stderr: "ignore" });
-    return /\ssubtitles\s/.test(await new Response(proc.stdout).text());
-  })();
-  return burnable;
-};
-
-/**
- * Creates `file` empty, or returns false if it exists. Calls run side by
- * side, so the name is taken when it's chosen, not when ffmpeg writes it.
- */
-function claim(file: string): boolean {
-  try {
-    closeSync(openSync(file, "wx"));
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw error;
-  }
-}
-
-/** The .srt that goes beside a video when ffmpeg can't draw the captions on. */
-const srtFor = (video: string) => join(dirname(video), `${basename(video, extname(video))}.srt`);
-
-/** Claims `video`, and its .srt too if `sidecar`; claims neither if either is taken. */
-function claimAll(video: string, sidecar: boolean): boolean {
-  if (!claim(video)) return false;
-  let both = false;
-  try {
-    both = !sidecar || claim(srtFor(video));
-  } finally {
-    if (!both) rmSync(video, { force: true });
-  }
-  return both;
-}
-
-/** `out`, or `<name>-<kind>-N.mp4` (or `ext`) next to the source with the first N that's free; claimed. */
-function outputFor(
-  path: string,
-  out: string | undefined,
-  sidecar: boolean,
-  kind = "short",
-  ext = ".mp4",
-): string {
-  if (out) {
-    if (!claimAll(out, sidecar)) {
-      throw new Error(
-        `${out}${sidecar ? " or its .srt" : ""} already exists; give another \`out\`.`,
-      );
-    }
-    return out;
-  }
-  const base = join(dirname(path), basename(path, extname(path)));
-  for (let n = 1; ; n++) {
-    if (claimAll(`${base}-${kind}-${n}${ext}`, sidecar)) return `${base}-${kind}-${n}${ext}`;
-  }
-}
-
 /** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */
 export type Text = Compiled["texts"][number] & { fontFile?: string };
 
@@ -629,18 +569,6 @@ export const seekClips = (path: string, clips: Clip[]) =>
 export const CLIPS_PER_PASS = 100;
 
 /**
- * ffmpeg's `-filter_complex graph`, read from a file in `dir`: 100 clips make
- * a graph longer than a Windows command line can be (32,767 characters, #202).
- */
-function graphFile(graph: string, dir: string, name = "graph"): string[] {
-  const file = join(dir, `${name}.txt`);
-  writeFileSync(file, graph);
-  // `-/option file` arrived in ffmpeg 7.0; 6.x (Ubuntu 24.04's) only knows
-  // -filter_complex_script, which newer releases dropped (9.0 has none).
-  return [ffmpegMajor() >= 7 ? "-/filter_complex" : "-filter_complex_script", file];
-}
-
-/**
  * `effects` checked, and each LUT they read there. On an insert or an
  * adjustment layer (`picture`), only effects that work on a picture laid
  * over the cut: a sound effect or interpolate there would do nothing (#257).
@@ -652,61 +580,6 @@ function checkFx(effects: unknown, what: string, picture = false) {
     }
     if (typeof e.file === "string") requireFile(e.file, "LUT");
   }
-}
-
-/** The system ffmpeg's major version, read once; 99 for a git build, which is newer than any release. */
-let major: number | undefined;
-export const ffmpegMajor = () => {
-  major ??= (() => {
-    const r = Bun.spawnSync(["ffmpeg", "-hide_banner", "-version"], { stderr: "ignore" });
-    const n = Number(r.stdout.toString().match(/^ffmpeg version n?(\d+)\./)?.[1]);
-    return Number.isFinite(n) && n > 0 ? n : 99;
-  })();
-  return major;
-};
-
-/** Runs ffmpeg with `args`, throwing its error output if it fails. */
-async function ffmpeg(args: string[], what: string, heard?: (s: number) => void): Promise<void> {
-  const flags = ["-nostdin", "-y", "-loglevel", "error", ...(heard ? PROGRESS : [])];
-  const proc = Bun.spawn(["ffmpeg", ...flags, ...args], { stderr: "pipe" });
-  if (heard) await outTimes(proc.stdout, heard);
-  if ((await proc.exited) !== 0) {
-    throw new Error(`ffmpeg couldn't ${what}: ${(await new Response(proc.stderr).text()).trim()}`);
-  }
-}
-
-/**
- * The gain in dB that brings the speech to LUFS before sounds are mixed
- * under it (#212). Without it, a quiet recording (-31 LUFS is common) never
- * reaches the duck's threshold, and music at a given volume sits far above
- * it until `level` raises the whole mix. `input` is ffmpeg's inputs and
- * `streams` the speech in them, joined in order. 0 for silence.
- */
-async function speechGain(input: string[], streams: string[]): Promise<number> {
-  if (!streams.length) return 0;
-  // A stream is an input's label ("[0:a]") or a chain ending in its own label.
-  const labels = streams.map((s) => s.match(/\[[^\]]+\]$/)?.[0] ?? s);
-  const chains = streams.filter((s, i) => s !== labels[i]);
-  const graph = [
-    ...chains,
-    `${labels.join("")}concat=n=${streams.length}:v=0:a=1,ebur128=framelog=quiet`,
-  ].join(";");
-  // From a file, as the render's graph is: a hundred clips' chains are longer than a Windows command line.
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-speech-"));
-  let said: string;
-  try {
-    const proc = Bun.spawn(
-      ["ffmpeg", "-nostdin", "-nostats", ...input, ...graphFile(graph, dir), "-f", "null", "-"],
-      { stderr: "pipe" },
-    );
-    said = await new Response(proc.stderr).text();
-    if ((await proc.exited) !== 0)
-      throw new Error(`ffmpeg couldn't measure the speech: ${said.trim()}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  const lufs = integrated(said);
-  return lufs > -70 ? Math.min(MAX_GAIN, LUFS - lufs) : 0;
 }
 
 /**
@@ -1672,48 +1545,6 @@ async function renderCut(
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-/** Render's side of a motion draw, which motion/ can't import (render comes after motion). */
-export const motionHost: Host = {
-  outputFor,
-  claim,
-  ffmpeg,
-  async mix(target, { audio, sounds, seconds }) {
-    // A folder of its own beside the target: the same disk, so the move is a rename,
-    // and a name no one else's file can have.
-    const work = mkdtempSync(join(dirname(target), ".mockingbird-mix-"));
-    try {
-      const mixing = join(work, "mix.mkv");
-      const levelled = join(work, "levelled.mp4");
-      const gain = audio ? await speechGain(["-i", target], ["[0:a]"]) : 0;
-      const graph = [
-        ...(audio ? ["[0:a]anull[speech]"] : []),
-        ...mixGraph(sounds, { speech: audio, length: seconds, first: 1, gain }),
-      ].join(";");
-      const mix = Bun.spawn(
-        [
-          ...["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", target],
-          ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
-          ...["-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-c:v", "copy"],
-          // Floating point, as in render: the mix can go past full scale.
-          ...["-c:a", "pcm_f32le", mixing],
-        ],
-        { stderr: "pipe" },
-      );
-      if ((await mix.exited) !== 0) {
-        throw new Error(
-          `ffmpeg couldn't mix the sound into ${target}: ${(await new Response(mix.stderr).text()).trim()}`,
-        );
-      }
-      await level(mixing, levelled);
-      renameSync(levelled, target);
-    } finally {
-      rmSync(work, { recursive: true, force: true });
-    }
-  },
-};
-/** Draws an HTML page in Chrome (motion/), with this file's output naming and mixing. */
-export const motion = makeMotion(motionHost);
 
 /** The rate every generated track is made at. */
 const MUSIC_RATE = 48000;
