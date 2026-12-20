@@ -4,6 +4,7 @@ import { fileName } from "@/lib/utils";
 import { fakeAgents } from "./fake-agents";
 import { fakeCaptions } from "./fake-captions";
 import { conversation, type Draft, looking } from "./fake-conversation";
+import { agentGrades } from "./fake-grade";
 import { fakeHistory } from "./fake-history";
 import { fakeLibrary } from "./fake-library";
 import { fakeVideo } from "./fake-video";
@@ -155,6 +156,7 @@ export function fake(
       emit({ type: "delta", thread, id, text: word });
     }
     replying.delete(thread);
+    agentGrades(video.made(thread));
     add(thread, { kind: "end", reason: "finished" });
     change(thread, { running: false, waiting: false });
   };
