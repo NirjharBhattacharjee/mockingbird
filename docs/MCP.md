@@ -10,7 +10,7 @@ its own model, and renders it here.
 ## Where your text goes
 
 mockingbird itself still calls no model in the cloud, and `mockingbird mcp` opens no port. The
-server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, an elicitation question when an edit approves or skips a look, and `notifications/cancelled`, which stops a call: a cancelled `render` or `motion` has its ffmpeg and Chrome killed, cleans up as on any failure and gets no reply), and it runs only while
+server talks to the client over stdin and stdout only (tools, prompts, progress notifications for a call that sends a `progressToken`, an elicitation question when an edit approves or skips a look, and `notifications/cancelled`, which stops a call: a cancelled `render` or `motion` has its ffmpeg and Chrome killed, cleans up as on any failure and gets no reply; SIGTERM cancels every call the same way before the server exits, which is how the workspace stops it; a client that only closes stdin still gets its answers), and it runs only while
 the client has it open. **What a tool returns goes wherever that client sends
 it.** If the client is a cloud model, the transcript goes to that model's
 provider, the same as if you'd pasted it into a chat. A client backed by a

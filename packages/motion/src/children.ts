@@ -25,11 +25,32 @@ export const spawn = ((cmd: string[], options?: object) => {
   if (!signal) return Bun.spawn(cmd, options);
   signal.throwIfAborted();
   const proc = Bun.spawn(cmd, { ...options, detached: process.platform !== "win32" });
+  // ponytail: an abort listener can't be awaited, so on Windows the call's
+  // cleanup may start while taskkill (up to five seconds) is still ending the
+  // tree, and a file it held can outlive the cleanup. On POSIX the kill is
+  // synchronous. Upgrade: hand the kill to the call so it waits for it.
   const stop = () => void killTree(proc.pid, () => proc.kill("SIGKILL"));
   signal.addEventListener("abort", stop, { once: true });
   void proc.exited.finally(() => signal.removeEventListener("abort", stop));
   return proc;
 }) as typeof Bun.spawn;
+
+/**
+ * Runs `stop` when the call this runs in is cancelled, for a program started
+ * some other way than `spawn`, such as Chrome through `node:child_process`.
+ * Gives what forgets it; outside a call it does nothing. A call cancelled
+ * already runs `stop` at once.
+ */
+export function onCancel(stop: () => void): () => void {
+  const signal = calls.getStore();
+  if (!signal) return () => {};
+  if (signal.aborted) {
+    stop();
+    return () => {};
+  }
+  signal.addEventListener("abort", stop, { once: true });
+  return () => signal.removeEventListener("abort", stop);
+}
 
 /**
  * Kills `pid` and everything it started. On POSIX that's its process group,

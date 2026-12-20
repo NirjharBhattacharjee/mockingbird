@@ -173,6 +173,7 @@ export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<numb
   // Each request is answered when it's done, so a status call isn't stuck
   // behind a long transcribe. Replies carry their id, so order doesn't matter.
   const inFlight = new Set<Promise<void>>();
+  const forget = client.cancelOnTerm(inFlight);
   const start = (line: string) => {
     // A reply that can't be written (the client closed the pipe) ends that
     // reply, not the session. stderr is the client's log, never the protocol.
@@ -191,5 +192,6 @@ export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<numb
   // what it asked for is finished before exiting.
   client.close();
   await Promise.all(inFlight);
+  forget();
   return 0;
 }

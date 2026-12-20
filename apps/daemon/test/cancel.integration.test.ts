@@ -2,11 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { launchChrome } from "@mockingbird/motion";
+import { cancellable } from "@mockingbird/motion/children";
 import { findChrome } from "../src/install/chrome.ts";
 import { Client } from "../src/mcp/client.ts";
 import { handle } from "../src/mcp/server.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import type { Message } from "../src/mcp/types.ts";
+import { type Call, callTool, ENDED } from "../src/workspace/engine.ts";
 
 /**
  * A render or motion draw the client cancels stops at once (#729): no ffmpeg
@@ -137,6 +140,59 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         expect(readdirSync(join(dir, "tmp"))).toEqual([]);
       },
       120_000,
+    );
+
+    test("a workspace call stopped mid-render leaves no engine, ffmpeg, MP4 or temp folder", async () => {
+      // The real engine, as the workspace starts it. Its ffmpeg is in a
+      // process group of its own, so only the engine cancelling the call reaches it.
+      const engine = {
+        command: process.execPath,
+        args: [join(import.meta.dir, "../src/cli.ts"), "mcp"],
+      };
+      let call: Call | undefined;
+      const heard = new Promise<void>((started) => {
+        call = callTool({
+          engine,
+          dir,
+          name: "render",
+          args: { path: src, clips: [{ from: 0, to: 120 }], draft: true },
+          progress: { token: "t", on: () => started() },
+        });
+      });
+      const running = call as unknown as Call;
+      const done = running.done.catch((error: Error) => error.message);
+      await Promise.race([heard, done]);
+      expect(left().some((p) => /ffmpeg/.test(p))).toBe(true);
+      const asked = performance.now();
+      await running.stop();
+      const gone = performance.now() - asked;
+      expect(await done).toBe(ENDED);
+      expect(left()).toEqual([]);
+      expect(gone).toBeLessThan(3000);
+      console.log(`workspace stop: engine and ffmpeg gone ${gone.toFixed(0)} ms after stop()`);
+      expect(outputs()).toEqual([]);
+      expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+    }, 60_000);
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a Chrome a call launched, as captions do, is killed when the call is cancelled",
+      async () => {
+        const controller = new AbortController();
+        const chrome = await cancellable(controller.signal, () =>
+          launchChrome(process.env.MOCKINGBIRD_CHROME as string),
+        );
+        expect(left().some((p) => /chrome/i.test(p))).toBe(true);
+        const asked = performance.now();
+        controller.abort();
+        while (left().length && performance.now() - asked < 5000) await Bun.sleep(20);
+        const gone = performance.now() - asked;
+        await chrome.close();
+        expect(left()).toEqual([]);
+        expect(gone).toBeLessThan(1000);
+        console.log(`chrome: gone ${gone.toFixed(0)} ms after the cancel`);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      60_000,
     );
   },
 );

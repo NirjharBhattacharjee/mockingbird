@@ -111,6 +111,14 @@ export function callTool(o: {
     done,
     stop: () => {
       stopped ??= (async () => {
+        // SIGTERM first, so the engine cancels its calls: each call's programs
+        // are in a process group of their own (#729), out of reach of the
+        // engine's. Then its group, in case it didn't end in time. Windows
+        // has no SIGTERM, and taskkill /T reaches the whole tree.
+        if (posix && child.exitCode === null && child.signalCode === null) {
+          child.kill("SIGTERM");
+          await Promise.race([exited, Bun.sleep(3000)]);
+        }
         await kill();
         await exited;
       })();

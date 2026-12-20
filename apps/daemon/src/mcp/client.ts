@@ -43,6 +43,21 @@ export class Client {
     if (typeof id === "string" || typeof id === "number") this.running.get(String(id))?.abort();
   }
 
+  /**
+   * SIGTERM, as the workspace stops an engine (#729), cancels every call, so
+   * the programs each started in a process group of its own die too, and
+   * exits once `calls` have cleaned up. A client that only closes stdin still
+   * gets its answers. Gives what stops listening.
+   */
+  cancelOnTerm(calls: Set<Promise<void>>): () => void {
+    const term = () => {
+      for (const controller of this.running.values()) controller.abort();
+      void Promise.all(calls).finally(() => process.exit(143));
+    };
+    process.once("SIGTERM", term);
+    return () => process.off("SIGTERM", term);
+  }
+
   /** The client went away: every question still open counts as cancelled. */
   close() {
     this.closed = true;
