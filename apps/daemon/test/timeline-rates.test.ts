@@ -44,3 +44,13 @@ test("a sound's bar is as long as its file plays, a looped or unread one to the 
   const out = await withRate(tl, join(dir, "project.json"), p);
   expect(out.sound.map((s) => s.length)).toEqual([1.5, 0.5, 8, 8, 0.5]);
 });
+
+test("a sound whose path can't be read keeps its full bar and the list still loads (#770)", async () => {
+  // A NUL byte makes statSync throw on every platform, as EACCES or ENAMETOOLONG would.
+  const p = check({ version: 1, clips: [], audio: [{ id: "a1", path: "bad\0.wav", at: 2 }] });
+  const tl = {
+    sound: [{ id: "a1", start: 2, length: 8, label: "a1", from: 2, origin: 0 }],
+  } as Timeline;
+  const out = await withRate(tl, join(dir, "project.json"), p);
+  expect(out.sound.map((s) => s.length)).toEqual([8]);
+});

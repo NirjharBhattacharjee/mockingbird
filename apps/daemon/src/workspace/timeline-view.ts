@@ -35,11 +35,17 @@ const share = (full: string) =>
 
 /** What a probe of a file found, with its size and time changed then: one probe per file version, the last kept. */
 type Seen = { video: boolean; fps: number; size: string; seconds: number };
+// ponytail: one entry per distinct path for the server's life, so it grows with every file ever drawn; cap it (LRU) if that ever shows.
 export const rates = new Map<string, { stamp: string; rate: Promise<Seen | undefined> }>();
 
 /** `path`'s probe, once per version of the file. None for a file that's gone or can't be read. */
 function seen(path: string): Promise<Seen | undefined> | undefined {
-  const at = share(path) ? undefined : statSync(path, { throwIfNoEntry: false });
+  let at: ReturnType<typeof statSync>;
+  try {
+    at = share(path) ? undefined : statSync(path, { throwIfNoEntry: false });
+  } catch {
+    return; // EACCES, ENAMETOOLONG, ELOOP, a NUL byte: this one file's length isn't known, the list still loads
+  }
   if (!at?.isFile()) return;
   const stamp = `${at.size}\0${at.mtimeMs}`;
   const had = rates.get(path);
