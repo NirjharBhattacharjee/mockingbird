@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ToolServer } from "@mockingbird/agents";
+import { killTree } from "@mockingbird/motion/children";
 
 /**
  * One call of an engine tool, made the way an agent makes it: over MCP on a
@@ -49,22 +50,7 @@ export function callTool(o: {
    * neither still holds the thread's folder (#466); if taskkill fails, the engine alone is killed.
    */
   const kill = async () => {
-    if (child.pid === undefined) return;
-    if (posix) {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-        // Nothing of it is left to kill.
-      }
-      return;
-    }
-    const tree = ["/pid", String(child.pid), "/T", "/F"];
-    const killed = new Promise<boolean>((finish) => {
-      spawn("taskkill", tree, { stdio: "ignore" })
-        .on("error", () => finish(false))
-        .on("exit", (code) => finish(code === 0));
-    });
-    if (!(await Promise.race([killed, Bun.sleep(5000).then(() => false)]))) child.kill();
+    if (child.pid !== undefined) await killTree(child.pid, () => child.kill());
   };
 
   const done = new Promise<string>((resolve, reject) => {
@@ -125,6 +111,14 @@ export function callTool(o: {
     done,
     stop: () => {
       stopped ??= (async () => {
+        // SIGTERM first, so the engine cancels its calls: each call's programs
+        // are in a process group of their own (#729), out of reach of the
+        // engine's. Then its group, in case it didn't end in time. Windows
+        // has no SIGTERM, and taskkill /T reaches the whole tree.
+        if (posix && child.exitCode === null && child.signalCode === null) {
+          child.kill("SIGTERM");
+          await Promise.race([exited, Bun.sleep(3000)]);
+        }
         await kill();
         await exited;
       })();

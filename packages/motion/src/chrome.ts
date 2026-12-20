@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { onCancel } from "./children.ts";
 
 /** A headless Chrome, driven over the DevTools protocol. */
 export type Chrome = {
@@ -126,6 +127,11 @@ export async function launchChrome(
       `Can't start Chrome at ${program}: it isn't there or can't run. Run \`mockingbird setup\` to download it, or point MOCKINGBIRD_CHROME at a Chrome that runs.`,
     );
   }
+  // A cancelled call (#729) kills its Chrome; the draw then fails and closes it as on any error.
+  proc.once(
+    "exit",
+    onCancel(() => proc.kill("SIGKILL")),
+  );
   const input = proc.stdio[3] as Writable;
   const output = proc.stdio[4] as Readable;
   let said = "";

@@ -1,3 +1,4 @@
+import { cancellable } from "@mockingbird/motion/children";
 import { INSTRUCTIONS } from "../guide.ts";
 import { Client } from "./client.ts";
 import { mcpTools } from "./tools.ts";
@@ -41,13 +42,18 @@ const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
  * (#320), each one further on than the last, as MCP requires. No token, no
  * notifications. `ask` is the client's, if it can ask the user (#321).
  */
-function callFor(message: Message, send: (message: object) => void, client: Client): Call {
+function callFor(
+  message: Message,
+  send: (message: object) => void,
+  client: Client,
+  signal: AbortSignal,
+): Call {
   const progressToken = message.params?._meta?.progressToken;
   let last = Number.NEGATIVE_INFINITY;
   return {
     ask: client.ask,
     progress: (progress, total, text) => {
-      if (progressToken === undefined || !(progress > last)) return;
+      if (progressToken === undefined || signal.aborted || !(progress > last)) return;
       last = progress;
       const params = { progressToken, progress, total, ...(text ? { message: text } : {}) };
       send({ jsonrpc: "2.0", method: "notifications/progress", params });
@@ -72,6 +78,7 @@ export async function handle(
     client.receive(message);
     return undefined;
   }
+  if (method === "notifications/cancelled") client.cancel(params?.requestId);
   if (id === undefined) return undefined;
   const reply = (result: object) => ({ jsonrpc: "2.0", id, result });
   switch (method) {
@@ -114,12 +121,19 @@ export async function handle(
       if (!tool) {
         return { jsonrpc: "2.0", id, error: { code: -32602, message: `no tool ${params?.name}` } };
       }
+      // A call the client cancelled gets no reply (MCP cancellation, #729):
+      // what it started is killed, and it fails and cleans up as on any error.
+      const signal = client.begin(id);
       try {
-        const text = await tool.run(params?.arguments ?? {}, callFor(message, send, client));
-        return reply({ content: [{ type: "text", text }] });
+        const call = callFor(message, send, client, signal);
+        const text = await cancellable(signal, () => tool.run(params?.arguments ?? {}, call));
+        return signal.aborted ? undefined : reply({ content: [{ type: "text", text }] });
       } catch (error) {
+        if (signal.aborted) return undefined;
         const text = error instanceof Error ? error.message : String(error);
         return reply({ content: [{ type: "text", text }], isError: true });
+      } finally {
+        client.end(id);
       }
     }
     default:
@@ -158,8 +172,8 @@ export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<numb
   };
   // Each request is answered when it's done, so a status call isn't stuck
   // behind a long transcribe. Replies carry their id, so order doesn't matter.
-  // ponytail: notifications/cancelled is ignored; a cancelled call still runs and replies.
   const inFlight = new Set<Promise<void>>();
+  const forget = client.cancelOnTerm(inFlight);
   const start = (line: string) => {
     // A reply that can't be written (the client closed the pipe) ends that
     // reply, not the session. stderr is the client's log, never the protocol.
@@ -178,5 +192,6 @@ export async function serveTools(tools: Tool[], prompts = PROMPTS): Promise<numb
   // what it asked for is finished before exiting.
   client.close();
   await Promise.all(inFlight);
+  forget();
   return 0;
 }

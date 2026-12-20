@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { spawn } from "@mockingbird/motion/children";
+import { Client } from "../src/mcp/client.ts";
 import { handle, PROMPTS } from "../src/mcp/server.ts";
+import type { Message } from "../src/mcp/types.ts";
 
 const echo = {
   name: "echo",
@@ -79,4 +82,55 @@ test("lists prompts without their text, and fills one in with its arguments", as
     error: { code: -32602, message: "make_short needs path" },
   });
   expect(await ask(4, "prompts/get", { name: "nope" })).toMatchObject({ error: { code: -32602 } });
+});
+
+test("a cancelled call kills what it started and gets no reply; another call still answers (#729)", async () => {
+  const pids: number[] = [];
+  const sleepy = {
+    ...echo,
+    name: "sleepy",
+    run: async () => {
+      const proc = spawn(["sleep", "30"], { stdout: "ignore" });
+      pids.push(proc.pid);
+      await proc.exited;
+      throw new Error("sleep stopped");
+    },
+  };
+  const client = new Client(() => {});
+  const send = (message: object) =>
+    handle(message as Message, [echo, sleepy], [], () => {}, client);
+  const cancelled = send({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "sleepy" },
+  });
+  const other = send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "sleepy" } });
+  await Bun.sleep(100);
+  const asked = performance.now();
+  await send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } });
+  expect(await cancelled).toBeUndefined();
+  expect(performance.now() - asked).toBeLessThan(1000);
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  expect(alive(pids[0] ?? 0)).toBe(false);
+  expect(alive(pids[1] ?? 0)).toBe(true);
+  // An id that isn't running is ignored, and a call after it still answers.
+  await send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 9 } });
+  expect(
+    await send({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "echo", arguments: { text: "hi" } },
+    }),
+  ).toMatchObject({ result: { content: [{ text: "hi" }] } });
+  process.kill(pids[1] ?? 0, "SIGKILL");
+  expect(await other).toMatchObject({ result: { isError: true } });
 });

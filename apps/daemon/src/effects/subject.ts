@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
+import { spawn } from "@mockingbird/motion/children";
 import { hit } from "../install/cache.ts";
 import { MODNET_FILE } from "../install/download.ts";
 import type { Effect } from "./catalog.ts";
@@ -82,7 +83,7 @@ export async function subjectMask(
   const { width, height } = matteSize(w, h);
   const part = `${file}.${process.pid}-${Date.now()}.part.mkv`;
   const started = performance.now();
-  const decode = Bun.spawn(
+  const decode = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error"],
       ...["-ss", String(job.from), "-t", String(job.to - job.from), "-i", path, "-map", "0:v:0"],
@@ -92,7 +93,7 @@ export async function subjectMask(
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
-  const encode = Bun.spawn(
+  const encode = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y"],
       ...["-f", "rawvideo", "-pix_fmt", "gray", "-s", `${width}x${height}`, "-r", String(job.fps)],

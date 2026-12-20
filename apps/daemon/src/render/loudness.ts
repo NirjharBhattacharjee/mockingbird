@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { inBatches } from "./batch.ts";
-import { graphFile } from "./run.ts";
+import { graphFile, spawn } from "./run.ts";
 
 /** The loudness Shorts, Reels, TikTok and YouTube play at: EBU R128 integrated, in LUFS. */
 export const LUFS = -14;
@@ -92,7 +92,7 @@ export function levelNote(
 
 /** `file`'s integrated loudness in LUFS, through `filter` first if given. */
 export async function loudness(file: string, filter = ""): Promise<number> {
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats", "-i", file, "-map", "0:a"],
       ...["-af", `${filter}ebur128=framelog=quiet`, "-f", "null", "-"],
@@ -149,7 +149,7 @@ export async function level(
 ): Promise<Levelled> {
   const { db, measured, clamped } = await levelGain(file);
   step?.(0.6);
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-y", "-hide_banner", "-nostats", "-i", file],
       ...["-map", "0", "-c", "copy", "-c:s", "mov_text"],
@@ -193,7 +193,7 @@ export async function speechGain(input: string[], streams: string[]): Promise<nu
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-speech-"));
   let said: string;
   try {
-    const proc = Bun.spawn(
+    const proc = spawn(
       ["ffmpeg", "-nostdin", "-nostats", ...input, ...graphFile(graph, dir), "-f", "null", "-"],
       { stderr: "pipe" },
     );

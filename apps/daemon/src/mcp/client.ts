@@ -10,6 +10,8 @@ export class Client {
   private closed = false;
   private next = 0;
   private waiting = new Map<string, (reply: Message) => void>();
+  /** The client's tool calls still running, by request id, so it can cancel one. */
+  private running = new Map<string, AbortController>();
 
   constructor(private send: (message: object) => void) {}
 
@@ -23,6 +25,45 @@ export class Client {
     const resolve = this.waiting.get(String(reply.id));
     this.waiting.delete(String(reply.id));
     resolve?.(reply);
+  }
+
+  /** A tool call starts: its signal aborts if the client cancels it. */
+  begin(id: string | number): AbortSignal {
+    const controller = new AbortController();
+    this.running.set(String(id), controller);
+    return controller.signal;
+  }
+
+  end(id: string | number) {
+    this.running.delete(String(id));
+  }
+
+  /** `notifications/cancelled`: an id that isn't running (done, or never sent) is ignored. */
+  cancel(id: unknown) {
+    if (typeof id === "string" || typeof id === "number") this.running.get(String(id))?.abort();
+  }
+
+  /**
+   * SIGTERM, as the workspace stops an engine (#729), or Ctrl-C or a closed
+   * terminal, cancels every call and every open question, so the programs
+   * each call started in a process group of its own die too. Exits once
+   * `calls` have cleaned up, or after three seconds for a call that started
+   * a program some other way. A client that only closes stdin still gets its
+   * answers. Gives what stops listening.
+   */
+  cancelOnTerm(calls: Set<Promise<void>>): () => void {
+    // ponytail: SIGKILL of the engine's group can't be caught, so a call's
+    // programs outlive it then. Upgrade: a watchdog per call that sees its parent die.
+    const term = () => {
+      for (const controller of this.running.values()) controller.abort();
+      this.close();
+      void Promise.race([Promise.all(calls), Bun.sleep(3000)]).finally(() => process.exit(143));
+    };
+    const signals = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
+    for (const signal of signals) process.once(signal, term);
+    return () => {
+      for (const signal of signals) process.off(signal, term);
+    };
   }
 
   /** The client went away: every question still open counts as cancelled. */

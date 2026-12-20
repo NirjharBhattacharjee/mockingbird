@@ -4,7 +4,7 @@ import { type Host, makeMotion } from "../motion/run.ts";
 import { level, speechGain } from "./loudness.ts";
 import { mixGraph } from "./mix.ts";
 import { claim, outputFor } from "./output.ts";
-import { ffmpeg } from "./run.ts";
+import { ffmpeg, spawn } from "./run.ts";
 
 /** Render's side of a motion draw, which motion/ can't import (render comes after motion). */
 export const motionHost: Host = {
@@ -23,7 +23,7 @@ export const motionHost: Host = {
         ...(audio ? ["[0:a]anull[speech]"] : []),
         ...mixGraph(sounds, { speech: audio, length: seconds, first: 1, gain }),
       ].join(";");
-      const mix = Bun.spawn(
+      const mix = spawn(
         [
           ...["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", target],
           ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),

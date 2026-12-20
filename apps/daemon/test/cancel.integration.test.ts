@@ -1,0 +1,198 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launchChrome } from "@mockingbird/motion";
+import { cancellable } from "@mockingbird/motion/children";
+import { findChrome } from "../src/install/chrome.ts";
+import { Client } from "../src/mcp/client.ts";
+import { handle } from "../src/mcp/server.ts";
+import { mcpTools } from "../src/mcp/tools.ts";
+import type { Message } from "../src/mcp/types.ts";
+import { type Call, callTool, ENDED } from "../src/workspace/engine.ts";
+
+/**
+ * A render or motion draw the client cancels stops at once (#729): no ffmpeg
+ * or Chrome left, no partial MP4, no temp folder, and no reply.
+ */
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "win32")(
+  "cancelling a call (integration)",
+  () => {
+    let dir = "";
+    let src = "";
+    const saved = { home: process.env.MOCKINGBIRD_HOME, tmp: process.env.TMPDIR };
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), "mb-cancel-"));
+      process.env.MOCKINGBIRD_CHROME ??= findChrome() ?? "";
+      process.env.MOCKINGBIRD_HOME = join(dir, "home");
+      src = join(dir, "long.mp4");
+      const made = Bun.spawnSync([
+        ...["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi"],
+        ...["-i", "testsrc2=size=1280x720:rate=30:duration=120", "-f", "lavfi"],
+        ...["-i", "sine=duration=120", "-pix_fmt", "yuv420p", "-preset", "ultrafast"],
+        ...["-shortest", src],
+      ]);
+      if (made.exitCode !== 0) throw new Error(made.stderr.toString());
+      // Everything the call puts in a temp folder lands here, so none can hide.
+      mkdirSync(join(dir, "tmp"));
+      process.env.TMPDIR = join(dir, "tmp");
+    }, 60_000);
+    afterAll(() => {
+      for (const [key, value] of [
+        ["MOCKINGBIRD_HOME", saved.home],
+        ["TMPDIR", saved.tmp],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    /** Programs still running with this test's folder in their command line. */
+    const left = () =>
+      Bun.spawnSync(["pgrep", "-fl", dir]).stdout.toString().trim().split("\n").filter(Boolean);
+
+    /**
+     * Calls `name`; `arm` gets the cancel and gives what hears the call's
+     * messages. Says what came back, and how long after the cancel its
+     * programs were all gone.
+     */
+    const cancel = async (
+      name: string,
+      args: Record<string, unknown>,
+      arm: (stop: () => void) => (m: Message) => void,
+    ) => {
+      const tools = mcpTools(
+        async () => ({}),
+        () => {},
+      );
+      const client = new Client(() => {});
+      let asked = 0;
+      const stop = () => {
+        if (asked) return;
+        asked = performance.now();
+        void handle(
+          { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } },
+          tools,
+          [],
+          () => {},
+          client,
+        );
+      };
+      const hear = arm(stop);
+      const params = { name, arguments: args, _meta: { progressToken: "t" } };
+      const reply = await handle(
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params },
+        tools,
+        [],
+        (m) => hear(m as Message),
+        client,
+      );
+      while (left().length && performance.now() - asked < 5000) await Bun.sleep(20);
+      return { reply, asked, gone: performance.now() - asked };
+    };
+
+    const outputs = () =>
+      readdirSync(dir).filter((f) => f !== "long.mp4" && /\.(mp4|srt)$/.test(f));
+
+    test("a render cancelled mid-way leaves no ffmpeg, MP4 or temp folder", async () => {
+      // A draft, so it's encoded: a plain cut would be copied.
+      const { reply, asked, gone } = await cancel(
+        "render",
+        { path: src, clips: [{ from: 0, to: 120 }], draft: true },
+        (stop) => (m) => m.method === "notifications/progress" && stop(),
+      );
+      expect(asked).toBeGreaterThan(0);
+      expect(reply).toBeUndefined();
+      expect(left()).toEqual([]);
+      expect(gone).toBeLessThan(1000);
+      console.log(`render: programs gone ${gone.toFixed(0)} ms after the cancel`);
+      expect(outputs()).toEqual([]);
+      expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+    }, 60_000);
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a motion draw cancelled mid-way leaves no Chrome, ffmpeg, MP4 or temp folder",
+      async () => {
+        const page = join(dir, "page.html");
+        writeFileSync(page, '<!doctype html><body style="margin:0;background:#123">moving</body>');
+        // Motion reports no progress: cancel once Chrome has drawn for half a second.
+        let timer: Timer | undefined;
+        const result = await cancel(
+          "motion",
+          { script: page, size: "1080x1920", duration: 600 },
+          (stop) => {
+            let started = 0;
+            timer = setInterval(() => {
+              if (!started && left().some((p) => /chrome/i.test(p))) started = performance.now();
+              if (started && performance.now() - started > 500) stop();
+            }, 50);
+            return () => {};
+          },
+        );
+        clearInterval(timer);
+        expect(result.asked).toBeGreaterThan(0);
+        expect(result.reply).toBeUndefined();
+        expect(left()).toEqual([]);
+        expect(result.gone).toBeLessThan(1000);
+        console.log(`motion: programs gone ${result.gone.toFixed(0)} ms after the cancel`);
+        expect(outputs()).toEqual([]);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      120_000,
+    );
+
+    test("a workspace call stopped mid-render leaves no engine, ffmpeg, MP4 or temp folder", async () => {
+      // The real engine, as the workspace starts it. Its ffmpeg is in a
+      // process group of its own, so only the engine cancelling the call reaches it.
+      const engine = {
+        command: process.execPath,
+        args: [join(import.meta.dir, "../src/cli.ts"), "mcp"],
+      };
+      let call: Call | undefined;
+      const heard = new Promise<void>((started) => {
+        call = callTool({
+          engine,
+          dir,
+          name: "render",
+          args: { path: src, clips: [{ from: 0, to: 120 }], draft: true },
+          progress: { token: "t", on: () => started() },
+        });
+      });
+      const running = call as unknown as Call;
+      const done = running.done.catch((error: Error) => error.message);
+      await Promise.race([heard, done]);
+      expect(left().some((p) => /ffmpeg/.test(p))).toBe(true);
+      const asked = performance.now();
+      await running.stop();
+      const gone = performance.now() - asked;
+      expect(await done).toBe(ENDED);
+      expect(left()).toEqual([]);
+      expect(gone).toBeLessThan(3000);
+      console.log(`workspace stop: engine and ffmpeg gone ${gone.toFixed(0)} ms after stop()`);
+      expect(outputs()).toEqual([]);
+      expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+    }, 60_000);
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a Chrome a call launched, as captions do, is killed when the call is cancelled",
+      async () => {
+        const controller = new AbortController();
+        const chrome = await cancellable(controller.signal, () =>
+          launchChrome(process.env.MOCKINGBIRD_CHROME as string),
+        );
+        expect(left().some((p) => /chrome/i.test(p))).toBe(true);
+        const asked = performance.now();
+        controller.abort();
+        while (left().length && performance.now() - asked < 5000) await Bun.sleep(20);
+        const gone = performance.now() - asked;
+        await chrome.close();
+        expect(left()).toEqual([]);
+        expect(gone).toBeLessThan(1000);
+        console.log(`chrome: gone ${gone.toFixed(0)} ms after the cancel`);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      60_000,
+    );
+  },
+);
