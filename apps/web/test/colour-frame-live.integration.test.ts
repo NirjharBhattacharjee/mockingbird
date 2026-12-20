@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
+import { ffmpeg, inside, meanDiff } from "./pixels.ts";
 
 /**
  * The colour tab's live view and still against the render (#633), on one
@@ -26,23 +27,21 @@ const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
 const [W, H] = [54, 96];
 
-const ffmpeg = (...args: string[]) => {
-  const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
-  if (made.exitCode !== 0) throw new Error(made.stderr.toString());
-  return made.stdout;
-};
-/** A picture's area as `w`×`h` RGB bytes: `crop` is ffmpeg's crop, or none for the whole. */
-const small = (input: string[], crop?: string, w = W, h = H) =>
+/**
+ * A picture's area as `w`×`h` RGB bytes: `crop` is ffmpeg's crop, or none for the whole;
+ * `under` keeps only what the player's overlays leave bare (`inside`).
+ */
+const small = (input: string[], crop?: string, w = W, h = H, under = false) =>
   ffmpeg(
     ...input,
-    ...["-frames:v", "1", "-vf", [crop, `scale=${w}:${h}`].filter(Boolean).join(",")],
+    ...[
+      "-frames:v",
+      "1",
+      "-vf",
+      [crop, under && inside, `scale=${w}:${h}`].filter(Boolean).join(","),
+    ],
     ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
-const meanDiff = (a: Buffer, b: Buffer) => {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
-  return sum / a.length;
-};
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
   if (!f) throw new Error("the thread has no project file");
@@ -134,10 +133,11 @@ const stillDiff = async (page: Page, name: string) => {
     mkdirSync(shots, { recursive: true });
     await page.shot(join(shots, `${name}.png`));
   }
-  // The screenshot is at twice the page's size; the player's control strip is left out.
+  // The screenshot is at twice the page's size; the player's control strip is left out, and
+  // both pictures are cropped to what's under no overlay (CI read the stills 7 to 12 with them).
   const [x, y, w, h] = [r.x, r.y, r.w, r.h - 40].map((v) => Math.round(v * 2));
-  const shown = small(["-i", shot], `crop=${w}:${h}:${x}:${y}`);
-  const rendered = small(["-ss", "1", "-i", draft()], `crop=iw:ih*${h / 2 / r.h}:0:0`);
+  const shown = small(["-i", shot], `crop=${w}:${h}:${x}:${y}`, W, H, true);
+  const rendered = small(["-ss", "1", "-i", draft()], `crop=iw:ih*${h / 2 / r.h}:0:0`, W, H, true);
   return meanDiff(shown, rendered);
 };
 
@@ -148,12 +148,19 @@ const paused = async (page: Page) => {
   await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
   await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
   await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
+  // Until the file's tags are in, the frame is drawn as the browser decodes it (3.5 off, not 0.3, for the boxed one).
+  await page.until(`${LIVE}.dataset.fixed !== undefined`, 20_000);
   const live = await pixels(page, "canvas[data-live]", 160, 90);
   const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
   return { diff: meanDiff(live.rgb, still.rgb), live: live.rgb };
 };
 
-/** The live view read while it plays, against the render's frame of the same moment. */
+/**
+ * The live view read while it plays, against the render's frame of the same moment. Its file
+ * is a second video on its own clock, so the frame on the canvas can be a frame or two off
+ * `dataset.at`, and with the focus moving that's 5 in 255 a frame: the nearest of the render's
+ * frames within three either side stands for it. A wrong framing is still tens off.
+ */
 const liveDiff = async (page: Page) => {
   await page.eval(`document.querySelector("video").currentTime = 1`);
   await page.until(`${LIVE}?.dataset.at === "1.00"`, 20_000);
@@ -161,7 +168,10 @@ const liveDiff = async (page: Page) => {
   await page.until(`Number(${LIVE}.dataset.at) > 2.5`, 10_000);
   const { at, rgb } = await pixels(page, "canvas[data-live]");
   await page.eval(`document.querySelector("video").pause()`);
-  return meanDiff(rgb, small(["-ss", String(at), "-i", draft()]));
+  const near = [-3, -2, -1, 0, 1, 2, 3].map((k) =>
+    meanDiff(rgb, small(["-ss", String(Math.max(0, at + k / 30)), "-i", draft()])),
+  );
+  return Math.min(...near);
 };
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against the render", () => {

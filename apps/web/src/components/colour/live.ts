@@ -284,6 +284,8 @@ export function useLive(
         if (gone || s.current !== st || !st.view) return;
         st.view.fix(fixFor(f, tags, input));
         draw();
+        // Frames drawn before this one weren't corrected for the file's tags.
+        if (canvas.current) canvas.current.dataset.fixed = "";
       })
       .catch(() => {});
     return () => {

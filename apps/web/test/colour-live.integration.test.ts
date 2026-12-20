@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
+import { meanDiff } from "./pixels.ts";
 
 /**
  * The colour tab's live view (#543) on the real workspace server and engine:
@@ -58,11 +59,6 @@ const pixels = (page: Page, selector: string) =>
     for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
     return btoa(s);
   })()`);
-const meanDiff = (a: Buffer, b: Buffer) => {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
-  return sum / a.length;
-};
 const picture = () => join(root, "projects", "Live", "footage", "card.png");
 /** A real reload, with the colour tab's layout kept. */
 const reload = async (page: Page) => {
@@ -70,6 +66,13 @@ const reload = async (page: Page) => {
   await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
 };
 const LIVE = `document.querySelector("canvas[data-live]")`;
+/** True once the live canvas holds any non-black pixel; it keeps its buffer, so this reads what was drawn. */
+const DRAWN = `(() => {
+  const gl = ${LIVE}.getContext("webgl2");
+  const p = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, p);
+  return p.some((v, i) => i % 4 < 3 && v > 0);
+})()`;
 const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live view", () => {
@@ -129,6 +132,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       })()`);
       expect(etag).toBe(304);
 
+      // Read only once a frame is on the canvas: the page's `data-at` says a frame was asked for, and
+      // CI read an empty canvas once (152 in 255) right after it. `data-fixed` is the file's tags applied.
+      await page.until(`${LIVE}.dataset.fixed !== undefined && ${DRAWN}`, 20_000);
       const live = Buffer.from(await pixels(page, "canvas[data-live]"), "base64");
       const still = Buffer.from(await pixels(page, 'img[data-graded="after"]'), "base64");
       const diff = meanDiff(live, still);
