@@ -23,11 +23,18 @@ const ffmpeg = (...args: string[]) => {
   if (made.exitCode !== 0) throw new Error(made.stderr.toString());
   return made.stdout;
 };
+/**
+ * What the player draws over its picture: the "Ungraded · 0:01.0" badge at the top, Chrome's
+ * native controls and their shadow along the bottom, and the rounded corners. Their look
+ * changes from run to run on a loaded runner (CI read 12.98 or 15.08 on Windows, 13.23 or
+ * 15.46 on Linux, from the same code), so both pictures are cropped to what's under none of them.
+ */
+const inside = "crop=iw*0.9:ih*0.68:iw*0.05:ih*0.1";
 /** A picture's area as 54×96 RGB bytes: `crop` is ffmpeg's crop, or none for the whole. */
 const small = (input: string[], crop?: string) =>
   ffmpeg(
     ...input,
-    ...["-frames:v", "1", "-vf", [crop, "scale=54:96"].filter(Boolean).join(",")],
+    ...["-frames:v", "1", "-vf", [crop, inside, "scale=54:96"].filter(Boolean).join(",")],
     ...["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
 const meanDiff = (a: Buffer, b: Buffer) => {
@@ -137,7 +144,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const rendered = small(["-ss", "1", "-i", render]);
         const diff = meanDiff(shown, rendered);
         console.log(`colour frame: page still vs render mean difference ${diff.toFixed(2)} in 255`);
-        expect(diff).toBeLessThan(15);
+        // Measured 2.68 locally; the whole 16:9 source squeezed in place of the render's frame reads 73.
+        expect(diff).toBeLessThan(10);
       } finally {
         await chrome.close();
         await server.stop();

@@ -155,6 +155,9 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
     // A page on another site can open a WebSocket here with the cookie; its Origin gives it away.
     const refused = ownOrigin(req, host) ?? admit(req, url, token, srv.port ?? 0);
     if (refused) return refused;
+    // A frame drawn in Chrome can take over Bun's default 10 s on a loaded Windows runner (#750); 255 s is its most.
+    // Only here, after the token check: a client that hasn't sent one mustn't hold a socket that long.
+    if (url.pathname.endsWith("/frame")) srv.timeout(req, 255);
     if (url.pathname === "/api/ws") {
       return srv.upgrade(req) ? undefined : plain(400, "Connect with a WebSocket.");
     }
