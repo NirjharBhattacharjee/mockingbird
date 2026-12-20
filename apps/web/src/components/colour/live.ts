@@ -242,13 +242,14 @@ export function useLive(
     video.addEventListener("error", () => setReady(false));
     s.current = { view, video };
     const st = s.current;
+    let next = 0;
     const track = (_now: number, m: VideoFrameCallbackMetadata) => {
       st.media = m.mediaTime;
       // Paused, nothing else draws a frame once it's presented: a seek's, at its own time.
       if (video.paused) draw();
-      video.requestVideoFrameCallback(track);
+      next = video.requestVideoFrameCallback(track);
     };
-    video.requestVideoFrameCallback?.(track);
+    next = video.requestVideoFrameCallback?.(track) ?? 0;
     // Every frame while it plays, and only then.
     let frame = 0;
     const tick = () => {
@@ -260,6 +261,7 @@ export function useLive(
     });
     return () => {
       cancelAnimationFrame(frame);
+      video.cancelVideoFrameCallback?.(next);
       video.removeAttribute("src");
       video.load();
       view.close();
