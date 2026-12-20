@@ -44,7 +44,8 @@ in a file at the root of `apps/daemon/src/`.
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | moved: the mix, `render/mix.ts`; the types, `render/types.ts`; camera movement, `render/camera.ts`; the filter graph, `render/graph.ts` | `D/render/` |
 | | loudness to −14 LUFS | | moved: `render/loudness.ts` | `D/render/` |
 | | music beds | music | moved: `render/tools.ts`, `render/music.ts` | `D/render/` |
-| | stream copy, segment cache, drafts | | mcp.ts | `D/render/` |
+| | stream copy, segment cache | | moved: `render/copy.ts`, `render/segments.ts`, `render/segmented.ts` | `D/render/` |
+| | drafts | | mcp.ts | `D/render/` |
 | | HTML overlays on clips | | mcp.ts | `D/render/` |
 | Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/tools.ts` (the `status` tool), `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586), `whisper.ts` (the whisper-server build, finding, downloading and starting it), `probes.ts` (what ffmpeg was built without), `download.ts` (the pinned models and downloading one), `chrome.ts` (the pinned Chrome), `fonts.ts` and `style-fonts.ts` (the pinned fonts), `unpack.ts` (one pull at a time, unpacking), `models-command.ts` (`mockingbird models` and `models use`, whose store access `cli.ts` passes in); `runtime.ts` (paths, model and language choice) still at `D` | `D/install/` |
 | Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |

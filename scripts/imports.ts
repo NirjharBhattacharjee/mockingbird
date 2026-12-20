@@ -38,12 +38,7 @@ export const DOMAINS: Record<string, string[]> = {
 };
 
 /** The only files that may import the legacy mcp.ts. May only shrink. */
-export const MCP_IMPORTERS = [
-  "apps/daemon/src/mcp/tools.ts",
-  "apps/daemon/test/characterize/cache.test.ts",
-  "apps/daemon/test/mcp.test.ts",
-  "apps/daemon/test/track.test.ts",
-];
+export const MCP_IMPORTERS = ["apps/daemon/src/mcp/tools.ts", "apps/daemon/test/track.test.ts"];
 
 const ENTRIES = [`${D}cli.ts`, `${D}agent.ts`, `${D}motion/runner.ts`];
 
