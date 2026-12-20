@@ -252,15 +252,36 @@ export async function colourTags(real: string): Promise<SourceTags> {
     ],
     { stdin: "ignore", stderr: "pipe", timeout: 10_000 },
   );
-  const [out, log] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ]);
+  const [out, boxed] = await Promise.all([new Response(proc.stdout).text(), boxedIn(proc.stderr)]);
   if ((await proc.exited) !== 0) throw new Error("ffprobe couldn't read the file's tags");
   const s: { color_range?: string; color_space?: string } = JSON.parse(out).streams?.[0] ?? {};
   return {
     range: s.color_range === "pc" ? "pc" : "tv",
     matrix: s.color_space && s.color_space !== "unknown" ? s.color_space : "",
-    boxed: log.includes("type:'colr'"),
+    boxed,
   };
+}
+
+/**
+ * Whether ffprobe's trace log has an `nclx` colour box (it writes range and
+ * matrix). A QuickTime `nclc` box has no range, so it doesn't count. The log
+ * has a line per sample (100 MB for a long file), so it's read line by line
+ * and kept for nothing: the box sits in `stsd`, before the first `stts`, and
+ * the rest is only drained so ffprobe never blocks on a full pipe.
+ */
+export async function boxedIn(log: ReadableStream<Uint8Array>): Promise<boolean> {
+  const lines = log.pipeThrough(new TextDecoderStream());
+  let boxed = false;
+  let done = false;
+  let tail = "";
+  for await (const chunk of lines) {
+    if (done) continue;
+    const parts = (tail + chunk).split("\n");
+    tail = parts.pop() ?? "";
+    for (const line of parts) {
+      if (line.includes("type:'stts'")) done = true;
+      else if (!done && /\bnclx:/.test(line)) boxed = true;
+    }
+  }
+  return boxed;
 }

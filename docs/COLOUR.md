@@ -482,10 +482,10 @@ and both write the same flat `grade`.
   shows over a stale render or under an insert that fills the frame.
   Without WebGL2 or a file the browser plays, nothing is drawn.
 - **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
-  full-range and BT.601 tags, software Chrome (the pinned one, the desktop
-  app) only an MP4's `colr` box. `colour/decode.ts` learns which once from
-  two 2 KB clips, and the shader turns the browser's read of the clip (its
-  tags from the `tags` route) into the engine's. BT.2020 isn't calibrated.
+  full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
+  `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips
+  and the shader maps the browser's read to the engine's. BT.2020 isn't
+  calibrated; a file decoded another way (HEVC, ProRes, a tiny one) may be off.
 
 On the integration fixtures the page's still is 1.58 in 255 off a full
 render of the matched grade (target under 2), a plain grade's 1.73. Paused
