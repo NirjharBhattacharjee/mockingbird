@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
@@ -145,5 +145,32 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("chapter card (integration
     );
     expect(biggestStep(y)).toBeLessThan(60);
     expect(y.at(-1)).toBeGreaterThan(80); // the video is coming through, not a backdrop over it
+  }, 60_000);
+
+  test("the explainer template's standalone chapter, with alone: true, has no black frame", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "chapter-template-"));
+    const template = readFileSync(
+      join(import.meta.dir, "../../../plugin/skills/motion-graphics/templates/explainer.html"),
+      "utf8",
+    );
+    // The page's own scenes stay in the file, under another name; the chapter it draws is this one.
+    const scenes = `[{ kind: "chapter", at: 0, out: 1, num: "02", lines: [[{ text: "The turn" }]], alone: true }]; const UNUSED = [`;
+    const page = template
+      .replace('from "KIT"', `from ${JSON.stringify(KIT_URL)}`)
+      .replace("const SCENES = [", `const SCENES = ${scenes}`);
+    expect(page).toContain("alone: true");
+    writeFileSync(join(dir, "explainer.html"), page);
+    const out = join(dir, "explainer.mp4");
+    await renderHtml(join(dir, "explainer.html"), {
+      chrome: findChrome() as string,
+      out,
+      width: 640,
+      height: 360,
+      fps: 30,
+      duration: 1.5,
+      fonts: fontFaces(),
+    });
+    const r = ffmpeg(out, "blackdetect=d=0");
+    expect(r.stderr.toString().match(/black_start:[\d.]+/g) ?? []).toEqual([]);
   }, 60_000);
 });

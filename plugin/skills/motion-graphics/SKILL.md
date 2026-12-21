@@ -70,9 +70,13 @@ plain HTML, CSS, SVG or canvas when it does not. For a product demo, load
 
 Without a video, `motion` with `size` and `duration` makes graphics on their
 own: run the explainer template with no footage to make a title sequence or
-a chapter card to `inserts` into a `render`. A chapter card rendered on its own
-as an insert sets `alone: true`, so it leaves over its theme's backdrop and not
-black; one drawn over footage or a scene doesn't, and fades into what's there.
+a chapter card to `inserts` into a `render`. A chapter card that `motion`
+renders to an opaque video of its own sets `alone: true`, so it leaves over its
+theme's backdrop and not black; one drawn over footage or a scene doesn't, and
+fades into what's there. Never set it for a project's `.html` insert or any
+transparent overlay: that is laid over the clips, and `alone` would hide them
+through the exit and then cut hard. `alone` covers only the 0.5 s exit, so the
+video must end by `out` + 0.5 s, or what's left is black.
 
 ## Explainer styles
 
@@ -131,7 +135,7 @@ takes `at` and usually `out` (seconds) and animates itself in and out.
 | Editor reel | `tornFrame({ x, y, w, h, at })` paper with a torn window · `tape(x, y)` · `sticker({ text \| path, x, y, at })` · `scribble({ points, at, loop })` marker line or circle · `kinetic({ text, mode: "scatter" \| "type" \| "glitch", at })` · `glitch(at)` and `zoomBlur(at)` over everything drawn so far, for a cut · `paper()` the texture |
 | Type | `title({ lines, style: "rise" \| "slam" \| "blur", glow, gradient })` · `kicker()` · `counter()` · `typewriter()` · `captions({ y, size })` · `quote()` |
 | Marks | `ring()` · `arrow()` · `highlight()` · `stroke(path, length, p)` · `reticle()` · `spotlight()` |
-| Cards and structure | `glass({ inner })` · `lowerThird()` · `chapter({ …, alone })` (`alone: true` only for a card rendered by itself as an insert) · `checklist()` · `progress()` · `photo()` · `bars()` · `wipe(at)` |
+| Cards and structure | `glass({ inner })` · `lowerThird()` · `chapter({ …, alone })` (`alone: true` only for a card `motion` renders to an opaque video, never an `.html` insert or transparent overlay; the video ends by `out` + 0.5 s) · `checklist()` · `progress()` · `photo()` · `bars()` · `wipe(at)` |
 | Helpers | `words(cues)` · `cutPoints(cues, every)` · `presence(t, at, out)` · `expo` · `hash(n)` · `sfx(name)` |
 
 **The camera** (`view`, and `camera`'s `presets` over footage) moves on
