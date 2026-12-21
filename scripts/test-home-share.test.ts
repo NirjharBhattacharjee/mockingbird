@@ -4,6 +4,8 @@
 // runs `bun test` on all three), junctions included.
 import { afterEach, expect, test } from "bun:test";
 import {
+  appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -40,6 +42,9 @@ function fakeReal() {
   put("bin/chrome/x", "chrome");
   put("bin/chrome/lib/y", "lib");
   put("fonts/f.ttf", "font");
+  put("models/m.bin.0123456789ab.part", "half");
+  put("models/x.tmp", "tmp");
+  put("bin/chrome.part/z", "unpacking");
   put("data.db", "database");
   put("workspace.db", "workspace");
   put("cache/segments/s.mp4", "segment");
@@ -66,6 +71,48 @@ test("the shared files read through, and nothing else is there", () => {
   expect(readFileSync(join(home, "bin", "chrome", "lib", "y"), "utf8")).toBe("lib");
   expect(readFileSync(join(home, "fonts", "f.ttf"), "utf8")).toBe("font");
   expect(readdirSync(home).sort()).toEqual(["bin", "fonts", "models"]);
+});
+
+test("a download still on its way in isn't shared, so resuming it can't append to the real one", () => {
+  const real = fakeReal();
+  const before = snapshot(real);
+  const home = temp();
+  shareInto(real, home);
+  expect(readdirSync(join(home, "models")).sort()).toEqual(["m.bin"]);
+  expect(readdirSync(join(home, "bin"))).toEqual(["chrome"]);
+  // What pullOnce does to resume: open the .part and append.
+  appendFileSync(join(home, "models", "m.bin.0123456789ab.part"), "more");
+  expect(snapshot(real)).toEqual(before);
+});
+
+test("a link inside the real home is followed to its file or folder", () => {
+  const real = fakeReal();
+  const elsewhere = temp();
+  writeFileSync(join(elsewhere, "far.bin"), "far");
+  mkdirSync(join(elsewhere, "dir"));
+  writeFileSync(join(elsewhere, "dir", "g.ttf"), "g");
+  symlinkSync(join(elsewhere, "far.bin"), join(real, "models", "far.bin"));
+  symlinkSync(join(elsewhere, "dir"), join(real, "fonts", "dir"), "junction");
+  symlinkSync(join(real, "models"), join(real, "models", "loop"), "junction");
+  symlinkSync(join(real, "models", "gone"), join(real, "models", "dangling"));
+  const home = temp();
+  shareInto(real, home);
+  expect(readFileSync(join(home, "models", "far.bin"), "utf8")).toBe("far");
+  expect(readFileSync(join(home, "fonts", "dir", "g.ttf"), "utf8")).toBe("g");
+  expect(existsSync(join(home, "models", "dangling"))).toBe(false);
+  removeHome(home);
+  expect(readFileSync(join(elsewhere, "far.bin"), "utf8")).toBe("far");
+  expect(readFileSync(join(elsewhere, "dir", "g.ttf"), "utf8")).toBe("g");
+});
+
+test("a test that leaves a read-only folder behind doesn't fail the removal", () => {
+  const home = temp();
+  mkdirSync(join(home, "locked", "inner"), { recursive: true });
+  writeFileSync(join(home, "locked", "inner", "f"), "x");
+  chmodSync(join(home, "locked", "inner"), 0o500);
+  chmodSync(join(home, "locked"), 0o000);
+  removeHome(home);
+  expect(existsSync(home)).toBe(false);
 });
 
 test("a file a run adds, or renames over a shared one, stays in the throwaway", () => {

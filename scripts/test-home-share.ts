@@ -3,16 +3,21 @@
 // Everything else (data.db, cache, logs, recordings, workspace.db) isn't
 // shared, so it's made fresh in the throwaway home.
 //
-// Each shared folder is mirrored as real folders holding one link per file, not
-// linked whole. A file a test adds or renames over lands in the throwaway;
-// only writing into an existing file in place would reach the real one, and
-// nothing in the engine does that (downloads write a temp file and rename).
+// Each shared folder is mirrored as real folders holding one link per finished
+// file, not linked whole. A file a test adds or renames over lands in the
+// throwaway. The engine does write into a file in place, but only into a
+// half-finished one: a download resumes by appending to `<model>.<sha>.part`
+// (install/download.ts). So files still on their way in (`.part`, `.tmp`) are
+// not shared, and a resumed download starts afresh in the throwaway.
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
 } from "node:fs";
@@ -33,15 +38,32 @@ function linkFile(target: string, link: string) {
   }
 }
 
-function mirror(from: string, to: string) {
+/** Half-written: `m.bin.<sha>.part`, `x.tmp`, `<key>.<pid>.part.jpg`, a folder `chrome.part`. */
+const unfinished = (name: string) => /\.(part|tmp)(\.|$)/.test(name);
+
+/** `seen` holds the folders being walked, so a link back up the tree can't loop. */
+function mirror(from: string, to: string, seen = new Set<string>()) {
+  const here = realpathSync(from);
+  if (seen.has(here)) return;
+  seen.add(here);
   mkdirSync(to, { recursive: true });
   for (const entry of readdirSync(from, { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
-    const source = join(from, entry.name);
-    // Only real files and folders: a link inside the real home is left out, not followed.
-    if (entry.isDirectory()) mirror(source, join(to, entry.name));
-    else if (entry.isFile()) linkFile(source, join(to, entry.name));
+    if (entry.name.startsWith(".") || unfinished(entry.name)) continue;
+    // A link inside the real home (a model kept on another drive, a versioned
+    // .dylib) is followed once, here: the throwaway links the real file itself.
+    let source = join(from, entry.name);
+    if (entry.isSymbolicLink()) {
+      try {
+        source = realpathSync(source);
+      } catch {
+        continue; // dangling
+      }
+    }
+    const kind = statSync(source);
+    if (kind.isDirectory()) mirror(source, join(to, entry.name), seen);
+    else if (kind.isFile()) linkFile(source, join(to, entry.name));
   }
+  seen.delete(here);
 }
 
 /** Mirrors the shared folders of `real` that exist into `home`. */
@@ -59,9 +81,27 @@ function unlinkLinks(dir: string) {
   }
 }
 
+/** Makes every folder under `dir` readable and writable again, never following a link. */
+function unlock(dir: string) {
+  chmodSync(dir, 0o700);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) unlock(join(dir, entry.name));
+  }
+}
+
+function clear(home: string) {
+  unlinkLinks(home);
+  rmSync(home, { recursive: true, force: true });
+}
+
 /** Removes a throwaway home: the links first, so what they point at is out of reach of the delete. */
 export function removeHome(home: string) {
   if (!existsSync(home)) return;
-  unlinkLinks(home);
-  rmSync(home, { recursive: true, force: true });
+  try {
+    clear(home);
+  } catch {
+    // A test left a read-only or unreadable folder (EACCES): open it up and retry once.
+    unlock(home);
+    clear(home);
+  }
 }

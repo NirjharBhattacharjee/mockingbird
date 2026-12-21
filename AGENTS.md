@@ -223,9 +223,11 @@ the local setup the integration tests need.
 | Whisper model comparison | `bun run bench:models` | no — run locally before changing the default model (MODELS.md §6) |
 
 A `bun test` run, an integration one too, uses a throwaway `MOCKINGBIRD_HOME`
-(`scripts/test-home.ts`). An integration run links the real `models/`, `bin/`
-and `fonts/` into it and nothing else, so it never opens your real `data.db`
-or trims your real cache.
+(`scripts/test-home.ts`). An integration run links the finished files of the real
+`models/`, `bin/` and `fonts/` into it and nothing else (a half-finished
+`.part` or `.tmp` isn't shared, so a resumed download can't append to a real
+one), so it never opens your real `data.db` or trims your real cache. The
+workspace's projects folder is inside it too (`MOCKINGBIRD_PROJECTS`).
 
 For render work, the evidence is the render's time, its loudness
 (`ffmpeg -af ebur128`) and stills from it, before and after. For
