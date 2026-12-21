@@ -111,11 +111,12 @@ the install.
 
 ### Claude Desktop
 
-Claude Desktop installs mockingbird from a `.mcpb` file: double-click it and
-choose Install. The file is attached to a release as `mockingbird.mcpb`
-(one file for macOS, Linux and Windows), starting with the next one. It's
-about 43 KB and holds no editor, only a launcher for the mockingbird on your
-computer, so [install mockingbird](#-install) first. Without it, the chat
+A `.mcpb` file connects Claude Desktop to mockingbird: double-click it and
+choose Install. It's attached to a release as `mockingbird.mcpb` (one file
+for macOS, Linux and Windows), starting with the next one, and it hasn't yet
+been tried in Claude Desktop itself. It's about 43 KB and holds no editor,
+only a launcher for the mockingbird on your computer, so
+[install mockingbird](#-install) first. Without it, the chat
 gets one tool, `install_mockingbird`, that gives you the install command to
 run in a terminal. Use this or a hand-written config entry, not both, or every
 tool shows twice. [Details](docs/MCP.md#claude-desktop).

@@ -58,8 +58,8 @@ hasn't yet been tried in Claude Desktop itself.
   that take a path and return text, like `status`, `transcribe` and `render`
   from clips, still work.
 - **Update:** the bundle holds no engine, so a new mockingbird release needs no
-  new bundle. Run the install command again. To replace the bundle itself,
-  open a newer `.mcpb` the same way.
+  new bundle. Update mockingbird as in [Updating](./README.md#updating). To
+  replace the bundle itself, open a newer `.mcpb` the same way.
 - **Remove:** uninstall it in Claude Desktop's extension settings.
   `mockingbird uninstall` removes mockingbird itself.
 - **Use one way in.** With the bundle, don't also add the JSON entry, or the
