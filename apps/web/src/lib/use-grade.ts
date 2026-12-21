@@ -82,6 +82,13 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
     setMissing(false);
   }
 
+  /** Whether the newest ask is for the picture on screen, so the one just made is dropped and that ask with it. */
+  const back = () => {
+    if (next.current?.key !== lastKey.current) return false;
+    next.current = undefined;
+    return true;
+  };
+
   const pump = async () => {
     if (out.current || !next.current) return;
     const ask = next.current;
@@ -92,6 +99,8 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
       const blob = await stills.get(ask.still, ask.grade, 640);
       // One of a clip that's no longer the one picked isn't shown.
       if (!alive.current || ask.clip !== clipNow.current) return;
+      // Gone back to the picture that's on screen while this one was made: it isn't wanted.
+      if (back()) return;
       const url = URL.createObjectURL(blob);
       urls.current.push(url);
       // Keep the one shown and the one before, which may still be painting.
@@ -101,7 +110,7 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
       setError(undefined);
       setMissing(false);
     } catch (e) {
-      if (alive.current && ask.clip === clipNow.current) {
+      if (alive.current && ask.clip === clipNow.current && !back()) {
         setError(e instanceof Error ? e.message : String(e));
         setMissing(noPicture(e));
       }
@@ -116,7 +125,8 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
   const key = `${still}|${JSON.stringify(grade)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the still and the grade.
   useEffect(() => {
-    if (!still || key === lastKey.current) return;
+    // Back to the picture on screen with a request out, A to B to A, is queued: `back` drops B's.
+    if (!still || (key === lastKey.current && !out.current)) return;
     next.current = { still, at, key, grade, clip };
     void pump();
   }, [key]);
