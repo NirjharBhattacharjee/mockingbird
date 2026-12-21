@@ -1,9 +1,9 @@
 import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { probe } from "../inspect/probe.ts";
 import { seekClips, timeline } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
-import { ffmpeg, graphFile } from "./run.ts";
+import { ffmpeg, graphFile, spawn } from "./run.ts";
 import type { Area, Shaped } from "./types.ts";
 
 /**
@@ -49,6 +49,49 @@ export function batches(clips: Pick<Shaped, "transition">[]): [number, number][]
     first = end;
   }
   return runs;
+}
+
+/** A file's sound as `ffprobe` says it, `rate,channels`; empty if it has none. */
+async function soundFormat(file: string): Promise<string> {
+  const show = ["-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels"];
+  const proc = spawn(["ffprobe", "-v", "error", ...show, "-of", "csv=p=0", file], {
+    stderr: "pipe",
+  });
+  const said = (await new Response(proc.stdout).text()).trim();
+  if ((await proc.exited) === 0) return said;
+  throw new Error(
+    `ffprobe couldn't read ${file}: ${(await new Response(proc.stderr).text()).trim()}`,
+  );
+}
+
+/**
+ * `files`, ready for the concat demuxer to join with `-c copy`: it reads every
+ * file's sound in the first one's format, so mono then stereo would play at
+ * half speed. If their sample rates or channels differ, those not at the
+ * highest of each are written again in `dir` with the sound converted and the
+ * picture copied. If they don't, these are the same paths (#740, #836).
+ */
+export async function sameSound(files: string[], dir: string): Promise<string[]> {
+  const formats: string[] = [];
+  await inBatches(files, 8, async (file, i) => {
+    formats[i] = await soundFormat(file);
+  });
+  const heard = formats.filter(Boolean).map((f) => f.split(",").map(Number));
+  const rate = Math.max(...heard.map(([r = 0]) => r));
+  const channels = Math.max(...heard.map(([, c = 0]) => c));
+  const same = [...files];
+  for (const [i, file] of files.entries()) {
+    if (!formats[i] || formats[i] === `${rate},${channels}`) continue;
+    same[i] = join(dir, `same-sound-${i}.mkv`);
+    await ffmpeg(
+      [
+        ...["-i", file, "-map", "0", "-c", "copy"],
+        ...["-c:a", "pcm_f32le", "-ar", String(rate), "-ac", String(channels), same[i]],
+      ],
+      `convert the sound of ${file}`,
+    );
+  }
+  return same;
 }
 
 /** How long before its picture a clip's sound starts, in the finished video: less than 0 for an L cut. */
@@ -111,7 +154,15 @@ export async function joinBatches(
   }
   // Names beside the list, so no path in it needs quoting.
   const list = join(dir, "batches.txt");
-  writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
+  // Joined apart, the sound goes through a filter, which converts it itself.
+  const ready =
+    look.audio && !apart
+      ? await sameSound(
+          files.map((f) => join(dir, f)),
+          dir,
+        )
+      : files;
+  writeFileSync(list, ready.map((f) => `file '${basename(f)}'`).join("\n"));
   const joined = join(dir, "joined.mkv");
   const mix = `${slots.join(";")};${slots.map((_, k) => `[s${k}]`).join("")}concat=n=${slots.length}:v=0:a=1[a]`;
   await ffmpeg(
@@ -129,6 +180,8 @@ export async function joinBatches(
     `join ${path}'s clips`,
   );
   // Only the joined file is needed now, which halves the disk this takes.
-  for (const f of files.flatMap((f) => [f, `${f}.mka`])) rmSync(join(dir, f), { force: true });
+  for (const f of [...files.flatMap((f) => [f, `${f}.mka`]), ...ready.map((f) => basename(f))]) {
+    rmSync(join(dir, f), { force: true });
+  }
   return joined;
 }
