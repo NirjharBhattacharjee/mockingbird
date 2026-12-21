@@ -8,8 +8,11 @@
 // vignette), light (gradients, glow), texture (grain), a camera that never
 // stops, soft staggered reveals, and a sound on every beat.
 
-import { GRAIN, PAPER, TAPE } from "./assets.ts";
-import { type CameraMove, cameraAt, depthScale, noise, project } from "./kit/camera.ts";
+import { PAPER, TAPE } from "./assets.ts";
+import { atmosphere } from "./kit/atmosphere.ts";
+import { type CameraMove, cameraAt, depthScale, noise } from "./kit/camera.ts";
+import { canvasLike, core } from "./kit/core.ts";
+import { light } from "./kit/light.ts";
 import {
   alpha,
   clamp,
@@ -24,6 +27,7 @@ import {
   spring,
 } from "./kit/math.ts";
 import { picture } from "./kit/page.ts";
+import { scene } from "./kit/scene.ts";
 import { THEMES, type Theme } from "./kit/themes.ts";
 
 export { sfx } from "./assets.ts";
@@ -56,383 +60,14 @@ export { THEMES, type Theme } from "./kit/themes.ts";
 
 // ---------------------------------------------------------------- the kit
 
-/** Scratch canvases for defocus, snapshot and glitch, kept between frames rather than made for each. */
-const SPARE: any[] = [];
-
 export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as Theme) {
-  const W: number = m.width;
-  const H: number = m.height;
-  /** One unit: a pixel at 1080 on the short side. Every size is in units, so 1080x1920 and 1920x1080 both work. */
-  const u = Math.min(W, H) / 1080;
-  const T = theme;
-
-  const font = (size: number, weight = 700, family = T.display, italic = false) =>
-    `${italic ? "italic " : ""}${weight} ${Math.round(size * u)}px ${family}`;
-
-  /**
-   * The largest size, up to `size` units, at which `text` fits `width`
-   * pixels, measured on the canvas in the font it'll be drawn in (#276).
-   * Text widens in step with its size, so one measurement says.
-   */
-  const fit = (text: string, width: number, size: number, weight = 700, family = T.display) => {
-    ctx.save();
-    ctx.font = font(size, weight, family);
-    const w = ctx.measureText(text).width;
-    ctx.restore();
-    return w <= width ? size : Math.max(1, (size * width) / w);
-  };
-
-  /** The alpha each open layer started with, so a fade inside one is a fraction of its parent's. */
-  const alphas: number[] = [];
-  /** Wrap a drawing so its state doesn't leak. */
-  const layer = (draw: () => void) => {
-    ctx.save();
-    alphas.push(ctx.globalAlpha);
-    try {
-      draw();
-    } finally {
-      alphas.pop();
-      ctx.restore();
-    }
-  };
-  /** Set the alpha to `x` of what the enclosing layer started with: a card fading out takes its contents with it. */
-  const fade = (x: number) => {
-    ctx.globalAlpha = (alphas.at(-1) ?? 1) * x;
-  };
-
-  /**
-   * Draw a shape blurred: drawn far off the canvas, only its shadow lands
-   * here. Core Graphics blurs a shadow over the shape's own bounds, so this
-   * costs a fraction of ctx.filter's blur, which works on the whole frame.
-   */
-  const soften = (draw: () => void, color: string, blur: number, a = 1) =>
-    layer(() => {
-      const far = (W + H) * 4;
-      // A shadow's offset and blur ignore the transform, so move the shape in
-      // canvas pixels too, and scale the blur with whatever scale is current.
-      const m0 = ctx.getTransform();
-      fade(a);
-      ctx.shadowColor = color.startsWith("#") ? color : T.ink;
-      ctx.shadowBlur = blur * 2 * Math.hypot(m0.a, m0.b);
-      ctx.shadowOffsetX = far;
-      ctx.shadowOffsetY = 0;
-      ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
-      draw();
-    });
-
-  // ------------------------------------------------------------ light (#275)
-
-  /** Which way the light travels across the frame, as a unit vector (canvas y points down). */
-  const rad = ((T.light ?? 90) * Math.PI) / 180;
-  const beam = { x: -Math.cos(rad), y: Math.sin(rad) };
-
-  /** A drop shadow `distance` units long, falling away from the theme's light. */
-  const drop = (distance: number, blur = distance * 2.5, color = "rgba(0,0,0,0.45)") => {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = blur * u;
-    ctx.shadowOffsetX = beam.x * distance * u;
-    ctx.shadowOffsetY = beam.y * distance * u;
-  };
-
-  /**
-   * A thin highlight on the edge of a rounded box that faces the light,
-   * fading toward the far side, as the light catches its rim.
-   */
-  function rim(x: number, y: number, w: number, h: number, r = 24 * u, strength = 0.55) {
-    layer(() => {
-      const [cx, cy] = [x + w / 2, y + h / 2];
-      const reach = (Math.abs(beam.x) * w + Math.abs(beam.y) * h) / 2;
-      const g = ctx.createLinearGradient(
-        cx - beam.x * reach,
-        cy - beam.y * reach,
-        cx + beam.x * reach,
-        cy + beam.y * reach,
-      );
-      g.addColorStop(0, `rgba(255,255,255,${strength})`);
-      g.addColorStop(0.45, "rgba(255,255,255,0)");
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 2 * u;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      ctx.stroke();
-    });
-  }
-
-  /** A band of light crossing the frame along the light's direction, from `at` for `dur` seconds. */
-  function sweep(at: number, dur = 1.1, strength = 0.35) {
-    const p = (t - at) / dur;
-    if (p <= 0 || p >= 1) return;
-    layer(() => {
-      const span = Math.hypot(W, H);
-      const pos = (p * 1.4 - 0.2) * span;
-      const [x0, y0] = [W / 2 - (beam.x * span) / 2, H / 2 - (beam.y * span) / 2];
-      const g = ctx.createLinearGradient(
-        x0 + beam.x * (pos - 120 * u),
-        y0 + beam.y * (pos - 120 * u),
-        x0 + beam.x * (pos + 120 * u),
-        y0 + beam.y * (pos + 120 * u),
-      );
-      g.addColorStop(0, "rgba(255,255,255,0)");
-      g.addColorStop(0.5, `rgba(255,255,255,${strength * Math.sin(Math.PI * p)})`);
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.globalCompositeOperation = "screen";
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    });
-  }
-
-  // ------------------------------------------------------------ the scene camera (#274)
-
-  const canvasLike = (w: number, h: number, i: number) => {
-    SPARE[i] ??= new OffscreenCanvas(1, 1);
-    const c = SPARE[i];
-    if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
-    return c;
-  };
-  /**
-   * Draws `paint` out of focus by about `blur` pixels: alone on a cleared
-   * canvas, shrunk and scaled back up, then laid over what was there. A blur
-   * filter over the frame cost 10x the whole render once motion blur read
-   * the frame back; this is a few copies.
-   * ponytail: halving steps leave a soft blockiness at big blurs; a real
-   * gaussian pass if a look needs creamy bokeh.
-   */
-  function defocus(paint: () => void, blur: number) {
-    const under = canvasLike(W, H, 0);
-    const u0 = under.getContext("2d");
-    u0.clearRect(0, 0, W, H);
-    u0.drawImage(ctx.canvas, 0, 0);
-    layer(() => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-    });
-    paint();
-    // Halve until a pixel is about the blur's size, then draw it back up smoothed.
-    let src: any = ctx.canvas;
-    let [w, h] = [W, H];
-    let i = 1;
-    // At least once: drawing the canvas back onto itself would lose the layer.
-    while (i === 1 || (W / w < blur / 1.5 && w > 8)) {
-      [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
-      const c = canvasLike(w, h, i++);
-      const c2 = c.getContext("2d");
-      c2.clearRect(0, 0, w, h);
-      c2.imageSmoothingQuality = "high";
-      c2.drawImage(src, 0, 0, w, h);
-      src = c;
-    }
-    layer(() => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      ctx.drawImage(under, 0, 0);
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
-    });
-  }
-
-  /**
-   * A camera for any scene, footage or not. Draw each layer through it with
-   * `cam.layer(depth, draw)`: depth 0 is the subject's plane, 1 is far
-   * behind (moves half as much), -0.4 is in front. `moves` are named
-   * presets on the spring; `shakes` are noise that fades out. With
-   * `aperture`, layers away from `focus` blur by how far off they are.
-   */
-  function view({
-    moves = [] as CameraMove[],
-    shakes = [] as { at: number; amount?: number }[],
-    focus = 0,
-    aperture = 0,
-    seed = 1,
-  } = {}) {
-    const cam = cameraAt(t, { moves, shakes, seed });
-    return {
-      ...cam,
-      /** Draw `paint` on a layer `depth` away, moved and blurred by the camera. */
-      layer(depth: number, paint: () => void) {
-        const placed = () =>
-          layer(() => {
-            const scale = depthScale(depth, cam);
-            const k = 1 / Math.max(0.05, 1 + depth);
-            ctx.translate(W / 2, H / 2);
-            ctx.rotate(cam.roll);
-            ctx.translate(cam.sx * u, cam.sy * u);
-            ctx.scale(scale, scale);
-            ctx.translate(-W / 2 - cam.x * W * k, -H / 2 - cam.y * H * k);
-            paint();
-          });
-        const blur = Math.abs(depth - focus) * aperture * u;
-        if (blur < 1.5) return placed();
-        defocus(placed, blur);
-      },
-      /** Where a point (pixels) on a layer `depth` away is on the canvas, to pin something to it. */
-      project: (x: number, y: number, depth = 0) => project(x, y, depth, cam, W, H, u),
-    };
-  }
-
-  // ------------------------------------------------------------ atmosphere
-
-  /** An animated gradient world: a base gradient and three soft lights drifting on slow orbits, plus an optional grid. */
-  function backdrop({ drift = 1, grid = false, opacity = 1 } = {}) {
-    layer(() => {
-      fade(opacity);
-      const base = ctx.createLinearGradient(0, 0, W, H);
-      base.addColorStop(0, T.bg[0]);
-      base.addColorStop(1, T.bg[1]);
-      ctx.fillStyle = base;
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = T.dark ? "screen" : "source-over";
-      const R = Math.max(W, H);
-      T.glows.forEach((c, i) => {
-        const s = t * 0.13 * drift + i * 2.1;
-        const x = W * (0.5 + 0.42 * Math.cos(s * (1 + i * 0.3)));
-        const y = H * (0.5 + 0.38 * Math.sin(s * (0.8 + i * 0.25) + i));
-        const r = R * (0.48 + 0.1 * Math.sin(s * 1.7 + i));
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, alpha(c, T.glow));
-        g.addColorStop(0.5, alpha(c, T.glow * 0.32));
-        g.addColorStop(1, alpha(c, 0));
-        ctx.fillStyle = g;
-        // Only the glow's own square: a full-frame gradient costs twice as much.
-        const x0 = Math.max(0, x - r);
-        const y0 = Math.max(0, y - r);
-        ctx.fillRect(x0, y0, Math.min(W, x + r) - x0, Math.min(H, y + r) - y0);
-      });
-      if (grid) {
-        ctx.globalCompositeOperation = "source-over";
-        const step = 90 * u;
-        const off = (t * 12 * u * drift) % step;
-        ctx.strokeStyle = alpha(T.dark ? "#FFFFFF" : "#000000", 0.06);
-        ctx.lineWidth = 1 * u;
-        ctx.beginPath();
-        for (let x = -off; x < W; x += step) {
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, H);
-        }
-        for (let y = -off; y < H; y += step) {
-          ctx.moveTo(0, y);
-          ctx.lineTo(W, y);
-        }
-        ctx.stroke();
-        // Fade the grid out at the edges so it reads as depth, not graph paper.
-        const fade = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, R * 0.7);
-        fade.addColorStop(0, alpha(T.bg[0], 0));
-        fade.addColorStop(1, alpha(T.bg[0], 0.9));
-        ctx.fillStyle = fade;
-        ctx.fillRect(0, 0, W, H);
-      }
-    });
-  }
-
-  /** Film grain: a noise tile jittered every frame, blended over everything. */
-  function grain(amount = 0.07) {
-    const tile = picture(GRAIN);
-    // At the tile's own size: scaling it costs ten times as much and softens it.
-    const s = tile.width;
-    const ox = -hash(m.frame) * s;
-    const oy = -hash(m.frame + 0.5) * s;
-    layer(() => {
-      fade(amount);
-      ctx.globalCompositeOperation = "overlay";
-      for (let y = oy; y < H; y += s)
-        for (let x = ox; x < W; x += s) ctx.drawImage(tile, x, y, s, s);
-    });
-  }
-
-  /** Darker edges pull the eye to the middle. */
-  function vignette(strength = 0.55) {
-    layer(() => {
-      const g = ctx.createRadialGradient(
-        W / 2,
-        H / 2,
-        Math.min(W, H) * 0.3,
-        W / 2,
-        H / 2,
-        Math.hypot(W, H) * 0.62,
-      );
-      g.addColorStop(0, "rgba(0,0,0,0)");
-      g.addColorStop(1, `rgba(0,0,0,${strength})`);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    });
-  }
-
-  /** Out-of-focus specks drifting up at three depths. */
-  function bokeh({ count = 26, color = T.accent, opacity = 0.5 } = {}) {
-    layer(() => {
-      for (let i = 0; i < count; i++) {
-        const depth = 0.3 + hash(i) * 0.7;
-        const r = (6 + 34 * depth * depth) * u;
-        const x = hash(i + 7) * W + Math.sin(t * 0.4 + i) * 20 * u;
-        const y =
-          ((((hash(i + 3) * H - t * 40 * u * depth) % (H + r * 2)) + H + r * 2) % (H + r * 2)) - r;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        const a = opacity * (0.25 + 0.75 * (1 - depth)) * (0.6 + 0.4 * Math.sin(t * 1.3 + i * 2));
-        g.addColorStop(0, alpha(i % 3 ? color : T.accent2, a));
-        g.addColorStop(1, alpha(i % 3 ? color : T.accent2, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-  }
-
-  /** A warm light leak sweeping across at a transition. */
-  function leak(at: number, dur = 0.9, colors = ["#FFB86B", "#FF5E7E"]) {
-    const p = (t - at) / dur;
-    if (p < 0 || p > 1) return;
-    const a = Math.sin(Math.PI * p);
-    layer(() => {
-      ctx.globalCompositeOperation = "screen";
-      colors.forEach((c, i) => {
-        const x = lerp(-0.3, 1.3, expo(p) * 0.6 + p * 0.4) * W + i * 0.18 * W;
-        const y = H * (0.25 + 0.5 * i);
-        const r = Math.max(W, H) * (0.55 - i * 0.1);
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, alpha(c, 0.85 * a));
-        g.addColorStop(1, alpha(c, 0));
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, H);
-      });
-    });
-  }
-
-  /** A soft dark band across the frame behind text, so it reads on any footage. */
-  function scrim({
-    y,
-    h = 600 * u,
-    strength = 0.6,
-    at = 0,
-    out = Infinity,
-  }: {
-    y: number;
-    h?: number;
-    strength?: number;
-    at?: number;
-    out?: number;
-  }) {
-    const a = presence(t, at, out, 0.2, 0.4);
-    if (!a) return;
-    layer(() => {
-      const g = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
-      g.addColorStop(0, "rgba(0,0,0,0)");
-      g.addColorStop(0.5, `rgba(0,0,0,${strength * a})`);
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, y - h / 2, W, h);
-    });
-  }
-
-  /** A two-frame white flash on a hit. */
-  function flash(at: number, dur = 0.12, color = "#FFFFFF") {
-    const p = (t - at) / dur;
-    if (p < 0 || p > 1) return;
-    layer(() => {
-      fade((1 - p) * 0.8);
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, W, H);
-    });
-  }
+  // Each module takes the one core and returns its pieces.
+  const c = core(ctx, t, m, theme);
+  const { W, H, u, T, font, fit, layer, fade, soften } = c;
+  const lit = light(c);
+  const { drop, rim } = lit;
+  const air = atmosphere(c);
+  const { backdrop, bokeh, vignette } = air;
 
   // ------------------------------------------------------------ editor-reel pieces (#255)
 
@@ -2132,15 +1767,10 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
     fit,
     layer,
     fade,
-    backdrop,
-    grain,
-    vignette,
-    bokeh,
-    leak,
-    scrim,
-    flash,
+    ...lit,
+    ...scene(c),
+    ...air,
     camera,
-    view,
     /** The paper texture, for a page's own collage board or cards. */
     paper: () => picture(PAPER),
     tornFrame,
@@ -2150,9 +1780,6 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
     zoomBlur,
     scribble,
     kinetic,
-    drop,
-    rim,
-    sweep,
     pip,
     layout,
     title,

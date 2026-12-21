@@ -15,7 +15,13 @@
   "overrides": [
     {
       "includes": ["plugin/**"],
-      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+      "javascript": { "globals": ["Bun", "mockingbird"] },
+      "linter": {
+        "rules": {
+          "correctness": { "noUndeclaredVariables": "error" },
+          "suspicious": { "noExplicitAny": "off" }
+        }
+      }
     }
   ]
 }
