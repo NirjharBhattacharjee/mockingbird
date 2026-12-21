@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
 import { spawn } from "@mockingbird/motion/children";
 import { hit } from "../install/cache.ts";
@@ -34,11 +34,11 @@ export const isSubject = (e: Effect) => (e.mask as Mask | undefined)?.shape === 
 export const unmaskSubjects = (effects?: Effect[]) =>
   effects?.map((e) => (isSubject(e) ? { ...e, mask: undefined } : e));
 
-/** The mask video's path, made if it isn't in the cache. Logs its speed. */
-export async function subjectMask(
-  job: MaskJob,
-  log: (m: string) => void = () => {},
-): Promise<string> {
+/** The frames a mask should have; ffmpeg can give one more or less. */
+export const framesOf = (job: MaskJob) => Math.max(1, Math.round((job.to - job.from) * job.fps));
+
+/** Where a job's mask is cached. */
+export function maskFile(job: MaskJob): string {
   const path = resolve(job.path);
   const stat = statSync(path);
   // The filters before the matte are in the key too: a changed HDR conversion makes a new mask.
@@ -58,17 +58,26 @@ export async function subjectMask(
     )
     .digest("hex")
     .slice(0, 16);
-  const dir = join(job.home, "cache", "masks");
-  const file = join(dir, `${key}.mkv`);
+  return join(job.home, "cache", "masks", `${key}.mkv`);
+}
+
+/** Makes `job`'s mask in `file` if it isn't cached, telling `progress` how far it is, 0 to 1. Logs its speed. */
+export async function subjectMask(
+  job: MaskJob,
+  file: string,
+  log: (m: string) => void,
+  progress?: (fraction: number) => void,
+): Promise<void> {
   // A cached mask needs no model.
-  if (hit(file)) return file;
+  if (hit(file)) return;
+  const path = resolve(job.path);
   const model = join(job.home, "models", MODNET_FILE.file);
   if (!existsSync(model)) {
     throw new Error(
       "A subject mask needs MODNet: run `mockingbird models pull modnet` (26 MB), then render again.",
     );
   }
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dirname(file), { recursive: true });
   if (loaded?.model !== model) {
     // A load that failed isn't kept: pulling the model again and re-rendering works.
     const matte = SubjectMatte.load(model).catch((error) => {
@@ -104,6 +113,7 @@ export async function subjectMask(
   const frame = new Uint8Array(width * height * 3);
   let filled = 0;
   let frames = 0;
+  const expected = framesOf(job);
   try {
     for await (const chunk of decode.stdout) {
       let at = 0;
@@ -115,9 +125,11 @@ export async function subjectMask(
         // ponytail: every frame through MODNet, about 250 ms each on an M3's CPU;
         // matte every other frame and let the mask hold if long clips need it faster.
         if (filled === frame.length) {
-          encode.stdin.write(await matte.matte(frame, width, height));
+          // Awaited, so an encoder killed by a cancel fails here and not as an unhandled rejection.
+          await encode.stdin.write(await matte.matte(frame, width, height));
           filled = 0;
           frames++;
+          progress?.(Math.min(1, frames / expected));
         }
       }
     }
@@ -128,6 +140,7 @@ export async function subjectMask(
       throw new Error(`couldn't make a subject mask of ${path}: ${why.trim() || "no frames"}`);
     }
     renameSync(part, file);
+    progress?.(1);
   } catch (error) {
     decode.kill();
     encode.kill();
@@ -136,5 +149,4 @@ export async function subjectMask(
   }
   const s = (performance.now() - started) / 1000;
   log(`subject mask: ${frames} frames of ${job.path} at ${width}x${height} in ${s.toFixed(1)} s`);
-  return file;
 }
