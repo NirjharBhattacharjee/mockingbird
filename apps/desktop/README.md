@@ -24,6 +24,32 @@ from the repo two folders up. Bun is looked for on the `PATH`, then in
 `~/.bun/bin`. `MOCKINGBIRD_ENGINE` (a JSON array of argv) replaces the whole
 command.
 
+## Build the installers
+
+```sh
+bun run dist                   # out/mockingbird-<version>-<os>-<arch>.{dmg,exe,AppImage}
+bun test/smoke.ts --packaged   # the smoke run on the packed app
+```
+
+`bun run dist` builds for the system it runs on: a dmg on macOS, an NSIS
+installer on Windows, an AppImage on Linux. electron-builder packs the app from
+the Electron in `node_modules`, with `build/icon.png` as its icon. Nothing is
+signed with an identity, notarized or published (`--publish never`), and the
+installers run nothing of ours. The one signature is an ad-hoc one on the Mac
+app, from `build/sign.cjs`, because Apple Silicon won't open an app whose
+signature electron-builder broke. A dmg downloaded from elsewhere needs
+right-click, Open the first time; a Windows installer shows SmartScreen's
+warning.
+
+The smoke run starts the packed app (`out/mac-arm64`, `out/win-unpacked` or
+`out/linux-unpacked`), not the installer, against the stub engine. The packed
+app still finds the engine through a checkout, as in development; an installed
+engine comes later.
+
+`.github/workflows/desktop-dist.yml` does this on macOS, Windows and Linux when
+`apps/desktop` or that file changes, and keeps the installers and a screenshot
+for three days as a workflow artifact.
+
 Other scripts: `bun run typecheck`, and `bun run smoke`, which opens the
 window on a stub engine, waits for the page's ready signal, checks the desktop
 bridge, saves a screenshot with `--screenshot <file>`, and checks the engine
@@ -56,4 +82,4 @@ so the page only gets paths a person picked (`test/picks.test.ts` checks it).
 - No updater, no crash reporter, no analytics, no network call of its own.
 - No editing logic and no page of its own. If the engine can't start it shows
   a dialog with the end of the engine's log, and quits.
-- No packaging yet. Installers come in a later phase.
+- Finds the engine only through a checkout, even when packed.

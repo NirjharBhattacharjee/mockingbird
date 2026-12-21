@@ -345,6 +345,10 @@ The `mockingbird` command is a Go binary from `apps/cli`. It finds the engine
 through `MOCKINGBIRD_ROOT` or by walking up from its own path, and replaces
 itself with `bun apps/daemon/src/cli.ts <args>`.
 
+The desktop app is packed apart, by electron-builder in `apps/desktop`'s dev
+dependencies: a dmg, a Windows installer and an AppImage, unsigned and never
+published ([WORKSPACE.md §6](./WORKSPACE.md)).
+
 ## 12. Distribution
 
 - **Homebrew:** `brew install nirjharbhattacharjee/mockingbird/mockingbird`.

@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 // Starts the built app with --smoke against the stub engine, or against the real one with --real.
+// --packaged starts the app `bun run dist` built instead of the development one.
 // Everything after those flags goes on to the app (for example --screenshot out.png).
 const here = dirname(import.meta.dir);
 const real = process.argv.includes("--real");
-const rest = process.argv.slice(2).filter((a) => a !== "--real");
+const packaged = process.argv.includes("--packaged");
+const rest = process.argv.slice(2).filter((a) => a !== "--real" && a !== "--packaged");
 const electron: string = createRequire(import.meta.url)("electron");
 // Real, long path: the engine keeps a project's folder by it (macOS's /var is /private/var).
 const home = realpathSync.native(mkdtempSync(join(tmpdir(), "mockingbird-smoke-")));
@@ -47,7 +49,24 @@ if (real) {
 // CI on Linux turns the sandbox off for this test only. The shipped app never does.
 const flags = process.platform === "linux" && process.env.CI ? ["--no-sandbox"] : [];
 
-const child = spawn(electron, [...flags, here, "--smoke", ...rest], {
+// electron-builder leaves the packed app, before it makes an installer, in a folder named for the
+// system (and for the Mac's chip). The installer itself isn't run: AppImage needs FUSE.
+const built = join(here, "out");
+const packedApp = {
+  darwin: join(
+    built,
+    process.arch === "arm64" ? "mac-arm64" : "mac",
+    "mockingbird.app",
+    "Contents",
+    "MacOS",
+    "mockingbird",
+  ),
+  win32: join(built, "win-unpacked", "mockingbird.exe"),
+  linux: join(built, "linux-unpacked", "mockingbird"),
+}[process.platform as string];
+if (packaged && !packedApp) throw new Error(`no packaged app on ${process.platform}`);
+const [exe, ...appArgs] = packaged ? [packedApp as string] : [electron, here];
+const child = spawn(exe as string, [...flags, ...appArgs, "--smoke", ...rest], {
   env,
   stdio: ["ignore", "pipe", "inherit"],
 });
