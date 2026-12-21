@@ -16,13 +16,14 @@ export const ownGroup = (signal?: AbortSignal) => !!signal && process.platform !
 
 /**
  * Kills `proc`, started with `detached: ownGroup(signal)`, and everything it
- * started when `signal` aborts. Gives what forgets the signal and waits for a
- * kill that's under way.
+ * started when `signal` aborts, or when the engine is killed outright. Gives
+ * what forgets the signal and waits for a kill that's under way.
  */
 export function killOnAbort(
-  proc: Pick<Bun.Subprocess, "pid" | "kill">,
+  proc: Pick<Bun.Subprocess, "pid" | "kill" | "exited">,
   signal?: AbortSignal,
 ): () => Promise<void> {
+  if (ownGroup(signal)) killWithEngine(proc);
   let killed: Promise<void> | undefined;
   const kill = () => {
     killed = killTree(proc.pid, () => proc.kill("SIGKILL"));
@@ -32,6 +33,31 @@ export function killOnAbort(
     signal?.removeEventListener("abort", kill);
     await killed;
   };
+}
+
+/**
+ * Kills `proc`'s process group if this engine dies without a chance to (#827).
+ * A shell waits on a pipe only the engine holds, and the pipe closes however
+ * the engine ends. The shell is killed as soon as `proc` exits, because its pid
+ * can be another program's after that. It's in a group of its own, out of
+ * reach of a Ctrl-C and of the workspace killing the engine's group. Windows
+ * needs none of this: Bun starts programs there in a job that ends with it.
+ * ponytail: a wrapper's child that outlives the wrapper isn't covered, nor is
+ * an engine killed in the millisecond before the shell starts.
+ */
+function killWithEngine(proc: Pick<Bun.Subprocess, "pid" | "exited">) {
+  try {
+    const script = 'read -r _; kill -s KILL -- "-$1"';
+    const watcher = Bun.spawn(["/bin/sh", "-c", script, "sh", String(proc.pid)], {
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "ignore",
+      detached: true,
+    });
+    void proc.exited.finally(() => watcher.kill("SIGKILL"));
+  } catch {
+    // No shell, or no room for one more process: the program runs unwatched.
+  }
 }
 
 /**
