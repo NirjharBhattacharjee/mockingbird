@@ -14,6 +14,7 @@ import {
 import type { Desktop } from "../../../packages/wire/src/index.ts";
 import { type Engine, startEngine } from "./engine.ts";
 import { standIns } from "./picks.ts";
+import { findRoot } from "./root.ts";
 import { smoke } from "./smoke.ts";
 
 const args = process.argv.slice(1);
@@ -30,8 +31,14 @@ try {
   process.exit(1);
 }
 
-/** The page in development is the repo two folders above this app. */
-const repo = dirname(dirname(app.getAppPath()));
+/**
+ * The checkout holding the engine. In development it's two folders above this app. Packed, that
+ * is inside the app, so it's MOCKINGBIRD_ROOT or the nearest checkout above the executable, as
+ * apps/cli finds it. MOCKINGBIRD_ENGINE replaces the command, so then no checkout is needed.
+ */
+const repo = app.isPackaged
+  ? findRoot(process.env.MOCKINGBIRD_ROOT, process.execPath, process.env.APPIMAGE)
+  : dirname(dirname(app.getAppPath()));
 const PARTITION = "mockingbird"; // no "persist:" prefix, so cookies and storage stay in memory
 
 let win: BrowserWindow | undefined;
@@ -171,7 +178,12 @@ export async function showInFolder(engineUrl: string, dir: string): Promise<bool
 }
 
 async function run() {
-  const started = await startEngine(repo).catch((e) => {
+  if (repo === undefined && !process.env.MOCKINGBIRD_ENGINE) {
+    return die(
+      "It needs a mockingbird checkout to run, and found none. Set MOCKINGBIRD_ROOT to the mockingbird folder, for the whole desktop session, then open this again.",
+    );
+  }
+  const started = await startEngine(repo ?? "").catch((e) => {
     die(e instanceof Error ? e.message : String(e));
   });
   if (!started) return;

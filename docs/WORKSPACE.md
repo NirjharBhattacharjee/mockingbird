@@ -354,8 +354,14 @@ that finds its source newer than the build, as after taking new code
 (`bun run build:web` builds it by hand).
 
 The desktop app (`apps/desktop`) is its own package, outside the engine's
-workspace, so installing the engine never downloads Electron. There is no
-installer yet: it runs from a checkout.
+workspace, so installing the engine never downloads Electron. `bun run dist`
+there packs it with electron-builder: a dmg on macOS, an installer on Windows
+and an AppImage on Linux, none signed or notarized and none published (the Mac
+app gets an ad-hoc signature, because Apple Silicon won't open one whose
+signature the packing broke). CI builds all three and smoke-tests each packed
+app, keeping the installers for three days. The packed app still finds the
+engine through a checkout, as in development; finding an installed one is a
+later piece.
 
 If the page loses the engine (it stopped, or the computer slept), a line
 across the top says mockingbird isn't running, and New project, New thread
