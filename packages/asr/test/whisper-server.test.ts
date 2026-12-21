@@ -304,4 +304,93 @@ exit 3
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
     expect(server.args()).not.toContain("-nlp");
   });
+
+  // A whisper-server on PATH can be a wrapper that doesn't exec the real one (#821).
+  for (const [when, onHelp, serve] of [
+    ["it starts", "true", true],
+    ["--help hangs", 'sleep 60 & echo $! > "$0.pid"; wait', false],
+  ] as const) {
+    test(`a cancel while ${when} kills what a wrapper started too`, async () => {
+      const { binary } = fakeServer(onHelp);
+      if (serve) {
+        const script = readFileSync(binary, "utf8");
+        writeFileSync(binary, script.replace("exit 3", 'sleep 60 & echo $! > "$0.pid"; wait'));
+      }
+      const pidOf = () => {
+        try {
+          return Number(readFileSync(`${binary}.pid`, "utf8"));
+        } catch {
+          return 0;
+        }
+      };
+      // 0, for no pid file yet, would be the test run's own process group.
+      const alive = () =>
+        pidOf() > 0 && Bun.spawnSync(["kill", "-0", String(pidOf())]).exitCode === 0;
+      const stop = new AbortController();
+      const { signal } = stop;
+      const ended = startWhisperServer({ binary, modelPath: "/m.bin", port: 1, signal }).then(
+        () => "started",
+        (error) => (error as Error).name,
+      );
+      try {
+        const until = Date.now() + 4000;
+        while (!pidOf() && Date.now() < until) await Bun.sleep(10);
+        expect(alive()).toBe(true);
+        const asked = performance.now();
+        stop.abort();
+        while (alive() && performance.now() - asked < 2000) await Bun.sleep(10);
+        expect(alive()).toBe(false);
+        expect(await ended).toBe("AbortError");
+        expect(performance.now() - asked).toBeLessThan(2000);
+      } finally {
+        if (alive()) process.kill(pidOf(), "SIGKILL");
+      }
+    }, 15_000);
+  }
+
+  // Outside a call the child isn't killed, and it holds stderr open for as long as it lives.
+  for (const [how, end, said] of [
+    ["is killed", "kill -9 $$", "exited with SIGKILL: no model"],
+    ["exits", "exit 3", "exited with 3: no model"],
+  ] as const) {
+    test(`a wrapper that ${how} and leaves its child running doesn't hold up the error`, async () => {
+      const { binary } = fakeServer("true");
+      const script = readFileSync(binary, "utf8");
+      const leave = `sleep 12 & echo $! > "$0.pid"; echo "no model" >&2; ${end}`;
+      writeFileSync(
+        binary,
+        script.replace("exit 3", () => leave),
+      );
+      const started = performance.now();
+      try {
+        await expect(start(binary)).rejects.toThrow(said);
+        expect(performance.now() - started).toBeLessThan(3_000);
+      } finally {
+        const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
+        if (pid > 0) Bun.spawnSync(["kill", "-9", String(pid)]);
+      }
+    }, 15_000);
+  }
+
+  test("stop() ends a wrapper's child as well, in a call", async () => {
+    const { binary } = fakeServer("true");
+    const health = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+    const script = readFileSync(binary, "utf8");
+    writeFileSync(binary, script.replace("exit 3", 'sleep 60 & echo $! > "$0.pid"; wait'));
+    const { signal } = new AbortController();
+    try {
+      const port = Number(health.port);
+      const server = await startWhisperServer({ binary, modelPath: "/m.bin", port, signal });
+      const until = Date.now() + 4000;
+      while (!(await Bun.file(`${binary}.pid`).exists()) && Date.now() < until) await Bun.sleep(10);
+      await Bun.sleep(50);
+      const pid = readFileSync(`${binary}.pid`, "utf8").trim();
+      expect(Bun.spawnSync(["kill", "-0", pid]).exitCode).toBe(0);
+      await server.stop();
+      expect(Bun.spawnSync(["kill", "-0", pid]).exitCode).not.toBe(0);
+    } finally {
+      health.stop(true);
+      Bun.spawnSync(["pkill", "-f", binary]);
+    }
+  }, 15_000);
 });

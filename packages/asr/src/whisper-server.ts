@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { encodeWav, type PcmAudio } from "@mockingbird/audio";
+import { endTree, killOnAbort, ownGroup } from "@mockingbird/audio/children";
 import type { AsrEngine, AsrResult, AsrWord, TranscribeOptions } from "./engine.ts";
 
 type VerboseJson = {
@@ -186,14 +187,24 @@ export function dtwFlags(help: string, preset: string | undefined): string[] {
   return [...(help.includes("--no-flash-attn") ? ["-nfa"] : []), "--dtw", preset];
 }
 
+/** How long whisper-server gets to end on SIGTERM before SIGKILL. */
+const STOP_MS = 2_000;
+
 /** The binary's `--help`, or "" if it isn't all there within `timeoutMs`. */
-async function helpOf(binary: string, timeoutMs: number): Promise<string> {
+async function helpOf(binary: string, timeoutMs: number, signal?: AbortSignal): Promise<string> {
+  const group = ownGroup(signal);
   let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
-    proc = Bun.spawn([binary, "--help"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    proc = Bun.spawn([binary, "--help"], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      detached: group,
+    });
   } catch {
     return "";
   }
+  const killed = killOnAbort(proc, signal);
   const read = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()])
     .then(([out, err]) => out + err)
     .catch(() => "");
@@ -204,19 +215,17 @@ async function helpOf(binary: string, timeoutMs: number): Promise<string> {
   // timeout is dropped too: a partial --help can't be trusted to pick flags.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<string>((resolve) => {
-    timer = setTimeout(() => {
-      // SIGKILL, so a binary that ignores SIGTERM isn't left running.
-      proc.kill("SIGKILL");
-      resolve("");
-    }, timeoutMs);
+    timer = setTimeout(() => resolve(""), timeoutMs);
   });
   try {
     return await Promise.race([read, timedOut]);
   } finally {
     clearTimeout(timer);
-    // One that closed its output but kept running would otherwise be left
-    // behind on every start.
-    if (proc.exitCode === null) proc.kill("SIGKILL");
+    // One that timed out, or closed its output but kept running, would
+    // otherwise be left behind on every start. No grace, so one that ignores
+    // SIGTERM goes too.
+    await endTree(proc, group, 0);
+    await killed();
   }
 }
 
@@ -240,18 +249,21 @@ export async function startWhisperServer({
   helpTimeoutMs?: number;
   /** Words placed by DTW too (`atMs`), where the model has a preset. */
   dtw?: boolean;
-  /** Kills the server when it aborts, and stops its requests. */
+  /** Kills the server and all it started when it aborts, and stops its requests. */
   signal?: AbortSignal;
 }): Promise<WhisperServerProcess> {
-  const help = await helpOf(binary, helpTimeoutMs);
+  signal?.throwIfAborted();
+  const help = await helpOf(binary, helpTimeoutMs, signal);
+  signal?.throwIfAborted();
   const flags = [...speedFlags(help), ...(dtw ? dtwFlags(help, dtwPreset(modelPath)) : [])];
   const args = ["-m", modelPath, "--host", "127.0.0.1", "--port", String(port), ...flags];
+  const group = ownGroup(signal);
   const proc = Bun.spawn([binary, ...args], {
     stdout: "ignore",
     stderr: "pipe",
-    signal,
-    killSignal: "SIGKILL",
+    detached: group,
   });
+  const killed = killOnAbort(proc, signal);
   // Keep draining stderr: an unread pipe fills up and blocks the server.
   let stderrTail = "";
   const drained = (async () => {
@@ -268,15 +280,24 @@ export async function startWhisperServer({
     signal,
   );
   const stop = async () => {
-    proc.kill();
+    await endTree(proc, group, STOP_MS);
+    await killed();
     await proc.exited;
   };
 
   const deadline = Date.now() + readyTimeoutMs;
   while (Date.now() < deadline) {
-    if (proc.exitCode !== null) {
-      await drained;
-      throw new AsrRequestError(`whisper-server exited with ${proc.exitCode}: ${stderrTail}`);
+    if (signal?.aborted) {
+      await stop();
+      signal.throwIfAborted();
+    }
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      await stop();
+      // A child it left running can hold stderr open: wait for the rest only briefly.
+      await Promise.race([drained, Bun.sleep(500)]);
+      throw new AsrRequestError(
+        `whisper-server exited with ${proc.exitCode ?? proc.signalCode}: ${stderrTail}`,
+      );
     }
     if (await engine.health()) return { engine, stop };
     await Bun.sleep(200);
