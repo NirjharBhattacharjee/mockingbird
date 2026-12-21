@@ -19,7 +19,7 @@ import { type Grid, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
-import { seekClips, timeline } from "./camera.ts";
+import { onFrames, seekClips, timeline } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import { mixGraph, type Sound } from "./mix.ts";
@@ -158,8 +158,10 @@ export async function segmented(
       const part = clips.slice(a, b);
       const t1 = t0 + (b < clips.length ? (starts[b] as number) : length) - (starts[a] as number);
       // What lies over this segment, timed from its first frame; a frame to spare at its end.
+      // Its frames are the whole video's, found before t0, a little off a frame, is taken away.
       const over = <T extends { start: number; end: number }>(xs: T[]) =>
         xs
+          .map((x) => onFrames(x, fps))
           .filter((x) => x.start < t1 + 1 / fps && x.end > t0)
           .map((x) => ({ ...x, start: Math.max(0, x.start - t0), end: x.end - t0 }));
       const laid = over(layers);

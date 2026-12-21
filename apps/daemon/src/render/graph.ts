@@ -7,7 +7,7 @@ import { effectFilters, masked, pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { even, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
-import { fill, frame, moving, opened, timeline } from "./camera.ts";
+import { fill, frame, moving, onFrames, opened, timeline } from "./camera.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
 
@@ -177,7 +177,8 @@ export function renderGraph(
   ];
   const label = (i: number) => (i < layers.length ? `[c${i}]` : burn ? "[laid]" : "[v]");
   const laid = layers.flatMap((layer, i) => {
-    const { start, end, y = CAPTIONS_Y, input, kind } = layer;
+    const { y = CAPTIONS_Y, input, kind } = layer;
+    const { start, end } = onFrames(layer, fps);
     const when = `enable='gte(t,${start})*lt(t,${end})'`;
     if (kind === "text") {
       const at = `main_h*${y}-overlay_h/2`;
@@ -186,14 +187,15 @@ export function renderGraph(
     }
     const ctx = { width: W, height: H, fps, length: end - start };
     if (kind === "adjust") {
-      // Its stretch of everything under it, through its effects, laid back over it. Blank frames
-      // before it stop overlay queueing (#290); one after it, or overlay drops its last frame.
-      const skip = Math.ceil(start * fps - 1e-6);
+      // Its stretch of everything under it, through its effects, laid back over it, on the video's
+      // own frames: xfade's have no length, and tpad would lay its blank over the last one. Blank
+      // frames before it stop overlay queueing (#290); one after it, or overlay drops its last.
+      const skip = Math.max(0, Math.ceil(start * fps));
       return [
         `${label(i)}split[ak${i}][ae${i}]`,
-        `[ae${i}]trim=start_frame=${skip}:end=${end},setpts=PTS-STARTPTS[ar${i}]`,
+        `[ae${i}]trim=start=${Math.max(0, start)}:end=${end + 1 / fps},setpts=PTS-${skip / fps}/TB,fps=${fps}[ar${i}]`,
         ...pictureSteps(layer.effects ?? [], `[ar${i}]`, `[ag${i}]`, ctx, `a${i}`),
-        `[ag${i}]tpad=start=${skip}:stop=1[ad${i}]`,
+        `[ag${i}]tpad=start=${skip}:stop=1,settb=AVTB,setpts=PTS-${0.5 / fps}/TB[ad${i}]`,
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
       ];
     }
@@ -202,10 +204,13 @@ export function renderGraph(
     const sdr = layer.sdr ? `${layer.sdr},` : "";
     // A trim hid its start: it plays on from there (#645). A box's `path` was moved by the trim.
     const skip = Math.round((trimmed - drawnFrom) * 1000) / 1000;
-    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start}`;
+    // At the video's own rate, a frame to spare: `when` ends it. A still comes in at 25 a second.
+    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start + 1 / fps},setpts=PTS-STARTPTS,fps=${fps}`;
+    // Its first frame lands at `start`, and once it runs out the picture underneath shows again.
+    // One blank frame after it, or overlay drops its last. AVTB holds the half frame in `start`.
+    const placed = `tpad=stop=1,settb=AVTB,setpts=PTS+${start}/TB`;
     if (!box && !blend && !effects.length && !moves?.length) {
-      // Its own first frame lands at `start`; once it runs out, the picture underneath shows again.
-      const shaped = `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS+${start}/TB,${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1[i${i}]`;
+      const shaped = `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, out)},setsar=1,${placed}[i${i}]`;
       return [shaped, `${label(i)}[i${i}]overlay=eof_action=pass:${when}${label(i + 1)}`];
     }
     // A box is a picture in the picture: the insert filled to the box, laid at its corner.
@@ -215,9 +220,9 @@ export function renderGraph(
       ? `,${moving({ from: 0, to: end - start, moves }, shape, fps, trimmed)}`
       : "";
     const steps = [
-      `[${input}:v]${sdr}${cut},setpts=PTS-STARTPTS,fps=${fps},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
+      `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
       ...pictureSteps(effects, `[ib${i}]`, `[ie${i}]`, { ...ctx, width: bw, height: bh }, `i${i}`),
-      `[ie${i}]setpts=PTS+${start}/TB[i${i}]`,
+      `[ie${i}]${placed}[i${i}]`,
     ];
     if (blend && blend !== "normal") {
       // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue.
@@ -228,8 +233,9 @@ export function renderGraph(
         `[ig${i}][ih${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p${label(i + 1)}`,
       ];
     }
+    const since = `(t-${start + 0.5 / fps})`;
     const at = box?.path?.length
-      ? `x='${along(box.path, "x", `(t-${start})`, W)}':y='${along(box.path, "y", `(t-${start})`, H)}':`
+      ? `x='${along(box.path, "x", since, W)}':y='${along(box.path, "y", since, H)}':`
       : box
         ? `x=${Math.round(box.x * W)}:y=${Math.round(box.y * H)}:`
         : "";
@@ -247,7 +253,8 @@ export function renderGraph(
     ...parts,
     joined,
     ...(stacked || []),
-    `${base}null${label(0)}`,
+    // Layers' edges are half a frame off; xfade's timebase, a tick a frame, would round them away.
+    `${base}${layers.length ? "settb=AVTB" : "null"}${label(0)}`,
     ...laid,
     ...burnt,
     ...mixGraph(sounds, {

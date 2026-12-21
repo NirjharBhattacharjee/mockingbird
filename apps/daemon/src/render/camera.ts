@@ -24,6 +24,19 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
 }
 
 /**
+ * `layer`'s stretch of the finished video as the frames it covers, those from
+ * `start` up to `end`, each edge half a frame before its frame. ffmpeg's times
+ * are off by a hair (a millisecond in an .mkv, a clip's sound a little longer
+ * than its picture), so an edge right on a frame showed it or not by chance
+ * (#835). Up to 1 ms past a frame counts as on it: a project's times are
+ * rounded to the millisecond. Doing it twice changes nothing.
+ */
+export function onFrames<T extends { start: number; end: number }>(layer: T, fps: number): T {
+  const edge = (t: number) => (Math.ceil((t - 1e-3) * fps) - 0.5) / fps;
+  return { ...layer, start: edge(layer.start), end: edge(layer.end) };
+}
+
+/**
  * The perspective filter that frames a clip with moves: each frame, a window
  * of `shape`'s width to height around the focus, made smaller by the zoom,
  * mapped onto the whole frame with sub-pixel accuracy, then scaled to

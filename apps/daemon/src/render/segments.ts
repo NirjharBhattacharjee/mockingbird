@@ -34,7 +34,8 @@ export function segments(
     const moved =
       (next?.sound && next.sound.from !== next.from) ||
       (before?.sound && before.sound.to !== before.to);
-    const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t);
+    // One that ends less than 1 ms past the edge ends on it, as onFrames has it.
+    const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t + 1e-3);
     // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
     const piece = next?.piece && before?.piece;
     if ((long || piece) && !crossed) {

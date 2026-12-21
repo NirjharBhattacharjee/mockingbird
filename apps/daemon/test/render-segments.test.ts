@@ -28,6 +28,7 @@ describe("segments", () => {
     expect(segments(jcut, [])[0]).toEqual([0, 4]);
     // An insert that ends on the edge doesn't cross it.
     expect(segments(clips, [{ from: 10, to: 12 }])[0]).toEqual([0, 3]);
+    expect(segments(clips, [{ from: 10, to: 12.0004 }])[0]).toEqual([0, 3]);
   });
 
   test("a segment holds at most CLIPS_PER_PASS clips", () => {
