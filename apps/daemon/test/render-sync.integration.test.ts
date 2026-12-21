@@ -317,6 +317,49 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await check(source("30", true), words(30), 30);
     }, 120_000);
 
+    test("a clip of a variable-rate source that starts in a gap shows the frame from before it", async () => {
+      // Dark to 2 s, no frames from 2 to 3 s, bright to 4 s, then white with a tone.
+      const file = join(dir, "gap.mp4");
+      const lum = "if(lt(T,2),32,if(lt(T,4),160,250))";
+      ffmpeg(
+        ...["-f", "lavfi", "-i", `color=black:s=160x120:r=30:d=8,geq=lum='${lum}':cb=128:cr=128`],
+        ...["-f", "lavfi", "-i", "aevalsrc='0.4*gte(t,4)*sin(2*PI*1000*t)':d=8:s=48000"],
+        ...["-vf", "select='not(between(t,2,2.99))'", "-fps_mode", "passthrough"],
+        ...["-g", "30", "-pix_fmt", "yuv420p", "-y", file],
+      );
+      // The second is faster, and its sound starts 0.1 s early, in the gap too.
+      const two = [
+        { from: 2.5, to: 6 },
+        { from: 2.2, to: 5, speed: 1.5, sound: { from: 2.1, to: 5 } },
+      ];
+      const pair: [string, number][] = [
+        ["dark", 15],
+        ["bright", 30],
+        ["white", 60],
+        ["dark", 16],
+        ["bright", 20],
+        ["white", 20],
+      ];
+      const out = join(dir, "gap-out.mp4");
+      // 102 clips are rendered in two batches.
+      for (const [n, way] of [
+        [1, { draft: true }],
+        [1, { cache: true }],
+        [1, { cache: true, draft: true }],
+        [51, { draft: true }],
+      ] as const) {
+        rmSync(out, { force: true });
+        await render(file, Array(n).fill(two).flat(), { ...way, fps: 30, out });
+        expect(shown(out)).toEqual(Array(n).fill(pair).flat());
+        // The tone starts with the white: 1.5 s into the first clip and 1.2 s into the second.
+        const starts = loud(out).flatMap((on, i, all) => (on && !all[i - 1] ? [i / 500] : []));
+        const want = Array.from({ length: n }, (_, k) => [k * 161 + 45, k * 161 + 141]).flat();
+        expect(starts.map((s, i) => Math.abs(s - (want[i] as number) / 30) < 0.01)).toEqual(
+          want.map(() => true),
+        );
+      }
+    }, 60_000);
+
     test("an insert over a cut or a clip leaves no frame of what's under it", async () => {
       const file = source("30");
       const white = join(dir, "white.mp4");

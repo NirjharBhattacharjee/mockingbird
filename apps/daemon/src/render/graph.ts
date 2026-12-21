@@ -21,9 +21,10 @@ export const CAPTIONS = "captions.srt";
  */
 export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const heard = clip.sound ?? clip;
-  const acut = clip.sound
-    ? `atrim=start=${num(heard.from - opened(clip).from)}:duration=${num(heard.to - heard.from)},`
-    : "";
+  const acut =
+    clip.sound || clip.held !== undefined
+      ? `atrim=start=${num(heard.from - opened(clip).from)}:duration=${num(heard.to - heard.from)},`
+      : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:a]${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
@@ -114,7 +115,12 @@ export function renderGraph(
     // is kept whenever it starts: a screen recording has none while nothing on it moves.
     const start = clip.from - opened(clip).from;
     const late = start + clip.to - clip.from - 1e-3;
-    const cut = `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}select='eq(n,0)+lt(t,${num(late)})',`;
+    const select = `select='eq(n,0)+lt(t,${num(late)})',`;
+    // One that starts in a gap shows the frame from before it, then each on its time (#846).
+    const cut =
+      clip.held === undefined
+        ? `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}${select}setpts=PTS-STARTPTS${speed},`
+        : `${select}setpts=PTS-${num(start)}/TB${speed},fps=${fps}:start_time=0,`;
     const [width, height] = size.split("x").map(Number) as [number, number];
     const ctx = { width, height, fps, length: clip.frames / fps, speed: clip.speed ?? 1 };
     const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });
@@ -130,7 +136,7 @@ export function renderGraph(
       const source = `movie=filename=${quoted(m.file)}${back},setpts=PTS-STARTPTS${speed},setsar=1${look},tpad=stop_mode=clone:stop_duration=1,trim=duration=${ctx.length}`;
       return { ...e, mask: { ...m, source } };
     });
-    const head = `[${i}:v]${clip.sdr ? `${clip.sdr},` : ""}${cut}setpts=PTS-STARTPTS${speed},${SQUARE}${look}`;
+    const head = `[${i}:v]${clip.sdr ? `${clip.sdr},` : ""}${cut}${SQUARE}${look}`;
     // A masked effect needs labels of its own (#198); the rest stay one chain.
     const v = masked(clip.effects)
       ? [

@@ -1,9 +1,9 @@
 import { lengthOf } from "@mockingbird/timeline";
 import type { Area, Clip } from "./types.ts";
 
-/** The stretch of the source a clip's input opens: its picture's and its sound's together. */
+/** The stretch of the source a clip's input opens: its picture's and its sound's together, and a frame it holds (#846). */
 export const opened = (c: Clip) => ({
-  from: Math.min(c.from, c.sound?.from ?? c.from),
+  from: Math.min(c.from, c.sound?.from ?? c.from, c.held ?? c.from),
   to: Math.max(c.to, c.sound?.to ?? c.to),
 });
 

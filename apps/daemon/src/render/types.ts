@@ -22,6 +22,8 @@ export type Clip = {
   sound?: { from: number; to: number };
   /** From the effects catalog (#197), on its picture and its sound. */
   effects?: Effect[];
+  /** Set by render, never given: where its input opens when `from` is in a gap of a variable-rate source, so the frame from before the gap is shown (#846). */
+  held?: number;
 };
 
 /** An area of the source: its left, top, width and height, each 0–1 of the picture. */

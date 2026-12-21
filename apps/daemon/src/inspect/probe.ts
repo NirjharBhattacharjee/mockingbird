@@ -177,3 +177,39 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   }
   return on;
 }
+
+/**
+ * Where to open `path` for the frame on screen at `t` (seconds as `-ss`
+ * counts them), when `t` falls in a gap of at least `gap` seconds between two
+ * frames, as in a phone's or a screen recorder's variable-rate video. `-ss`
+ * into a gap starts at the frame after it, and the clip's picture plays early
+ * by the gap (#846). Undefined if a frame starts within `gap` of `t`, or none
+ * before it. Reads only the packets near `t`, from further back each time
+ * until one is before it.
+ */
+export async function heldFrom(path: string, t: number, gap: number): Promise<number | undefined> {
+  const read = async (args: string[]) => {
+    const proc = spawn(["ffprobe", "-v", "error", ...args, "-of", "json", path], {
+      stderr: "ignore",
+    });
+    const out = await new Response(proc.stdout).text();
+    return (await proc.exited) === 0 ? JSON.parse(out) : {};
+  };
+  const { format } = await read(["-show_entries", "format=start_time"]);
+  const zero = Number(format?.start_time) || 0;
+  for (let back = 1; ; back *= 4) {
+    const from = Math.max(0, t - back);
+    const { packets = [] } = await read([
+      ...["-select_streams", "v:0", "-show_entries", "packet=pts_time"],
+      ...["-read_intervals", `${zero + from}%${zero + t + gap}`],
+    ]);
+    const times: number[] = packets
+      .map((p: { pts_time?: string }) => Number(p.pts_time) - zero)
+      .filter(Number.isFinite);
+    if (times.some((s) => s >= t - 1e-6 && s < t + gap)) return undefined;
+    const before = times.filter((s) => s < t);
+    // A millisecond early, so -ss doesn't drop it for a rounding.
+    if (before.length) return Math.max(0, Math.max(...before) - 1e-3);
+    if (!from) return undefined;
+  }
+}
