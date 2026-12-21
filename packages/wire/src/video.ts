@@ -156,7 +156,7 @@ export type Bar = {
 
 /**
  * A change made by hand on the timeline (#384) or in the picture (#387).
- * `ops` are the edit tool's own (MCP.md, "Projects"), but for `captions` and `add`, which the
+ * `ops` are the edit tool's own (MCP_PROJECTS.md), but for `captions` and `add`, which the
  * server turns into one. Applied all or none as one version; only these shapes get through,
  * never the look's approval. Refused with a 409 while the agent is working.
  */
