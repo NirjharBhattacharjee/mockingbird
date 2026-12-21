@@ -31,6 +31,8 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
 
 /** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */
 export const fitted = (seconds: number, hush = 0) => {
+  // atrim reads a duration of 0 as no limit at all.
+  if (!(seconds > 0)) throw new Error(`A clip's sound can't last ${seconds} s.`);
   const by = num(Math.abs(hush));
   const head =
     by === "0" ? "" : hush > 0 ? `,adelay=${by}s:all=1` : `,atrim=start=${by},asetpts=PTS-STARTPTS`;

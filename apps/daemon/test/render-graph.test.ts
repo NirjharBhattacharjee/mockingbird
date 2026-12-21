@@ -296,4 +296,6 @@ test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
     ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,atrim=duration=0.4",
   );
   expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
+  // atrim reads duration=0 as no limit, so a sound of no length is never written.
+  expect(() => fitted(0)).toThrow("can't last 0 s");
 });

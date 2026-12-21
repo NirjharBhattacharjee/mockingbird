@@ -234,6 +234,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await check(source("30", false, 20), clips, 30);
     }, 60_000);
 
+    test("a J cut that takes all of a last piece's sound keeps its clip whole (#845)", async () => {
+      // The most a lead can be, 5 s, after a clip whose last piece is as short as it can be, 5 s.
+      const clips = [
+        { from: 0, to: 15 },
+        { from: 26, to: 29, sound: { from: 21, to: 29 } },
+      ];
+      for (const fps of [30, 29.97]) {
+        const file = source(fps === 30 ? "30" : "30000/1001", false, 20);
+        await check(file, clips, fps);
+        // Drawn once and kept: the second render reuses every segment.
+        const out = join(dir, "again.mp4");
+        rmSync(out, { force: true });
+        const said = await render(file, clips, { cache: true, draft: true, fps, out });
+        const [, used, of] = said.match(/(\d+) of (\d+) segments reused/) ?? [];
+        expect([used, Number(of) > 0]).toEqual([of, true]);
+      }
+    }, 60_000);
+
     test("24, 25 and 29.97 a second, speeds, J and L cuts and fades", async () => {
       for (const [rate, fps] of [
         ["24", 24],

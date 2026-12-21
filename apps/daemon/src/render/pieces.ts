@@ -101,6 +101,8 @@ export function inPieces<C extends Cuttable>(
       head.heard = { ...head.heard, from: c.heard.from };
       tail.heard = { ...tail.heard, to: c.heard.to };
     }
+    // A J cut after it can take all of a short last piece's sound: then it stays whole (#845).
+    if (out.some((p) => p.heard && p.heard.to <= p.heard.from)) return [c];
     return out;
   });
 }

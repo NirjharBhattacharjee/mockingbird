@@ -92,3 +92,16 @@ test("a clip that would render differently in pieces stays whole", () => {
   expect(graded).toHaveLength(6);
   expect(graded[3]).toMatchObject({ from: 29.98, to: 39.98, focus: { x: 0.2, y: 0.5 } });
 });
+
+test("a clip stays whole when a J cut after it takes all of its last piece's sound (#845)", () => {
+  // At 25 a second, from 0 to 15 s: pieces of 10 and 5 s. The next clip's sound starts 5 s early.
+  const clips = [
+    { from: 0, to: 15 },
+    { from: 26, to: 29, sound: { from: 21, to: 29 } },
+  ];
+  expect(cut(clips)).toHaveLength(2);
+  // 4 s early leaves its last piece a second of sound.
+  expect(cut([clips[0] as Span, { from: 26, to: 29, sound: { from: 22, to: 29 } }])).toHaveLength(
+    3,
+  );
+});
