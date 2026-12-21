@@ -73,7 +73,7 @@ export async function renderHtml(
     onWarning?: (message: string) => void;
     /** The font families the page's text was drawn in, once the last frame is done. */
     onFonts?: (families: string[]) => void;
-    /** Each frame captured, of how many: 1 to `count`, then `count` again once it's done (#734). */
+    /** Each frame captured, of how many: 1 to `count` (#734). */
     onFrame?: (done: number, count: number) => void;
     /** Keep the page's transparency: ProRes 4444 in a .mov, to lay over a video later (#163). */
     alpha?: boolean;
