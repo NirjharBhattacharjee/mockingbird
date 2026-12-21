@@ -31,11 +31,13 @@ bun run dist                   # out/mockingbird-<version>-<os>-<arch>.{dmg,exe,
 bun test/smoke.ts --packaged   # the smoke run on the packed app
 ```
 
-`bun run dist` builds for the system it runs on: a dmg on macOS, an NSIS
+`bun run dist` (through `build/dist.cjs`) builds for the system it runs on: a dmg on macOS, an NSIS
 installer on Windows, an AppImage on Linux. electron-builder packs the app from
 the Electron in `node_modules`, with `build/icon.png` as its icon. Nothing is
-signed with an identity, notarized or published (`--publish never`), and the
-installers run nothing of ours. The one signature is an ad-hoc one on the Mac
+signed with an identity, notarized or published (`--publish never`, `"publish": null`, so a
+`GH_TOKEN` in the shell writes no update config), and a certificate in the shell
+(`CSC_LINK`, `WIN_CSC_LINK`) is ignored. The installers run nothing of ours, and the
+Windows installer doesn't start the app when it finishes. The one signature is an ad-hoc one on the Mac
 app, from `build/sign.cjs`, because Apple Silicon won't open an app whose
 signature electron-builder broke. A dmg downloaded from elsewhere needs
 right-click, Open the first time; a Windows installer shows SmartScreen's
@@ -43,12 +45,17 @@ warning.
 
 The smoke run starts the packed app (`out/mac-arm64`, `out/win-unpacked` or
 `out/linux-unpacked`), not the installer, against the stub engine. The packed
-app still finds the engine through a checkout, as in development; an installed
-engine comes later.
+app still finds the engine through a checkout: `MOCKINGBIRD_ROOT`, else the
+nearest one above the executable, as `apps/cli` does. With none it says so in a
+dialog. An installed engine comes later. `--lookup` runs the packed app without
+`MOCKINGBIRD_ENGINE`, against a checkout whose engine is the stub, and
+`--no-checkout` checks the message when there's none.
 
 `.github/workflows/desktop-dist.yml` does this on macOS, Windows and Linux when
-`apps/desktop` or that file changes, and keeps the installers and a screenshot
-for three days as a workflow artifact.
+`apps/desktop` or that file changes, and keeps that system's installer and a
+screenshot for three days as a workflow artifact. The screenshot is best effort: on Linux
+under xvfb the smoke run can't always take one, and says `NO SCREENSHOT` instead. The Linux
+job also checks the AppImage's menu entry for `--no-sandbox`.
 
 Other scripts: `bun run typecheck`, and `bun run smoke`, which opens the
 window on a stub engine, waits for the page's ready signal, checks the desktop
