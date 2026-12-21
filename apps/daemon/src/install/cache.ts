@@ -10,7 +10,7 @@ import { join } from "node:path";
 /** A half-written file older than this is left over from a crash. */
 const STALE_PART = 60 * 60 * 1000;
 
-/** A file on its way in: `<key>.<pid>.part.jpg`, `<key>.mp4.<pid>.tmp.mp4` and the like. */
+/** A file on its way in: `<key>.<pid>.part.jpg`, `<key>.mp4.<pid>-<uuid>.tmp.mp4` and the like. */
 const PART = /\.(part|tmp)(\.|$)/;
 
 /**

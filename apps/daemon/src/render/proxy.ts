@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { probe } from "../inspect/probe.ts";
@@ -60,7 +60,8 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
 async function makeProxy(path: string, from: number, to: number, file: string) {
   if (hit(file)) return;
   mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp.mp4`;
+  // One per attempt: another call may be making the same proxy, and cancelling this one removes it.
+  const temp = `${file}.${process.pid}-${randomUUID()}.tmp.mp4`;
   try {
     await ffmpeg(
       [

@@ -86,7 +86,7 @@ test("an overlay whose picture won't go keeps its sounds, and the trim goes on",
 test("a half-written file is swept after an hour, never counted, never removed before", () => {
   dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
   put(dir, "a.12-uuid.part.mkv", 5000, 2 * HOUR);
-  put(dir, "b.mp4.12.tmp.mp4", 5000, 2 * HOUR);
+  put(dir, "b.mp4.12-0b7e.tmp.mp4", 5000, 2 * HOUR);
   put(dir, "c.seconds.12-uuid.part", 5, 2 * HOUR);
   put(dir, "d.12-uuid.part.mov", 5000, 60_000);
   put(dir, "e.wav", 1000, 2 * HOUR);
