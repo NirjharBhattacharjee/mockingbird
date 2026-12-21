@@ -7,9 +7,9 @@ nothing unrelated. `scripts/imports.ts` checks the rules below as part of
 [AGENTS.md §File size](../AGENTS.md#file-size), checked by
 `scripts/file-size.ts`.
 
-The engine is moving into this layout one domain at a time
-([#300](https://github.com/NirjharBhattacharjee/mockingbird/issues/300)).
-Code that hasn't moved is still in a file at the root of `apps/daemon/src/`.
+The engine is in this layout. The files left at the root of
+`apps/daemon/src/` are the commands, setup, and the few pieces that no one
+domain owns, such as the guide.
 
 ## Layers
 
@@ -110,9 +110,9 @@ what its server sends them.
 | render | effects, captions, motion, project, transcript, inspect, install |
 | workspace | colour (the colour tab's Match calls `matchFiles`), inspect (`probe`, for a timeline's frame rate), install (the cache's trim) |
 
-A file at the root of `D` is legacy: it may import any domain, and any
-domain may import it, until it moves. Any folder under `D` must be in the
-domain graph.
+A file at the root of `D` belongs to no domain: it may import any domain,
+and any domain may import it. Any folder under `D` must be in the domain
+graph.
 
 ## Adding a domain or an edge
 

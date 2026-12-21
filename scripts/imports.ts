@@ -22,7 +22,7 @@ export const PACKAGES: Record<string, string[]> = {
   wire: ["agents", "grade"],
 };
 
-/** Which domain folders under apps/daemon/src each one may import. Files at the root are legacy and open to all. */
+/** Which domain folders under apps/daemon/src each one may import. Files at the root belong to no domain and are open to all. */
 export const DOMAINS: Record<string, string[]> = {
   install: [],
   inspect: ["install"],
@@ -42,7 +42,7 @@ const ENTRIES = [`${D}cli.ts`, `${D}agent.ts`, `${D}motion/runner.ts`];
 type Layer =
   | { kind: "package"; name: string }
   | { kind: "mcp" | "tools" | "schema" | "entry" | "test" | "other" }
-  | { kind: "domain"; name: string }; // name "" = a legacy file at the root
+  | { kind: "domain"; name: string }; // name "" = a file at the root, in no domain
 
 export function layerOf(path: string): Layer {
   if (/(^|\/)test\//.test(path) || path.endsWith(".test.ts")) return { kind: "test" };
@@ -112,7 +112,7 @@ export function forbidden(from: string, to: string): string | undefined {
     return "a domain's tools.ts imports only its own schema, not another tool surface";
   }
   if (a.kind === "domain") {
-    if (a.name === "") return; // a legacy root file, until it moves
+    if (a.name === "") return; // a root file, in no domain
     if (b.kind !== "domain") return "a domain never imports mcp/, a tools.ts or a schema";
     if (b.name === "" || b.name === a.name) return;
     return DOMAINS[a.name]?.includes(b.name) ? undefined : `domain DAG: ${a.name} -/-> ${b.name}`;
