@@ -23,6 +23,9 @@
   "build": {
     "appId": "dev.mockingbird.desktop",
     "publish": null,
+    "extraMetadata": {
+      "name": "mockingbird"
+    },
     "files": [
       "dist/**",
       "package.json"
