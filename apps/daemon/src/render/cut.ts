@@ -7,7 +7,7 @@ import { CAPTIONS_Y } from "../captions/style.ts";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
 import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
-import { isSubject, subjectMask, unmaskSubjects } from "../effects/subject.ts";
+import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
 import { probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
@@ -19,6 +19,7 @@ import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import type { Fraction } from "./progress.ts";
 import { STILL, segmented } from "./segmented.ts";
+import { subjectMasks } from "./subjects.ts";
 import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
 
 /** What `render` lays over the cut, and how it writes the file. */
@@ -153,7 +154,7 @@ async function renderCut(
     soundOnly = false,
     cache = false,
     language,
-    progress,
+    progress: whole,
   }: Cut,
 ): Promise<string> {
   requireFile(path, "File");
@@ -198,19 +199,23 @@ async function renderCut(
     }
   }
   if (soundOnly) for (const c of shaped) c.effects = unmaskSubjects(c.effects);
-  for (const c of soundOnly ? [] : shaped) {
-    if (!c.effects?.some(isSubject)) continue;
-    const from = of(c);
-    const file = await subjectMask(
-      {
-        ...{ path: c.path ?? path, from: c.from, to: c.to, size: from.size, fps: from.fps },
-        prefix: `${c.sdr ? `${c.sdr},` : ""}${SQUARE},`,
-        home: mockingbirdHome(),
-      },
-      (m) => console.error(m),
-    );
-    c.effects = c.effects.map((e) =>
-      isSubject(e) ? { ...e, mask: { ...(e.mask as Mask), file, size: from.size } } : e,
+  const rate = fps ?? source.fps;
+  const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
+  // Making them takes far longer than the render, so they come first in its progress (#743).
+  const { files: masks, progress } = await subjectMasks(
+    masked.map((c) => ({
+      ...{ path: c.path ?? path, from: c.from, to: c.to, size: of(c).size, fps: of(c).fps },
+      prefix: `${c.sdr ? `${c.sdr},` : ""}${SQUARE},`,
+      home: mockingbirdHome(),
+    })),
+    timeline(shaped).length * rate,
+    (m) => console.error(m),
+    whole,
+  );
+  for (const [i, c] of masked.entries()) {
+    const mask = { file: masks[i], size: of(c).size };
+    c.effects = c.effects?.map((e) =>
+      isSubject(e) ? { ...e, mask: { ...(e.mask as Mask), ...mask } } : e,
     );
   }
   // HDR b-roll too: a video insert is probed for its transfer, a still has none.
@@ -221,7 +226,6 @@ async function renderCut(
   );
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);
-  const rate = fps ?? source.fps;
   const bare =
     !soundOnly &&
     !captions?.trim() &&
