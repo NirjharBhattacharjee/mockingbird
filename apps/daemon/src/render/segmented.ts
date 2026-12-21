@@ -19,6 +19,7 @@ import { type Grid, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
+import { sameSound } from "./batch.ts";
 import { onFrames, seekClips, timeline } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
@@ -262,7 +263,10 @@ export async function segmented(
       t0 += await segmentSeconds(file);
     }
     const list = join(dir, "segments.txt");
-    writeFileSync(list, files.map((f) => `file '${f.replaceAll("'", "'\\''")}'`).join("\n"));
+    // Each segment has its own clips' sound format. Converted here, not in the cache: a stereo clip
+    // added to a mono project then redraws no picture, and a file is only written again (#836).
+    const ready = audio ? await sameSound(files, dir) : files;
+    writeFileSync(list, ready.map((f) => `file '${f.replaceAll("'", "'\\''")}'`).join("\n"));
     const joined = join(dir, "joined.mkv");
     await ffmpeg(
       ["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined],
