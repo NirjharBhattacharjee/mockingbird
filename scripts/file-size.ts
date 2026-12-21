@@ -63,7 +63,9 @@ export function check(files: Map<string, string>, allow: Allow): string[] {
     const lines = countLines(text);
     const limit = limitFor(path);
     const entry = allow[path];
-    if (entry && lines <= limit)
+    if (entry && !entry.why?.trim())
+      errors.push(`${path}: on the allowlist with no why; say why it stays over ${limit}`);
+    else if (entry && lines <= limit)
       errors.push(`${path}: ${lines} lines, now within ${limit}; remove it from the allowlist`);
     else if (entry && lines > entry.max)
       errors.push(`${path}: ${lines} lines, allowlist ceiling is ${entry.max} (${entry.why})`);

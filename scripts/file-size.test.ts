@@ -25,12 +25,13 @@ test("allowlist can only shrink", () => {
   const big = "x\n".repeat(400);
   const files = new Map([["a.ts", big]]);
   expect(check(files, {})).toHaveLength(1);
-  expect(check(files, { "a.ts": { max: 400, why: "" } })).toEqual([]);
-  expect(check(files, { "a.ts": { max: 399, why: "" } })[0]).toContain("ceiling");
-  expect(check(new Map([["a.ts", "x\n"]]), { "a.ts": { max: 400, why: "" } })[0]).toContain(
+  expect(check(files, { "a.ts": { max: 400, why: "x" } })).toEqual([]);
+  expect(check(files, { "a.ts": { max: 399, why: "x" } })[0]).toContain("ceiling");
+  expect(check(new Map([["a.ts", "x\n"]]), { "a.ts": { max: 400, why: "x" } })[0]).toContain(
     "remove",
   );
-  expect(check(new Map(), { "a.ts": { max: 400, why: "" } })[0]).toContain("not tracked");
+  expect(check(new Map(), { "a.ts": { max: 400, why: "x" } })[0]).toContain("not tracked");
+  expect(check(files, { "a.ts": { max: 400, why: " " } })[0]).toContain("no why");
 });
 
 test("only code under test/ gets the test limit", () => {
