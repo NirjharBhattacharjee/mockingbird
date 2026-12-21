@@ -2,6 +2,8 @@
 
 /** A point in pixels. */
 export type Pt = [number, number];
+/** A rectangle in pixels. */
+export type Box = { x: number; y: number; w: number; h: number };
 
 export const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 export const lerp = (a: number, b: number, p: number) => a + (b - a) * p;

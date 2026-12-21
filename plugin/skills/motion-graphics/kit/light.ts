@@ -2,6 +2,8 @@
 
 import type { Core } from "./core.ts";
 
+export type Light = ReturnType<typeof light>;
+
 export function light({ ctx, t, W, H, u, T, layer }: Core) {
   /** Which way the light travels across the frame, as a unit vector (canvas y points down). */
   const rad = ((T.light ?? 90) * Math.PI) / 180;

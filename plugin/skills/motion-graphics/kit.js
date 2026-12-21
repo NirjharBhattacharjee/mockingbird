@@ -271,6 +271,56 @@ function atmosphere({ ctx, t, m, W, H, u, T, layer, fade }) {
   return { backdrop, grain, vignette, bokeh, leak, scrim, flash };
 }
 
+// plugin/skills/motion-graphics/kit/core.ts
+var SPARE = [];
+var canvasLike = (w, h, i) => {
+  SPARE[i] ??= new OffscreenCanvas(1, 1);
+  const c = SPARE[i];
+  if (c.width !== w || c.height !== h)
+    [c.width, c.height] = [w, h];
+  return c;
+};
+function core(ctx, t, m, theme) {
+  const W = m.width;
+  const H = m.height;
+  const u = Math.min(W, H) / 1080;
+  const T = theme;
+  const font = (size, weight = 700, family = T.display, italic = false) => `${italic ? "italic " : ""}${weight} ${Math.round(size * u)}px ${family}`;
+  const fit = (text, width, size, weight = 700, family = T.display) => {
+    ctx.save();
+    ctx.font = font(size, weight, family);
+    const w = ctx.measureText(text).width;
+    ctx.restore();
+    return w <= width ? size : Math.max(1, size * width / w);
+  };
+  const alphas = [];
+  const layer = (draw) => {
+    ctx.save();
+    alphas.push(ctx.globalAlpha);
+    try {
+      draw();
+    } finally {
+      alphas.pop();
+      ctx.restore();
+    }
+  };
+  const fade = (x) => {
+    ctx.globalAlpha = (alphas.at(-1) ?? 1) * x;
+  };
+  const soften = (draw, color, blur, a = 1) => layer(() => {
+    const far = (W + H) * 4;
+    const m0 = ctx.getTransform();
+    fade(a);
+    ctx.shadowColor = color.startsWith("#") ? color : T.ink;
+    ctx.shadowBlur = blur * 2 * Math.hypot(m0.a, m0.b);
+    ctx.shadowOffsetX = far;
+    ctx.shadowOffsetY = 0;
+    ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
+    draw();
+  });
+  return { ctx, t, m, W, H, u, T, font, fit, layer, fade, soften };
+}
+
 // plugin/skills/motion-graphics/kit/camera.ts
 function noise(x, seed = 0) {
   const i = Math.floor(x);
@@ -368,391 +418,8 @@ function project(x, y, depth, cam, W, H, u = 1) {
   return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, scale };
 }
 
-// plugin/skills/motion-graphics/kit/core.ts
-var SPARE = [];
-var canvasLike = (w, h, i) => {
-  SPARE[i] ??= new OffscreenCanvas(1, 1);
-  const c = SPARE[i];
-  if (c.width !== w || c.height !== h)
-    [c.width, c.height] = [w, h];
-  return c;
-};
-function core(ctx, t, m, theme) {
-  const W = m.width;
-  const H = m.height;
-  const u = Math.min(W, H) / 1080;
-  const T = theme;
-  const font = (size, weight = 700, family = T.display, italic = false) => `${italic ? "italic " : ""}${weight} ${Math.round(size * u)}px ${family}`;
-  const fit = (text, width, size, weight = 700, family = T.display) => {
-    ctx.save();
-    ctx.font = font(size, weight, family);
-    const w = ctx.measureText(text).width;
-    ctx.restore();
-    return w <= width ? size : Math.max(1, size * width / w);
-  };
-  const alphas = [];
-  const layer = (draw) => {
-    ctx.save();
-    alphas.push(ctx.globalAlpha);
-    try {
-      draw();
-    } finally {
-      alphas.pop();
-      ctx.restore();
-    }
-  };
-  const fade = (x) => {
-    ctx.globalAlpha = (alphas.at(-1) ?? 1) * x;
-  };
-  const soften = (draw, color, blur, a = 1) => layer(() => {
-    const far = (W + H) * 4;
-    const m0 = ctx.getTransform();
-    fade(a);
-    ctx.shadowColor = color.startsWith("#") ? color : T.ink;
-    ctx.shadowBlur = blur * 2 * Math.hypot(m0.a, m0.b);
-    ctx.shadowOffsetX = far;
-    ctx.shadowOffsetY = 0;
-    ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
-    draw();
-  });
-  return { ctx, t, m, W, H, u, T, font, fit, layer, fade, soften };
-}
-
-// plugin/skills/motion-graphics/kit/light.ts
-function light({ ctx, t, W, H, u, T, layer }) {
-  const rad = (T.light ?? 90) * Math.PI / 180;
-  const beam = { x: -Math.cos(rad), y: Math.sin(rad) };
-  const drop = (distance, blur = distance * 2.5, color = "rgba(0,0,0,0.45)") => {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = blur * u;
-    ctx.shadowOffsetX = beam.x * distance * u;
-    ctx.shadowOffsetY = beam.y * distance * u;
-  };
-  function rim(x, y, w, h, r = 24 * u, strength = 0.55) {
-    layer(() => {
-      const [cx, cy] = [x + w / 2, y + h / 2];
-      const reach = (Math.abs(beam.x) * w + Math.abs(beam.y) * h) / 2;
-      const g = ctx.createLinearGradient(cx - beam.x * reach, cy - beam.y * reach, cx + beam.x * reach, cy + beam.y * reach);
-      g.addColorStop(0, `rgba(255,255,255,${strength})`);
-      g.addColorStop(0.45, "rgba(255,255,255,0)");
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 2 * u;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      ctx.stroke();
-    });
-  }
-  function sweep(at, dur = 1.1, strength = 0.35) {
-    const p = (t - at) / dur;
-    if (p <= 0 || p >= 1)
-      return;
-    layer(() => {
-      const span = Math.hypot(W, H);
-      const pos = (p * 1.4 - 0.2) * span;
-      const [x0, y0] = [W / 2 - beam.x * span / 2, H / 2 - beam.y * span / 2];
-      const g = ctx.createLinearGradient(x0 + beam.x * (pos - 120 * u), y0 + beam.y * (pos - 120 * u), x0 + beam.x * (pos + 120 * u), y0 + beam.y * (pos + 120 * u));
-      g.addColorStop(0, "rgba(255,255,255,0)");
-      g.addColorStop(0.5, `rgba(255,255,255,${strength * Math.sin(Math.PI * p)})`);
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.globalCompositeOperation = "screen";
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    });
-  }
-  return { drop, rim, sweep };
-}
-
-// plugin/skills/motion-graphics/kit/scene.ts
-function scene({ ctx, t, W, H, u, layer }) {
-  function defocus(paint, blur) {
-    const under = canvasLike(W, H, 0);
-    const u0 = under.getContext("2d");
-    u0.clearRect(0, 0, W, H);
-    u0.drawImage(ctx.canvas, 0, 0);
-    layer(() => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-    });
-    paint();
-    let src = ctx.canvas;
-    let [w, h] = [W, H];
-    let i = 1;
-    while (i === 1 || W / w < blur / 1.5 && w > 8) {
-      [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
-      const c = canvasLike(w, h, i++);
-      const c2 = c.getContext("2d");
-      c2.clearRect(0, 0, w, h);
-      c2.imageSmoothingQuality = "high";
-      c2.drawImage(src, 0, 0, w, h);
-      src = c;
-    }
-    layer(() => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      ctx.drawImage(under, 0, 0);
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
-    });
-  }
-  function view({
-    moves = [],
-    shakes = [],
-    focus = 0,
-    aperture = 0,
-    seed = 1
-  } = {}) {
-    const cam = cameraAt(t, { moves, shakes, seed });
-    return {
-      ...cam,
-      layer(depth, paint) {
-        const placed = () => layer(() => {
-          const scale = depthScale(depth, cam);
-          const k = 1 / Math.max(0.05, 1 + depth);
-          ctx.translate(W / 2, H / 2);
-          ctx.rotate(cam.roll);
-          ctx.translate(cam.sx * u, cam.sy * u);
-          ctx.scale(scale, scale);
-          ctx.translate(-W / 2 - cam.x * W * k, -H / 2 - cam.y * H * k);
-          paint();
-        });
-        const blur = Math.abs(depth - focus) * aperture * u;
-        if (blur < 1.5)
-          return placed();
-        defocus(placed, blur);
-      },
-      project: (x, y, depth = 0) => project(x, y, depth, cam, W, H, u)
-    };
-  }
-  return { view };
-}
-
-// plugin/skills/motion-graphics/kit/themes.ts
-var FACES = {
-  display: 'Inter, "Noto Color Emoji", sans-serif',
-  serif: '"Charis SIL", "Noto Color Emoji", serif',
-  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
-};
-var THEMES = {
-  night: {
-    bg: ["#05060B", "#0C0E1A"],
-    glows: ["#6E56CF", "#2563EB", "#DB2777"],
-    dark: true,
-    glow: 0.5,
-    ink: "#F5F5F7",
-    mute: "rgba(245,245,247,0.62)",
-    accent: "#A78BFA",
-    accent2: "#60A5FA",
-    onAccent: "#0B0B12",
-    ...FACES
-  },
-  punch: {
-    bg: ["#09090B", "#18181B"],
-    glows: ["#FACC15", "#F97316", "#E11D48"],
-    dark: true,
-    glow: 0.3,
-    ink: "#FFFFFF",
-    mute: "rgba(255,255,255,0.7)",
-    accent: "#FACC15",
-    accent2: "#FB923C",
-    onAccent: "#0A0A0A",
-    ...FACES
-  },
-  studio: {
-    bg: ["#F5F5F7", "#DCDDE3"],
-    glows: ["#FFFFFF", "#C7D2FE", "#FBCFE8"],
-    dark: false,
-    glow: 0.75,
-    ink: "#1D1D1F",
-    mute: "rgba(29,29,31,0.6)",
-    accent: "#0071E3",
-    accent2: "#7C3AED",
-    onAccent: "#FFFFFF",
-    ...FACES
-  },
-  neon: {
-    bg: ["#14072E", "#3A0C5C"],
-    glows: ["#FF3CAC", "#22D3EE", "#7C3AED"],
-    dark: true,
-    glow: 0.55,
-    ink: "#FFFFFF",
-    mute: "rgba(255,255,255,0.7)",
-    accent: "#22D3EE",
-    accent2: "#FF3CAC",
-    onAccent: "#14072E",
-    ...FACES
-  },
-  paper: {
-    bg: ["#F4EAD5", "#E6D3AE"],
-    glows: ["#FFF7E6", "#F2C27B", "#E9A27A"],
-    dark: false,
-    glow: 0.6,
-    ink: "#2B2118",
-    mute: "rgba(43,33,24,0.62)",
-    accent: "#C1272D",
-    accent2: "#1D3557",
-    onAccent: "#FFF7E6",
-    ...FACES
-  }
-};
-
-// plugin/skills/motion-graphics/kit.ts
-function kit(ctx, t, m, theme = THEMES.night) {
-  const c = core(ctx, t, m, theme);
-  const { W, H, u, T, font, fit, layer, fade, soften } = c;
-  const lit = light(c);
-  const { drop, rim } = lit;
-  const air = atmosphere(c);
-  const { backdrop, bokeh, vignette } = air;
-  const torn = (a, b, rough, seed) => {
-    const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (9 * u)));
-    const [nx, ny] = [-(b[1] - a[1]), b[0] - a[0]];
-    const len = Math.hypot(nx, ny) || 1;
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const f = i / n;
-      const k = (noise(i * 0.35, seed) * 0.7 + (hash(i + seed * 31) - 0.5) * 0.6) * rough;
-      return [lerp(a[0], b[0], f) + nx / len * k, lerp(a[1], b[1], f) + ny / len * k];
-    });
-  };
-  function tornFrame({
-    x,
-    y,
-    w,
-    h,
-    at = 0,
-    out = Infinity,
-    pad = 34,
-    tilt = -0.02,
-    seed = 3
-  }) {
-    const a = presence(t, at, out, 0.5, 0.3);
-    if (!a)
-      return;
-    const P = pad * u;
-    const rough = 7 * u;
-    const inner = [
-      ...torn([x, y], [x + w, y], rough, seed),
-      ...torn([x + w, y], [x + w, y + h], rough, seed + 1),
-      ...torn([x + w, y + h], [x, y + h], rough, seed + 2),
-      ...torn([x, y + h], [x, y], rough, seed + 3)
-    ];
-    const outer = [
-      ...torn([x - P, y - P], [x + w + P, y - P], rough * 1.4, seed + 4),
-      ...torn([x + w + P, y - P], [x + w + P, y + h + P], rough * 1.4, seed + 5),
-      ...torn([x + w + P, y + h + P], [x - P, y + h + P], rough * 1.4, seed + 6),
-      ...torn([x - P, y + h + P], [x - P, y - P], rough * 1.4, seed + 7)
-    ];
-    const rise = spring(t, { from: 60 * u, to: 0, start: at, stiffness: 140, damping: 14 });
-    layer(() => {
-      fade(a);
-      ctx.translate(x + w / 2, y + h / 2 + rise);
-      ctx.rotate(tilt * (1 - a * 0.3));
-      ctx.translate(-(x + w / 2), -(y + h / 2));
-      const path = () => {
-        ctx.beginPath();
-        for (const ring of [outer, inner]) {
-          for (const [i, [px, py]] of ring.entries())
-            i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-          ctx.closePath();
-        }
-      };
-      layer(() => {
-        drop(14, 30, "rgba(0,0,0,0.4)");
-        path();
-        ctx.fillStyle = ctx.createPattern(picture(PAPER), "repeat");
-        ctx.fill("evenodd");
-      });
-      layer(() => {
-        ctx.beginPath();
-        for (const [i, [px, py]] of inner.entries())
-          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-        ctx.closePath();
-        ctx.clip();
-        const far = (W + H) * 4;
-        const m0 = ctx.getTransform();
-        ctx.shadowColor = "rgba(0,0,0,0.35)";
-        ctx.shadowBlur = 8 * u * Math.hypot(m0.a, m0.b);
-        ctx.shadowOffsetX = far;
-        ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
-        ctx.beginPath();
-        for (const [i, [px, py]] of inner.entries())
-          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-        ctx.closePath();
-        ctx.strokeStyle = "#000";
-        ctx.lineWidth = 6 * u;
-        ctx.stroke();
-      });
-      tape(x - P * 0.4, y - P * 0.2, -0.6);
-      tape(x + w + P * 0.4, y + h + P * 0.2, -0.5);
-    });
-  }
-  function tape(x, y, angle = -0.5, width = 150) {
-    const img = picture(TAPE);
-    const tw = width * u;
-    const th = tw * img.height / img.width;
-    layer(() => {
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      ctx.drawImage(img, -tw / 2, -th / 2, tw, th);
-    });
-  }
-  function sticker({
-    path,
-    text,
-    x,
-    y,
-    w = 260,
-    at,
-    out = Infinity,
-    tilt = 0.08,
-    color = T.accent,
-    ink = T.onAccent
-  }) {
-    if (t < at || t > out + 0.25)
-      return;
-    const pop = spring(t, { start: at, stiffness: 260, damping: 13 });
-    const leave = t > out ? easeIn((t - out) / 0.25) : 0;
-    const k = pop * (1 - leave);
-    if (k <= 0.001)
-      return;
-    const W0 = w * u;
-    layer(() => {
-      ctx.translate(x, y);
-      ctx.rotate(tilt * (2 - pop));
-      ctx.scale(k, k);
-      const border = 10 * u;
-      if (path) {
-        const img = picture(path);
-        const H0 = W0 * img.height / img.width;
-        layer(() => {
-          drop(10, 24, "rgba(0,0,0,0.35)");
-          ctx.fillStyle = "#FFFFFF";
-          ctx.beginPath();
-          ctx.roundRect(-W0 / 2 - border, -H0 / 2 - border, W0 + 2 * border, H0 + 2 * border, 18 * u);
-          ctx.fill();
-        });
-        ctx.drawImage(img, -W0 / 2, -H0 / 2, W0, H0);
-        return;
-      }
-      ctx.font = font(w / Math.max(3, (text ?? "").length * 0.62), 900);
-      const tw = ctx.measureText(text ?? "").width;
-      const th = W0 * 0.42;
-      layer(() => {
-        drop(10, 24, "rgba(0,0,0,0.35)");
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath();
-        ctx.roundRect(-tw / 2 - 28 * u - border, -th / 2 - border, tw + 56 * u + 2 * border, th + 2 * border, th);
-        ctx.fill();
-      });
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.roundRect(-tw / 2 - 28 * u, -th / 2, tw + 56 * u, th, th);
-      ctx.fill();
-      ctx.fillStyle = ink;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text ?? "", 0, 2 * u);
-    });
-  }
+// plugin/skills/motion-graphics/kit/effects.ts
+function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
   const snapshot = () => {
     const c = canvasLike(W, H, 9);
     const c2 = c.getContext("2d");
@@ -920,6 +587,11 @@ function kit(ctx, t, m, theme = THEMES.night) {
       });
     });
   }
+  return { glitch, zoomBlur, scribble, kinetic };
+}
+
+// plugin/skills/motion-graphics/kit/footage.ts
+function footage({ ctx, t, m, W, H, u, T, layer, fade }, { drop }) {
   function camera({
     area = { x: 0, y: 0, w: W, h: H },
     focus = { x: 0.5, y: 0.42 },
@@ -1061,6 +733,350 @@ function kit(ctx, t, m, theme = THEMES.night) {
       ctx.stroke();
     });
   }
+  return { camera, pip };
+}
+
+// plugin/skills/motion-graphics/kit/light.ts
+function light({ ctx, t, W, H, u, T, layer }) {
+  const rad = (T.light ?? 90) * Math.PI / 180;
+  const beam = { x: -Math.cos(rad), y: Math.sin(rad) };
+  const drop = (distance, blur = distance * 2.5, color = "rgba(0,0,0,0.45)") => {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur * u;
+    ctx.shadowOffsetX = beam.x * distance * u;
+    ctx.shadowOffsetY = beam.y * distance * u;
+  };
+  function rim(x, y, w, h, r = 24 * u, strength = 0.55) {
+    layer(() => {
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      const reach = (Math.abs(beam.x) * w + Math.abs(beam.y) * h) / 2;
+      const g = ctx.createLinearGradient(cx - beam.x * reach, cy - beam.y * reach, cx + beam.x * reach, cy + beam.y * reach);
+      g.addColorStop(0, `rgba(255,255,255,${strength})`);
+      g.addColorStop(0.45, "rgba(255,255,255,0)");
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 2 * u;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.stroke();
+    });
+  }
+  function sweep(at, dur = 1.1, strength = 0.35) {
+    const p = (t - at) / dur;
+    if (p <= 0 || p >= 1)
+      return;
+    layer(() => {
+      const span = Math.hypot(W, H);
+      const pos = (p * 1.4 - 0.2) * span;
+      const [x0, y0] = [W / 2 - beam.x * span / 2, H / 2 - beam.y * span / 2];
+      const g = ctx.createLinearGradient(x0 + beam.x * (pos - 120 * u), y0 + beam.y * (pos - 120 * u), x0 + beam.x * (pos + 120 * u), y0 + beam.y * (pos + 120 * u));
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.5, `rgba(255,255,255,${strength * Math.sin(Math.PI * p)})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    });
+  }
+  return { drop, rim, sweep };
+}
+
+// plugin/skills/motion-graphics/kit/paper.ts
+function paperPieces({ ctx, t, W, H, u, T, font, layer, fade }, { drop }) {
+  const torn = (a, b, rough, seed) => {
+    const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (9 * u)));
+    const [nx, ny] = [-(b[1] - a[1]), b[0] - a[0]];
+    const len = Math.hypot(nx, ny) || 1;
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const f = i / n;
+      const k = (noise(i * 0.35, seed) * 0.7 + (hash(i + seed * 31) - 0.5) * 0.6) * rough;
+      return [lerp(a[0], b[0], f) + nx / len * k, lerp(a[1], b[1], f) + ny / len * k];
+    });
+  };
+  function tornFrame({
+    x,
+    y,
+    w,
+    h,
+    at = 0,
+    out = Infinity,
+    pad = 34,
+    tilt = -0.02,
+    seed = 3
+  }) {
+    const a = presence(t, at, out, 0.5, 0.3);
+    if (!a)
+      return;
+    const P = pad * u;
+    const rough = 7 * u;
+    const inner = [
+      ...torn([x, y], [x + w, y], rough, seed),
+      ...torn([x + w, y], [x + w, y + h], rough, seed + 1),
+      ...torn([x + w, y + h], [x, y + h], rough, seed + 2),
+      ...torn([x, y + h], [x, y], rough, seed + 3)
+    ];
+    const outer = [
+      ...torn([x - P, y - P], [x + w + P, y - P], rough * 1.4, seed + 4),
+      ...torn([x + w + P, y - P], [x + w + P, y + h + P], rough * 1.4, seed + 5),
+      ...torn([x + w + P, y + h + P], [x - P, y + h + P], rough * 1.4, seed + 6),
+      ...torn([x - P, y + h + P], [x - P, y - P], rough * 1.4, seed + 7)
+    ];
+    const rise = spring(t, { from: 60 * u, to: 0, start: at, stiffness: 140, damping: 14 });
+    layer(() => {
+      fade(a);
+      ctx.translate(x + w / 2, y + h / 2 + rise);
+      ctx.rotate(tilt * (1 - a * 0.3));
+      ctx.translate(-(x + w / 2), -(y + h / 2));
+      const path = () => {
+        ctx.beginPath();
+        for (const ring of [outer, inner]) {
+          for (const [i, [px, py]] of ring.entries())
+            i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+          ctx.closePath();
+        }
+      };
+      layer(() => {
+        drop(14, 30, "rgba(0,0,0,0.4)");
+        path();
+        ctx.fillStyle = ctx.createPattern(picture(PAPER), "repeat");
+        ctx.fill("evenodd");
+      });
+      layer(() => {
+        ctx.beginPath();
+        for (const [i, [px, py]] of inner.entries())
+          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        ctx.closePath();
+        ctx.clip();
+        const far = (W + H) * 4;
+        const m0 = ctx.getTransform();
+        ctx.shadowColor = "rgba(0,0,0,0.35)";
+        ctx.shadowBlur = 8 * u * Math.hypot(m0.a, m0.b);
+        ctx.shadowOffsetX = far;
+        ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
+        ctx.beginPath();
+        for (const [i, [px, py]] of inner.entries())
+          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        ctx.closePath();
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 6 * u;
+        ctx.stroke();
+      });
+      tape(x - P * 0.4, y - P * 0.2, -0.6);
+      tape(x + w + P * 0.4, y + h + P * 0.2, -0.5);
+    });
+  }
+  function tape(x, y, angle = -0.5, width = 150) {
+    const img = picture(TAPE);
+    const tw = width * u;
+    const th = tw * img.height / img.width;
+    layer(() => {
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.drawImage(img, -tw / 2, -th / 2, tw, th);
+    });
+  }
+  function sticker({
+    path,
+    text,
+    x,
+    y,
+    w = 260,
+    at,
+    out = Infinity,
+    tilt = 0.08,
+    color = T.accent,
+    ink = T.onAccent
+  }) {
+    if (t < at || t > out + 0.25)
+      return;
+    const pop = spring(t, { start: at, stiffness: 260, damping: 13 });
+    const leave = t > out ? easeIn((t - out) / 0.25) : 0;
+    const k = pop * (1 - leave);
+    if (k <= 0.001)
+      return;
+    const W0 = w * u;
+    layer(() => {
+      ctx.translate(x, y);
+      ctx.rotate(tilt * (2 - pop));
+      ctx.scale(k, k);
+      const border = 10 * u;
+      if (path) {
+        const img = picture(path);
+        const H0 = W0 * img.height / img.width;
+        layer(() => {
+          drop(10, 24, "rgba(0,0,0,0.35)");
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.roundRect(-W0 / 2 - border, -H0 / 2 - border, W0 + 2 * border, H0 + 2 * border, 18 * u);
+          ctx.fill();
+        });
+        ctx.drawImage(img, -W0 / 2, -H0 / 2, W0, H0);
+        return;
+      }
+      ctx.font = font(w / Math.max(3, (text ?? "").length * 0.62), 900);
+      const tw = ctx.measureText(text ?? "").width;
+      const th = W0 * 0.42;
+      layer(() => {
+        drop(10, 24, "rgba(0,0,0,0.35)");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2 - 28 * u - border, -th / 2 - border, tw + 56 * u + 2 * border, th + 2 * border, th);
+        ctx.fill();
+      });
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2 - 28 * u, -th / 2, tw + 56 * u, th, th);
+      ctx.fill();
+      ctx.fillStyle = ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text ?? "", 0, 2 * u);
+    });
+  }
+  const paper = () => picture(PAPER);
+  return { paper, tornFrame, tape, sticker };
+}
+
+// plugin/skills/motion-graphics/kit/scene.ts
+function scene({ ctx, t, W, H, u, layer }) {
+  function defocus(paint, blur) {
+    const under = canvasLike(W, H, 0);
+    const u0 = under.getContext("2d");
+    u0.clearRect(0, 0, W, H);
+    u0.drawImage(ctx.canvas, 0, 0);
+    layer(() => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+    });
+    paint();
+    let src = ctx.canvas;
+    let [w, h] = [W, H];
+    let i = 1;
+    while (i === 1 || W / w < blur / 1.5 && w > 8) {
+      [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+      const c = canvasLike(w, h, i++);
+      const c2 = c.getContext("2d");
+      c2.clearRect(0, 0, w, h);
+      c2.imageSmoothingQuality = "high";
+      c2.drawImage(src, 0, 0, w, h);
+      src = c;
+    }
+    layer(() => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(under, 0, 0);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
+    });
+  }
+  function view({
+    moves = [],
+    shakes = [],
+    focus = 0,
+    aperture = 0,
+    seed = 1
+  } = {}) {
+    const cam = cameraAt(t, { moves, shakes, seed });
+    return {
+      ...cam,
+      layer(depth, paint) {
+        const placed = () => layer(() => {
+          const scale = depthScale(depth, cam);
+          const k = 1 / Math.max(0.05, 1 + depth);
+          ctx.translate(W / 2, H / 2);
+          ctx.rotate(cam.roll);
+          ctx.translate(cam.sx * u, cam.sy * u);
+          ctx.scale(scale, scale);
+          ctx.translate(-W / 2 - cam.x * W * k, -H / 2 - cam.y * H * k);
+          paint();
+        });
+        const blur = Math.abs(depth - focus) * aperture * u;
+        if (blur < 1.5)
+          return placed();
+        defocus(placed, blur);
+      },
+      project: (x, y, depth = 0) => project(x, y, depth, cam, W, H, u)
+    };
+  }
+  return { view };
+}
+
+// plugin/skills/motion-graphics/kit/themes.ts
+var FACES = {
+  display: 'Inter, "Noto Color Emoji", sans-serif',
+  serif: '"Charis SIL", "Noto Color Emoji", serif',
+  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
+};
+var THEMES = {
+  night: {
+    bg: ["#05060B", "#0C0E1A"],
+    glows: ["#6E56CF", "#2563EB", "#DB2777"],
+    dark: true,
+    glow: 0.5,
+    ink: "#F5F5F7",
+    mute: "rgba(245,245,247,0.62)",
+    accent: "#A78BFA",
+    accent2: "#60A5FA",
+    onAccent: "#0B0B12",
+    ...FACES
+  },
+  punch: {
+    bg: ["#09090B", "#18181B"],
+    glows: ["#FACC15", "#F97316", "#E11D48"],
+    dark: true,
+    glow: 0.3,
+    ink: "#FFFFFF",
+    mute: "rgba(255,255,255,0.7)",
+    accent: "#FACC15",
+    accent2: "#FB923C",
+    onAccent: "#0A0A0A",
+    ...FACES
+  },
+  studio: {
+    bg: ["#F5F5F7", "#DCDDE3"],
+    glows: ["#FFFFFF", "#C7D2FE", "#FBCFE8"],
+    dark: false,
+    glow: 0.75,
+    ink: "#1D1D1F",
+    mute: "rgba(29,29,31,0.6)",
+    accent: "#0071E3",
+    accent2: "#7C3AED",
+    onAccent: "#FFFFFF",
+    ...FACES
+  },
+  neon: {
+    bg: ["#14072E", "#3A0C5C"],
+    glows: ["#FF3CAC", "#22D3EE", "#7C3AED"],
+    dark: true,
+    glow: 0.55,
+    ink: "#FFFFFF",
+    mute: "rgba(255,255,255,0.7)",
+    accent: "#22D3EE",
+    accent2: "#FF3CAC",
+    onAccent: "#14072E",
+    ...FACES
+  },
+  paper: {
+    bg: ["#F4EAD5", "#E6D3AE"],
+    glows: ["#FFF7E6", "#F2C27B", "#E9A27A"],
+    dark: false,
+    glow: 0.6,
+    ink: "#2B2118",
+    mute: "rgba(43,33,24,0.62)",
+    accent: "#C1272D",
+    accent2: "#1D3557",
+    onAccent: "#FFF7E6",
+    ...FACES
+  }
+};
+
+// plugin/skills/motion-graphics/kit.ts
+function kit(ctx, t, m, theme = THEMES.night) {
+  const shared = core(ctx, t, m, theme);
+  const { W, H, u, T, font, fit, layer, fade, soften } = shared;
+  const lit = light(shared);
+  const { drop, rim } = lit;
+  const air = atmosphere(shared);
+  const { backdrop, bokeh, vignette } = air;
   function layout(line, size, color = T.ink, gap = 0) {
     const runs = typeof line === "string" ? [{ text: line }] : line;
     const pieces = [];
@@ -1920,18 +1936,11 @@ function kit(ctx, t, m, theme = THEMES.night) {
     layer,
     fade,
     ...lit,
-    ...scene(c),
+    ...scene(shared),
     ...air,
-    camera,
-    paper: () => picture(PAPER),
-    tornFrame,
-    tape,
-    sticker,
-    glitch,
-    zoomBlur,
-    scribble,
-    kinetic,
-    pip,
+    ...footage(shared, lit),
+    ...paperPieces(shared, lit),
+    ...effects(shared, stroke),
     layout,
     title,
     kicker,

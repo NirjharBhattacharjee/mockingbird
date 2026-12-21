@@ -1,6 +1,14 @@
 // bun test skills/motion-graphics: the kit's timing helpers, which every template leans on.
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { GRAIN, PAPER, TAPE } from "./assets.ts";
+import { atmosphere } from "./kit/atmosphere.ts";
+import { core } from "./kit/core.ts";
+import { effects } from "./kit/effects.ts";
+import { footage } from "./kit/footage.ts";
+import { light } from "./kit/light.ts";
+import { paperPieces } from "./kit/paper.ts";
+import { scene } from "./kit/scene.ts";
 import {
   type CameraMove,
   cameraAt,
@@ -8,6 +16,7 @@ import {
   expo,
   handheld,
   hash,
+  kit,
   move,
   noise,
   type Preset,
@@ -16,6 +25,8 @@ import {
   REST,
   sfx,
   shake,
+  THEMES,
+  type Theme,
   words,
 } from "./kit.ts";
 
@@ -65,6 +76,35 @@ test("kit.js is kit.ts built (`bun run kit` after changing kit.ts)", () => {
   expect(built.exitCode).toBe(0);
   const committed = require("node:fs").readFileSync(`${import.meta.dir}/kit.js`, "utf8");
   expect(committed).toBe(built.stdout.toString());
+});
+
+/** Every piece a page can draw with. Pages are written against these names, so adding one is a line here. */
+const NAMES = `W H u ctx m theme font fit layer fade
+  drop rim sweep view backdrop grain vignette bokeh leak scrim flash
+  camera pip paper tornFrame tape sticker glitch zoomBlur scribble kinetic
+  layout title kicker counter typewriter captions stroke ring arrow highlight reticle spotlight
+  glass lowerThird wrap quote wipe chapter checklist progress photo bars`.split(/\s+/);
+
+test("the kit has every piece, and no module's piece replaces another's", () => {
+  const m = { width: 1080, height: 1920 };
+  expect(Object.keys(kit({}, 0, m)).sort()).toEqual([...NAMES].sort());
+  // kit() spreads the modules into one object, where a repeated name would win without a word.
+  const c = core({}, 0, m, THEMES.night as Theme);
+  const lit = light(c);
+  const modules = [
+    lit,
+    scene(c),
+    atmosphere(c),
+    footage(c, lit),
+    paperPieces(c, lit),
+    effects(c, () => {}),
+  ];
+  const names = modules.flatMap((x) => Object.keys(x));
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  // Nor may a module's piece be one kit() still defines itself: it would be a different function.
+  const own =
+    readFileSync(`${import.meta.dir}/kit.ts`, "utf8").split("  return {\n    W,")[1] ?? "";
+  expect(names.filter((n) => new RegExp(`^    ${n}[,:]`, "m").test(own))).toEqual([]);
 });
 
 test("the kit finds its assets from the source and from kit.js alike", async () => {
