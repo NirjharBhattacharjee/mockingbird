@@ -32,12 +32,13 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
  * 2.7 for zoompan, against 3.4 ± 0.3 for a 4x supersampled reference);
  * perspective moved 3.1 ± 0.06, at the same speed (#161). The clip's time is
  * its frame number over `fps`, as perspective has no other clock, plus
- * `skip`, the seconds of it a trim hid (#645).
+ * `skip`, the seconds of it a trim hid (#645). `in` counts from 1, so frame
+ * n (from 0) is at `(in-1)/fps` (#789).
  */
 export function moving(clip: Clip, shape: string, fps: number, skip = 0): string {
   const [sw = 1, sh = 1] = shape.split("x").map(Number);
   const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
-  const t = skip ? `(in/${fps}+${skip})` : `(in/${fps})`;
+  const t = skip ? `((in-1)/${fps}+${skip})` : `((in-1)/${fps})`;
   // Each value over time: a nested if() of eased segments, then the last value held.
   const over = (pick: (s: { focus: { x: number; y: number }; zoom: number }) => number) => {
     let at = 0;
