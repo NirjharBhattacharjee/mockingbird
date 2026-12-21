@@ -94,7 +94,6 @@ export function codeHash(paths: string[]): string {
  */
 // ponytail: these engine files, not everything they import; add any whose change goes unnoticed.
 export const ENGINE_CODE = [
-  "../mcp.ts",
   "../effects/catalog.ts",
   "../effects/filters.ts",
   "../effects/masks.ts",
@@ -105,10 +104,12 @@ export const ENGINE_CODE = [
   "batch.ts",
   "camera.ts",
   "copy.ts",
+  "cut.ts",
   "duck.ts",
   "graph.ts",
   "mix.ts",
   "overlays.ts",
+  "project.ts",
   "proxy.ts",
   "segmented.ts",
   "segments.ts",

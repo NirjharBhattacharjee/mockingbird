@@ -1,0 +1,102 @@
+import { basename, dirname } from "node:path";
+import { compile, load } from "@mockingbird/timeline";
+import { projectFonts } from "../captions/burn.ts";
+import { cutCaptions } from "../captions/cues.ts";
+import { CAPTIONS_Y } from "../captions/style.ts";
+import { probe } from "../inspect/probe.ts";
+import { lookCheck } from "../project/look.ts";
+import { render } from "./cut.ts";
+import { levelGains, levelNote, loudness } from "./loudness.ts";
+import { beds } from "./music.ts";
+import { overlays } from "./overlays.ts";
+import { type Fraction, PREPARING, part } from "./progress.ts";
+import { proxied } from "./proxy.ts";
+
+/**
+ * The project in `file` rendered: its clips from their sources, framed to
+ * its size, with captions made for the cut as it is now and everything on
+ * it timed from its clips. Saved beside the project as `<name>-render-N.mp4`.
+ */
+export async function renderProject(
+  file: string,
+  log: (m: string) => void,
+  out?: string,
+  draft = false,
+  soundOnly = false,
+  progress?: Fraction,
+  /** SRT in place of the captions the project's words make (#635). */
+  given?: string,
+) {
+  const { project, created } = load(file);
+  if (created) throw new Error(`No project at ${file}; make one with \`edit\`.`);
+  const lookNote = lookCheck(project, file, soundOnly);
+  const cut = compile(project, dirname(file));
+  const first = cut.clips[0]?.path;
+  if (!first) throw new Error(`${file} has no clips yet; add some with \`edit\`.`);
+  let levelled = "";
+  if (project.level) {
+    const gains = await levelGains(
+      cut.clips.map((c) => c.path),
+      project.level.target,
+      (path) => loudness(path).catch(() => -Infinity),
+    );
+    for (const [path, { measured, db }] of gains)
+      log(
+        `level: ${basename(path)} ${measured.toFixed(1)} LUFS, ${db >= 0 ? "+" : ""}${db.toFixed(1)} dB`,
+      );
+    levelled = levelNote(
+      cut.clips.map((c) => c.path),
+      gains,
+      project.level.target,
+    );
+    cut.clips = cut.clips.map((c) => {
+      const db = gains.get(c.path)?.db;
+      return db ? { ...c, effects: [...(c.effects ?? []), { name: "gain", db }] } : c;
+    });
+  }
+  // The sound alone needs nothing drawn: `given` is ignored and nothing is transcribed.
+  const said = soundOnly
+    ? undefined
+    : (given ??
+      (cut.captions
+        ? await cutCaptions(cut, log, cut.captions, project.transcription, (d, t) =>
+            progress?.(t ? (d / t) * (PREPARING / 2) : 0),
+          )
+        : undefined));
+  // A draft reads 4K from proxies; its size is still the source's, not the proxy's.
+  const clips = draft ? await proxied(cut.clips) : cut.clips;
+  const source = await probe(first);
+  // Each font found among the pinned ones and the project's library (#396).
+  const set = projectFonts(file, cut);
+  const laid = soundOnly
+    ? { inserts: [], sounds: [] }
+    : await overlays(
+        cut.inserts,
+        { size: cut.size ?? source.size, fps: cut.fps ?? source.fps },
+        log,
+        part(progress, PREPARING / 2, PREPARING),
+      );
+  const done = await render(clips[0]?.path ?? first, clips, {
+    size: cut.size ?? (draft ? source.size : undefined),
+    fps: cut.fps,
+    split: cut.split,
+    captions: said,
+    captionsY: cut.captions?.y ?? CAPTIONS_Y,
+    captionStyle: set.style,
+    texts: soundOnly ? [] : set.texts,
+    inserts: laid.inserts,
+    adjust: soundOnly ? [] : cut.adjust,
+    sounds: [...(await beds(cut, log)), ...laid.sounds],
+    out,
+    named: file,
+    kind: soundOnly ? "sound" : draft ? "draft" : "render",
+    draft,
+    soundOnly,
+    progress: part(progress, PREPARING, 1),
+    cache: true,
+    // The project's language draws its Han captions; auto leaves it to the setting.
+    language:
+      project.transcription?.language === "auto" ? undefined : project.transcription?.language,
+  });
+  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
+}

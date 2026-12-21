@@ -36,7 +36,7 @@ in a file at the root of `apps/daemon/src/`.
 | | normalise, render | screen_normalize, screen_render | moved: `screen/tools.ts`, `screen/render.ts`; `packages/video` | `D/screen/` |
 | Project | edit ops, export | edit, export | moved: `project/tools.ts`, `edit.ts`, `export.ts`; `packages/timeline` | `D/project/` |
 | | versions and threads | (`edit` and `motion` save a version) | `packages/versions`; what changed in words is `packages/timeline/src/changes.ts` | no folder yet |
-| Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `style.schema.ts`, `burn.ts`; drawing itself is in render's `renderCut` (mcp.ts) until render moves; `packages/captions` | `D/captions/` |
+| Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `style.schema.ts`, `burn.ts`; render draws them, in `render/segmented.ts` and `render/pass.ts`; `packages/captions` | `D/captions/` |
 | Effects | catalog, filters, masks, subject mattes | effects | moved: `effects/tools.ts`, `catalog.ts`, `filters.ts`, `masks.ts`, `subject.ts`; `packages/matte` | `D/effects/` |
 | Colour | reference match, auto-balance, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
@@ -44,6 +44,7 @@ in a file at the root of `apps/daemon/src/`.
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | moved: the mix, `render/mix.ts`; the types, `render/types.ts`; camera movement, `render/camera.ts`; the filter graph, `render/graph.ts` | `D/render/` |
 | | loudness to −14 LUFS | | moved: `render/loudness.ts` | `D/render/` |
 | | music beds | music | moved: `render/tools.ts`, `render/music.ts` | `D/render/` |
+| | the cut: a path and its clips, or a project | | moved: `render/cut.ts` (the checks, the batches of a long edit), `render/pass.ts` (captions and texts drawn, the last ffmpeg pass, the reply), `render/project.ts`; `render/render.schema.ts` checks `ducking` and an insert's box; the `render` tool itself is still in `mcp.ts` | `D/render/` |
 | | stream copy, segment cache | | moved: `render/copy.ts`, `render/segments.ts`, `render/segmented.ts` | `D/render/` |
 | | draft proxies | | moved: `render/proxy.ts` | `D/render/` |
 | | HTML overlays on clips | | moved: `render/overlays.ts` | `D/render/` |

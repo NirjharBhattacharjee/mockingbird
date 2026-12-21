@@ -1,0 +1,257 @@
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type CaptionStyle,
+  type Cue,
+  drawCaptions,
+  lineOf,
+  parseSrt,
+  toSrt,
+} from "@mockingbird/captions";
+import { noNetwork } from "@mockingbird/motion/sandbox";
+import { lengthOf } from "@mockingbird/timeline";
+import { captionFonts, unloaded } from "../captions/burn.ts";
+import { fineClock } from "../clock.ts";
+import type { Effect } from "../effects/catalog.ts";
+import { probe } from "../inspect/probe.ts";
+import { findChrome } from "../install/chrome.ts";
+import { spokenLanguage } from "../runtime.ts";
+import { seekClips, timeline } from "./camera.ts";
+import { copyRender } from "./copy.ts";
+import { CAPTIONS, renderGraph, soundOf } from "./graph.ts";
+import { level, levelledNote, speechGain } from "./loudness.ts";
+import type { Sound } from "./mix.ts";
+import { canBurn, outputFor, srtFor } from "./output.ts";
+import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
+import { ffmpeg, graphFile, spawn } from "./run.ts";
+import { SMALL, STILL } from "./segmented.ts";
+import { lineCache } from "./segments.ts";
+import type { Area, Insert, Shaped, Text } from "./types.ts";
+
+/**
+ * The captions and texts drawn as images in `dir`. When they can't be, the
+ * captions are burned in by ffmpeg if it can, or go in a `sidecar`.
+ */
+async function drawLines(
+  dir: string,
+  text: string | undefined,
+  cues: Cue[],
+  texts: Text[],
+  { size, language, style }: { size: string; language?: string; style: CaptionStyle },
+) {
+  const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
+  const [width, height] = size.split("x").map(Number);
+  // Drawn in the pinned Chrome, started under the no-network sandbox where there is one (#157).
+  const chrome = lines.length ? findChrome() : undefined;
+  const wrap = noNetwork();
+  const fonts = captionFonts(style, texts);
+  const drawn = await drawCaptions(lines, dir, width ?? 1080, height, {
+    ...{ chrome, wrap, fonts, language: language ?? spokenLanguage(), style },
+    cache: lineCache(fonts),
+  });
+  const images = "files" in drawn ? drawn.files : undefined;
+  const why = "error" in drawn ? ` (${drawn.error})` : "";
+  const burn = !!text && !images && (await canBurn());
+  const sidecar = !!text && !images && !burn;
+  return { drawn, images, why, burn, sidecar };
+}
+
+/**
+ * Everything drawn over `clips` and their sounds mixed, in one ffmpeg, or
+ * the clips copied where they can be; then the loudness, the file and what
+ * render says of it.
+ */
+export async function onePass(
+  path: string,
+  clips: Shaped[],
+  {
+    audio,
+    size,
+    fps,
+    split,
+    captions,
+    captionsY,
+    captionStyle: style,
+    texts,
+    inserts,
+    adjust,
+    sounds,
+    out,
+    named,
+    kind,
+    draft,
+    soundOnly,
+    language,
+    progress,
+    bare,
+    probes,
+  }: {
+    audio: boolean;
+    size: string;
+    fps: number;
+    split?: { top: Area; bottom: Area };
+    captions?: string;
+    captionsY: number;
+    captionStyle: CaptionStyle;
+    texts: Text[];
+    inserts: (Insert & { sdr?: string })[];
+    adjust: { from: number; to: number; effects: Effect[] }[];
+    sounds: (Sound & { path: string })[];
+    out?: string;
+    named: string;
+    kind: string;
+    draft: boolean;
+    soundOnly: boolean;
+    language?: string;
+    progress?: Fraction;
+    /** Nothing drawn over the clips and each as it was recorded, so they may be copied (#166). */
+    bare: boolean;
+    /** What each source is, by its path. */
+    probes: Map<string, Awaited<ReturnType<typeof probe>>>;
+  },
+): Promise<string> {
+  const text = captions?.trim();
+  const cues = text ? parseSrt(text) : [];
+
+  const dir = mkdtempSync(join(tmpdir(), "mockingbird-render-"));
+  let target: string | undefined;
+  let sidecar = false;
+  let made = false;
+  try {
+    const { drawn, images, why, burn, ...shown } = await drawLines(dir, text, cues, texts, {
+      ...{ size: split ? "1080x1920" : size, language, style },
+    });
+    sidecar = shown.sidecar;
+    target = outputFor(named, out, sidecar, kind, soundOnly ? ".m4a" : ".mp4");
+    const srt = text && !images ? join(dir, CAPTIONS) : undefined;
+    // One cue a word for libass and other players, which can't light a word in a page (#354).
+    if (srt) writeFileSync(srt, `${toSrt(cues)}\n`);
+    const gain =
+      audio && sounds.length
+        ? await speechGain(
+            seekClips(path, clips),
+            clips.flatMap((c, i) => {
+              if (c.silent) return [];
+              const ctx = { width: 1, height: 1, fps, length: lengthOf(c) };
+              return [`${soundOf(c, i, ctx)}[m${i}]`];
+            }),
+          )
+        : 0;
+    const graph = renderGraph(clips, {
+      audio,
+      size,
+      fps,
+      split,
+      burn,
+      captionsY,
+      overlays: images && [
+        ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
+        ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
+      ],
+      inserts: inserts.map(({ from, to, path: _, ...look }) => ({ start: from, end: to, ...look })),
+      adjust: adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects })),
+      sounds,
+      gain,
+    });
+    const extras = [
+      ...(images ?? []).flatMap((image) => ["-i", image]),
+      ...inserts.flatMap((i) => [...(STILL.test(i.path) ? ["-loop", "1"] : []), "-i", i.path]),
+      ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
+    ];
+    const hasSound = audio || sounds.length > 0;
+    if (soundOnly && !hasSound) throw new Error("This edit has no sound to render on its own.");
+    const unlevelled = join(dir, "unlevelled.mkv");
+    // Nothing drawn over the picture, no split, and every clip played as it
+    // was recorded: the stretches already in the output's codec, size and rate
+    // can be copied (#166). If copying fails, the whole picture is encoded.
+    // The sound alone still runs the picture's graph, into ffmpeg's null output: unencoded, it costs little.
+    const picture = soundOnly
+      ? ["-map", "[a]", "-c:a", "pcm_f32le", unlevelled, "-map", "[v]", "-f", "null", "-"]
+      : undefined;
+    const copied =
+      bare &&
+      (await copyRender(path, clips, dir, unlevelled, {
+        audio,
+        size,
+        fps,
+        sounds,
+        probes,
+        gain,
+      }).catch(() => false));
+    if (!copied) {
+      const proc = spawn(
+        [
+          "ffmpeg",
+          ...["-nostdin", "-y", "-loglevel", "error", ...PROGRESS, ...seekClips(path, clips)],
+          ...extras,
+          ...(sidecar ? ["-i", CAPTIONS] : []),
+          // The sound alone maps [v] to the null output, so it's never scaled.
+          ...(draft && !soundOnly
+            ? graphFile(`${graph};[v]${SMALL}[small]`, dir)
+            : graphFile(graph, dir)),
+          ...(picture ?? [
+            ...["-map", draft ? "[small]" : "[v]"],
+            // Uncompressed until `level` sets the volume, and in floating point:
+            // music and effects mixed over speech can go past full scale, which
+            // 16-bit samples would clip before the limiter could hold it.
+            ...(hasSound ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
+            // The subtitle file is the input after the clips and the extras.
+            ...(sidecar
+              ? ["-map", `${clips.length + extras.filter((a) => a === "-i").length}:s`]
+              : []),
+            ...(sidecar ? ["-c:s", "srt"] : []),
+            ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
+            ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p"],
+            unlevelled,
+          ]),
+        ],
+        { cwd: dir, stderr: "pipe" },
+      );
+      const { length } = timeline(clips);
+      await outTimes(proc.stdout, (s) => progress?.((s / length) * ENCODING));
+      if ((await proc.exited) !== 0) {
+        throw new Error(
+          `ffmpeg couldn't render ${target}: ${(await new Response(proc.stderr).text()).trim()}`,
+        );
+      }
+    }
+    const loud = hasSound ? levelledNote(await level(unlevelled, target)) : "";
+    if (!hasSound) {
+      await ffmpeg(
+        [
+          "-i",
+          unlevelled,
+          "-map",
+          "0",
+          "-c",
+          "copy",
+          "-c:s",
+          "mov_text",
+          "-movflags",
+          "+faststart",
+          target,
+        ],
+        `save ${target}`,
+      );
+    }
+    const length = fineClock((await probe(target, { grid: false })).seconds * 1000);
+    // Over the empty file outputFor claimed.
+    if (srt && sidecar) copyFileSync(srt, srtFor(target));
+    made = true;
+    const lost =
+      texts.length && !images ? `; the text couldn't be drawn${why}, so it's left out` : "";
+    if (!text) return `${target} (${length})${loud}${lost}${unloaded(drawn)}`;
+    if (burn) return `${target} (${length})${loud}, captions burned in by ffmpeg${why}${lost}`;
+    if (!sidecar)
+      return `${target} (${length})${loud}, captions drawn on the picture${lost}${unloaded(drawn)}`;
+    return `${target} (${length})${loud}, captions as a subtitle track and in ${srtFor(target)}${lost}. They couldn't be drawn onto the picture here${why}; an editor such as CapCut can burn in the .srt.`;
+  } finally {
+    // The claimed names stay only if the video and its .srt were both made.
+    if (!made && target) {
+      rmSync(target, { force: true });
+      if (sidecar) rmSync(srtFor(target), { force: true });
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
