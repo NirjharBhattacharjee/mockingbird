@@ -21,7 +21,9 @@ const TABS = Math.min(8, availableParallelism());
  * `mockingbird.drawVideo = true`, the page gets each frame as `m.video` (an
  * ImageBitmap) and draws the whole picture itself. Without, a transparent
  * page comes out black. `onLoad` gets the page's `mockingbird.audio` once it has
- * loaded, before any frame is drawn. Returns how many frames were captured.
+ * loaded, before any frame is drawn. `onFrame` hears how many of the `count`
+ * frames are captured, each time one is, in order (#734). Returns how many
+ * frames were captured.
  */
 export async function renderHtml(
   page: string,
@@ -41,6 +43,7 @@ export async function renderHtml(
     onLoad = () => {},
     onWarning = () => {},
     onFonts = () => {},
+    onFrame,
     alpha = false,
     videoFilters = "",
     gpu = false,
@@ -70,6 +73,8 @@ export async function renderHtml(
     onWarning?: (message: string) => void;
     /** The font families the page's text was drawn in, once the last frame is done. */
     onFonts?: (families: string[]) => void;
+    /** Each frame captured, of how many: 1 to `count` (#734). */
+    onFrame?: (done: number, count: number) => void;
     /** Keep the page's transparency: ProRes 4444 in a .mov, to lay over a video later (#163). */
     alpha?: boolean;
     /** Filters every frame of `video` goes through first, e.g. the engine's HDR-to-SDR conversion. */
@@ -206,6 +211,7 @@ export async function renderHtml(
       encoder.stdin.write(frame);
       await encoder.stdin.flush();
       drawn++;
+      onFrame?.(drawn, count);
     }
     // A page that failed after its last frame was captured fails the render too.
     for (const tab of tabs) await onClock(browser, tab, "done()", total - 1, fps);

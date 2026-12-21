@@ -9,6 +9,7 @@ import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { fontFaces } from "../install/fonts.ts";
 import { notDraft, requireFile } from "../runtime.ts";
+import { frameLines } from "./frames.ts";
 import { withKit } from "./kit.ts";
 
 const MOTION_RUNNER = join(import.meta.dir, "runner.ts");
@@ -28,15 +29,21 @@ export const MOTION_MAX_SECONDS = 7200;
 /**
  * Runs MOTION_RUNNER with `options` in a fresh process, sandboxed with no
  * network where the OS can (Chrome blocks it everywhere): the script is the client's code, and mockingbird's only download
- * is `models pull`. Returns what it printed.
+ * is `models pull`. Returns what it printed. With `onFrame`, it hears each
+ * frame the page has drawn, of how many (#734), and those lines aren't in what's returned.
  */
-export async function sandboxed(options: object, what: string): Promise<string> {
-  const proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, JSON.stringify(options)], {
+export async function sandboxed(
+  options: object,
+  what: string,
+  onFrame?: (done: number, count: number) => void,
+): Promise<string> {
+  const given = JSON.stringify(onFrame ? { ...options, reportFrames: true } : options);
+  const proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, given], {
     stdout: "pipe",
     stderr: "pipe",
   });
   const [said, why, code] = await Promise.all([
-    new Response(proc.stdout).text(),
+    onFrame ? frameLines(proc.stdout, onFrame) : new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
   ]);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { overlays } from "../src/render/overlays.ts";
@@ -92,4 +92,61 @@ test("a trimmed page insert with one frame time on screen draws that frame (#654
       async () => "{}\n",
     );
     expect(kept.inserts).toEqual([]);
+  }));
+
+test("pages report each frame, in order, across several, and a cached one still reports (#734)", () =>
+  withPage(async (_page, dir) => {
+    // Pages in a folder the cache isn't in, or its writes would change their keys.
+    const [one, other] = [join(dir, "pages", "one.html"), join(dir, "pages", "other.html")];
+    mkdirSync(join(dir, "pages"));
+    writeFileSync(one, "<body>1</body>");
+    writeFileSync(other, "<body>2</body>");
+    const draw = async (
+      options: object,
+      _what: string,
+      onFrame?: (d: number, c: number) => void,
+    ) => {
+      writeFileSync(String((options as { out: string }).out), "");
+      for (let d = 1; d <= 4; d++) onFrame?.(d, 4);
+      return `${JSON.stringify({ frames: 4 })}\n`;
+    };
+    const look = { size: "320x180", fps: 30 };
+    const inserts = [
+      { path: one, from: 0, to: 1 },
+      { path: join(dir, "b-roll.mp4"), from: 1, to: 2 },
+      { path: other, from: 2, to: 3 },
+    ];
+    const told: number[] = [];
+    await overlays(
+      inserts,
+      look,
+      () => {},
+      (f) => told.push(f),
+      draw,
+    );
+    // Two pages and a clip between them: each page's frames fill its third, ending at 1.
+    expect(told).toEqual([
+      0,
+      0.25 / 3,
+      0.5 / 3,
+      0.75 / 3,
+      1 / 3,
+      1 / 3,
+      2 / 3,
+      2.25 / 3,
+      2.5 / 3,
+      2.75 / 3,
+      1,
+      1,
+    ]);
+    // Drawn before: no frames come, but the pages are still counted through.
+    const again: number[] = [];
+    await overlays(
+      inserts,
+      look,
+      () => {},
+      (f) => again.push(f),
+      draw,
+    );
+    expect(again).toEqual([0, 1 / 3, 2 / 3, 1]);
   }));

@@ -23,7 +23,7 @@ export async function overlays(
   inserts: Insert[],
   look: { size: string; fps: number },
   log: (m: string) => void,
-  /** How far through the inserts it is, told as each one starts: a page can take a while to draw. */
+  /** How far through the inserts it is, told as each one starts and as each frame of a page is captured (#734). */
   progress?: Fraction,
   /** Draws a page in Chrome; a test passes its own to see what was asked (#649). */
   draw: typeof sandboxed = sandboxed,
@@ -106,6 +106,8 @@ export async function overlays(
             fonts,
           },
           "the overlay page",
+          // A page's own share of the inserts, from its frames.
+          progress && ((done, count) => progress((i + done / count) / inserts.length)),
         );
         const result = JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
         writeFileSync(`${part}.json`, JSON.stringify(result.sounds ?? []));
@@ -132,5 +134,6 @@ export async function overlays(
       });
     }
   }
+  progress?.(1);
   return { inserts: laid, sounds: heard };
 }
