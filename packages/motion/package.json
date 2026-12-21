@@ -6,5 +6,8 @@
     ".": "./src/index.ts",
     "./sandbox": "./src/sandbox.ts",
     "./children": "./src/children.ts"
+  },
+  "dependencies": {
+    "@mockingbird/audio": "workspace:*"
   }
 }

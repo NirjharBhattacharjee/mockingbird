@@ -88,6 +88,9 @@
     },
     "packages/motion": {
       "name": "@mockingbird/motion",
+      "dependencies": {
+        "@mockingbird/audio": "workspace:*",
+      },
     },
     "packages/store": {
       "name": "@mockingbird/store",

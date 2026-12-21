@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, renameSync, statSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
@@ -61,21 +61,26 @@ async function makeProxy(path: string, from: number, to: number, file: string) {
   if (hit(file)) return;
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp.mp4`;
-  await ffmpeg(
-    [
-      ...["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", path],
-      ...[
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-        "-vf",
-        "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
+  try {
+    await ffmpeg(
+      [
+        ...["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", path],
+        ...[
+          "-map",
+          "0:v:0",
+          "-map",
+          "0:a:0?",
+          "-vf",
+          "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
+        ],
+        ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
+        ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
       ],
-      ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
-      ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
-    ],
-    `make a draft proxy of ${path}`,
-  );
-  renameSync(temp, file);
+      `make a draft proxy of ${path}`,
+    );
+    renameSync(temp, file);
+  } finally {
+    // Still there if ffmpeg failed or the draft was cancelled (#803).
+    rmSync(temp, { force: true });
+  }
 }

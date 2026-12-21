@@ -10,7 +10,7 @@ export const PACKAGES: Record<string, string[]> = {
   audio: [],
   store: [],
   matte: [],
-  motion: [],
+  motion: ["audio"],
   agents: [],
   grade: [],
   asr: ["audio"],

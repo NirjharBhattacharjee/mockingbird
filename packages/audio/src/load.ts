@@ -1,3 +1,4 @@
+import { killOnAbort, ownGroup } from "./children.ts";
 import { type PcmAudio, readWavFile, WavFormatError } from "./wav.ts";
 
 export class AudioDecodeError extends Error {
@@ -10,7 +11,7 @@ export type DecodeOptions = {
   /** Seconds into the file to start and stop decoding (ffmpeg's -ss and -to). */
   from?: number;
   to?: number;
-  /** Kills ffmpeg when it aborts. */
+  /** Kills ffmpeg, and anything it started, when it aborts. */
   signal?: AbortSignal;
 };
 
@@ -30,17 +31,18 @@ export async function decodeWithFfmpeg(
         ...["-i", path],
         ...["-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", String(sampleRate), "-"],
       ],
-      { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal, killSignal: "SIGKILL" },
+      { stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: ownGroup(signal) },
     );
   } catch (error) {
     throw new AudioDecodeError(`could not run ${ffmpeg}: ${String(error)}`);
   }
 
+  const killed = killOnAbort(proc, signal);
   const [pcm, stderr, code] = await Promise.all([
     new Response(proc.stdout).arrayBuffer(),
     new Response(proc.stderr).text(),
     proc.exited,
-  ]);
+  ]).finally(killed);
   if (code !== 0) throw new AudioDecodeError(`ffmpeg exited with ${code}: ${stderr.trim()}`);
   return { sampleRate, samples: new Int16Array(pcm, 0, Math.floor(pcm.byteLength / 2)) };
 }
