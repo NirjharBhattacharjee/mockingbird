@@ -6,6 +6,7 @@ import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
 import { maskSource, maskSteps } from "../src/effects/masks.ts";
 import { measure } from "../src/inspect/scopes.ts";
+import { num } from "../src/render/camera.ts";
 import { renderGraph } from "../src/render/graph.ts";
 
 test("effects are checked against the catalog", () => {
@@ -51,8 +52,10 @@ test("a clip's effects go after its framing, on its picture and its sound", () =
     [{ from: 0, to: 2, effects: [{ name: "color", exposure: 1 }, { name: "highpass" }] }],
     { audio: true, size: "640x360", fps: 30 },
   );
-  expect(graph).toContain(",fps=30,exposure=exposure=1[v0]");
-  expect(graph).toContain("[0:a]asetpts=PTS-STARTPTS,highpass=f=80[a0]");
+  expect(graph).toContain(",trim=end_frame=60,exposure=exposure=1[v0]");
+  expect(graph).toContain(
+    "[0:a]asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,atrim=duration=2[a0]",
+  );
 });
 
 test("scopes reads luma, clipping, saturation and skin off YUV 4:4:4 frames", () => {
@@ -215,7 +218,7 @@ test("an adjustment layer off the frame grid starts at its first whole frame (#2
     adjust: [{ start: 1.1, end: 3, effects: [{ name: "color", saturation: 0 }] }],
   });
   // 1.1 s is frame 32.967, so the layer's first frame is 33, and the blank frames pad up to it.
-  expect(graph).toContain(`[ae0]trim=start=${32.5 / 29.97}:`);
+  expect(graph).toContain(`[ae0]trim=start=${num(32.5 / 29.97)}:`);
   expect(graph).toContain("tpad=start=33:stop=1,");
 });
 
@@ -226,7 +229,7 @@ test("interpolate makes new frames before the frame rate is set (#200)", () => {
     fps: 30,
   });
   expect(graph).toContain("scale=640:360,setsar=1,minterpolate=fps=30:mi_mode=mci");
-  expect(graph).toContain("vsbmc=1,fps=30[v0]");
+  expect(graph).toContain("vsbmc=1,fps=30,tpad=stop_mode=clone:stop=120,trim=end_frame=120[v0]");
 });
 
 test("an HDR clip with a masked effect, and an insert with a box, are brought to SDR first (#252)", () => {
@@ -239,7 +242,7 @@ test("an HDR clip with a masked effect, and an insert with a box, are brought to
       inserts: [{ start: 0, end: 1, sdr: "setparams=Y", box: { x: 0, y: 0, w: 0.5, h: 0.5 } }],
     },
   );
-  expect(graph).toContain("[0:v]setparams=X,setpts=PTS-STARTPTS");
+  expect(graph).toMatch(/^\[0:v\]setparams=X,select='[^']+',setpts=PTS-STARTPTS/);
   expect(graph).toContain("[1:v]setparams=Y,trim=duration=1");
 });
 

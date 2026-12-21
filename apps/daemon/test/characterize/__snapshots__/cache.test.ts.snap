@@ -292,6 +292,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 1`] 
       "to": 7.5,
     },
     "copy": false,
+    "end": 225,
   },
   {
     "a": 60,
@@ -301,6 +302,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 1`] 
       "to": 7.5,
     },
     "copy": true,
+    "end": 225,
   },
   {
     "a": 180,
@@ -310,6 +312,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 1`] 
       "to": 7.5,
     },
     "copy": false,
+    "end": 225,
   },
   {
     "a": 63,
@@ -319,6 +322,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 1`] 
       "to": 2.9,
     },
     "copy": false,
+    "end": 87,
   },
   {
     "a": 0,
@@ -328,6 +332,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 1`] 
       "to": 8,
     },
     "copy": true,
+    "end": 240,
   },
 ]
 `;
@@ -342,6 +347,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 2`] 
       "to": 7.5,
     },
     "copy": false,
+    "end": 225,
   },
   {
     "a": 60,
@@ -351,6 +357,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 2`] 
       "to": 7.5,
     },
     "copy": true,
+    "end": 225,
   },
   {
     "a": 180,
@@ -360,6 +367,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 2`] 
       "to": 7.5,
     },
     "copy": false,
+    "end": 225,
   },
   {
     "a": 63,
@@ -369,6 +377,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 2`] 
       "to": 2.9,
     },
     "copy": false,
+    "end": 87,
   },
   {
     "a": 0,
@@ -378,6 +387,7 @@ exports[`what render copies and what it encodes, and the stretches it hears 2`] 
       "to": 8,
     },
     "copy": false,
+    "end": 240,
   },
 ]
 `;

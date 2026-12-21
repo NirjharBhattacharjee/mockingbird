@@ -9,6 +9,7 @@ import { render } from "./cut.ts";
 import { levelGains, levelNote, loudness } from "./loudness.ts";
 import { beds } from "./music.ts";
 import { overlays } from "./overlays.ts";
+import { onCuts, place } from "./place.ts";
 import { type Fraction, PREPARING, part } from "./progress.ts";
 import { proxied } from "./proxy.ts";
 
@@ -68,11 +69,14 @@ export async function renderProject(
   const source = await probe(first);
   // Each font found among the pinned ones and the project's library (#396).
   const set = projectFonts(file, cut);
+  const fps = cut.fps ?? source.fps;
+  // On the frames the render will show them for, before any page is drawn for that many (#837).
+  const inserts = cut.inserts.map(onCuts(place(clips, fps), fps));
   const laid = soundOnly
     ? { inserts: [], sounds: [] }
     : await overlays(
-        cut.inserts,
-        { size: cut.size ?? source.size, fps: cut.fps ?? source.fps },
+        inserts,
+        { size: cut.size ?? source.size, fps },
         log,
         part(progress, PREPARING / 2, PREPARING),
       );

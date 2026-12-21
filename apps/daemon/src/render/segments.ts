@@ -2,7 +2,8 @@ import { join } from "node:path";
 import type { PageFont } from "@mockingbird/motion";
 import { mockingbirdHome } from "../runtime.ts";
 import { CLIPS_PER_PASS } from "./batch.ts";
-import { timeline } from "./camera.ts";
+import { frameAt } from "./camera.ts";
+import type { Placed } from "./place.ts";
 import { codeHash, ENGINE_CODE, fontStamps } from "./stamp.ts";
 import type { Shaped } from "./types.ts";
 
@@ -15,29 +16,30 @@ const SEGMENT_SECONDS = 10;
  * SEGMENT_SECONDS long or CLIPS_PER_PASS clips, but never where a transition
  * joins two clips or an insert plays across the edge: the insert, a video,
  * would start over. Captions and texts are still pictures, so each segment
- * draws its part of one that crosses.
+ * draws its part of one that crosses. The clips are placed (see `place`), and
+ * an insert crosses by the frames it shows on at `fps`.
  */
 export function segments(
-  clips: Shaped[],
+  clips: (Shaped & Placed)[],
   inserts: { from: number; to: number }[],
+  fps: number,
 ): [number, number][] {
-  const { starts } = timeline(clips);
   const runs: [number, number][] = [];
   let first = 0;
   for (let i = 1; i < clips.length; i++) {
-    const t = starts[i] as number;
-    const long = t - (starts[first] as number) >= SEGMENT_SECONDS || i - first >= CLIPS_PER_PASS;
+    const next = clips[i] as Shaped & Placed;
+    const cut = next.at;
+    const long =
+      (cut - (clips[first] as Placed).at) / fps >= SEGMENT_SECONDS || i - first >= CLIPS_PER_PASS;
     // A J or L cut moves the sound's edge off the picture's, and concat would
     // start the next file's sound after this one's: keep that edge inside a segment.
-    const next = clips[i];
-    const before = clips[i - 1];
-    const moved =
-      (next?.sound && next.sound.from !== next.from) ||
-      (before?.sound && before.sound.to !== before.to);
-    // One that ends less than 1 ms past the edge ends on it, as onFrames has it.
-    const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t + 1e-3);
+    const moved = next.heard.from !== cut;
+    const crossed =
+      next.transition ||
+      moved ||
+      inserts.some((s) => frameAt(s.from, fps) < cut && frameAt(s.to, fps) > cut);
     // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
-    const piece = next?.piece && before?.piece;
+    const piece = next.piece && clips[i - 1]?.piece;
     if ((long || piece) && !crossed) {
       runs.push([first, i]);
       first = i;

@@ -110,6 +110,7 @@ export const ENGINE_CODE = [
   "graph.ts",
   "mix.ts",
   "overlays.ts",
+  "place.ts",
   "project.ts",
   "proxy.ts",
   "segmented.ts",

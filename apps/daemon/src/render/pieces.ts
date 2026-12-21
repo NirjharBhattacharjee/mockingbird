@@ -23,12 +23,14 @@ type Cuttable = {
   transition?: unknown;
   sound?: unknown;
   effects?: { name: string; mask?: unknown }[];
-  /** Its frames: what it keeps of the frames ffmpeg gives it. */
+  /** Its place in the finished video, in frames: see `place`. */
+  at?: number;
   frames?: number;
+  heard?: { from: number; to: number };
   /** One of the pieces of a clip, each a segment of its own. */
   piece?: boolean;
-  /** Seconds past `to` the last piece reads its picture for, its sound still ending at `to`. */
-  spare?: number;
+  /** Seconds of silence before the first piece's sound, or, below 0, how much of its start is left out. */
+  hush?: number;
 };
 
 const steady = (c: Cuttable) =>
@@ -44,21 +46,21 @@ const up = (x: number) => Math.ceil(x - 1e-6);
 /**
  * `clips` with each steady one cut on its source's own grid of `every`
  * seconds, so trimming a clip's ends keeps the pieces between them. No
- * piece is shorter than half of `every`. One too short to cut keeps the
- * `frames` its pieces would have: a phone's first frame a tick late
- * otherwise lets the whole keep one that starts at `to` (#622).
+ * piece is shorter than half of `every`. The clips are placed: see `place`.
  *
  * The pieces have the frames the whole clip has, no more and no fewer, or
- * the picture drifts from the sound by a frame at each cut. ffmpeg keeps a
- * clip's frames from the first at or after `from`, for `to - from` counted
- * from that frame. So each cut is half way between two frames, where it
- * can't land on the wrong side of one; and each piece keeps the `frames` it
- * has in the whole. The whole runs on past `to` when its first frame comes
- * after `from`, so the last piece reads a `spare` frame past `to` where it
- * would come up one short, and a trim doesn't decide whether a clip is cut
- * (#622). Only for a source whose frames are on a grid (`gridOf`) at
- * the output rate `fps`: at any other rate a piece's frames are chosen from
- * its own start, and they'd differ from the whole's.
+ * the picture drifts from the sound by a frame at each cut. So each cut is
+ * half way between two frames, where it can't land on the wrong side of one,
+ * and the last piece takes what the others leave of the clip's `frames`.
+ *
+ * The sound is cut there too, and a piece between two cuts has as much of it
+ * as of the picture. The first piece has up to half a frame more or less,
+ * which is made up at its start, where the clip was cut anyway and not in
+ * the middle of a word (`hush`, #837).
+ *
+ * Only for a source whose frames are on a grid (`gridOf`) at the output rate
+ * `fps`: at any other rate a piece's frames are chosen from its own start,
+ * and they'd differ from the whole's.
  */
 export function inPieces<C extends Cuttable>(
   clips: C[],
@@ -69,10 +71,16 @@ export function inPieces<C extends Cuttable>(
   return clips.flatMap((c) => {
     const grid = gridOf(c);
     // probe rounds fps to 3 places: 29.97 for 30000/1001.
-    if (!steady(c) || !grid || Math.abs(grid.rate - fps) > 5e-4) return [c];
+    if (!steady(c) || !c.frames || !grid || Math.abs(grid.rate - fps) > 5e-4) return [c];
     const frame = (t: number) => (t - grid.start) * grid.rate;
     const first = up(frame(c.from));
-    const end = first + up((c.to - c.from) * grid.rate);
+    const end = first + c.frames;
+    const base = (c.at ?? 0) - first;
+    // The piece from source frame `a` up to `b`, in its place.
+    const piece = (a: number, b: number) => {
+      const at = base + a;
+      return { at, frames: b - a, heard: { from: at, to: base + b }, piece: true };
+    };
     const out: C[] = [];
     let from = c.from;
     let start = first;
@@ -81,14 +89,18 @@ export function inPieces<C extends Cuttable>(
       const next = Math.round(frame(k * every));
       const at = grid.start + (next - 0.5) / grid.rate;
       if (at - from < every / 2) continue;
-      out.push({ ...c, from, to: at, frames: next - start, piece: true });
+      const hush = (next - start) / grid.rate - (at - from);
+      out.push({ ...c, from, to: at, ...piece(start, next), ...(!out.length && { hush }) });
       [from, start] = [at, next];
     }
-    if (!out.length) return [{ ...c, frames: end - first }];
-    // Read on to half a frame before the whole's last, past `to`, if it ends after it.
-    const short = up((c.to - from) * grid.rate) < end - start;
-    const spare = grid.start + (end - 0.5) / grid.rate - c.to;
-    out.push({ ...c, from, to: c.to, frames: end - start, piece: true, ...(short && { spare }) });
+    if (!out.length) return [c];
+    out.push({ ...c, from, to: c.to, ...piece(start, end) });
+    // The clip's own sound edges, which a J cut after it moves off its picture's.
+    const [head, tail] = [out[0] as C, out.at(-1) as C];
+    if (c.heard && head.heard && tail.heard) {
+      head.heard = { ...head.heard, from: c.heard.from };
+      tail.heard = { ...tail.heard, to: c.heard.to };
+    }
     return out;
   });
 }

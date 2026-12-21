@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CaptionStyle, captionStyle, parseSrt } from "@mockingbird/captions";
+import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
@@ -17,6 +18,7 @@ import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
+import { framesOf, onCuts, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
 import { STILL, segmented } from "./segmented.ts";
 import { subjectMasks } from "./subjects.ts";
@@ -200,6 +202,14 @@ async function renderCut(
   }
   if (soundOnly) for (const c of shaped) c.effects = unmaskSubjects(c.effects);
   const rate = fps ?? source.fps;
+  for (const [i, c] of shaped.entries()) {
+    // To the millisecond a project's times are rounded to: 0.033 s is a frame at 30 a second.
+    if (lengthOf(c) + 1e-3 < 1 / rate) {
+      throw new Error(
+        `Clip ${i + 1} (${c.from} to ${c.to} s) lasts ${lengthOf(c).toFixed(3)} s, less than one frame at ${rate} a second. Make it longer or take it out.`,
+      );
+    }
+  }
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
@@ -218,9 +228,13 @@ async function renderCut(
       isSubject(e) ? { ...e, mask: { ...(e.mask as Mask), ...mask } } : e,
     );
   }
+  // On whole frames once, for every kind of render, and what's on a cut with it (#837).
+  const cut = place(shaped, rate);
+  const snap = onCuts(cut, rate);
+  const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
   // HDR b-roll too: a video insert is probed for its transfer, a still has none.
   const placed = await Promise.all(
-    inserts.map(async (i) =>
+    laid.map(async (i) =>
       STILL.test(i.path) ? i : { ...i, sdr: toSdrFor((await probe(i.path)).transfer) },
     ),
   );
@@ -237,7 +251,7 @@ async function renderCut(
     clips.every((c) => !c.transition && !c.sound && (c.speed ?? 1) === 1 && !c.effects?.length);
   // Nothing drawn and every clip as recorded: copying (#166) beats encoding segments to cache.
   if (cache && !soundOnly && !bare) {
-    const made = await segmented(path, shaped, {
+    const made = await segmented(path, cut, {
       audio,
       size: frameSize,
       fps: rate,
@@ -245,9 +259,9 @@ async function renderCut(
       cues: captions?.trim() ? parseSrt(captions.trim()) : [],
       captionsY,
       style,
-      texts,
+      texts: lines,
       inserts: placed,
-      adjust,
+      adjust: layers,
       sounds,
       out,
       named,
@@ -263,8 +277,8 @@ async function renderCut(
     captions,
     captionsY,
     captionStyle: style,
-    texts,
-    adjust,
+    texts: lines,
+    adjust: layers,
     sounds,
     out,
     named,
@@ -275,9 +289,9 @@ async function renderCut(
   };
   const look = { audio, size: frameSize, fps: rate, split };
   if (clips.length > CLIPS_PER_PASS) {
-    return await renderBatches(path, shaped, look, { ...over, inserts, progress });
+    return await renderBatches(path, cut, look, { ...over, inserts: laid, progress });
   }
-  return await onePass(path, shaped, { ...over, ...look, inserts: placed, progress, bare, probes });
+  return await onePass(path, cut, { ...over, ...look, inserts: placed, progress, bare, probes });
 }
 
 /**
@@ -286,21 +300,22 @@ async function renderCut(
  */
 async function renderBatches(
   path: string,
-  clips: Shaped[],
+  clips: (Shaped & Placed)[],
   look: Parameters<typeof joinBatches>[3],
   { progress, ...over }: Cut,
 ): Promise<string> {
   const batches = mkdtempSync(join(tmpdir(), "mockingbird-batches-"));
   try {
     // The batches are the first half of the progress, the pass over them the second.
-    const { length } = timeline(clips);
+    const length = framesOf(clips) / look.fps;
     const half = (s: number) => progress?.((s / length) * 0.5);
     const joined = await joinBatches(path, clips, batches, look, half);
-    // Its own length, which rounding to whole frames can leave a hair short of the clips'.
+    // The file's own length is rounded to the millisecond, and a clip can't end past it.
     const { seconds } = await probe(joined);
     // Framed and split already; this pass lays everything else over it.
-    return await renderCut(joined, [{ from: 0, to: seconds }], {
+    return await renderCut(joined, [{ from: 0, to: Math.min(seconds, length) }], {
       ...over,
+      fps: look.fps,
       progress: progress && ((f) => progress(0.5 + f / 2)),
     });
   } finally {

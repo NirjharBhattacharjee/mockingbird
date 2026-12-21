@@ -6,6 +6,7 @@ import { expect, test } from "bun:test";
 import { CLIPS_PER_PASS } from "../../src/render/batch.ts";
 import { pieces } from "../../src/render/copy.ts";
 import { inPieces } from "../../src/render/pieces.ts";
+import { place } from "../../src/render/place.ts";
 import { segments } from "../../src/render/segments.ts";
 import { spans } from "../../src/transcript/clips.ts";
 import { chunks, timedLines, timedWords } from "../../src/transcript/transcribe.ts";
@@ -62,30 +63,48 @@ test("speech cut into chunks, and words into timed lines", () => {
 test("where a render is cut into cached segments", () => {
   // Eight 3.5 s clips: they start at 0, 3.5, 7, 10.5, …, so a plain cut splits at 10.5 s and 21 s.
   const clips = Array.from({ length: 8 }, (_, i) => s(i * 10, i * 10 + 3.5));
-  const plain = segments(clips, []);
+  const plain = segments(place(clips, 25), [], 25);
   expect(plain).toMatchSnapshot();
   // Each input below sits on one of those edges, so it moves the split.
   const across = [
-    segments(clips, [{ from: 10, to: 11 }]),
+    segments(place(clips, 25), [{ from: 10, to: 11 }], 25),
     segments(
-      clips.map((c, i) => (i === 3 ? { ...c, transition: { type: "fade", duration: 0.5 } } : c)),
+      place(
+        clips.map((c, i) => (i === 3 ? { ...c, transition: { type: "fade", duration: 0.5 } } : c)),
+        25,
+      ),
       [],
+      25,
     ),
     // A J cut on the clip starting at 10.5 s: its sound starts half a second before its picture.
     segments(
-      clips.map((c, i) => (i === 3 ? { ...c, sound: { from: c.from - 0.5, to: c.to } } : c)),
+      place(
+        clips.map((c, i) => (i === 3 ? { ...c, sound: { from: c.from - 0.5, to: c.to } } : c)),
+        25,
+      ),
       [],
+      25,
     ),
     // An L cut on the clip ending at 21 s: its sound runs on past its picture.
     segments(
-      clips.map((c, i) => (i === 5 ? { ...c, sound: { from: c.from, to: c.to + 0.5 } } : c)),
+      place(
+        clips.map((c, i) =>
+          i === 5
+            ? { ...c, sound: { from: c.from, to: c.to + 0.5 } }
+            : i === 6
+              ? { ...c, sound: { from: c.from + 0.5, to: c.to } }
+              : c,
+        ),
+        25,
+      ),
       [],
+      25,
     ),
   ];
   for (const runs of across) expect(runs).not.toEqual(plain);
   expect(across).toMatchSnapshot();
   const many = Array.from({ length: CLIPS_PER_PASS + 5 }, (_, i) => s(i, i + 0.05));
-  expect(segments(many, [])).toMatchSnapshot();
+  expect(segments(place(many, 25), [], 25)).toMatchSnapshot();
 });
 
 test("what render copies and what it encodes, and the stretches it hears", () => {
@@ -99,8 +118,8 @@ test("what render copies and what it encodes, and the stretches it hears", () =>
 
 test("each piece of a clip is a segment of its own, a short first one too (#567)", () => {
   const clip = { path: "a.mp4", from: 0.5, to: 34.2 };
-  const cut = inPieces([clip], 25, () => ({ rate: 25, start: 0 }));
-  expect(segments(cut, [])).toEqual([
+  const cut = inPieces(place([clip], 25), 25, () => ({ rate: 25, start: 0 }));
+  expect(segments(cut, [], 25)).toEqual([
     [0, 1],
     [1, 2],
     [2, 3],

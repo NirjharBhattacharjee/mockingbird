@@ -162,8 +162,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", (
           .filter((l) => l && !l.startsWith("#"))
           .map((l) => l.split(",").at(-1)?.trim());
       const made = hashes(["-i", out]);
-      // 105 + 87 + 97 frames, each clip cut to whole frames (10.05 s is frame 302).
-      expect(made.length).toBe(289);
+      // 9.65 s is 289.5 frames, and half goes to the later one: 105 + 87 + 98.
+      expect(made.length).toBe(290);
       // The first clip's keyframes at 2 s and 4 s: frames 24 to 84 of the output are the source's, untouched.
       expect(made.slice(24, 84)).toEqual(hashes(["-ss", "2", "-i", source, "-frames:v", "60"]));
       // The output decodes with no errors, where the encoded and copied pieces meet too.

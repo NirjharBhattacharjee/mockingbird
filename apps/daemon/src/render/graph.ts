@@ -1,14 +1,14 @@
 import { tempo } from "@mockingbird/audio";
 import type { Cue } from "@mockingbird/captions";
-import { lengthOf } from "@mockingbird/timeline";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import type { Ctx, Effect } from "../effects/catalog.ts";
 import { effectFilters, masked, pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { even, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
-import { fill, frame, moving, onFrames, opened, timeline } from "./camera.ts";
+import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
 import { mixGraph, type Sound } from "./mix.ts";
+import { framesOf, type Placed, placed } from "./place.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
 
 /** The captions file's name in render's temp folder. */
@@ -20,17 +20,22 @@ export const CAPTIONS = "captions.srt";
  * this, so a `gain` effect (a project's `level`) isn't lifted twice.
  */
 export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
-  const start = opened(clip).from;
   const heard = clip.sound ?? clip;
-  // A piece that reads its picture past `to` still ends its sound there.
-  const acut =
-    clip.sound || clip.spare
-      ? `atrim=start=${heard.from - start}:duration=${heard.to - heard.from},`
-      : "";
+  const acut = clip.sound
+    ? `atrim=start=${num(heard.from - opened(clip).from)}:duration=${num(heard.to - heard.from)},`
+    : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:a]${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
 }
+
+/** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */
+export const fitted = (seconds: number, hush = 0) => {
+  const by = num(Math.abs(hush));
+  const head =
+    by === "0" ? "" : hush > 0 ? `,adelay=${by}s:all=1` : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
+  return `${head},apad=whole_dur=${num(seconds)},atrim=duration=${num(seconds)}`;
+};
 
 /**
  * The ffmpeg filter graph that joins `clips` in order, each its own input
@@ -49,7 +54,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
  * clip's sound is silence; an `sdr` clip's picture goes through those filters first. Ends in [v], and [a] if there's sound.
  */
 export function renderGraph(
-  clips: Shaped[],
+  given: Shaped[],
   {
     audio,
     size = "1920x1080",
@@ -80,6 +85,7 @@ export function renderGraph(
     gain?: number;
   },
 ): string {
+  const clips = placed(given, fps);
   const out = split ? "1080x1920" : size;
   // Transitions overlap clips with xfade, which needs every input on one timebase.
   const chained = clips.some((c, i) => i > 0 && c.transition);
@@ -93,19 +99,22 @@ export function renderGraph(
     // framing so it works on the finished size, before fps would repeat frames.
     const rate = clip.effects?.some((e) => e.name === "interpolate")
       ? `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,fps=${fps}`
-      : `fps=${fps}${clip.frames ? `,trim=end_frame=${clip.frames}` : ""}`;
+      : `fps=${fps}`;
+    // Exactly its frames, its last one held if its source has too few (#837).
+    const kept = `tpad=stop_mode=clone:stop=${clip.frames},trim=end_frame=${clip.frames}`;
     const look =
       split || !clip.moves?.length
-        ? `${frame(split ? { from: 0, to: 0 } : clip, size)},${rate}`
-        : `,${rate},${moving(clip, size, fps)}`;
+        ? `${frame(split ? { from: 0, to: 0 } : clip, size)},${rate},${kept}`
+        : `,${rate},${kept},${moving(clip, size, fps)}`;
     const tb = chained ? `,settb=1/${fps}` : "";
     // The input opens the picture's and the sound's stretches together; each takes its own.
-    const start = opened(clip).from;
-    const cut = clip.sound
-      ? `trim=start=${clip.from - start}:duration=${clip.to - clip.from},`
-      : "";
+    // A frame that starts at `to` is the next shot's, and ffmpeg's own -t can let it in. The first
+    // is kept whenever it starts: a screen recording has none while nothing on it moves.
+    const start = clip.from - opened(clip).from;
+    const late = start + clip.to - clip.from - 1e-3;
+    const cut = `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}select='eq(n,0)+lt(t,${num(late)})',`;
     const [width, height] = size.split("x").map(Number) as [number, number];
-    const ctx = { width, height, fps, length: lengthOf(clip), speed: clip.speed ?? 1 };
+    const ctx = { width, height, fps, length: clip.frames / fps, speed: clip.speed ?? 1 };
     const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });
     // A subject mask's video goes through the clip's own speed and framing, so
     // it stays on the person through a crop, a punch-in or a move (#260).
@@ -129,10 +138,10 @@ export function renderGraph(
         ].join(";")
       : `${head}${fx.video ? `,${fx.video}` : ""}${tb}[v${i}]`;
     if (!audio) return v;
-    const heard = clip.sound ?? clip;
+    const heard = (clip.heard.to - clip.heard.from) / fps;
     const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${(heard.to - heard.from) / (clip.speed ?? 1)}[a${i}]`
-      : `${soundOf(clip, i, ctx)}[a${i}]`;
+      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}[a${i}]`
+      : `${soundOf(clip, i, ctx)}${fitted(heard, clip.hush)}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");
@@ -193,7 +202,7 @@ export function renderGraph(
       const skip = Math.max(0, Math.ceil(start * fps));
       return [
         `${label(i)}split[ak${i}][ae${i}]`,
-        `[ae${i}]trim=start=${Math.max(0, start)}:end=${end + 1 / fps},setpts=PTS-${skip / fps}/TB,fps=${fps}[ar${i}]`,
+        `[ae${i}]trim=start=${num(Math.max(0, start))}:end=${num(end + 1 / fps)},setpts=PTS-${skip / fps}/TB,fps=${fps}[ar${i}]`,
         ...pictureSteps(layer.effects ?? [], `[ar${i}]`, `[ag${i}]`, ctx, `a${i}`),
         `[ag${i}]tpad=start=${skip}:stop=1,settb=AVTB,setpts=PTS-${0.5 / fps}/TB[ad${i}]`,
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
@@ -206,7 +215,7 @@ export function renderGraph(
     // Times are rounded to the ms, so a frame less than 1 ms before it isn't hidden (#835).
     const skip = Math.round((trimmed - drawnFrom - 1e-3) * 1e6) / 1e6;
     // At the video's own rate, a frame to spare: `when` ends it. A still comes in at 25 a second.
-    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start + 1 / fps},setpts=PTS-STARTPTS,fps=${fps}`;
+    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${num(end - start + 1 / fps)},setpts=PTS-STARTPTS,fps=${fps}`;
     // Its first frame lands at `start`, and once it runs out the picture underneath shows again.
     // One blank frame after it, or overlay drops its last. AVTB holds the half frame in `start`.
     const placed = `tpad=stop=1,settb=AVTB,setpts=PTS+${start}/TB`;
@@ -234,7 +243,7 @@ export function renderGraph(
         `[ig${i}][ih${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p${label(i + 1)}`,
       ];
     }
-    const since = `(t-${start + 0.5 / fps})`;
+    const since = `(t-${num(start + 0.5 / fps)})`;
     const at = box?.path?.length
       ? `x='${along(box.path, "x", since, W)}':y='${along(box.path, "y", since, H)}':`
       : box
@@ -249,7 +258,7 @@ export function renderGraph(
   const burnt = burn
     ? [`[laid]subtitles=filename=${CAPTIONS}:force_style='Alignment=2,MarginV=${margin}'[v]`]
     : [];
-  const { length } = timeline(clips);
+  const length = framesOf(clips) / fps;
   return [
     ...parts,
     joined,
@@ -271,30 +280,33 @@ export function renderGraph(
 /**
  * The clips [v0], [v1], … joined one after another into [joined], and their
  * sounds [a0], [a1], … into [speech]: by concat, or by xfade and acrossfade
- * where a clip comes in with a transition, starting that long before the
- * clip ahead of it ends. Picture and sound are joined apart, since a J or L
+ * where a clip comes in with a transition, starting where it's placed, before
+ * the clip ahead of it ends. Picture and sound are joined apart, since a J or L
  * cut makes a clip's sound longer or shorter than its picture.
  */
-function chain(clips: Clip[], audio: boolean, fps: number): string {
+function chain(clips: (Clip & Placed)[], audio: boolean, fps: number): string {
   const steps: string[] = [];
   let [v, a] = ["[v0]", "[a0]"];
-  let length = lengthOf(clips[0] as Clip);
+  const first = (clips[0] as Placed).at;
   clips.slice(1).forEach((c, k) => {
     const i = k + 1;
+    const before = clips[k] as Placed;
+    // How many frames of each overlap: none if the transition is shorter than half a frame.
+    const seen = before.at + before.frames - c.at;
+    const heard = before.heard.to - c.heard.from;
     const last = i === clips.length - 1;
     const [nv, na] = last ? ["[joined]", "[speech]"] : [`[jv${i}]`, `[ja${i}]`];
     const t = c.transition;
-    if (t) {
+    steps.push(
+      t && seen > 0
+        ? `${v}[v${i}]xfade=transition=${t.type}:duration=${seen / fps}:offset=${((c.at - first) / fps).toFixed(6)}${nv}`
+        : // concat's timebase isn't xfade's: set it back.
+          `${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`,
+    );
+    if (audio) {
       steps.push(
-        `${v}[v${i}]xfade=transition=${t.type}:duration=${t.duration}:offset=${(length - t.duration).toFixed(6)}${nv}`,
+        `${a}[a${i}]${t && heard > 0 ? `acrossfade=d=${heard / fps}` : "concat=n=2:v=0:a=1"}${na}`,
       );
-      if (audio) steps.push(`${a}[a${i}]acrossfade=d=${t.duration}${na}`);
-      length += lengthOf(c) - t.duration;
-    } else {
-      // concat's timebase isn't xfade's: set it back.
-      steps.push(`${v}[v${i}]concat=n=2:v=1:a=0,settb=1/${fps}${nv}`);
-      if (audio) steps.push(`${a}[a${i}]concat=n=2:v=0:a=1${na}`);
-      length += lengthOf(c);
     }
     [v, a] = [nv, na];
   });

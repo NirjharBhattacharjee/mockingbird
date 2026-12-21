@@ -1,10 +1,18 @@
 import { expect, test } from "bun:test";
-import { seekClips } from "../src/render/camera.ts";
-import { renderGraph, soundOf } from "../src/render/graph.ts";
+import { num, seekClips } from "../src/render/camera.ts";
+import { fitted, renderGraph, soundOf } from "../src/render/graph.ts";
 
 /** A crop to the whole of a 16:9 picture: what framing a clip to 16:9 does without a zoom. */
 const FULL =
   "crop=w='floor(min(iw,ih*16/9)/1/2)*2':h='floor(min(ih,iw*9/16)/1/2)*2':x='clip(0.5*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)'";
+
+/** A clip's own frames, none that starts at its end, `seconds` into it. */
+const own = (seconds: number) => `select='eq(n,0)+lt(t,${seconds - 1e-3})',`;
+/** Exactly `frames` of them at 30 a second, the last held if there are too few (#837). */
+const at30 = (frames: number) =>
+  `fps=30,tpad=stop_mode=clone:stop=${frames},trim=end_frame=${frames}`;
+/** Its sound exactly as long. */
+const fit = (seconds: number) => `apad=whole_dur=${seconds},atrim=duration=${seconds}`;
 
 test("the render graph keeps each clip in order and joins them", () => {
   expect(
@@ -17,10 +25,10 @@ test("the render graph keeps each clip in order and joins them", () => {
     ),
   ).toBe(
     // Each clip framed to the picture's shape (all of a 16:9 source), its size and rate.
-    `[0:v]setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1920:1080,setsar=1,fps=30[v0];` +
-      "[0:a]asetpts=PTS-STARTPTS[a0];" +
-      `[1:v]setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1920:1080,setsar=1,fps=30[v1];` +
-      "[1:a]asetpts=PTS-STARTPTS[a1];" +
+    `[0:v]${own(1.5)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1920:1080,setsar=1,${at30(45)}[v0];` +
+      `[0:a]asetpts=PTS-STARTPTS,${fit(1.5)}[a0];` +
+      `[1:v]${own(2)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1920:1080,setsar=1,${at30(60)}[v1];` +
+      `[1:a]asetpts=PTS-STARTPTS,${fit(2)}[a1];` +
       "[v0][a0][v1][a1]concat=n=2:v=1:a=1[joined][speech];[joined]null[v];" +
       "[speech]atrim=duration=3.5[a]",
   );
@@ -35,9 +43,9 @@ test("the render graph crops to 9:16, draws captions, and works without sound", 
   });
   expect(graph).not.toContain("[0:a]");
   expect(graph).toBe(
-    "[0:v]setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1," +
+    `[0:v]${own(5)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,` +
       "crop=w='floor(min(iw,ih*9/16)/1/2)*2':h='floor(min(ih,iw*16/9)/1/2)*2'" +
-      ":x='clip(0.5*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,fps=30[v0];" +
+      `:x='clip(0.5*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,${at30(150)}[v0];` +
       "[v0]concat=n=1:v=1:a=0[joined];[joined]null[laid];" +
       "[laid]subtitles=filename=captions.srt:force_style='Alignment=2,MarginV=76'[v]",
   );
@@ -53,10 +61,10 @@ test("each clip is framed around its focus, punched in by its zoom", () => {
   );
   // Both get square pixels and the picture's shape; the zoomed clip a smaller window of it.
   expect(graph).toStartWith(
-    `[0:v]setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1280:720,setsar=1,fps=30[v0];`,
+    `[0:v]${own(2)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1280:720,setsar=1,${at30(60)}[v0];`,
   );
   expect(graph).toContain(
-    "crop=w='floor(min(iw,ih*16/9)/1.2/2)*2':h='floor(min(ih,iw*9/16)/1.2/2)*2':x='clip(0.3*iw-ow/2,0,iw-ow)':y='clip(0.4*ih-oh/2,0,ih-oh)',scale=1280:720,setsar=1,fps=30[v1]",
+    `crop=w='floor(min(iw,ih*16/9)/1.2/2)*2':h='floor(min(ih,iw*9/16)/1.2/2)*2':x='clip(0.3*iw-ow/2,0,iw-ow)':y='clip(0.4*ih-oh/2,0,ih-oh)',scale=1280:720,setsar=1,${at30(60)}[v1]`,
   );
 });
 
@@ -69,14 +77,14 @@ test("a project's clips from different sources are framed to one size and rate, 
     { audio: true, size: "1080x1920", fps: 30 },
   );
   expect(graph).toStartWith(
-    "[0:v]setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1," +
+    `[0:v]${own(2)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,` +
       "crop=w='floor(min(iw,ih*9/16)/1/2)*2':h='floor(min(ih,iw*16/9)/1/2)*2'" +
-      ":x='clip(0.5*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,fps=30[v0];" +
-      "[0:a]asetpts=PTS-STARTPTS[a0];",
+      `:x='clip(0.5*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,${at30(60)}[v0];` +
+      `[0:a]asetpts=PTS-STARTPTS,${fit(2)}[a0];`,
   );
   expect(graph).toContain(
     "crop=w='floor(min(iw,ih*9/16)/1.5/2)*2':h='floor(min(ih,iw*16/9)/1.5/2)*2'" +
-      ":x='clip(0.3*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,fps=30[v1];" +
+      `:x='clip(0.3*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,${at30(90)}[v1];` +
       "aevalsrc=0:c=stereo:s=48000:d=3[a1];",
   );
   expect(seekClips("/x.mp4", [{ from: 1, to: 2, path: "/phone.mov" }])).toEqual([
@@ -100,8 +108,8 @@ test("an HDR clip is brought to SDR before anything else, HDR b-roll too (#252)"
       ],
     },
   );
-  expect(graph).toStartWith("[0:v]lut3d=file=/hlg.cube,setpts=PTS-STARTPTS,");
-  expect(graph).toContain("[1:v]setpts=PTS-STARTPTS,");
+  expect(graph).toStartWith(`[0:v]lut3d=file=/hlg.cube,${own(2)}setpts=PTS-STARTPTS,`);
+  expect(graph).toContain(`[1:v]${own(2)}setpts=PTS-STARTPTS,`);
   // HDR b-roll is converted before it's trimmed and scaled; a plain insert isn't.
   expect(graph).toContain("[2:v]lut3d=file=/hlg.cube,trim=duration=1.0");
   expect(graph).toContain("[3:v]trim=duration=0.5");
@@ -121,12 +129,12 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
     ],
     { audio: true, size: "1280x720", fps: 30 },
   );
-  expect(graph).toContain(",fps=30,settb=1/30[v0];");
+  expect(graph).toContain(`,${at30(60)},settb=1/30[v0];`);
   expect(graph).toContain("[v0][v1]xfade=transition=fadeblack:duration=0.5:offset=1.500000[jv1]");
   expect(graph).toContain("[a0][a1]acrossfade=d=0.5[ja1]");
   // The third clip at 2x: half the frames, the sound sped up to match.
-  expect(graph).toContain("[2:v]setpts=PTS-STARTPTS,setpts=PTS/2,");
-  expect(graph).toContain("[2:a]asetpts=PTS-STARTPTS,atempo=2[a2]");
+  expect(graph).toContain(`[2:v]${own(2)}setpts=PTS-STARTPTS,setpts=PTS/2,`);
+  expect(graph).toContain(`[2:a]asetpts=PTS-STARTPTS,atempo=2,${fit(1)}[a2]`);
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
     "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[ja1][a2]concat=n=2:v=0:a=1[speech]",
@@ -146,9 +154,9 @@ test("a J cut opens the clip early enough for its sound, and joins picture and s
     ...["-hwaccel", "auto", "-ss", "19.5", "-t", "4.5", "-i", "/b.mp4"],
   ]);
   const graph = renderGraph(clips, { audio: true, size: "640x360", fps: 30 });
-  expect(graph).toContain("[1:v]trim=start=0.5:duration=4,setpts=PTS-STARTPTS,");
-  expect(graph).toContain("[1:a]atrim=start=0:duration=4.5,asetpts=PTS-STARTPTS[a1]");
-  expect(graph).toContain("[0:a]atrim=start=0:duration=3,asetpts=PTS-STARTPTS[a0]");
+  expect(graph).toContain(`[1:v]trim=start=0.5,${own(4.5)}setpts=PTS-STARTPTS,`);
+  expect(graph).toContain(`[1:a]atrim=start=0:duration=4.5,asetpts=PTS-STARTPTS,${fit(4.5)}[a1]`);
+  expect(graph).toContain(`[0:a]atrim=start=0:duration=3,asetpts=PTS-STARTPTS,${fit(3)}[a0]`);
   expect(graph).toContain("[v0][v1]concat=n=2:v=1:a=0[joined];[a0][a1]concat=n=2:v=0:a=1[speech]");
 });
 
@@ -279,4 +287,13 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
     "[0:a]atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB",
   );
+});
+
+test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
+  // A piece's start, 0 but for float error.
+  expect(fitted(1, 1.7763568394002505e-15)).toBe(",apad=whole_dur=1,atrim=duration=1");
+  expect(fitted(0.4, -1 / 60)).toBe(
+    ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,atrim=duration=0.4",
+  );
+  expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
 });

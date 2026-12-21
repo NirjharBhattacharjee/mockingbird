@@ -1,13 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CaptionStyle, type Cue, drawCaptions, hanOrder, lineOf } from "@mockingbird/captions";
@@ -15,57 +7,57 @@ import { noNetwork } from "@mockingbird/motion/sandbox";
 import { captionFonts, unloaded } from "../captions/burn.ts";
 import { fineClock } from "../clock.ts";
 import type { Effect } from "../effects/catalog.ts";
-import { type Grid, probe } from "../inspect/probe.ts";
+import type { Grid } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
 import { sameSound } from "./batch.ts";
-import { onFrames, seekClips, timeline } from "./camera.ts";
+import { frameAt, seekClips } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { outputFor } from "./output.ts";
 import { inPieces } from "./pieces.ts";
+import { framesOf, type Placed } from "./place.ts";
 import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
-import { ffmpeg, graphFile } from "./run.ts";
+import { ffmpeg, graphFile, spawn } from "./run.ts";
 import { ENGINE, lineCache, segments } from "./segments.ts";
 import { fontStamps, stamp, stampFiles } from "./stamp.ts";
-import type { Area, Insert, Look, Shaped, Text } from "./types.ts";
+import type { Area, Insert, Shaped, Text } from "./types.ts";
 
 /** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
 export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
 
 /**
- * How long a cached segment runs: from the `.seconds` file beside it, or
- * probed and written there for next time, as for a segment cached before
- * the file was kept (#329).
+ * What's wrong with a segment's length, or undefined if it has exactly its
+ * `frames` and, with `audio`, as much sound. What comes after it is placed by
+ * those and not by the file, so a wrong one would shift it all (#837).
  */
-async function segmentSeconds(file: string): Promise<number> {
-  const kept = file.replace(/\.mkv$/, ".seconds");
-  const stored = existsSync(kept) ? Number(readFileSync(kept, "utf8")) : Number.NaN;
-  if (Number.isFinite(stored) && stored > 0) return stored;
-  const { seconds } = await probe(file, { grid: false });
-  // Its own temp name then a rename, as the .mkv is, so a reader never sees half a file.
-  const tmp = `${kept}.${process.pid}-${randomUUID()}.part`;
-  writeFileSync(tmp, String(seconds));
-  renameSync(tmp, kept);
-  return seconds;
-}
-
-/**
- * An insert as a segment starting at `t0` shows it: the frames before that
- * are hidden, as a trim hides them, so its picture, moves and path go on from
- * where the segment before left them.
- */
-function playOn<T extends { start: number; end: number } & Look>(x: T, t0: number, fps: number): T {
-  const hidden = Math.round((t0 - onFrames(x, fps).start) * fps - 0.5) / fps;
-  if (hidden <= 0) return x;
-  const path = x.box?.path?.map((p) => ({ ...p, at: p.at - hidden }));
-  return {
-    ...x,
-    trimmed: (x.trimmed ?? 0) + hidden,
-    ...(x.box && path && { box: { ...x.box, path } }),
-  };
+export async function misfit(file: string, frames: number, fps: number, audio: boolean) {
+  const proc = spawn(
+    [
+      ...["ffprobe", "-v", "error", "-count_packets", "-show_entries"],
+      ...["stream=codec_type,nb_read_packets:stream_tags=DURATION", "-of", "json", file],
+    ],
+    { stderr: "ignore" },
+  );
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return "it can't be read";
+  type Stream = { codec_type: string; nb_read_packets?: string; tags?: { DURATION?: string } };
+  const streams: Stream[] = JSON.parse(out).streams ?? [];
+  const got = Number(streams.find((s) => s.codec_type === "video")?.nb_read_packets ?? 0);
+  if (got !== frames) return `it has ${got} frames, not ${frames}`;
+  if (!audio) return undefined;
+  // "00:00:10.033000000"
+  const [h = 0, m = 0, s = 0] = (
+    streams.find((s) => s.codec_type === "audio")?.tags?.DURATION ?? ""
+  )
+    .split(":")
+    .map(Number);
+  const heard = h * 3600 + m * 60 + s;
+  return Math.abs(heard - frames / fps) < 3e-3
+    ? undefined
+    : `it has ${heard.toFixed(3)} s of sound, not ${(frames / fps).toFixed(3)}`;
 }
 
 /** A draft's picture: the finished one at half the size, captions and all. */
@@ -78,31 +70,13 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  * so an edit renders again only the segments it touches. The segments are
  * joined without encoding again, then the sounds are mixed and levelled over
  * the whole video. Undefined, having made nothing, if the captions or texts
- * can't be drawn as pictures here: render's own way handles those.
+ * can't be drawn as pictures here, or a segment comes out the wrong length:
+ * render's own way handles those.
  */
 export async function segmented(
   path: string,
-  whole: Shaped[],
-  {
-    audio,
-    size,
-    fps,
-    split,
-    cues,
-    captionsY,
-    style,
-    texts,
-    inserts,
-    adjust,
-    sounds,
-    out,
-    named,
-    kind,
-    draft = false,
-    language: spoken,
-    progress,
-    grid,
-  }: {
+  whole: (Shaped & Placed)[],
+  options: {
     progress?: Fraction;
     /** Where a clip's source has its frames, to cut it in pieces. */
     grid?: (c: Shaped) => Grid | undefined;
@@ -124,8 +98,40 @@ export async function segmented(
     kind: string;
     /** Each segment encoded as a draft is, at half the size. */
     draft?: boolean;
+    /** What finds a file of the wrong length (a test passes its own), and if damaged ones are being redrawn. */
+    check?: typeof misfit;
+    again?: boolean;
   },
 ): Promise<string | undefined> {
+  const {
+    audio,
+    size,
+    fps,
+    split,
+    cues,
+    captionsY,
+    style,
+    texts,
+    inserts,
+    adjust,
+    sounds,
+    out,
+    named,
+    kind,
+    draft = false,
+    language: spoken,
+    progress: given,
+    grid,
+    check = misfit,
+    again = false,
+  } = options;
+  let reached = 0;
+  const progress =
+    given &&
+    ((f: number) => {
+      reached = Math.max(reached, f);
+      given(reached);
+    });
   const clips = inPieces(whole, fps, grid ?? (() => undefined));
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
@@ -158,33 +164,33 @@ export async function segmented(
     ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
-    const { starts, length } = timeline(clips);
+    const length = framesOf(clips) / fps;
     const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
     const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
     mkdirSync(cache, { recursive: true });
     // A segment never cuts through an insert or an adjustment layer.
-    const runs = segments(clips, [...inserts, ...adjust]);
+    const runs = segments(clips, [...inserts, ...adjust], fps);
     // ponytail: one segment at a time, since each is timed from the ones before; a first render is ~10% slower than one pass. Render the segments with nothing over them in parallel if that matters.
     const files: string[] = [];
+    const counts: number[] = [];
     let reused = 0;
-    // Where this segment starts in the joined video: concat puts each file after
-    // the ones before by their length, sound included, which rounding to whole
-    // frames leaves a little off the timeline's time.
-    let t0 = 0;
     for (const [a, b] of runs) {
-      const part = clips.slice(a, b);
-      const t1 = t0 + (b < clips.length ? (starts[b] as number) : length) - (starts[a] as number);
-      // What lies over this segment, timed from its first frame; a frame to spare at its end.
-      // Its frames are the whole video's, found before t0, a little off a frame, is taken away.
+      const from = (clips[a] as Placed).at;
+      // Placed from the segment's own start, so one that only moved keeps its key.
+      const part = clips.slice(a, b).map(({ at, heard, ...c }) => ({
+        ...{ ...c, at: at - from },
+        heard: { from: heard.from - from, to: heard.to - from },
+      }));
+      const frames = framesOf(part);
+      // What lies over this segment, by the whole video's frames, counted from its first.
       const over = <T extends { start: number; end: number }>(xs: T[]) =>
-        xs
-          .map((x) => onFrames(x, fps))
-          .filter((x) => x.start < t1 + 1 / fps && x.end > t0)
-          .map((x) => ({ ...x, start: Math.max(0, x.start - t0), end: x.end - t0 }));
+        xs.flatMap((x) => {
+          const [start, end] = [frameAt(x.start, fps) - from, frameAt(x.end, fps) - from];
+          if (start >= frames || end <= 0) return [];
+          return [{ ...x, start: Math.max(0, start) / fps, end: end / fps }];
+        });
       const laid = over(layers);
-      // segments() keeps an insert in one piece by the timeline's times, but the frames can fall a
-      // little off those. One that began before this segment plays on here, not from its start.
-      const shown = over(put.map((x) => playOn(x, t0, fps)));
+      const shown = over(put);
       const adjusting = over(adjusted);
       const key = createHash("sha256")
         .update(
@@ -220,10 +226,10 @@ export async function segmented(
         .slice(0, 32);
       const file = join(cache, `${key}.mkv`);
       files.push(file);
+      counts.push(frames);
       if (hit(file)) {
         reused++;
-        t0 += await segmentSeconds(file);
-        encoded(t0);
+        encoded((from + frames) / fps);
         continue;
       }
       // Its own temp name, so two renders of the same segment don't write one file.
@@ -254,19 +260,30 @@ export async function segmented(
             ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
           ],
           `render clips ${a + 1}-${b} of ${named}`,
-          (s) => encoded(t0 + s),
+          (s) => encoded(from / fps + s),
         );
+        const why = await check(tmp, frames, fps, audio);
+        if (why) {
+          console.error(
+            `clips ${a + 1}-${b} of ${named} came out wrong (${why}): rendering in one pass`,
+          );
+          return undefined;
+        }
         renameSync(tmp, file);
       } finally {
         rmSync(tmp, { force: true });
       }
-      t0 += await segmentSeconds(file);
     }
     const list = join(dir, "segments.txt");
     // Each segment has its own clips' sound format. Converted here, not in the cache: a stereo clip
     // added to a mono project then redraws no picture, and a file is only written again (#836).
     const ready = audio ? await sameSound(files, dir) : files;
-    writeFileSync(list, ready.map((f) => `file '${f.replaceAll("'", "'\\''")}'`).join("\n"));
+    // Each one's real length: a file's own is rounded to the millisecond, and that would add up (#837).
+    const entries = ready.flatMap((f, i) => [
+      `file '${f.replaceAll("'", "'\\''")}'`,
+      `duration ${((counts[i] as number) / fps).toFixed(6)}`,
+    ]);
+    writeFileSync(list, entries.join("\n"));
     const joined = join(dir, "joined.mkv");
     await ffmpeg(
       ["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined],
@@ -274,6 +291,25 @@ export async function segmented(
     );
     // The converted copies aren't needed now, and a long edit's can come to hundreds of MB.
     for (const f of ready) if (!files.includes(f)) rmSync(f, { force: true });
+    // Each was checked when it was made, so a wrong one was changed in the cache since.
+    if (await check(joined, framesOf(clips), fps, audio)) {
+      const damaged: string[] = [];
+      for (const [i, file] of files.entries()) {
+        if (!(await check(file, counts[i] as number, fps, audio))) continue;
+        rmSync(file, { force: true });
+        damaged.push(file);
+      }
+      if (damaged.length && !again) {
+        console.error(
+          `${damaged.length} of ${named}'s cached segments had changed: drawing them again`,
+        );
+        // Progress carries on from where it got to, not from 0.
+        const on = progress && ((f: number) => progress(Math.max(reached, f)));
+        return await segmented(path, whole, { ...options, progress: on, again: true });
+      }
+      console.error(`${named}'s segments joined to the wrong length: rendering in one pass`);
+      return undefined;
+    }
     // Then the sound mixed and levelled: ~1 s of a 75 s draft.
     const finish = part(progress, ENCODING, 1);
     finish?.(0.2);
@@ -306,7 +342,7 @@ export async function segmented(
     }
     made = true;
     const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock(t0 * 1000)})${loud}, ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
+    return `${target} (${fineClock(length * 1000)})${loud}, ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
   } finally {
     if (!made && target) rmSync(target, { force: true });
     rmSync(dir, { recursive: true, force: true });

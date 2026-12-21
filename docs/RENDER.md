@@ -66,20 +66,35 @@ x264 stream with an IDR forced at each piece, split there with the segment
 muxer. x264 numbers its parameter sets 1 (`sps-id=1`), so they never
 overwrite the source's 0 where pieces meet. ffmpeg and AVFoundation both
 decode every frame. The sound is cut to the same whole frames, mixed and
-levelled as before. Each piece's frame count is checked, and any failure
+levelled as before. A clip whose last frame runs past its `to` holds the one before. Each piece's frame count is checked, and any failure
 falls back to encoding everything. Copies come from the first clip's source
 only. On the v2 edit (96 clips averaging 4 s, keyframes every 1.95 s), 57%
 of frames are copied: 72.5 to 90.9 s became 49.7 to 51.5 s on a loaded M3.
 Ten 35 s clips from the same recording went from 57.4 s to 12.4 s.
 Copied frames are bit-identical to the source.
 
+**Whole frames (#837).** A cut can be at any millisecond, but a picture only
+changes on a frame. `place` in `render/place.ts` puts every clip on whole
+frames once, before any kind of render starts, and each one then takes its
+clips' `at`, `frames` and `heard` from that. A cut goes to the frame nearest its
+time on the timeline (`frameAt` in `render/camera.ts`, half way going to the
+later one), so it's never more than half a frame off, however many clips come
+before it. Rounding each clip's length instead let picture and sound drift
+apart, by 12 frames in 60 clips. Layers use the same function, and one that
+starts or ends on a cut, to the millisecond, goes to the cut's frame (`onCuts`).
+A clip shows no frame and plays no sound from outside its `from` and `to`:
+where rounding makes it longer, by half a frame at most at each end, its last frame is held
+and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
+sound isn't stretched, and captions stay on the timeline's times, so at normal
+speed a word is within half a frame of its caption.
+
 **Segment cache (#165).** A project's render (`segmented` in `render/segmented.ts`) is
 cut into segments of whole clips: one ends at the first clip edge once it's
 10 s long or holds `CLIPS_PER_PASS` clips, but never where a transition
 joins two clips or an insert plays across the edge (`segments`). Each
 segment is rendered on its own with its part of the captions and texts over
-it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` with its length
-in `<key>.seconds` in `~/.mockingbird/cache/segments/`. Its sound has its own clips'
+it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` in
+`~/.mockingbird/cache/segments/`. Its sound has its own clips'
 sample rate and channels. Where segments differ, those below the highest of each are
 written again for the join, picture copied, and the cached files stay as they are (`sameSound`, #836):
 with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of them. The key is made of its clips (each
@@ -87,19 +102,22 @@ source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
 `effects/{catalog,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`,
-`render/{batch,camera,copy,cut,duck,graph,mix,overlays,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
+`render/{batch,camera,copy,cut,duck,graph,mix,overlays,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
-concat demuxer without encoding again. A segment's overlays are timed from
-where concat puts it, the lengths of the segments before it, not the
-timeline's time. What lies over the cut (captions, texts, inserts, adjustment
+concat demuxer without encoding again. A segment starts at its first clip's
+frame, and its length is its frames, not its file's length: an .mkv rounds
+that to the millisecond, which added up. So each new segment's frames and sound are
+counted before it's kept, and the joined file's again. A new segment or a
+join of the wrong length is logged, and the render goes on in one pass
+instead. A cached segment that has changed since is removed and drawn again
+in the same render. What lies over the cut (captions, texts, inserts, adjustment
 layers) covers whole frames, the same ones in every kind of render: from the
-first frame at or after its start up to the first at or after its end. `onFrames` in
+frame nearest its start up to the one nearest its end. `onFrames` in
 `render/camera.ts` puts each edge half way between two frames, where a
-rounded time can't move it to the next one (#835). An insert whose first frames fall
-in the segment before plays on from there. The sounds are then mixed under the joined speech, and the
+rounded time can't move it to the next one (#835). The sounds are then mixed under the joined speech, and the
 loudness is levelled over the whole video, as before. A project with nothing
 drawn over it and every clip as recorded keeps #166's stream copy instead,
-since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim renders only that clip's segment again; on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and each piece is capped at its frame count, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says, a tick of its 1/600 s clock off at most: `probe` reads such a file's frame times once (kept in `cache/grids/`), and if every one is within a quarter frame of its place, one to a place, none missing, its rate is 30 and it's cut too (#622). A file the engine just wrote, probed only for its length, isn't read (#626). One missing frame where a piece starts moves every frame after it, so a screen recording, which drops frames when nothing moves, renders whole. A clip too short to cut keeps the frames its pieces would have, and a last piece that would come up a frame short of the whole reads its picture a frame past `to`, its sound still ending there, so a trim doesn't decide whether a clip is cut. Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
+since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim of whole frames renders only that clip's segment again (one of part of a frame moves where later cuts round, and in a simulated 60-clip edit redrew 7 to 10 of 24 segments, #837); on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and the pieces' frames add up to the clip's, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says, a tick of its 1/600 s clock off at most: `probe` reads such a file's frame times once (kept in `cache/grids/`), and if every one is within a quarter frame of its place, one to a place, none missing, its rate is 30 and it's cut too (#622). A file the engine just wrote, probed only for its length, isn't read (#626). One missing frame where a piece starts moves every frame after it, so a screen recording, which drops frames when nothing moves, renders whole. Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
 
 Measured on a loaded M3 (load 5 to 10) with the v2 edit (96 clips, 389 s
 of 1080p60) and four texts:

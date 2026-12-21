@@ -85,7 +85,7 @@ test.skipIf(!Bun.which("ffmpeg"))(
   },
 );
 
-test("a layer covers the frames from its start up to its end, its edges half way between frames (#835)", () => {
+test("a layer covers whole frames, its edges half way between them (#835), each at its nearest (#837)", () => {
   const frames = (start: number, end: number, fps: number) => {
     const on = onFrames({ start, end }, fps);
     // Doing it again, or a few milliseconds of drift, changes nothing.
@@ -97,7 +97,7 @@ test("a layer covers the frames from its start up to its end, its edges half way
     // A project's times are rounded to the millisecond, up as often as down.
     const ms = (t: number) => Math.round(t * 1000) / 1000;
     expect(frames(ms(2 / fps), ms(1801 / fps), fps)).toEqual([2, 1801]);
-    // Off a frame, it starts at the next one, and keeps one it ends inside.
-    expect(frames(10.3 / fps, 20.3 / fps, fps)).toEqual([11, 21]);
+    // Off a frame, each edge goes to the nearest, as a cut does.
+    expect(frames(10.3 / fps, 20.6 / fps, fps)).toEqual([10, 21]);
   }
 });
