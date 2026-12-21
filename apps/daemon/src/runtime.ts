@@ -124,9 +124,21 @@ export function savedSettings(keys: string[], home = mockingbirdHome()): (string
 export const savedSetting = (key: string, home = mockingbirdHome()) =>
   savedSettings([key], home)[0];
 
-/** `~/.mockingbird`, or MOCKINGBIRD_HOME: models and data.db. */
-export const mockingbirdHome = (env = process.env) =>
-  env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird");
+/**
+ * `~/.mockingbird`, or MOCKINGBIRD_HOME: models and data.db. Under a test
+ * runner (Bun sets NODE_ENV=test) it refuses the default: the root bunfig.toml
+ * preload sets MOCKINGBIRD_HOME, and `bun test` run from a package's folder
+ * skips it (#841). Engines a test starts inherit both variables.
+ */
+export const mockingbirdHome = (env = process.env) => {
+  if (env.MOCKINGBIRD_HOME) return env.MOCKINGBIRD_HOME;
+  if (env.NODE_ENV === "test") {
+    throw new Error(
+      "A test is about to use the real ~/.mockingbird. Run `bun test` from the repo root, whose bunfig.toml gives tests a throwaway home, or set MOCKINGBIRD_HOME.",
+    );
+  }
+  return join(homedir(), ".mockingbird");
+};
 
 /**
  * The languages Whisper knows: the code it takes, and the name its replies
