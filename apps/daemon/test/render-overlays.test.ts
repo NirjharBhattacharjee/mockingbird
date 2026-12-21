@@ -1,0 +1,95 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { overlays } from "../src/render/overlays.ts";
+
+/** A page to lay as an overlay, in a home of its own, with a Chrome that never starts. */
+async function withPage(run: (page: string, dir: string) => Promise<void>) {
+  const dir = mkdtempSync(join(tmpdir(), "mb-page-trimmed-"));
+  const [saved, chrome] = [process.env.MOCKINGBIRD_HOME, process.env.MOCKINGBIRD_CHROME];
+  process.env.MOCKINGBIRD_HOME = join(dir, "home");
+  // Any program that runs: the draw below never starts it.
+  process.env.MOCKINGBIRD_CHROME = process.execPath;
+  try {
+    const page = join(dir, "card.html");
+    writeFileSync(page, "<body></body>");
+    await run(page, dir);
+  } finally {
+    if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+    else process.env.MOCKINGBIRD_HOME = saved;
+    if (chrome === undefined) delete process.env.MOCKINGBIRD_CHROME;
+    else process.env.MOCKINGBIRD_CHROME = chrome;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there, its sounds moved (#649)", () =>
+  withPage(async (page, dir) => {
+    const [early, late] = [join(dir, "early.wav"), join(dir, "late.wav")];
+    for (const f of [early, late]) writeFileSync(f, "");
+    // Stands in for Chrome: says what it was asked to draw, makes the file, lists two sounds.
+    const asked: Record<string, unknown>[] = [];
+    const draw = async (options: object) => {
+      asked.push(options as Record<string, unknown>);
+      writeFileSync(String((options as { out: string }).out), "");
+      const sounds = [
+        { path: early, at: 0.5 },
+        { path: late, at: 2 },
+      ];
+      return `${JSON.stringify({ frames: 90, sounds })}\n`;
+    };
+    const insert = { path: page, from: 2, to: 4, trimmed: 1 };
+    const laid = await overlays([insert], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    // Stepped from its start, as its state may depend on every frame; captured from 1 s in.
+    expect(asked[0]).toMatchObject({ duration: 3, start: 1 });
+    expect(laid.inserts).toEqual([{ ...insert, path: expect.any(String), drawnFrom: 1 }]);
+    expect(laid.sounds).toMatchObject([
+      { path: early, at: 2, skip: 0.5 },
+      { path: late, at: 3 },
+    ]);
+    expect(laid.sounds[1]).not.toHaveProperty("skip");
+    // No frame time between 2.01 s and 2.02 s into the page: it isn't drawn or laid.
+    const sliver = { path: page, from: 2, to: 2.01, trimmed: 2.01 };
+    const none = await overlays([sliver], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    expect(none).toEqual({ inserts: [], sounds: [] });
+    expect(asked).toHaveLength(1);
+  }));
+
+test("a trimmed page insert with one frame time on screen draws that frame (#654)", () =>
+  withPage(async (page) => {
+    for (const [fps, trimmed, shown, none] of [
+      [24, 0.043, 0.057, 0.039],
+      [30, 0.034, 0.049, 0.03],
+      [60, 0.017, 0.023, 0.015],
+    ] as const) {
+      const frames: number[] = [];
+      // Counts its frames as renderHtml does, which throws when there are none to capture.
+      const draw = async (options: object) => {
+        const o = options as { out: string; duration: number; start: number; fps: number };
+        frames.push(Math.round(o.duration * o.fps) - Math.ceil(o.start * o.fps - 1e-6));
+        writeFileSync(o.out, "");
+        return "{}\n";
+      };
+      const look = { size: "320x180", fps };
+      const insert = { path: page, from: 2, to: 2 + shown, trimmed };
+      const laid = await overlays([insert], look, () => {}, undefined, draw);
+      expect(laid.inserts).toHaveLength(1);
+      expect(frames).toEqual([1]);
+      // Ending before the next frame time, it has nothing to draw.
+      const between = { ...insert, to: 2 + none };
+      const left = await overlays([between], look, () => {}, undefined, draw);
+      expect(left.inserts).toEqual([]);
+      expect(frames).toEqual([1]);
+    }
+    // Rounded to the millisecond its end would reach 1/60 s; unrounded it stops short of it.
+    const short = { path: page, from: 0, to: 0.0155, trimmed: 0.001 };
+    const kept = await overlays(
+      [short],
+      { size: "320x180", fps: 60 },
+      () => {},
+      undefined,
+      async () => "{}\n",
+    );
+    expect(kept.inserts).toEqual([]);
+  }));

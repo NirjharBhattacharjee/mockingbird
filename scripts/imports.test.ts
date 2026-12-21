@@ -37,10 +37,8 @@ test("only the frozen list imports mcp.ts, and the list only shrinks", () => {
   expect(forbidden(`${D}cli.ts`, `${D}mcp.ts`)).toContain("mcp.ts");
   expect(forbidden(`${D}track.ts`, `${D}mcp.ts`)).toContain("mcp.ts");
   expect(forbidden(`${D}track.ts`, `${D}cli.ts`)).toContain("entry point");
-  const errors = check(new Map([[`${D}mcp/tools.ts`, 'import { motion } from "../mcp.ts";']]));
-  expect(
-    errors.some((e) => e.startsWith("apps/daemon/test/track.test.ts: no longer imports")),
-  ).toBe(true);
+  expect(check(new Map([[`${D}mcp/tools.ts`, 'import { motion } from "../mcp.ts";']]))).toEqual([]);
+  expect(check(new Map())[0]).toStartWith(`${D}mcp/tools.ts: no longer imports`);
 });
 
 test("a folder that isn't a domain fails", () => {

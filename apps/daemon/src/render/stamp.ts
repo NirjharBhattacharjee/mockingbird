@@ -108,6 +108,8 @@ export const ENGINE_CODE = [
   "duck.ts",
   "graph.ts",
   "mix.ts",
+  "overlays.ts",
+  "proxy.ts",
   "segmented.ts",
   "segments.ts",
   "types.ts",
