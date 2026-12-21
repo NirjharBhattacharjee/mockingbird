@@ -205,6 +205,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
       const told = seen.map(([d]) => d);
       // The page before the render, its text drawn before the encoding, the sound after it.
       expect(told[0]).toBe(0.05);
+      // And during the page's capture, frame by frame, not only when it's done (#734).
+      expect(told.filter((d) => d > 0.05 && d < 0.1).length).toBeGreaterThan(0);
       expect(told.some((d) => d > 0.1 && d <= 0.1 + 0.9 * 0.05)).toBe(true);
       expect(told.some((d) => d > 0.1 + 0.9 * 0.9 && d < 1)).toBe(true);
       expect(told.at(-1)).toBe(1);

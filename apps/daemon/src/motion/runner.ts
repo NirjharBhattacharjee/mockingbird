@@ -6,18 +6,21 @@
  * (ARCHITECTURE.md §9) or take the server down with it. Arguments are one
  * JSON object: renderHtml's options plus `script` (the page) and `chrome`;
  * or, with `music`, renderMusic's options, `script` being the generator.
+ * With `reportFrames`, a `FRAME done count` line comes first for each frame captured.
  */
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderHtml, renderMusic } from "@mockingbird/motion";
 import { PLUGIN } from "../guide.ts";
+import { FRAME } from "./frames.ts";
 
 const {
   script,
   chrome,
   music,
   folders: more = [],
+  reportFrames,
   ...options
 } = JSON.parse(process.argv[2] ?? "{}");
 // The page reads files only from its own folder, its fonts' and the plugin's kit, styles and generators (#312).
@@ -52,6 +55,7 @@ try {
   let sounds: unknown[] = [];
   const warnings: string[] = [];
   let fonts: string[] = [];
+  let told = 0;
   const frames = await renderHtml(script, {
     ...options,
     chrome,
@@ -64,6 +68,14 @@ try {
     onFonts: (used) => {
       fonts = used;
     },
+    // A line a frame at most ten times a second, and the last: `sandboxed` tells its caller (#734).
+    ...(reportFrames && {
+      onFrame: (done: number, count: number) => {
+        if (done < count && Date.now() - told < 100) return;
+        told = Date.now();
+        console.log(`${FRAME} ${done} ${count}`);
+      },
+    }),
   });
   console.log(JSON.stringify({ frames, sounds, fonts, warnings }));
 } catch (error) {
