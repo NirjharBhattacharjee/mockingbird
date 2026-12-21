@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { type AsrEngine, startWhisperServer } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
+import { callSignal } from "@mockingbird/motion/children";
 import { detectSpeech, SileroVad, type SpeechSegment } from "@mockingbird/vad";
 import { asrChoice, englishOnly, mockingbirdHome, requireFile, SETUP_HINT } from "../runtime.ts";
 import { type PullDeps, pullFiles } from "./download.ts";
@@ -141,6 +142,8 @@ export async function startEngines(
     );
   }
   const vad = await SileroVad.load(vadModel);
+  // A cancelled call stops its whisper-server, its requests and its VAD scan (#787).
+  const signal = callSignal();
   try {
     const whisper = await startWhisperServer({
       binary: findWhisperServer(env) ?? "whisper-server",
@@ -149,10 +152,11 @@ export async function startEngines(
       language,
       readyTimeoutMs: 60_000,
       dtw,
+      signal,
     });
     return {
       model: whisperModel,
-      detectSpeech: (audio) => detectSpeech(vad, audio),
+      detectSpeech: (audio) => detectSpeech(vad, audio, { signal }),
       asr: whisper.engine,
       close: async () => {
         await whisper.stop();

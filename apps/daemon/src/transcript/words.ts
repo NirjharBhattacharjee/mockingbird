@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { loadAudio, type PcmAudio } from "@mockingbird/audio";
+import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
 import type { Engines } from "../install/whisper.ts";
@@ -118,7 +119,7 @@ export async function silences(
   { from, to }: Span,
   noise = DEFAULT_SILENCE_DB,
 ): Promise<Span[]> {
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(to - from)],
       ...[
@@ -295,7 +296,7 @@ export async function sourceWords(
                 ...(await silences(source, around, choice.silence)),
               ]);
               // Only this stretch decoded: a minute of an 8-hour source isn't 880 MiB of PCM.
-              const piece = await loadAudio(source, around);
+              const piece = await loadAudio(source, { ...around, signal: callSignal() });
               const using = await enginesHere(piece);
               const placed: (Word & { at?: [number, number] })[] = [];
               for await (const c of hear(piece, around.from * 1000, using)) {

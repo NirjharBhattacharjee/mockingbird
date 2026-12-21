@@ -1,5 +1,6 @@
 import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
+import { callSignal } from "@mockingbird/motion/children";
 import { correctionsFor, namesFor } from "@mockingbird/store";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
@@ -218,6 +219,7 @@ export async function transcribe(
   if (to !== undefined && to <= (from ?? 0)) throw await nothing();
   // Only the stretch asked for is decoded: an 8-hour file is about 920 MB of PCM (#332).
   const audio: PcmAudio = await loadAudio(path, {
+    signal: callSignal(),
     ...(from !== undefined && from > 0 ? { from } : {}),
     ...(to === undefined ? {} : { to }),
   });

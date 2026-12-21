@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { spawn } from "@mockingbird/motion/children";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
@@ -53,7 +54,7 @@ export async function probe(
   /** Its frames' grid, for a picture at one rate throughout: see Grid. */
   grid?: Grid;
 }> {
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
@@ -159,7 +160,7 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   } catch {
     // Not read yet.
   }
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
       ...["-show_entries", "packet=pts_time", "-of", "csv=p=0", path],

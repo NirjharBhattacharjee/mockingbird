@@ -8,6 +8,7 @@ import {
   noiseFloor,
   sections,
 } from "@mockingbird/audio";
+import { callSignal, spawn } from "@mockingbird/motion/children";
 import { detectSpeech, SileroVad } from "@mockingbird/vad";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 
@@ -20,7 +21,7 @@ const db = (v: number, unit = "dBFS") =>
 
 /** ebur128's summary of `path` from `from` to `to`: loudness, range, sample and true peak. */
 async function ebur128(path: string, from?: number, to?: number) {
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats"],
       ...(from ? ["-ss", String(from)] : []),
@@ -67,7 +68,7 @@ export async function audioStats(
   const start = from ?? 0;
   const [levels, audio] = await Promise.all([
     ebur128(path, from, to),
-    decodeWithFfmpeg(path, { from, to }),
+    decodeWithFfmpeg(path, { from, to, signal: callSignal() }),
   ]);
   if (!audio.samples.length) throw new Error(`${path} has no sound there.`);
   const seconds = audio.samples.length / audio.sampleRate;
@@ -87,7 +88,9 @@ export async function audioStats(
     try {
       // Padded segments can overlap; merged, no sample counts twice.
       speech = [];
-      for (const { startSample: a, endSample: b } of await detectSpeech(vad, audio)) {
+      for (const { startSample: a, endSample: b } of await detectSpeech(vad, audio, {
+        signal: callSignal(),
+      })) {
         const last = speech.at(-1);
         if (last && a <= last[1]) last[1] = Math.max(last[1], b);
         else speech.push([a, Math.min(b, audio.samples.length)]);

@@ -10,6 +10,9 @@ import { spawn as spawnNode } from "node:child_process";
  */
 const calls = new AsyncLocalStorage<AbortSignal>();
 
+/** The signal of the call this runs in, for code in a package that can't import this one. */
+export const callSignal = (): AbortSignal | undefined => calls.getStore();
+
 /** Runs `run` so that whatever it starts with `spawn` is killed when `signal` aborts. */
 export const cancellable = <T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> =>
   calls.run(signal, run);

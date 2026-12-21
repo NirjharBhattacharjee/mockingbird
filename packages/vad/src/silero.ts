@@ -55,13 +55,21 @@ export type SpeechOptions = {
   minSilenceMs?: number;
   minSpeechMs?: number;
   speechPadMs?: number;
+  /** Stops the scan, rejecting, when it aborts. */
+  signal?: AbortSignal;
 };
 
 export async function detectSpeech(
   vad: SileroVad,
   audio: PcmAudio,
   // 300ms padding matches the capture pre-roll; less clips soft word onsets like "um".
-  { threshold = 0.5, minSilenceMs = 300, minSpeechMs = 150, speechPadMs = 300 }: SpeechOptions = {},
+  {
+    threshold = 0.5,
+    minSilenceMs = 300,
+    minSpeechMs = 150,
+    speechPadMs = 300,
+    signal,
+  }: SpeechOptions = {},
 ): Promise<SpeechSegment[]> {
   if (audio.sampleRate !== SAMPLE_RATE) {
     throw new RangeError(`Silero VAD needs ${SAMPLE_RATE} Hz audio, got ${audio.sampleRate}`);
@@ -76,6 +84,7 @@ export async function detectSpeech(
   let silenceStart: number | undefined;
 
   for (let pos = 0; pos + WINDOW_SAMPLES <= samples.length; pos += WINDOW_SAMPLES) {
+    signal?.throwIfAborted();
     // Converted a window at a time: the whole file as Float32 is 4x its Int16 size.
     const p = await vad.probability(toFloat32(samples.subarray(pos, pos + WINDOW_SAMPLES)));
 
