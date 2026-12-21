@@ -46,7 +46,7 @@ headless Chromium. mockingbird's `motion` tool renders an HTML page in a
 pinned headless Chrome too, frame by frame, without either of them
 ([MCP_MOTION.md](../../docs/MCP_MOTION.md#motion-graphics)).
 Claude writes that page with the kit, `skills/motion-graphics/kit.js` (built
-from `kit.ts`): a design system the page imports by absolute path (themes, camera moves,
+from `kit.ts` and the modules in `kit/`): a design system the page imports by absolute path (themes, camera moves,
 kinetic type, captions, cards, marks, sound effects), with templates for a
 short and an explainer. Its defaults come from
 [STYLE-STUDY.md](./STYLE-STUDY.md). The plugin depends on neither Remotion

@@ -1,11 +1,239 @@
-const DIR = decodeURIComponent(new URL(".", import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, "$1").replace(/\/$/, "");
-export const sfx = (name) => `${DIR}/assets/sfx/${name}.wav`;
-const FACES = {
+// plugin/skills/motion-graphics/assets.ts
+var DIR = decodeURIComponent(new URL(".", import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, "$1").replace(/\/$/, "");
+var sfx = (name) => `${DIR}/assets/sfx/${name}.wav`;
+var GRAIN = new URL("assets/grain.png", import.meta.url).href;
+var PAPER = new URL("assets/paper.png", import.meta.url).href;
+var TAPE = new URL("assets/tape.png", import.meta.url).href;
+
+// plugin/skills/motion-graphics/kit/math.ts
+var clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+var lerp = (a, b, p) => a + (b - a) * p;
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+function expo(p) {
+  const x = clamp(p);
+  return x === 1 ? 1 : 1 - 2 ** (-10 * x);
+}
+var easeIn = (p) => clamp(p) ** 3;
+function presence(t, a, b = Infinity, fadeIn = 0.45, fadeOut = 0.35) {
+  if (t < a || t > b)
+    return 0;
+  return Math.min(expo((t - a) / fadeIn), 1 - easeIn(1 - (b - t) / fadeOut));
+}
+function alpha(hex, a) {
+  if (!hex.startsWith("#"))
+    return hex;
+  const n = Number.parseInt(hex.slice(1, 7), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+function words(cues) {
+  const out = [];
+  for (const c of cues) {
+    const lit = /\*([^*]+)\*/.exec(c.text);
+    if (lit?.[1])
+      out.push({ text: lit[1], start: c.start, end: c.end });
+  }
+  return out;
+}
+function cutPoints(cues, every = 2.2) {
+  const cuts = [];
+  let last = 0;
+  for (const w of words(cues)) {
+    if (w.start - last >= every) {
+      cuts.push(w.start);
+      last = w.start;
+    }
+  }
+  return cuts;
+}
+function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10, mass = 1 } = {}) {
+  const s = t - start;
+  if (s <= 0)
+    return from;
+  const w = Math.sqrt(stiffness / mass);
+  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+  let done;
+  if (zeta < 1) {
+    const wd = w * Math.sqrt(1 - zeta ** 2);
+    done = 1 - Math.exp(-zeta * w * s) * (Math.cos(wd * s) + zeta * w / wd * Math.sin(wd * s));
+  } else if (zeta === 1) {
+    done = 1 - Math.exp(-w * s) * (1 + w * s);
+  } else {
+    const root = w * Math.sqrt(zeta ** 2 - 1);
+    const [r1, r2] = [-zeta * w + root, -zeta * w - root];
+    done = 1 - (r2 * Math.exp(r1 * s) - r1 * Math.exp(r2 * s)) / (r2 - r1);
+  }
+  return from + (to - from) * done;
+}
+
+// plugin/skills/motion-graphics/kit/camera.ts
+function noise(x, seed = 0) {
+  const i = Math.floor(x);
+  const f = x - i;
+  const a = hash(i + seed * 1013.7) * 2 - 1;
+  const b = hash(i + 1 + seed * 1013.7) * 2 - 1;
+  return a + (b - a) * f * f * (3 - 2 * f);
+}
+function shake(t, at, { amount = 18, dur = 0.5, freq = 24, seed = 1 } = {}) {
+  const d = t - at;
+  if (d < 0 || d > dur)
+    return { x: 0, y: 0, roll: 0 };
+  const k = (1 - d / dur) ** 2;
+  return {
+    x: noise(d * freq, seed) * amount * k,
+    y: noise(d * freq, seed + 1) * amount * k,
+    roll: noise(d * freq, seed + 2) * 0.0012 * amount * k
+  };
+}
+function handheld(t, amount = 1, seed = 7) {
+  return {
+    x: (noise(t * 0.6, seed) * 14 + noise(t * 2.3, seed + 3) * 3) * amount,
+    y: (noise(t * 0.5, seed + 1) * 10 + noise(t * 2.1, seed + 4) * 3) * amount,
+    roll: noise(t * 0.4, seed + 5) * 0.008 * amount
+  };
+}
+var REST = { x: 0, y: 0, sx: 0, sy: 0, zoom: 1, roll: 0, z: 0 };
+function settle(t, at, dur, zeta) {
+  const stiffness = (7 / dur) ** 2;
+  return spring(t, { start: at, stiffness, damping: 2 * zeta * Math.sqrt(stiffness) });
+}
+function move(t, mv, cam = REST) {
+  const s = mv.strength ?? 1;
+  const dur = mv.dur ?? 1.6;
+  if (t < mv.at)
+    return cam;
+  const c = { ...cam };
+  switch (mv.preset) {
+    case "push-in":
+      c.z += 0.12 * s * settle(t, mv.at, dur, 0.95);
+      break;
+    case "dolly":
+      c.x += 0.07 * s * settle(t, mv.at, dur, 0.95);
+      break;
+    case "crash-zoom":
+      c.zoom *= 1 + 0.45 * s * settle(t, mv.at, dur, 0.45);
+      break;
+    case "whip-pan":
+      c.x += 0.5 * s * settle(t, mv.at, dur, 0.7);
+      break;
+    case "orbit": {
+      const p = settle(t, mv.at, dur, 0.95);
+      c.x += 0.09 * s * p;
+      c.roll += 0.02 * s * p;
+      c.zoom *= 1 + 0.05 * s * Math.sin(Math.PI * Math.min(1, p));
+      break;
+    }
+    case "handheld": {
+      if (t > mv.at + (mv.dur ?? Number.POSITIVE_INFINITY))
+        break;
+      const h = handheld(t - mv.at, s);
+      c.sx += h.x;
+      c.sy += h.y;
+      c.roll += h.roll;
+      break;
+    }
+    case "dolly-zoom": {
+      const z = 0.4 * s * settle(t, mv.at, dur, 0.95);
+      c.z += z;
+      c.zoom *= 1 - z;
+      break;
+    }
+  }
+  return c;
+}
+function cameraAt(t, { moves = [], shakes = [], seed = 1 } = {}) {
+  let cam = REST;
+  for (const mv of moves)
+    cam = move(t, mv, cam);
+  for (const [i, s] of shakes.entries()) {
+    const k = shake(t, s.at, { amount: s.amount, seed: seed + i * 17 });
+    cam = { ...cam, sx: cam.sx + k.x, sy: cam.sy + k.y, roll: cam.roll + k.roll };
+  }
+  return cam;
+}
+var depthScale = (depth, cam) => cam.zoom * (1 + depth) / Math.max(0.05, 1 + depth - cam.z);
+function project(x, y, depth, cam, W, H, u = 1) {
+  const scale = depthScale(depth, cam);
+  const k = 1 / Math.max(0.05, 1 + depth);
+  const cx = W / 2;
+  const cy = H / 2;
+  const dx = (x - cx - cam.x * W * k) * scale + cam.sx * u;
+  const dy = (y - cy - cam.y * H * k) * scale + cam.sy * u;
+  const [c, s] = [Math.cos(cam.roll), Math.sin(cam.roll)];
+  return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, scale };
+}
+
+// plugin/skills/motion-graphics/kit/page.ts
+var pictures = new Map;
+function picture(path) {
+  let img = pictures.get(path);
+  if (!img && document.readyState === "complete") {
+    throw new Error(`${path} wasn't loaded with the page: call picture() for it as the page loads`);
+  }
+  if (!img) {
+    img = new Image;
+    img.src = path;
+    img.hidden = true;
+    document.documentElement.append(img);
+    pictures.set(path, img);
+    return img;
+  }
+  if (!img.complete) {
+    throw new Error(`${path} hasn't loaded: call picture() for it as the page loads`);
+  }
+  return img;
+}
+function page(draw, {
+  audio,
+  blur
+} = {}) {
+  const m = globalThis.mockingbird;
+  const canvas = document.createElement("canvas");
+  canvas.width = m.width;
+  canvas.height = m.height;
+  canvas.style.cssText = "position:absolute;left:0;top:0";
+  document.body.append(canvas);
+  const ctx = canvas.getContext("2d");
+  m.drawVideo = true;
+  if (audio)
+    m.audio = audio(m);
+  picture(GRAIN);
+  picture(PAPER);
+  picture(TAPE);
+  const frame = (c, t) => {
+    c.reset();
+    if (m.video)
+      c.drawImage(m.video, 0, 0, m.width, m.height);
+    return draw(c, t, m);
+  };
+  const { samples = 4, shutter = 0.5 } = blur === true ? {} : blur || { samples: 1 };
+  if (samples <= 1) {
+    m.draw = (t) => frame(ctx, t);
+    return;
+  }
+  const sum = new OffscreenCanvas(m.width, m.height);
+  const sctx = sum.getContext("2d");
+  m.draw = async (t) => {
+    sctx.reset();
+    for (let i = 0;i < samples; i++) {
+      await frame(ctx, Math.max(0, t - shutter / m.fps * (i / (samples - 1))));
+      sctx.globalAlpha = 1 / (i + 1);
+      sctx.drawImage(canvas, 0, 0);
+    }
+    ctx.reset();
+    ctx.drawImage(sum, 0, 0);
+  };
+}
+
+// plugin/skills/motion-graphics/kit/themes.ts
+var FACES = {
   display: 'Inter, "Noto Color Emoji", sans-serif',
   serif: '"Charis SIL", "Noto Color Emoji", serif',
   mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
 };
-export const THEMES = {
+var THEMES = {
   night: {
     bg: ["#05060B", "#0C0E1A"],
     glows: ["#6E56CF", "#2563EB", "#DB2777"],
@@ -67,227 +295,10 @@ export const THEMES = {
     ...FACES
   }
 };
-export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
-export const lerp = (a, b, p) => a + (b - a) * p;
-export function hash(n) {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
-export function expo(p) {
-  const x = clamp(p);
-  return x === 1 ? 1 : 1 - 2 ** (-10 * x);
-}
-export const easeIn = (p) => clamp(p) ** 3;
-export function presence(t, a, b = 1 / 0, fadeIn = 0.45, fadeOut = 0.35) {
-  if (t < a || t > b)
-    return 0;
-  return Math.min(expo((t - a) / fadeIn), 1 - easeIn(1 - (b - t) / fadeOut));
-}
-export function alpha(hex, a) {
-  if (!hex.startsWith("#"))
-    return hex;
-  const n = Number.parseInt(hex.slice(1, 7), 16);
-  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
-}
-export function words(cues) {
-  const out = [];
-  for (const c of cues) {
-    const lit = /\*([^*]+)\*/.exec(c.text);
-    if (lit?.[1])
-      out.push({ text: lit[1], start: c.start, end: c.end });
-  }
-  return out;
-}
-export function cutPoints(cues, every = 2.2) {
-  const cuts = [];
-  let last = 0;
-  for (const w of words(cues)) {
-    if (w.start - last >= every) {
-      cuts.push(w.start);
-      last = w.start;
-    }
-  }
-  return cuts;
-}
-export function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10, mass = 1 } = {}) {
-  const s = t - start;
-  if (s <= 0)
-    return from;
-  const w = Math.sqrt(stiffness / mass);
-  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
-  let done;
-  if (zeta < 1) {
-    const wd = w * Math.sqrt(1 - zeta ** 2);
-    done = 1 - Math.exp(-zeta * w * s) * (Math.cos(wd * s) + zeta * w / wd * Math.sin(wd * s));
-  } else if (zeta === 1) {
-    done = 1 - Math.exp(-w * s) * (1 + w * s);
-  } else {
-    const root = w * Math.sqrt(zeta ** 2 - 1);
-    const [r1, r2] = [-zeta * w + root, -zeta * w - root];
-    done = 1 - (r2 * Math.exp(r1 * s) - r1 * Math.exp(r2 * s)) / (r2 - r1);
-  }
-  return from + (to - from) * done;
-}
-export function noise(x, seed = 0) {
-  const i = Math.floor(x);
-  const f = x - i;
-  const a = hash(i + seed * 1013.7) * 2 - 1;
-  const b = hash(i + 1 + seed * 1013.7) * 2 - 1;
-  return a + (b - a) * f * f * (3 - 2 * f);
-}
-export function shake(t, at, { amount = 18, dur = 0.5, freq = 24, seed = 1 } = {}) {
-  const d = t - at;
-  if (d < 0 || d > dur)
-    return { x: 0, y: 0, roll: 0 };
-  const k = (1 - d / dur) ** 2;
-  return {
-    x: noise(d * freq, seed) * amount * k,
-    y: noise(d * freq, seed + 1) * amount * k,
-    roll: noise(d * freq, seed + 2) * 0.0012 * amount * k
-  };
-}
-export function handheld(t, amount = 1, seed = 7) {
-  return {
-    x: (noise(t * 0.6, seed) * 14 + noise(t * 2.3, seed + 3) * 3) * amount,
-    y: (noise(t * 0.5, seed + 1) * 10 + noise(t * 2.1, seed + 4) * 3) * amount,
-    roll: noise(t * 0.4, seed + 5) * 0.008 * amount
-  };
-}
-export const REST = { x: 0, y: 0, sx: 0, sy: 0, zoom: 1, roll: 0, z: 0 };
-function settle(t, at, dur, zeta) {
-  const stiffness = (7 / dur) ** 2;
-  return spring(t, { start: at, stiffness, damping: 2 * zeta * Math.sqrt(stiffness) });
-}
-export function move(t, mv, cam = REST) {
-  const s = mv.strength ?? 1;
-  const dur = mv.dur ?? 1.6;
-  if (t < mv.at)
-    return cam;
-  const c = { ...cam };
-  switch (mv.preset) {
-    case "push-in":
-      c.z += 0.12 * s * settle(t, mv.at, dur, 0.95);
-      break;
-    case "dolly":
-      c.x += 0.07 * s * settle(t, mv.at, dur, 0.95);
-      break;
-    case "crash-zoom":
-      c.zoom *= 1 + 0.45 * s * settle(t, mv.at, dur, 0.45);
-      break;
-    case "whip-pan":
-      c.x += 0.5 * s * settle(t, mv.at, dur, 0.7);
-      break;
-    case "orbit": {
-      const p = settle(t, mv.at, dur, 0.95);
-      c.x += 0.09 * s * p;
-      c.roll += 0.02 * s * p;
-      c.zoom *= 1 + 0.05 * s * Math.sin(Math.PI * Math.min(1, p));
-      break;
-    }
-    case "handheld": {
-      if (t > mv.at + (mv.dur ?? Number.POSITIVE_INFINITY))
-        break;
-      const h = handheld(t - mv.at, s);
-      c.sx += h.x;
-      c.sy += h.y;
-      c.roll += h.roll;
-      break;
-    }
-    case "dolly-zoom": {
-      const z = 0.4 * s * settle(t, mv.at, dur, 0.95);
-      c.z += z;
-      c.zoom *= 1 - z;
-      break;
-    }
-  }
-  return c;
-}
-export function cameraAt(t, { moves = [], shakes = [], seed = 1 } = {}) {
-  let cam = REST;
-  for (const mv of moves)
-    cam = move(t, mv, cam);
-  for (const [i, s] of shakes.entries()) {
-    const k = shake(t, s.at, { amount: s.amount, seed: seed + i * 17 });
-    cam = { ...cam, sx: cam.sx + k.x, sy: cam.sy + k.y, roll: cam.roll + k.roll };
-  }
-  return cam;
-}
-const depthScale = (depth, cam) => cam.zoom * (1 + depth) / Math.max(0.05, 1 + depth - cam.z);
-export function project(x, y, depth, cam, W, H, u = 1) {
-  const scale = depthScale(depth, cam);
-  const k = 1 / Math.max(0.05, 1 + depth);
-  const cx = W / 2;
-  const cy = H / 2;
-  const dx = (x - cx - cam.x * W * k) * scale + cam.sx * u;
-  const dy = (y - cy - cam.y * H * k) * scale + cam.sy * u;
-  const [c, s] = [Math.cos(cam.roll), Math.sin(cam.roll)];
-  return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, scale };
-}
-const GRAIN = new URL("assets/grain.png", import.meta.url).href;
-const PAPER = new URL("assets/paper.png", import.meta.url).href;
-const TAPE = new URL("assets/tape.png", import.meta.url).href;
-const pictures = new Map;
-export function picture(path) {
-  let img = pictures.get(path);
-  if (!img && document.readyState === "complete") {
-    throw new Error(`${path} wasn't loaded with the page: call picture() for it as the page loads`);
-  }
-  if (!img) {
-    img = new Image;
-    img.src = path;
-    img.hidden = true;
-    document.documentElement.append(img);
-    pictures.set(path, img);
-    return img;
-  }
-  if (!img.complete) {
-    throw new Error(`${path} hasn't loaded: call picture() for it as the page loads`);
-  }
-  return img;
-}
-export function page(draw, {
-  audio,
-  blur
-} = {}) {
-  const m = globalThis.mockingbird;
-  const canvas = document.createElement("canvas");
-  canvas.width = m.width;
-  canvas.height = m.height;
-  canvas.style.cssText = "position:absolute;left:0;top:0";
-  document.body.append(canvas);
-  const ctx = canvas.getContext("2d");
-  m.drawVideo = true;
-  if (audio)
-    m.audio = audio(m);
-  picture(GRAIN);
-  picture(PAPER);
-  picture(TAPE);
-  const frame = (c, t) => {
-    c.reset();
-    if (m.video)
-      c.drawImage(m.video, 0, 0, m.width, m.height);
-    return draw(c, t, m);
-  };
-  const { samples = 4, shutter = 0.5 } = blur === true ? {} : blur || { samples: 1 };
-  if (samples <= 1) {
-    m.draw = (t) => frame(ctx, t);
-    return;
-  }
-  const sum = new OffscreenCanvas(m.width, m.height);
-  const sctx = sum.getContext("2d");
-  m.draw = async (t) => {
-    sctx.reset();
-    for (let i = 0;i < samples; i++) {
-      await frame(ctx, Math.max(0, t - shutter / m.fps * (i / (samples - 1))));
-      sctx.globalAlpha = 1 / (i + 1);
-      sctx.drawImage(canvas, 0, 0);
-    }
-    ctx.reset();
-    ctx.drawImage(sum, 0, 0);
-  };
-}
-const SPARE = [];
-export function kit(ctx, t, m, theme = THEMES.night) {
+
+// plugin/skills/motion-graphics/kit.ts
+var SPARE = [];
+function kit(ctx, t, m, theme = THEMES.night) {
   const W = m.width;
   const H = m.height;
   const u = Math.min(W, H) / 1080;
@@ -542,7 +553,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     h = 600 * u,
     strength = 0.6,
     at = 0,
-    out = 1 / 0
+    out = Infinity
   }) {
     const a = presence(t, at, out, 0.2, 0.4);
     if (!a)
@@ -582,7 +593,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     w,
     h,
     at = 0,
-    out = 1 / 0,
+    out = Infinity,
     pad = 34,
     tilt = -0.02,
     seed = 3
@@ -665,7 +676,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     y,
     w = 260,
     at,
-    out = 1 / 0,
+    out = Infinity,
     tilt = 0.08,
     color = T.accent,
     ink = T.onAccent
@@ -781,7 +792,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
   function scribble({
     points,
     at,
-    out = 1 / 0,
+    out = Infinity,
     dur = 0.5,
     color = T.accent,
     width = 7,
@@ -816,7 +827,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     y = H / 2,
     size = 120,
     at,
-    out = 1 / 0,
+    out = Infinity,
     mode = "scatter",
     stagger = 0.035,
     color = T.ink,
@@ -987,7 +998,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     h,
     r = 28,
     at = 0,
-    out = 1 / 0
+    out = Infinity
   }) {
     const a = presence(t, at, out, 0.5, 0.4);
     if (!a || !m.video)
@@ -1049,7 +1060,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
   function title({
     lines,
     at,
-    out = 1 / 0,
+    out = Infinity,
     x = W / 2,
     y = H / 2,
     size = 110,
@@ -1120,7 +1131,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
   function kicker({
     text,
     at,
-    out = 1 / 0,
+    out = Infinity,
     x = W / 2,
     y,
     size = 30,
@@ -1158,7 +1169,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     suffix = "",
     decimals = 0,
     group = true,
-    out = 1 / 0,
+    out = Infinity,
     color = T.ink
   }) {
     const a = presence(t, at, out, 0.3, 0.3);
@@ -1195,7 +1206,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     y,
     size = 40,
     color = T.ink,
-    out = 1 / 0,
+    out = Infinity,
     family = T.mono
   }) {
     const a = presence(t, at, out, 0.15, 0.3);
@@ -1294,7 +1305,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     rx,
     ry = rx,
     at,
-    out = 1 / 0,
+    out = Infinity,
     dur = 0.55,
     color = T.accent,
     width = 7
@@ -1325,7 +1336,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     y2,
     bend = 0.25,
     at,
-    out = 1 / 0,
+    out = Infinity,
     dur = 0.5,
     color = T.accent,
     width = 8
@@ -1371,7 +1382,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     w,
     h,
     at,
-    out = 1 / 0,
+    out = Infinity,
     color = T.accent,
     dur = 0.35
   }) {
@@ -1392,7 +1403,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     y,
     r = 120,
     at,
-    out = 1 / 0,
+    out = Infinity,
     color = T.ink
   }) {
     const a = presence(t, at, out, 0.35, 0.3);
@@ -1438,7 +1449,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     y,
     r = 260,
     at,
-    out = 1 / 0,
+    out = Infinity,
     dim = 0.65
   }) {
     const a = presence(t, at, out, 0.4, 0.4);
@@ -1460,7 +1471,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     h,
     r = 36,
     at,
-    out = 1 / 0,
+    out = Infinity,
     frost = true,
     inner
   }) {
@@ -1700,7 +1711,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     x = W / 2,
     y = H * 0.14,
     at = 0,
-    out = 1 / 0,
+    out = Infinity,
     size = 40
   }) {
     if (t < at || t > out + 0.5)
@@ -1791,7 +1802,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     w,
     h,
     at,
-    out = 1 / 0,
+    out = Infinity,
     tilt = -0.05,
     r = 28
   }) {
@@ -1832,7 +1843,7 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     w,
     h,
     at,
-    out = 1 / 0
+    out = Infinity
   }) {
     const a = presence(t, at, out, 0.3, 0.3);
     if (!a)
@@ -1927,3 +1938,27 @@ export function kit(ctx, t, m, theme = THEMES.night) {
     bars
   };
 }
+export {
+  REST,
+  THEMES,
+  alpha,
+  cameraAt,
+  clamp,
+  cutPoints,
+  easeIn,
+  expo,
+  handheld,
+  hash,
+  kit,
+  lerp,
+  move,
+  noise,
+  page,
+  picture,
+  presence,
+  project,
+  sfx,
+  shake,
+  spring,
+  words
+};

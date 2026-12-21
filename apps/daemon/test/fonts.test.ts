@@ -13,9 +13,11 @@ import { FONT_FILES, FONT_LICENCES, userFonts } from "../src/install/fonts.ts";
 const MOTION = join(import.meta.dir, "../../../plugin/skills/motion-graphics");
 const sources = [
   join(MOTION, "kit.ts"),
-  ...readdirSync(join(MOTION, "styles"))
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => join(MOTION, "styles", f)),
+  ...["kit", "styles"].flatMap((folder) =>
+    readdirSync(join(MOTION, folder))
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => join(MOTION, folder, f)),
+  ),
   join(import.meta.dir, "../../../packages/captions/src/index.ts"),
 ];
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy"]);

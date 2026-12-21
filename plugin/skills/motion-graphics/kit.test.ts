@@ -1,5 +1,6 @@
 // bun test skills/motion-graphics: the kit's timing helpers, which every template leans on.
 import { expect, test } from "bun:test";
+import { GRAIN, PAPER, TAPE } from "./assets.ts";
 import {
   type CameraMove,
   cameraAt,
@@ -13,6 +14,7 @@ import {
   presence,
   project,
   REST,
+  sfx,
   shake,
   words,
 } from "./kit.ts";
@@ -53,13 +55,20 @@ test("the curve and the random are fixed functions", () => {
 });
 
 test("kit.js is kit.ts built (`bun run kit` after changing kit.ts)", () => {
-  const built = Bun.spawnSync(
-    ["bun", "build", `${import.meta.dir}/kit.ts`, "--no-bundle", "--target=browser"],
-    { stderr: "pipe" },
-  );
+  const built = Bun.spawnSync(["bun", "build", `${import.meta.dir}/kit.ts`, "--target=browser"], {
+    stderr: "pipe",
+  });
   expect(built.exitCode).toBe(0);
   const committed = require("node:fs").readFileSync(`${import.meta.dir}/kit.js`, "utf8");
   expect(committed).toBe(built.stdout.toString());
+});
+
+test("the kit finds its assets from the source and from kit.js alike", async () => {
+  const { existsSync } = require("node:fs");
+  const built = await import(`${import.meta.dir}/kit.js`);
+  expect(sfx("whoosh")).toBe(built.sfx("whoosh"));
+  expect(existsSync(sfx("whoosh"))).toBe(true);
+  for (const url of [GRAIN, PAPER, TAPE]) expect(existsSync(Bun.fileURLToPath(url))).toBe(true);
 });
 
 test("styles.js is styles/ built (`bun run styles` after changing a style)", () => {
