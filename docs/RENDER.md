@@ -79,7 +79,10 @@ cut into segments of whole clips: one ends at the first clip edge once it's
 joins two clips or an insert plays across the edge (`segments`). Each
 segment is rendered on its own with its part of the captions and texts over
 it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` with its length
-in `<key>.seconds` in `~/.mockingbird/cache/segments/`. The key is made of its clips (each
+in `<key>.seconds` in `~/.mockingbird/cache/segments/`. Its sound has its own clips'
+sample rate and channels. Where segments differ, those below the highest of each are
+written again for the join, picture copied, and the cached files stay as they are (`sameSound`, #836):
+with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of them. The key is made of its clips (each
 source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
