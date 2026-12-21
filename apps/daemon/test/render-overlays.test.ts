@@ -56,7 +56,7 @@ test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there
     expect(asked).toHaveLength(1);
   }));
 
-test("a trimmed page insert with one frame time on screen draws that frame (#654)", () =>
+test("a trimmed page insert draws each frame it's on screen for, or none (#654, #835)", () =>
   withPage(async (page) => {
     for (const [fps, trimmed, shown, none] of [
       [24, 0.043, 0.057, 0.039],
@@ -72,15 +72,16 @@ test("a trimmed page insert with one frame time on screen draws that frame (#654
         return "{}\n";
       };
       const look = { size: "320x180", fps };
+      // From a frame to a little past the next one, so it's on screen for both.
       const insert = { path: page, from: 2, to: 2 + shown, trimmed };
       const laid = await overlays([insert], look, () => {}, undefined, draw);
       expect(laid.inserts).toHaveLength(1);
-      expect(frames).toEqual([1]);
+      expect(frames).toEqual([2]);
       // Ending before the next frame time, it has nothing to draw.
       const between = { ...insert, to: 2 + none };
       const left = await overlays([between], look, () => {}, undefined, draw);
       expect(left.inserts).toEqual([]);
-      expect(frames).toEqual([1]);
+      expect(frames).toEqual([2]);
     }
     // Rounded to the millisecond its end would reach 1/60 s; unrounded it stops short of it.
     const short = { path: page, from: 0, to: 0.0155, trimmed: 0.001 };

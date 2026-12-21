@@ -103,8 +103,8 @@ test("an HDR clip is brought to SDR before anything else, HDR b-roll too (#252)"
   expect(graph).toStartWith("[0:v]lut3d=file=/hlg.cube,setpts=PTS-STARTPTS,");
   expect(graph).toContain("[1:v]setpts=PTS-STARTPTS,");
   // HDR b-roll is converted before it's trimmed and scaled; a plain insert isn't.
-  expect(graph).toContain("[2:v]lut3d=file=/hlg.cube,trim=duration=1,");
-  expect(graph).toContain("[3:v]trim=duration=0.5,");
+  expect(graph).toContain("[2:v]lut3d=file=/hlg.cube,trim=duration=1.0");
+  expect(graph).toContain("[3:v]trim=duration=0.5");
 });
 
 test("renderGraph adds no colour label of its own (#252)", () => {
@@ -191,8 +191,10 @@ test("inserts go under the text, and music ducks under the speech", () => {
   const text = steps.findIndex((s) => s.includes("[2:v]overlay"));
   expect(insert).toBeGreaterThan(0);
   expect(text).toBeGreaterThan(insert);
-  expect(graph).toContain("[3:v]trim=duration=1,setpts=PTS-STARTPTS+1/TB,");
-  expect(graph).toContain("y=main_h*0.5-overlay_h/2:enable='gte(t,0)*lt(t,1)'[v]");
+  expect(graph).toContain("[3:v]trim=duration=1.0");
+  expect(graph).toContain(
+    `y=main_h*0.5-overlay_h/2:enable='gte(t,${-0.5 / 30})*lt(t,${29.5 / 30})'[v]`,
+  );
   // The music lasts the 6 seconds of video, and the speech is its key.
   expect(steps).toContain("[speech]asplit=2[voice][key0]");
   expect(steps).toContain("[4:a]atrim=duration=6,adelay=0:all=1,volume=0.15[s0]");
@@ -223,7 +225,9 @@ test("libass's captions go over the inserts, where captionsY puts them", () => {
     captionsY: 0.5,
     inserts: [{ start: 1, end: 2 }],
   });
-  expect(graph).toContain("[c0][i0]overlay=eof_action=pass:enable='gte(t,1)*lt(t,2)'[laid]");
+  expect(graph).toContain(
+    `[c0][i0]overlay=eof_action=pass:enable='gte(t,${29.5 / 30})*lt(t,${59.5 / 30})'[laid]`,
+  );
   expect(graph).toEndWith(
     "[laid]subtitles=filename=captions.srt:force_style='Alignment=2,MarginV=134'[v]",
   );
@@ -256,9 +260,9 @@ test("the render graph lays each caption image over the picture for its cue", ()
   });
   const at = "x=(main_w-overlay_w)/2:y=main_h*0.7-overlay_h/2";
   expect(graph).toEndWith(
-    "[joined]null[c0];" +
-      `[c0][1:v]overlay=${at}:enable='gte(t,0)*lt(t,1.5)'[c1];` +
-      `[c1][2:v]overlay=${at}:enable='gte(t,1.5)*lt(t,3)'[v]`,
+    "[joined]settb=AVTB[c0];" +
+      `[c0][1:v]overlay=${at}:enable='gte(t,${-0.5 / 30})*lt(t,${44.5 / 30})'[c1];` +
+      `[c1][2:v]overlay=${at}:enable='gte(t,${44.5 / 30})*lt(t,${89.5 / 30})'[v]`,
   );
 });
 

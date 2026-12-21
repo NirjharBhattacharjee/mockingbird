@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { tempo } from "@mockingbird/audio";
-import { moving, seekClips, timeline } from "../src/render/camera.ts";
+import { moving, onFrames, seekClips, timeline } from "../src/render/camera.ts";
 import type { Clip } from "../src/render/types.ts";
 
 test("each clip is its own input, opened at its start and read for its length", () => {
@@ -84,3 +84,20 @@ test.skipIf(!Bun.which("ffmpeg"))(
     expect(hash(move, 1)).not.toBe(hash(still, 1));
   },
 );
+
+test("a layer covers the frames from its start up to its end, its edges half way between frames (#835)", () => {
+  const frames = (start: number, end: number, fps: number) => {
+    const on = onFrames({ start, end }, fps);
+    // Doing it again, or a few milliseconds of drift, changes nothing.
+    expect(onFrames(on, fps)).toEqual(on);
+    return [on.start * fps + 0.5, on.end * fps + 0.5].map((n) => Number(n.toFixed(6)));
+  };
+  for (const fps of [24, 25, 30000 / 1001, 30, 60]) {
+    expect(frames(67 / fps, 97 / fps, fps)).toEqual([67, 97]);
+    // A project's times are rounded to the millisecond, up as often as down.
+    const ms = (t: number) => Math.round(t * 1000) / 1000;
+    expect(frames(ms(2 / fps), ms(1801 / fps), fps)).toEqual([2, 1801]);
+    // Off a frame, it starts at the next one, and keeps one it ends inside.
+    expect(frames(10.3 / fps, 20.3 / fps, fps)).toEqual([11, 21]);
+  }
+});

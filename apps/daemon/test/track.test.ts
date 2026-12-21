@@ -293,7 +293,7 @@ test("an insert 1.2 s on screen before the excerpt is drawn where its path is th
   expect(cut?.inserts[0]).toMatchObject({ from: 0, to: 0.2, trimmed: 1.2 });
   const graph = graphOf(cut as NonNullable<typeof cut>);
   // Its picture from 1.2 s in, and its box at x = 0.3 of 640 when the excerpt starts.
-  expect(graph).toContain("[1:v]trim=start=1.2:duration=0.2,");
+  expect(graph).toContain("[1:v]trim=start=1.199:duration=0.2");
   expect(graph).toContain("overlay=x='if(lt((t-0),0),192,");
 });
 
@@ -308,10 +308,10 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
       { start: 2, end: 3, trimmed: 0.5 },
     ],
   });
-  expect(graph).toContain("[1:v]trim=start=1.5:duration=2,setpts=PTS-STARTPTS,fps=30,");
+  expect(graph).toContain("[1:v]trim=start=1.499:duration=2.0");
   // Its moves' clock starts 1.5 s in, halfway through the zoom.
   expect(graph).toContain("clip((((in-1)/30+1.5)-0)/2,0,1)");
-  expect(graph).toContain("[2:v]trim=start=0.5:duration=1,setpts=PTS-STARTPTS+2/TB,");
+  expect(graph).toContain("[2:v]trim=start=0.499:duration=1.0");
   // Without one, nothing changes.
   const plain = renderGraph([{ from: 0, to: 4 }], {
     audio: false,
@@ -319,7 +319,7 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
     fps: 30,
     inserts: [{ start: 0, end: 2, moves }],
   });
-  expect(plain).toContain("[1:v]trim=duration=2,setpts");
+  expect(plain).toContain("[1:v]trim=duration=2.0");
   expect(plain).toContain("clip((((in-1)/30)-0)/2,0,1)");
   // A page drawn from where the trim left it: its file isn't trimmed again, its moves still are (#649).
   const page = renderGraph([{ from: 0, to: 4 }], {
@@ -328,6 +328,6 @@ test("a trimmed insert seeks its source and plays its moves on from there", () =
     fps: 30,
     inserts: [{ start: 0, end: 2, trimmed: 1.5, drawnFrom: 1.5, moves }],
   });
-  expect(page).toContain("[1:v]trim=duration=2,setpts=PTS-STARTPTS,fps=30,");
+  expect(page).toContain("[1:v]trim=duration=2.0");
   expect(page).toContain("clip((((in-1)/30+1.5)-0)/2,0,1)");
 });
