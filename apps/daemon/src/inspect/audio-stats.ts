@@ -1,16 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  bandShare,
-  beat,
-  decodeWithFfmpeg,
-  levelOf,
-  noiseFloor,
-  sections,
-} from "@mockingbird/audio";
-import { callSignal, spawn } from "@mockingbird/motion/children";
+import { bandShare, beat, levelOf, noiseFloor, sections } from "@mockingbird/audio";
+import { callSignal } from "@mockingbird/motion/children";
 import { detectSpeech, SileroVad } from "@mockingbird/vad";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
+import { measureAudio } from "./measure-audio.ts";
 
 /** Seconds as m:ss.s, or with `places` decimals, for times an agent cuts on. */
 const time = (s: number, places = 1) =>
@@ -18,40 +12,6 @@ const time = (s: number, places = 1) =>
 
 const db = (v: number, unit = "dBFS") =>
   Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : "silent";
-
-/** ebur128's summary of `path` from `from` to `to`: loudness, range, sample and true peak. */
-async function ebur128(path: string, from?: number, to?: number) {
-  const proc = spawn(
-    [
-      ...["ffmpeg", "-nostdin", "-nostats"],
-      ...(from ? ["-ss", String(from)] : []),
-      ...(to !== undefined ? ["-to", String(to)] : []),
-      ...["-i", path, "-map", "0:a:0", "-af", "ebur128=peak=sample+true:framelog=quiet"],
-      ...["-f", "null", "-"],
-    ],
-    { stderr: "pipe" },
-  );
-  const said = await new Response(proc.stderr).text();
-  if ((await proc.exited) !== 0) {
-    const why = said.trim().split("\n").at(-1);
-    throw new Error(`ffmpeg couldn't measure ${path}: ${why}`);
-  }
-  // The summary is at the end; each figure's last match is the summary's.
-  const last = (re: RegExp) => {
-    const v = [...said.matchAll(re)].at(-1)?.[1];
-    return v === undefined || v === "-inf" ? -Infinity : Number(v);
-  };
-  const summary = said.slice(said.lastIndexOf("Summary:"));
-  const peaks = [...summary.matchAll(/Peak:\s+(-?[\d.]+|-inf) dBFS/g)].map((m) =>
-    m[1] === "-inf" ? -Infinity : Number(m[1]),
-  );
-  return {
-    integrated: last(/^\s*I:\s+(-?[\d.]+|-inf) LUFS/gm),
-    range: last(/^\s*LRA:\s+(-?[\d.]+|-inf) LU/gm),
-    samplePeak: peaks[0] ?? -Infinity,
-    truePeak: peaks[1] ?? -Infinity,
-  };
-}
 
 /**
  * What a file's sound measures, for an agent that can't listen: loudness,
@@ -66,10 +26,7 @@ export async function audioStats(
 ): Promise<string> {
   requireFile(path, "File");
   const start = from ?? 0;
-  const [levels, audio] = await Promise.all([
-    ebur128(path, from, to),
-    decodeWithFfmpeg(path, { from, to, signal: callSignal() }),
-  ]);
+  const { levels, audio } = await measureAudio(path, from, to);
   if (!audio.samples.length) throw new Error(`${path} has no sound there.`);
   const seconds = audio.samples.length / audio.sampleRate;
   const lines = [
