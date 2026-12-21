@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { GRAIN, PAPER, TAPE } from "./assets.ts";
+import { annotations } from "./kit/annotations.ts";
 import { atmosphere } from "./kit/atmosphere.ts";
 import { core } from "./kit/core.ts";
 import { effects } from "./kit/effects.ts";
@@ -9,6 +10,7 @@ import { footage } from "./kit/footage.ts";
 import { light } from "./kit/light.ts";
 import { paperPieces } from "./kit/paper.ts";
 import { scene } from "./kit/scene.ts";
+import { type } from "./kit/type.ts";
 import {
   type CameraMove,
   cameraAt,
@@ -91,20 +93,24 @@ test("the kit has every piece, and no module's piece replaces another's", () => 
   // kit() spreads the modules into one object, where a repeated name would win without a word.
   const c = core({}, 0, m, THEMES.night as Theme);
   const lit = light(c);
+  const marks = annotations(c);
   const modules = [
     lit,
     scene(c),
     atmosphere(c),
     footage(c, lit),
     paperPieces(c, lit),
-    effects(c, () => {}),
+    effects(c, marks.stroke),
+    type(c, lit),
+    marks,
   ];
   const names = modules.flatMap((x) => Object.keys(x));
   expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
   // Nor may a module's piece be one kit() still defines itself: it would be a different function.
   const own =
     readFileSync(`${import.meta.dir}/kit.ts`, "utf8").split("  return {\n    W,")[1] ?? "";
-  expect(names.filter((n) => new RegExp(`^    ${n}[,:]`, "m").test(own))).toEqual([]);
+  expect(own).not.toBe("");
+  expect(names.filter((n) => new RegExp(`^    ${n}[,:(]`, "m").test(own))).toEqual([]);
 });
 
 test("the kit finds its assets from the source and from kit.js alike", async () => {
