@@ -292,8 +292,9 @@ export async function startWhisperServer({
       signal.throwIfAborted();
     }
     if (proc.exitCode !== null || proc.signalCode !== null) {
-      await stop(); // what it started can hold stderr open
-      await drained;
+      await stop();
+      // A child it left running can hold stderr open: wait for the rest only briefly.
+      await Promise.race([drained, Bun.sleep(500)]);
       throw new AsrRequestError(
         `whisper-server exited with ${proc.exitCode ?? proc.signalCode}: ${stderrTail}`,
       );

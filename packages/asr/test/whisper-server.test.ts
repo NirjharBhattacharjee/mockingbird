@@ -323,7 +323,9 @@ exit 3
           return 0;
         }
       };
-      const alive = () => Bun.spawnSync(["kill", "-0", String(pidOf())]).exitCode === 0;
+      // 0, for no pid file yet, would be the test run's own process group.
+      const alive = () =>
+        pidOf() > 0 && Bun.spawnSync(["kill", "-0", String(pidOf())]).exitCode === 0;
       const stop = new AbortController();
       const { signal } = stop;
       const ended = startWhisperServer({ binary, modelPath: "/m.bin", port: 1, signal }).then(
@@ -342,6 +344,30 @@ exit 3
         expect(performance.now() - asked).toBeLessThan(2000);
       } finally {
         if (alive()) process.kill(pidOf(), "SIGKILL");
+      }
+    }, 15_000);
+  }
+
+  // Outside a call the child isn't killed, and it holds stderr open for as long as it lives.
+  for (const [how, end, said] of [
+    ["is killed", "kill -9 $$", "exited with SIGKILL: no model"],
+    ["exits", "exit 3", "exited with 3: no model"],
+  ] as const) {
+    test(`a wrapper that ${how} and leaves its child running doesn't hold up the error`, async () => {
+      const { binary } = fakeServer("true");
+      const script = readFileSync(binary, "utf8");
+      const leave = `sleep 12 & echo $! > "$0.pid"; echo "no model" >&2; ${end}`;
+      writeFileSync(
+        binary,
+        script.replace("exit 3", () => leave),
+      );
+      const started = performance.now();
+      try {
+        await expect(start(binary)).rejects.toThrow(said);
+        expect(performance.now() - started).toBeLessThan(3_000);
+      } finally {
+        const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
+        if (pid > 0) Bun.spawnSync(["kill", "-9", String(pid)]);
       }
     }, 15_000);
   }

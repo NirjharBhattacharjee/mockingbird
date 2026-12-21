@@ -6,6 +6,7 @@ import { runBoundedProcess } from "../../video/src/index.ts";
 import { decodeWithFfmpeg } from "../src/index.ts";
 
 const alive = (pid: number) => {
+  if (!pid) return false; // no pid yet; 0 would be the test run's own process group
   try {
     process.kill(pid, 0);
     return true;
@@ -84,6 +85,7 @@ describe.skipIf(process.platform === "win32")(
         await expect(run).rejects.toThrow("timed out");
         const ms = performance.now() - started;
         pid = Number(await Bun.file(at).text());
+        expect(pid).toBeGreaterThan(0);
         const gone = Date.now() + 500;
         while (alive(pid) && Date.now() < gone) await Bun.sleep(10);
         return { ms, left: alive(pid) };
