@@ -9,6 +9,11 @@ test("packages follow the package DAG and never import apps", () => {
   expect(forbidden("packages/video/src/a.ts", `${D}runtime.ts`)).toContain("never imports apps");
 });
 
+test("nothing imports evals/", () => {
+  expect(forbidden(`${D}render/cut.ts`, "evals/checks.ts")).toContain("evals/");
+  expect(forbidden("packages/asr/src/a.ts", "evals/checks.ts")).toContain("evals/");
+});
+
 test("domains follow the domain DAG and never import the tool surface", () => {
   expect(forbidden(`${D}render/cut.ts`, `${D}effects/masks.ts`)).toBeUndefined();
   expect(forbidden(`${D}effects/masks.ts`, `${D}render/cut.ts`)).toContain("domain DAG");

@@ -88,6 +88,7 @@ export const importsOf = (text: string) =>
 
 /** Why `from` may not import `to`, or undefined if it may. */
 export function forbidden(from: string, to: string): string | undefined {
+  if (to.startsWith("evals/")) return "nothing in apps/ or packages/ imports evals/";
   const a = layerOf(from);
   const b = layerOf(to);
   if (b.kind === "legacy-mcp")
