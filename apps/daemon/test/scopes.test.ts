@@ -8,15 +8,8 @@ import type { V3 } from "@mockingbird/grade/inputs";
 import { compare } from "@mockingbird/grade/metrics";
 import { SQUARE, scopeFilters } from "../src/inspect/probe.ts";
 import { SCOPE_IMAGES, scopeGraph } from "../src/inspect/scope-images.ts";
-import {
-  comparison,
-  detail,
-  measure,
-  report,
-  type Scopes,
-  scopes,
-  toward,
-} from "../src/inspect/scopes.ts";
+import { comparison, detail, toward } from "../src/inspect/scope-words.ts";
+import { measure, report, type Scopes, scopes } from "../src/inspect/scopes.ts";
 import { inspectTools } from "../src/inspect/tools.ts";
 
 const night: Scopes = {

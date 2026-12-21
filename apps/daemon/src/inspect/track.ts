@@ -7,6 +7,8 @@
  * a subject that turns is still followed.
  */
 
+import { spawn } from "@mockingbird/motion/children";
+
 /** The frames are read this wide; a box is found to about a pixel of it (0.3% of the width). */
 const WIDTH = 320;
 /** Frames read per second. */
@@ -21,7 +23,7 @@ export type TrackPoint = { at: number; x: number; y: number };
 /** `from` to `to` of `path` as grey frames `WIDTH` wide, at `RATE` a second. */
 async function frames(path: string, from: number, to: number, aspect: number) {
   const height = Math.round(WIDTH / aspect / 2) * 2;
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...[
         "ffmpeg",

@@ -13,6 +13,7 @@ import {
 } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { matchSamples } from "@mockingbird/grade/match";
+import { spawn } from "@mockingbird/motion/children";
 import { LOOKS, userLuts } from "../guide.ts";
 import { probe } from "../inspect/probe.ts";
 import { samples } from "../inspect/samples.ts";
@@ -41,7 +42,7 @@ async function cuts({ path, from = 0, to }: Source): Promise<number[]> {
   const info = await probe(path);
   if (!(info.seconds > 0.1)) return [];
   const end = Math.min(to ?? info.seconds, info.seconds);
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(end - from)],
       ...["-i", path, "-an", "-vf", "scale=-2:180,scdet=threshold=10", "-f", "null", "-"],

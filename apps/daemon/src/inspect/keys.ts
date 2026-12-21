@@ -1,4 +1,7 @@
 /** Seconds read past a span's end, so a keyframe inside it has the packets after it read too. */
+
+import { spawn } from "@mockingbird/motion/children";
+
 const PAST = 1;
 
 const num = (n: number) => String(Number(n.toFixed(6)));
@@ -37,7 +40,7 @@ export async function copyKeys(
 ): Promise<number[]> {
   if (!spans.length) return [];
   const read = async (start: number) => {
-    const proc = Bun.spawn(
+    const proc = spawn(
       [
         ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
         ...["-read_intervals", intervals(spans, start)],

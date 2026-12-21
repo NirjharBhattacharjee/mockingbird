@@ -6,6 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn } from "@mockingbird/motion/children";
 
 /** The pictures `scopeImages` writes, in order. */
 export const SCOPE_IMAGES = ["waveform", "parade", "vectorscope", "histogram"] as const;
@@ -45,7 +46,7 @@ export async function scopeImages(
   const span = Math.max(0.04, to - from);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-scopes-"));
   const files = SCOPE_IMAGES.map((name) => join(dir, `${name}.png`));
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error", "-ss", String(from), "-t", String(span)],
       ...["-i", path, "-filter_complex", scopeGraph(step, Math.ceil(span / step), sdr)],

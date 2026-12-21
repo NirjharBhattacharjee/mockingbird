@@ -6,6 +6,7 @@
  * scopes' comparison (F4) both read pictures through this.
  */
 import type { Samples } from "@mockingbird/grade";
+import { spawn } from "@mockingbird/motion/children";
 import { toSdrFor } from "./hdr.ts";
 import { even, probe } from "./probe.ts";
 
@@ -86,7 +87,7 @@ export async function samples(
     `scale=${width}:${height}:${filter ? "in_color_matrix=bt709" : decode}:flags=area`,
     "format=rgb48le",
   ].filter(Boolean);
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error"],
       ...(still ? [] : ["-ss", String(from), "-t", String(span)]),
