@@ -68,103 +68,6 @@ function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10,
   return from + (to - from) * done;
 }
 
-// plugin/skills/motion-graphics/kit/camera.ts
-function noise(x, seed = 0) {
-  const i = Math.floor(x);
-  const f = x - i;
-  const a = hash(i + seed * 1013.7) * 2 - 1;
-  const b = hash(i + 1 + seed * 1013.7) * 2 - 1;
-  return a + (b - a) * f * f * (3 - 2 * f);
-}
-function shake(t, at, { amount = 18, dur = 0.5, freq = 24, seed = 1 } = {}) {
-  const d = t - at;
-  if (d < 0 || d > dur)
-    return { x: 0, y: 0, roll: 0 };
-  const k = (1 - d / dur) ** 2;
-  return {
-    x: noise(d * freq, seed) * amount * k,
-    y: noise(d * freq, seed + 1) * amount * k,
-    roll: noise(d * freq, seed + 2) * 0.0012 * amount * k
-  };
-}
-function handheld(t, amount = 1, seed = 7) {
-  return {
-    x: (noise(t * 0.6, seed) * 14 + noise(t * 2.3, seed + 3) * 3) * amount,
-    y: (noise(t * 0.5, seed + 1) * 10 + noise(t * 2.1, seed + 4) * 3) * amount,
-    roll: noise(t * 0.4, seed + 5) * 0.008 * amount
-  };
-}
-var REST = { x: 0, y: 0, sx: 0, sy: 0, zoom: 1, roll: 0, z: 0 };
-function settle(t, at, dur, zeta) {
-  const stiffness = (7 / dur) ** 2;
-  return spring(t, { start: at, stiffness, damping: 2 * zeta * Math.sqrt(stiffness) });
-}
-function move(t, mv, cam = REST) {
-  const s = mv.strength ?? 1;
-  const dur = mv.dur ?? 1.6;
-  if (t < mv.at)
-    return cam;
-  const c = { ...cam };
-  switch (mv.preset) {
-    case "push-in":
-      c.z += 0.12 * s * settle(t, mv.at, dur, 0.95);
-      break;
-    case "dolly":
-      c.x += 0.07 * s * settle(t, mv.at, dur, 0.95);
-      break;
-    case "crash-zoom":
-      c.zoom *= 1 + 0.45 * s * settle(t, mv.at, dur, 0.45);
-      break;
-    case "whip-pan":
-      c.x += 0.5 * s * settle(t, mv.at, dur, 0.7);
-      break;
-    case "orbit": {
-      const p = settle(t, mv.at, dur, 0.95);
-      c.x += 0.09 * s * p;
-      c.roll += 0.02 * s * p;
-      c.zoom *= 1 + 0.05 * s * Math.sin(Math.PI * Math.min(1, p));
-      break;
-    }
-    case "handheld": {
-      if (t > mv.at + (mv.dur ?? Number.POSITIVE_INFINITY))
-        break;
-      const h = handheld(t - mv.at, s);
-      c.sx += h.x;
-      c.sy += h.y;
-      c.roll += h.roll;
-      break;
-    }
-    case "dolly-zoom": {
-      const z = 0.4 * s * settle(t, mv.at, dur, 0.95);
-      c.z += z;
-      c.zoom *= 1 - z;
-      break;
-    }
-  }
-  return c;
-}
-function cameraAt(t, { moves = [], shakes = [], seed = 1 } = {}) {
-  let cam = REST;
-  for (const mv of moves)
-    cam = move(t, mv, cam);
-  for (const [i, s] of shakes.entries()) {
-    const k = shake(t, s.at, { amount: s.amount, seed: seed + i * 17 });
-    cam = { ...cam, sx: cam.sx + k.x, sy: cam.sy + k.y, roll: cam.roll + k.roll };
-  }
-  return cam;
-}
-var depthScale = (depth, cam) => cam.zoom * (1 + depth) / Math.max(0.05, 1 + depth - cam.z);
-function project(x, y, depth, cam, W, H, u = 1) {
-  const scale = depthScale(depth, cam);
-  const k = 1 / Math.max(0.05, 1 + depth);
-  const cx = W / 2;
-  const cy = H / 2;
-  const dx = (x - cx - cam.x * W * k) * scale + cam.sx * u;
-  const dy = (y - cy - cam.y * H * k) * scale + cam.sy * u;
-  const [c, s] = [Math.cos(cam.roll), Math.sin(cam.roll)];
-  return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, scale };
-}
-
 // plugin/skills/motion-graphics/kit/page.ts
 var pictures = new Map;
 function picture(path) {
@@ -227,220 +130,8 @@ function page(draw, {
   };
 }
 
-// plugin/skills/motion-graphics/kit/themes.ts
-var FACES = {
-  display: 'Inter, "Noto Color Emoji", sans-serif',
-  serif: '"Charis SIL", "Noto Color Emoji", serif',
-  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
-};
-var THEMES = {
-  night: {
-    bg: ["#05060B", "#0C0E1A"],
-    glows: ["#6E56CF", "#2563EB", "#DB2777"],
-    dark: true,
-    glow: 0.5,
-    ink: "#F5F5F7",
-    mute: "rgba(245,245,247,0.62)",
-    accent: "#A78BFA",
-    accent2: "#60A5FA",
-    onAccent: "#0B0B12",
-    ...FACES
-  },
-  punch: {
-    bg: ["#09090B", "#18181B"],
-    glows: ["#FACC15", "#F97316", "#E11D48"],
-    dark: true,
-    glow: 0.3,
-    ink: "#FFFFFF",
-    mute: "rgba(255,255,255,0.7)",
-    accent: "#FACC15",
-    accent2: "#FB923C",
-    onAccent: "#0A0A0A",
-    ...FACES
-  },
-  studio: {
-    bg: ["#F5F5F7", "#DCDDE3"],
-    glows: ["#FFFFFF", "#C7D2FE", "#FBCFE8"],
-    dark: false,
-    glow: 0.75,
-    ink: "#1D1D1F",
-    mute: "rgba(29,29,31,0.6)",
-    accent: "#0071E3",
-    accent2: "#7C3AED",
-    onAccent: "#FFFFFF",
-    ...FACES
-  },
-  neon: {
-    bg: ["#14072E", "#3A0C5C"],
-    glows: ["#FF3CAC", "#22D3EE", "#7C3AED"],
-    dark: true,
-    glow: 0.55,
-    ink: "#FFFFFF",
-    mute: "rgba(255,255,255,0.7)",
-    accent: "#22D3EE",
-    accent2: "#FF3CAC",
-    onAccent: "#14072E",
-    ...FACES
-  },
-  paper: {
-    bg: ["#F4EAD5", "#E6D3AE"],
-    glows: ["#FFF7E6", "#F2C27B", "#E9A27A"],
-    dark: false,
-    glow: 0.6,
-    ink: "#2B2118",
-    mute: "rgba(43,33,24,0.62)",
-    accent: "#C1272D",
-    accent2: "#1D3557",
-    onAccent: "#FFF7E6",
-    ...FACES
-  }
-};
-
-// plugin/skills/motion-graphics/kit.ts
-var SPARE = [];
-function kit(ctx, t, m, theme = THEMES.night) {
-  const W = m.width;
-  const H = m.height;
-  const u = Math.min(W, H) / 1080;
-  const T = theme;
-  const font = (size, weight = 700, family = T.display, italic = false) => `${italic ? "italic " : ""}${weight} ${Math.round(size * u)}px ${family}`;
-  const fit = (text, width, size, weight = 700, family = T.display) => {
-    ctx.save();
-    ctx.font = font(size, weight, family);
-    const w = ctx.measureText(text).width;
-    ctx.restore();
-    return w <= width ? size : Math.max(1, size * width / w);
-  };
-  const alphas = [];
-  const layer = (draw) => {
-    ctx.save();
-    alphas.push(ctx.globalAlpha);
-    try {
-      draw();
-    } finally {
-      alphas.pop();
-      ctx.restore();
-    }
-  };
-  const fade = (x) => {
-    ctx.globalAlpha = (alphas.at(-1) ?? 1) * x;
-  };
-  const soften = (draw, color, blur, a = 1) => layer(() => {
-    const far = (W + H) * 4;
-    const m0 = ctx.getTransform();
-    fade(a);
-    ctx.shadowColor = color.startsWith("#") ? color : T.ink;
-    ctx.shadowBlur = blur * 2 * Math.hypot(m0.a, m0.b);
-    ctx.shadowOffsetX = far;
-    ctx.shadowOffsetY = 0;
-    ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
-    draw();
-  });
-  const rad = (T.light ?? 90) * Math.PI / 180;
-  const beam = { x: -Math.cos(rad), y: Math.sin(rad) };
-  const drop = (distance, blur = distance * 2.5, color = "rgba(0,0,0,0.45)") => {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = blur * u;
-    ctx.shadowOffsetX = beam.x * distance * u;
-    ctx.shadowOffsetY = beam.y * distance * u;
-  };
-  function rim(x, y, w, h, r = 24 * u, strength = 0.55) {
-    layer(() => {
-      const [cx, cy] = [x + w / 2, y + h / 2];
-      const reach = (Math.abs(beam.x) * w + Math.abs(beam.y) * h) / 2;
-      const g = ctx.createLinearGradient(cx - beam.x * reach, cy - beam.y * reach, cx + beam.x * reach, cy + beam.y * reach);
-      g.addColorStop(0, `rgba(255,255,255,${strength})`);
-      g.addColorStop(0.45, "rgba(255,255,255,0)");
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 2 * u;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      ctx.stroke();
-    });
-  }
-  function sweep(at, dur = 1.1, strength = 0.35) {
-    const p = (t - at) / dur;
-    if (p <= 0 || p >= 1)
-      return;
-    layer(() => {
-      const span = Math.hypot(W, H);
-      const pos = (p * 1.4 - 0.2) * span;
-      const [x0, y0] = [W / 2 - beam.x * span / 2, H / 2 - beam.y * span / 2];
-      const g = ctx.createLinearGradient(x0 + beam.x * (pos - 120 * u), y0 + beam.y * (pos - 120 * u), x0 + beam.x * (pos + 120 * u), y0 + beam.y * (pos + 120 * u));
-      g.addColorStop(0, "rgba(255,255,255,0)");
-      g.addColorStop(0.5, `rgba(255,255,255,${strength * Math.sin(Math.PI * p)})`);
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.globalCompositeOperation = "screen";
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    });
-  }
-  const canvasLike = (w, h, i) => {
-    SPARE[i] ??= new OffscreenCanvas(1, 1);
-    const c = SPARE[i];
-    if (c.width !== w || c.height !== h)
-      [c.width, c.height] = [w, h];
-    return c;
-  };
-  function defocus(paint, blur) {
-    const under = canvasLike(W, H, 0);
-    const u0 = under.getContext("2d");
-    u0.clearRect(0, 0, W, H);
-    u0.drawImage(ctx.canvas, 0, 0);
-    layer(() => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-    });
-    paint();
-    let src = ctx.canvas;
-    let [w, h] = [W, H];
-    let i = 1;
-    while (i === 1 || W / w < blur / 1.5 && w > 8) {
-      [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
-      const c = canvasLike(w, h, i++);
-      const c2 = c.getContext("2d");
-      c2.clearRect(0, 0, w, h);
-      c2.imageSmoothingQuality = "high";
-      c2.drawImage(src, 0, 0, w, h);
-      src = c;
-    }
-    layer(() => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      ctx.drawImage(under, 0, 0);
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
-    });
-  }
-  function view({
-    moves = [],
-    shakes = [],
-    focus = 0,
-    aperture = 0,
-    seed = 1
-  } = {}) {
-    const cam = cameraAt(t, { moves, shakes, seed });
-    return {
-      ...cam,
-      layer(depth, paint) {
-        const placed = () => layer(() => {
-          const scale = depthScale(depth, cam);
-          const k = 1 / Math.max(0.05, 1 + depth);
-          ctx.translate(W / 2, H / 2);
-          ctx.rotate(cam.roll);
-          ctx.translate(cam.sx * u, cam.sy * u);
-          ctx.scale(scale, scale);
-          ctx.translate(-W / 2 - cam.x * W * k, -H / 2 - cam.y * H * k);
-          paint();
-        });
-        const blur = Math.abs(depth - focus) * aperture * u;
-        if (blur < 1.5)
-          return placed();
-        defocus(placed, blur);
-      },
-      project: (x, y, depth = 0) => project(x, y, depth, cam, W, H, u)
-    };
-  }
+// plugin/skills/motion-graphics/kit/atmosphere.ts
+function atmosphere({ ctx, t, m, W, H, u, T, layer, fade }) {
   function backdrop({ drift = 1, grid = false, opacity = 1 } = {}) {
     layer(() => {
       fade(opacity);
@@ -577,6 +268,341 @@ function kit(ctx, t, m, theme = THEMES.night) {
       ctx.fillRect(0, 0, W, H);
     });
   }
+  return { backdrop, grain, vignette, bokeh, leak, scrim, flash };
+}
+
+// plugin/skills/motion-graphics/kit/camera.ts
+function noise(x, seed = 0) {
+  const i = Math.floor(x);
+  const f = x - i;
+  const a = hash(i + seed * 1013.7) * 2 - 1;
+  const b = hash(i + 1 + seed * 1013.7) * 2 - 1;
+  return a + (b - a) * f * f * (3 - 2 * f);
+}
+function shake(t, at, { amount = 18, dur = 0.5, freq = 24, seed = 1 } = {}) {
+  const d = t - at;
+  if (d < 0 || d > dur)
+    return { x: 0, y: 0, roll: 0 };
+  const k = (1 - d / dur) ** 2;
+  return {
+    x: noise(d * freq, seed) * amount * k,
+    y: noise(d * freq, seed + 1) * amount * k,
+    roll: noise(d * freq, seed + 2) * 0.0012 * amount * k
+  };
+}
+function handheld(t, amount = 1, seed = 7) {
+  return {
+    x: (noise(t * 0.6, seed) * 14 + noise(t * 2.3, seed + 3) * 3) * amount,
+    y: (noise(t * 0.5, seed + 1) * 10 + noise(t * 2.1, seed + 4) * 3) * amount,
+    roll: noise(t * 0.4, seed + 5) * 0.008 * amount
+  };
+}
+var REST = { x: 0, y: 0, sx: 0, sy: 0, zoom: 1, roll: 0, z: 0 };
+function settle(t, at, dur, zeta) {
+  const stiffness = (7 / dur) ** 2;
+  return spring(t, { start: at, stiffness, damping: 2 * zeta * Math.sqrt(stiffness) });
+}
+function move(t, mv, cam = REST) {
+  const s = mv.strength ?? 1;
+  const dur = mv.dur ?? 1.6;
+  if (t < mv.at)
+    return cam;
+  const c = { ...cam };
+  switch (mv.preset) {
+    case "push-in":
+      c.z += 0.12 * s * settle(t, mv.at, dur, 0.95);
+      break;
+    case "dolly":
+      c.x += 0.07 * s * settle(t, mv.at, dur, 0.95);
+      break;
+    case "crash-zoom":
+      c.zoom *= 1 + 0.45 * s * settle(t, mv.at, dur, 0.45);
+      break;
+    case "whip-pan":
+      c.x += 0.5 * s * settle(t, mv.at, dur, 0.7);
+      break;
+    case "orbit": {
+      const p = settle(t, mv.at, dur, 0.95);
+      c.x += 0.09 * s * p;
+      c.roll += 0.02 * s * p;
+      c.zoom *= 1 + 0.05 * s * Math.sin(Math.PI * Math.min(1, p));
+      break;
+    }
+    case "handheld": {
+      if (t > mv.at + (mv.dur ?? Number.POSITIVE_INFINITY))
+        break;
+      const h = handheld(t - mv.at, s);
+      c.sx += h.x;
+      c.sy += h.y;
+      c.roll += h.roll;
+      break;
+    }
+    case "dolly-zoom": {
+      const z = 0.4 * s * settle(t, mv.at, dur, 0.95);
+      c.z += z;
+      c.zoom *= 1 - z;
+      break;
+    }
+  }
+  return c;
+}
+function cameraAt(t, { moves = [], shakes = [], seed = 1 } = {}) {
+  let cam = REST;
+  for (const mv of moves)
+    cam = move(t, mv, cam);
+  for (const [i, s] of shakes.entries()) {
+    const k = shake(t, s.at, { amount: s.amount, seed: seed + i * 17 });
+    cam = { ...cam, sx: cam.sx + k.x, sy: cam.sy + k.y, roll: cam.roll + k.roll };
+  }
+  return cam;
+}
+var depthScale = (depth, cam) => cam.zoom * (1 + depth) / Math.max(0.05, 1 + depth - cam.z);
+function project(x, y, depth, cam, W, H, u = 1) {
+  const scale = depthScale(depth, cam);
+  const k = 1 / Math.max(0.05, 1 + depth);
+  const cx = W / 2;
+  const cy = H / 2;
+  const dx = (x - cx - cam.x * W * k) * scale + cam.sx * u;
+  const dy = (y - cy - cam.y * H * k) * scale + cam.sy * u;
+  const [c, s] = [Math.cos(cam.roll), Math.sin(cam.roll)];
+  return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, scale };
+}
+
+// plugin/skills/motion-graphics/kit/core.ts
+var SPARE = [];
+var canvasLike = (w, h, i) => {
+  SPARE[i] ??= new OffscreenCanvas(1, 1);
+  const c = SPARE[i];
+  if (c.width !== w || c.height !== h)
+    [c.width, c.height] = [w, h];
+  return c;
+};
+function core(ctx, t, m, theme) {
+  const W = m.width;
+  const H = m.height;
+  const u = Math.min(W, H) / 1080;
+  const T = theme;
+  const font = (size, weight = 700, family = T.display, italic = false) => `${italic ? "italic " : ""}${weight} ${Math.round(size * u)}px ${family}`;
+  const fit = (text, width, size, weight = 700, family = T.display) => {
+    ctx.save();
+    ctx.font = font(size, weight, family);
+    const w = ctx.measureText(text).width;
+    ctx.restore();
+    return w <= width ? size : Math.max(1, size * width / w);
+  };
+  const alphas = [];
+  const layer = (draw) => {
+    ctx.save();
+    alphas.push(ctx.globalAlpha);
+    try {
+      draw();
+    } finally {
+      alphas.pop();
+      ctx.restore();
+    }
+  };
+  const fade = (x) => {
+    ctx.globalAlpha = (alphas.at(-1) ?? 1) * x;
+  };
+  const soften = (draw, color, blur, a = 1) => layer(() => {
+    const far = (W + H) * 4;
+    const m0 = ctx.getTransform();
+    fade(a);
+    ctx.shadowColor = color.startsWith("#") ? color : T.ink;
+    ctx.shadowBlur = blur * 2 * Math.hypot(m0.a, m0.b);
+    ctx.shadowOffsetX = far;
+    ctx.shadowOffsetY = 0;
+    ctx.setTransform(m0.a, m0.b, m0.c, m0.d, m0.e - far, m0.f);
+    draw();
+  });
+  return { ctx, t, m, W, H, u, T, font, fit, layer, fade, soften };
+}
+
+// plugin/skills/motion-graphics/kit/light.ts
+function light({ ctx, t, W, H, u, T, layer }) {
+  const rad = (T.light ?? 90) * Math.PI / 180;
+  const beam = { x: -Math.cos(rad), y: Math.sin(rad) };
+  const drop = (distance, blur = distance * 2.5, color = "rgba(0,0,0,0.45)") => {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur * u;
+    ctx.shadowOffsetX = beam.x * distance * u;
+    ctx.shadowOffsetY = beam.y * distance * u;
+  };
+  function rim(x, y, w, h, r = 24 * u, strength = 0.55) {
+    layer(() => {
+      const [cx, cy] = [x + w / 2, y + h / 2];
+      const reach = (Math.abs(beam.x) * w + Math.abs(beam.y) * h) / 2;
+      const g = ctx.createLinearGradient(cx - beam.x * reach, cy - beam.y * reach, cx + beam.x * reach, cy + beam.y * reach);
+      g.addColorStop(0, `rgba(255,255,255,${strength})`);
+      g.addColorStop(0.45, "rgba(255,255,255,0)");
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 2 * u;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.stroke();
+    });
+  }
+  function sweep(at, dur = 1.1, strength = 0.35) {
+    const p = (t - at) / dur;
+    if (p <= 0 || p >= 1)
+      return;
+    layer(() => {
+      const span = Math.hypot(W, H);
+      const pos = (p * 1.4 - 0.2) * span;
+      const [x0, y0] = [W / 2 - beam.x * span / 2, H / 2 - beam.y * span / 2];
+      const g = ctx.createLinearGradient(x0 + beam.x * (pos - 120 * u), y0 + beam.y * (pos - 120 * u), x0 + beam.x * (pos + 120 * u), y0 + beam.y * (pos + 120 * u));
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.5, `rgba(255,255,255,${strength * Math.sin(Math.PI * p)})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    });
+  }
+  return { drop, rim, sweep };
+}
+
+// plugin/skills/motion-graphics/kit/scene.ts
+function scene({ ctx, t, W, H, u, layer }) {
+  function defocus(paint, blur) {
+    const under = canvasLike(W, H, 0);
+    const u0 = under.getContext("2d");
+    u0.clearRect(0, 0, W, H);
+    u0.drawImage(ctx.canvas, 0, 0);
+    layer(() => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+    });
+    paint();
+    let src = ctx.canvas;
+    let [w, h] = [W, H];
+    let i = 1;
+    while (i === 1 || W / w < blur / 1.5 && w > 8) {
+      [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+      const c = canvasLike(w, h, i++);
+      const c2 = c.getContext("2d");
+      c2.clearRect(0, 0, w, h);
+      c2.imageSmoothingQuality = "high";
+      c2.drawImage(src, 0, 0, w, h);
+      src = c;
+    }
+    layer(() => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(under, 0, 0);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
+    });
+  }
+  function view({
+    moves = [],
+    shakes = [],
+    focus = 0,
+    aperture = 0,
+    seed = 1
+  } = {}) {
+    const cam = cameraAt(t, { moves, shakes, seed });
+    return {
+      ...cam,
+      layer(depth, paint) {
+        const placed = () => layer(() => {
+          const scale = depthScale(depth, cam);
+          const k = 1 / Math.max(0.05, 1 + depth);
+          ctx.translate(W / 2, H / 2);
+          ctx.rotate(cam.roll);
+          ctx.translate(cam.sx * u, cam.sy * u);
+          ctx.scale(scale, scale);
+          ctx.translate(-W / 2 - cam.x * W * k, -H / 2 - cam.y * H * k);
+          paint();
+        });
+        const blur = Math.abs(depth - focus) * aperture * u;
+        if (blur < 1.5)
+          return placed();
+        defocus(placed, blur);
+      },
+      project: (x, y, depth = 0) => project(x, y, depth, cam, W, H, u)
+    };
+  }
+  return { view };
+}
+
+// plugin/skills/motion-graphics/kit/themes.ts
+var FACES = {
+  display: 'Inter, "Noto Color Emoji", sans-serif',
+  serif: '"Charis SIL", "Noto Color Emoji", serif',
+  mono: '"JetBrains Mono", "Noto Color Emoji", monospace'
+};
+var THEMES = {
+  night: {
+    bg: ["#05060B", "#0C0E1A"],
+    glows: ["#6E56CF", "#2563EB", "#DB2777"],
+    dark: true,
+    glow: 0.5,
+    ink: "#F5F5F7",
+    mute: "rgba(245,245,247,0.62)",
+    accent: "#A78BFA",
+    accent2: "#60A5FA",
+    onAccent: "#0B0B12",
+    ...FACES
+  },
+  punch: {
+    bg: ["#09090B", "#18181B"],
+    glows: ["#FACC15", "#F97316", "#E11D48"],
+    dark: true,
+    glow: 0.3,
+    ink: "#FFFFFF",
+    mute: "rgba(255,255,255,0.7)",
+    accent: "#FACC15",
+    accent2: "#FB923C",
+    onAccent: "#0A0A0A",
+    ...FACES
+  },
+  studio: {
+    bg: ["#F5F5F7", "#DCDDE3"],
+    glows: ["#FFFFFF", "#C7D2FE", "#FBCFE8"],
+    dark: false,
+    glow: 0.75,
+    ink: "#1D1D1F",
+    mute: "rgba(29,29,31,0.6)",
+    accent: "#0071E3",
+    accent2: "#7C3AED",
+    onAccent: "#FFFFFF",
+    ...FACES
+  },
+  neon: {
+    bg: ["#14072E", "#3A0C5C"],
+    glows: ["#FF3CAC", "#22D3EE", "#7C3AED"],
+    dark: true,
+    glow: 0.55,
+    ink: "#FFFFFF",
+    mute: "rgba(255,255,255,0.7)",
+    accent: "#22D3EE",
+    accent2: "#FF3CAC",
+    onAccent: "#14072E",
+    ...FACES
+  },
+  paper: {
+    bg: ["#F4EAD5", "#E6D3AE"],
+    glows: ["#FFF7E6", "#F2C27B", "#E9A27A"],
+    dark: false,
+    glow: 0.6,
+    ink: "#2B2118",
+    mute: "rgba(43,33,24,0.62)",
+    accent: "#C1272D",
+    accent2: "#1D3557",
+    onAccent: "#FFF7E6",
+    ...FACES
+  }
+};
+
+// plugin/skills/motion-graphics/kit.ts
+function kit(ctx, t, m, theme = THEMES.night) {
+  const c = core(ctx, t, m, theme);
+  const { W, H, u, T, font, fit, layer, fade, soften } = c;
+  const lit = light(c);
+  const { drop, rim } = lit;
+  const air = atmosphere(c);
+  const { backdrop, bokeh, vignette } = air;
   const torn = (a, b, rough, seed) => {
     const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (9 * u)));
     const [nx, ny] = [-(b[1] - a[1]), b[0] - a[0]];
@@ -1893,15 +1919,10 @@ function kit(ctx, t, m, theme = THEMES.night) {
     fit,
     layer,
     fade,
-    backdrop,
-    grain,
-    vignette,
-    bokeh,
-    leak,
-    scrim,
-    flash,
+    ...lit,
+    ...scene(c),
+    ...air,
     camera,
-    view,
     paper: () => picture(PAPER),
     tornFrame,
     tape,
@@ -1910,9 +1931,6 @@ function kit(ctx, t, m, theme = THEMES.night) {
     zoomBlur,
     scribble,
     kinetic,
-    drop,
-    rim,
-    sweep,
     pip,
     layout,
     title,

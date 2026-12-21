@@ -19,6 +19,9 @@ import {
   words,
 } from "./kit.ts";
 
+/** The builds run from the repo root, as `bun run kit` does: bun writes paths relative to it into the output. */
+const ROOT = `${import.meta.dir}/../../..`;
+
 const cues = [
   { start: 0.2, end: 0.5, text: "*So* if you" },
   { start: 0.5, end: 0.9, text: "So *if* you" },
@@ -56,6 +59,7 @@ test("the curve and the random are fixed functions", () => {
 
 test("kit.js is kit.ts built (`bun run kit` after changing kit.ts)", () => {
   const built = Bun.spawnSync(["bun", "build", `${import.meta.dir}/kit.ts`, "--target=browser"], {
+    cwd: ROOT,
     stderr: "pipe",
   });
   expect(built.exitCode).toBe(0);
@@ -74,7 +78,7 @@ test("the kit finds its assets from the source and from kit.js alike", async () 
 test("styles.js is styles/ built (`bun run styles` after changing a style)", () => {
   const built = Bun.spawnSync(
     ["bun", "build", `${import.meta.dir}/styles/index.ts`, "--target=browser"],
-    { stderr: "pipe" },
+    { cwd: ROOT, stderr: "pipe" },
   );
   expect(built.exitCode).toBe(0);
   const committed = require("node:fs").readFileSync(`${import.meta.dir}/styles.js`, "utf8");
