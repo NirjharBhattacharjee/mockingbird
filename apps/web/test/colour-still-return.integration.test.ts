@@ -43,13 +43,16 @@ const slow = (page: Page) =>
   page.eval(`(() => {
     if (window.stills) return Object.assign(window.stills, { seen: 0 });
     const get = window.fetch.bind(window);
-    window.stills = { out: 0, seen: 0 };
+    window.stills = { out: 0, seen: 0, refuse: false };
     window.fetch = async (url, ...rest) => {
       if (!String(url).includes("w=640")) return get(url, ...rest);
       window.stills.seen++;
       window.stills.out++;
       try {
         await new Promise((r) => setTimeout(r, 1500));
+        if (window.stills.refuse) {
+          return new Response(JSON.stringify({ error: "Refused for the test." }), { status: 500 });
+        }
         return await get(url, ...rest);
       } finally {
         setTimeout(() => window.stills.out--, 300);
@@ -57,6 +60,7 @@ const slow = (page: Page) =>
     };
   })()`);
 const seen = (page: Page, n: number) => page.until(`window.stills.seen >= ${n}`, 10_000);
+const alert = `document.querySelector('[role="alert"]')?.textContent ?? ""`;
 const landed = (page: Page) => page.until(`window.stills.out === 0`, 20_000);
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
@@ -137,6 +141,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await seen(page, 2);
       await landed(page);
       expect(meanDiff((await read(page, STILL, w, h)).rgb, was.rgb)).toBeGreaterThan(2);
+    }, 60_000);
+
+    test("going back to the still on screen clears a refusal of the one left", async () => {
+      await stillOf(page, 1);
+      await slow(page);
+      await page.eval(`window.stills.refuse = true`);
+      await page.eval(`document.querySelector("video").currentTime = 0.5`);
+      // The refusal of the still that's wanted shows.
+      await page.until(`(${alert}).includes("Refused for the test.")`, 20_000);
+      await page.eval(`window.stills.refuse = false`);
+      await page.eval(`document.querySelector("video").currentTime = 1`);
+      await page.until(`(${alert}) === ""`, 5_000);
     }, 60_000);
   },
 );

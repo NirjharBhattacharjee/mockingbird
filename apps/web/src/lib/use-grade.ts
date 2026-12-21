@@ -125,8 +125,14 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
   const key = `${still}|${JSON.stringify(grade)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the still and the grade.
   useEffect(() => {
-    // Back to the picture on screen with a request out, A to B to A, is queued: `back` drops B's.
-    if (!still || (key === lastKey.current && !out.current)) return;
+    if (!still) return;
+    // Back to the picture on screen, A to B to A, makes a refusal of B moot, with a request out or not.
+    if (key === lastKey.current) {
+      setError(undefined);
+      setMissing(false);
+      // One out is queued: `back` drops it.
+      if (!out.current) return;
+    }
     next.current = { still, at, key, grade, clip };
     void pump();
   }, [key]);
