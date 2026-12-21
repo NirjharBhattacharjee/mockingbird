@@ -100,6 +100,13 @@ const pixels = async (page: Page, selector: string, w = W, h = H) => {
   return { at: Number(at), rgb: Buffer.from(b64, "base64") };
 };
 const LIVE = `document.querySelector("canvas[data-live]")`;
+/** True once the live canvas holds any non-black pixel; it keeps its buffer, so this reads what was drawn. */
+const DRAWN = `(() => {
+  const gl = ${LIVE}.getContext("webgl2");
+  const p = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, p);
+  return p.some((v, i) => i % 4 < 3 && v > 0);
+})()`;
 const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
 const reload = async (page: Page) => {
   await page.eval("window.old = true; location.reload()");
@@ -147,9 +154,11 @@ const paused = async (page: Page) => {
   await page.eval(`document.querySelector("video").currentTime = 2`);
   await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
   await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
+  // `complete` isn't decoded (`stillDiff` decodes too): a read of the still came back black once, 155 in 255 off the live view.
+  await page.eval(`document.querySelector('img[data-graded="after"]').decode()`);
   await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
   // Until the file's tags are in, the frame is drawn as the browser decodes it (3.5 off, not 0.3, for the boxed one).
-  await page.until(`${LIVE}.dataset.fixed !== undefined`, 20_000);
+  await page.until(`${LIVE}.dataset.fixed !== undefined && ${DRAWN}`, 20_000);
   const live = await pixels(page, "canvas[data-live]", 160, 90);
   const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
   return { diff: meanDiff(live.rgb, still.rgb), live: live.rgb };
