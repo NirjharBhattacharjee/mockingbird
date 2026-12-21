@@ -23,6 +23,8 @@ function Install($arguments) {
   if (-not (Test-Path $app)) { throw "$app isn't there" }
   Start-Sleep 5
   $dir = Split-Path $app
+  # The folder comes from the package name; extraMetadata in package.json sets it (#824).
+  if ((Split-Path $dir -Leaf) -ne "mockingbird") { throw "installed to $dir, not a folder called mockingbird" }
   $ours = Get-Process | Where-Object { $_.Path -and ($_.Path.StartsWith($dir) -or $_.Path -eq $installer) }
   if ($ours) { throw "running after the install: $($ours.Path -join ', ')" }
   Write-Host "installed to $dir, nothing of ours running"
