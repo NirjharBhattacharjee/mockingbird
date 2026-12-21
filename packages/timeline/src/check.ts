@@ -20,7 +20,7 @@ import {
 import { fontName, TEXT_SIZE, type Text } from "./text.ts";
 import { transcription } from "./transcription.ts";
 import type { Adjust, Captions, Clip, Generated, Insert, Project, Sound } from "./types.ts";
-import { attached, lengthOf, TRANSITIONS } from "./types.ts";
+import { attached, CUE_BREAKS, lengthOf, TRANSITIONS } from "./types.ts";
 
 const CLIP = [
   "id",
@@ -40,7 +40,7 @@ const INSERT = ["id", "path", "clip", "from", "to", "trimmed", "box", "blend", "
 const ADJUST = ["id", "clip", "from", "to", "trimmed", "effects"];
 const SOUND = ["id", "path", "generator", "clip", "at", "skip", "volume", "loop", "duck"];
 const GENERATED = ["generator", "tempo", "key", "energy", "seed", "length"];
-const CAPTIONS = ["perCue", "lit", "upper", "y", "style"];
+const CAPTIONS = ["perCue", "lit", "upper", "maxSeconds", "pauseSeconds", "y", "style"];
 
 export function clip(v: unknown, what: string): Clip {
   const o = obj(v, what, CLIP);
@@ -168,6 +168,12 @@ function captions(v: unknown, what: string): Captions | null {
     perCue: maybe(o.perCue, (n) => Math.round(num(n, `${what}.perCue`, 1, 8))),
     lit: maybe(o.lit, (b) => bool(b, `${what}.lit`)),
     upper: maybe(o.upper, (b) => bool(b, `${what}.upper`)),
+    maxSeconds: maybe(o.maxSeconds, (n) =>
+      num(n, `${what}.maxSeconds`, CUE_BREAKS.maxSeconds.min, CUE_BREAKS.maxSeconds.max),
+    ),
+    pauseSeconds: maybe(o.pauseSeconds, (n) =>
+      num(n, `${what}.pauseSeconds`, CUE_BREAKS.pauseSeconds.min, CUE_BREAKS.pauseSeconds.max),
+    ),
     y: maybe(o.y, (n) => num(n, `${what}.y`, 0, 1)),
     // Checked here, kept as written, so the project file reads as it was set.
     style: maybe(o.style, (v) => {

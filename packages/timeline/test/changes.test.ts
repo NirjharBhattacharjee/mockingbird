@@ -149,6 +149,12 @@ test("a move in the picture is said in words, never in the file's numbers", () =
   expect(said([{ op: "set", captions: { perCue: 3, y: 0.8 } }])).toEqual([
     "Captions moved down 30% of the picture",
   ]);
+  expect(
+    said([{ op: "set", captions: { perCue: 3, y: 0.8, pauseSeconds: 0.2, maxSeconds: 2 } }]),
+  ).toEqual([
+    "Captions now start a new cue after at most 2s",
+    "Captions now start a new cue after a pause of 0.2s",
+  ]);
   // The place it already had, written out, is no change to say.
   expect(said([{ op: "set", id: "t1", y: 0.2 }])).toEqual([]);
   expect(said([{ op: "set", captions: null }])).toEqual(["Captions turned off"]);

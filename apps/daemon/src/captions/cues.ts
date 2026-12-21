@@ -1,6 +1,6 @@
 import type { AsrWord } from "@mockingbird/asr";
 import { srtClock, toSrt } from "@mockingbird/captions";
-import { clipStarts, type compile, fixed } from "@mockingbird/timeline";
+import { CUE_BREAKS, clipStarts, type compile, fixed } from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
 import { sourceWords } from "../transcript/words.ts";
@@ -44,7 +44,13 @@ const joined = (words: string[]) =>
 export function wordCaptions(
   clips: CueClip[],
   words: AsrWord[][],
-  { perCue = 3, lit = true, upper = false, maxSeconds = 1.2, pauseSeconds = 0.5 } = {},
+  {
+    perCue = 3,
+    lit = true,
+    upper = false,
+    maxSeconds = CUE_BREAKS.maxSeconds.fallback,
+    pauseSeconds = CUE_BREAKS.pauseSeconds.fallback,
+  } = {},
 ): string {
   type Said = { text: string; start: number; end: number; ends: boolean };
   // Each page with where its clip ends in the finished video: no caption outlasts its shot.

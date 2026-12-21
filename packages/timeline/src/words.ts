@@ -1,6 +1,6 @@
 import { captionStyle } from "@mockingbird/captions";
 import type { Change } from "./changes.ts";
-import { CAPTIONS_Y, type Captions, type Insert } from "./index.ts";
+import { CAPTIONS_Y, type Captions, CUE_BREAKS, type Insert } from "./index.ts";
 
 /**
  * The words for one kind of change (where a thing moved in the picture, when it now
@@ -84,7 +84,13 @@ function shown(c: Captions) {
   } catch {
     // A style the engine fills in from the look: it says nothing about capitals here.
   }
-  return { perCue: c.perCue ?? 3, lit: c.lit ?? true, upper: c.upper ?? upper };
+  return {
+    perCue: c.perCue ?? 3,
+    lit: c.lit ?? true,
+    upper: c.upper ?? upper,
+    maxSeconds: c.maxSeconds ?? CUE_BREAKS.maxSeconds.fallback,
+    pauseSeconds: c.pauseSeconds ?? CUE_BREAKS.pauseSeconds.fallback,
+  };
 }
 
 /** How the captions changed, one sentence for each thing a person would notice. */
@@ -97,6 +103,10 @@ export function captions(x: Captions, y: Captions): string[] {
       `Captions now show ${b.perCue === 1 ? "1 word" : `${b.perCue} words`} at a time`,
     a.upper !== b.upper &&
       (b.upper ? "Captions now in capitals" : "Captions no longer in capitals"),
+    a.maxSeconds !== b.maxSeconds &&
+      `Captions now start a new cue after at most ${secs(b.maxSeconds)}`,
+    a.pauseSeconds !== b.pauseSeconds &&
+      `Captions now start a new cue after a pause of ${secs(b.pauseSeconds)}`,
     a.lit !== b.lit &&
       (b.lit
         ? "Captions now light up each word as it's said"

@@ -53,8 +53,11 @@ call and changing the cut doesn't break the timing of what's laid over it
   −60 LUFS (silence, a card) is left alone; the result names it, and any source
   the 30 dB cap held short. D5's seven speakers' spread: 21.1 LU to 1.9 LU.
 - **`captions`** makes word-by-word captions for the cut as it is when it's
-  rendered, as the `captions` tool does: `perCue`, `lit`, `upper`, and `y`
-  (where their middle sits). Leave it out, or `null`, for none.
+  rendered, as the `captions` tool does: `perCue`, `lit`, `upper`, `maxSeconds` (0.3 to
+  10, default 1.2) and `pauseSeconds` (0.05 to 5, default 0.5), which say where a
+  cue breaks (#741), and `y` (where their middle sits). `render` and the
+  `captions` tool break cues where the project says, unless a call gives its own.
+  Without them, cues break at the defaults. Leave it out, or `null`, for none.
 - **`look`** is the video's look ([Looks](./MCP_MOTION.md#looks)): `file` (the look module the agent wrote), `mood` (the vibe the user picked), and `approved`, true once the user has seen the board and said yes. `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood, with the look's file stem as `x-mockingbird-look` in both the schema and `_meta` (Codex keeps only `_meta`) so the workspace can show its board; in a workspace conversation it names only the mood and the video, no path (#405). The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; a changed file or mood asks again.
   With no way to ask (a client without the elicitation capability or older than MCP 2025-06-18, the CLI, or `MOCKINGBIRD_LOOK_CONFIRM=off`) the engine takes the agent's word and saves `by: "agent"`. A non-interactive run (`claude -p`, say) cancels every question at once, so every edit that settles the look fails there; such a run needs `MOCKINGBIRD_LOOK_CONFIRM=off` in the server's environment. A `by` the agent sends is overwritten. Anything but `by: "user"`, old projects included, reads "on the agent's word, not confirmed by the user" in the outline and in `render`'s result.
   This can't prove a person approved: a hand edit of the JSON, a client without elicitation, or a client hook that answers the question for the user all get past it. It puts the question in front of the person, not the model.
