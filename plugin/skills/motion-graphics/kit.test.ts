@@ -123,6 +123,14 @@ test("the kit has every piece, and no module's piece replaces another's", () => 
   expect([...own.matchAll(/^ {4}(\w+)/gm)].map((x) => x[1] as string)).toEqual(CORE);
   // Each name once, so a repeat, between modules or with the core, fails too.
   expect([...CORE, ...names].sort()).toEqual([...NAMES].sort());
+  // And each name is its module's function, by its text: this catches what the regex can't see (a
+  // quoted or computed key, a spread, an override above the return, a core name given another
+  // value). The regex stays for a plain key that rebuilds a module's function from other inputs:
+  // same text, different closure.
+  const made: any = kit({}, 0, m);
+  for (const [n, f] of modules.flatMap((x) => Object.entries(x)))
+    expect(`${n} ${made[n]}`).toBe(`${n} ${f}`);
+  for (const n of CORE) if (n in c) expect(`${n} ${made[n]}`).toBe(`${n} ${(c as any)[n]}`);
 });
 
 test("the kit finds its assets from the source and from kit.js alike", async () => {

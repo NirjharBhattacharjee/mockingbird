@@ -201,7 +201,9 @@ can only shrink: a listed file may not grow, and once it's within its limit
 the check tells you to delete its entry. For a new file, split it by
 responsibility. Don't split it mechanically or squeeze code onto fewer lines
 just to pass. A new exception needs an entry with a `why` that a reviewer
-agrees with. Shrinking the legacy files is tracked in #300.
+agrees with. What's left on the list stays on purpose: the motion-graphics
+style files, two self-contained tutorial pages, `scripts/install.sh` and the
+music generators' library, each with its reason in the entry.
 
 ## Commands & checks
 
