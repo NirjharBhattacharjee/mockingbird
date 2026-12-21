@@ -14,15 +14,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   type CaptionStyle,
-  type Cue,
   captionStyle,
   drawCaptions,
-  hanOrder,
   lineOf,
   parseSrt,
   toSrt,
 } from "@mockingbird/captions";
-import type { PageFont } from "@mockingbird/motion";
 import { noNetwork } from "@mockingbird/motion/sandbox";
 import { compile, lengthOf, load } from "@mockingbird/timeline";
 import { captionFonts, captionFontWarning, projectFonts, unloaded } from "./captions/burn.ts";
@@ -36,7 +33,7 @@ import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
 import { PLUGIN } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
-import { type Grid, probe, SQUARE } from "./inspect/probe.ts";
+import { probe, SQUARE } from "./inspect/probe.ts";
 import type { TrackPoint } from "./inspect/track.ts";
 import { hit, trimCache } from "./install/cache.ts";
 import { findChrome } from "./install/chrome.ts";
@@ -60,38 +57,16 @@ import {
   loudness,
   speechGain,
 } from "./render/loudness.ts";
-import { mixGraph, type Sound } from "./render/mix.ts";
+import type { Sound } from "./render/mix.ts";
 import { motion, motionHost } from "./render/motion-host.ts";
 import { beds } from "./render/music.ts";
 import { canBurn, outputFor, srtFor } from "./render/output.ts";
-import { inPieces } from "./render/pieces.ts";
-import {
-  DRAWING,
-  ENCODING,
-  type Fraction,
-  outTimes,
-  PREPARING,
-  PROGRESS,
-  part,
-} from "./render/progress.ts";
+import { ENCODING, type Fraction, outTimes, PREPARING, PROGRESS, part } from "./render/progress.ts";
 import { ffmpeg, graphFile, spawn } from "./render/run.ts";
-import {
-  codeHash,
-  ENGINE_CODE,
-  fontStamps,
-  stamp,
-  stampFiles,
-  stampFolder,
-} from "./render/stamp.ts";
-import {
-  type Area,
-  BLENDS,
-  type Clip,
-  type Insert,
-  type Look,
-  type Shaped,
-  type Text,
-} from "./render/types.ts";
+import { SMALL, STILL, segmented } from "./render/segmented.ts";
+import { lineCache } from "./render/segments.ts";
+import { fontStamps, stamp, stampFolder } from "./render/stamp.ts";
+import { type Area, BLENDS, type Clip, type Insert, type Look, type Text } from "./render/types.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
 export { motion, motionHost };
@@ -118,311 +93,6 @@ function checkFx(effects: unknown, what: string, picture = false) {
       throw new Error(`${what}[${n}]: ${e.name} works on a clip, not on what's laid over the cut`);
     }
     if (typeof e.file === "string") requireFile(e.file, "LUT");
-  }
-}
-
-/** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
-const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
-
-/** How long a segment runs before the cache may start another (#165). */
-const SEGMENT_SECONDS = 10;
-
-/**
- * Where a project's render is cut into cached segments (#165): runs of
- * clips, as [first, end) indexes. A segment ends at a clip edge once it's
- * SEGMENT_SECONDS long or CLIPS_PER_PASS clips, but never where a transition
- * joins two clips or an insert plays across the edge: the insert, a video,
- * would start over. Captions and texts are still pictures, so each segment
- * draws its part of one that crosses.
- */
-export function segments(
-  clips: Shaped[],
-  inserts: { from: number; to: number }[],
-): [number, number][] {
-  const { starts } = timeline(clips);
-  const runs: [number, number][] = [];
-  let first = 0;
-  for (let i = 1; i < clips.length; i++) {
-    const t = starts[i] as number;
-    const long = t - (starts[first] as number) >= SEGMENT_SECONDS || i - first >= CLIPS_PER_PASS;
-    // A J or L cut moves the sound's edge off the picture's, and concat would
-    // start the next file's sound after this one's: keep that edge inside a segment.
-    const next = clips[i];
-    const before = clips[i - 1];
-    const moved =
-      (next?.sound && next.sound.from !== next.from) ||
-      (before?.sound && before.sound.to !== before.to);
-    const crossed = next?.transition || moved || inserts.some((s) => s.from < t && s.to > t);
-    // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
-    const piece = next?.piece && before?.piece;
-    if ((long || piece) && !crossed) {
-      runs.push([first, i]);
-      first = i;
-    }
-  }
-  runs.push([first, clips.length]);
-  return runs;
-}
-
-/** The engine's own code, so a segment drawn by an older engine isn't used again. */
-const ENGINE = codeHash(ENGINE_CODE);
-
-/** Where drawn caption lines are kept between renders (#567), for the fonts they're drawn with. */
-const lineCache = (fonts: PageFont[]) => ({
-  dir: join(mockingbirdHome(), "cache", "captions"),
-  salt: JSON.stringify([ENGINE, fontStamps(fonts)]),
-});
-
-/**
- * How long a cached segment runs: from the `.seconds` file beside it, or
- * probed and written there for next time, as for a segment cached before
- * the file was kept (#329).
- */
-async function segmentSeconds(file: string): Promise<number> {
-  const kept = file.replace(/\.mkv$/, ".seconds");
-  const stored = existsSync(kept) ? Number(readFileSync(kept, "utf8")) : Number.NaN;
-  if (Number.isFinite(stored) && stored > 0) return stored;
-  const { seconds } = await probe(file, { grid: false });
-  // Its own temp name then a rename, as the .mkv is, so a reader never sees half a file.
-  const tmp = `${kept}.${process.pid}-${randomUUID()}.part`;
-  writeFileSync(tmp, String(seconds));
-  renameSync(tmp, kept);
-  return seconds;
-}
-
-/** A draft's picture: the finished one at half the size, captions and all. */
-const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
-
-/**
- * A project's render from segments kept under ~/.mockingbird/cache/segments/
- * (#165), or a draft's under cache/segments-draft/ (#587): each run of clips from `segments`, a long clip in pieces (#567), is rendered with the captions,
- * texts and inserts over it, keyed by all of those, the look and the engine,
- * so an edit renders again only the segments it touches. The segments are
- * joined without encoding again, then the sounds are mixed and levelled over
- * the whole video. Undefined, having made nothing, if the captions or texts
- * can't be drawn as pictures here: render's own way handles those.
- */
-async function segmented(
-  path: string,
-  whole: Shaped[],
-  {
-    audio,
-    size,
-    fps,
-    split,
-    cues,
-    captionsY,
-    style,
-    texts,
-    inserts,
-    adjust,
-    sounds,
-    out,
-    named,
-    kind,
-    draft = false,
-    language: spoken,
-    progress,
-    grid,
-  }: {
-    progress?: Fraction;
-    /** Where a clip's source has its frames, to cut it in pieces. */
-    grid?: (c: Shaped) => Grid | undefined;
-    /** The captions' language (a Whisper code), for the shapes Han characters take. */
-    language?: string;
-    audio: boolean;
-    size: string;
-    fps: number;
-    split?: { top: Area; bottom: Area };
-    cues: Cue[];
-    captionsY: number;
-    style: CaptionStyle;
-    texts: Text[];
-    inserts: (Insert & { sdr?: string })[];
-    adjust: { from: number; to: number; effects: Effect[] }[];
-    sounds: (Sound & { path: string })[];
-    out?: string;
-    named: string;
-    kind: string;
-    /** Each segment encoded as a draft is, at half the size. */
-    draft?: boolean;
-  },
-): Promise<string | undefined> {
-  const clips = inPieces(whole, fps, grid ?? (() => undefined));
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
-  let target: string | undefined;
-  let made = false;
-  try {
-    const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
-    const [width, height] = (split ? "1080x1920" : size).split("x").map(Number);
-    const chrome = lines.length ? findChrome() : undefined;
-    const wrap = noNetwork();
-    const fonts = captionFonts(style, texts);
-    const language = spoken ?? spokenLanguage();
-    // Which shapes Han characters take: in the segment key, since it changes what's drawn.
-    const han = hanOrder(language, lines);
-    const drawn = lines.length
-      ? await drawCaptions(lines, dir, width ?? 1080, height, {
-          chrome,
-          wrap,
-          fonts,
-          language,
-          style,
-          cache: lineCache(fonts),
-          onLine: (n, of) => progress?.((n / of) * DRAWING),
-        })
-      : { files: [], unloaded: [] };
-    if (!("files" in drawn)) return undefined;
-    const images = drawn.files;
-    const layers = [
-      ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
-      ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
-    ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
-    const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
-    const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
-    const { starts, length } = timeline(clips);
-    const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
-    const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
-    mkdirSync(cache, { recursive: true });
-    // A segment never cuts through an insert or an adjustment layer.
-    const runs = segments(clips, [...inserts, ...adjust]);
-    // ponytail: one segment at a time, since each is timed from the ones before; a first render is ~10% slower than one pass. Render the segments with nothing over them in parallel if that matters.
-    const files: string[] = [];
-    let reused = 0;
-    // Where this segment starts in the joined video: concat puts each file after
-    // the ones before by their length, sound included, which rounding to whole
-    // frames leaves a little off the timeline's time.
-    let t0 = 0;
-    for (const [a, b] of runs) {
-      const part = clips.slice(a, b);
-      const t1 = t0 + (b < clips.length ? (starts[b] as number) : length) - (starts[a] as number);
-      // What lies over this segment, timed from its first frame; a frame to spare at its end.
-      const over = <T extends { start: number; end: number }>(xs: T[]) =>
-        xs
-          .filter((x) => x.start < t1 + 1 / fps && x.end > t0)
-          .map((x) => ({ ...x, start: Math.max(0, x.start - t0), end: x.end - t0 }));
-      const laid = over(layers);
-      const shown = over(put);
-      const adjusting = over(adjusted);
-      const key = createHash("sha256")
-        .update(
-          JSON.stringify([
-            ENGINE,
-            draft && SMALL,
-            audio,
-            size,
-            fps,
-            split ?? null,
-            // A LUT edited in place changes the grade, so effects' files are stamped too.
-            part.map((c) => ({
-              ...c,
-              path: stamp(c.path ?? path),
-              ...(c.effects && { effects: stampFiles(c.effects) }),
-            })),
-            // By its words, not its pixels: Chrome's antialiasing varies a little with the line drawn before.
-            chrome ?? null,
-            // Which fonts are there, and each file's size and time, say what they draw.
-            fontStamps(fonts),
-            han,
-            style,
-            laid.map((l) => [l.start, l.end, l.y, l.text]),
-            shown.map(({ path: f, ...rest }) => ({
-              ...rest,
-              path: stamp(f),
-              ...(rest.effects && { effects: stampFiles(rest.effects) }),
-            })),
-            adjusting.map((a) => ({ ...a, effects: stampFiles(a.effects) })),
-          ]),
-        )
-        .digest("hex")
-        .slice(0, 32);
-      const file = join(cache, `${key}.mkv`);
-      files.push(file);
-      if (hit(file)) {
-        reused++;
-        t0 += await segmentSeconds(file);
-        encoded(t0);
-        continue;
-      }
-      // Its own temp name, so two renders of the same segment don't write one file.
-      const tmp = join(cache, `${key}.${process.pid}-${randomUUID()}.part.mkv`);
-      try {
-        await ffmpeg(
-          [
-            ...seekClips(path, part),
-            ...laid.flatMap((l) => ["-i", l.image]),
-            ...shown.flatMap((s) => [...(STILL.test(s.path) ? ["-loop", "1"] : []), "-i", s.path]),
-            ...graphFile(
-              `${renderGraph(part, {
-                audio,
-                size,
-                fps,
-                split,
-                overlays: laid,
-                inserts: shown,
-                adjust: adjusting,
-                whole: true,
-              })}${draft ? `;[v]${SMALL}[small]` : ""}`,
-              dir,
-              "segment",
-            ),
-            ...["-map", draft ? "[small]" : "[v]"],
-            ...(audio ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
-            ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
-            ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
-          ],
-          `render clips ${a + 1}-${b} of ${named}`,
-          (s) => encoded(t0 + s),
-        );
-        renameSync(tmp, file);
-      } finally {
-        rmSync(tmp, { force: true });
-      }
-      t0 += await segmentSeconds(file);
-    }
-    const list = join(dir, "segments.txt");
-    writeFileSync(list, files.map((f) => `file '${f.replaceAll("'", "'\\''")}'`).join("\n"));
-    const joined = join(dir, "joined.mkv");
-    await ffmpeg(
-      ["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined],
-      `join ${named}'s segments`,
-    );
-    // Then the sound mixed and levelled: ~1 s of a 75 s draft.
-    const finish = part(progress, ENCODING, 1);
-    finish?.(0.2);
-    target = outputFor(named, out, false, kind);
-    let loud = "";
-    if (audio || sounds.length) {
-      const unlevelled = join(dir, "unlevelled.mkv");
-      const gain = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
-      const graph = [
-        ...(audio ? ["[0:a]anull[speech]"] : []),
-        ...mixGraph(sounds, { speech: audio, length, first: 1, gain }),
-      ].join(";");
-      await ffmpeg(
-        [
-          "-i",
-          joined,
-          ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
-          ...["-filter_complex", graph, "-map", "0:v", "-map", "[a]"],
-          ...["-c:v", "copy", "-c:a", "pcm_f32le", unlevelled],
-        ],
-        `mix ${target}'s sound`,
-        (s) => finish?.(0.2 + (0.3 * s) / length),
-      );
-      loud = levelledNote(await level(unlevelled, target, part(finish, 0.5, 1)));
-    } else {
-      await ffmpeg(
-        ["-i", joined, "-map", "0", "-c", "copy", "-movflags", "+faststart", target],
-        `save ${target}`,
-      );
-    }
-    made = true;
-    const kept = `${reused} of ${runs.length} segments reused`;
-    return `${target} (${fineClock(t0 * 1000)})${loud}, ${kept}${cues.length ? ", captions drawn on the picture" : ""}${unloaded(drawn)}`;
-  } finally {
-    if (!made && target) rmSync(target, { force: true });
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 

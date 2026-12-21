@@ -108,6 +108,8 @@ export const ENGINE_CODE = [
   "duck.ts",
   "graph.ts",
   "mix.ts",
+  "segmented.ts",
+  "segments.ts",
   "types.ts",
 ]
   .map((f) => join(import.meta.dir, f))
