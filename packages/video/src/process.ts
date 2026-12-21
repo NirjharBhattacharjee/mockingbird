@@ -7,7 +7,9 @@ export async function runBoundedProcess(
   maxBytes = 64 * 1024 * 1024,
   stderrOutput = false,
   processMs = PROCESS_MS,
+  signal?: AbortSignal,
 ): Promise<Buffer> {
+  signal?.throwIfAborted();
   const left = Math.min(processMs, deadline - Date.now());
   if (left <= 0) throw new Error(`${argv[0]} ran out of time.`);
   const proc = (() => {
@@ -25,6 +27,14 @@ export async function runBoundedProcess(
     killer ??= setTimeout(() => proc.kill("SIGKILL"), KILL_MS);
   };
   proc.exited.finally(() => clearTimeout(killer));
+  // A grandchild that outlives the killed program can hold its pipes open, so a cancel
+  // stops reading them rather than waiting for the end of the stream.
+  const readers: { cancel(): Promise<void> }[] = [];
+  const onAbort = () => {
+    stop();
+    for (const r of readers) r.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -32,6 +42,7 @@ export async function runBoundedProcess(
   }, left);
   const read = async (stream: ReadableStream<Uint8Array>, limit: number) => {
     const reader = stream.getReader();
+    readers.push(reader);
     const parts: Buffer[] = [];
     let size = 0;
     while (true) {
@@ -52,6 +63,7 @@ export async function runBoundedProcess(
   const errPromise = read(proc.stderr, 1024 * 1024);
   try {
     const [out, err, code] = await Promise.all([outPromise, errPromise, proc.exited]);
+    signal?.throwIfAborted();
     if (timedOut) throw new Error(`${argv[0]} timed out during screen inspection.`);
     if (code !== 0)
       throw new Error(
@@ -64,5 +76,6 @@ export async function runBoundedProcess(
     throw error;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
 }

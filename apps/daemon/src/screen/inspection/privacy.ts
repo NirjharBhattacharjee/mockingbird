@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { callSignal } from "@mockingbird/motion/children";
 import {
   decodePngFrames,
   probeVideoMetadata,
@@ -39,14 +40,15 @@ export async function screenPrivacy(a: Record<string, unknown>): Promise<string>
       "Privacy scanning needs a locally installed tesseract on PATH: `brew install tesseract` (or your system's package manager), or run `mockingbird setup`. Other screen tools still work.",
     );
   const deadline = Date.now() + DEADLINE_MS;
-  const metadata = await probeVideoMetadata(path, deadline);
+  const signal = callSignal();
+  const metadata = await probeVideoMetadata(path, deadline, signal);
   const coordinateSpace = inspectionCoordinates(metadata);
-  const source = await probeVideoSource(metadata, deadline);
+  const source = await probeVideoSource(metadata, deadline, signal);
   const coverage = interval(a, source, MAX_SAMPLES);
   const samples = sampleFramesAt(source, coverage.times);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-ocr-"));
   try {
-    const paths = await decodePngFrames(source, samples, dir, deadline);
+    const paths = await decodePngFrames(source, samples, dir, deadline, signal);
     // One frame held across samples is read once, and its findings are listed
     // once with every time it was sampled, so it can't fill all 1,000 slots.
     const seen = new Map<number, { alsoAt: number[] }[]>();
@@ -62,6 +64,9 @@ export async function screenPrivacy(a: Record<string, unknown>): Promise<string>
         [tesseract, requireFrameData(paths.get(sample.index)), "stdout", "tsv"],
         deadline,
         4 * 1024 * 1024,
+        false,
+        undefined,
+        signal,
       );
       const rows = privacyRows(tsv.toString(), names as string[], source.width, source.height);
       const listed: { alsoAt: number[] }[] = [];

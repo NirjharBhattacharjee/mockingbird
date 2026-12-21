@@ -1,3 +1,4 @@
+import { callSignal } from "@mockingbird/motion/children";
 import {
   decodeScaledFrames,
   probeVideoMetadata,
@@ -18,7 +19,13 @@ import {
 } from "./common.ts";
 import { createContactSheet, publishContactSheet } from "./sheet.ts";
 
-async function measureSection(source: VideoSource, from: number, to: number, deadline: number) {
+async function measureSection(
+  source: VideoSource,
+  from: number,
+  to: number,
+  deadline: number,
+  signal?: AbortSignal,
+) {
   if (!source.audio) return { from, to, status: "no_audio" };
   const log = (
     await runBoundedProcess(
@@ -45,6 +52,8 @@ async function measureSection(source: VideoSource, from: number, to: number, dea
       deadline,
       1024 * 1024,
       true,
+      undefined,
+      signal,
     )
   ).toString();
   const count = Number(log.match(/Number of samples:\s*(\d+)/)?.[1] ?? 0);
@@ -66,12 +75,13 @@ export async function screenWatch(a: Record<string, unknown>): Promise<string> {
   const columns = numberArg(a.columns, "columns", 1, 6, 4);
   if (!Number.isInteger(columns)) throw new Error("columns must be a whole number.");
   const deadline = Date.now() + DEADLINE_MS;
-  const metadata = await probeVideoMetadata(path, deadline);
+  const signal = callSignal();
+  const metadata = await probeVideoMetadata(path, deadline, signal);
   const coordinateSpace = inspectionCoordinates(metadata);
-  const source = await probeVideoSource(metadata, deadline);
+  const source = await probeVideoSource(metadata, deadline, signal);
   const coverage = interval(a, source, MAX_SAMPLES);
   const samples = sampleFramesAt(source, coverage.times);
-  const pixels = await decodeScaledFrames(source, samples, 320, 180, deadline);
+  const pixels = await decodeScaledFrames(source, samples, 320, 180, deadline, signal);
   const sheet = createContactSheet(samples, pixels, columns);
   const sections = [];
   for (const [i, sample] of samples.entries())
@@ -81,9 +91,10 @@ export async function screenWatch(a: Record<string, unknown>): Promise<string> {
         sample.requested,
         samples[i + 1]?.requested ?? coverage.to,
         deadline,
+        signal,
       ),
     );
-  await publishContactSheet(out, sheet, deadline);
+  await publishContactSheet(out, sheet, deadline, signal);
   return JSON.stringify({
     path,
     coordinateSpace,

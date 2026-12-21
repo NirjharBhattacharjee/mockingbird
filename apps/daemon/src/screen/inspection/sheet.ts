@@ -57,6 +57,7 @@ export async function publishContactSheet(
   out: string,
   image: { width: number; height: number; sheet: Buffer },
   deadline: number,
+  signal?: AbortSignal,
 ) {
   const { width, height, sheet } = image;
   const dir = mkdtempSync(join(dirname(out), ".mockingbird-sheet-"));
@@ -79,6 +80,10 @@ export async function publishContactSheet(
         png,
       ],
       deadline,
+      undefined,
+      false,
+      undefined,
+      signal,
     );
     linkSync(png, out);
   } finally {

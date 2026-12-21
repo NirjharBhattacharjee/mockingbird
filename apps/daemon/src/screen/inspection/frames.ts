@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { callSignal } from "@mockingbird/motion/children";
 import {
   decodePngFrames,
   decodeScaledFrames,
@@ -39,15 +40,16 @@ export async function screenFrames(a: Record<string, unknown>): Promise<string> 
     throw new Error(`times must have 1 to ${MAX_SAMPLES} entries.`);
   const times = a.times.map((t, i) => numberArg(t, `times[${i}]`, 0, MAX_SECONDS));
   const deadline = Date.now() + DEADLINE_MS;
-  const metadata = await probeVideoMetadata(path, deadline);
+  const signal = callSignal();
+  const metadata = await probeVideoMetadata(path, deadline, signal);
   const coordinateSpace = inspectionCoordinates(metadata);
-  const source = await probeVideoSource(metadata, deadline);
+  const source = await probeVideoSource(metadata, deadline, signal);
   const samples = sampleFramesAt(source, times);
   const temp = mkdtempSync(join(tmpdir(), "mockingbird-screen-"));
   let created = false;
   const files: string[] = [];
   try {
-    const paths = await decodePngFrames(source, samples, temp, deadline);
+    const paths = await decodePngFrames(source, samples, temp, deadline, signal);
     mkdirSync(outDir);
     created = true;
     for (const [i, sample] of samples.entries()) {
@@ -81,12 +83,13 @@ export async function screenChanges(a: Record<string, unknown>): Promise<string>
   const path = pathArg(a.path, "path");
   const threshold = numberArg(a.threshold, "threshold", 0, 100, 5);
   const deadline = Date.now() + DEADLINE_MS;
-  const metadata = await probeVideoMetadata(path, deadline);
+  const signal = callSignal();
+  const metadata = await probeVideoMetadata(path, deadline, signal);
   const coordinateSpace = inspectionCoordinates(metadata);
-  const source = await probeVideoSource(metadata, deadline);
+  const source = await probeVideoSource(metadata, deadline, signal);
   const coverage = interval(a, source, 120);
   const samples = sampleFramesAt(source, coverage.times);
-  const pixels = await decodeScaledFrames(source, samples, 160, 90, deadline);
+  const pixels = await decodeScaledFrames(source, samples, 160, 90, deadline, signal);
   const events = [];
   let belowThreshold = 0;
   for (let i = 1; i < samples.length; i++) {

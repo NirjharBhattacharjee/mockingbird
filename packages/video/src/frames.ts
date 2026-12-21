@@ -15,6 +15,7 @@ export async function decodePngFrames(
   samples: FrameSample[],
   dir: string,
   deadline: number,
+  signal?: AbortSignal,
 ): Promise<Map<number, string>> {
   // A held frame sampled many times is decoded once, so count each frame once.
   if (source.width * source.height * new Set(samples.map((s) => s.index)).size > MAX_SOURCE_PIXELS)
@@ -43,6 +44,10 @@ export async function decodePngFrames(
       join(dir, "frame-%06d.png"),
     ],
     deadline,
+    undefined,
+    false,
+    undefined,
+    signal,
   );
   return new Map(indices.map((n, i) => [n, join(dir, `frame-${String(i).padStart(6, "0")}.png`)]));
 }
@@ -53,6 +58,7 @@ export async function decodeScaledFrames(
   width: number,
   height: number,
   deadline: number,
+  signal?: AbortSignal,
 ): Promise<Map<number, Buffer>> {
   const { indices, filter } = selection(samples);
   const bytes = width * height * 3;
@@ -82,6 +88,9 @@ export async function decodeScaledFrames(
     ],
     deadline,
     bytes * indices.length + 1,
+    false,
+    undefined,
+    signal,
   );
   if (raw.length !== bytes * indices.length)
     throw new Error("ffmpeg returned an incomplete frame set.");

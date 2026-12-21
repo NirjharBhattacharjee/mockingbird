@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ScreenOptions, screenPage } from "@mockingbird/motion";
+import { callSignal } from "@mockingbird/motion/children";
 import {
   hasEncodedPixelCoordinates,
   MAX_SIDE,
@@ -24,7 +25,7 @@ export type Recording = {
  * recording before `from` and `to` pick a short stretch of it.
  */
 export async function probeRecording(path: string): Promise<Recording> {
-  const video = await probeVideoMetadata(path, Date.now() + 5 * 60_000);
+  const video = await probeVideoMetadata(path, Date.now() + 5 * 60_000, callSignal());
   return {
     video: true,
     audio: video.audio,
@@ -44,7 +45,10 @@ export async function normalizeRecording(
   if (!Number.isFinite(source.seconds) || source.seconds <= 0)
     throw new Error("Couldn't read how long the recording is");
   if (!source.video) throw new Error("screen_normalize needs video, not an audio-only source");
-  return normalizeScreen({ path, duration: source.seconds, audio: source.audio }, options);
+  return normalizeScreen(
+    { path, duration: source.seconds, audio: source.audio },
+    { ...options, signal: callSignal() },
+  );
 }
 
 export type Motion = (
