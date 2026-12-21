@@ -24,8 +24,8 @@ export async function measureAudio(
       ...(to !== undefined ? ["-to", String(to)] : []),
       ...["-i", path],
       "-filter_complex",
-      // Not aformat alone: after -ss it downmixes without normalising, 3 dB louder than -ac 1.
-      `[0:a:0]asplit[m][d];[m]ebur128=peak=sample+true:framelog=quiet[o];[d]aresample=${SAMPLE_RATE}:out_chlayout=mono,aformat=sample_fmts=s16[p]`,
+      // aresample before aformat: aformat alone (no aresample in front) downmixes to mono 3 dB louder than -ac 1 after -ss.
+      `[0:a:0]asplit[m][d];[m]ebur128=peak=sample+true:framelog=quiet[o];[d]aresample=${SAMPLE_RATE},aformat=sample_fmts=s16:channel_layouts=mono[p]`,
       ...["-map", "[o]", "-f", "null", "-"],
       ...["-map", "[p]", "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"],
     ],

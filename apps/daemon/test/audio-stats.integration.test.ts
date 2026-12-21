@@ -74,6 +74,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("audio_stats (integration)
       const wrong = audio.samples.filter((v, i) => Math.abs(v - (plain.samples[i] ?? 0)) > 1);
       expect(wrong.length).toBe(0);
       if (from === undefined) expect(off).toBe(0);
+      expect(Number.isFinite(levels.integrated)).toBe(true);
       expect(levels.integrated).toBeLessThan(0);
       expect(levels.truePeak).toBeGreaterThan(levels.samplePeak - 0.01);
     }
