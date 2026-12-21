@@ -1,16 +1,18 @@
 // Preloaded by `bun test` (bunfig.toml). A render trims the cache under
-// MOCKINGBIRD_HOME, so unit tests get a throwaway one, never ~/.mockingbird
-// (#586). Integration runs keep theirs, named here because mockingbirdHome()
-// refuses the default under a test runner (#841): their tests find the models there.
+// MOCKINGBIRD_HOME, so a test run gets a throwaway one, never ~/.mockingbird
+// (#586). An integration run's throwaway also links the real models, Chrome
+// and fonts, which the tests need and cost a download (#844). A caller's own
+// MOCKINGBIRD_HOME wins in an integration run, as in CI.
 import { afterAll } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeHome, shareInto } from "./test-home-share.ts";
 
-if (process.env.MOCKINGBIRD_INTEGRATION) {
-  process.env.MOCKINGBIRD_HOME ??= join(homedir(), ".mockingbird");
-} else {
+const integration = !!process.env.MOCKINGBIRD_INTEGRATION;
+if (!integration || !process.env.MOCKINGBIRD_HOME) {
   const home = mkdtempSync(join(tmpdir(), "mb-test-home-"));
+  if (integration) shareInto(join(homedir(), ".mockingbird"), home);
   process.env.MOCKINGBIRD_HOME = home;
-  afterAll(() => rmSync(home, { recursive: true, force: true }));
+  afterAll(() => removeHome(home));
 }
