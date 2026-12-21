@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs";
 import { GRAIN, PAPER, TAPE } from "./assets.ts";
 import { annotations } from "./kit/annotations.ts";
 import { atmosphere } from "./kit/atmosphere.ts";
+import { cards } from "./kit/cards.ts";
 import { core } from "./kit/core.ts";
 import { effects } from "./kit/effects.ts";
 import { footage } from "./kit/footage.ts";
 import { light } from "./kit/light.ts";
+import { panels } from "./kit/panels.ts";
 import { paperPieces } from "./kit/paper.ts";
 import { scene } from "./kit/scene.ts";
 import { type } from "./kit/type.ts";
@@ -87,6 +89,9 @@ const NAMES = `W H u ctx m theme font fit layer fade
   layout title kicker counter typewriter captions stroke ring arrow highlight reticle spotlight
   glass lowerThird wrap quote wipe chapter checklist progress photo bars`.split(/\s+/);
 
+/** The names kit() gives a page from the core. Everything else comes from a module. */
+const CORE = "W H u ctx m theme font fit layer fade".split(" ");
+
 test("the kit has every piece, and no module's piece replaces another's", () => {
   const m = { width: 1080, height: 1920 };
   expect(Object.keys(kit({}, 0, m)).sort()).toEqual([...NAMES].sort());
@@ -94,23 +99,30 @@ test("the kit has every piece, and no module's piece replaces another's", () => 
   const c = core({}, 0, m, THEMES.night as Theme);
   const lit = light(c);
   const marks = annotations(c);
+  const air = atmosphere(c);
+  const typed = type(c, lit);
   const modules = [
     lit,
     scene(c),
-    atmosphere(c),
+    air,
     footage(c, lit),
     paperPieces(c, lit),
     effects(c, marks.stroke),
-    type(c, lit),
+    typed,
     marks,
+    panels(c, lit),
+    cards(c, lit, air, typed, () => () => {}),
   ];
   const names = modules.flatMap((x) => Object.keys(x));
-  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
-  // Nor may a module's piece be one kit() still defines itself: it would be a different function.
+  // What kit() names itself is the core, and nothing else: a piece defined there again would be a
+  // different function from its module's, and Object.keys can't tell them apart.
   const own =
-    readFileSync(`${import.meta.dir}/kit.ts`, "utf8").split("  return {\n    W,")[1] ?? "";
-  expect(own).not.toBe("");
-  expect(names.filter((n) => new RegExp(`^    ${n}[,:(]`, "m").test(own))).toEqual([]);
+    /^ {2}return \{\n([\s\S]*?)^ {2}\};/m.exec(
+      readFileSync(`${import.meta.dir}/kit.ts`, "utf8"),
+    )?.[1] ?? "";
+  expect([...own.matchAll(/^ {4}(\w+)/gm)].map((x) => x[1] as string)).toEqual(CORE);
+  // Each name once, so a repeat, between modules or with the core, fails too.
+  expect([...CORE, ...names].sort()).toEqual([...NAMES].sort());
 });
 
 test("the kit finds its assets from the source and from kit.js alike", async () => {

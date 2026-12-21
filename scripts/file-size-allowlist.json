@@ -5,10 +5,6 @@
     "max": 632,
     "why": "legacy, shrink by refactor (#300)"
   },
-  "plugin/skills/motion-graphics/kit.ts": {
-    "max": 554,
-    "why": "legacy, shrink by refactor (#300)"
-  },
   "plugin/skills/motion-graphics/styles/art-deco.ts": {
     "max": 448,
     "why": "legacy, shrink by refactor (#300)"
