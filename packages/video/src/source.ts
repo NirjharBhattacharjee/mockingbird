@@ -42,7 +42,11 @@ export type VideoSource = VideoMetadata & {
   ticks: bigint[];
 };
 
-export async function probeVideoMetadata(path: string, deadline: number): Promise<VideoMetadata> {
+export async function probeVideoMetadata(
+  path: string,
+  deadline: number,
+  signal?: AbortSignal,
+): Promise<VideoMetadata> {
   if (!statSync(path).isFile()) throw new Error("path must identify a local file.");
   if (REFERENCE_EXTENSIONS.has(extname(path).toLowerCase()))
     throw new Error(
@@ -64,6 +68,10 @@ export async function probeVideoMetadata(path: string, deadline: number): Promis
           path,
         ],
         deadline,
+        undefined,
+        false,
+        undefined,
+        signal,
       )
     ).toString(),
   ) as {
@@ -136,8 +144,10 @@ export async function probeVideoMetadata(path: string, deadline: number): Promis
 export async function probeVideoSource(
   input: string | VideoMetadata,
   deadline: number,
+  signal?: AbortSignal,
 ): Promise<VideoSource> {
-  const metadata = typeof input === "string" ? await probeVideoMetadata(input, deadline) : input;
+  const metadata =
+    typeof input === "string" ? await probeVideoMetadata(input, deadline, signal) : input;
   const { path, videoTiming, formatTiming } = metadata;
   const base = parseTimeBase(videoTiming.timeBase);
   if (!base) throw new Error("Video has no usable presentation time base.");
@@ -167,6 +177,10 @@ export async function probeVideoSource(
         path,
       ],
       deadline,
+      undefined,
+      false,
+      undefined,
+      signal,
     )
   ).toString();
   // ffprobe writes N/A for a value a frame doesn't have.

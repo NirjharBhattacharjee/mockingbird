@@ -20,6 +20,7 @@ export type NormalizationOptions = {
   to?: number;
   fps?: number;
   speed?: number;
+  signal?: AbortSignal;
 };
 
 function publish(temp: string, out: string) {
@@ -114,7 +115,7 @@ export async function normalizeScreen(source: NormalizationSource, options: Norm
     args.push("-movflags", "+faststart", temp);
     // It decodes from the start, so the time it takes grows with `to`.
     const limit = 120_000 + to * 2_000;
-    await runBoundedProcess(args, Date.now() + limit, 1024 * 1024, false, limit);
+    await runBoundedProcess(args, Date.now() + limit, 1024 * 1024, false, limit, options.signal);
     publish(temp, out);
     return {
       out,

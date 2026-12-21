@@ -12,7 +12,7 @@ import type { Message } from "../src/mcp/types.ts";
 /**
  * transcribe, scenes, pauses, frames and audio_stats stop when the client
  * cancels the call (#787), and so do sync, track, scopes, keys, samples and
- * colour (#794): no ffmpeg, whisper-server or temp file left, and no reply.
+ * colour (#794), and screen_frames, screen_watch and screen_normalize (#799): no ffmpeg, whisper-server or temp file left, and no reply.
  * Render and motion are in cancel.integration.test.ts (#729).
  */
 const models = join(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"), "models");
@@ -25,6 +25,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
     let video = "";
     let talk = "";
     let still = "";
+    let brief = "";
     const saved = {
       home: process.env.MOCKINGBIRD_HOME,
       model: process.env.MOCKINGBIRD_ASR_MODEL,
@@ -61,6 +62,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         { stderr: "pipe" },
       );
       if (drawn.exitCode !== 0) throw new Error(drawn.stderr.toString());
+      // The screen_* tools list every frame first (37 s for the long video), so they get a short one.
+      brief = join(dir, "brief.mp4");
+      const little = Bun.spawnSync([
+        ...["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi"],
+        ...["-i", "testsrc2=size=320x180:rate=30:duration=10", "-f", "lavfi"],
+        ...["-i", "sine=duration=10", "-pix_fmt", "yuv420p", "-shortest", brief],
+      ]);
+      if (little.exitCode !== 0) throw new Error(little.stderr.toString());
     }, 120_000);
     afterAll(() => {
       for (const [key, value] of [
@@ -230,6 +239,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       test("pauses", async () => {
         slow("");
         await check("pauses", { path: video }, hung(/ffmpeg/));
+      }, 30_000);
+
+      // The screen_* tools run their ffmpeg through runBoundedProcess (#799).
+      test("screen_frames", async () => {
+        const args = { path: brief, times: [1], outDir: join(dir, "screen-frames") };
+        slow("");
+        await check("screen_frames", args, hung(/ffmpeg/));
+      }, 30_000);
+      test("screen_watch", async () => {
+        const args = { path: brief, out: join(dir, "watch.png"), to: 5 };
+        slow("");
+        await check("screen_watch", args, hung(/ffmpeg/));
+      }, 30_000);
+      test("screen_normalize", async () => {
+        slow("");
+        const args = { path: video, out: join(dir, "normalized.mp4"), to: 5 };
+        await check("screen_normalize", args, hung(/ffmpeg/));
       }, 30_000);
 
       test("keys' ffprobe stops with the call", async () => {
