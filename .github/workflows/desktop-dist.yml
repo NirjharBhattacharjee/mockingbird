@@ -1,8 +1,8 @@
 name: desktop-dist
 
 # The desktop app's installers (#468): a dmg, a Windows installer and an AppImage,
-# each built unsigned, and the packed app run through the smoke test on its own
-# system. It runs only when the desktop app or this file changes. The installers
+# each built unsigned, and the packed app and then the installed one run through
+# the smoke test on their own system. It runs only when the desktop app or this file changes. The installers
 # are kept for three days as a workflow artifact and go nowhere else.
 on:
   push:
@@ -27,6 +27,7 @@ jobs:
           - { os: macos-15, ext: dmg }
           - { os: windows-latest, ext: exe }
           - { os: ubuntu-latest, ext: AppImage }
+          - { os: ubuntu-24.04, ext: AppImage }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -67,21 +68,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./test/installer.ps1
-      - name: Linux, what the AppImage says as downloaded
-        if: runner.os == 'Linux'
-        run: |
-          sysctl kernel.apparmor_restrict_unprivileged_userns
-          dpkg -l 'libfuse*' fuse3 | tail -5
-          xvfb-run -a bun test/smoke.ts --app out/mockingbird-*.AppImage || true
-      - name: Linux, with libfuse2
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y libfuse2t64
-          xvfb-run -a bun test/smoke.ts --app out/mockingbird-*.AppImage || true
       # The steps apps/desktop/README.md gives for Ubuntu 24.04 and later. Keep the two the same.
       - name: Linux, start the AppImage with its sandbox on
         if: runner.os == 'Linux'
         run: |
+          sudo apt-get install -y libfuse2t64
           app="$(realpath out/mockingbird-*.AppImage)"
           sudo tee /etc/apparmor.d/mockingbird <<EOF
           abi <abi/4.0>,
