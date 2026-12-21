@@ -7,6 +7,8 @@ import { ENGINE_CLI } from "../src/root.ts";
 
 // Starts the built app with --smoke against the stub engine, or against the real one with --real.
 // --packaged starts the app `bun run dist` built instead of the development one.
+// --app <path> starts that one instead: the app an installer put somewhere, or the AppImage. Its
+// sandbox is always on.
 // --lookup (with --packaged) leaves MOCKINGBIRD_ENGINE unset and gives the app a checkout whose engine
 // is the stub, so the packed app's own search for the engine runs. --no-checkout gives it an empty
 // one and expects its plain message and exit 1.
@@ -14,10 +16,15 @@ import { ENGINE_CLI } from "../src/root.ts";
 const here = dirname(import.meta.dir);
 const real = process.argv.includes("--real");
 const packaged = process.argv.includes("--packaged");
+const at = process.argv.indexOf("--app");
+const installed = at > 0 ? process.argv[at + 1] : undefined;
+if (at > 0 && !installed) throw new Error("--app needs the path of the app to start");
 const lookup = process.argv.includes("--lookup");
 const noCheckout = process.argv.includes("--no-checkout");
 const own = ["--real", "--packaged", "--lookup", "--no-checkout"];
-const rest = process.argv.slice(2).filter((a) => !own.includes(a));
+const rest = process.argv
+  .filter((_, i) => i > 1 && (at < 0 || (i !== at && i !== at + 1)))
+  .filter((a) => !own.includes(a));
 const electron: string = createRequire(import.meta.url)("electron");
 // Real, long path: the engine keeps a project's folder by it (macOS's /var is /private/var).
 const home = realpathSync.native(mkdtempSync(join(tmpdir(), "mockingbird-smoke-")));
@@ -60,11 +67,12 @@ if (real) {
 }
 
 // ponytail: GitHub's Ubuntu runners block the unprivileged namespaces Chromium's sandbox needs, so
-// CI on Linux turns the sandbox off for this test only. The shipped app never does.
-const flags = process.platform === "linux" && process.env.CI ? ["--no-sandbox"] : [];
+// CI on Linux turns the sandbox off for the packed folder and the development app only. The shipped
+// app never does, and --app never does.
+const flags = process.platform === "linux" && process.env.CI && !installed ? ["--no-sandbox"] : [];
 
 // electron-builder leaves the packed app, before it makes an installer, in a folder named for the
-// system (and for the Mac's chip). The installer itself isn't run: AppImage needs FUSE.
+// system (and for the Mac's chip).
 const built = join(here, "out");
 const packedApp = {
   darwin: join(
@@ -79,7 +87,11 @@ const packedApp = {
   linux: join(built, "linux-unpacked", "mockingbird"),
 }[process.platform as string];
 if (packaged && !packedApp) throw new Error(`no packaged app on ${process.platform}`);
-const [exe, ...appArgs] = packaged ? [packedApp as string] : [electron, here];
+const [exe, ...appArgs] = installed
+  ? [resolve(installed)]
+  : packaged
+    ? [packedApp as string]
+    : [electron, here];
 const child = spawn(exe as string, [...flags, ...appArgs, "--smoke", ...rest], {
   env,
   stdio: ["ignore", "pipe", "pipe"],
@@ -105,6 +117,7 @@ child.on("exit", (code) => {
       out.includes("SHOW IN FOLDER REFUSED") &&
       out.includes("FRAME HAS NO BRIDGE") &&
       (!real || (out.includes("LIBRARY DROP") && out.includes("MESSAGE DROP"))) &&
+      (!installed || out.includes("SANDBOX ON")) &&
       out.includes("ENGINE GONE");
   console.log(ok ? "smoke: pass" : `smoke: FAIL (exit code ${code})`);
   process.exit(ok ? 0 : 1);

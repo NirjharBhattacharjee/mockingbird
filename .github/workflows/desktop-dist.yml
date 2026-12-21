@@ -53,6 +53,44 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test/smoke.ts --packaged --no-checkout
       - name: Smoke test, packaged app, stub engine
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test/smoke.ts --packaged --screenshot smoke-packaged.png
+      - name: macOS, open the dmg, copy the app out and start the copy
+        if: runner.os == 'macOS'
+        run: |
+          dmg="$RUNNER_TEMP/dmg" apps="$RUNNER_TEMP/Applications"
+          mkdir -p "$apps"
+          hdiutil attach out/mockingbird-*.dmg -nobrowse -readonly -mountpoint "$dmg"
+          ls -l "$dmg"
+          ditto "$dmg/mockingbird.app" "$apps/mockingbird.app"
+          hdiutil detach "$dmg"
+          bun test/smoke.ts --app "$apps/mockingbird.app/Contents/MacOS/mockingbird"
+      - name: Windows, install, start the installed app, uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./test/installer.ps1
+      - name: Linux, what the AppImage says as downloaded
+        if: runner.os == 'Linux'
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          dpkg -l 'libfuse*' fuse3 | tail -5
+          xvfb-run -a bun test/smoke.ts --app out/mockingbird-*.AppImage || true
+      - name: Linux, with libfuse2
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y libfuse2t64
+          xvfb-run -a bun test/smoke.ts --app out/mockingbird-*.AppImage || true
+      # The steps apps/desktop/README.md gives for Ubuntu 24.04 and later. Keep the two the same.
+      - name: Linux, start the AppImage with its sandbox on
+        if: runner.os == 'Linux'
+        run: |
+          app="$(realpath out/mockingbird-*.AppImage)"
+          sudo tee /etc/apparmor.d/mockingbird <<EOF
+          abi <abi/4.0>,
+          profile mockingbird "$app" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/mockingbird
+          xvfb-run -a bun test/smoke.ts --app "$app"
       - name: Installer sizes, and no update file
         run: |
           ls -l out/mockingbird-*.${{ matrix.ext }}
