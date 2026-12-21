@@ -32,15 +32,6 @@ test("tools and mcp/ stay thin", () => {
   expect(forbidden(`${D}mcp/server.ts`, `${D}runtime.ts`)).toContain("mcp/ imports only");
 });
 
-test("only the frozen list imports mcp.ts, and the list only shrinks", () => {
-  expect(forbidden(`${D}mcp/tools.ts`, `${D}mcp.ts`)).toBeUndefined();
-  expect(forbidden(`${D}cli.ts`, `${D}mcp.ts`)).toContain("mcp.ts");
-  expect(forbidden(`${D}track.ts`, `${D}mcp.ts`)).toContain("mcp.ts");
-  expect(forbidden(`${D}track.ts`, `${D}cli.ts`)).toContain("entry point");
-  expect(check(new Map([[`${D}mcp/tools.ts`, 'import { motion } from "../mcp.ts";']]))).toEqual([]);
-  expect(check(new Map())[0]).toStartWith(`${D}mcp/tools.ts: no longer imports`);
-});
-
 test("a folder that isn't a domain fails", () => {
   const errors = check(new Map([[`${D}misc/a.ts`, ""]]));
   expect(errors.some((e) => e.includes("misc/ isn't a domain"))).toBe(true);
@@ -56,12 +47,14 @@ test("a folder that isn't a domain fails", () => {
 });
 
 test("review fixes: tests, comments, extensionless paths, root files, tools-only folders", () => {
-  expect(forbidden("apps/daemon/test/new.test.ts", `${D}mcp.ts`)).toContain("mcp.ts");
-  expect(importsOf('// import { a } from "./mcp.ts";\nconst s = "x from \'./y\'";')).toEqual([]);
+  expect(forbidden("apps/daemon/test/new.test.ts", `${D}mcp/server.ts`)).toBeUndefined();
+  expect(importsOf('// import { a } from "./a.ts";\nconst s = "x from \'./y\'";')).toEqual([]);
   expect(
     importsOf('import {\n  a,\n} from "./a.ts";\nimport "./b.ts";\nawait import("./c.ts");'),
   ).toEqual(["./a.ts", "./b.ts", "./c.ts"]);
-  expect(forbidden(`${D}track.ts`, resolve(`${D}track.ts`, "./mcp") as string)).toContain("mcp.ts");
+  expect(forbidden(`${D}track.ts`, resolve(`${D}track.ts`, "./cli") as string)).toContain(
+    "entry point",
+  );
   expect(forbidden(`${D}transcribe.ts`, `${D}mcp/args.ts`)).toBeUndefined();
   expect(forbidden("packages/motion/src/a.ts", "packages/motion/package.json")).toBeUndefined();
   const errors = check(new Map([[`${D}misc/tools.ts`, ""]]));

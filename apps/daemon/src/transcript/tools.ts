@@ -17,7 +17,7 @@ export function transcriptTools(
     progress?: Progress,
     words?: boolean,
   ) => Promise<string>,
-): Tool[] {
+): [transcribe: Tool, ...dictionary: Tool[]] {
   return [
     {
       name: "transcribe",

@@ -10,7 +10,7 @@ import { editInThread, portableOps } from "./thread.ts";
 export { projectTranscript } from "./edit.ts";
 
 /** edit and export. `log` is where hearing the clips' words reports. */
-export function projectTools(log: (m: string) => void): Tool[] {
+export function projectTools(log: (m: string) => void): [edit: Tool, exportProject: Tool] {
   return [
     {
       name: "edit",

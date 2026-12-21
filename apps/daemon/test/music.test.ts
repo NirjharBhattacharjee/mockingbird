@@ -22,8 +22,7 @@ test("a changed levelling file gives a new bed key (#759)", () => {
 });
 
 describe("music", () => {
-  const music = renderTools.find((t) => t.name === "music");
-  if (!music) throw new Error("no music tool");
+  const [, music] = renderTools(() => {});
   const generator = join(import.meta.dir, "../../../plugin/skills/music/generators/lofi.js");
 
   test("checks the energy curve and the file names before starting Chrome", async () => {

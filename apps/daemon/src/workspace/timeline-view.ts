@@ -71,7 +71,7 @@ export async function withRate(tl: Timeline, file: string, p: Project): Promise<
   const footage = (!p.fps || tl.split) && first ? await seen(first) : undefined;
   const picture = footage?.video ? footage : undefined;
   const fps = p.fps ?? picture?.fps;
-  // A split crops every clip to the first's shape before taking its areas (mcp.ts), so the page does too.
+  // A split crops every clip to the first's shape before taking its areas (render/cut.ts), so the page does too.
   const [w = 0, h = 0] = (picture?.size ?? "").split("x").map(Number);
   const split = tl.split && w && h ? { ...tl.split, aspect: w / h } : tl.split;
   const sound = await Promise.all(

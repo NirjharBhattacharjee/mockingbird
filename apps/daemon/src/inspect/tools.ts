@@ -17,7 +17,16 @@ import { sync } from "./sync.ts";
 import { track } from "./track.ts";
 
 /** The tools that read a file's picture, sound or motion and change nothing. */
-export const inspectTools: Tool[] = [
+export const inspectTools: [
+  frames: Tool,
+  scenes: Tool,
+  scopes: Tool,
+  pauses: Tool,
+  measure: Tool,
+  audioStats: Tool,
+  sync: Tool,
+  track: Tool,
+] = [
   {
     name: "frames",
     description:
