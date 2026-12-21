@@ -272,6 +272,8 @@ export async function segmented(
       ["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined],
       `join ${named}'s segments`,
     );
+    // The converted copies aren't needed now, and a long edit's can come to hundreds of MB.
+    for (const f of ready) if (!files.includes(f)) rmSync(f, { force: true });
     // Then the sound mixed and levelled: ~1 s of a 75 s draft.
     const finish = part(progress, ENCODING, 1);
     finish?.(0.2);
