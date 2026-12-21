@@ -1,5 +1,6 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
 import type { probe } from "../inspect/probe.ts";
 import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
@@ -201,7 +202,7 @@ export async function copyRender(
 
 /** How many video packets `file` has: its frames, without decoding them. */
 async function packets(file: string): Promise<number> {
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets"],
       ...["-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],

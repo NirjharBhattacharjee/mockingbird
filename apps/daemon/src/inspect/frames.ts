@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn } from "@mockingbird/motion/children";
 import { clock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { toSdrFor } from "./hdr.ts";
@@ -43,7 +44,7 @@ export function oncePass(every: number, list: string): string {
 
 /** ffmpeg, failing with what it said. */
 async function ffmpeg(path: string, args: string[]) {
-  const proc = Bun.spawn(["ffmpeg", "-nostdin", "-loglevel", "error", ...args], { stderr: "pipe" });
+  const proc = spawn(["ffmpeg", "-nostdin", "-loglevel", "error", ...args], { stderr: "pipe" });
   if ((await proc.exited) !== 0) {
     const why = (await new Response(proc.stderr).text()).trim();
     throw new Error(`ffmpeg couldn't read frames from ${path}: ${why}`);

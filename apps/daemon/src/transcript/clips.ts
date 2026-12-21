@@ -1,5 +1,6 @@
 import type { AsrWord } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio } from "@mockingbird/audio";
+import { callSignal } from "@mockingbird/motion/children";
 import { probe } from "../inspect/probe.ts";
 import { type ModelChoice, requireFile } from "../runtime.ts";
 import { enginesFor } from "./engines.ts";
@@ -60,7 +61,10 @@ export async function clipWords(
     const source = c.path ?? path;
     if (!(await hasAudio(source))) continue;
     const seconds = Math.min(c.to - c.from, left);
-    pieces.push((await loadAudio(source, { from: c.from, to: c.from + seconds })).samples);
+    pieces.push(
+      (await loadAudio(source, { from: c.from, to: c.from + seconds, signal: callSignal() }))
+        .samples,
+    );
     left -= seconds;
   }
   // loadAudio gives 16 kHz mono, so the pieces join as they are.
@@ -84,7 +88,7 @@ export async function clipWords(
       const heard: AsrWord[][] = [];
       for (const { from, to } of stretches) {
         // Only this stretch is decoded: a minute of an 8-hour source isn't 880 MiB of PCM (#332).
-        const audio = await loadAudio(source, { from, to });
+        const audio = await loadAudio(source, { from, to, signal: callSignal() });
         const said: AsrWord[] = [];
         for await (const c of hear(
           audio,

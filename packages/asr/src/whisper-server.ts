@@ -83,6 +83,8 @@ export class WhisperServerEngine implements AsrEngine {
     /** A Whisper language code, or "auto" to detect it on every dictation (~1.4s slower). */
     private readonly language = "en",
     private readonly timeoutMs = requestTimeoutMs,
+    /** Abandons a request when it aborts. */
+    private readonly signal?: AbortSignal,
   ) {}
 
   async transcribe(
@@ -108,7 +110,7 @@ export class WhisperServerEngine implements AsrEngine {
       res = await fetch(`${this.baseUrl}/inference`, {
         method: "POST",
         body: form,
-        signal: AbortSignal.timeout(ms),
+        signal: AbortSignal.any([AbortSignal.timeout(ms), ...(this.signal ? [this.signal] : [])]),
       });
     } catch (error) {
       if ((error as Error)?.name !== "TimeoutError") throw error;
@@ -226,6 +228,7 @@ export async function startWhisperServer({
   readyTimeoutMs = 30_000,
   helpTimeoutMs = 5_000,
   dtw = false,
+  signal,
 }: {
   binary?: string;
   modelPath: string;
@@ -237,6 +240,8 @@ export async function startWhisperServer({
   helpTimeoutMs?: number;
   /** Words placed by DTW too (`atMs`), where the model has a preset. */
   dtw?: boolean;
+  /** Kills the server when it aborts, and stops its requests. */
+  signal?: AbortSignal;
 }): Promise<WhisperServerProcess> {
   const help = await helpOf(binary, helpTimeoutMs);
   const flags = [...speedFlags(help), ...(dtw ? dtwFlags(help, dtwPreset(modelPath)) : [])];
@@ -244,6 +249,8 @@ export async function startWhisperServer({
   const proc = Bun.spawn([binary, ...args], {
     stdout: "ignore",
     stderr: "pipe",
+    signal,
+    killSignal: "SIGKILL",
   });
   // Keep draining stderr: an unread pipe fills up and blocks the server.
   let stderrTail = "";
@@ -257,6 +264,8 @@ export async function startWhisperServer({
     `http://127.0.0.1:${port}`,
     basename(modelPath, ".bin").replace(/^ggml-/, ""),
     language,
+    undefined,
+    signal,
   );
   const stop = async () => {
     proc.kill();

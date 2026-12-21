@@ -10,12 +10,15 @@ export type DecodeOptions = {
   /** Seconds into the file to start and stop decoding (ffmpeg's -ss and -to). */
   from?: number;
   to?: number;
+  /** Kills ffmpeg when it aborts. */
+  signal?: AbortSignal;
 };
 
 export async function decodeWithFfmpeg(
   path: string,
-  { ffmpeg = "ffmpeg", sampleRate = 16000, from, to }: DecodeOptions = {},
+  { ffmpeg = "ffmpeg", sampleRate = 16000, from, to, signal }: DecodeOptions = {},
 ): Promise<PcmAudio> {
+  signal?.throwIfAborted();
   let proc: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>;
   try {
     proc = Bun.spawn(
@@ -27,7 +30,7 @@ export async function decodeWithFfmpeg(
         ...["-i", path],
         ...["-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", String(sampleRate), "-"],
       ],
-      { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+      { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal, killSignal: "SIGKILL" },
     );
   } catch (error) {
     throw new AudioDecodeError(`could not run ${ffmpeg}: ${String(error)}`);

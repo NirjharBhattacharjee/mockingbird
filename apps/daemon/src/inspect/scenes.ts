@@ -1,3 +1,4 @@
+import { spawn } from "@mockingbird/motion/children";
 import { fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { probe } from "./probe.ts";
@@ -52,7 +53,7 @@ export async function scenes(
   // needs a frame before it: start one early and drop cuts before `from`.
   const start = Math.max(0, from - 1 / source.fps);
   const run = async (hw: boolean) => {
-    const proc = Bun.spawn(
+    const proc = spawn(
       [
         ...["ffmpeg", "-nostdin", "-nostats", ...(hw ? ["-hwaccel", "auto"] : [])],
         ...["-ss", String(start), ...(end === undefined ? [] : ["-t", String(end - start)])],
