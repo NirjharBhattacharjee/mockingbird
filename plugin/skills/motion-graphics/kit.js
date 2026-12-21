@@ -277,6 +277,19 @@ function picture(path) {
   }
   return img;
 }
+var under;
+function beneath(ctx, paint) {
+  const { width, height } = ctx.canvas;
+  if (!under)
+    under = document.createElement("canvas");
+  under.width = width;
+  under.height = height;
+  paint(under.getContext("2d"));
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.drawImage(under, 0, 0);
+  ctx.restore();
+}
 function page(draw, {
   audio,
   blur
@@ -458,6 +471,64 @@ function atmosphere({ ctx, t, m, W, H, u, T, layer, fade }) {
     });
   }
   return { backdrop, grain, vignette, bokeh, leak, scrim, flash };
+}
+
+// plugin/skills/motion-graphics/kit/cards.ts
+function cards({ ctx, t, W, H, u, T, layer, fade }, { backdrop, bokeh, vignette }, { kicker, title }, backdropOn) {
+  function chapter({
+    num,
+    label = "Chapter",
+    title: text,
+    at,
+    out,
+    alone
+  }) {
+    if (t < at || t > out + 0.5)
+      return;
+    const leave = t > out ? easeIn((t - out) / 0.5) : 0;
+    layer(() => {
+      fade(1 - leave);
+      const z = 1 + leave * 1.8;
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(z, z);
+      ctx.translate(-W / 2, -H / 2);
+      backdrop({ grid: true });
+      bokeh({ count: 18, opacity: 0.35 });
+      const big = Math.min(W, H) * 0.5;
+      const cy = H * 0.4;
+      layer(() => {
+        const s = 1 + 0.06 * clamp((t - at) / (out - at));
+        ctx.translate(W / 2, cy);
+        ctx.scale(s, s);
+        ctx.font = `400 ${Math.round(big)}px "Archivo Black", "Noto Color Emoji"`;
+        ctx.lineJoin = "round";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const g = ctx.createLinearGradient(-big / 2, -big / 2, big / 2, big / 2);
+        g.addColorStop(0, alpha(T.accent, 0.95));
+        g.addColorStop(1, alpha(T.accent2, 0.15));
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 4 * u;
+        fade(expo((t - at) / 0.8));
+        ctx.strokeText(num, 0, 0);
+      });
+      const below = cy + big * 0.45 + 60 * u;
+      kicker({ text: `${label} ${num}`, at: at + 0.15, y: below });
+      title({
+        lines: text,
+        at: at + 0.25,
+        x: W / 2,
+        y: below + 110 * u,
+        size: 96,
+        style: "blur",
+        gradient: true
+      });
+      vignette(0.5);
+    });
+    if (leave > 0 && alone)
+      beneath(ctx, (c) => backdropOn(c)({ grid: true }));
+  }
+  return { chapter };
 }
 
 // plugin/skills/motion-graphics/kit/core.ts
@@ -1515,7 +1586,7 @@ function kit(ctx, t, m, theme = THEMES.night) {
   const lit = light(shared);
   const { drop, rim } = lit;
   const air = atmosphere(shared);
-  const { backdrop, bokeh, vignette } = air;
+  const { backdrop, vignette } = air;
   const typed = type(shared, lit);
   const { title, kicker } = typed;
   const marks = annotations(shared);
@@ -1646,56 +1717,6 @@ function kit(ctx, t, m, theme = THEMES.night) {
       });
     });
     return p > 0.45 && p < 0.55;
-  }
-  function chapter({
-    num,
-    label = "Chapter",
-    title: text,
-    at,
-    out
-  }) {
-    if (t < at || t > out + 0.5)
-      return;
-    const leave = t > out ? easeIn((t - out) / 0.5) : 0;
-    layer(() => {
-      fade(1 - leave);
-      const z = 1 + leave * 1.8;
-      ctx.translate(W / 2, H / 2);
-      ctx.scale(z, z);
-      ctx.translate(-W / 2, -H / 2);
-      backdrop({ grid: true });
-      bokeh({ count: 18, opacity: 0.35 });
-      const big = Math.min(W, H) * 0.5;
-      const cy = H * 0.4;
-      layer(() => {
-        const s = 1 + 0.06 * clamp((t - at) / (out - at));
-        ctx.translate(W / 2, cy);
-        ctx.scale(s, s);
-        ctx.font = `400 ${Math.round(big)}px "Archivo Black", "Noto Color Emoji"`;
-        ctx.lineJoin = "round";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const g = ctx.createLinearGradient(-big / 2, -big / 2, big / 2, big / 2);
-        g.addColorStop(0, alpha(T.accent, 0.95));
-        g.addColorStop(1, alpha(T.accent2, 0.15));
-        ctx.strokeStyle = g;
-        ctx.lineWidth = 4 * u;
-        fade(expo((t - at) / 0.8));
-        ctx.strokeText(num, 0, 0);
-      });
-      const below = cy + big * 0.45 + 60 * u;
-      kicker({ text: `${label} ${num}`, at: at + 0.15, y: below });
-      title({
-        lines: text,
-        at: at + 0.25,
-        x: W / 2,
-        y: below + 110 * u,
-        size: 96,
-        style: "blur",
-        gradient: true
-      });
-      vignette(0.5);
-    });
   }
   function wrap(text, size, maxWidth, weight = 500, family = T.serif, italic = true) {
     ctx.save();
@@ -1953,6 +1974,7 @@ function kit(ctx, t, m, theme = THEMES.night) {
     ...air,
     ...footage(shared, lit),
     ...paperPieces(shared, lit),
+    ...cards(shared, air, typed, (c) => kit(c, t, m, T).backdrop),
     ...effects(shared, marks.stroke),
     ...typed,
     ...marks,
@@ -1961,7 +1983,6 @@ function kit(ctx, t, m, theme = THEMES.night) {
     wrap,
     quote,
     wipe,
-    chapter,
     checklist,
     progress,
     photo,

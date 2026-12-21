@@ -29,7 +29,11 @@ does not make a landscape demo a vertical social short.
    naming. If cuts are meant to land on the beat, run `audio_stats` on the
    music file and compare its beat times with the cuts.
 3. **Black and frozen frames.** `ffmpeg -hide_banner -nostats -i <video> -an -vf "blackdetect=d=0,freezedetect=n=-60dB:d=0.5" -f null - 2>&1 | grep -E "black_start|freeze_start"`.
-   Any black frame fails, however short. A freeze of half a second or more
+   Any black frame fails, however short. Black at the end of a chapter card
+   that `motion` rendered to an opaque video of its own means the card needs
+   `alone: true`, or the video runs past `out` + 0.5 s. Never `alone` on a
+   project's `.html` insert or a transparent overlay.
+   A freeze of half a second or more
    fails in a short; in long-form, a slide held still is fine.
 4. **Stills.** mockingbird's `frames`: a short every 1 s; long-form every 1 s
    over the first 30 s and every 15 s after. Read the stills and check:

@@ -24,7 +24,7 @@
       const BROLL = "/absolute/path/to/screenshot.png";
       // What SCENES holds, by kind (every time in seconds; a Run is { text, italic?, accent? }, a line is a list of runs):
       // - intro { at, out, kicker, lines, count?: [from, to] }: a cold open over the whole frame; count counts a number up under the title.
-      // - chapter { at, out, num, lines }
+      // - chapter { at, out, num, lines, alone? }: alone: true only when this page is rendered by `motion` to an opaque video of its own (see SKILL.md).
       // - name { at, out, name, role? }
       // - look { at, out, x, y, zoom, ring?: { rx, ry }, label? }: the camera glides to (x, y), 0-1 of the frame, at zoom; ring draws round a box there and label types beside it.
       // - photo { at, out, path, caption? }
@@ -206,7 +206,7 @@
               k.vignette(0.5);
             });
           } else if (s.kind === "chapter") {
-            k.chapter({ num: s.num, title: runs(s.lines), at: s.at, out: s.out });
+            k.chapter({ num: s.num, title: runs(s.lines), at: s.at, out: s.out, alone: s.alone });
           } else if (s.kind === "name") {
             k.lowerThird({ name: s.name, role: s.role, at: s.at, out: s.out, y: H * 0.86 });
           } else if (s.kind === "photo") {
