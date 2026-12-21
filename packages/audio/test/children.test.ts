@@ -59,3 +59,59 @@ describe.skipIf(process.platform === "win32")("a cancel kills what a wrapper sta
     }, 15_000);
   }
 });
+
+// The deadline too, and it returns near it rather than when the grandchild ends (#821).
+describe.skipIf(process.platform === "win32")(
+  "a deadline doesn't wait for a wrapper's child",
+  () => {
+    const timed = async (script: string, signal?: AbortSignal) => {
+      const dir = mkdtempSync(join(tmpdir(), "mb-deadline-"));
+      let pid = 0;
+      try {
+        const wrapper = join(dir, "ffmpeg");
+        const at = join(dir, "pid");
+        writeFileSync(wrapper, `#!/bin/sh\n${script} &\necho $! > "${at}"\nwait\n`);
+        chmodSync(wrapper, 0o755);
+        const started = performance.now();
+        const run = runBoundedProcess(
+          [wrapper],
+          Date.now() + 1000,
+          undefined,
+          false,
+          undefined,
+          signal,
+        );
+        await expect(run).rejects.toThrow("timed out");
+        const ms = performance.now() - started;
+        pid = Number(await Bun.file(at).text());
+        const gone = Date.now() + 500;
+        while (alive(pid) && Date.now() < gone) await Bun.sleep(10);
+        return { ms, left: alive(pid) };
+      } finally {
+        if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    test("in a call, the child ends too", async () => {
+      const { ms, left } = await timed("sleep 8", new AbortController().signal);
+      expect(left).toBe(false);
+      expect(ms).toBeGreaterThan(900);
+      expect(ms).toBeLessThan(2000);
+    }, 15_000);
+
+    test("in a call, a child that ignores SIGTERM is killed after the grace", async () => {
+      const stubborn = `sh -c 'trap "" TERM; for i in $(seq 80); do sleep 0.1; done'`;
+      const { ms, left } = await timed(stubborn, new AbortController().signal);
+      expect(left).toBe(false);
+      expect(ms).toBeGreaterThan(2900);
+      expect(ms).toBeLessThan(4500);
+    }, 15_000);
+
+    test("outside a call it still returns, and the engine's own group is left alone", async () => {
+      const { ms, left } = await timed("sleep 8");
+      expect(left).toBe(true); // it shares our group, so Ctrl-C still reaches it
+      expect(ms).toBeLessThan(2000);
+    }, 15_000);
+  },
+);

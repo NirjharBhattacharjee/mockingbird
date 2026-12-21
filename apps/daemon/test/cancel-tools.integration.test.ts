@@ -258,33 +258,46 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         await check("screen_normalize", args, hung(/ffmpeg/));
       }, 30_000);
 
-      // Each is in a process group of its own, so the engine has to take it down (#803).
+      // Each is in a process group of its own, so the engine has to take it down (#803, #821).
+      // whisper-server runs behind a wrapper that doesn't exec it, so there are two of it.
+      const whispers = () => left().filter((p) => /whisper-server/.test(p)).length === 2;
       for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
-        test(`screen_watch's ffmpeg dies with an engine sent ${signal}`, async () => {
-          slow("");
-          const cli = join(import.meta.dir, "../src/cli.ts");
-          const engine = spawn([process.execPath, cli, "mcp"], {
-            env: process.env,
-            stdin: "pipe",
-            stdout: "ignore",
-            stderr: "ignore",
-          });
-          try {
-            const args = { path: brief, out: join(dir, "watch.png"), to: 5 };
-            const params = { name: "screen_watch", arguments: args };
-            const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
-            engine.stdin.write(`${JSON.stringify(call)}\n`);
-            engine.stdin.flush();
-            const until = performance.now() + 20_000;
-            while (!hung(/ffmpeg/)() && performance.now() < until) await Bun.sleep(20);
-            expect(hung(/ffmpeg/)()).toBe(true);
-            engine.kill(signal);
-            expect(await engine.exited).toBe(143);
-            expect(left()).toEqual([]);
-          } finally {
-            engine.kill("SIGKILL");
-          }
-        }, 30_000);
+        for (const [name, started] of [
+          ["screen_watch", hung(/ffmpeg/)],
+          ["transcribe", whispers],
+        ] as const) {
+          test(`${name}'s programs die with an engine sent ${signal}`, async () => {
+            const watch = name === "screen_watch";
+            slow(watch ? "" : "matches nothing");
+            const wrapper = join(dir, "bin", "whisper-server");
+            const real = Bun.which("whisper-server", { PATH: path });
+            writeFileSync(wrapper, `#!/bin/sh\n"${real}" "$@"\nexit $?\n`, { mode: 0o755 });
+            const cli = join(import.meta.dir, "../src/cli.ts");
+            const engine = spawn([process.execPath, cli, "mcp"], {
+              env: { ...process.env, MOCKINGBIRD_WHISPER_SERVER: wrapper },
+              stdin: "pipe",
+              stdout: "ignore",
+              stderr: "ignore",
+            });
+            try {
+              const args = watch
+                ? { path: brief, out: join(dir, "watch.png"), to: 5 }
+                : { path: talk };
+              const params = { name, arguments: args };
+              const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
+              engine.stdin.write(`${JSON.stringify(call)}\n`);
+              engine.stdin.flush();
+              const until = performance.now() + 20_000;
+              while (!started() && performance.now() < until) await Bun.sleep(20);
+              expect(started()).toBe(true);
+              engine.kill(signal);
+              expect(await engine.exited).toBe(143);
+              expect(left()).toEqual([]);
+            } finally {
+              engine.kill("SIGKILL");
+            }
+          }, 30_000);
+        }
       }
 
       test("keys' ffprobe stops with the call", async () => {

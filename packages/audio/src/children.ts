@@ -35,6 +35,47 @@ export function killOnAbort(
 }
 
 /**
+ * Asks `proc` and everything it started to end with SIGTERM, and kills what's
+ * left with SIGKILL after `graceMs`. `group` is the `detached` it was started
+ * with. Without a group of its own (outside a call), only `proc` is ended on
+ * POSIX: what it started shares the engine's group, which mustn't be killed,
+ * and still gets the terminal's Ctrl-C. Windows has no SIGTERM, so there the
+ * tree is killed at once.
+ */
+export async function endTree(
+  proc: Pick<Bun.Subprocess, "pid" | "kill" | "exitCode" | "signalCode">,
+  group: boolean,
+  graceMs: number,
+): Promise<void> {
+  const running = () => proc.exitCode === null && proc.signalCode === null;
+  if (process.platform === "win32") {
+    if (running()) await killTree(proc.pid, () => proc.kill("SIGKILL"));
+    return;
+  }
+  /** Whether anything was there to get the signal; 0 only asks. */
+  const send = (signal: "SIGTERM" | "SIGKILL" | 0) => {
+    if (!group) {
+      if (running() && signal) proc.kill(signal);
+      return running();
+    }
+    try {
+      return process.kill(-proc.pid, signal);
+    } catch {
+      return false;
+    }
+  };
+  const until = Date.now() + graceMs;
+  send("SIGTERM");
+  while (send(0)) {
+    if (Date.now() >= until) {
+      send("SIGKILL");
+      return;
+    }
+    await Bun.sleep(20);
+  }
+}
+
+/**
  * Kills `pid` and everything it started. On POSIX that's its process group,
  * so it must have been started detached. On Windows it waits for taskkill, up
  * to five seconds, so nothing still holds the files it had open (#466); if
