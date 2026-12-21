@@ -473,14 +473,14 @@ and both write the same flat `grade`.
   never sends its own. Like every hand change it's refused while the agent works.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
-- **Live.** While the video plays, the clip under the playhead plays from
-  its own file, muted, through the grade's LUT in a WebGL2 shader
-  (`components/colour/live.ts`) over the player; paused, the engine's
-  still is the reference. Both are framed as the render frames the clip
-  (#620, #633): focus, zoom and moves, or a split's two areas stacked.
-  It's the LUT only: finishing, masks and texts show in the still. None
-  shows over a stale render or under an insert that fills the frame. Without WebGL2 or a file the browser plays, nothing is drawn. A new still, its framing
-  and its badge replace the last one's together, once it has loaded (#811).
+- **Live.** While the video plays, the clip under the playhead plays from its
+  file, muted, through the grade's LUT in a WebGL2 shader
+  (`components/colour/live.ts`) over the player; paused, the engine's still is
+  the reference. Both are framed as the render frames the clip (#620, #633):
+  focus, zoom and moves, or a split's two areas. LUT only: finishing, masks and
+  texts show in the still. None shows over a stale render, an insert that fills
+  the frame, or without WebGL2 or a playable file. A new still, its framing and
+  badge replace the last together once loaded (#811).
 - **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
   full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
   `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips
