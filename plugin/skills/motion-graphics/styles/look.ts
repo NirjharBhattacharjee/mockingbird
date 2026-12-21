@@ -2,9 +2,9 @@
 // pick a style by name and the same title, nodes, boxes, links, numbers and
 // marks come out in its look, with its own entrances. Positions are 0-1 of
 // the frame; sizes are units (a pixel at 1080 on the short side).
-import { clamp, hash, lerp } from "../kit.ts";
+import { clamp, hash, lerp } from "../kit/math.ts";
 
-export { alpha, clamp, easeIn, expo, hash, lerp, spring } from "../kit.ts";
+export { alpha, clamp, easeIn, expo, hash, lerp, spring } from "../kit/math.ts";
 
 /** What an element is in the explanation; each style picks its colour for it. */
 export type Tone = "ink" | "accent" | "good" | "bad" | "muted";
