@@ -93,6 +93,7 @@ export function codeHash(paths: string[]): string {
  * and the built-in look LUTs a grade's `look` names (#782).
  */
 // ponytail: these engine files, not everything they import; add any whose change goes unnoticed.
+// pass.ts isn't here: cached segments never go through it, and what it picks for drawCaptions is in the caption line's own key. Add it if it comes to shape anything else cached.
 export const ENGINE_CODE = [
   "../effects/catalog.ts",
   "../effects/filters.ts",
