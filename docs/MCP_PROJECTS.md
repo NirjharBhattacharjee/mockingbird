@@ -145,8 +145,9 @@ slide to the webcam in its corner, a dissolve to the 4K phone video, and a
 fade through black to the talk at 1.25x, with captions, rendered in 15.6 s
 on an M3 at −14.1 LUFS, exactly as long as its outline said.
 
-Transitions work with up to 100 clips for now; longer edits render in
-batches, and a transition can't cross one yet.
+An edit of more than 100 clips that renders in batches is split only where
+no transition joins two clips, so transitions work in an edit of any length.
+Only more than 100 clips in a row, all joined by transitions, are refused.
 
 When nothing is drawn over the picture and every clip plays as recorded,
 `render` copies the stretches of the source that are already H.264 at the

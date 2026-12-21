@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { CLIPS_PER_PASS } from "../src/render/batch.ts";
+import { timeline } from "../src/render/camera.ts";
+import { render } from "../src/render/cut.ts";
 import { mockingbirdHome } from "../src/runtime.ts";
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", () => {
@@ -200,4 +202,120 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", (
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+
+  test("an edit in batches keeps a dissolve's length and a J or L cut's sync at the seam (#740)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-render-"));
+    try {
+      const source = join(dir, "source.mp4");
+      // Silent for its first 15 s, then a tone.
+      Bun.spawnSync([
+        ...["ffmpeg", "-loglevel", "error", "-f", "lavfi"],
+        ...["-i", "testsrc2=size=160x120:rate=30:duration=30", "-f", "lavfi"],
+        ...["-i", "aevalsrc='0.3*gte(t,15)*sin(2*PI*440*t)':d=30:s=48000"],
+        ...["-pix_fmt", "yuv420p", source],
+      ]);
+      // Positive is a J cut into the first clip of the second batch, negative an L cut out of the one before.
+      const edit = async (lead: number) => {
+        const seam = CLIPS_PER_PASS;
+        const clips = Array.from({ length: seam + 20 }, (_, i) => {
+          // A J cut goes from silence to the tone at the seam, an L cut from the tone to silence.
+          const from = (i < seam === lead > 0 ? 1 : 16) + (i % 50) * 0.2;
+          const to = from + 0.2;
+          return {
+            ...{ from, to },
+            ...(i === 60 && { transition: { type: "dissolve", duration: 0.1 } }),
+            ...(i === seam - 1 && { sound: { from, to: to - lead } }),
+            ...(i === seam && { sound: { from: from - lead, to } }),
+          };
+        });
+        const out = join(dir, `lead${lead}.mp4`);
+        const heard: number[] = [];
+        await render(source, clips, { out, progress: (f) => heard.push(f) });
+        const { starts, length } = timeline(clips);
+        expect(Math.abs(seconds(out) - length)).toBeLessThan(1 / 30);
+        // One bar over both batches and the pass after them, never going back.
+        expect(heard).toEqual([...heard].sort((a, b) => a - b));
+        expect(heard.some((f) => f > 0.42 && f <= 0.5)).toBe(true);
+        const said = Bun.spawnSync([
+          ...["ffmpeg", "-nostdin", "-i", out, "-af", "silencedetect=n=-40dB:d=0.5"],
+          ...["-f", "null", "-"],
+        ]).stderr.toString();
+        const edge = said.match(lead > 0 ? /silence_end: ([\d.]+)/ : /silence_start: ([\d.]+)/);
+        expect(Math.abs(Number(edge?.[1]) - ((starts[seam] as number) - lead))).toBeLessThan(0.03);
+      };
+      await edit(0.1);
+      await edit(-0.1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("batches whose sources differ in channels or sample rate keep their pitch and sync (#740)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-render-"));
+    try {
+      /** A 440 Hz tone under a test picture, or no sound at all. */
+      const make = (name: string, rate: number, channels: number) => {
+        const file = join(dir, `${name}.mp4`);
+        const tone = ["-f", "lavfi", "-i", `sine=frequency=440:duration=12:sample_rate=${rate}`];
+        const made = Bun.spawnSync([
+          ...["ffmpeg", "-loglevel", "error", "-f", "lavfi"],
+          ...["-i", "testsrc2=size=160x120:rate=30:duration=12"],
+          ...(channels ? [...tone, "-ac", String(channels)] : []),
+          ...["-pix_fmt", "yuv420p", file],
+        ]);
+        if (made.exitCode !== 0) throw new Error(made.stderr.toString());
+        return file;
+      };
+      const mono = make("mono", 48000, 1);
+      const stereo = make("stereo", 48000, 2);
+      const slow = make("slow", 44100, 1);
+      const none = make("none", 48000, 0);
+      /** All of a file's sound, decoded from its start: seeking, or asking for its length, hides the fault. */
+      const sound = (file: string) => {
+        const pcm = Bun.spawnSync([
+          ...["ffmpeg", "-v", "error", "-i", file, "-map", "0:a"],
+          ...["-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+        ]).stdout;
+        return new Float32Array(new Uint8Array(pcm).buffer);
+      };
+      /** The pitch over the second from `at`: how often the sound goes up through 0. */
+      const pitch = (all: Float32Array, at: number) =>
+        all
+          .slice(at * 48000, (at + 1) * 48000)
+          .filter((v, i, x) => i > 0 && v >= 0 && (x[i - 1] as number) < 0).length;
+      const seam = CLIPS_PER_PASS;
+      const cut = (first: string, second: string, lead = 0) =>
+        Array.from({ length: seam + 20 }, (_, i) => {
+          const from = 1 + (i % 50) * 0.2;
+          const to = from + 0.2;
+          const path = i < seam ? first : second;
+          return {
+            path,
+            from,
+            to,
+            ...(i === seam && lead && { sound: { from: from - lead, to } }),
+          };
+        });
+      const check = async (first: string, second: string, tone = [440, 440], lead = 0) => {
+        const out = join(dir, "out.mp4");
+        rmSync(out, { force: true });
+        await render(first, cut(first, second, lead), { out });
+        const all = sound(out);
+        expect(Math.abs(seconds(out) - 24)).toBeLessThan(1 / 30);
+        expect(Math.abs(all.length / 48000 - 24)).toBeLessThan(1 / 30);
+        for (const [i, at] of [10, 22].entries()) {
+          expect(Math.abs(pitch(all, at) - (tone[i] as number))).toBeLessThan(12);
+        }
+      };
+      await check(mono, stereo);
+      await check(stereo, slow);
+      await check(mono, slow);
+      // Silence made for a clip with none is stereo at 48 kHz.
+      await check(slow, none, [440, 0]);
+      // Joined apart, for a J cut at the seam.
+      await check(slow, stereo, [440, 440], 0.1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 });

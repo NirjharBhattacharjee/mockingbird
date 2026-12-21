@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inBatches } from "../src/render/batch.ts";
+import { batches, CLIPS_PER_PASS, inBatches } from "../src/render/batch.ts";
 
 test("inBatches runs at most n at once, each item once with its index (#328)", async () => {
   let running = 0;
@@ -19,4 +19,45 @@ test("inBatches runs at most n at once, each item once with its index (#328)", a
   );
   expect(peak).toBe(8);
   expect(seen.sort((a, b) => a - b)).toEqual(Array.from({ length: 60 }, (_, i) => i));
+});
+
+const N = CLIPS_PER_PASS;
+/** `n` clips, those at `joined` coming in with a transition. */
+const cut = (n: number, joined: (i: number) => boolean = () => false) =>
+  Array.from({ length: n }, (_, i) =>
+    joined(i) ? { transition: { type: "fade", duration: 0.1 } } : {},
+  );
+
+test("batches without transitions are as many clips as one pass opens", () => {
+  expect(batches(cut(N))).toEqual([[0, N]]);
+  expect(batches(cut(2 * N + 5))).toEqual([
+    [0, N],
+    [N, 2 * N],
+    [2 * N, 2 * N + 5],
+  ]);
+});
+
+test("a batch never ends where a transition joins two clips (#740)", () => {
+  expect(batches(cut(N + 20, (i) => i === 60))).toEqual([
+    [0, N],
+    [N, N + 20],
+  ]);
+  // Transitions into the three clips at the seam move it to before them.
+  expect(batches(cut(N + 20, (i) => i >= N - 2 && i <= N))).toEqual([
+    [0, N - 3],
+    [N - 3, N + 20],
+  ]);
+});
+
+test("only more clips in a row than one pass opens, all joined, are refused (#740)", () => {
+  expect(batches(cut(N + 1, (i) => i > 1))).toEqual([
+    [0, 1],
+    [1, N + 1],
+  ]);
+  expect(() => batches(cut(N + 1, (i) => i > 0))).toThrow(
+    `Clips 1 to ${N + 1} are all joined by transitions, ${N + 1} in a row`,
+  );
+  expect(() => batches(cut(N + 30, (i) => i > 5 && i !== N + 20))).toThrow(
+    `Clips 6 to ${N + 20} are all joined by transitions, ${N + 15} in a row`,
+  );
 });
