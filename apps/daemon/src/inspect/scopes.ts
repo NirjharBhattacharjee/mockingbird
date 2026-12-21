@@ -10,6 +10,7 @@ import { type Footage, footage, footageWords, shape } from "@mockingbird/grade/f
 import type { V3 } from "@mockingbird/grade/inputs";
 import { compare, read } from "@mockingbird/grade/metrics";
 import { quantiles } from "@mockingbird/grade/stats";
+import { spawn } from "@mockingbird/motion/children";
 import { samples } from "./samples.ts";
 import { SCOPE_IMAGES, scopeImages } from "./scope-images.ts";
 
@@ -145,10 +146,9 @@ export async function scopes(
 ): Promise<string> {
   const span = Math.max(0.04, to - from);
   const step = Math.max(every, span / 60);
-  const [w = 1, h = 1] = size.split("x").map(Number);
-  const width = 320;
+  const [w = 1, h = 1, width = 320] = [...size.split("x").map(Number), 320];
   const height = Math.max(2, Math.round((width * h) / w / 2) * 2);
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-loglevel", "error", "-ss", String(from), "-t", String(span)],
       ...[

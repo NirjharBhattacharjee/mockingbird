@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { cancellable } from "@mockingbird/motion/children";
+import { copyKeys } from "../src/inspect/keys.ts";
 import { Client } from "../src/mcp/client.ts";
 import { handle } from "../src/mcp/server.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
@@ -9,8 +11,9 @@ import type { Message } from "../src/mcp/types.ts";
 
 /**
  * transcribe, scenes, pauses, frames and audio_stats stop when the client
- * cancels the call (#787): no ffmpeg, whisper-server or temp file left, and
- * no reply. Render and motion are in cancel.integration.test.ts (#729).
+ * cancels the call (#787), and so do sync, track, scopes, keys, samples and
+ * colour (#794): no ffmpeg, whisper-server or temp file left, and no reply.
+ * Render and motion are in cancel.integration.test.ts (#729).
  */
 const models = join(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"), "models");
 const hello = join(import.meta.dir, "../../../bench/fixtures/hello.wav");
@@ -21,6 +24,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
     let dir = "";
     let video = "";
     let talk = "";
+    let still = "";
     const saved = {
       home: process.env.MOCKINGBIRD_HOME,
       model: process.env.MOCKINGBIRD_ASR_MODEL,
@@ -51,6 +55,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         { stderr: "pipe" },
       );
       if (looped.exitCode !== 0) throw new Error(looped.stderr.toString());
+      still = join(dir, "still.png");
+      const drawn = Bun.spawnSync(
+        ["ffmpeg", "-v", "error", "-i", video, "-frames:v", "1", "-y", still],
+        { stderr: "pipe" },
+      );
+      if (drawn.exitCode !== 0) throw new Error(drawn.stderr.toString());
     }, 120_000);
     afterAll(() => {
       for (const [key, value] of [
@@ -150,5 +160,89 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         return heard > 0 && performance.now() - heard > 1500;
       });
     }, 300_000);
+
+    // A real ffmpeg can end on its own before the cancel is felt (the pauses case
+    // above ended 881 ms after it with or without the fix), so these tools run a
+    // stand-in ffmpeg that sleeps a minute: it is gone in time only if it was killed.
+    describe("a program that would not end by itself", () => {
+      let path = "";
+      const spawn = Bun.spawn;
+      beforeAll(() => {
+        mkdirSync(join(dir, "bin"));
+        const real = (name: string) => Bun.which(name) ?? name;
+        // MB_SLOW: the arguments that make it hang; the empty string matches every call.
+        for (const name of ["ffmpeg", "ffprobe"]) {
+          const hang = name === "ffprobe" ? "*-read_intervals*" : '*"$MB_SLOW"*';
+          const file = join(dir, "bin", name);
+          writeFileSync(
+            file,
+            `#!/bin/sh\ncase "$*" in ${hang}) sleep 60;; *) exec ${real(name)} "$@";; esac\n`,
+          );
+          chmodSync(file, 0o755);
+        }
+        path = process.env.PATH ?? "";
+        process.env.PATH = `${join(dir, "bin")}:${path}`;
+        // Bun.spawn looks programs up on the PATH the process started with, unless given an env.
+        Bun.spawn = ((cmd: string[], o?: object) =>
+          spawn(cmd, { env: process.env, ...o })) as typeof Bun.spawn;
+      });
+      afterAll(() => {
+        Bun.spawn = spawn;
+        process.env.PATH = path;
+        delete process.env.MB_SLOW;
+        Bun.spawnSync(["pkill", "-f", dir]);
+      });
+      const hung = (re: RegExp) => () => left().some((p) => re.test(p));
+      const slow = (match: string) => {
+        process.env.MB_SLOW = match;
+      };
+
+      test("sync", async () => {
+        slow("");
+        await check("sync", { paths: [video, video] }, hung(/ffmpeg/));
+      }, 30_000);
+      test("track", async () => {
+        slow("");
+        await check("track", { path: video, to: 5, box: { x: 0.1, y: 0.1 } }, hung(/ffmpeg/));
+      }, 30_000);
+      test("scopes", async () => {
+        slow("");
+        await check("scopes", { path: video, to: 5 }, hung(/ffmpeg/));
+      }, 30_000);
+      test("scopes' pictures", async () => {
+        slow("filter_complex");
+        await check("scopes", { path: video, to: 5, images: true }, hung(/filter_complex/));
+      }, 30_000);
+      test("color_match against a reference", async () => {
+        slow("");
+        const shot = { path: video, to: 5 };
+        await check("color_match", { clip: shot, reference: shot }, hung(/ffmpeg/));
+      }, 30_000);
+      test("color_match balancing", async () => {
+        slow("");
+        await check("color_match", { clip: { path: video, to: 5 } }, hung(/ffmpeg/));
+      }, 30_000);
+      test("color_lut import", async () => {
+        slow("-frames:v");
+        const args = { op: "import", path: still, name: "cancel-test" };
+        await check("color_lut", args, hung(/-frames:v/));
+      }, 30_000);
+      test("pauses", async () => {
+        slow("");
+        await check("pauses", { path: video }, hung(/ffmpeg/));
+      }, 30_000);
+
+      test("keys' ffprobe stops with the call", async () => {
+        const stop = new AbortController();
+        const keys = cancellable(stop.signal, () => copyKeys(video, 30, [{ from: 0, to: 5 }]));
+        while (!left().some((p) => /ffprobe/.test(p))) await Bun.sleep(20);
+        const asked = performance.now();
+        stop.abort();
+        await keys.catch(() => {});
+        while (left().length && performance.now() - asked < 5000) await Bun.sleep(20);
+        expect(left()).toEqual([]);
+        expect(performance.now() - asked).toBeLessThan(1000);
+      }, 30_000);
+    });
   },
 );

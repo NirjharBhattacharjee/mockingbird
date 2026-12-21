@@ -5,6 +5,8 @@
  * exact one, well inside a frame.
  */
 
+import { spawn } from "@mockingbird/motion/children";
+
 /** Envelope hop, in seconds: 10 ms. */
 const HOP = 0.01;
 /** The rate the samples are compared at. */
@@ -17,7 +19,7 @@ async function samples(
   from: number,
   seconds: number,
 ): Promise<Float32Array> {
-  const proc = Bun.spawn(
+  const proc = spawn(
     [
       ...[
         "ffmpeg",

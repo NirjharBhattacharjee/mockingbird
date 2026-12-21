@@ -24,12 +24,13 @@ import {
   writeCdl,
   writeCube,
 } from "@mockingbird/grade/interchange";
+import { spawn } from "@mockingbird/motion/children";
 import { LOOKS, userLuts } from "../guide.ts";
 import { probe } from "../inspect/probe.ts";
 import { lutPath, saveLut } from "./library.ts";
 
 const run = async (args: string[], what: string) => {
-  const proc = Bun.spawn(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...args], {
+  const proc = spawn(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...args], {
     stdout: "pipe",
     stderr: "pipe",
   });
