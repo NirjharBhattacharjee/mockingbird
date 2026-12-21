@@ -29,7 +29,7 @@ import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
 import { ffmpeg, graphFile } from "./run.ts";
 import { ENGINE, lineCache, segments } from "./segments.ts";
 import { fontStamps, stamp, stampFiles } from "./stamp.ts";
-import type { Area, Insert, Shaped, Text } from "./types.ts";
+import type { Area, Insert, Look, Shaped, Text } from "./types.ts";
 
 /** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
 export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
@@ -49,6 +49,22 @@ async function segmentSeconds(file: string): Promise<number> {
   writeFileSync(tmp, String(seconds));
   renameSync(tmp, kept);
   return seconds;
+}
+
+/**
+ * An insert as a segment starting at `t0` shows it: the frames before that
+ * are hidden, as a trim hides them, so its picture, moves and path go on from
+ * where the segment before left them.
+ */
+function playOn<T extends { start: number; end: number } & Look>(x: T, t0: number, fps: number): T {
+  const hidden = Math.round((t0 - onFrames(x, fps).start) * fps - 0.5) / fps;
+  if (hidden <= 0) return x;
+  const path = x.box?.path?.map((p) => ({ ...p, at: p.at - hidden }));
+  return {
+    ...x,
+    trimmed: (x.trimmed ?? 0) + hidden,
+    ...(x.box && path && { box: { ...x.box, path } }),
+  };
 }
 
 /** A draft's picture: the finished one at half the size, captions and all. */
@@ -165,7 +181,9 @@ export async function segmented(
           .filter((x) => x.start < t1 + 1 / fps && x.end > t0)
           .map((x) => ({ ...x, start: Math.max(0, x.start - t0), end: x.end - t0 }));
       const laid = over(layers);
-      const shown = over(put);
+      // segments() keeps an insert in one piece by the timeline's times, but the frames can fall a
+      // little off those. One that began before this segment plays on here, not from its start.
+      const shown = over(put.map((x) => playOn(x, t0, fps)));
       const adjusting = over(adjusted);
       const key = createHash("sha256")
         .update(

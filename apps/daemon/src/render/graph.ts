@@ -203,7 +203,8 @@ export function renderGraph(
     // HDR b-roll is brought to SDR like the clips under it (#252).
     const sdr = layer.sdr ? `${layer.sdr},` : "";
     // A trim hid its start: it plays on from there (#645). A box's `path` was moved by the trim.
-    const skip = Math.round((trimmed - drawnFrom) * 1000) / 1000;
+    // Times are rounded to the ms, so a frame less than 1 ms before it isn't hidden (#835).
+    const skip = Math.round((trimmed - drawnFrom - 1e-3) * 1e6) / 1e6;
     // At the video's own rate, a frame to spare: `when` ends it. A still comes in at 25 a second.
     const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start + 1 / fps},setpts=PTS-STARTPTS,fps=${fps}`;
     // Its first frame lands at `start`, and once it runs out the picture underneath shows again.

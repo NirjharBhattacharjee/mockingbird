@@ -7,6 +7,7 @@ import { fontFaces } from "../install/fonts.ts";
 import { withKit } from "../motion/kit.ts";
 import { needChrome, sandboxed, within } from "../motion/run.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
+import { onFrames } from "./camera.ts";
 import type { Sound } from "./mix.ts";
 import type { Fraction } from "./progress.ts";
 import { fontStamps, stamp, stampFolder } from "./stamp.ts";
@@ -47,8 +48,11 @@ export async function overlays(
       log(`${basename(page)}: no frame time on screen, left out`);
       continue;
     }
-    // The page is drawn for round(duration × fps) frames, which can stop just short of `first` (#654).
-    const duration = Math.round(span * look.fps) > first ? span : (first + 1) / look.fps;
+    // As many frames as the render shows it for (#835). The page is drawn for
+    // round(duration × fps), which can fall a frame short of that.
+    const on = onFrames({ start: insert.from, end: insert.to }, look.fps);
+    const total = first + Math.max(1, Math.round((on.end - on.start) * look.fps));
+    const duration = Math.round(span * look.fps) === total ? span : total / look.fps;
     // A page loads its neighbours (CSS, images, the kit), so their sizes and times are in the key.
     // The pinned fonts are in it too, since the page draws with them. 3: pages
     // drawn before the font check (#276) are drawn again, through it.

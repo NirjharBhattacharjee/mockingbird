@@ -149,5 +149,73 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || !chrome)(
         }
       }, 60_000);
     }
+
+    test("an insert on a cut between two segments plays on across it", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mb-frames-"));
+      const saved = process.env.MOCKINGBIRD_HOME;
+      try {
+        process.env.MOCKINGBIRD_HOME = join(dir, "home");
+        const [source, ramp] = [join(dir, "s.mp4"), join(dir, "r.mp4")];
+        const yuv = ["-pix_fmt", "yuv420p"];
+        const grey = "color=0x303030:s=160x120:r=30:d=26";
+        ffmpeg(...["-f", "lavfi", "-i", grey, "-f", "lavfi", "-i", "sine=d=26"], ...yuv, source);
+        // Each frame its own brightness, and a gradient across it so a move or a box's place is seen.
+        const lum = "color=black:s=160x120:r=30:d=2,format=gray,geq=lum='90+4*mod(N,30)+X/8'";
+        ffmpeg("-f", "lavfi", "-i", lum, ...yuv, "-crf", "1", ramp);
+        const frames = (file: string) => {
+          const all = ffmpeg("-i", file, "-pix_fmt", "gray", "-f", "rawvideo", "-");
+          const size = 160 * 120;
+          return Array.from({ length: all.length / size }, (_, i) =>
+            all.subarray(i * size, (i + 1) * size),
+          );
+        };
+        // Lengths rounded up to the ms, each of which ffmpeg gives a frame more than it should.
+        const third = { from: 1, to: 4.567 };
+        for (const [clips, cut] of [
+          [[{ from: 1, to: 11.567 }], 10.567],
+          [[third, third, third], 10.701],
+        ] as const) {
+          const at = { path: ramp, from: cut, to: cut + 1 };
+          for (const insert of [
+            at,
+            { ...at, moves: [{ at: 0.5, zoom: 2 }] },
+            {
+              ...at,
+              box: {
+                ...{ x: 0, y: 0, w: 0.5, h: 0.5 },
+                path: [
+                  { at: 0, x: 0, y: 0 },
+                  // Never on a whole pixel at a frame, where float noise would round it either way.
+                  { at: 1.013, x: 0.4871, y: 0.4693 },
+                ],
+              },
+            },
+          ]) {
+            const made: Uint8Array[][] = [];
+            for (const cache of [false, true]) {
+              const out = join(dir, `${cache}.mp4`);
+              rmSync(out, { force: true });
+              const all = [...clips, { from: 20, to: 25 }].map((c) => ({ ...c }));
+              const said = await render(source, all, { inserts: [insert], cache, out });
+              if (cache) expect(said).toContain("of 2 segments");
+              made.push(frames(out));
+            }
+            const [whole = [], joined = []] = made;
+            expect(joined.length).toBe(whole.length);
+            const off = whole.map((a, i) => {
+              const b = joined[i] as Uint8Array;
+              return a.reduce((sum, v, k) => sum + Math.abs(v - (b[k] as number)), 0) / a.length;
+            });
+            expect(off.flatMap((d, i) => (d > 1 ? [`frame ${i}: ${d.toFixed(1)}`] : []))).toEqual(
+              [],
+            );
+          }
+        }
+      } finally {
+        if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+        else process.env.MOCKINGBIRD_HOME = saved;
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 60_000);
   },
 );
