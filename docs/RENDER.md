@@ -84,7 +84,7 @@ apart, by 12 frames in 60 clips. Layers use the same function, and one that
 starts or ends on a cut, to the millisecond, goes to the cut's frame (`onCuts`).
 A clip shows no frame and plays no sound from outside its `from` and `to`:
 where rounding makes it longer, by half a frame at most at each end, its last frame is held
-and its sound is silent. A clip shorter than one frame is refused. The clip's
+and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
 sound isn't stretched, and captions stay on the timeline's times, so at normal
 speed a word is within half a frame of its caption.
 
@@ -107,8 +107,10 @@ varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment starts at its first clip's
 frame, and its length is its frames, not its file's length: an .mkv rounds
 that to the millisecond, which added up. So each new segment's frames and sound are
-counted before it's kept, and the joined file's again. If a segment changed
-in the cache since, the render stops, removes it and says to render again. What lies over the cut (captions, texts, inserts, adjustment
+counted before it's kept, and the joined file's again. A new segment or a
+join of the wrong length is logged, and the render goes on in one pass
+instead. A cached segment that has changed since is removed and drawn again
+in the same render. What lies over the cut (captions, texts, inserts, adjustment
 layers) covers whole frames, the same ones in every kind of render: from the
 frame nearest its start up to the one nearest its end. `onFrames` in
 `render/camera.ts` puts each edge half way between two frames, where a

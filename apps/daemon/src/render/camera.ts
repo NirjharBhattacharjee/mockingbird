@@ -29,6 +29,12 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
  * later one, with a hair's leeway, so a time half a frame before frame n,
  * as `onFrames` gives, is n again.
  */
+/**
+ * `t` for a filter graph: to the microsecond, and 0 for what's 0 but for
+ * float error, which JavaScript prints with an exponent ffmpeg rejects.
+ */
+export const num = (t: number) => (Math.abs(t) < 1e-6 ? "0" : String(Number(t.toFixed(6))));
+
 export const frameAt = (t: number, fps: number) => Math.round(t * fps + 1e-6);
 
 /**

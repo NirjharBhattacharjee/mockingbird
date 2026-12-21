@@ -6,7 +6,7 @@ import { effectFilters, masked, pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { even, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
-import { fill, frame, moving, onFrames, opened } from "./camera.ts";
+import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed, placed } from "./place.ts";
 import type { Area, Clip, Look, Shaped } from "./types.ts";
@@ -22,7 +22,7 @@ export const CAPTIONS = "captions.srt";
 export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const heard = clip.sound ?? clip;
   const acut = clip.sound
-    ? `atrim=start=${heard.from - opened(clip).from}:duration=${heard.to - heard.from},`
+    ? `atrim=start=${num(heard.from - opened(clip).from)}:duration=${num(heard.to - heard.from)},`
     : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
@@ -31,9 +31,10 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
 
 /** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */
 export const fitted = (seconds: number, hush = 0) => {
+  const by = num(Math.abs(hush));
   const head =
-    hush > 0 ? `,adelay=${hush}s:all=1` : hush ? `,atrim=start=${-hush},asetpts=PTS-STARTPTS` : "";
-  return `${head},apad=whole_dur=${seconds},atrim=duration=${seconds}`;
+    by === "0" ? "" : hush > 0 ? `,adelay=${by}s:all=1` : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
+  return `${head},apad=whole_dur=${num(seconds)},atrim=duration=${num(seconds)}`;
 };
 
 /**
@@ -111,7 +112,7 @@ export function renderGraph(
     // is kept whenever it starts: a screen recording has none while nothing on it moves.
     const start = clip.from - opened(clip).from;
     const late = start + clip.to - clip.from - 1e-3;
-    const cut = `${start ? `trim=start=${start},` : ""}select='eq(n,0)+lt(t,${late})',`;
+    const cut = `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}select='eq(n,0)+lt(t,${num(late)})',`;
     const [width, height] = size.split("x").map(Number) as [number, number];
     const ctx = { width, height, fps, length: clip.frames / fps, speed: clip.speed ?? 1 };
     const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });
@@ -139,7 +140,7 @@ export function renderGraph(
     if (!audio) return v;
     const heard = (clip.heard.to - clip.heard.from) / fps;
     const a = clip.silent
-      ? `aevalsrc=0:c=stereo:s=48000:d=${heard}[a${i}]`
+      ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}[a${i}]`
       : `${soundOf(clip, i, ctx)}${fitted(heard, clip.hush)}[a${i}]`;
     return `${v};${a}`;
   });
@@ -201,7 +202,7 @@ export function renderGraph(
       const skip = Math.max(0, Math.ceil(start * fps));
       return [
         `${label(i)}split[ak${i}][ae${i}]`,
-        `[ae${i}]trim=start=${Math.max(0, start)}:end=${end + 1 / fps},setpts=PTS-${skip / fps}/TB,fps=${fps}[ar${i}]`,
+        `[ae${i}]trim=start=${num(Math.max(0, start))}:end=${num(end + 1 / fps)},setpts=PTS-${skip / fps}/TB,fps=${fps}[ar${i}]`,
         ...pictureSteps(layer.effects ?? [], `[ar${i}]`, `[ag${i}]`, ctx, `a${i}`),
         `[ag${i}]tpad=start=${skip}:stop=1,settb=AVTB,setpts=PTS-${0.5 / fps}/TB[ad${i}]`,
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,
@@ -214,7 +215,7 @@ export function renderGraph(
     // Times are rounded to the ms, so a frame less than 1 ms before it isn't hidden (#835).
     const skip = Math.round((trimmed - drawnFrom - 1e-3) * 1e6) / 1e6;
     // At the video's own rate, a frame to spare: `when` ends it. A still comes in at 25 a second.
-    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${end - start + 1 / fps},setpts=PTS-STARTPTS,fps=${fps}`;
+    const cut = `trim=${skip > 0 ? `start=${skip}:` : ""}duration=${num(end - start + 1 / fps)},setpts=PTS-STARTPTS,fps=${fps}`;
     // Its first frame lands at `start`, and once it runs out the picture underneath shows again.
     // One blank frame after it, or overlay drops its last. AVTB holds the half frame in `start`.
     const placed = `tpad=stop=1,settb=AVTB,setpts=PTS+${start}/TB`;
@@ -242,7 +243,7 @@ export function renderGraph(
         `[ig${i}][ih${i}]blend=all_mode=${blend}:eof_action=pass:${when},format=yuv420p${label(i + 1)}`,
       ];
     }
-    const since = `(t-${start + 0.5 / fps})`;
+    const since = `(t-${num(start + 0.5 / fps)})`;
     const at = box?.path?.length
       ? `x='${along(box.path, "x", since, W)}':y='${along(box.path, "y", since, H)}':`
       : box

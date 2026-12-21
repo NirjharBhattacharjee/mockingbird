@@ -95,6 +95,12 @@ export function inPieces<C extends Cuttable>(
     }
     if (!out.length) return [c];
     out.push({ ...c, from, to: c.to, ...piece(start, end) });
+    // The clip's own sound edges, which a J cut after it moves off its picture's.
+    const [head, tail] = [out[0] as C, out.at(-1) as C];
+    if (c.heard && head.heard && tail.heard) {
+      head.heard = { ...head.heard, from: c.heard.from };
+      tail.heard = { ...tail.heard, to: c.heard.to };
+    }
     return out;
   });
 }

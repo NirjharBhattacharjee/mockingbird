@@ -109,7 +109,10 @@ A clip can also have:
 - **`speed`**, 0.25 to 4: the picture and its sound faster or slower
   (`setpts`, and `atempo` for the sound, which keeps the pitch). The clip
   lasts its source stretch over its speed, and what's on it, the captions
-  and the transcript are timed to that.
+  and the transcript are timed to that. A clip that lasts less than one
+  frame is refused (#837): by `edit` when the project sets `fps` (0.1 s at
+  speed 4 is 0.025 s, under a frame at 30 a second), and by `render` at the
+  source's rate otherwise.
 - **`moves`**, `[{at, focus?, zoom?, ease?}]`: the framing changes as the
   clip plays. Each move says where the focus and zoom are `at` seconds into
   the clip, eased from the move before it (`smooth`, the default, or

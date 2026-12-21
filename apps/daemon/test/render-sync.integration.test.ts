@@ -1,14 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseSrt } from "@mockingbird/captions";
+import { captionStyle, parseSrt } from "@mockingbird/captions";
 import { wordCaptions } from "../src/captions/cues.ts";
 import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { timeline } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
+import { place } from "../src/render/place.ts";
 import { renderProject } from "../src/render/project.ts";
+import { segmented } from "../src/render/segmented.ts";
 import type { Clip } from "../src/render/types.ts";
 
 /**
@@ -39,9 +41,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     });
 
     /** The source at `rate`; `uneven` drops most of its frames, as a screen recording does. */
-    const source = (rate: string, uneven = false) => {
-      const file = join(dir, `${rate.replace("/", "-")}${uneven}.mp4`);
-      const half = (grey: string) => `color=${grey}:s=160x120:r=${rate}:d=15`;
+    const source = (rate: string, uneven = false, halves = 15) => {
+      const file = join(dir, `${rate.replace("/", "-")}${uneven}${halves}.mp4`);
+      const half = (grey: string) => `color=${grey}:s=160x120:r=${rate}:d=${halves}`;
       const drop = uneven ? ",select='not(mod(n,7)*mod(n,5))'" : "";
       ffmpeg(
         ...[
@@ -50,7 +52,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           "-i",
           `${half("0x303030")}[a];${half("0xd0d0d0")}[b];[a][b]concat${drop}`,
         ],
-        ...["-f", "lavfi", "-i", "aevalsrc='0.4*gte(t,15)*sin(2*PI*1000*t)':d=30:s=48000"],
+        ...[
+          "-f",
+          "lavfi",
+          "-i",
+          `aevalsrc='0.4*gte(t,${halves})*sin(2*PI*1000*t)':d=${2 * halves}:s=48000`,
+        ],
         ...(uneven ? ["-fps_mode", "passthrough"] : []),
         ...["-g", "30", "-pix_fmt", "yuv420p", "-y", file],
       );
@@ -164,10 +171,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         rmSync(out, { force: true });
         const given = clips.map((c) => ({ ...c, ...(drawn && { effects: drawn }) }));
         const late = Bun.sleep(20_000).then(() => "hung");
-        expect([
-          way,
-          await Promise.race([render(file, given, { ...look, fps, out }), late]),
-        ]).not.toEqual([way, "hung"]);
+        const said = await Promise.race([render(file, given, { ...look, fps, out }), late]);
+        expect([way, said]).not.toEqual([way, "hung"]);
+        // Cached, not fallen back to one pass.
+        if (look.cache) expect(said).toContain("segments reused");
         const { picture, sound, ends } = off(out, clips, fps);
         expect({ way, picture: picture <= 0.51, was: picture }).toMatchObject({
           way,
@@ -190,6 +197,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       );
       await check(at30, led(words(120, (i) => (i === 60 ? fade : {}))), 30);
     }, 120_000);
+
+    test("a segment or a join of the wrong length renders in one pass instead", async () => {
+      const file = source("30");
+      const clips = words(8);
+      const home = process.env.MOCKINGBIRD_HOME;
+      process.env.MOCKINGBIRD_HOME = join(dir, "fallback-home");
+      try {
+        const go = (wrong: (f: string) => boolean) =>
+          segmented(file, place(clips, 30), {
+            ...{ audio: true, size: "160x120", fps: 30, cues: [], captionsY: 0.7 },
+            ...{ style: captionStyle(undefined), texts: [], inserts: [], adjust: [], sounds: [] },
+            ...{ out: join(dir, "fallback.mp4"), named: "fallback", kind: "short" },
+            check: async (f) => (wrong(f) ? "it has 1 frames, not 2" : undefined),
+          });
+        // A fresh segment: nothing goes in the cache.
+        expect(await go((f) => f.includes(".part."))).toBeUndefined();
+        const cache = join(dir, "fallback-home", "cache", "segments");
+        expect(readdirSync(cache).filter((f) => f.endsWith(".mkv"))).toEqual([]);
+        // The join, every segment in it right: none is removed.
+        expect(await go((f) => f.endsWith("joined.mkv"))).toBeUndefined();
+        const kept = readdirSync(cache).filter((f) => f.endsWith(".mkv"));
+        expect(kept.length).toBeGreaterThan(0);
+        expect(await go(() => false)).toContain(`${kept.length} of ${kept.length} segments reused`);
+      } finally {
+        process.env.MOCKINGBIRD_HOME = home;
+      }
+    }, 60_000);
+
+    test("a long clip, cut in cached pieces, then a J cut", async () => {
+      // The first clip is in two pieces (its source is cut every 10 s); the second's sound starts 0.5 s early.
+      const clips = [
+        { from: 0, to: 19.9 },
+        { from: 26, to: 29, sound: { from: 25.5, to: 29 } },
+      ];
+      await check(source("30", false, 20), clips, 30);
+    }, 60_000);
 
     test("24, 25 and 29.97 a second, speeds, J and L cuts and fades", async () => {
       for (const [rate, fps] of [
@@ -360,15 +403,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         // Longer or shorter than it should be, it would shift everything after it.
         const [bad, other] = kept().map((f) => join(segments, f)) as [string, string];
         ffmpeg("-i", other, "-t", "9", "-c", "copy", "-y", bad);
-        // The first render that uses it stops and removes it.
-        let said = "";
+        const damaged = Bun.file(bad).size;
+        // The render that uses it draws it again, and comes out right.
         for (const c of [clips, trimmed]) {
-          said = await go(c).catch(String);
-          if (said.includes("damaged")) break;
+          await go(c);
+          const { picture, sound, ends } = off(out, c, 30);
+          expect(picture).toBeLessThanOrEqual(0.51);
+          expect(sound).toBeLessThanOrEqual(0.75);
+          for (const end of ends) expect(end).toBeLessThan(1);
         }
-        expect(said).toContain("was damaged, so it was removed. Render again");
-        expect(existsSync(bad)).toBe(false);
-        for (const c of [clips, trimmed]) expect(await go(c)).toContain("segments reused");
+        expect(Bun.file(bad).size).not.toBe(damaged);
       } finally {
         process.env.MOCKINGBIRD_HOME = home;
       }

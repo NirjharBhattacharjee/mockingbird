@@ -6,6 +6,7 @@ import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
 import { maskSource, maskSteps } from "../src/effects/masks.ts";
 import { measure } from "../src/inspect/scopes.ts";
+import { num } from "../src/render/camera.ts";
 import { renderGraph } from "../src/render/graph.ts";
 
 test("effects are checked against the catalog", () => {
@@ -217,7 +218,7 @@ test("an adjustment layer off the frame grid starts at its first whole frame (#2
     adjust: [{ start: 1.1, end: 3, effects: [{ name: "color", saturation: 0 }] }],
   });
   // 1.1 s is frame 32.967, so the layer's first frame is 33, and the blank frames pad up to it.
-  expect(graph).toContain(`[ae0]trim=start=${32.5 / 29.97}:`);
+  expect(graph).toContain(`[ae0]trim=start=${num(32.5 / 29.97)}:`);
   expect(graph).toContain("tpad=start=33:stop=1,");
 });
 

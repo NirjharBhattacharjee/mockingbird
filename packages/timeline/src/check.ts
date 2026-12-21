@@ -256,6 +256,14 @@ export function check(v: unknown, notes?: string[]): Project {
       o.adjust === undefined ? undefined : list("adjust").map((t, i) => adjust(t, `adjust[${i}]`)),
   });
   leads(p, notes);
+  // render refuses one too, at the source's rate when the project sets none (#837).
+  for (const [i, c] of p.fps && !notes ? p.clips.entries() : []) {
+    if (lengthOf(c) + 1e-3 < 1 / (p.fps as number)) {
+      fail(
+        `clips[${i}] (${c.id}) lasts ${Number(lengthOf(c).toFixed(3))} s, after its speed, less than one frame at ${p.fps} a second. Make it longer or take it out`,
+      );
+    }
+  }
   for (const [i, c] of p.clips.entries()) {
     if (!c.transition) continue;
     const before = p.clips[i - 1];

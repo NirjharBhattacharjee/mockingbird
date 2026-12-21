@@ -33,7 +33,7 @@ export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
  * `frames` and, with `audio`, as much sound. What comes after it is placed by
  * those and not by the file, so a wrong one would shift it all (#837).
  */
-async function misfit(file: string, frames: number, fps: number, audio: boolean) {
+export async function misfit(file: string, frames: number, fps: number, audio: boolean) {
   const proc = spawn(
     [
       ...["ffprobe", "-v", "error", "-count_packets", "-show_entries"],
@@ -70,31 +70,13 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  * so an edit renders again only the segments it touches. The segments are
  * joined without encoding again, then the sounds are mixed and levelled over
  * the whole video. Undefined, having made nothing, if the captions or texts
- * can't be drawn as pictures here: render's own way handles those.
+ * can't be drawn as pictures here, or a segment comes out the wrong length:
+ * render's own way handles those.
  */
 export async function segmented(
   path: string,
   whole: (Shaped & Placed)[],
-  {
-    audio,
-    size,
-    fps,
-    split,
-    cues,
-    captionsY,
-    style,
-    texts,
-    inserts,
-    adjust,
-    sounds,
-    out,
-    named,
-    kind,
-    draft = false,
-    language: spoken,
-    progress,
-    grid,
-  }: {
+  options: {
     progress?: Fraction;
     /** Where a clip's source has its frames, to cut it in pieces. */
     grid?: (c: Shaped) => Grid | undefined;
@@ -116,8 +98,40 @@ export async function segmented(
     kind: string;
     /** Each segment encoded as a draft is, at half the size. */
     draft?: boolean;
+    /** What finds a file of the wrong length (a test passes its own), and if damaged ones are being redrawn. */
+    check?: typeof misfit;
+    again?: boolean;
   },
 ): Promise<string | undefined> {
+  const {
+    audio,
+    size,
+    fps,
+    split,
+    cues,
+    captionsY,
+    style,
+    texts,
+    inserts,
+    adjust,
+    sounds,
+    out,
+    named,
+    kind,
+    draft = false,
+    language: spoken,
+    progress: given,
+    grid,
+    check = misfit,
+    again = false,
+  } = options;
+  let reached = 0;
+  const progress =
+    given &&
+    ((f: number) => {
+      reached = Math.max(reached, f);
+      given(reached);
+    });
   const clips = inPieces(whole, fps, grid ?? (() => undefined));
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
@@ -248,8 +262,13 @@ export async function segmented(
           `render clips ${a + 1}-${b} of ${named}`,
           (s) => encoded(from / fps + s),
         );
-        const why = await misfit(tmp, frames, fps, audio);
-        if (why) throw new Error(`Clips ${a + 1}-${b} of ${named} came out wrong: ${why}.`);
+        const why = await check(tmp, frames, fps, audio);
+        if (why) {
+          console.error(
+            `clips ${a + 1}-${b} of ${named} came out wrong (${why}): rendering in one pass`,
+          );
+          return undefined;
+        }
         renameSync(tmp, file);
       } finally {
         rmSync(tmp, { force: true });
@@ -273,13 +292,23 @@ export async function segmented(
     // The converted copies aren't needed now, and a long edit's can come to hundreds of MB.
     for (const f of ready) if (!files.includes(f)) rmSync(f, { force: true });
     // Each was checked when it was made, so a wrong one was changed in the cache since.
-    if (await misfit(joined, framesOf(clips), fps, audio)) {
+    if (await check(joined, framesOf(clips), fps, audio)) {
+      const damaged: string[] = [];
       for (const [i, file] of files.entries()) {
-        if (await misfit(file, counts[i] as number, fps, audio)) rmSync(file, { force: true });
+        if (!(await check(file, counts[i] as number, fps, audio))) continue;
+        rmSync(file, { force: true });
+        damaged.push(file);
       }
-      throw new Error(
-        `A cached part of ${named} was damaged, so it was removed. Render again to make it anew.`,
-      );
+      if (damaged.length && !again) {
+        console.error(
+          `${damaged.length} of ${named}'s cached segments had changed: drawing them again`,
+        );
+        // Progress carries on from where it got to, not from 0.
+        const on = progress && ((f: number) => progress(Math.max(reached, f)));
+        return await segmented(path, whole, { ...options, progress: on, again: true });
+      }
+      console.error(`${named}'s segments joined to the wrong length: rendering in one pass`);
+      return undefined;
     }
     // Then the sound mixed and levelled: ~1 s of a 75 s draft.
     const finish = part(progress, ENCODING, 1);

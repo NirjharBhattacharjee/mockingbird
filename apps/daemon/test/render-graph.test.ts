@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { seekClips } from "../src/render/camera.ts";
-import { renderGraph, soundOf } from "../src/render/graph.ts";
+import { num, seekClips } from "../src/render/camera.ts";
+import { fitted, renderGraph, soundOf } from "../src/render/graph.ts";
 
 /** A crop to the whole of a 16:9 picture: what framing a clip to 16:9 does without a zoom. */
 const FULL =
@@ -287,4 +287,13 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
     "[0:a]atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB",
   );
+});
+
+test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
+  // A piece's start, 0 but for float error.
+  expect(fitted(1, 1.7763568394002505e-15)).toBe(",apad=whole_dur=1,atrim=duration=1");
+  expect(fitted(0.4, -1 / 60)).toBe(
+    ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,atrim=duration=0.4",
+  );
+  expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
 });
