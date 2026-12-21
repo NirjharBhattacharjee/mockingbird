@@ -1,0 +1,136 @@
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { PLUGIN } from "../guide.ts";
+import { hit } from "../install/cache.ts";
+import { fontFaces } from "../install/fonts.ts";
+import { withKit } from "../motion/kit.ts";
+import { needChrome, sandboxed, within } from "../motion/run.ts";
+import { mockingbirdHome, requireFile } from "../runtime.ts";
+import type { Sound } from "./mix.ts";
+import type { Fraction } from "./progress.ts";
+import { fontStamps, stamp, stampFolder } from "./stamp.ts";
+import type { Insert } from "./types.ts";
+
+/**
+ * A project's overlays (#163), inserts whose picture is an HTML page: each
+ * rendered alone with its transparency (ProRes 4444) at the project's size
+ * and rate for its stretch, kept under ~/.mockingbird/cache/overlays/ by the
+ * page's folder and the look, and laid over the cut like b-roll. A page's
+ * `mockingbird.audio` joins the project's sound, timed from the overlay.
+ */
+export async function overlays(
+  inserts: Insert[],
+  look: { size: string; fps: number },
+  log: (m: string) => void,
+  /** How far through the inserts it is, told as each one starts: a page can take a while to draw. */
+  progress?: Fraction,
+  /** Draws a page in Chrome; a test passes its own to see what was asked (#649). */
+  draw: typeof sandboxed = sandboxed,
+): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[] }> {
+  const laid: Insert[] = [];
+  const heard: (Sound & { path: string })[] = [];
+  for (const [i, insert] of inserts.entries()) {
+    progress?.(i / inserts.length);
+    if (!/\.html?$/i.test(insert.path)) {
+      laid.push(insert);
+      continue;
+    }
+    const page = requireFile(insert.path, "Page");
+    const [width = 0, height = 0] = look.size.split("x").map(Number);
+    // Stepped from its start, with what a trim hid (#645), but captured only from there (#649).
+    const hidden = insert.trimmed ?? 0;
+    const span = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
+    // The first frame time the trim didn't hide; with none before the insert ends, nothing to lay.
+    const first = Math.ceil(hidden * look.fps - 1e-6);
+    if (first >= Math.ceil((insert.to - insert.from + hidden) * look.fps - 1e-6)) {
+      log(`${basename(page)}: no frame time on screen, left out`);
+      continue;
+    }
+    // The page is drawn for round(duration × fps) frames, which can stop just short of `first` (#654).
+    const duration = Math.round(span * look.fps) > first ? span : (first + 1) / look.fps;
+    // A page loads its neighbours (CSS, images, the kit), so their sizes and times are in the key.
+    // The pinned fonts are in it too, since the page draws with them. 3: pages
+    // drawn before the font check (#276) are drawn again, through it.
+    const fonts = fontFaces();
+    const hash = createHash("sha256").update(
+      JSON.stringify([
+        3,
+        basename(page),
+        look,
+        duration,
+        fontStamps(fonts),
+        ...(hidden ? [hidden] : []),
+      ]),
+    );
+    stampFolder(hash, dirname(page));
+    // The kit and the styles live in the plugin, not beside the page: a rebuilt
+    // kit.js or styles.js has to change the key of every page that imports it.
+    const html = readFileSync(page, "utf8");
+    const motionDir = join(PLUGIN, "skills", "motion-graphics");
+    hash.update(
+      JSON.stringify(
+        [
+          ['from "KIT"', "kit.js"],
+          ['from "STYLES"', "styles.js"],
+        ]
+          .filter(([use]) => html.includes(use as string))
+          .map(([, file]) => stamp(join(motionDir, file as string))),
+      ),
+    );
+    const key = hash.digest("hex").slice(0, 32);
+    const cache = join(mockingbirdHome(), "cache", "overlays");
+    const mov = join(cache, `${key}.mov`);
+    const listed = join(cache, `${key}.json`);
+    if (hit(mov) && existsSync(listed)) {
+      log(`${basename(page)}: reusing the overlay rendered before`);
+    } else {
+      mkdirSync(cache, { recursive: true });
+      log(`${basename(page)}: rendering ${duration.toFixed(1)} s of overlay`);
+      // Temp names of its own, so two renders of one overlay don't write the same file.
+      const part = join(cache, `${key}.${process.pid}-${randomUUID()}.part`);
+      // A page copied from the templates imports "KIT", which motion fills in; so does this.
+      const filled = withKit(page);
+      try {
+        const said = await draw(
+          {
+            script: filled,
+            chrome: needChrome(),
+            out: `${part}.mov`,
+            width,
+            height,
+            fps: look.fps,
+            duration,
+            start: hidden,
+            alpha: true,
+            fonts,
+          },
+          "the overlay page",
+        );
+        const result = JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
+        writeFileSync(`${part}.json`, JSON.stringify(result.sounds ?? []));
+        // The sounds first: a reader goes by the .mov, and finds its list there.
+        renameSync(`${part}.json`, listed);
+        renameSync(`${part}.mov`, mov);
+      } finally {
+        rmSync(`${part}.mov`, { force: true });
+        rmSync(`${part}.json`, { force: true });
+        if (filled !== page) rmSync(filled, { force: true });
+      }
+    }
+    laid.push({ ...insert, path: mov, ...(hidden && { drawnFrom: hidden }) });
+    const sounds = JSON.parse(readFileSync(listed, "utf8")) as unknown;
+    for (const [i, t] of (Array.isArray(sounds) ? sounds : []).map((v) => v ?? {}).entries()) {
+      const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
+      heard.push({
+        path: requireFile(String(t.path), `${basename(page)}'s audio[${i}]`),
+        at: insert.from + Math.max(0, at),
+        ...(at < 0 && { skip: -at }),
+        volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
+        loop: !!t.loop,
+        duck: !!t.duck,
+      });
+    }
+  }
+  return { inserts: laid, sounds: heard };
+}

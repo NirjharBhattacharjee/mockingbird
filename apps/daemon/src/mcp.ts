@@ -1,15 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -31,20 +20,16 @@ import { EFFECTS, type Effect } from "./effects/catalog.ts";
 import { checkEffects } from "./effects/filters.ts";
 import { checkPath, type Mask } from "./effects/masks.ts";
 import { isSubject, subjectMask, unmaskSubjects } from "./effects/subject.ts";
-import { PLUGIN } from "./guide.ts";
 import { BT709, toSdrFor } from "./inspect/hdr.ts";
 import { probe, SQUARE } from "./inspect/probe.ts";
 import type { TrackPoint } from "./inspect/track.ts";
-import { hit, trimCache } from "./install/cache.ts";
+import { trimCache } from "./install/cache.ts";
 import { findChrome } from "./install/chrome.ts";
-import { fontFaces } from "./install/fonts.ts";
 import { area, fromTo, items, projectOnly, srtText, stretch, within } from "./mcp/args.ts";
 import type { Tool } from "./mcp/types.ts";
-import { withKit } from "./motion/kit.ts";
-import { needChrome, sandboxed } from "./motion/run.ts";
 import { lookCheck } from "./project/look.ts";
 import { renderInThread } from "./project/thread.ts";
-import { CLIPS_PER_PASS, inBatches, joinBatches } from "./render/batch.ts";
+import { CLIPS_PER_PASS, joinBatches } from "./render/batch.ts";
 import { opened, seekClips, timeline } from "./render/camera.ts";
 import { copyRender } from "./render/copy.ts";
 import { DUCK, type Duck, duckNote } from "./render/duck.ts";
@@ -61,11 +46,12 @@ import type { Sound } from "./render/mix.ts";
 import { motion, motionHost } from "./render/motion-host.ts";
 import { beds } from "./render/music.ts";
 import { canBurn, outputFor, srtFor } from "./render/output.ts";
+import { overlays } from "./render/overlays.ts";
 import { ENCODING, type Fraction, outTimes, PREPARING, PROGRESS, part } from "./render/progress.ts";
+import { proxied } from "./render/proxy.ts";
 import { ffmpeg, graphFile, spawn } from "./render/run.ts";
 import { SMALL, STILL, segmented } from "./render/segmented.ts";
 import { lineCache } from "./render/segments.ts";
-import { fontStamps, stamp, stampFolder } from "./render/stamp.ts";
 import { type Area, BLENDS, type Clip, type Insert, type Look, type Text } from "./render/types.ts";
 import { mockingbirdHome, notDraft, requireFile, spokenLanguage } from "./runtime.ts";
 
@@ -490,205 +476,11 @@ async function renderCut(
   }
 }
 
-/** A source bigger than this on its short side is drafted from a proxy. */
-const PROXY_OVER = 1080;
-
-/**
- * `clips` with any from a source bigger than PROXY_OVER read from a proxy of
- * just the stretch it opens: 720 lines of H.264, made once and kept in
- * ~/.mockingbird/cache/proxies/. 4K HEVC decodes so slowly that a half-size
- * draft of a minute of it took 20.7 s from the source and 2.1 s from a proxy,
- * which took 22.2 s to make. Only the stretches used are proxied, so an
- * hour-long source isn't converted for a two-minute edit (#167).
- */
-async function proxied(clips: Clip[]): Promise<Clip[]> {
-  // Each source probed once and each proxy made once, two clips at a time (#330).
-  const sides = new Map<string, Promise<number>>();
-  const made = new Map<string, Promise<void>>();
-  const out: Clip[] = [];
-  await inBatches(clips, 2, async (c, i) => {
-    const path = c.path as string;
-    if (!sides.has(path))
-      sides.set(
-        path,
-        probe(path).then((p) => p.side),
-      );
-    if (((await sides.get(path)) ?? 0) <= PROXY_OVER) {
-      out[i] = c;
-      return;
-    }
-    const { from, to } = opened(c);
-    const { size, mtimeMs } = statSync(path);
-    const key = createHash("sha256")
-      .update(JSON.stringify([1, path, size, mtimeMs, from, to]))
-      .digest("hex")
-      .slice(0, 32);
-    const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
-    if (!made.has(file)) made.set(file, makeProxy(path, from, to, file));
-    await made.get(file);
-    // The proxy starts where the clip's input opened, and can end a frame short of it.
-    const length = (await probe(file)).seconds;
-    const moved = (r: { from: number; to: number }) => ({
-      from: r.from - from,
-      to: Math.min(r.to - from, length),
-    });
-    out[i] = { ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) };
-  });
-  return out;
-}
-
-/** A 720-line H.264 proxy of `path` from `from` to `to` seconds at `file`, unless one is there. */
-async function makeProxy(path: string, from: number, to: number, file: string) {
-  if (hit(file)) return;
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp.mp4`;
-  await ffmpeg(
-    [
-      ...["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", path],
-      ...[
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-        "-vf",
-        "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
-      ],
-      ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
-      ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
-    ],
-    `make a draft proxy of ${path}`,
-  );
-  renameSync(temp, file);
-}
-
 /**
  * The project in `file` rendered: its clips from their sources, framed to
  * its size, with captions made for the cut as it is now and everything on
  * it timed from its clips. Saved beside the project as `<name>-render-N.mp4`.
  */
-/**
- * A project's overlays (#163), inserts whose picture is an HTML page: each
- * rendered alone with its transparency (ProRes 4444) at the project's size
- * and rate for its stretch, kept under ~/.mockingbird/cache/overlays/ by the
- * page's folder and the look, and laid over the cut like b-roll. A page's
- * `mockingbird.audio` joins the project's sound, timed from the overlay.
- */
-export async function overlays(
-  inserts: Insert[],
-  look: { size: string; fps: number },
-  log: (m: string) => void,
-  /** How far through the inserts it is, told as each one starts: a page can take a while to draw. */
-  progress?: Fraction,
-  /** Draws a page in Chrome; a test passes its own to see what was asked (#649). */
-  draw: typeof sandboxed = sandboxed,
-): Promise<{ inserts: Insert[]; sounds: (Sound & { path: string })[] }> {
-  const laid: Insert[] = [];
-  const heard: (Sound & { path: string })[] = [];
-  for (const [i, insert] of inserts.entries()) {
-    progress?.(i / inserts.length);
-    if (!/\.html?$/i.test(insert.path)) {
-      laid.push(insert);
-      continue;
-    }
-    const page = requireFile(insert.path, "Page");
-    const [width = 0, height = 0] = look.size.split("x").map(Number);
-    // Stepped from its start, with what a trim hid (#645), but captured only from there (#649).
-    const hidden = insert.trimmed ?? 0;
-    const span = Math.round((insert.to - insert.from + hidden) * 1000) / 1000;
-    // The first frame time the trim didn't hide; with none before the insert ends, nothing to lay.
-    const first = Math.ceil(hidden * look.fps - 1e-6);
-    if (first >= Math.ceil((insert.to - insert.from + hidden) * look.fps - 1e-6)) {
-      log(`${basename(page)}: no frame time on screen, left out`);
-      continue;
-    }
-    // The page is drawn for round(duration × fps) frames, which can stop just short of `first` (#654).
-    const duration = Math.round(span * look.fps) > first ? span : (first + 1) / look.fps;
-    // A page loads its neighbours (CSS, images, the kit), so their sizes and times are in the key.
-    // The pinned fonts are in it too, since the page draws with them. 3: pages
-    // drawn before the font check (#276) are drawn again, through it.
-    const fonts = fontFaces();
-    const hash = createHash("sha256").update(
-      JSON.stringify([
-        3,
-        basename(page),
-        look,
-        duration,
-        fontStamps(fonts),
-        ...(hidden ? [hidden] : []),
-      ]),
-    );
-    stampFolder(hash, dirname(page));
-    // The kit and the styles live in the plugin, not beside the page: a rebuilt
-    // kit.js or styles.js has to change the key of every page that imports it.
-    const html = readFileSync(page, "utf8");
-    const motionDir = join(PLUGIN, "skills", "motion-graphics");
-    hash.update(
-      JSON.stringify(
-        [
-          ['from "KIT"', "kit.js"],
-          ['from "STYLES"', "styles.js"],
-        ]
-          .filter(([use]) => html.includes(use as string))
-          .map(([, file]) => stamp(join(motionDir, file as string))),
-      ),
-    );
-    const key = hash.digest("hex").slice(0, 32);
-    const cache = join(mockingbirdHome(), "cache", "overlays");
-    const mov = join(cache, `${key}.mov`);
-    const listed = join(cache, `${key}.json`);
-    if (hit(mov) && existsSync(listed)) {
-      log(`${basename(page)}: reusing the overlay rendered before`);
-    } else {
-      mkdirSync(cache, { recursive: true });
-      log(`${basename(page)}: rendering ${duration.toFixed(1)} s of overlay`);
-      // Temp names of its own, so two renders of one overlay don't write the same file.
-      const part = join(cache, `${key}.${process.pid}-${randomUUID()}.part`);
-      // A page copied from the templates imports "KIT", which motion fills in; so does this.
-      const filled = withKit(page);
-      try {
-        const said = await draw(
-          {
-            script: filled,
-            chrome: needChrome(),
-            out: `${part}.mov`,
-            width,
-            height,
-            fps: look.fps,
-            duration,
-            start: hidden,
-            alpha: true,
-            fonts,
-          },
-          "the overlay page",
-        );
-        const result = JSON.parse(said.trim().split("\n").at(-1) || "{}") ?? {};
-        writeFileSync(`${part}.json`, JSON.stringify(result.sounds ?? []));
-        // The sounds first: a reader goes by the .mov, and finds its list there.
-        renameSync(`${part}.json`, listed);
-        renameSync(`${part}.mov`, mov);
-      } finally {
-        rmSync(`${part}.mov`, { force: true });
-        rmSync(`${part}.json`, { force: true });
-        if (filled !== page) rmSync(filled, { force: true });
-      }
-    }
-    laid.push({ ...insert, path: mov, ...(hidden && { drawnFrom: hidden }) });
-    const sounds = JSON.parse(readFileSync(listed, "utf8")) as unknown;
-    for (const [i, t] of items(sounds).entries()) {
-      const at = within(t.at, 0, Number.MAX_VALUE, `audio[${i}].at`, 0) - hidden;
-      heard.push({
-        path: requireFile(String(t.path), `${basename(page)}'s audio[${i}]`),
-        at: insert.from + Math.max(0, at),
-        ...(at < 0 && { skip: -at }),
-        volume: within(t.volume, 0, 4, `audio[${i}].volume`, 1),
-        loop: !!t.loop,
-        duck: !!t.duck,
-      });
-    }
-  }
-  return { inserts: laid, sounds: heard };
-}
-
 async function renderProject(
   file: string,
   log: (m: string) => void,

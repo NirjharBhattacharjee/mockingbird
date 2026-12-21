@@ -45,8 +45,8 @@ in a file at the root of `apps/daemon/src/`.
 | | loudness to −14 LUFS | | moved: `render/loudness.ts` | `D/render/` |
 | | music beds | music | moved: `render/tools.ts`, `render/music.ts` | `D/render/` |
 | | stream copy, segment cache | | moved: `render/copy.ts`, `render/segments.ts`, `render/segmented.ts` | `D/render/` |
-| | drafts | | mcp.ts | `D/render/` |
-| | HTML overlays on clips | | mcp.ts | `D/render/` |
+| | draft proxies | | moved: `render/proxy.ts` | `D/render/` |
+| | HTML overlays on clips | | moved: `render/overlays.ts` | `D/render/` |
 | Install | models, Chrome, fonts, whisper-server, runtime, the cache's caps | status | moved: `install/tools.ts` (the `status` tool), `install/status.ts` (the report, whose dictionary word count `cli.ts` passes in), `pull.ts` (`models pull`), `cache.ts` (#586), `whisper.ts` (the whisper-server build, finding, downloading and starting it), `probes.ts` (what ffmpeg was built without), `download.ts` (the pinned models and downloading one), `chrome.ts` (the pinned Chrome), `fonts.ts` and `style-fonts.ts` (the pinned fonts), `unpack.ts` (one pull at a time, unpacking), `models-command.ts` (`mockingbird models` and `models use`, whose store access `cli.ts` passes in); `runtime.ts` (paths, model and language choice) still at `D` | `D/install/` |
 | Workspace | projects, their folders, the library | none: `mockingbird projects` | new: `workspace/projects.ts`, `library.ts`, `command.ts`; `packages/store` (`workspace.db`), `packages/versions` | `D/workspace/` |
 | | the server: the page, its API, threads and their turns | none: `mockingbird workspace` | new: `workspace/server.ts`, `auth.ts`, `api.ts`, `runs.ts`, `agents.ts`, `usage.ts`, `page.ts`, `serve.ts`; `packages/agents`, `packages/wire` | `D/workspace/` |
@@ -115,13 +115,11 @@ domain may import it, until it moves.
 ## A list that only shrinks
 
 `MCP_IMPORTERS` in `scripts/imports.ts` names the only files that may
-import the legacy `mcp.ts`: `mcp/tools.ts`, which lists the tools still
-defined there, `transcribe.ts`, and the tests that reach into it,
-including the characterization tests in `apps/daemon/test/characterize/`,
-which pin today's behaviour so each move can show it changed nothing. An
-entry that no longer imports it fails the check, so the list gets shorter
-as the move goes on. New code imports from the domain's folder, and any
-folder under `D` must be in the domain graph.
+import the legacy `mcp.ts`. One is left: `mcp/tools.ts`, which lists the
+tools still defined there. An entry that no longer imports it fails the
+check, so the list gets shorter as the move goes on. New code imports
+from the domain's folder, and any folder under `D` must be in the domain
+graph.
 
 ## Adding a domain or an edge
 

@@ -60,6 +60,10 @@ you installed that one, remove it (`/plugin uninstall mockingbird-studio`)
 so Claude doesn't load two copies of every skill. `mockingbird doctor` and
 the `status` tool say so when it's still installed.
 
+Claude Desktop's chat doesn't run a plugin's server (Cowork and Code do). It
+takes the `mockingbird.mcpb` bundle, built from this plugin's launcher; see
+[MCP.md](../docs/MCP.md#claude-desktop).
+
 Other agents (Codex, Cursor, Gemini CLI and the rest) don't need the plugin:
 mockingbird's MCP server hands them the same playbooks through its `guide`
 tool. See [mockingbird's MCP.md](../docs/MCP.md).

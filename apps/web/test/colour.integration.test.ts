@@ -188,6 +188,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab", () => {
         `document.querySelector("[data-graded-at]").parentElement.textContent`,
       ),
     ).toContain("Ungraded");
+    // The fake clip has one still for every moment, as a picture clip does: its badge moves with the playhead.
+    await page.eval(`document.querySelector("video").currentTime = 1`);
+    await page.until(`document.querySelector("[data-graded-at]")?.textContent === " · 0:01.0"`);
     // It plays, so the still steps aside for the video.
     await page.eval(`document.querySelector("video").dispatchEvent(new Event("play"))`);
     await page.until(`!document.querySelector('img[data-graded]')`);

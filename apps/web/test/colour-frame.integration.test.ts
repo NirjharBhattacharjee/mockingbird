@@ -5,13 +5,14 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, removeDir } from "./browser.ts";
-import { ffmpeg, inside, meanDiff } from "./pixels.ts";
+import { compared, ffmpeg, inside, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The colour tab's still over a render that reframes its clip (#620): a
  * 16:9 clip of colour bars in a 9:16 video, its focus on the left. Paused,
  * the still the page shows has to be the render's frame, not the whole
- * source squeezed into the player. With MOCKINGBIRD_SHOTS set to a folder,
+ * source squeezed into the player, and every still it puts up on the way has
+ * to be loaded and framed (#811). With MOCKINGBIRD_SHOTS set to a folder,
  * it saves the page.
  */
 
@@ -97,15 +98,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
         await page.until(`document.querySelector("video")?.videoHeight === 1920`, 60_000);
 
+        // Every still the page puts up, as it's put up: its moment, whether it's loaded and framed.
+        await page.eval(`(() => {
+          window.stills = [];
+          new MutationObserver(() => {
+            const i = document.querySelector(${JSON.stringify(STILL)});
+            if (!i || i.src === window.stills.at(-1)?.src) return;
+            const at = document.querySelector("[data-graded-at]").textContent;
+            window.stills.push({ src: i.src, at, loaded: i.complete && i.naturalWidth > 0, framed: !!i.closest("[data-graded-frame]") });
+          }).observe(document.body, { subtree: true, childList: true, attributeFilter: ["src"] });
+        })()`);
         await dockShows(page, "Colour");
-        await page.eval(`document.querySelector("video").currentTime = 1`);
-        await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
-        await page.until(`document.querySelector("[data-graded-at]")?.textContent === " · 0:01.0"`);
-        // The 9:16 crop shows once the still's load has re-rendered the page; before that it's the whole 16:9 frame.
-        await page.until(
-          `document.querySelector("[data-graded-frame] img[data-graded]")?.complete`,
+        await page.until("window.stills.length === 1", 20_000);
+        await stillOf(page, 1);
+        const put = await page.eval<Record<string, unknown>[]>(
+          "window.stills.map(({ src, ...s }) => s)",
         );
-        await page.eval(`document.querySelector('img[data-graded="after"]').decode()`);
+        expect(put).toEqual([
+          { at: " · 0:00.0", loaded: true, framed: true },
+          { at: " · 0:01.0", loaded: true, framed: true },
+        ]);
 
         // Where the render's picture sits in the player: 9:16, as large as fits, in the middle.
         const r = await page.eval<{ x: number; y: number; w: number; h: number }>(`(() => {
@@ -126,8 +138,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const shown = small(["-i", shot], `crop=${w}:${h}:${x}:${y}`);
         const render = join(dir, final() as string);
         const rendered = small(["-ss", "1", "-i", render]);
-        const diff = meanDiff(shown, rendered);
-        console.log(`colour frame: page still vs render mean difference ${diff.toFixed(2)} in 255`);
+        const diff = compared("colour frame: page still vs render", shown, rendered);
         // Measured 2.68 locally; the whole 16:9 source squeezed in place of the render's frame reads 73.
         expect(diff).toBeLessThan(10);
       } finally {
