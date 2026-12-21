@@ -96,7 +96,7 @@ test("a project's maxSeconds breaks the cues too, and changing either changes th
 test("a save round trip keeps both fields, and a wrong value is refused", () => {
   edit(project, [{ op: "set", captions: { maxSeconds: 2, pauseSeconds: 0.2 } }]);
   expect(load(project).project.captions).toEqual({ maxSeconds: 2, pauseSeconds: 0.2 });
-  // Setting another field keeps the file readable and the two as they were: set replaces captions as given.
+  // A refused value throws before anything is written, so the file keeps the two as saved.
   for (const [field, value, range] of [
     ["pauseSeconds", 9, "0.05 to 5"],
     ["pauseSeconds", 0, "0.05 to 5"],
