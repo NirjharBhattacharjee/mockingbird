@@ -23,6 +23,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       transcribe: !Bun.which("whisper-server") || !existsSync(join(models, "ggml-base.en.bin")),
     };
     const file = (name: string) => join(dir, name);
+    // Never with no folder, as when beforeAll failed: an empty pattern matches every program.
+    const sweep = () => dir && Bun.spawnSync(["pkill", "-9", "-f", dir]);
     beforeAll(() => {
       dir = mkdtempSync(join(tmpdir(), "mb-killed-"));
       mkdirSync(file("tmp"));
@@ -42,8 +44,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       writeFileSync(file("page.html"), "<!doctype html><body>moving</body>");
     }, 60_000);
     afterAll(() => {
-      Bun.spawnSync(["pkill", "-9", "-f", dir]);
-      rmSync(dir, { recursive: true, force: true });
+      sweep();
+      if (dir) rmSync(dir, { recursive: true, force: true });
     });
 
     /** Programs still running with this test's folder in their command line. */
@@ -96,7 +98,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
             );
           } finally {
             engine.kill("SIGKILL");
-            Bun.spawnSync(["pkill", "-9", "-f", dir]); // so one failure isn't the next one's too
+            sweep(); // so one failure isn't the next one's too
           }
         },
         40_000,

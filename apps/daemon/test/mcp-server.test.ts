@@ -107,6 +107,9 @@ test("a cancelled call kills what it started and gets no reply; another call sti
   });
   const other = send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "sleepy" } });
   await Bun.sleep(100);
+  // Both started: a pid of 0 would mean this test run itself.
+  const [first = 0, second = 0] = pids;
+  expect(Math.min(first, second)).toBeGreaterThan(0);
   const asked = performance.now();
   await send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } });
   expect(await cancelled).toBeUndefined();
@@ -122,9 +125,9 @@ test("a cancelled call kills what it started and gets no reply; another call sti
     }
   };
   // On Windows a cancel doesn't wait for taskkill, so give the process time to go.
-  for (let i = 0; i < 100 && alive(pids[0] ?? 0); i++) await Bun.sleep(100);
-  expect(alive(pids[0] ?? 0)).toBe(false);
-  expect(alive(pids[1] ?? 0)).toBe(true);
+  for (let i = 0; i < 100 && alive(first); i++) await Bun.sleep(100);
+  expect(alive(first)).toBe(false);
+  expect(alive(second)).toBe(true);
   // An id that isn't running is ignored, and a call after it still answers.
   await send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 9 } });
   expect(
@@ -135,6 +138,6 @@ test("a cancelled call kills what it started and gets no reply; another call sti
       params: { name: "echo", arguments: { text: "hi" } },
     }),
   ).toMatchObject({ result: { content: [{ text: "hi" }] } });
-  process.kill(pids[1] ?? 0, "SIGKILL");
+  process.kill(second, "SIGKILL");
   expect(await other).toMatchObject({ result: { isError: true } });
 });
