@@ -13,9 +13,11 @@ for (const name of [
 ]) {
   delete env[name];
 }
-// Node runs the CLI directly: no shell, and no .cmd shim on Windows.
+// Run by node, not by the bun that runs this script: under bun, the AppImage tool's download log
+// ended up in the JSON electron-builder reads back, and the Linux build failed. No shell, so no
+// .cmd shim on Windows.
 const cli = require.resolve("electron-builder/cli.js");
-const r = spawnSync(process.execPath, [cli, "--publish", "never", ...process.argv.slice(2)], {
+const r = spawnSync("node", [cli, "--publish", "never", ...process.argv.slice(2)], {
   env,
   stdio: "inherit",
 });
