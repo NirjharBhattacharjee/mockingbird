@@ -152,7 +152,7 @@ export function musicUnder(a: ReturnType<typeof parseAudioStats>): Check {
 
 /** Any black frame fails; a freeze of 0.5 s or more fails in a short (a held slide is fine in long-form). */
 export function frames(kind: Kind, d: { black: Span[]; frozen: Span[] }): Check[] {
-  const long = d.frozen.filter((s) => s.end - s.start >= 0.5);
+  const long = d.frozen.filter((s) => s.end - s.start >= 0.5 - 1e-6);
   return [
     {
       name: "black frames",
@@ -205,7 +205,7 @@ export type Edge = { clip: string; side: "from" | "to"; at: number; off?: number
 /** Every clip's from and to lands in a pause of its source: a cut mid-word fails. */
 export function cuts(edges: Edge[]): Check {
   const measured = edges.filter((e) => e.off !== undefined);
-  const bad = measured.filter((e) => (e.off as number) > NEAR);
+  const bad = measured.filter((e) => (e.off as number) > NEAR + 1e-6);
   if (!measured.length) {
     return {
       name: "cuts in pauses",

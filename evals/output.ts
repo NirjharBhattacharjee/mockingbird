@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { audioStats } from "../apps/daemon/src/inspect/audio-stats.ts";
 import { findPauses } from "../apps/daemon/src/inspect/pauses.ts";
 import { probe } from "../apps/daemon/src/inspect/probe.ts";
+import { findWhisperServer } from "../apps/daemon/src/install/whisper.ts";
 import { transcribe } from "../apps/daemon/src/transcript/transcribe.ts";
 import { compile, load } from "../packages/timeline/src/index.ts";
 import {
@@ -83,10 +84,14 @@ export type Options = { project?: string; kind?: Kind; said?: string };
  * link to the models, so it never opens the real data.db or its word cache.
  */
 export async function evaluate(video: string, o: Options = {}): Promise<Check[]> {
-  const models = join(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"), "models");
+  const real = resolve(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"));
   const home = mkdtempSync(join(tmpdir(), "mockingbird-eval-"));
-  symlinkSync(models, join(home, "models"));
+  symlinkSync(join(real, "models"), join(home, "models"));
   const before = process.env.MOCKINGBIRD_HOME;
+  const server = process.env.MOCKINGBIRD_WHISPER_SERVER;
+  // The pulled whisper-server lives under the real home's bin/, which the temp home doesn't have.
+  const found = findWhisperServer(process.env, real);
+  if (found) process.env.MOCKINGBIRD_WHISPER_SERVER = found;
   process.env.MOCKINGBIRD_HOME = home;
   try {
     const p = await probe(video);
@@ -136,6 +141,8 @@ export async function evaluate(video: string, o: Options = {}): Promise<Check[]>
   } finally {
     if (before === undefined) delete process.env.MOCKINGBIRD_HOME;
     else process.env.MOCKINGBIRD_HOME = before;
+    if (server === undefined) delete process.env.MOCKINGBIRD_WHISPER_SERVER;
+    else process.env.MOCKINGBIRD_WHISPER_SERVER = server;
     rmSync(home, { recursive: true, force: true });
   }
 }
@@ -163,7 +170,13 @@ if (import.meta.main) {
   });
   const [video] = positionals;
   const kind = values.kind as Kind | undefined;
-  if (!video || (kind && !["short", "long", "demo"].includes(kind))) {
+  // Exit 2 is a usage error; 1 is a failed check.
+  if (
+    positionals.length !== 1 ||
+    !video ||
+    Object.values(values).some((v) => v === "") ||
+    (kind && !["short", "long", "demo"].includes(kind))
+  ) {
     console.error(
       "Usage: bun run eval:output <video> [--project <project.json>] [--kind short|long|demo] [--said <text file>]",
     );
