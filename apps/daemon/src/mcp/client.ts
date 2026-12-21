@@ -52,8 +52,7 @@ export class Client {
    * answers. Gives what stops listening.
    */
   cancelOnTerm(calls: Set<Promise<void>>): () => void {
-    // ponytail: SIGKILL of the engine's group can't be caught, so a call's
-    // programs outlive it then. Upgrade: a watchdog per call that sees its parent die.
+    // SIGKILL can't be caught: `killOnAbort` has what ends the programs then (#827).
     const term = () => {
       for (const controller of this.running.values()) controller.abort();
       this.close();

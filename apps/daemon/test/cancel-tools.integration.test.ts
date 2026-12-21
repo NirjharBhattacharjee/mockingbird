@@ -199,7 +199,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         Bun.spawn = spawn;
         process.env.PATH = path;
         delete process.env.MB_SLOW;
-        Bun.spawnSync(["pkill", "-f", dir]);
+        // No folder if the setup failed, and an empty pattern matches every program.
+        if (dir) Bun.spawnSync(["pkill", "-f", dir]);
       });
       const hung = (re: RegExp) => () => left().some((p) => re.test(p));
       const slow = (match: string) => {

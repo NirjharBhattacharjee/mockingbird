@@ -134,6 +134,11 @@ jobs:
       # Says what it found; ffmpeg isn't on the runners and isn't needed here.
       - run: bun apps/daemon/src/cli.ts status || true
       - run: MOCKINGBIRD_INTEGRATION=1 bun test packages/asr/test/whisper-server.integration.test.ts apps/daemon/test/transcribe.test.ts
+      # An engine killed mid-transcribe leaves no whisper-server (#827). ffmpeg makes the test's files.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/engine-killed.integration.test.ts
       - name: Time for bench/fixtures/hello.wav
         run: |
           for i in 1 2 3; do
@@ -285,6 +290,9 @@ jobs:
         run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/fonts.integration.test.ts
       - if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
         run: MOCKINGBIRD_INTEGRATION=1 bun test packages/motion/test/html.integration.test.ts -t "network|slow to load|WebRTC|file URL|any tab"
+      # An engine killed mid-call leaves no ffmpeg or Chrome (#827); no whisper-server here, so no transcribe.
+      - if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os != 'Windows' }}
+        run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/engine-killed.integration.test.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
