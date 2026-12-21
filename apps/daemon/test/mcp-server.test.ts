@@ -110,7 +110,9 @@ test("a cancelled call kills what it started and gets no reply; another call sti
   const asked = performance.now();
   await send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } });
   expect(await cancelled).toBeUndefined();
-  expect(performance.now() - asked).toBeLessThan(1000);
+  // The program sleeps 30 s, so this proves the kill without being timing-
+  // sensitive: a slow taskkill on a busy Windows runner fits well inside it.
+  expect(performance.now() - asked).toBeLessThan(10_000);
   const alive = (pid: number) => {
     try {
       process.kill(pid, 0);
@@ -119,6 +121,8 @@ test("a cancelled call kills what it started and gets no reply; another call sti
       return false;
     }
   };
+  // On Windows a cancel doesn't wait for taskkill, so give the process time to go.
+  for (let i = 0; i < 100 && alive(pids[0] ?? 0); i++) await Bun.sleep(100);
   expect(alive(pids[0] ?? 0)).toBe(false);
   expect(alive(pids[1] ?? 0)).toBe(true);
   // An id that isn't running is ignored, and a call after it still answers.
