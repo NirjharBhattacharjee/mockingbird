@@ -64,6 +64,7 @@ export async function smoke(
         return finish(engine, 1);
       }
       console.log("READY");
+      console.log(app.commandLine.hasSwitch("no-sandbox") ? "SANDBOX OFF" : "SANDBOX ON");
       console.log(`BRIDGE ${bridge}`);
       if (screenshot) {
         // A picture is evidence, not the check: Linux under xvfb can't always take one.

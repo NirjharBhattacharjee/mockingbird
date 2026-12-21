@@ -358,8 +358,9 @@ workspace, so installing the engine never downloads Electron. `bun run dist`
 there packs it with electron-builder: a dmg on macOS, an installer on Windows
 and an AppImage on Linux, none signed or notarized and none published (the Mac
 app gets an ad-hoc signature, because Apple Silicon won't open one whose
-signature the packing broke). CI builds all three and smoke-tests each packed
-app, keeping the installers for three days. The packed app still finds the
+signature the packing broke). CI builds all three, installs each and starts the
+installed app, and keeps the installers for three days. On Ubuntu 24.04 and
+later the AppImage needs [two steps first](../apps/desktop/README.md#the-appimage-on-ubuntu-2404-and-later). The packed app still finds the
 engine through a checkout, as in development; finding an installed one is a
 later piece.
 

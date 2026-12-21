@@ -1,9 +1,10 @@
 name: desktop-dist
 
 # The desktop app's installers (#468): a dmg, a Windows installer and an AppImage,
-# each built unsigned, and the packed app run through the smoke test on its own
-# system. It runs only when the desktop app or this file changes. The installers
-# are kept for three days as a workflow artifact and go nowhere else.
+# each built unsigned, and the packed app and then the installed one run through
+# the smoke test on their own system. It runs only when the desktop app or this
+# file changes. The installers are kept for three days as a workflow artifact
+# and go nowhere else.
 on:
   push:
     branches: [main, staging]
@@ -27,6 +28,7 @@ jobs:
           - { os: macos-15, ext: dmg }
           - { os: windows-latest, ext: exe }
           - { os: ubuntu-latest, ext: AppImage }
+          - { os: ubuntu-24.04, ext: AppImage }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -53,6 +55,39 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test/smoke.ts --packaged --no-checkout
       - name: Smoke test, packaged app, stub engine
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun test/smoke.ts --packaged --screenshot smoke-packaged.png
+      - name: macOS, open the dmg, copy the app out and start the copy
+        if: runner.os == 'macOS'
+        run: |
+          dmg="$RUNNER_TEMP/dmg" apps="$RUNNER_TEMP/Applications"
+          mkdir -p "$apps"
+          hdiutil attach out/mockingbird-*.dmg -nobrowse -readonly -mountpoint "$dmg"
+          ls -l "$dmg"
+          ditto "$dmg/mockingbird.app" "$apps/mockingbird.app"
+          hdiutil detach "$dmg"
+          bun test/smoke.ts --app "$apps/mockingbird.app/Contents/MacOS/mockingbird"
+      - name: Windows, install, start the installed app, uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./test/installer.ps1
+      # Runs the block apps/desktop/README.md gives for Ubuntu 24.04 and later, from the README
+      # itself. With no AppImage, two, or a path that's a pattern, it must write no profile.
+      - name: Linux, start the AppImage with its sandbox on
+        if: runner.os == 'Linux'
+        run: |
+          steps="$RUNNER_TEMP/steps.sh" profile=/etc/apparmor.d/mockingbird
+          sed -n '/^sudo apt-get install -y libfuse2t64$/,/^```$/p' README.md | sed '$d' > "$steps"
+          grep -q userns "$steps"
+          mkdir "$RUNNER_TEMP/none" "$RUNNER_TEMP/two" "$RUNNER_TEMP/a[b]"
+          touch "$RUNNER_TEMP/two/mockingbird-1.AppImage" "$RUNNER_TEMP/two/mockingbird-2.AppImage"
+          touch "$RUNNER_TEMP/a[b]/mockingbird-1.AppImage"
+          for dir in none two "a[b]"; do
+            (cd "$RUNNER_TEMP/$dir" && bash "$steps")
+            if [ -e "$profile" ]; then echo "$dir: a profile was written"; exit 1; fi
+          done
+          (cd out && bash "$steps")
+          app="$(realpath -e out/mockingbird-*.AppImage)"
+          grep -F "profile mockingbird \"$app\" " "$profile"
+          xvfb-run -a bun test/smoke.ts --app "$app"
       - name: Installer sizes, and no update file
         run: |
           ls -l out/mockingbird-*.${{ matrix.ext }}

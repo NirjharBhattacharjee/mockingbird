@@ -45,7 +45,8 @@ right-click, Open the first time; a Windows installer shows SmartScreen's
 warning.
 
 The smoke run starts the packed app (`out/mac-arm64`, `out/win-unpacked` or
-`out/linux-unpacked`), not the installer, against the stub engine. The packed
+`out/linux-unpacked`) against the stub engine. `--app <path>` starts another one instead: an
+installed app, or the AppImage, always with its sandbox on. The packed
 app still finds the engine through a checkout: `MOCKINGBIRD_ROOT`, else the
 nearest one above the executable (above the `.AppImage` file, on Linux), as
 `apps/cli` does. With none it says so in a dialog. The variable has to be visible to the
@@ -55,7 +56,10 @@ Start menu or a launcher. An installed engine comes later. `--lookup` runs the p
 `--no-checkout` checks the message when there's none.
 
 `.github/workflows/desktop-dist.yml` does this on macOS, Windows and Linux when
-`apps/desktop` or that file changes, and keeps that system's installer and a
+`apps/desktop` or that file changes. It then starts the app from each installer: a copy taken out
+of the dmg, the app the Windows installer put in place, and the AppImage itself. The Windows part
+is `test/installer.ps1`. It installs silently and then as a double-click does, checks that nothing
+of ours is running after either, and uninstalls. The workflow keeps that system's installer and a
 screenshot for three days as a workflow artifact. The screenshot is best effort: on Linux
 under xvfb the smoke run can't always take one, and says `NO SCREENSHOT` instead. The Linux
 job also checks the AppImage's menu entry for `--no-sandbox`.
@@ -64,6 +68,51 @@ job also checks the AppImage's menu entry for `--no-sandbox`.
 electron-builder puts `--no-sandbox` in the AppImage's menu entry, which turns off Chromium's
 sandbox for the page. The flag it holds, `--disable-accelerated-video-decode`, only repeats what
 `main.ts` already sets (#698), so it does nothing else.
+
+### The AppImage on Ubuntu 24.04 and later
+
+It doesn't start there as downloaded. It needs two things, once:
+
+1. The FUSE 2 library, which the AppImage uses to open itself. Without it, it says
+   `error loading libfuse.so.2`.
+2. Permission to create user namespaces, which Chromium's sandbox is built on and Ubuntu refuses to
+   most programs. Without it, it stops with `The SUID sandbox helper binary was found, but is not
+   configured correctly`.
+
+Keep the AppImage in a folder of your own that nobody else can write to, not `/tmp` or a shared
+one, and keep only one version there. Run this in that folder:
+
+```sh
+sudo apt-get install -y libfuse2t64
+if app="$(realpath -e mockingbird-*.AppImage)" && [[ "$app" =~ ^[[:alnum:][:blank:]/._+-]+$ ]]; then
+  sudo tee /etc/apparmor.d/mockingbird <<EOF
+abi <abi/4.0>,
+profile mockingbird "$app" flags=(unconfined) {
+  userns,
+}
+EOF
+  sudo apparmor_parser -r /etc/apparmor.d/mockingbird
+else
+  echo "Nothing allowed: this folder needs exactly one mockingbird AppImage, and a plain path." >&2
+fi
+```
+
+It stops when there's no AppImage or more than one, and when the path has a character such as `*` or
+`[`, which AppArmor would read as a pattern that fits other files too.
+
+What this weakens: Ubuntu has that limit because user namespaces let a program reach parts of the
+kernel that have had security bugs. The profile lifts it for the file at that path and for
+everything it starts: the engine, the agent CLIs the engine runs, and what those run. It goes by the
+path and not by what's in the file, so any program running as you can put another file there and get
+the permission too.
+
+Run the steps again after each update, because the version is in the file's name, and whenever you
+move or rename the AppImage. Delete the old version first. To undo them, run
+`sudo apparmor_parser -R /etc/apparmor.d/mockingbird` and delete that file.
+
+Don't start it with `--no-sandbox` instead: that takes away the protection between the page and
+the rest of your computer. CI runs the block above, read from
+this file, on Ubuntu 24.04 and on `ubuntu-latest`.
 
 Other scripts: `bun run typecheck`, and `bun run smoke`, which opens the
 window on a stub engine, waits for the page's ready signal, checks the desktop
@@ -76,7 +125,7 @@ path (`pathOf`), with nothing uploaded; one with no path is uploaded. Both runs
 check that a frame inside the page has no `mockingbirdDesktop` bridge, and no
 more: the refusal of a call from a frame or another origin (`own()` in
 `main.ts`) is untested. On Linux use `xvfb-run`; with `CI` set it also passes
-`--no-sandbox`, in the test only.
+`--no-sandbox`, in the test only and never with `--app`.
 
 In a smoke run the dialogs don't open: they answer with the paths the test
 puts in `MOCKINGBIRD_SMOKE_PICKS`. Without `--smoke` that variable is ignored,
