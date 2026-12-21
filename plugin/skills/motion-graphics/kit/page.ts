@@ -28,6 +28,26 @@ export function picture(path: string) {
   return img;
 }
 
+let under: any; // the canvas `beneath` paints on, kept between frames
+
+/**
+ * Puts what `paint(c)` draws under what `ctx` already holds, for a card that fades out over nothing
+ * (#800): the theme's whole backdrop, glows included, not the black of an empty frame. `paint` draws
+ * on a canvas of its own first, since the glows blend with `screen`; `destination-over` then joins
+ * it under the card, keeping the card's own alpha.
+ */
+export function beneath(ctx: any, paint: (c: any) => void) {
+  const { width, height } = ctx.canvas;
+  if (!under) under = document.createElement("canvas");
+  under.width = width; // sizing it clears it
+  under.height = height;
+  paint(under.getContext("2d"));
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.drawImage(under, 0, 0);
+  ctx.restore();
+}
+
 /**
  * Sets the page up for a kit draw function, as the canvas engine ran one: a
  * canvas the size of the video, the video's frames (`mockingbird.drawVideo`)

@@ -537,7 +537,7 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
     ...air,
     ...footage(shared, lit),
     ...paperPieces(shared, lit),
-    ...cards(shared, air, typed),
+    ...cards(shared, air, typed, (c: any): any => kit(c, t, m, T).backdrop),
     ...effects(shared, marks.stroke),
     ...typed,
     ...marks,

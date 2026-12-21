@@ -277,6 +277,19 @@ function picture(path) {
   }
   return img;
 }
+var under;
+function beneath(ctx, paint) {
+  const { width, height } = ctx.canvas;
+  if (!under)
+    under = document.createElement("canvas");
+  under.width = width;
+  under.height = height;
+  paint(under.getContext("2d"));
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.drawImage(under, 0, 0);
+  ctx.restore();
+}
 function page(draw, {
   audio,
   blur
@@ -461,13 +474,14 @@ function atmosphere({ ctx, t, m, W, H, u, T, layer, fade }) {
 }
 
 // plugin/skills/motion-graphics/kit/cards.ts
-function cards({ ctx, t, W, H, u, T, layer, fade }, { backdrop, bokeh, vignette }, { kicker, title }) {
+function cards({ ctx, t, W, H, u, T, layer, fade }, { backdrop, bokeh, vignette }, { kicker, title }, backdropOn) {
   function chapter({
     num,
     label = "Chapter",
     title: text,
     at,
-    out
+    out,
+    alone
   }) {
     if (t < at || t > out + 0.5)
       return;
@@ -511,6 +525,8 @@ function cards({ ctx, t, W, H, u, T, layer, fade }, { backdrop, bokeh, vignette 
       });
       vignette(0.5);
     });
+    if (leave > 0 && alone)
+      beneath(ctx, (c) => backdropOn(c)({ grid: true }));
   }
   return { chapter };
 }
@@ -1958,7 +1974,7 @@ function kit(ctx, t, m, theme = THEMES.night) {
     ...air,
     ...footage(shared, lit),
     ...paperPieces(shared, lit),
-    ...cards(shared, air, typed),
+    ...cards(shared, air, typed, (c) => kit(c, t, m, T).backdrop),
     ...effects(shared, marks.stroke),
     ...typed,
     ...marks,

@@ -3,12 +3,15 @@
 import type { atmosphere } from "./atmosphere.ts";
 import type { Core } from "./core.ts";
 import { alpha, clamp, easeIn, expo, type Line } from "./math.ts";
+import { beneath } from "./page.ts";
 import type { type } from "./type.ts";
 
 export function cards(
   { ctx, t, W, H, u, T, layer, fade }: Core,
   { backdrop, bokeh, vignette }: ReturnType<typeof atmosphere>,
   { kicker, title }: ReturnType<typeof type>,
+  /** `backdrop` as drawn on another canvas, for what goes under a card. */
+  backdropOn: (c: any) => (o: { grid: boolean }) => void,
 ) {
   /**
    * A chapter card over the whole frame: the backdrop, a huge outlined number
@@ -21,12 +24,14 @@ export function cards(
     title: text,
     at,
     out,
+    alone,
   }: {
     num: string;
     label?: string;
     title: Line[];
     at: number;
     out: number;
+    alone?: boolean;
   }) {
     if (t < at || t > out + 0.5) return;
     const leave = t > out ? easeIn((t - out) / 0.5) : 0;
@@ -71,6 +76,7 @@ export function cards(
       });
       vignette(0.5);
     });
+    if (leave > 0 && alone) beneath(ctx, (c) => backdropOn(c)({ grid: true }));
   }
 
   return { chapter };
