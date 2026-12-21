@@ -13,6 +13,7 @@ import {
   SETTLED,
   saveGrade,
 } from "./browser.ts";
+import { compared, ffmpeg, read, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The Colour tab on the real workspace server and engine (#552), with a
@@ -27,11 +28,6 @@ const root = mkdtempSync(join(tmpdir(), "web-colour-"));
 const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
 
-const ffmpeg = (...args: string[]) => {
-  const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
-  if (made.exitCode !== 0) throw new Error(made.stderr.toString());
-  return made.stdout;
-};
 /** One frame as 640×360 RGB bytes: of a video at `t`, or of a picture. */
 const rgb = (input: string[], t?: number) =>
   ffmpeg(
@@ -39,11 +35,6 @@ const rgb = (input: string[], t?: number) =>
     ...input,
     ...["-frames:v", "1", "-vf", "scale=640:360", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
-const meanDiff = (a: Buffer, b: Buffer) => {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
-  return sum / a.length;
-};
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
   if (!f) throw new Error("the thread has no project file");
@@ -186,42 +177,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab on the eng
       expect(bar).toMatchObject({ input: "slog3", look: "warm-film", gainR: wheel.gainR });
 
       // The frame under the playhead: two seconds in, paused.
-      await page.until(`document.querySelector("video")?.readyState >= 1`, 60_000);
-      await page.eval(`document.querySelector("video").currentTime = 2`);
-      await page.until(`${BADGE} === " · 0:02.0"`);
-      await page.until(`document.querySelector('img[data-graded="after"]')`);
-      await Bun.sleep(500);
-
-      // A full render: its frame two seconds in is the still the page shows.
-      // What the page shows, read off the picture itself at 640×360, as RGB.
-      // Decoded first: a picture still loading draws nothing, which reads as black, and a broken
-      // one rejects here rather than turning up as a difference in the frame.
-      const shown = await page.eval<string>(`(async () => {
-        const img = document.querySelector('img[data-graded="after"]');
-        await img.decode();
-        const c = document.createElement("canvas");
-        c.width = 640;
-        c.height = 360;
-        const x = c.getContext("2d");
-        x.drawImage(img, 0, 0, 640, 360);
-        const d = x.getImageData(0, 0, 640, 360).data;
-        let s = "";
-        for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-        return btoa(s);
-      })()`);
+      await stillOf(page, 2);
+      const still = await read(page, STILL, 640, 360);
       await page.click("Render the full video", "button:not(:disabled)");
       const dir = join(projectFile(), "..");
       const final = () => readdirSync(dir).find((f) => /-render-\d+\.mp4$/.test(f));
       for (let i = 0; i < 240 && !final(); i++) await Bun.sleep(500);
       await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
       const render = join(dir, final() as string);
-      const [rendered, still] = [rgb(["-i", render], 2), Buffer.from(shown, "base64")];
-      const diff = meanDiff(rendered, still);
-      // Each side's own level too, so a difference as big as the picture says which side was black.
-      const level = (b: Buffer) => meanDiff(b, Buffer.alloc(b.length)).toFixed(1);
-      console.log(
-        `colour: page still vs full render mean difference ${diff.toFixed(2)} in 255 (levels ${level(still)}, ${level(rendered)})`,
-      );
+      const rendered = rgb(["-i", render], 2);
+      const diff = compared("colour: page still vs full render", still, rendered);
       // 1.86 on Linux, 2.10 on Windows, whose ffmpeg decodes a little differently (#466).
       expect(diff).toBeLessThanOrEqual(2.5);
       await shot("colour-engine-5-render.png");

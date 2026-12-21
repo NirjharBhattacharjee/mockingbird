@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
-import { ffmpeg, inside, meanDiff } from "./pixels.ts";
+import { compared, ffmpeg, inside, LIVE as LIVE_VIEW, read, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The colour tab's live view and still against the render (#633), on one
@@ -83,31 +83,7 @@ const script: Script = function* (turn) {
   yield { type: "text", id: "t1", delta: `Done: ${turn.text}` };
 };
 
-/** An image or canvas `selector` picks, drawn at `w`×`h`, as RGB bytes, with the canvas's `at`. */
-const pixels = async (page: Page, selector: string, w = W, h = H) => {
-  const [at, b64] = await page.eval<[string, string]>(`(() => {
-    const el = document.querySelector(${JSON.stringify(selector)});
-    const c = document.createElement("canvas");
-    c.width = ${w};
-    c.height = ${h};
-    const x = c.getContext("2d");
-    x.drawImage(el, 0, 0, ${w}, ${h});
-    const d = x.getImageData(0, 0, ${w}, ${h}).data;
-    let s = "";
-    for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-    return [el.dataset.at ?? "", btoa(s)];
-  })()`);
-  return { at: Number(at), rgb: Buffer.from(b64, "base64") };
-};
-const LIVE = `document.querySelector("canvas[data-live]")`;
-/** True once the live canvas holds any non-black pixel; it keeps its buffer, so this reads what was drawn. */
-const DRAWN = `(() => {
-  const gl = ${LIVE}.getContext("webgl2");
-  const p = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
-  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, p);
-  return p.some((v, i) => i % 4 < 3 && v > 0);
-})()`;
-const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
+const LIVE = `document.querySelector("${LIVE_VIEW}")`;
 const reload = async (page: Page) => {
   await page.eval("window.old = true; location.reload()");
   await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
@@ -120,13 +96,7 @@ const renderDraft = async (page: Page) => {
 
 /** The paused still at 1 s, as the page shows it in the render's 9:16 box, against the render's frame. */
 const stillDiff = async (page: Page, name: string) => {
-  await page.until(`document.querySelector("video").readyState >= 2`, 20_000);
-  await page.eval(`document.querySelector("video").currentTime = 1`);
-  await page.until(`${BADGE} === " · 0:01.0"`, 20_000);
-  await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
-  await page.eval(
-    `Promise.all([...document.querySelectorAll('img[data-graded="after"]')].map((i) => i.decode()))`,
-  );
+  await stillOf(page, 1);
   const r = await page.eval<{ x: number; y: number; w: number; h: number }>(`(() => {
     const b = document.querySelector("video").getBoundingClientRect();
     const w = Math.min(b.width, (b.height * 9) / 16);
@@ -145,23 +115,16 @@ const stillDiff = async (page: Page, name: string) => {
   const [x, y, w, h] = [r.x, r.y, r.w, r.h - 40].map((v) => Math.round(v * 2));
   const shown = small(["-i", shot], `crop=${w}:${h}:${x}:${y}`, W, H, true);
   const rendered = small(["-ss", "1", "-i", draft()], `crop=iw:ih*${h / 2 / r.h}:0:0`, W, H, true);
-  return meanDiff(shown, rendered);
+  return compared(`colour vs render, ${name}`, shown, rendered);
 };
 
 /** The live view paused at 2 s against the engine's still of the same frame, both whole, and the live view. */
-const paused = async (page: Page) => {
-  await page.until(`document.querySelector("video").readyState >= 2`, 20_000);
-  await page.eval(`document.querySelector("video").currentTime = 2`);
-  await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
-  await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
-  // `complete` isn't decoded (`stillDiff` decodes too): a read of the still came back black once, 155 in 255 off the live view.
-  await page.eval(`document.querySelector('img[data-graded="after"]').decode()`);
+const paused = async (page: Page, name: string) => {
+  await stillOf(page, 2);
   await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
-  // Until the file's tags are in, the frame is drawn as the browser decodes it (3.5 off, not 0.3, for the boxed one).
-  await page.until(`${LIVE}.dataset.fixed !== undefined && ${DRAWN}`, 20_000);
-  const live = await pixels(page, "canvas[data-live]", 160, 90);
-  const still = await pixels(page, 'img[data-graded="after"]', 160, 90);
-  return { diff: meanDiff(live.rgb, still.rgb), live: live.rgb };
+  const live = await read(page, LIVE_VIEW, 160, 90);
+  const still = await read(page, STILL, 160, 90);
+  return { diff: compared(`live view vs still, ${name}`, live, still), live };
 };
 
 /**
@@ -182,19 +145,20 @@ const liveDiff = async (page: Page) => {
   let exact = 0;
   for (const from of [1.5, 2, 2.5]) {
     await page.until(`Number(${LIVE}.dataset.at) > ${from}`, 10_000);
-    const { at, rgb } = await pixels(page, "canvas[data-live]");
+    const moving = await read(page, LIVE_VIEW, W, H);
     await page.eval(`document.querySelector("video").pause()`);
-    const frame = Math.round(at * FPS);
+    const frame = Math.round(moving.at * FPS);
     if (!render) {
-      render = meanDiff(rgb, small(["-i", draft()], `select=eq(n\\,${frame})`));
+      const drawn = small(["-i", draft()], `select=eq(n\\,${frame})`);
+      render = compared("live view vs render, playing", moving, drawn);
     }
     // Away, then back to that frame (a quarter in, so the seek lands on it), to be drawn from a seek.
     await page.eval(`document.querySelector("video").currentTime = 0.2`);
     await page.until(`${LIVE}.dataset.at === "0.20"`, 20_000);
     await page.eval(`document.querySelector("video").currentTime = ${(frame + 0.25) / FPS}`);
     await page.until(`${LIVE}.dataset.at === "${(frame / FPS).toFixed(2)}"`, 20_000);
-    const again = await pixels(page, "canvas[data-live]");
-    exact = Math.max(exact, meanDiff(rgb, again.rgb));
+    const again = await read(page, LIVE_VIEW, W, H);
+    exact = Math.max(exact, compared("live view playing vs sought", moving, again));
     await page.eval(`document.querySelector("video").play()`);
   }
   await page.eval(`document.querySelector("video").pause()`);
@@ -244,7 +208,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
 
       // 1. The whole frame, paused: the live view against the engine's still.
       await dockShows(page, "Colour");
-      const range = await paused(page);
+      const range = await paused(page, "range");
       diffs.range = range.diff;
 
       // 2. The same with a Rec.709 file tagged BT.601 (smpte170m): only the YUV matrix differs.
@@ -256,7 +220,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       ]);
       await reload(page);
       await renderDraft(page);
-      diffs.matrix = (await paused(page)).diff;
+      diffs.matrix = (await paused(page, "matrix")).diff;
 
       // 2b. The log file tagged in its `colr` box too, which the pinned Chrome reads full range.
       const boxed = "../../footage/boxed.mp4";
@@ -267,7 +231,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await reload(page);
       await renderDraft(page);
       // Its live view against the plain log file's, which the pinned Chrome reads as the engine does.
-      diffs.boxed = meanDiff((await paused(page)).live, range.live);
+      diffs.boxed = compared("boxed vs plain", (await paused(page, "boxed")).live, range.live);
 
       // 3. 9:16, the focus moving from left to right over the clip.
       edit(projectFile(), [
@@ -303,9 +267,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       diffs.splitStill = await stillDiff(page, "split-still");
       diffs.splitLive = (await liveDiff(page)).render;
     } finally {
-      for (const [k, v] of Object.entries(diffs)) {
-        console.log(`colour vs render, ${k}: mean difference ${v.toFixed(2)} in 255`);
-      }
       await chrome.close();
       await server.stop();
     }

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, removeDir, SETTLED, saveGrade } from "./browser.ts";
+import { compared, ffmpeg, read, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The Colour tab's match on the real workspace server and engine (#566), with a synthetic
@@ -28,22 +29,12 @@ const root = mkdtempSync(join(tmpdir(), "web-colour-match-"));
 const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
 
-const ffmpeg = (...args: string[]) => {
-  const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
-  if (made.exitCode !== 0) throw new Error(made.stderr.toString());
-  return made.stdout;
-};
 const rgb = (input: string[], t: number) =>
   ffmpeg(
     ...["-ss", String(t)],
     ...input,
     ...["-frames:v", "1", "-vf", "scale=640:360", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
   );
-const meanDiff = (a: Buffer, b: Buffer) => {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += Math.abs((a[i] as number) - (b[i] as number));
-  return sum / a.length;
-};
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
   if (!f) throw new Error("the thread has no project file");
@@ -199,32 +190,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await page.until(SETTLED, 20_000);
         await shot("match-4-kept.png");
 
-        await page.until(`document.querySelector("video")?.readyState >= 1`, 60_000);
-        await page.eval(`document.querySelector("video").currentTime = 2`);
-        await page.until(`document.querySelector("[data-graded-at]")?.textContent === " · 0:02.0"`);
-        await page.until(`document.querySelector('img[data-graded="after"]')`);
-        await Bun.sleep(1000);
-        const shown = await page.eval<string>(`(() => {
-        const img = document.querySelector('img[data-graded="after"]');
-        const c = document.createElement("canvas");
-        c.width = 640;
-        c.height = 360;
-        const x = c.getContext("2d");
-        x.drawImage(img, 0, 0, 640, 360);
-        const d = x.getImageData(0, 0, 640, 360).data;
-        let s = "";
-        for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-        return btoa(s);
-      })()`);
+        await stillOf(page, 2);
+        const still = await read(page, STILL, 640, 360);
         await page.click("Render the full video", "button:not(:disabled)");
         const dir = join(projectFile(), "..");
         const final = () => readdirSync(dir).find((f) => /-render-\d+\.mp4$/.test(f));
         for (let i = 0; i < 240 && !final(); i++) await Bun.sleep(500);
         await page.until(`!document.querySelector('[role="progressbar"]')`, 120_000);
         const render = join(dir, final() as string);
-        const diff = meanDiff(rgb(["-i", render], 2), Buffer.from(shown, "base64"));
-        console.log(
-          `colour match: page still vs full render mean difference ${diff.toFixed(2)} in 255`,
+        const diff = compared(
+          "colour match: page still vs full render",
+          still,
+          rgb(["-i", render], 2),
         );
         expect(diff).toBeLessThanOrEqual(2);
         if (shots)
