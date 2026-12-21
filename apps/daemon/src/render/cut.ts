@@ -286,12 +286,6 @@ async function renderBatches(
   look: Parameters<typeof joinBatches>[3],
   { progress, ...over }: Cut,
 ): Promise<string> {
-  // ponytail: a transition can't cross two batches; join batches with xfade if long edits need them.
-  if (clips.some((c, i) => i > 0 && c.transition)) {
-    throw new Error(
-      `Transitions work with up to ${CLIPS_PER_PASS} clips for now; this has ${clips.length}.`,
-    );
-  }
   const batches = mkdtempSync(join(tmpdir(), "mockingbird-batches-"));
   try {
     // The batches are the first half of the progress, the pass over them the second.

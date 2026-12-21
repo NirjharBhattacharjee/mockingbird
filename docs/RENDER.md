@@ -24,9 +24,12 @@ the same step.
 It never overwrites a file.
 
 Each input costs a decoder, about 23 MB at 1080p, so one pass opens at most
-100 clips (`CLIPS_PER_PASS`). More are cut and joined in batches of 100,
-encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
+100 clips (`CLIPS_PER_PASS`). More are cut and joined in batches of up to
+100, encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
 demuxer, and then given the overlays, sound and loudness in one last pass.
+A batch never ends at a transition, which needs both its clips in one ffmpeg.
+Where one ends at a J or L cut, the sound is joined apart from the picture,
+so it keeps its lead (#740).
 Measured on an M3 with a 96-clip edit of a 908 s 1080p60 recording
 (#137): 152.9 s with one trimmed input, 63.4 s seeking, 103.1 s in two
 batches.

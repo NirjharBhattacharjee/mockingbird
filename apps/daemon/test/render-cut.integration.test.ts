@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { CLIPS_PER_PASS } from "../src/render/batch.ts";
+import { timeline } from "../src/render/camera.ts";
+import { render } from "../src/render/cut.ts";
 import { mockingbirdHome } from "../src/runtime.ts";
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", () => {
@@ -196,6 +198,53 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the cut (integration)", (
       const out = join(dir, "out.mp4");
       expect(await run({ path: source, clips, out })).toStartWith(out);
       expect(seconds(out)).toBeCloseTo(10.1, 1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("an edit in batches keeps a dissolve's length and a J or L cut's sync at the seam (#740)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-render-"));
+    try {
+      const source = join(dir, "source.mp4");
+      // Silent for its first 15 s, then a tone.
+      Bun.spawnSync([
+        ...["ffmpeg", "-loglevel", "error", "-f", "lavfi"],
+        ...["-i", "testsrc2=size=160x120:rate=30:duration=30", "-f", "lavfi"],
+        ...["-i", "aevalsrc='0.3*gte(t,15)*sin(2*PI*440*t)':d=30:s=48000"],
+        ...["-pix_fmt", "yuv420p", source],
+      ]);
+      // Positive is a J cut into the first clip of the second batch, negative an L cut out of the one before.
+      const edit = async (lead: number) => {
+        const seam = CLIPS_PER_PASS;
+        const clips = Array.from({ length: seam + 20 }, (_, i) => {
+          // A J cut goes from silence to the tone at the seam, an L cut from the tone to silence.
+          const from = (i < seam === lead > 0 ? 1 : 16) + (i % 50) * 0.2;
+          const to = from + 0.2;
+          return {
+            ...{ from, to },
+            ...(i === 60 && { transition: { type: "dissolve", duration: 0.1 } }),
+            ...(i === seam - 1 && { sound: { from, to: to - lead } }),
+            ...(i === seam && { sound: { from: from - lead, to } }),
+          };
+        });
+        const out = join(dir, `lead${lead}.mp4`);
+        const heard: number[] = [];
+        await render(source, clips, { out, progress: (f) => heard.push(f) });
+        const { starts, length } = timeline(clips);
+        expect(Math.abs(seconds(out) - length)).toBeLessThan(1 / 30);
+        // One bar over both batches and the pass after them, never going back.
+        expect(heard).toEqual([...heard].sort((a, b) => a - b));
+        expect(heard.some((f) => f > 0.42 && f <= 0.5)).toBe(true);
+        const said = Bun.spawnSync([
+          ...["ffmpeg", "-nostdin", "-i", out, "-af", "silencedetect=n=-40dB:d=0.5"],
+          ...["-f", "null", "-"],
+        ]).stderr.toString();
+        const edge = said.match(lead > 0 ? /silence_end: ([\d.]+)/ : /silence_start: ([\d.]+)/);
+        expect(Math.abs(Number(edge?.[1]) - ((starts[seam] as number) - lead))).toBeLessThan(0.03);
+      };
+      await edit(0.1);
+      await edit(-0.1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
