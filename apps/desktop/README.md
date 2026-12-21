@@ -79,26 +79,40 @@ It doesn't start there as downloaded. It needs two things, once:
    most programs. Without it, it stops with `The SUID sandbox helper binary was found, but is not
    configured correctly`.
 
+Keep the AppImage in a folder of your own that nobody else can write to, not `/tmp` or a shared
+one, and keep only one version there. Run this in that folder:
+
 ```sh
 sudo apt-get install -y libfuse2t64
-app="$(realpath mockingbird-*.AppImage)"   # where you keep it
-sudo tee /etc/apparmor.d/mockingbird <<EOF
+if app="$(realpath -e mockingbird-*.AppImage)" && [[ "$app" =~ ^[[:alnum:][:blank:]/._+-]+$ ]]; then
+  sudo tee /etc/apparmor.d/mockingbird <<EOF
 abi <abi/4.0>,
 profile mockingbird "$app" flags=(unconfined) {
   userns,
 }
 EOF
-sudo apparmor_parser -r /etc/apparmor.d/mockingbird
+  sudo apparmor_parser -r /etc/apparmor.d/mockingbird
+else
+  echo "Nothing allowed: this folder needs exactly one mockingbird AppImage, and a plain path." >&2
+fi
 ```
 
+It stops when there's no AppImage or more than one, and when the path has a character such as `*` or
+`[`, which AppArmor would read as a pattern that fits other files too.
+
 What this weakens: Ubuntu has that limit because user namespaces let a program reach parts of the
-kernel that have had security bugs. The profile lifts it for the file at that path and what it
-starts, so anything that replaces the file gets the permission too. The limit stays for every other
-program. If you move or rename the AppImage, run the steps again. To undo them, run
+kernel that have had security bugs. The profile lifts it for the file at that path and for
+everything it starts: the engine, the agent CLIs the engine runs, and what those run. It goes by the
+path and not by what's in the file, so any program running as you can put another file there and get
+the permission too.
+
+Run the steps again after each update, because the version is in the file's name, and whenever you
+move or rename the AppImage. Delete the old version first. To undo them, run
 `sudo apparmor_parser -R /etc/apparmor.d/mockingbird` and delete that file.
 
 Don't start it with `--no-sandbox` instead: that takes away the protection between the page and
-the rest of your computer. CI runs these same steps on Ubuntu 24.04 and on `ubuntu-latest`.
+the rest of your computer. CI runs the block above, read from
+this file, on Ubuntu 24.04 and on `ubuntu-latest`.
 
 Other scripts: `bun run typecheck`, and `bun run smoke`, which opens the
 window on a stub engine, waits for the page's ready signal, checks the desktop
