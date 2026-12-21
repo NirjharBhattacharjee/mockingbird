@@ -43,6 +43,16 @@ export const stamp = (seconds: number) => {
 /** `n` without trailing zeros, for the outline. */
 export const short = (n: number) => String(Number(n.toFixed(2)));
 
+/** What a project's captions set about their cues, for the outline: `set` replaces them whole, so the agent should see it. */
+function cueBreaks(c: NonNullable<Project["captions"]>) {
+  const set = [
+    c.perCue && `${c.perCue} a cue`,
+    c.maxSeconds && `at most ${c.maxSeconds} s a cue`,
+    c.pauseSeconds && `new cue after a ${c.pauseSeconds} s pause`,
+  ].filter(Boolean);
+  return set.length ? ` (${set.join(", ")})` : "";
+}
+
 /**
  * The project as a few lines for the agent: each clip at its place in the
  * finished video with its source stretch, what's on it under it, then what's
@@ -55,9 +65,7 @@ export function outline(p: Project, file: string): string {
     p.fps ? `${p.fps} fps` : undefined,
     p.split ? "split" : undefined,
     stamp(length),
-    p.captions
-      ? `captions on${p.captions.perCue ? ` (${p.captions.perCue} a cue)` : ""}`
-      : undefined,
+    p.captions ? `captions on${cueBreaks(p.captions)}` : undefined,
     p.level ? `sources levelled to ${p.level.target} LUFS` : undefined,
     p.words && `word fixes saved: ${p.words.length}`,
     p.look

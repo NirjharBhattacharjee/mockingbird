@@ -161,11 +161,24 @@ export type Sound = {
   duck?: boolean;
 };
 
+/**
+ * Where a cue breaks (#741), for the `captions` tool and a project's captions alike: a new cue starts
+ * once its words span `maxSeconds`, or after a pause of `pauseSeconds`.
+ */
+export const CUE_BREAKS = {
+  maxSeconds: { min: 0.3, max: 10, fallback: 1.2 },
+  pauseSeconds: { min: 0.05, max: 5, fallback: 0.5 },
+};
+
 /** Word-by-word captions, made for the cut as it is when it's rendered. */
 export type Captions = {
   perCue?: number;
   lit?: boolean;
   upper?: boolean;
+  /** Start a new cue once its words span this long, in seconds (#741); default `CUE_BREAKS`'. */
+  maxSeconds?: number;
+  /** Start a new cue after a pause this long, in seconds (#741); default `CUE_BREAKS`'. */
+  pauseSeconds?: number;
   y?: number;
   /** How they look: a preset's name or `{ preset?, ...fields }`, as render's captionStyle (#276). */
   style?: string | Record<string, unknown>;

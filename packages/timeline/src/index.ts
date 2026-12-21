@@ -23,6 +23,7 @@ export {
   attached,
   type Captions,
   type Clip,
+  CUE_BREAKS,
   framing,
   type Insert,
   lengthOf,

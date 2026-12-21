@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { compile, load } from "@mockingbird/timeline";
+import { type Captions, CUE_BREAKS, compile, load } from "@mockingbird/timeline";
 import { items, stretch, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { pathChoiceOf } from "../transcript/transcribe.ts";
@@ -7,11 +7,20 @@ import { clipCaptions, cutCaptions } from "./cues.ts";
 
 const path = { type: "string", description: "Absolute path to the file" };
 
-/** Where cues break (#350); absent keeps wordCaptions' defaults. */
-const breaks = (a: Record<string, unknown>) => ({
-  maxSeconds: within(a.maxSeconds, 0.3, 10, "maxSeconds", 1.2),
-  pauseSeconds: within(a.pauseSeconds, 0.05, 5, "pauseSeconds", 0.5),
-});
+/** Where cues break (#350): the call's, else the project's captions, else the defaults. */
+const breaks = (a: Record<string, unknown>, set: Captions = {}) => {
+  const { maxSeconds: m, pauseSeconds: p } = CUE_BREAKS;
+  return {
+    maxSeconds: within(a.maxSeconds, m.min, m.max, "maxSeconds", set.maxSeconds ?? m.fallback),
+    pauseSeconds: within(
+      a.pauseSeconds,
+      p.min,
+      p.max,
+      "pauseSeconds",
+      set.pauseSeconds ?? p.fallback,
+    ),
+  };
+};
 
 /** The captions tool; `log` is where model downloads and transcription report. */
 export function captionsTools(log: (m: string) => void): Tool[] {
@@ -57,7 +66,7 @@ export function captionsTools(log: (m: string) => void): Tool[] {
           project: {
             type: "string",
             description:
-              "Absolute path to a project file from `edit`, in place of `path` and `clips`; perCue, lit and upper default to the project's captions",
+              "Absolute path to a project file from `edit`, in place of `path` and `clips`; perCue, lit, upper, maxSeconds and pauseSeconds default to the project's captions",
           },
         },
       },
@@ -82,7 +91,7 @@ export function captionsTools(log: (m: string) => void): Tool[] {
               perCue: Math.round(within(a.perCue, 1, 8, "perCue", set.perCue ?? 3)),
               lit: a.lit === undefined ? (set.lit ?? true) : !!a.lit,
               upper: a.upper === undefined ? (set.upper ?? false) : !!a.upper,
-              ...breaks(a),
+              ...breaks(a, set),
             },
             project.transcription,
           );

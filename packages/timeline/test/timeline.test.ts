@@ -161,3 +161,13 @@ test("level is true or { target }, and the outline says so (#265)", () => {
     "sources levelled to -16 LUFS",
   );
 });
+
+test("the outline shows the cue breaks a project's captions set (#741)", () => {
+  const base = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
+  const line = (captions: object) => outline(check({ ...base, captions }), "p.json");
+  expect(line({ perCue: 2 })).toContain("captions on (2 a cue)");
+  expect(line({ maxSeconds: 2, pauseSeconds: 0.2 })).toContain(
+    "captions on (at most 2 s a cue, new cue after a 0.2 s pause)",
+  );
+  expect(line({ lit: true })).toContain("captions on");
+});
