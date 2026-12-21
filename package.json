@@ -9,7 +9,7 @@
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web && tsc --noEmit -p tsconfig.kit.json",
     "lint": "biome check . && bun scripts/file-size.ts && bun scripts/imports.ts",
     "format": "biome check --write .",
     "test": "bun test",
