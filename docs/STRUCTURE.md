@@ -82,8 +82,9 @@ The row may import the column:
 
 Tests may import anything.
 
-**Package graph.** `audio`, `store`, `matte`, `motion`, `agents` and `grade` import no package.
-`asr`, `vad` and `video` may import `audio`; `captions` may import
+**Package graph.** `audio`, `store`, `matte`, `agents` and `grade` import no package.
+`asr`, `vad`, `video` and `motion` may import `audio` (`motion` only for
+`@mockingbird/audio/children`, which kills a program and all it started); `captions` may import
 `motion`; `timeline` may import `captions`; `versions` may import `timeline`;
 `wire` may import `agents`, for the types an agent's events share with the page, and
 `grade`, for the settings of a clip's grade.

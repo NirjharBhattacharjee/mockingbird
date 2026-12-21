@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cancellable } from "@mockingbird/motion/children";
 import { mcpTools } from "../src/mcp/tools.ts";
+import { proxied } from "../src/render/proxy.ts";
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("draft proxies (integration)", () => {
   const seconds = (file: string) =>
@@ -74,4 +76,63 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("draft proxies (integratio
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+
+  /** Runs `body` with a new home folder, a 20-second source and what's in the proxies folder. */
+  async function withSource(
+    body: (path: string, files: () => string[], proxies: string) => unknown,
+  ) {
+    const dir = mkdtempSync(join(tmpdir(), "mb-draft-"));
+    const saved = process.env.MOCKINGBIRD_HOME;
+    try {
+      process.env.MOCKINGBIRD_HOME = join(dir, "home");
+      const path = join(dir, "big.mp4");
+      Bun.spawnSync([
+        ...["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1440x2560:rate=30"],
+        ...["-t", "20", "-pix_fmt", "yuv420p", "-preset", "ultrafast", path],
+      ]);
+      const proxies = join(dir, "home", "cache", "proxies");
+      await body(path, () => (existsSync(proxies) ? readdirSync(proxies) : []), proxies);
+    } finally {
+      if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+      else process.env.MOCKINGBIRD_HOME = saved;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  /** Waits up to `ms` for `ready`. */
+  const until = async (ready: () => boolean, ms: number) => {
+    const end = Date.now() + ms;
+    while (!ready() && Date.now() < end) await Bun.sleep(10);
+  };
+  const draft = (path: string, stop: AbortController) =>
+    cancellable(stop.signal, () => proxied([{ path, from: 0, to: 20 }])).then(
+      () => "finished",
+      (e) => `failed: ${e}`,
+    );
+
+  test("a proxy cancelled mid-way leaves no temp file", async () => {
+    await withSource(async (path, files) => {
+      const stop = new AbortController();
+      const ended = draft(path, stop);
+      await until(() => files().length > 0, 20_000);
+      expect(files()).toEqual([expect.stringMatching(/\.tmp\.mp4$/)]);
+      stop.abort();
+      expect(await ended).toStartWith("failed");
+      expect(files()).toEqual([]);
+    });
+  }, 60_000);
+
+  test("cancelling one draft leaves another draft of the same stretch to finish", async () => {
+    await withSource(async (path, files, proxies) => {
+      const stop = new AbortController();
+      const cancelled = draft(path, stop);
+      const kept = draft(path, new AbortController());
+      // Both are writing: each has a temp file of its own.
+      await until(() => files().length > 1, 1_000);
+      stop.abort();
+      expect(await cancelled).toStartWith("failed");
+      expect(await kept).toBe("finished");
+      expect(files()).toEqual([expect.stringMatching(/^\w+\.mp4$/)]);
+      expect(seconds(join(proxies, files()[0] as string))).toBeCloseTo(20, 1);
+    });
+  }, 60_000);
 });

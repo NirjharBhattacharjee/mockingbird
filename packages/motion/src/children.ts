@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawn as spawnNode } from "node:child_process";
+import { killOnAbort, ownGroup } from "@mockingbird/audio/children";
+
+export { killTree } from "@mockingbird/audio/children";
 
 /**
  * Programs a call starts, stopped when the client cancels the call (#729).
@@ -27,14 +29,13 @@ export const spawn = ((cmd: string[], options?: object) => {
   const signal = calls.getStore();
   if (!signal) return Bun.spawn(cmd, options);
   signal.throwIfAborted();
-  const proc = Bun.spawn(cmd, { ...options, detached: process.platform !== "win32" });
+  const proc = Bun.spawn(cmd, { ...options, detached: ownGroup(signal) });
   // ponytail: an abort listener can't be awaited, so on Windows the call's
   // cleanup may start while taskkill (up to five seconds) is still ending the
   // tree, and a file it held can outlive the cleanup. On POSIX the kill is
   // synchronous. Upgrade: hand the kill to the call so it waits for it.
-  const stop = () => void killTree(proc.pid, () => proc.kill("SIGKILL"));
-  signal.addEventListener("abort", stop, { once: true });
-  void proc.exited.finally(() => signal.removeEventListener("abort", stop));
+  const forget = killOnAbort(proc, signal);
+  void proc.exited.finally(forget);
   return proc;
 }) as typeof Bun.spawn;
 
@@ -53,27 +54,4 @@ export function onCancel(stop: () => void): () => void {
   }
   signal.addEventListener("abort", stop, { once: true });
   return () => signal.removeEventListener("abort", stop);
-}
-
-/**
- * Kills `pid` and everything it started. On POSIX that's its process group,
- * so it must have been started detached. On Windows it waits for taskkill, up
- * to five seconds, so nothing still holds the files it had open (#466); if
- * taskkill fails, `alone` kills the process by itself.
- */
-export async function killTree(pid: number, alone: () => void): Promise<void> {
-  if (process.platform !== "win32") {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // Nothing of it is left to kill.
-    }
-    return;
-  }
-  const killed = new Promise<boolean>((finish) => {
-    spawnNode("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" })
-      .on("error", () => finish(false))
-      .on("exit", (code) => finish(code === 0));
-  });
-  if (!(await Promise.race([killed, Bun.sleep(5000).then(() => false)]))) alone();
 }
