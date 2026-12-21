@@ -3,7 +3,10 @@
 > **Status:** plan, written 2026-12-12 for
 > [#311](https://github.com/NirjharBhattacharjee/mockingbird/issues/311).
 > Tasks 2 (the bundle, its packer and its test), 3 (the `bundle` CI
-> job) and 4 (`release.yml` attaches it) are built; task 5 is not. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
+> job) and 4 (`release.yml` attaches it) are built, and task 5's docs are
+> written. Still to do, by the owner: the manual check on a real Claude
+> Desktop ([§7](#7-test-plan)) and the first release that carries the
+> bundle. Then the table in §7 is filled in and this page's status becomes built. Each task in [§8](#8-tasks) updates this page in the PR that builds it, and moves the facts that outlive the plan into
 > [MCP.md](./MCP.md) and [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Claude Desktop installs a local MCP server from a `.mcpb` file by

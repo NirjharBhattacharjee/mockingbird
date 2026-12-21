@@ -247,6 +247,11 @@ JSON configs don't expand `~`:
 Most agents load MCP servers at start, so tell the person to restart you,
 then call the `status` tool to check.
 
+Claude Desktop can install a `mockingbird.mcpb` bundle instead, from a
+release that carries it. It needs the mockingbird this page installs, so
+finish step 2 first; see [MCP.md](./MCP.md#claude-desktop). Don't add both
+the bundle and a config entry.
+
 For Claude Code, the plugin is another way in: `/plugin marketplace add
 NirjharBhattacharjee/mockingbird`, then `/plugin install mockingbird@mockingbird`.
 It brings the skills too, and works on Windows as well. Use one or the

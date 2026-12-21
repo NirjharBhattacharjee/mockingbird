@@ -41,6 +41,32 @@ after the curl install, or `/opt/homebrew/bin/mockingbird` with Homebrew.
 which many clients can't start directly, so `setup` writes `"command": "cmd"`
 with `"args": ["/c", "C:\\Users\\<you>\\.mockingbird\\bin\\mockingbird.cmd", "mcp"]`.
 
+### Claude Desktop
+
+Besides the JSON config, Claude Desktop installs a bundle, `mockingbird.mcpb`:
+double-click it and choose Install. Nothing needs configuring. It arrives
+attached to the next release, one file for macOS, Linux and Windows, and
+hasn't yet been tried in Claude Desktop itself.
+
+- **It needs mockingbird installed** ([README](../README.md#-install)), with
+  ffmpeg and the speech model the installer fetches. The bundle is a 43 KB
+  launcher, not an engine, and makes no network call. With no mockingbird on
+  the computer its one tool, `install_mockingbird`, gives the command to run
+  in Terminal or PowerShell; restart Claude Desktop afterwards.
+- **A chat needs file access** for a full edit: `frames` and `motion` take and
+  return paths. Cowork, Code or a filesystem extension has it. Without, tools
+  that take a path and return text, like `status`, `transcribe` and `render`
+  from clips, still work.
+- **Update:** the bundle holds no engine, so a new mockingbird release needs no
+  new bundle. Run the install command again. To replace the bundle itself,
+  open a newer `.mcpb` the same way.
+- **Remove:** uninstall it in Claude Desktop's extension settings.
+  `mockingbird uninstall` removes mockingbird itself.
+- **Use one way in.** With the bundle, don't also add the JSON entry, or the
+  Claude Code plugin to a Cowork session, or every tool shows twice.
+
+Design and status: [MCPB.md](./MCPB.md).
+
 ## Tools
 
 | Tool | What it does |

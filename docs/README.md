@@ -65,6 +65,9 @@ an edit: "cut a 60-second vertical short with captions from
 
 `mockingbird doctor` checks every part and says how to fix what's broken.
 
+Claude Desktop can also install it from a `.mcpb` file, once a release
+carries one; see [MCP.md](./MCP.md#claude-desktop).
+
 ### Updating
 
 mockingbird never checks for updates itself: that would be a network call it
