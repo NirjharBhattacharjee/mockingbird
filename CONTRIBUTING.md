@@ -211,7 +211,12 @@ pull chrome`). The whole of `bun run test:integration` also needs, locally:
   `~/.mockingbird/models/ggml-base.en.bin`, which the tests use to stay
   quick: fetch it from the same Hugging Face revision as the default model
 
-Override the location with `MOCKINGBIRD_HOME`. Run the integration tests for
+Every `bun test`, integration runs too, gets a throwaway `MOCKINGBIRD_HOME`; an
+integration run links the finished files of your real `models/`, `bin/` and
+`fonts/` into it (not a half-downloaded `.part` or `.tmp`) and leaves `data.db`,
+the cache, the workspace's projects folder and the rest in the throwaway. Set
+`MOCKINGBIRD_HOME` for an integration run to use a home of your own instead
+(CI does). Run the integration tests for
 any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 
 ### On Linux and Windows
