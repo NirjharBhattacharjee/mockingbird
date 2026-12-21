@@ -13,7 +13,7 @@ import { withKit } from "./kit.ts";
 
 const MOTION_RUNNER = join(import.meta.dir, "runner.ts");
 /** A number from `min` to `max`, or `fallback` when absent; the message is mcp/args.ts's `within`, which a domain can't import. */
-function within(value: unknown, min: number, max: number, what: string, fallback: number) {
+export function within(value: unknown, min: number, max: number, what: string, fallback: number) {
   if (value === undefined || value === null) return fallback;
   const n = Number(value);
   if (!Number.isFinite(n) || n < min || n > max) {
