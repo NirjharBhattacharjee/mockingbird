@@ -8,7 +8,6 @@ test("counts physical lines", () => {
 });
 
 test("classifies files, first rule wins", () => {
-  expect(limitFor("apps/daemon/src/mcp.ts")).toBe(200);
   expect(limitFor("apps/daemon/test/mcp.test.ts")).toBe(600);
   expect(limitFor("docs/MCP.md")).toBe(500);
   expect(limitFor("apps/daemon/src/mcp/server.ts")).toBe(200);

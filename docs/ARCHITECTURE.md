@@ -179,7 +179,7 @@ clips they belong to, so changing the cut doesn't break their timing.
 
 ## 5. The tools
 
-The MCP server (`apps/daemon/src/mcp/`) serves the product's surface: tools still in `mcp.ts`, and each moved domain's `tools.ts`
+The MCP server (`apps/daemon/src/mcp/`) serves the product's surface: each domain's `tools.ts`
 ([STRUCTURE.md](./STRUCTURE.md)). Each tool, with its options, is documented in [MCP.md](./MCP.md):
 
 | Tool | Does |
@@ -223,7 +223,7 @@ language. [MODELS.md](./MODELS.md) has the
 measurements behind the default.
 
 A project's words go through a cache instead (`sourceWords` in
-`apps/daemon/src/mcp.ts`): each source is heard over the stretches its
+`apps/daemon/src/transcript/words.ts`): each source is heard over the stretches its
 clips use, two seconds of padding either side, and kept in
 `~/.mockingbird/cache/words/` with the stretches it covers, so the next call
 hears only what's new. That whisper-server runs with DTW timestamps, and
@@ -293,7 +293,8 @@ mockingbird/
 ├── apps/
 │   ├── daemon/src/          the engine (the name predates the pivot)
 │   │   ├── cli.ts · install/   every command · the install report (`status`), `mockingbird models`, `models pull` and the pinned downloads
-│   │   ├── mcp/ · mcp.ts · screen/   the MCP server · the tools not yet moved · screen recording
+│   │   ├── mcp/ · screen/   the MCP server · screen recording
+│   │   ├── render/          `render`, `music`: the cut, the filter graph, loudness, caches
 │   │   ├── inspect/         `frames`, `scenes`, `scopes`, `pauses`, `measure`, `audio_stats`, `sync`, `track`
 │   │   ├── transcript/      `transcribe`, `dictionary_list`, `dictionary_add`; the word cache; `mockingbird dictionary`
 │   │   ├── clock.ts         `[mm:ss]` and `[mm:ss.cc]` times, shared by the tools

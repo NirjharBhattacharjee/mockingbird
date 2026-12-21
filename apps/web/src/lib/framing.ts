@@ -30,7 +30,7 @@ const clamp = (v: number, hi: number) => Math.min(Math.max(v, 0), Math.max(hi, 0
  * from 0 to 1 of the source's width and height, for a source of width over
  * height `src` in a render of `shape`: the widest window of the render's
  * shape around the clip's focus, made smaller by its zoom, as the engine's
- * `frame` (apps/daemon/src/mcp.ts) crops it. Undefined when there's no clip.
+ * `frame` (apps/daemon/src/render/camera.ts) crops it. Undefined when there's no clip.
  */
 export function cropOf(tl: Timeline, at: number, shape: number, src: number) {
   const c = tl.clips.find((b) => at >= b.start && at < b.start + b.length) ?? tl.clips.at(-1);
@@ -47,7 +47,7 @@ export type View = { box: Area; crop: Area };
 /**
  * `area` of a source of width over height `src`, cut to a box of width over
  * height `to` around its middle: the engine's `fill`
- * (apps/daemon/src/mcp.ts), which scales the area to cover the box.
+ * (apps/daemon/src/render/camera.ts), which scales the area to cover the box.
  */
 function fill(area: Area, src: number, to: number): Area {
   const w = Math.min(area.w, (area.h * to) / src);

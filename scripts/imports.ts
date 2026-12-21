@@ -37,14 +37,11 @@ export const DOMAINS: Record<string, string[]> = {
   workspace: ["colour", "inspect", "install"],
 };
 
-/** The only files that may import the legacy mcp.ts. May only shrink. */
-export const MCP_IMPORTERS = ["apps/daemon/src/mcp/tools.ts"];
-
 const ENTRIES = [`${D}cli.ts`, `${D}agent.ts`, `${D}motion/runner.ts`];
 
 type Layer =
   | { kind: "package"; name: string }
-  | { kind: "mcp" | "tools" | "schema" | "entry" | "test" | "legacy-mcp" | "other" }
+  | { kind: "mcp" | "tools" | "schema" | "entry" | "test" | "other" }
   | { kind: "domain"; name: string }; // name "" = a legacy file at the root
 
 export function layerOf(path: string): Layer {
@@ -52,7 +49,6 @@ export function layerOf(path: string): Layer {
   const pkg = path.match(/^packages\/([^/]+)\//);
   if (pkg) return { kind: "package", name: pkg[1] as string };
   if (!path.startsWith(D)) return { kind: "other" };
-  if (path === `${D}mcp.ts`) return { kind: "legacy-mcp" };
   if (path.startsWith(`${D}mcp/`)) return { kind: "mcp" };
   if (ENTRIES.includes(path)) return { kind: "entry" };
   if (/\/tools\.ts$/.test(path)) return { kind: "tools" };
@@ -69,7 +65,7 @@ export function resolve(from: string, spec: string): string | undefined {
   if (pkg) return `packages/${pkg[1]}/src/`;
   if (!spec.startsWith(".")) return undefined;
   const to = posix.normalize(posix.join(dirname(from), spec)).replace(/\.m?js$/, ".ts");
-  return /\.[a-z]+$/i.test(to) ? to : `${to}.ts`; // "./mcp" compiles too
+  return /\.[a-z]+$/i.test(to) ? to : `${to}.ts`; // "./runtime" compiles too
 }
 
 // Statements that start a line (so text in comments doesn't count), and import("…").
@@ -86,8 +82,6 @@ export function forbidden(from: string, to: string): string | undefined {
   if (to.startsWith("evals/")) return "nothing in apps/ or packages/ imports evals/";
   const a = layerOf(from);
   const b = layerOf(to);
-  if (b.kind === "legacy-mcp")
-    return MCP_IMPORTERS.includes(from) ? undefined : "nothing new may import mcp.ts";
   if (a.kind === "test") return;
   // The page and the desktop window know the engine only by what it sends them: no database, no engine code.
   if (/^apps\/(web|desktop)\//.test(from)) {
@@ -128,7 +122,6 @@ export function forbidden(from: string, to: string): string | undefined {
 
 export function check(files: Map<string, string>): string[] {
   const errors: string[] = [];
-  const mcpImporters = new Set<string>();
   for (const [path, text] of files) {
     const dir = path.startsWith(D) && path.slice(D.length).includes("/") ? folder(path) : "";
     if (dir && dir !== "mcp" && !(dir in DOMAINS))
@@ -136,14 +129,10 @@ export function check(files: Map<string, string>): string[] {
     for (const spec of importsOf(text)) {
       const to = resolve(path, spec);
       if (!to) continue;
-      if (to === `${D}mcp.ts`) mcpImporters.add(path);
       const why = forbidden(path, to);
       if (why) errors.push(`${path}: imports ${spec}; ${why}`);
     }
   }
-  for (const path of MCP_IMPORTERS)
-    if (!mcpImporters.has(path))
-      errors.push(`${path}: no longer imports mcp.ts; remove it from MCP_IMPORTERS`);
   return errors;
 }
 

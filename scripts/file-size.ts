@@ -23,7 +23,6 @@ export const LIMITS = [
   {
     max: 200,
     globs: [
-      "apps/daemon/src/mcp.ts",
       "apps/daemon/src/mcp/**",
       "apps/daemon/src/*/tools.ts",
       "apps/daemon/src/cli.ts",
