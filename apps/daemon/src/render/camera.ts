@@ -2,9 +2,9 @@ import { lengthOf } from "@mockingbird/timeline";
 import type { Area, Clip } from "./types.ts";
 
 /** The stretch of the source a clip's input opens: its picture's and its sound's together. */
-export const opened = (c: Clip & { spare?: number }) => ({
+export const opened = (c: Clip) => ({
   from: Math.min(c.from, c.sound?.from ?? c.from),
-  to: Math.max(c.to + (c.spare ?? 0), c.sound?.to ?? c.to),
+  to: Math.max(c.to, c.sound?.to ?? c.to),
 });
 
 /**
@@ -24,15 +24,22 @@ export function timeline(clips: Clip[]): { starts: number[]; length: number } {
 }
 
 /**
- * `layer`'s stretch of the finished video as the frames it covers, those from
- * `start` up to `end`, each edge half a frame before its frame. ffmpeg's times
- * are off by a hair (a millisecond in an .mkv, a clip's sound a little longer
- * than its picture), so an edge right on a frame showed it or not by chance
- * (#835). Up to 1 ms past a frame counts as on it: a project's times are
- * rounded to the millisecond. Doing it twice changes nothing.
+ * The frame nearest `t` seconds into the finished video: where everything
+ * lands, a cut and what's laid over it alike (#837). Half way goes to the
+ * later one, with a hair's leeway, so a time half a frame before frame n,
+ * as `onFrames` gives, is n again.
+ */
+export const frameAt = (t: number, fps: number) => Math.round(t * fps + 1e-6);
+
+/**
+ * `layer`'s stretch of the finished video as the frames it covers, each edge
+ * half a frame before the frame it's nearest to, which `frameAt` finds for a
+ * cut too. ffmpeg's times are off by a hair (a millisecond in an .mkv), so an
+ * edge right on a frame showed it or not by chance (#835). Doing it twice
+ * changes nothing.
  */
 export function onFrames<T extends { start: number; end: number }>(layer: T, fps: number): T {
-  const edge = (t: number) => (Math.ceil((t - 1e-3) * fps) - 0.5) / fps;
+  const edge = (t: number) => (frameAt(t, fps) - 0.5) / fps;
   return { ...layer, start: edge(layer.start), end: edge(layer.end) };
 }
 

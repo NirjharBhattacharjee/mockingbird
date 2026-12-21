@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 /**
  * The folders under ~/.mockingbird/cache/ held to a size (#426, #586). Each
- * entry is the files that share a name up to its first dot, such as a
- * segment's `.mkv` and `.seconds`, and is kept or removed as one.
+ * entry is the files that share a name up to its first dot, such as an
+ * overlay's `.mov` and `.json`, and is kept or removed as one.
  */
 
 /** A half-written file older than this is left over from a crash. */

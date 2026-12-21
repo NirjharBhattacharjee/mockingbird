@@ -17,12 +17,13 @@ import type { Effect } from "../effects/catalog.ts";
 import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { spokenLanguage } from "../runtime.ts";
-import { seekClips, timeline } from "./camera.ts";
+import { seekClips } from "./camera.ts";
 import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph, soundOf } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import type { Sound } from "./mix.ts";
 import { canBurn, outputFor, srtFor } from "./output.ts";
+import { framesOf, type Placed } from "./place.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
 import { ffmpeg, graphFile, spawn } from "./run.ts";
 import { SMALL, STILL } from "./segmented.ts";
@@ -64,7 +65,7 @@ async function drawLines(
  */
 export async function onePass(
   path: string,
-  clips: Shaped[],
+  clips: (Shaped & Placed)[],
   {
     audio,
     size,
@@ -208,7 +209,7 @@ export async function onePass(
         ],
         { cwd: dir, stderr: "pipe" },
       );
-      const { length } = timeline(clips);
+      const length = framesOf(clips) / fps;
       await outTimes(proc.stdout, (s) => progress?.((s / length) * ENCODING));
       if ((await proc.exited) !== 0) {
         throw new Error(

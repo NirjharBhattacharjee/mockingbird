@@ -51,8 +51,10 @@ test("a clip's effects go after its framing, on its picture and its sound", () =
     [{ from: 0, to: 2, effects: [{ name: "color", exposure: 1 }, { name: "highpass" }] }],
     { audio: true, size: "640x360", fps: 30 },
   );
-  expect(graph).toContain(",fps=30,exposure=exposure=1[v0]");
-  expect(graph).toContain("[0:a]asetpts=PTS-STARTPTS,highpass=f=80[a0]");
+  expect(graph).toContain(",trim=end_frame=60,exposure=exposure=1[v0]");
+  expect(graph).toContain(
+    "[0:a]asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,atrim=duration=2[a0]",
+  );
 });
 
 test("scopes reads luma, clipping, saturation and skin off YUV 4:4:4 frames", () => {
@@ -226,7 +228,7 @@ test("interpolate makes new frames before the frame rate is set (#200)", () => {
     fps: 30,
   });
   expect(graph).toContain("scale=640:360,setsar=1,minterpolate=fps=30:mi_mode=mci");
-  expect(graph).toContain("vsbmc=1,fps=30[v0]");
+  expect(graph).toContain("vsbmc=1,fps=30,tpad=stop_mode=clone:stop=120,trim=end_frame=120[v0]");
 });
 
 test("an HDR clip with a masked effect, and an insert with a box, are brought to SDR first (#252)", () => {
@@ -239,7 +241,7 @@ test("an HDR clip with a masked effect, and an insert with a box, are brought to
       inserts: [{ start: 0, end: 1, sdr: "setparams=Y", box: { x: 0, y: 0, w: 0.5, h: 0.5 } }],
     },
   );
-  expect(graph).toContain("[0:v]setparams=X,setpts=PTS-STARTPTS");
+  expect(graph).toMatch(/^\[0:v\]setparams=X,select='[^']+',setpts=PTS-STARTPTS/);
   expect(graph).toContain("[1:v]setparams=Y,trim=duration=1");
 });
 

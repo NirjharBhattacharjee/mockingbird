@@ -4,14 +4,18 @@ import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
 import type { probe } from "../inspect/probe.ts";
 import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
-import { seekClips } from "./camera.ts";
-import { renderGraph } from "./graph.ts";
+import { frameAt, seekClips } from "./camera.ts";
+import { fitted, renderGraph } from "./graph.ts";
 import { mixGraph, type Sound } from "./mix.ts";
+import { framesOf, type Placed } from "./place.ts";
 import { ffmpeg, graphFile } from "./run.ts";
 import type { Clip, Shaped } from "./types.ts";
 
-/** A stretch of a clip's picture, frames `a` to `b` of its source: copied as it is, or encoded. */
-export type Piece = { clip: Clip; a: number; b: number; copy: boolean };
+/**
+ * A stretch of a clip's picture, frames `a` to `b` of its source: copied as it
+ * is, or encoded. The clip has none past `end`: a piece that runs on holds its last.
+ */
+export type Piece = { clip: Clip; a: number; b: number; end: number; copy: boolean };
 
 /**
  * How each clip's picture is made when render can copy: a clip that `can`
@@ -19,26 +23,29 @@ export type Piece = { clip: Clip; a: number; b: number; copy: boolean };
  * keyframe in `keys` (frame numbers of its source) at or after its start to
  * the last at or before its end, and only the frames either side are
  * encoded. A clip with no whole group inside, or that can't be copied, is
- * encoded. Clips are cut to whole frames at `fps`.
+ * encoded. Clips are cut to whole frames at `fps`, as many as `place` gives them.
  */
 export function pieces(
-  clips: Clip[],
+  clips: Shaped[],
   fps: number,
   keys: (c: Clip) => number[],
   can: (c: Clip) => boolean,
 ): Piece[] {
   return clips.flatMap((clip) => {
-    const [a, b] = [Math.round(clip.from * fps), Math.round(clip.to * fps)];
+    const a = frameAt(clip.from, fps);
+    const end = Math.max(a + 1, frameAt(clip.to, fps));
+    const b = a + (clip.frames ?? end - a);
     const ks = can(clip) ? keys(clip) : [];
     const first = ks.find((k) => k >= a);
-    const last = ks.findLast((k) => k <= b);
+    // A frame held after the last one has to be encoded, with that one.
+    const last = ks.findLast((k) => k <= (b > end ? end - 1 : b));
     if (first === undefined || last === undefined || first >= last) {
-      return [{ clip, a, b, copy: false }];
+      return [{ clip, a, b, end, copy: false }];
     }
     return [
-      { clip, a, b: first, copy: false },
-      { clip, a: first, b: last, copy: true },
-      { clip, a: last, b, copy: false },
+      { clip, a, b: first, end, copy: false },
+      { clip, a: first, b: last, end, copy: true },
+      { clip, a: last, b, end, copy: false },
     ].filter((p) => p.b > p.a);
   });
 }
@@ -54,7 +61,7 @@ export function pieces(
  */
 export async function copyRender(
   path: string,
-  clips: Shaped[],
+  clips: (Shaped & Placed)[],
   dir: string,
   unlevelled: string,
   {
@@ -93,7 +100,6 @@ export async function copyRender(
   // A copied stretch keeps its source's colour tags, and the file takes the first piece's:
   // with HDR in the edit, everything is encoded so the file is tagged BT.709.
   if (clips.some((c) => c.sdr)) return false;
-  const at = (q: Piece) => ({ ...q.clip, from: q.a / fps, to: q.b / fps });
   const files: string[] = plan.map((_, i) => `piece-${i}.ts`);
   // The encoded pieces, CLIPS_PER_PASS to an ffmpeg, each starting on a keyframe.
   const encoded = plan.flatMap((q, i) => (q.copy ? [] : [{ q, i }]));
@@ -105,7 +111,13 @@ export async function copyRender(
       frame += q.b - q.a;
       return s;
     });
-    const parts = batch.map(({ q }) => at(q));
+    const parts = batch.map(({ q }, k) => {
+      const [at, frames] = [starts[k] as number, q.b - q.a];
+      return {
+        ...{ ...q.clip, from: q.a / fps, to: Math.min(q.b, q.end) / fps },
+        ...{ at, frames, heard: { from: at, to: at + frames } },
+      };
+    });
     await ffmpeg(
       [
         // Decoded in software: a source in the output's codec and size decodes
@@ -155,12 +167,14 @@ export async function copyRender(
   });
   const list = join(dir, "pieces.txt");
   writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
-  // The sound, cut to the same whole frames, with the sounds mixed under it.
-  const cut = clips.map((c) => ({
-    ...c,
-    from: Math.round(c.from * fps) / fps,
-    to: Math.round(c.to * fps) / fps,
-  }));
+  // The sound over the same whole frames, with the sounds mixed under it. The frames can
+  // start before the clip or run on past it by half of one, and what's there was cut: silence.
+  const cut = clips.map((c) => {
+    const [first, end] = [frameAt(c.from, fps) / fps, frameAt(c.to, fps) / fps];
+    const from = c.from - first > 1e-3 ? c.from : first;
+    const to = end - c.to > 1e-3 ? c.to : end;
+    return { ...c, from, to, hush: from - first, seconds: c.frames / fps };
+  });
   const hasSound = audio || sounds.length > 0;
   const sound = join(dir, "sound.mkv");
   if (hasSound) {
@@ -168,13 +182,13 @@ export async function copyRender(
       ? [
           ...cut.map((c, i) =>
             c.silent
-              ? `aevalsrc=0:c=stereo:s=48000:d=${c.to - c.from}[a${i}]`
-              : `[${i}:a]asetpts=PTS-STARTPTS[a${i}]`,
+              ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}[a${i}]`
+              : `[${i}:a]asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}[a${i}]`,
           ),
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]
       : [];
-    const length = cut.reduce((t, c) => t + c.to - c.from, 0);
+    const length = framesOf(clips) / fps;
     const graph = [
       ...speech,
       ...mixGraph(sounds, { speech: audio, length, first: cut.length, gain }),

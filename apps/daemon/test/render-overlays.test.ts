@@ -59,9 +59,9 @@ test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there
 test("a trimmed page insert draws each frame it's on screen for, or none (#654, #835)", () =>
   withPage(async (page) => {
     for (const [fps, trimmed, shown, none] of [
-      [24, 0.043, 0.057, 0.039],
-      [30, 0.034, 0.049, 0.03],
-      [60, 0.017, 0.023, 0.015],
+      [24, 0.043, 0.063, 0.039],
+      [30, 0.034, 0.051, 0.03],
+      [60, 0.017, 0.026, 0.015],
     ] as const) {
       const frames: number[] = [];
       // Counts its frames as renderHtml does, which throws when there are none to capture.
@@ -72,7 +72,7 @@ test("a trimmed page insert draws each frame it's on screen for, or none (#654, 
         return "{}\n";
       };
       const look = { size: "320x180", fps };
-      // From a frame to a little past the next one, so it's on screen for both.
+      // From a frame to past half way to the second one after it, so it's on screen for both.
       const insert = { path: page, from: 2, to: 2 + shown, trimmed };
       const laid = await overlays([insert], look, () => {}, undefined, draw);
       expect(laid.inserts).toHaveLength(1);

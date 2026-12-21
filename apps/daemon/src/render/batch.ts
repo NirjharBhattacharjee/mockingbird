@@ -1,8 +1,8 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { probe } from "../inspect/probe.ts";
-import { seekClips, timeline } from "./camera.ts";
+import { seekClips } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
+import { framesOf, type Placed } from "./place.ts";
 import { ffmpeg, graphFile, spawn } from "./run.ts";
 import type { Area, Shaped } from "./types.ts";
 
@@ -94,9 +94,6 @@ export async function sameSound(files: string[], dir: string): Promise<string[]>
   return same;
 }
 
-/** How long before its picture a clip's sound starts, in the finished video: less than 0 for an L cut. */
-const leadOf = (c?: Shaped) => (c?.sound ? (c.from - c.sound.from) / (c.speed ?? 1) : 0);
-
 /**
  * `clips` cut, framed and joined into one file in `dir`, a batch at a time:
  * each is encoded at a high quality, and they're joined without encoding
@@ -105,7 +102,7 @@ const leadOf = (c?: Shaped) => (c?.sound ? (c.from - c.sound.from) / (c.speed ??
  */
 export async function joinBatches(
   path: string,
-  clips: Shaped[],
+  clips: (Shaped & Placed)[],
   dir: string,
   look: {
     audio: boolean;
@@ -116,12 +113,12 @@ export async function joinBatches(
   heard?: (seconds: number) => void,
 ): Promise<string> {
   const runs = batches(clips);
-  const leads = runs.map(([a], k) => (k ? leadOf(clips[a]) : 0));
   // A J or L cut where two batches meet: one's sound is shorter than its
   // picture and the other's longer, and concat would start both of the next
   // file's streams after the longer. So the sound is kept and joined apart.
-  const apart = look.audio && leads.some((l) => l !== 0);
+  const apart = look.audio && runs.some(([a]) => clips[a]?.at !== clips[a]?.heard.from);
   const files: string[] = [];
+  const lasts: string[] = [];
   let done = 0;
   for (const [k, [a, b]] of runs.entries()) {
     const batch = clips.slice(a, b);
@@ -142,15 +139,11 @@ export async function joinBatches(
       `render clips ${a + 1}-${b} of ${path}`,
       heard && ((s) => heard(done + s)),
     );
-    done += timeline(batch).length;
+    const seconds = framesOf(batch) / look.fps;
+    done += seconds;
     files.push(file);
-  }
-  // Each batch's sound runs from its own lead to the next one's, against its picture's real length.
-  const slots: string[] = [];
-  for (const [k, file] of apart ? files.entries() : []) {
-    const { seconds } = await probe(join(dir, file), { grid: false });
-    const slot = seconds + (leads[k] ?? 0) - (leads[k + 1] ?? 0);
-    slots.push(`[${k + 1}:a]apad,atrim=duration=${slot.toFixed(6)}[s${k}]`);
+    // Its real length: the file's own is rounded to the millisecond, and that would add up (#837).
+    lasts.push(`duration ${seconds.toFixed(6)}`);
   }
   // Names beside the list, so no path in it needs quoting.
   const list = join(dir, "batches.txt");
@@ -162,9 +155,10 @@ export async function joinBatches(
           dir,
         )
       : files;
-  writeFileSync(list, ready.map((f) => `file '${basename(f)}'`).join("\n"));
+  writeFileSync(list, ready.flatMap((f, k) => [`file '${basename(f)}'`, lasts[k]]).join("\n"));
   const joined = join(dir, "joined.mkv");
-  const mix = `${slots.join(";")};${slots.map((_, k) => `[s${k}]`).join("")}concat=n=${slots.length}:v=0:a=1[a]`;
+  // Each batch's sound runs from its own first clip's to the next one's, exactly.
+  const mix = `${files.map((_, k) => `[${k + 1}:a]`).join("")}concat=n=${files.length}:v=0:a=1[a]`;
   await ffmpeg(
     [
       ...["-f", "concat", "-i", list],
