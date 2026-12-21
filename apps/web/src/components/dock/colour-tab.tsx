@@ -108,15 +108,17 @@ function Grading(props: { picture?: boolean }) {
   const at = Math.round(held.current * 10) / 10;
   const still = clip.still && stillAt(clip.still, sourceAt(clip, held.current));
   // Nothing is asked for while it plays: each clip it crosses would be a request.
-  const preview = usePreview(playing ? undefined : still, g, clip.id);
+  const preview = usePreview(playing ? undefined : still, at, g, clip.id);
   const [compare, setCompare] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [against, setAgainst] = useState<"shot" | "reference">("shot");
   const reference = col.references.find((r) => r.path === col.picked);
   const graded = !same(g, GRADE_DEFAULTS);
+  // The picture with its own moment, not the playhead's: the next one is still being made.
+  const { src, shot, at: shotAt } = preview;
   useEffect(() => {
-    viewer.set({ graded: preview.src, before: still, compare, at, plain: !graded, grade: g });
-  }, [preview.src, still, compare, at, graded, g]);
+    viewer.set({ graded: src, before: shot, compare, at: shotAt, plain: !graded, grade: g });
+  }, [src, shot, shotAt, compare, graded, g]);
   useEffect(() => () => viewer.clear(), []);
   const showing = compare ? still : preview.src;
 

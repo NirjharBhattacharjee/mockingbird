@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
 import { edit } from "../../../packages/timeline/src/index.ts";
 import { buildPage, dockShows, launch, type Page, removeDir, rendered } from "./browser.ts";
-import { meanDiff } from "./pixels.ts";
+import { compared, ffmpeg, LIVE as LIVE_VIEW, read, STILL, stillOf } from "./pixels.ts";
 
 /**
  * The colour tab's live view (#543) on the real workspace server and engine:
@@ -18,10 +18,6 @@ const root = mkdtempSync(join(tmpdir(), "web-colour-live-"));
 const home = join(root, "home");
 const saved = { home: process.env.MOCKINGBIRD_HOME, projects: process.env.MOCKINGBIRD_PROJECTS };
 
-const ffmpeg = (...args: string[]) => {
-  const made = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...args]);
-  if (made.exitCode !== 0) throw new Error(made.stderr.toString());
-};
 const projectFile = () => {
   const [f] = new Bun.Glob("**/videos/*/project.json").scanSync(join(home, "threads"));
   if (!f) throw new Error("the thread has no project file");
@@ -46,33 +42,13 @@ const script: Script = function* (turn) {
   yield { type: "text", id: "t1", delta: `Done: ${turn.text}` };
 };
 
-/** An image element or canvas `selector` picks, drawn at 640×360, as base64 RGB. */
-const pixels = (page: Page, selector: string) =>
-  page.eval<string>(`(() => {
-    const c = document.createElement("canvas");
-    c.width = 640;
-    c.height = 360;
-    const x = c.getContext("2d");
-    x.drawImage(document.querySelector(${JSON.stringify(selector)}), 0, 0, 640, 360);
-    const d = x.getImageData(0, 0, 640, 360).data;
-    let s = "";
-    for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-    return btoa(s);
-  })()`);
 const picture = () => join(root, "projects", "Live", "footage", "card.png");
 /** A real reload, with the colour tab's layout kept. */
 const reload = async (page: Page) => {
   await page.eval("window.old = true; location.reload()");
   await page.until(`!window.old && document.documentElement.dataset.ready === "true"`);
 };
-const LIVE = `document.querySelector("canvas[data-live]")`;
-/** True once the live canvas holds any non-black pixel; it keeps its buffer, so this reads what was drawn. */
-const DRAWN = `(() => {
-  const gl = ${LIVE}.getContext("webgl2");
-  const p = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
-  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, p);
-  return p.some((v, i) => i % 4 < 3 && v > 0);
-})()`;
+const LIVE = `document.querySelector("${LIVE_VIEW}")`;
 const BADGE = `document.querySelector("[data-graded-at]")?.textContent`;
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live view", () => {
@@ -118,9 +94,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
 
       // The colour tab open, paused two seconds in: the still on top, the live frame under it.
       await dockShows(page, "Colour");
-      await page.eval(`document.querySelector("video").currentTime = 2`);
-      await page.until(`${BADGE} === " · 0:02.0"`, 20_000);
-      await page.until(`document.querySelector('img[data-graded="after"]')?.complete`, 20_000);
+      await stillOf(page, 2);
       await page.until(`${LIVE}?.dataset.at === "2.00" && ${LIVE}.dataset.lut`, 20_000);
       const lut = await page.eval<string>(`${LIVE}.dataset.lut`);
       expect(decodeURIComponent(lut)).toContain('"look":"teal-orange"');
@@ -132,13 +106,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       })()`);
       expect(etag).toBe(304);
 
-      // Read only once a frame is on the canvas: the page's `data-at` says a frame was asked for, and
-      // CI read an empty canvas once (152 in 255) right after it. `data-fixed` is the file's tags applied.
-      await page.until(`${LIVE}.dataset.fixed !== undefined && ${DRAWN}`, 20_000);
-      const live = Buffer.from(await pixels(page, "canvas[data-live]"), "base64");
-      const still = Buffer.from(await pixels(page, 'img[data-graded="after"]'), "base64");
-      const diff = meanDiff(live, still);
-      console.log(`colour: live view vs engine still mean difference ${diff.toFixed(2)} in 255`);
+      const live = await read(page, LIVE_VIEW, 640, 360);
+      const still = await read(page, STILL, 640, 360);
+      const diff = compared("colour: live view vs engine still", live, still);
       // 3.05 on this Mac. Most of it is the still's: against the exact LUT result (the frame
       // decoded at 16 bits, through the same .cube) the live view is 1.09 off and the still 2.71,
       // its 8-bit YUV and JPEG pulling red and blue down about 1.8.

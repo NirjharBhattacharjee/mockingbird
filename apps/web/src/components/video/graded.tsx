@@ -1,5 +1,5 @@
 import type { Area, Grade, Timeline } from "@mockingbird/wire";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { viewsOf, whole } from "@/lib/framing";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/video";
@@ -7,6 +7,34 @@ import { useLive } from "../colour/live";
 
 /** Timeline seconds to a tenth: 61.5 → "1:01.5". */
 const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10}`;
+
+type Still = { src: string; at?: number; compare?: boolean };
+
+/**
+ * `want` once its picture has loaded, and the last one until then; nothing when nothing is wanted.
+ * An `<img>` given a new address has no picture until it loads, and the still can't be framed
+ * before its size is known: shown early it read black, or as the whole unframed source (#811).
+ * The loaded image is kept with it, so the `<img>` finds it in memory and never waits.
+ */
+function useLoaded(want: Still | undefined) {
+  const [shown, setShown] = useState<Still & { image: HTMLImageElement }>();
+  const { src, at, compare } = want ?? {};
+  useEffect(() => {
+    if (!src) return setShown(undefined);
+    let gone = false;
+    const image = new Image();
+    image.src = src;
+    // One that can't be read leaves the last good picture up.
+    image.decode().then(
+      () => !gone && setShown({ src, at, compare, image }),
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [src, at, compare]);
+  return shown;
+}
 
 /**
  * The colour tab's still over the video while that tab is open and the
@@ -24,6 +52,7 @@ const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10
  * the render's shape, as large as fits, moved and scaled so the render's
  * window fills it. A split's still is its two halves, each its area (#633).
  * The live view is drawn in the render's shape too, framed at each frame's moment.
+ * A new still takes the last one's place, its framing and badge with it, once it has loaded.
  */
 export function Graded(props: {
   graded?: string;
@@ -39,26 +68,27 @@ export function Graded(props: {
   shape?: number;
   controls: boolean;
 }) {
-  const [shot, setShot] = useState<{ src: string; a: number }>();
   const r = props.shape;
   const framed = props.framed;
   // What the render shows at a moment, for a source of width over height `a`; the live view asks each frame.
   const viewsAt = (at: number, a: number) => (framed && r ? viewsOf(framed, at, r, a) : undefined);
   const live = useLive(props.tl, props.time ?? 0, props.grade, !!props.playing, viewsAt, r);
-  const src = props.compare ? props.before : props.graded;
-  // The last image's aspect is only this one's once this one has loaded.
-  const aspect = shot && shot.src === src ? shot.a : undefined;
-  const still = !props.playing && !!props.graded && !!src;
+  const src = props.graded && (props.compare ? props.before : props.graded);
+  const shot = useLoaded(src ? { src, at: props.at, compare: props.compare } : undefined);
+  const still = !props.playing && !!src && !!shot;
   const moving = !!props.playing && live.ready;
-  const all = aspect && props.at !== undefined ? viewsAt(props.at, aspect) : undefined;
+  const all =
+    shot && shot.at !== undefined
+      ? viewsAt(shot.at, shot.image.naturalWidth / shot.image.naturalHeight)
+      : undefined;
   // The whole frame, as most renders show it, stays on the video's own box.
   const views = all && !whole(all) ? all : undefined;
   const img = (crop?: Area, key?: number) => (
     <img
       key={key}
-      src={src}
-      alt={props.compare ? "The frame as shot" : "The frame with the grade"}
-      data-graded={props.compare ? "before" : "after"}
+      src={shot?.src}
+      alt={shot?.compare ? "The frame as shot" : "The frame with the grade"}
+      data-graded={shot?.compare ? "before" : "after"}
       className={crop ? "absolute max-w-none" : "relative size-full object-contain"}
       style={
         crop && {
@@ -68,10 +98,6 @@ export function Graded(props: {
           height: `${100 / crop.h}%`,
         }
       }
-      onLoad={(e) => {
-        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-        if (w && h && src) setShot({ src, a: w / h });
-      }}
     />
   );
   // The canvas stays while the tab is open, so its video and LUT are ready when play is pressed.
@@ -121,14 +147,14 @@ export function Graded(props: {
         className="absolute top-2 left-2 rounded-sm bg-background/80 px-1.5 py-0.5 text-(length:--text-label) font-medium text-foreground"
         title={moving ? "Colour only: no captions or grain until it's paused." : undefined}
       >
-        {!moving && props.compare
+        {!moving && shot?.compare
           ? "As shot"
           : props.plain
             ? "Ungraded"
             : moving
               ? "Live"
               : "Graded"}
-        {!moving && props.at !== undefined && <span data-graded-at> · {tenths(props.at)}</span>}
+        {!moving && shot?.at !== undefined && <span data-graded-at> · {tenths(shot.at)}</span>}
       </span>
     </div>
   );

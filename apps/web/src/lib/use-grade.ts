@@ -50,16 +50,23 @@ export const useViewer = () => useSyncExternalStore(viewer.subscribe, viewer.get
  * failure keeps the last good picture and says so in `error`, and `missing`
  * when it's that the clip has no picture at all. A new `clip`
  * takes the last one's picture down at once, so it's never shown as this one.
+ * `shot` is the frame as shot that the picture was made from and `at` its moment, both as they
+ * were when it was asked for: the playhead may have moved on since. A picture clip has one still
+ * for every moment, so that one is always of the playhead's.
  */
-export function usePreview(still: string | undefined, g: Grade, clip?: string) {
-  const [src, setSrc] = useState<string>();
+export function usePreview(still: string | undefined, at: number, g: Grade, clip?: string) {
+  const [got, setGot] = useState<{ src: string; shot: string; at: number }>();
   const [error, setError] = useState<string>();
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const out = useRef(false);
-  const next = useRef<{ still: string; key: string; grade: Partial<Grade>; clip?: string }>(
-    undefined,
-  );
+  const next = useRef<{
+    still: string;
+    at: number;
+    key: string;
+    grade: Partial<Grade>;
+    clip?: string;
+  }>(undefined);
   const clipNow = useRef(clip);
   clipNow.current = clip;
   const lastKey = useRef("");
@@ -70,7 +77,7 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
     setOf(clip);
     // Coming back to a clip asks for its picture again.
     lastKey.current = "";
-    setSrc(undefined);
+    setGot(undefined);
     setError(undefined);
     setMissing(false);
   }
@@ -90,7 +97,7 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
       // Keep the one shown and the one before, which may still be painting.
       while (urls.current.length > 2) URL.revokeObjectURL(urls.current.shift() as string);
       lastKey.current = ask.key;
-      setSrc(url);
+      setGot({ src: url, shot: ask.still, at: ask.at });
       setError(undefined);
       setMissing(false);
     } catch (e) {
@@ -110,7 +117,7 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the still and the grade.
   useEffect(() => {
     if (!still || key === lastKey.current) return;
-    next.current = { still, key, grade, clip };
+    next.current = { still, at, key, grade, clip };
     void pump();
   }, [key]);
 
@@ -122,7 +129,7 @@ export function usePreview(still: string | undefined, g: Grade, clip?: string) {
     };
   }, []);
 
-  return { src, error, missing, busy };
+  return { ...got, ...(got && got.shot === still && { at }), error, missing, busy };
 }
 
 /** Each look's thumbnail of `still`, made one after another so they don't crowd the engine. */
