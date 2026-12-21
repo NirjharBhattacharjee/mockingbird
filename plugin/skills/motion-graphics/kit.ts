@@ -10,21 +10,12 @@
 
 import { annotations } from "./kit/annotations.ts";
 import { atmosphere } from "./kit/atmosphere.ts";
+import { cards } from "./kit/cards.ts";
 import { core } from "./kit/core.ts";
 import { effects } from "./kit/effects.ts";
 import { footage } from "./kit/footage.ts";
 import { light } from "./kit/light.ts";
-import {
-  alpha,
-  type Box,
-  clamp,
-  easeIn,
-  expo,
-  type Line,
-  lerp,
-  presence,
-  spring,
-} from "./kit/math.ts";
+import { alpha, type Box, clamp, easeIn, expo, lerp, presence, spring } from "./kit/math.ts";
 import { picture } from "./kit/page.ts";
 import { paperPieces } from "./kit/paper.ts";
 import { scene } from "./kit/scene.ts";
@@ -68,7 +59,7 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
   const lit = light(shared);
   const { drop, rim } = lit;
   const air = atmosphere(shared);
-  const { backdrop, bokeh, vignette } = air;
+  const { backdrop, vignette } = air;
   const typed = type(shared, lit);
   const { title, kicker } = typed;
   const marks = annotations(shared);
@@ -230,69 +221,6 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
       });
     });
     return p > 0.45 && p < 0.55;
-  }
-
-  /**
-   * A chapter card over the whole frame: the backdrop, a huge outlined number
-   * with a gradient stroke, a kicker and a title that blur in; it leaves by
-   * zooming through the camera.
-   */
-  function chapter({
-    num,
-    label = "Chapter",
-    title: text,
-    at,
-    out,
-  }: {
-    num: string;
-    label?: string;
-    title: Line[];
-    at: number;
-    out: number;
-  }) {
-    if (t < at || t > out + 0.5) return;
-    const leave = t > out ? easeIn((t - out) / 0.5) : 0;
-    layer(() => {
-      fade(1 - leave);
-      // It leaves by flying through the camera.
-      const z = 1 + leave * 1.8;
-      ctx.translate(W / 2, H / 2);
-      ctx.scale(z, z);
-      ctx.translate(-W / 2, -H / 2);
-      backdrop({ grid: true });
-      bokeh({ count: 18, opacity: 0.35 });
-      const big = Math.min(W, H) * 0.5;
-      const cy = H * 0.4;
-      layer(() => {
-        const s = 1 + 0.06 * clamp((t - at) / (out - at));
-        ctx.translate(W / 2, cy);
-        ctx.scale(s, s);
-        // A variable font's contours overlap, which an outline shows; Archivo Black is static.
-        ctx.font = `400 ${Math.round(big)}px "Archivo Black", "Noto Color Emoji"`;
-        ctx.lineJoin = "round";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const g = ctx.createLinearGradient(-big / 2, -big / 2, big / 2, big / 2);
-        g.addColorStop(0, alpha(T.accent, 0.95));
-        g.addColorStop(1, alpha(T.accent2, 0.15));
-        ctx.strokeStyle = g;
-        ctx.lineWidth = 4 * u;
-        fade(expo((t - at) / 0.8));
-        ctx.strokeText(num, 0, 0);
-      });
-      const below = cy + big * 0.45 + 60 * u;
-      kicker({ text: `${label} ${num}`, at: at + 0.15, y: below });
-      title({
-        lines: text,
-        at: at + 0.25,
-        x: W / 2,
-        y: below + 110 * u,
-        size: 96,
-        style: "blur",
-        gradient: true,
-      });
-      vignette(0.5);
-    });
   }
 
   /** Break text into lines no wider than maxWidth at this size and face. */
@@ -609,6 +537,7 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
     ...air,
     ...footage(shared, lit),
     ...paperPieces(shared, lit),
+    ...cards(shared, air, typed),
     ...effects(shared, marks.stroke),
     ...typed,
     ...marks,
@@ -617,7 +546,6 @@ export function kit(ctx: any, t: number, m: any, theme: Theme = THEMES.night as 
     wrap,
     quote,
     wipe,
-    chapter,
     checklist,
     progress,
     photo,
