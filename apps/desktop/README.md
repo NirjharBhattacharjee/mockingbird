@@ -31,7 +31,8 @@ bun run dist                   # out/mockingbird-<version>-<os>-<arch>.{dmg,exe,
 bun test/smoke.ts --packaged   # the smoke run on the packed app
 ```
 
-`bun run dist` (through `build/dist.cjs`) builds for the system it runs on: a dmg on macOS, an NSIS
+`bun run dist` (through `build/dist.cjs`, which needs Node.js on the PATH: it runs
+electron-builder with it, and says so if `node` is missing or is really Bun) builds for the system it runs on: a dmg on macOS, an NSIS
 installer on Windows, an AppImage on Linux. electron-builder packs the app from
 the Electron in `node_modules`, with `build/icon.png` as its icon. Nothing is
 signed with an identity, notarized or published (`--publish never`, `"publish": null`, so a
@@ -46,8 +47,10 @@ warning.
 The smoke run starts the packed app (`out/mac-arm64`, `out/win-unpacked` or
 `out/linux-unpacked`), not the installer, against the stub engine. The packed
 app still finds the engine through a checkout: `MOCKINGBIRD_ROOT`, else the
-nearest one above the executable, as `apps/cli` does. With none it says so in a
-dialog. An installed engine comes later. `--lookup` runs the packed app without
+nearest one above the executable (above the `.AppImage` file, on Linux), as
+`apps/cli` does. With none it says so in a dialog. The variable has to be visible to the
+desktop session, so one exported in a terminal isn't seen by an app opened from the Finder, the
+Start menu or a launcher. An installed engine comes later. `--lookup` runs the packed app without
 `MOCKINGBIRD_ENGINE`, against a checkout whose engine is the stub, and
 `--no-checkout` checks the message when there's none.
 
@@ -56,6 +59,11 @@ dialog. An installed engine comes later. `--lookup` runs the packed app without
 screenshot for three days as a workflow artifact. The screenshot is best effort: on Linux
 under xvfb the smoke run can't always take one, and says `NO SCREENSHOT` instead. The Linux
 job also checks the AppImage's menu entry for `--no-sandbox`.
+
+`linux.executableArgs` in `package.json` isn't there for the flag it holds. With an empty list
+electron-builder puts `--no-sandbox` in the AppImage's menu entry, which turns off Chromium's
+sandbox for the page. The flag it holds, `--disable-accelerated-video-decode`, only repeats what
+`main.ts` already sets (#698), so it does nothing else.
 
 Other scripts: `bun run typecheck`, and `bun run smoke`, which opens the
 window on a stub engine, waits for the page's ready signal, checks the desktop

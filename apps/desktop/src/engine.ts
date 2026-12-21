@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { ENGINE_CLI } from "./root.ts";
 
 /** The engine process and where it listens. */
 export type Engine = {
@@ -39,14 +40,7 @@ function command(repo: string): string[] {
     }
     return argv;
   }
-  return [
-    findBun(),
-    join(repo, "apps", "daemon", "src", "cli.ts"),
-    "workspace",
-    "--port",
-    "0",
-    "--json",
-  ];
+  return [findBun(), join(repo, ENGINE_CLI), "workspace", "--port", "0", "--json"];
 }
 
 /** The page may only be on this computer; a wrong line from the engine must not point the window elsewhere. */

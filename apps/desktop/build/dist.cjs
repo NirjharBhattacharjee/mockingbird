@@ -16,9 +16,23 @@ for (const name of [
 // Run by node, not by the bun that runs this script: under bun, the AppImage tool's download log
 // ended up in the JSON electron-builder reads back, and the Linux build failed. No shell, so no
 // .cmd shim on Windows.
+// `bun run` puts its own `node` first on the PATH, so ask what this one is.
+const probe = spawnSync("node", ["-p", "process.versions.bun"], { encoding: "utf8" });
+if (probe.error || probe.status !== 0 || probe.stdout.trim() !== "undefined") {
+  console.error(
+    "`bun run dist` needs Node.js (any current version) on the PATH, and `node` here is " +
+      (probe.error ? `missing (${probe.error.message})` : "Bun posing as it") +
+      ". Install Node from https://nodejs.org and try again.",
+  );
+  process.exit(1);
+}
 const cli = require.resolve("electron-builder/cli.js");
 const r = spawnSync("node", [cli, "--publish", "never", ...process.argv.slice(2)], {
   env,
   stdio: "inherit",
 });
+if (r.error) {
+  console.error(`electron-builder didn't run: ${r.error.message}`);
+  process.exit(1);
+}
 process.exit(r.status ?? 1);
