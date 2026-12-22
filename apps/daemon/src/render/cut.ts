@@ -210,9 +210,11 @@ async function renderCut(
       );
     }
   }
-  // A source without a grid of frames can have gaps; one a clip starts in is opened before it (#846).
-  await inBatches(shaped, 4, async (c) => {
-    const held = of(c).grid ? undefined : await heldFrom(c.path ?? path, c.from, 1 / rate);
+  // A source without a grid of frames can have gaps; one a clip starts in is opened before it
+  // (#846). A draft's proxy was checked already: `held` is there, if only as undefined.
+  await inBatches(shaped, 8, async (c) => {
+    if (of(c).grid || "held" in c) return;
+    const held = await heldFrom(c.path ?? path, c.from, 1 / rate, of(c).zero);
     if (held !== undefined) c.held = held;
   });
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));

@@ -120,7 +120,8 @@ export function renderGraph(
     const cut =
       clip.held === undefined
         ? `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}${select}setpts=PTS-STARTPTS${speed},`
-        : `${select}setpts=PTS-${num(start)}/TB${speed},fps=${fps}:start_time=0,`;
+        : // Held for the clip's length: one that starts after the source's last frame has only that one.
+          `${select}tpad=stop_mode=clone:stop_duration=${num(late)},setpts=PTS-${num(start)}/TB${speed},fps=${fps}:start_time=0,`;
     const [width, height] = size.split("x").map(Number) as [number, number];
     const ctx = { width, height, fps, length: clip.frames / fps, speed: clip.speed ?? 1 };
     const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });

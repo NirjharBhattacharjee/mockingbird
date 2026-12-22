@@ -33,8 +33,8 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       out[i] = c;
       return;
     }
-    // With the frame from before a gap its picture starts in, which render finds again in the proxy (#846).
-    const held = p.grid ? undefined : await heldFrom(path, c.from, 1 / p.fps);
+    // With the frame from before a gap its picture starts in (#846).
+    const held = p.grid ? undefined : await heldFrom(path, c.from, 1 / p.fps, p.zero);
     const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(path);
     const key = createHash("sha256")
@@ -50,7 +50,11 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       from: r.from - from,
       to: Math.min(r.to - from, length),
     });
-    out[i] = { ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) };
+    out[i] = {
+      ...{ ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) },
+      // Checked here, so render doesn't read the proxy's frames again.
+      ...(!p.grid && { held: held === undefined ? undefined : held - from }),
+    };
   });
   return out;
 }
