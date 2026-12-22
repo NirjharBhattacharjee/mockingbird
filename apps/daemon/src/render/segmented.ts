@@ -15,50 +15,19 @@ import { sameSound } from "./batch.ts";
 import { frameAt, seekClips } from "./camera.ts";
 import { renderGraph } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
+import { misfit } from "./misfit.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { outputFor } from "./output.ts";
 import { inPieces } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
-import { ffmpeg, graphFile, spawn } from "./run.ts";
+import { ffmpeg, graphFile } from "./run.ts";
 import { ENGINE, lineCache, segments } from "./segments.ts";
 import { fontStamps, stamp, stampFiles } from "./stamp.ts";
 import type { Area, Insert, Shaped, Text } from "./types.ts";
 
 /** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
 export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
-
-/**
- * What's wrong with a segment's length, or undefined if it has exactly its
- * `frames` and, with `audio`, as much sound. What comes after it is placed by
- * those and not by the file, so a wrong one would shift it all (#837).
- */
-export async function misfit(file: string, frames: number, fps: number, audio: boolean) {
-  const proc = spawn(
-    [
-      ...["ffprobe", "-v", "error", "-count_packets", "-show_entries"],
-      ...["stream=codec_type,nb_read_packets:stream_tags=DURATION", "-of", "json", file],
-    ],
-    { stderr: "ignore" },
-  );
-  const out = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return "it can't be read";
-  type Stream = { codec_type: string; nb_read_packets?: string; tags?: { DURATION?: string } };
-  const streams: Stream[] = JSON.parse(out).streams ?? [];
-  const got = Number(streams.find((s) => s.codec_type === "video")?.nb_read_packets ?? 0);
-  if (got !== frames) return `it has ${got} frames, not ${frames}`;
-  if (!audio) return undefined;
-  // "00:00:10.033000000"
-  const [h = 0, m = 0, s = 0] = (
-    streams.find((s) => s.codec_type === "audio")?.tags?.DURATION ?? ""
-  )
-    .split(":")
-    .map(Number);
-  const heard = h * 3600 + m * 60 + s;
-  return Math.abs(heard - frames / fps) < 3e-3
-    ? undefined
-    : `it has ${heard.toFixed(3)} s of sound, not ${(frames / fps).toFixed(3)}`;
-}
 
 /** A draft's picture: the finished one at half the size, captions and all. */
 export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
@@ -173,6 +142,10 @@ export async function segmented(
     // ponytail: one segment at a time, since each is timed from the ones before; a first render is ~10% slower than one pass. Render the segments with nothing over them in parallel if that matters.
     const files: string[] = [];
     const counts: number[] = [];
+    // How many frames of sound each has: from its first clip's sound to its last's (#853).
+    const heards: (number | undefined)[] = [];
+    const heardOf = (c: Placed[]) =>
+      audio ? (c.at(-1) as Placed).heard.to - (c[0] as Placed).heard.from : undefined;
     let reused = 0;
     for (const [a, b] of runs) {
       const from = (clips[a] as Placed).at;
@@ -227,6 +200,7 @@ export async function segmented(
       const file = join(cache, `${key}.mkv`);
       files.push(file);
       counts.push(frames);
+      heards.push(heardOf(part));
       if (hit(file)) {
         reused++;
         encoded((from + frames) / fps);
@@ -262,7 +236,7 @@ export async function segmented(
           `render clips ${a + 1}-${b} of ${named}`,
           (s) => encoded(from / fps + s),
         );
-        const why = await check(tmp, frames, fps, audio);
+        const why = await check(tmp, frames, fps, heards.at(-1));
         if (why) {
           console.error(
             `clips ${a + 1}-${b} of ${named} came out wrong (${why}): rendering in one pass`,
@@ -292,10 +266,10 @@ export async function segmented(
     // The converted copies aren't needed now, and a long edit's can come to hundreds of MB.
     for (const f of ready) if (!files.includes(f)) rmSync(f, { force: true });
     // Each was checked when it was made, so a wrong one was changed in the cache since.
-    if (await check(joined, framesOf(clips), fps, audio)) {
+    if (await check(joined, framesOf(clips), fps, heardOf(clips))) {
       const damaged: string[] = [];
       for (const [i, file] of files.entries()) {
-        if (!(await check(file, counts[i] as number, fps, audio))) continue;
+        if (!(await check(file, counts[i] as number, fps, heards[i]))) continue;
         rmSync(file, { force: true });
         damaged.push(file);
       }

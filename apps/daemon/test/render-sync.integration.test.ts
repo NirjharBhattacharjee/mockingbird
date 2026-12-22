@@ -9,6 +9,7 @@ import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { timeline } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
+import { misfit } from "../src/render/misfit.ts";
 import { place } from "../src/render/place.ts";
 import { renderProject } from "../src/render/project.ts";
 import { segmented } from "../src/render/segmented.ts";
@@ -100,12 +101,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       );
     };
 
+    /** Each of `file`'s frames' mean brightness, 0 to 255. */
+    const means = (file: string) => {
+      const gray = ["-vf", "scale=1:1:flags=area,format=gray", "-fps_mode", "passthrough"];
+      return [...ffmpeg("-i", file, ...gray, "-f", "rawvideo", "-")];
+    };
+
     /** How far `file` is from `clips`' timeline, in frames: its lengths, and the worst of its cuts. */
     const off = (file: string, clips: Clip[], fps: number) => {
-      const mean = "scale=1:1:flags=area,format=gray";
-      const bright = [
-        ...ffmpeg("-i", file, "-vf", mean, "-fps_mode", "passthrough", "-f", "rawvideo", "-"),
-      ].map((v) => v > 128);
+      const bright = means(file).map((v) => v > 128);
       const heard = loud(file);
       const { starts, length } = timeline(clips);
       /** How far from `t` the nearest change to `on` is, in seconds. */
@@ -132,19 +136,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
 
     /** Each stretch of frames of one brightness: dark, bright, or white. */
     const shown = (out: string) => {
-      const mean = "scale=1:1:flags=area,format=gray";
       const runs: [string, number][] = [];
-      for (const v of ffmpeg(
-        "-i",
-        out,
-        "-vf",
-        mean,
-        "-fps_mode",
-        "passthrough",
-        "-f",
-        "rawvideo",
-        "-",
-      )) {
+      for (const v of means(out)) {
         const name = v < 100 ? "dark" : v < 230 ? "bright" : "white";
         const last = runs.at(-1);
         if (last?.[0] === name) last[1]++;
@@ -185,6 +178,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         expect({ way, sound: sound <= 0.75, was: sound }).toMatchObject({ way, sound: true });
         for (const end of ends) expect(end).toBeLessThan(1);
       }
+    };
+
+    /** Drawn once and kept: a second cached render of `clips` reuses every segment. */
+    const reusesAll = async (file: string, clips: Clip[], fps: number) => {
+      const out = join(dir, "again.mp4");
+      rmSync(out, { force: true });
+      const said = await render(file, clips, { cache: true, draft: true, fps, out });
+      const [, used, of] = said.match(/(\d+) of (\d+) segments reused/) ?? [];
+      expect([used, Number(of) > 0]).toEqual([of, true]);
     };
 
     test("60 clips of any length, cut plain and with a fade, and 120 in batches", async () => {
@@ -244,14 +246,39 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       for (const fps of [30, 29.97]) {
         const file = source(fps === 30 ? "30" : "30000/1001", false, 20);
         await check(file, clips, fps);
-        // Drawn once and kept: the second render reuses every segment.
-        const out = join(dir, "again.mp4");
-        rmSync(out, { force: true });
-        const said = await render(file, clips, { cache: true, draft: true, fps, out });
-        const [, used, of] = said.match(/(\d+) of (\d+) segments reused/) ?? [];
-        expect([used, Number(of) > 0]).toEqual([of, true]);
+        await reusesAll(file, clips, fps);
       }
     }, 60_000);
+
+    test("an L cut on the last clip, into a fade and at a batch's edge, is cached (#853)", async () => {
+      const file = source("30");
+      const tail = (c: Clip, more: number) => ({ ...c, sound: { from: c.from, to: c.to + more } });
+      const edits: Clip[][] = [
+        [{ from: 1, to: 3 }, tail({ from: 16, to: 18 }, 0.4)],
+        // The first's sound runs on under the fade, and the second's past the end.
+        [tail({ from: 1, to: 3 }, 0.3), tail({ from: 16, to: 18, ...fade }, 0.4)],
+        // A segment holds 100 clips at most: the 100th's tail ends where the 101st starts.
+        words(101).map((c, i) => (i === 99 || i === 100 ? tail(c, 0.2) : c)),
+      ];
+      const home = process.env.MOCKINGBIRD_HOME;
+      try {
+        for (const [k, clips] of edits.entries()) {
+          process.env.MOCKINGBIRD_HOME = join(dir, `lcut-home-${k}`);
+          await check(file, clips, 30);
+          await reusesAll(file, clips, 30);
+        }
+        // The first edit's one segment: 120 frames, and 132 of sound, 12 of them the L cut's. A
+        // segment that isn't what it should be is still caught.
+        const cache = join(dir, "lcut-home-0", "cache", "segments");
+        const [one] = readdirSync(cache).filter((f) => f.endsWith(".mkv"));
+        const segment = join(cache, one as string);
+        expect(await misfit(segment, 120, 30, 132)).toBeUndefined();
+        expect(await misfit(segment, 120, 30, 120)).toBe("it has 4.400 s of sound, not 4.000");
+        expect(await misfit(segment, 121, 30, 132)).toBe("it has 120 frames, not 121");
+      } finally {
+        process.env.MOCKINGBIRD_HOME = home;
+      }
+    }, 120_000);
 
     test("24, 25 and 29.97 a second, speeds, J and L cuts and fades", async () => {
       for (const [rate, fps] of [
