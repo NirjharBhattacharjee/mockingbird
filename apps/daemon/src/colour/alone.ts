@@ -39,6 +39,7 @@ export async function gradeAlone(clip: Source, base: Grade, film: Film, strength
     const settings = scaleBalance(r.settings, base, strength);
     return {
       effect: effect({ ...base, ...settings }),
+      film,
       settings,
       footage: footageWords(r.footage),
       ...(r.skipped.length ? { held_back: r.skipped } : {}),

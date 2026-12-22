@@ -100,7 +100,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     expect(film.effect.look).toBeUndefined();
     expect(film.after.length).toBeGreaterThan(3);
     const out = await run({ film: "off" });
-    expect(out.effect.name).toBe("grade");
+    expect(out).toMatchObject({ film: "off", effect: { name: "grade" } });
     expect(out.effect.temperature).toBeLessThan(0);
     expect(out.footage).toStartWith("footage: Rec.709");
     const total = (words: string[]) => Number(words.at(-1)?.split(" ").at(-1));

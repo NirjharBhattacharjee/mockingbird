@@ -133,16 +133,22 @@ hand it the right one:
 stretch of the scene that shows the people in it. It reads up to 30 frames and
 fits a tone curve, white balance, split tone and saturation to this picture,
 aimed at where finished films put blacks, skin, lamplight and leaves. The
-answer's `effect` is the clip's whole new `grade`. `film` picks which films
-it aims at. It takes a few seconds a clip, so trying all three and comparing the
-stills is cheap; two moods in one video show at the cut:
+answer's `effect` is the clip's whole new `grade`: it keeps `base`'s input,
+exposure, `temperature`, `tint` and finishing, and replaces the rest. If the
+person set a curve, wheels, a LUT or a look on this clip by hand, ask before
+you replace it. The answer names the `film` it used; with no `film` in it,
+the installed engine is older than this page and only balanced the clip.
+
+`film` picks which films it aims at. It takes a few seconds a clip, so trying
+all three and comparing the stills is cheap; two moods in one video show at
+the cut:
 
 | `film` | Measured on | Looks like | Could suit |
 |---|---|---|---|
 | `natural` (default) | Tears of Steel | real light, soft highlights, blacks just off zero | nearly everything: talking heads, vlogs, travel, interviews, product films |
 | `moody` | Valkaama | low key, thin colour, a breath of green | night, drama, a quiet or tense story |
 | `crisp` | Pioneer One | true black, clean neutrals, a bright top | documentary, news, tech, winter |
-| `off` | | only a neutral white balance, black point and exposure | a shot you'll grade by hand |
+| `off` | | a plain balance added to `base`: white balance, black point, exposure, saturation, skin's hue | a shot you'll grade by hand |
 
 **Look at it.** `scopes` with the new `grade`, then a full-size still before
 and after (`frames` on a few rendered seconds). Numbers don't see these:
@@ -156,8 +162,10 @@ and after (`frames` on a few rendered seconds). Numbers don't see these:
 
 - Too much: run it again with the same `base` and `strength` 0.6 to 0.8. It
   goes back toward the ungraded clip, not toward an older grade.
-- A brand colour or a product has to be exact: `strength` 0.5, or `film: off`.
-  Film pulls a deep red toward tomato and a blue toward azure.
+- A brand colour or a product has to be exact: no fit promises that. Film
+  pulls a deep red toward tomato and a blue toward azure, `strength` 0.5
+  about half as far, and `film: off` moves colours too. Compare a still with
+  the original, and grade that shot by hand if it's out.
 - A face still pink: `temperature` +5, or `tint` −5. Orange: the other way.
   A hue curve on skin (`hueHue`) cuts the face out of its picture and
   leaves an edge.

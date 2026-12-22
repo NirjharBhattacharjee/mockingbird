@@ -11,6 +11,7 @@
  */
 import { gradePixel } from "./bake.ts";
 import { some } from "./balance.ts";
+import { luma } from "./colour.ts";
 import { type FilmRead, pick, readFilm, type Tint } from "./film-read.ts";
 import { correction, FINISH_KEYS, GRADE_DEFAULTS, type Grade, type Samples } from "./index.ts";
 import type { V3 } from "./inputs.ts";
@@ -145,6 +146,18 @@ const leaves = (r: FilmRead) =>
     ? ""
     : `0.2/0.5 0.3/${round(0.5 - 0.1 * trees(r))} 0.4/${round(0.5 - 0.13 * trees(r))} 0.52/0.5`;
 
+/**
+ * A `temperature` and `tint` as each channel's gain: on Rec.709 the same
+ * change to the picture. The fit writes these and leaves the two sliders as
+ * `base` has them. Written there, the next fit would read its own balance as
+ * a fault someone had fixed, and add to it.
+ */
+function balanceGains(temperature: number, tint: number) {
+  const k: V3 = [2 ** (temperature / 200), 2 ** (-tint / 200), 2 ** (-temperature / 200)];
+  const [gainR, gainG, gainB] = k.map((v) => round((v / luma(k)) ** (1 / 2.4))) as V3;
+  return { gainR, gainG, gainB };
+}
+
 export type FilmResult = {
   /** The whole new grade: the clip's `base` with the film's settings over it. */
   grade: Grade;
@@ -155,9 +168,9 @@ export type FilmResult = {
 
 /**
  * A film grade for `s`, its frames as they are. `base` is read as a
- * reference match reads it: its input, exposure, temperature and tint are
- * the start, its finishing is kept, and the rest is fitted again, so
- * grading twice doesn't grade the grade. `strength` goes from that start,
+ * reference match reads it: its input, exposure, temperature, tint and
+ * finishing are kept and the rest is fitted again, so grading twice doesn't
+ * grade the grade. `strength` goes from that start,
  * not from `base`, to the film grade: a clip that already has one, run again
  * at 0.6, gets less of it.
  */
@@ -192,6 +205,8 @@ export function filmGrade(
     lumaSat: LUMA_SAT,
     hueSat: leaves(before),
   };
+  // The white balance the fit adds to the base's.
+  let [temperature, tint] = [0, 0];
   // The curve's points: the source's percentiles, taken to the aims.
   const xs = before.q.map((v) => clamp(v, 0.004, 0.996));
   const ys = [...aims.q];
@@ -206,12 +221,13 @@ export function filmGrade(
       pink = clamp(pink + (0.6 * (aims.skin.hue - r.skin.hue)) / 25, -0.5 * sure, sure);
       aims = filmAims(before, mood, pink);
     }
-    // White balance, in light: temperature 1 moves a mid grey about 0.09 in b, tint 1 about 0.09 in a.
+    // Temperature 1 moves a mid grey about 0.09 in b, tint 1 about 0.09 in a.
     if (r.mids && aims.mids) {
       const [da, db] = [aims.mids[0] - r.mids[0], aims.mids[1] - r.mids[1]];
       const move = (v: number, d: number) => round(clamp(v + step * d, -90, 90), 1);
-      g.temperature = move(g.temperature, db * 8);
-      g.tint = move(g.tint, da * 9);
+      temperature = move(temperature, db * 8);
+      tint = move(tint, da * 9);
+      Object.assign(g, balanceGains(temperature, tint));
     }
     // The wheels carry the difference between the zones.
     const wheel = (key: "shadow" | "high", now?: Tint, aim?: Tint) => {
@@ -258,8 +274,9 @@ function partOf(from: Grade, g: Grade, strength: number): Grade {
 }
 /** The numbers the fit sets. */
 const FITTED = [
-  "temperature",
-  "tint",
+  "gainR",
+  "gainG",
+  "gainB",
   "shadowA",
   "shadowB",
   "highA",

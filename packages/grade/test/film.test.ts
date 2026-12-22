@@ -162,9 +162,15 @@ describe("a film grade is fitted, not laid on", () => {
     };
     const once = filmGrade(day, base).grade;
     expect(once).toMatchObject({ exposure: 0.4, grain: 0.2, contrast: 1, look: "" });
-    const again = filmGrade(day, once).grade;
-    const [a, b] = [look(once, LIGHT), look(again, LIGHT)];
-    expect(Math.abs(luma(a) - luma(b))).toBeLessThan(0.02);
+    // Exactly nothing: the fit's own white balance isn't in the settings it starts from.
+    expect(filmGrade(day, once).grade).toEqual(once);
+  });
+
+  test("the base's own white balance is kept, and the fit's goes in the gains", () => {
+    const base: Grade = { ...GRADE_DEFAULTS, temperature: -20, tint: 5 };
+    const { grade } = filmGrade(day, base);
+    expect(grade).toMatchObject({ temperature: -20, tint: 5 });
+    expect([grade.gainR, grade.gainG, grade.gainB]).not.toEqual([1, 1, 1]);
   });
 
   test("log footage read through its input is graded like the same shot in Rec.709", () => {

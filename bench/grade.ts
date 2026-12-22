@@ -166,7 +166,7 @@ const FAULTS: Record<string, (c: V3) => V3> = {
 const asked = process.argv.slice(2);
 const why = asked.includes("--why");
 const names = asked.filter((a) => a !== "--why");
-const unknown = names.filter((n) => !METHODS[n]);
+const unknown = names.filter((n) => !Object.hasOwn(METHODS, n));
 if (unknown.length) {
   console.error(`No method ${unknown.join(", ")}. There's ${Object.keys(METHODS).join("; ")}.`);
   process.exit(2);

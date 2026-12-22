@@ -47,8 +47,11 @@ Valkaama (blacks at 0.015, mids at 0.8, chroma at 0.78, a little green),
    dark in it (only sky, a white wall) keeps its tones, and a face keeps its
    lightness, a dark one above all.
 3. **Fit** (`filmGrade`). Eight rounds of grading the frames with
-   `gradePixel`, measuring, and moving each setting: `curve`, `temperature`,
-   `tint`, the shadow and highlight wheels, `saturation`. `lumaSat` thins
+   `gradePixel`, measuring, and moving each setting: `curve`, `gainR/G/B`
+   (white balance), the shadow and highlight wheels, `saturation`.
+   `temperature` and `tint` stay as `base` has them: the fix a person made,
+   and what the next fit starts from. So grading a graded clip gives the
+   same grade. `lumaSat` thins
    colour in the highlights and the blacks, and leaves get a broad `hueSat`
    dip.
 
@@ -123,8 +126,9 @@ the same number of checks as separate ones.
 - **Exact colours.** Film moves vivid colours. Tears of Steel's colourist
   turned blues 25° toward cyan and reds 21° toward orange (medians, OkLCh
   hue); the film grade moves each about 9°, so a crimson robe comes out a
-  little tomato and a royal blue suit a little azure. For a product or a
-  brand, use `strength` or `film: "off"`.
+  little tomato and a royal blue suit a little azure. A lower `strength`
+  moves them less, and `film: "off"` moves colours too: for a product or a
+  brand, compare a still with the original.
 - **Shots mostly of neon effects** are left out: the ungraded frame has
   little in common with the finished one.
 
@@ -145,8 +149,8 @@ None of it is in the repo; the bench fetches about 330 MB once into
 | Footage | Used for | Licence |
 |---|---|---|
 | Tears of Steel, ungraded and finished frames ([media.xiph.org](https://media.xiph.org/tearsofsteel/)) | the aims, the bench | CC-BY 3.0, (CC) Blender Foundation, mango.blender.org |
-| Valkaama | `moody`'s numbers | CC BY-SA 4.0 |
-| Pioneer One | `crisp`'s numbers | CC BY-SA 4.0 |
+| [Valkaama](http://www.valkaama.com/), Tim Baumann | `moody`'s numbers | CC BY-SA 3.0 |
+| [Pioneer One](https://en.wikipedia.org/wiki/Pioneer_One), episode 1 | `crisp`'s numbers | CC BY-NC-SA. Measured only: no frame of it is in the repo or fetched by the bench |
 
 `bench/grade-shots.json` lists each shot's files, its frame in the finished
 film and the faces in it, boxed by hand: finding skin by colour takes warm
