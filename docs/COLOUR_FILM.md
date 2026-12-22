@@ -150,7 +150,7 @@ None of it is in the repo; the bench fetches about 330 MB once into
 |---|---|---|
 | Tears of Steel, ungraded and finished frames ([media.xiph.org](https://media.xiph.org/tearsofsteel/)) | the aims, the bench | CC-BY 3.0, (CC) Blender Foundation, mango.blender.org |
 | [Valkaama](http://www.valkaama.com/), Tim Baumann | `moody`'s numbers | CC BY-SA 3.0 |
-| [Pioneer One](https://en.wikipedia.org/wiki/Pioneer_One), episode 1 | `crisp`'s numbers | CC BY-NC-SA. Measured only: no frame of it is in the repo or fetched by the bench |
+| [Pioneer One](https://web.archive.org/web/20111230205446/http://www.pioneerone.tv/), episode 1 | `crisp`'s numbers | CC BY-NC-SA 3.0. Measured only: no frame of it is in the repo or fetched by the bench |
 
 `bench/grade-shots.json` lists each shot's files, its frame in the finished
 film and the faces in it, boxed by hand: finding skin by colour takes warm

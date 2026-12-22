@@ -135,8 +135,8 @@ fits a tone curve, white balance, split tone and saturation to this picture,
 aimed at where finished films put blacks, skin, lamplight and leaves. The
 answer's `effect` is the clip's whole new `grade`: it keeps `base`'s input,
 exposure, `temperature`, `tint` and finishing, and replaces the rest. If the
-person set a curve, wheels, a LUT or a look on this clip by hand, ask before
-you replace it. The answer names the `film` it used; with no `film` in it,
+person set any of the rest by hand (a curve, wheels, saturation, a LUT, a
+look), ask before you replace it. The answer names the `film` it used; with no `film` in it,
 the installed engine is older than this page and only balanced the clip.
 
 `film` picks which films it aims at. It takes a few seconds a clip, so trying
