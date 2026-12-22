@@ -15,7 +15,7 @@
  * fetched once into `MOCKINGBIRD_BENCH_COLOUR` (default
  * `~/.cache/mockingbird-bench/colour`).
  *
- * `bun run bench:grade film balance` runs those methods and nothing else;
+ * `bun run bench:grade film auto-balance` runs those methods and nothing else;
  * `--why` lists every check they fail.
  */
 // bench/ isn't a workspace, so the packages are imported by path.
@@ -39,7 +39,7 @@ const [W, H] = [240, 100];
 const EVERY = 5;
 
 type Shot = { exr: string; frame: number; faces?: [number, number, number, number][] };
-type Pair = { id: string; light: Float32Array; film: V3[]; face: (i: number) => boolean };
+type Pair = { id: string; light: Float32Array; film: V3[]; face: (i: number) => number };
 
 // ── The footage ──
 async function fetched(url: string, file: string): Promise<string> {
@@ -84,15 +84,15 @@ async function pair(id: string, s: Shot): Promise<Pair> {
   const face = camera(light).map((c, i) => {
     const [x, y] = [i % W, Math.floor(i / W)];
     const [, chroma, hue] = toLch(displayToOklab(c));
-    return (
-      (s.faces ?? []).some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b) &&
+    const skin =
       chroma > 0.015 &&
       chroma < 0.18 &&
       (hue < 95 || hue > 350) &&
-      Math.abs(luma(c) - 0.515) < 0.435
-    );
+      Math.abs(luma(c) - 0.515) < 0.435;
+    const box = (s.faces ?? []).findIndex(([l, t, r, b]) => x >= l && x < r && y >= t && y < b);
+    return skin ? box + 1 : 0;
   });
-  return { id, light, film, face: (i) => face[i] === true };
+  return { id, light, film, face: (i) => face[i] ?? 0 };
 }
 
 const px = (a: ArrayLike<number>, i: number) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]] as V3;

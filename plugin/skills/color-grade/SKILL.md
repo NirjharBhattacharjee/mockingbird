@@ -154,7 +154,8 @@ and after (`frames` on a few rendered seconds). Numbers don't see these:
 
 **Change it by hand** when something's off, one setting at a time:
 
-- Too much: `strength` 0.6 to 0.8 and run it again.
+- Too much: run it again with the same `base` and `strength` 0.6 to 0.8. It
+  goes back toward the ungraded clip, not toward an older grade.
 - A brand colour or a product has to be exact: `strength` 0.5, or `film: off`.
   Film pulls a deep red toward tomato and a blue toward azure.
 - A face still pink: `temperature` +5, or `tint` −5. Orange: the other way.

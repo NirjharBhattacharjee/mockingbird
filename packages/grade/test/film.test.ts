@@ -62,6 +62,16 @@ describe("a film grade keeps the scene (docs/COLOUR_FILM.md)", () => {
       expect((v - (steps[i] as number)) / 0.04).toBeLessThan(1.4);
   });
 
+  test.each(FILM_MOODS)("a shot with nothing dark in it stays bright (%s)", (mood) => {
+    const sky = filmGrade(
+      picture([[0.72, 0.76, 0.8], 0.6], [[0.8, 0.8, 0.8], 0.4]),
+      undefined,
+      mood,
+    );
+    expect(sky.before.q[0]).toBeGreaterThan(0.55);
+    expect(sky.after.q[3]).toBeGreaterThan(0.75 * (sky.before.q[3] as number));
+  });
+
   test("a black backdrop stays black, and what's in front of it isn't washed out", () => {
     const s = picture([grey(0.02), 0.75], [LIGHT, 0.12], [[0.2, 0.3, 0.6], 0.13]);
     const { grade } = filmGrade(s);
@@ -133,6 +143,13 @@ describe("a film grade is fitted, not laid on", () => {
     const dark = (g?: Grade) => luma(look(g as Grade, grey(0.2)));
     expect(dark(half)).toBeLessThan(dark(none));
     expect(dark(half)).toBeGreaterThan(dark(all));
+  });
+
+  test("run again at a lower strength, it takes the last grade back, not up to it", () => {
+    const full = filmGrade(day).grade;
+    const less = filmGrade(day, full, "natural", 0.4).grade;
+    const off = (g: Grade) => Math.abs(luma(look(g, grey(0.2))) - 0.2);
+    expect(off(less)).toBeLessThan(0.6 * off(full));
   });
 
   test("it starts from the base's exposure and finishing, and grading again changes nothing", () => {

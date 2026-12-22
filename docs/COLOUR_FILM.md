@@ -43,8 +43,9 @@ Valkaama (blacks at 0.015, mids at 0.8, chroma at 0.78, a little green),
    changed hue and let a cast hide among the pixels it made neutral.
 2. **Aim** (`filmAims`). The lines above, held to what the film shows. Past
    that range the scene wins: a noon sky stays bright, a black backdrop
-   stays black and doesn't wash out who's in front of it, and a face keeps
-   its lightness, a dark one above all.
+   stays black and doesn't wash out who's in front of it, a shot with nothing
+   dark in it (only sky, a white wall) keeps its tones, and a face keeps its
+   lightness, a dark one above all.
 3. **Fit** (`filmGrade`). Eight rounds of grading the frames with
    `gradePixel`, measuring, and moving each setting: `curve`, `temperature`,
    `tint`, the shadow and highlight wheels, `saturation`. `lumaSat` thins
@@ -80,7 +81,7 @@ passes under 85% on either score, or a bad grade passes both on over 25%.
 | look clean | 55% | 33% | 19% | 9.0 | contrast (21), skin (12) |
 | look punchy | 45% | 33% | 21% | 9.5 | tint of blacks and whites (16), contrast (12) |
 | look warm-film | 48% | 5% | 2% | 9.3 | blacks (32), contrast (23) |
-| look teal-orange | 48% | 38% | 19% | 9.2 | contrast (16), skin (12) |
+| look teal-orange | 48% | 38% | 19% | 9.2 | contrast (16), one face, one colour (12) |
 | look faded | 21% | 0% | 0% | 10.7 | blacks (42), contrast (41) |
 | oversaturated | 21% | 2% | 2% | 10.9 | colour density (32), tint of blacks and whites (24) |
 | crushed | 0% | 0% | 0% | 12.2 | crushing (41), blacks (41) |

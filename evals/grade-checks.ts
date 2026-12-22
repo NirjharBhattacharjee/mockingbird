@@ -32,6 +32,8 @@ const mean = (a: ArrayLike<number>) => {
   for (let i = 0; i < a.length; i++) s += a[i] as number;
   return a.length ? s / a.length : Number.NaN;
 };
+/** The fewest pixels a face is judged on. */
+const FACE_PIXELS = 40;
 const f = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : "none");
 
 /**
@@ -97,10 +99,11 @@ const centre = (lab: V3[], ix: number[]): [number, number] => {
  * in the light it was lit with: exposure and the scene's light are judged
  * against it. How well a grade repairs a fault is `recovered`'s job.
  *
- * `face` says which pixels are a face, marked by hand. Without it skin is
- * found by colour, which takes warm wood and stone for skin too.
+ * `face` says whose face a pixel is on, marked by hand: 1, 2 and so on, 0
+ * for none. Without it skin is found by colour, which takes warm wood and
+ * stone for skin too.
  */
-export function gradeChecks(before: V3[], after: V3[], face?: (i: number) => boolean): Check[] {
+export function gradeChecks(before: V3[], after: V3[], face?: (i: number) => number): Check[] {
   const [b, a] = [read(before), read(after, before)];
   const n = after.length;
   const share = (is: (i: number) => boolean) => {
@@ -131,7 +134,7 @@ export function gradeChecks(before: V3[], after: V3[], face?: (i: number) => boo
 
   // Followed from before the grade: a graded face can leave the video-skin
   // ellipse `isSkinRgb` knows, and most of the film's own do.
-  const isSkin = face ?? ((i: number) => isSkinRgb(before[i] as V3));
+  const isSkin = (i: number) => (face ? face(i) > 0 : isSkinRgb(before[i] as V3));
   const skin = before.map((_, i) => i).filter(isSkin);
   const was = skin.length / n;
   const lit = b.mids && Math.hypot(...b.mids) > 4;
@@ -150,26 +153,30 @@ export function gradeChecks(before: V3[], after: V3[], face?: (i: number) => boo
   }
 
   // One face, one colour: a look that pushes shadows one way and highlights the other cuts it in two.
-  if (face && was >= 0.01) {
+  // Each face on its own: two people differ, and one's shade against the other's light says nothing.
+  const faces = face ? Map.groupBy(skin, face) : new Map<number, number[]>();
+  const splits = [...faces.values()].flatMap((one) => {
+    if (one.length < FACE_PIXELS) return [];
     const cuts = quantiles(
-      Float64Array.from(skin, (i) => b.y[i] as number),
+      Float64Array.from(one, (i) => b.y[i] as number),
       [0.05, 0.35, 0.65, 0.95],
     ) as [number, number, number, number];
     const half = (lo: number, hi: number) =>
-      skin.filter((i) => (b.y[i] as number) >= lo && (b.y[i] as number) <= hi);
+      one.filter((i) => (b.y[i] as number) >= lo && (b.y[i] as number) <= hi);
     const [dark, light] = [half(cuts[0], cuts[1]), half(cuts[2], cuts[3])];
     const split = (lab: V3[]) => {
-      const [d, l, c] = [centre(lab, dark), centre(lab, light), centre(lab, skin)];
+      const [d, l, c] = [centre(lab, dark), centre(lab, light), centre(lab, one)];
       return Math.hypot(d[0] - l[0], d[1] - l[1]) / Math.max(0.03, Math.hypot(...c));
     };
-    const [s0, s1] = [split(b.lab), split(a.lab)];
+    return [[split(b.lab), split(a.lab)] as const];
+  });
+  if (splits.length)
     add(
       "correct",
       "one face, one colour",
-      s1 <= Math.max(0.8, 1.7 * s0),
-      `${f(s0)} to ${f(s1)} between its dark and lit sides, over its colour`,
+      splits.every(([s0, s1]) => s1 <= Math.max(0.8, 1.7 * s0)),
+      `${splits.map(([s0, s1]) => `${f(s0)} to ${f(s1)}`).join(", ")} between each face's dark and lit sides, over its colour`,
     );
-  }
 
   // Warm light carries some red with it, so the warmer the tint the more of it is allowed.
   const within = (t: [number, number] | undefined, red: number, yellow: number) =>

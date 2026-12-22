@@ -79,10 +79,13 @@ export function filmAims(r: FilmRead, mood: Mood = "natural", pink = 0): FilmRea
   // The brighter the tone the less it gives: a sky pulled down under its own clouds leaves their edges coloured.
   const top = (aim: number, most: number, was: number) =>
     Math.min(aim, Math.max(most, was * (0.94 + 0.06 * clamp((was - 0.5) / 0.4, 0, 1))), 1.35 * was);
+  // Every shot of the film has something dark in it. One with nothing, a sky or a white wall, has no blacks to bring down.
+  const dark = clamp((0.6 - q1) / 0.35, 0, 1);
+  const black = (aim: number, was: number) => was + dark * (Math.min(aim, was) - was);
   const q = [
     // Blacks come down to the film's, never up: a black backdrop stays black.
-    Math.min(q1, m.blacks?.[0] ?? Math.min(0.14, 0.037 + 0.44 * q1)),
-    Math.min(q5, m.blacks?.[1] ?? Math.min(0.2, 0.02 + 0.57 * q5)),
+    black(m.blacks?.[0] ?? Math.min(0.14, 0.037 + 0.44 * q1), q1),
+    black(m.blacks?.[1] ?? Math.min(0.2, 0.02 + 0.57 * q5), q5),
     m.mid * top(Math.max(0, 0.96 * q25 - 0.026), 0.38, q25),
     m.mid * top(Math.max(0.4 * q50, 1.16 * q50 - 0.044), 0.54, q50),
     ((m.mid + m.top) / 2) * top(0.069 + 0.98 * q75, 0.74, q75),
@@ -154,7 +157,9 @@ export type FilmResult = {
  * A film grade for `s`, its frames as they are. `base` is read as a
  * reference match reads it: its input, exposure, temperature and tint are
  * the start, its finishing is kept, and the rest is fitted again, so
- * grading twice doesn't grade the grade.
+ * grading twice doesn't grade the grade. `strength` goes from that start,
+ * not from `base`, to the film grade: a clip that already has one, run again
+ * at 0.6, gets less of it.
  */
 export function filmGrade(
   s: Samples,

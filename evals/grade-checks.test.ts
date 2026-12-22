@@ -28,7 +28,7 @@ const room: V3[] = AREAS.flatMap(([c, share], area) =>
     return c.map((v) => v * k) as V3;
   }),
 );
-const face = (i: number) => i >= 0.8 * room.length;
+const face = (i: number) => (i >= 0.8 * room.length ? 1 : 0);
 
 const LUTS = join(import.meta.dir, "../plugin/skills/color-grade/luts");
 const through = (px: V3[], g: Partial<Grade>) => {
@@ -78,8 +78,24 @@ describe("the grade checks", () => {
     }
   });
 
+  test("each face is judged on its own: one cut in two fails beside one that isn't", () => {
+    // Two people, the second in shade. Pooled, the first's shaded side falls between them and is never looked at.
+    const [lit, shade]: [V3, V3] = [
+      [0.62, 0.45, 0.4],
+      [0.3, 0.22, 0.19],
+    ];
+    const people = [lit, shade].flatMap((c) =>
+      Array.from({ length: 400 }, (_, i) => c.map((v) => v * (0.8 + (0.4 * i) / 400)) as V3),
+    );
+    const who = (i: number) => (i < 400 ? 1 : 2);
+    const turned = people.map((c, i) => (i < 200 ? ([c[0], c[1], c[2] * 1.5] as V3) : c));
+    const check = (after: V3[]) =>
+      gradeChecks(people, after, who).find((c) => c.name === "one face, one colour")?.ok;
+    expect([check(people), check(turned)]).toEqual([true, false]);
+  });
+
   test("a face check needs a face", () => {
-    const skin = gradeChecks(room, room, () => false).find((c) => c.name === "skin");
+    const skin = gradeChecks(room, room, () => 0).find((c) => c.name === "skin");
     expect(skin?.ok).toBeUndefined();
   });
 
