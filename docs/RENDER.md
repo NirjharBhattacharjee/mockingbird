@@ -88,6 +88,23 @@ and its sound is silent. A clip shorter than one frame is refused, by `render` a
 sound isn't stretched, and captions stay on the timeline's times, so at normal
 speed a word is within half a frame of its caption.
 
+**A clip that starts in a gap (#846).** A phone's or a screen recorder's video
+can go a while between two frames. `-ss` into such a gap starts at the frame
+after it, so the clip's picture played early by the gap's length while its
+sound started on time. For a source without one frame rate throughout (no
+`grid`), render reads the packets near each clip's `from` (`heldFrom` in
+`inspect/probe.ts`, eight clips at a time), half a second past the window, so
+B-frames shown inside it aren't missed. When no frame starts within a frame
+of `from`, the clip's input opens at the frame before the gap, and
+`fps=start_time=0` shows that frame until the next one is due. Before the
+source's first frame the clip opens at `from` and waits for it. After its
+last frame, where the sound runs on, `tpad` holds that frame for the clip's
+length. A source at one rate is read and rendered as before. Copying the
+picture is turned off for such a clip. A large source's draft proxy starts at
+that frame too, and render takes the proxy's answer without reading it again.
+A 100-clip draft of a 200 s screen recording took 6.0 s, against 5.3 s
+before the fix; the ffprobe calls are 0.56 s of that.
+
 **Segment cache (#165).** A project's render (`segmented` in `render/segmented.ts`) is
 cut into segments of whole clips: one ends at the first clip edge once it's
 10 s long or holds `CLIPS_PER_PASS` clips, but never where a transition

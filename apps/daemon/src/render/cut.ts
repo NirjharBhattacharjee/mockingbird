@@ -10,10 +10,10 @@ import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
-import { probe, SQUARE } from "../inspect/probe.ts";
+import { heldFrom, probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
-import { CLIPS_PER_PASS, joinBatches } from "./batch.ts";
+import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import type { Sound } from "./mix.ts";
@@ -210,6 +210,13 @@ async function renderCut(
       );
     }
   }
+  // A source without a grid of frames can have gaps; one a clip starts in is opened before it
+  // (#846). A draft's proxy was checked already: `held` is there, if only as undefined.
+  await inBatches(shaped, 8, async (c) => {
+    if (of(c).grid || "held" in c) return;
+    const held = await heldFrom(c.path ?? path, c.from, 1 / rate, of(c).zero);
+    if (held !== undefined) c.held = held;
+  });
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(

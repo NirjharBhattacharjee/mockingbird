@@ -99,7 +99,8 @@ export async function copyRender(
   if (!plan.some((q) => q.copy)) return false;
   // A copied stretch keeps its source's colour tags, and the file takes the first piece's:
   // with HDR in the edit, everything is encoded so the file is tagged BT.709.
-  if (clips.some((c) => c.sdr)) return false;
+  // A clip that opens on a frame from before a gap is drawn (#846).
+  if (clips.some((c) => c.sdr || c.held !== undefined)) return false;
   const files: string[] = plan.map((_, i) => `piece-${i}.ts`);
   // The encoded pieces, CLIPS_PER_PASS to an ffmpeg, each starting on a keyframe.
   const encoded = plan.flatMap((q, i) => (q.copy ? [] : [{ q, i }]));

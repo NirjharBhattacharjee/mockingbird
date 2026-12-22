@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { probe } from "../inspect/probe.ts";
+import { heldFrom, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { inBatches } from "./batch.ts";
@@ -22,21 +22,20 @@ const PROXY_OVER = 1080;
  */
 export async function proxied(clips: Clip[]): Promise<Clip[]> {
   // Each source probed once and each proxy made once, two clips at a time (#330).
-  const sides = new Map<string, Promise<number>>();
+  const probes = new Map<string, ReturnType<typeof probe>>();
   const made = new Map<string, Promise<void>>();
   const out: Clip[] = [];
   await inBatches(clips, 2, async (c, i) => {
     const path = c.path as string;
-    if (!sides.has(path))
-      sides.set(
-        path,
-        probe(path).then((p) => p.side),
-      );
-    if (((await sides.get(path)) ?? 0) <= PROXY_OVER) {
+    if (!probes.has(path)) probes.set(path, probe(path));
+    const p = await (probes.get(path) as ReturnType<typeof probe>);
+    if (p.side <= PROXY_OVER) {
       out[i] = c;
       return;
     }
-    const { from, to } = opened(c);
+    // With the frame from before a gap its picture starts in (#846).
+    const held = p.grid ? undefined : await heldFrom(path, c.from, 1 / p.fps, p.zero);
+    const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(path);
     const key = createHash("sha256")
       .update(JSON.stringify([1, path, size, mtimeMs, from, to]))
@@ -51,7 +50,11 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       from: r.from - from,
       to: Math.min(r.to - from, length),
     });
-    out[i] = { ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) };
+    out[i] = {
+      ...{ ...c, path: file, ...moved(c), ...(c.sound && { sound: moved(c.sound) }) },
+      // Checked here, so render doesn't read the proxy's frames again.
+      ...(!p.grid && { held: held === undefined ? undefined : held - from }),
+    };
   });
   return out;
 }

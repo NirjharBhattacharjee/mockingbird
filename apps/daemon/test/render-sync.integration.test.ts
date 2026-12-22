@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captionStyle, parseSrt } from "@mockingbird/captions";
 import { wordCaptions } from "../src/captions/cues.ts";
+import { heldFrom } from "../src/inspect/probe.ts";
 import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { timeline } from "../src/render/camera.ts";
@@ -316,6 +317,98 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await check(source("50"), words(30), 30);
       await check(source("30", true), words(30), 30);
     }, 120_000);
+
+    test("a clip of a variable-rate source that starts in a gap shows the frame from before it", async () => {
+      // Dark to 2 s, no frames from 2 to 3 s, bright to 4 s, then white with a tone.
+      const file = join(dir, "gap.mp4");
+      const lum = "if(lt(T,2),32,if(lt(T,4),160,250))";
+      ffmpeg(
+        ...["-f", "lavfi", "-i", `color=black:s=160x120:r=30:d=8,geq=lum='${lum}':cb=128:cr=128`],
+        ...["-f", "lavfi", "-i", "aevalsrc='0.4*gte(t,4)*sin(2*PI*1000*t)':d=8:s=48000"],
+        ...["-vf", "select='not(between(t,2,2.99))'", "-fps_mode", "passthrough"],
+        ...["-g", "30", "-pix_fmt", "yuv420p", "-y", file],
+      );
+      // The second is faster, and its sound starts 0.1 s early, in the gap too.
+      const two = [
+        { from: 2.5, to: 6 },
+        { from: 2.2, to: 5, speed: 1.5, sound: { from: 2.1, to: 5 } },
+      ];
+      const pair: [string, number][] = [
+        ["dark", 15],
+        ["bright", 30],
+        ["white", 60],
+        ["dark", 16],
+        ["bright", 20],
+        ["white", 20],
+      ];
+      const out = join(dir, "gap-out.mp4");
+      // 102 clips are rendered in two batches.
+      for (const [n, way] of [
+        [1, { draft: true }],
+        [1, { cache: true }],
+        [1, { cache: true, draft: true }],
+        [51, { draft: true }],
+      ] as const) {
+        rmSync(out, { force: true });
+        await render(file, Array(n).fill(two).flat(), { ...way, fps: 30, out });
+        expect(shown(out)).toEqual(Array(n).fill(pair).flat());
+        // The tone starts with the white: 1.5 s into the first clip and 1.2 s into the second.
+        const starts = loud(out).flatMap((on, i, all) => (on && !all[i - 1] ? [i / 500] : []));
+        const want = Array.from({ length: n }, (_, k) => [k * 161 + 45, k * 161 + 141]).flat();
+        expect(starts.map((s, i) => Math.abs(s - (want[i] as number) / 30) < 0.01)).toEqual(
+          want.map(() => true),
+        );
+      }
+    }, 60_000);
+
+    test("a gap at a source's start or end, and B-frames, are read right", async () => {
+      // Dark to 2 s, no frames from 2 to 3 s, bright to 4 s, white after; `vf` takes frames out.
+      const gapped = (name: string, vf: string, seconds: number, heard: number) => {
+        const file = join(dir, name);
+        const lum = "if(lt(T,2),32,if(lt(T,4),160,250))";
+        ffmpeg(
+          ...["-f", "lavfi", "-i", `color=black:s=160x120:r=30:d=${seconds},geq=lum='${lum}'`],
+          ...["-f", "lavfi", "-i", `sine=d=${heard}`, "-vf", vf, "-fps_mode", "passthrough"],
+          ...["-g", "30", "-pix_fmt", "yuv420p", "-y", file],
+        );
+        return file;
+      };
+      const out = join(dir, "edges-out.mp4");
+      const go = async (file: string, clips: Clip[], way: object) => {
+        rmSync(out, { force: true });
+        await render(file, clips, { ...way, fps: 30, out });
+        return shown(out);
+      };
+      // Sound to 8 s, picture to 5 s: the middle clip holds the last frame, and the next is on time.
+      const end = gapped("end.mp4", "select='not(between(t,2,2.99))'", 5, 8);
+      // The first frame at 0.5 s: a clip from 0.1 s waits for it.
+      const start = gapped("start.mp4", "select='gte(t,0.5)*not(between(t,2,2.99))'", 4, 4);
+      for (const way of [{ draft: true }, { cache: true }]) {
+        const ends = [
+          { from: 1, to: 2 },
+          { from: 5.5, to: 7 },
+          { from: 3, to: 4 },
+        ];
+        expect(await go(end, ends, way)).toEqual([
+          ["dark", 30],
+          ["white", 45],
+          ["bright", 30],
+        ]);
+        expect(await go(start, [{ from: 0.1, to: 3.5 }], way)).toEqual([
+          ["dark", 87],
+          ["bright", 15],
+        ]);
+      }
+      // ffprobe stops at a packet past the end in decode order, before B-frames shown inside it.
+      const bf = join(dir, "bf.mov");
+      ffmpeg(
+        ...["-f", "lavfi", "-i", "testsrc2=s=160x120:r=30:d=4", "-c:v", "libx265"],
+        ...["-x265-params", "log-level=none:bframes=4", "-pix_fmt", "yuv420p", bf],
+      );
+      const times = Array.from({ length: 30 }, (_, i) => 0.2 + i * 0.1037);
+      const held = await Promise.all(times.map((t) => heldFrom(bf, t, 1 / 30, 0)));
+      expect(held.filter((h) => h !== undefined)).toEqual([]);
+    }, 60_000);
 
     test("an insert over a cut or a clip leaves no frame of what's under it", async () => {
       const file = source("30");
