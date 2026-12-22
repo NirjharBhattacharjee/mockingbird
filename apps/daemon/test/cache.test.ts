@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -185,10 +184,12 @@ test.skipIf(!Bun.which("ffmpeg"))(
         { from: 5, to: 7.21 },
       ];
       await render.run({ path, clips, out });
-      expect(existsSync(join(dir, "home", "cache", "grids"))).toBe(false);
+      // The source's, read once like every source's (#851), and not the output's.
+      const grids = join(dir, "home", "cache", "grids");
+      expect(readdirSync(grids)).toHaveLength(1);
       // Probed in full, it would have been read: the check above isn't of nothing.
       await probe(out);
-      expect(readdirSync(join(dir, "home", "cache", "grids"))).toHaveLength(1);
+      expect(readdirSync(grids)).toHaveLength(2);
     } finally {
       if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
       else process.env.MOCKINGBIRD_HOME = saved;

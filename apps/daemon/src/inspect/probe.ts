@@ -97,15 +97,20 @@ export async function probe(
   // "30000/1001"; a still picture or an odd file says "0/0".
   const [fn, fd] = (picture?.avg_frame_rate ?? "0/0").split("/").map(Number);
   const fps = fn && fd ? Number((fn / fd).toFixed(3)) : 30;
-  // One rate throughout when ffprobe's two rates agree. A phone's often differ by a hair
-  // (30/1 against 29.998) with every frame on the 30 a second it says: that's its rate (#622).
+  // One rate throughout when every frame is on the places of the rate ffprobe says, read once
+  // per file. A phone's two rates often differ by a hair (30/1 against 29.998) with every
+  // frame on the 30 a second it says: that's its rate (#622). Agreeing rates aren't trusted:
+  // a phone can say 30/1 twice with its frames a few ms off (#851). A file the engine just
+  // wrote, probed for its length (`grid: false`), isn't read (#626).
   const [rn, rd] = (picture?.r_frame_rate ?? "0/0").split("/").map(Number);
   const said = rn && rd ? rn / rd : 0;
   const rate = !(fn && fd)
     ? 0
-    : picture?.r_frame_rate === picture?.avg_frame_rate
-      ? fn / fd
-      : grid && Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
+    : !grid
+      ? picture?.r_frame_rate === picture?.avg_frame_rate
+        ? fn / fd
+        : 0
+      : Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
         ? said
         : 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
@@ -137,15 +142,18 @@ export function scopeFilters(toSdr?: string, grade?: string): { grade?: string; 
 
 /**
  * Whether `times` (a picture's frames, in seconds) are one to each place of
- * a steady `rate`, none missing and none more than a quarter of a frame off
- * it. ffmpeg's fps filter then keeps the same frames as from a file exactly
- * at that rate, and a clip of it can be cut in pieces (#622). A frame
- * missing where a piece starts moves every frame after it.
+ * a steady `rate`, none missing and none more than a millisecond off it, as
+ * timestamps in milliseconds put them. ffmpeg's fps filter then keeps the
+ * same frames as from a file exactly at that rate, and a clip of it can be
+ * cut in pieces (#622). A frame missing where a piece starts moves every
+ * frame after it. A phone's frames a tick of 1/600 s either side of their
+ * places aren't on it: the frame on screen at a time can be the one before
+ * the place's (#851).
  */
 export function onRate(times: number[], rate: number): boolean {
   const sorted = times.toSorted((a, b) => a - b);
   const first = sorted[0] ?? 0;
-  return sorted.length > 1 && sorted.every((t, i) => Math.abs((t - first) * rate - i) < 0.25);
+  return sorted.length > 1 && sorted.every((t, i) => Math.abs(t - first - i / rate) < 1e-3);
 }
 
 /**
@@ -154,7 +162,7 @@ export function onRate(times: number[], rate: number): boolean {
  */
 async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   const { size, mtimeMs } = statSync(path);
-  const key = createHash("sha256").update(JSON.stringify([path, size, mtimeMs, rate]));
+  const key = createHash("sha256").update(JSON.stringify([2, path, size, mtimeMs, rate]));
   const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
   try {
     const kept = readFileSync(file, "utf8") === "1";
@@ -181,22 +189,21 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   return on;
 }
 
+/** A frame that starts this little after a time is on screen at it: its timestamp was rounded. */
+export const ON_TIME = 1e-4;
+
 /**
- * Where to open `path` for the frame on screen at `t` (seconds as `-ss`
- * counts them), when `t` falls in a gap of at least `gap` seconds between two
- * frames, as in a phone's or a screen recorder's variable-rate video. `-ss`
- * into a gap starts at the frame after it, and the clip's picture plays early
- * by the gap (#846). `t` itself before the first frame, so the clip waits
- * for it. Undefined if a frame starts within `gap` of `t`. Reads only the
- * packets near `t`, from further back each time until one is before it.
+ * When the frame on screen at `t` (seconds as `-ss` counts them) starts, in
+ * `path`'s picture: the last frame at or before `t`, or the first if `t` is
+ * before it. For a source without a grid, whose frames are off the places of
+ * one rate: a phone's, a few milliseconds either side, or a screen
+ * recorder's, with gaps. `-ss t` starts at the first frame at or after `t`,
+ * so render opens the clip at this frame instead and times every frame from
+ * it (#846, #851). Undefined if no frame starts before `t` + 0.5 s. Reads only
+ * the packets near `t`, from further back each time until one is before it.
  * `zero` is the file's start time, as probe gives it.
  */
-export async function heldFrom(
-  path: string,
-  t: number,
-  gap: number,
-  zero: number,
-): Promise<number | undefined> {
+export async function heldFrom(path: string, t: number, zero: number): Promise<number | undefined> {
   for (let back = 1; ; back *= 4) {
     const from = Math.max(0, t - back);
     // ffprobe stops at the first packet past the end in decode order, before
@@ -204,7 +211,7 @@ export async function heldFrom(
     const proc = spawn(
       [
         ...["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time"],
-        ...["-read_intervals", `${zero + from}%${zero + t + gap + 0.5}`, "-of", "json", path],
+        ...["-read_intervals", `${zero + from}%${zero + t + 0.5}`, "-of", "json", path],
       ],
       { stderr: "ignore" },
     );
@@ -213,10 +220,8 @@ export async function heldFrom(
     const times: number[] = packets
       .map((p: { pts_time?: string }) => Number(p.pts_time) - zero)
       .filter(Number.isFinite);
-    if (times.some((s) => s >= t - 1e-6 && s < t + gap)) return undefined;
-    const before = times.filter((s) => s < t);
-    // A millisecond early, so -ss doesn't drop it for a rounding.
-    if (before.length) return Math.max(0, Math.max(...before) - 1e-3);
-    if (!from) return t;
+    const before = times.filter((s) => s <= t + ON_TIME);
+    if (before.length) return Math.max(...before);
+    if (!from) return times.length ? Math.min(...times) : undefined;
   }
 }
