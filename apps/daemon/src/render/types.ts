@@ -22,7 +22,7 @@ export type Clip = {
   sound?: { from: number; to: number };
   /** From the effects catalog (#197), on its picture and its sound. */
   effects?: Effect[];
-  /** Set by render, never given: where its input opens when `from` is in a gap of a variable-rate source, so the frame from before the gap is shown (#846). */
+  /** Set by render, never given: when the frame on screen at `from` starts, in a source without a grid (#846, #851). Its input opens there, and each frame is timed from it. */
   held?: number;
 };
 

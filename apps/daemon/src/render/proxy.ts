@@ -33,16 +33,16 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       out[i] = c;
       return;
     }
-    // With the frame from before a gap its picture starts in (#846).
-    const held = p.grid ? undefined : await heldFrom(path, c.from, 1 / p.fps, p.zero);
+    // From the frame on screen at its start, off a grid (#846, #851).
+    const held = p.grid ? undefined : await heldFrom(path, c.from, p.zero);
     const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(path);
     const key = createHash("sha256")
-      .update(JSON.stringify([1, path, size, mtimeMs, from, to]))
+      .update(JSON.stringify([p.grid ? 1 : 2, path, size, mtimeMs, from, to]))
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
-    if (!made.has(file)) made.set(file, makeProxy(path, from, to, file));
+    if (!made.has(file)) made.set(file, makeProxy(path, from, to, file, !p.grid));
     await made.get(file);
     // The proxy starts where the clip's input opened, and can end a frame short of it.
     const length = (await probe(file)).seconds;
@@ -59,8 +59,12 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
   return out;
 }
 
-/** A 720-line H.264 proxy of `path` from `from` to `to` seconds at `file`, unless one is there. */
-async function makeProxy(path: string, from: number, to: number, file: string) {
+/**
+ * A 720-line H.264 proxy of `path` from `from` to `to` seconds at `file`, unless one is there.
+ * Off a grid, each frame keeps its time to the source's tick: on the output rate's, a frame a
+ * few milliseconds after its place would move to it (#851).
+ */
+async function makeProxy(path: string, from: number, to: number, file: string, off: boolean) {
   if (hit(file)) return;
   mkdirSync(dirname(file), { recursive: true });
   // One per attempt: another call may be making the same proxy, and cancelling this one removes it.
@@ -77,6 +81,7 @@ async function makeProxy(path: string, from: number, to: number, file: string) {
           "-vf",
           "scale='if(lt(iw,ih),720,-2)':'if(lt(iw,ih),-2,720)'",
         ],
+        ...(off ? ["-fps_mode", "passthrough", "-enc_time_base", "demux"] : []),
         ...["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "15"],
         ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", temp],
       ],

@@ -88,22 +88,30 @@ and its sound is silent. A clip shorter than one frame is refused, by `render` a
 sound isn't stretched, and captions stay on the timeline's times, so at normal
 speed a word is within half a frame of its caption.
 
-**A clip that starts in a gap (#846).** A phone's or a screen recorder's video
-can go a while between two frames. `-ss` into such a gap starts at the frame
-after it, so the clip's picture played early by the gap's length while its
-sound started on time. For a source without one frame rate throughout (no
+**A clip of a source off a grid (#846, #851).** A phone's video puts each
+frame a few milliseconds either side of its place, and a screen recorder's
+can go a while between two frames. `-ss` starts at the first frame at or
+after a clip's `from`, and the clip was timed from that frame: into a gap,
+its picture played early by the gap's length while its sound started on
+time, and on a phone's video a frame stamped a tick after its place was
+shown a frame early. So for a source without one frame rate throughout (no
 `grid`), render reads the packets near each clip's `from` (`heldFrom` in
-`inspect/probe.ts`, eight clips at a time), half a second past the window, so
-B-frames shown inside it aren't missed. When no frame starts within a frame
-of `from`, the clip's input opens at the frame before the gap, and
-`fps=start_time=0` shows that frame until the next one is due. Before the
-source's first frame the clip opens at `from` and waits for it. After its
-last frame, where the sound runs on, `tpad` holds that frame for the clip's
-length. A source at one rate is read and rendered as before. Copying the
-picture is turned off for such a clip. A large source's draft proxy starts at
-that frame too, and render takes the proxy's answer without reading it again.
-A 100-clip draft of a 200 s screen recording took 6.0 s, against 5.3 s
-before the fix; the ffprobe calls are 0.56 s of that.
+`inspect/probe.ts`, eight clips at a time), half a second past the window,
+so B-frames shown inside it aren't missed, and opens the clip at the frame
+on screen at `from`: the last one at or before it, 0.1 ms after counting as
+on it, since timestamps are rounded. The graph times every frame from that
+one to the microsecond (`settb=AVTB`), and `fps=start_time=0:round=up` shows
+each from its own time until the next one's, as a player would. Before the
+source's first frame the clip waits for it. After its last frame, where the
+sound runs on, `tpad` holds that frame for the clip's length. A source at
+one rate is read and rendered as before. Copying the picture is turned off
+for such a clip. A large source's draft proxy starts at that frame too and
+keeps every frame's time to the source's tick (`-enc_time_base demux`), and
+render takes the proxy's answer without reading it again. On an
+iPhone-style test file (HEVC with B-frames, a 600 timescale, frames up to
+4 ms off), 86 of 110 frames of four clips were a frame off before #851, in
+every kind of render, and none after. A 100-clip draft of a 2-minute
+1080p one took 49.4 s, against 49.2 s before (median of four).
 
 **Segment cache (#165).** A project's render (`segmented` in `render/segmented.ts`) is
 cut into segments of whole clips: one ends at the first clip edge once it's
@@ -134,7 +142,7 @@ frame nearest its start up to the one nearest its end. `onFrames` in
 rounded time can't move it to the next one (#835). The sounds are then mixed under the joined speech, and the
 loudness is levelled over the whole video, as before. A project with nothing
 drawn over it and every clip as recorded keeps #166's stream copy instead,
-since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim of whole frames renders only that clip's segment again (one of part of a frame moves where later cuts round, and in a simulated 60-clip edit redrew 7 to 10 of 24 segments, #837); on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and the pieces' frames add up to the clip's, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says, a tick of its 1/600 s clock off at most: `probe` reads such a file's frame times once (kept in `cache/grids/`), and if every one is within a quarter frame of its place, one to a place, none missing, its rate is 30 and it's cut too (#622). A file the engine just wrote, probed only for its length, isn't read (#626). One missing frame where a piece starts moves every frame after it, so a screen recording, which drops frames when nothing moves, renders whole. Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
+since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim of whole frames renders only that clip's segment again (one of part of a frame moves where later cuts round, and in a simulated 60-clip edit redrew 7 to 10 of 24 segments, #837); on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and the pieces' frames add up to the clip's, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says, `probe` reads such a file's frame times once (kept in `cache/grids/`), and if every one is within a millisecond of its place (timestamps in milliseconds are), one to a place, none missing, its rate is 30 and it's cut too (#622). One a tick of its 1/600 s clock off isn't: the frame on screen at a cut can be the one before (#851). A file the engine just wrote, probed only for its length, isn't read (#626). One missing frame where a piece starts moves every frame after it, so a screen recording, which drops frames when nothing moves, renders whole. Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
 
 Measured on a loaded M3 (load 5 to 10) with the v2 edit (96 clips, 389 s
 of 1080p60) and four texts:

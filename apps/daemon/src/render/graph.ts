@@ -4,7 +4,7 @@ import { CAPTIONS_Y } from "../captions/style.ts";
 import type { Ctx, Effect } from "../effects/catalog.ts";
 import { effectFilters, masked, pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
-import { even, quoted, SQUARE } from "../inspect/probe.ts";
+import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
 import { fill, frame, moving, num, onFrames, opened } from "./camera.ts";
 import { mixGraph, type Sound } from "./mix.ts";
@@ -116,12 +116,14 @@ export function renderGraph(
     const start = clip.from - opened(clip).from;
     const late = start + clip.to - clip.from - 1e-3;
     const select = `select='eq(n,0)+lt(t,${num(late)})',`;
-    // One that starts in a gap shows the frame from before it, then each on its time (#846).
+    // Off a grid, its first frame is the one on screen at `from` (a J cut's sound opens the input
+    // sooner), then each is shown from its own time, to the microsecond, until the next (#846,
+    // #851). Held for the clip's length: one that starts after the source's last frame has only that one.
+    const first = clip.held === undefined ? 0 : Math.max(0, clip.held - 1e-3 - opened(clip).from);
     const cut =
       clip.held === undefined
         ? `${num(start) !== "0" ? `trim=start=${num(start)},` : ""}${select}setpts=PTS-STARTPTS${speed},`
-        : // Held for the clip's length: one that starts after the source's last frame has only that one.
-          `${select}tpad=stop_mode=clone:stop_duration=${num(late)},setpts=PTS-${num(start)}/TB${speed},fps=${fps}:start_time=0,`;
+        : `${num(first) !== "0" ? `trim=start=${num(first)},` : ""}${select}tpad=stop_mode=clone:stop_duration=${num(late)},settb=AVTB,setpts=PTS-STARTPTS-(${num(clip.from - clip.held + ON_TIME)})/TB${speed},fps=${fps}:start_time=0:round=up,`;
     const [width, height] = size.split("x").map(Number) as [number, number];
     const ctx = { width, height, fps, length: clip.frames / fps, speed: clip.speed ?? 1 };
     const fx = effectFilters(clip.effects, { ...ctx, tag: `c${i}` });

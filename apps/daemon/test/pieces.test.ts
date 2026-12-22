@@ -54,11 +54,18 @@ test("the last piece takes the frames left of the clip's, and the first makes up
   expect(cut<Span>([{ from: 0.036, to: 30 }])[0]?.hush).toBeCloseTo(0.016, 6);
 });
 
-test("a picture on a steady rate but for a tick here and there is on it; one with a frame missing isn't (#622)", () => {
+test("a picture on a steady rate to the millisecond is on it; one with a frame missing or a tick off isn't (#622, #851)", () => {
   const at30 = Array.from({ length: 300 }, (_, i) => i / 30);
-  // A phone's: some frames 1/600 s late, a few more, in packet order.
-  const late = at30.map((t, i) => (i % 5 < 2 ? t + 1 / 600 : t));
-  expect(onRate([late[1] as number, late[0] as number, ...late.slice(2)], 30)).toBe(true);
+  // In milliseconds, as a WebM's are, in packet order.
+  const ms = at30.map((t) => Math.round(t * 1000) / 1000);
+  expect(onRate([ms[1] as number, ms[0] as number, ...ms.slice(2)], 30)).toBe(true);
+  // A phone's: some frames 1/600 s late.
+  expect(
+    onRate(
+      at30.map((t, i) => (i % 5 < 2 ? t + 1 / 600 : t)),
+      30,
+    ),
+  ).toBe(false);
   expect(onRate(at30.toSpliced(150, 1), 30)).toBe(false);
   expect(onRate([...at30, 5 / 30 + 1 / 600], 30)).toBe(false);
   expect(
