@@ -137,5 +137,6 @@ export const seekClips = (path: string, clips: Clip[]) =>
   clips.flatMap((c) => {
     const { from, to } = opened(c);
     // Decoded with the hardware where there's a decoder: a minute of 4K HEVC rendered in 34.0 s against 91.1 s, frame for frame the same (#167).
-    return ["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", c.path ?? path];
+    // To the microsecond, as ffmpeg reads them: a start of 3e-16 from a proxy's held frame is 0.
+    return ["-hwaccel", "auto", "-ss", num(from), "-t", num(to - from), "-i", c.path ?? path];
   });

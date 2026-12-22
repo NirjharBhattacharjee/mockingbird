@@ -5,7 +5,7 @@ import { heldFrom, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { inBatches } from "./batch.ts";
-import { opened } from "./camera.ts";
+import { num, opened } from "./camera.ts";
 import { ffmpeg } from "./run.ts";
 import type { Clip } from "./types.ts";
 
@@ -72,7 +72,7 @@ async function makeProxy(path: string, from: number, to: number, file: string, o
   try {
     await ffmpeg(
       [
-        ...["-hwaccel", "auto", "-ss", String(from), "-t", String(to - from), "-i", path],
+        ...["-hwaccel", "auto", "-ss", num(from), "-t", num(to - from), "-i", path],
         ...[
           "-map",
           "0:v:0",

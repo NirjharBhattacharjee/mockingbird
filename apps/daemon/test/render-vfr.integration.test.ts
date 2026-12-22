@@ -3,8 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heldFrom, ON_TIME, probe } from "../src/inspect/probe.ts";
+import { mcpTools } from "../src/mcp/tools.ts";
 import { render } from "../src/render/cut.ts";
 import { place } from "../src/render/place.ts";
+import { renderProject } from "../src/render/project.ts";
 import type { Clip } from "../src/render/types.ts";
 
 /**
@@ -33,17 +35,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       rmSync(dir, { recursive: true, force: true });
     });
 
+    /** Each frame's number, in eight stripes. */
+    const STRIPES = "255*mod(floor(N/pow(2,floor(X*8/W))),2)";
     /** 8 s at 30 a second, `size` (over 1080 lines is proxied in a draft), with a tone. */
     const phone = (size: string) => {
       const file = join(dir, `phone-${size}.mov`);
-      const stripes = "255*mod(floor(N/pow(2,floor(X*8/W))),2)";
+
       const jitter = "0.001*(mod(N*5,9)-4)";
       ffmpeg(
         ...[
           "-f",
           "lavfi",
           "-i",
-          `color=black:s=${size}:r=30:d=8,geq=lum='${stripes}':cb=128:cr=128`,
+          `color=black:s=${size}:r=30:d=8,geq=lum='${STRIPES}':cb=128:cr=128`,
         ],
         ...[
           "-f",
@@ -94,12 +98,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const file = phone("160x120");
       // Off a grid: a tick off is a frame off at a cut.
       expect((await probe(file)).grid).toBeUndefined();
-      // A J cut, then an L cut: one on the last clip sends a cached render to one pass.
+      // A J cut, then an L cut on the last clip.
       const clips: Clip[] = [
         { from: 2, to: 3 },
+        { from: 4.017, to: 5.2, speed: 1.5 },
         { from: 0.51, to: 1.4, sound: { from: 0.4, to: 1.4 } },
         { from: 6.003, to: 7, sound: { from: 6.003, to: 7.2 } },
-        { from: 4.017, to: 5.2, speed: 1.5 },
       ];
       const out = join(dir, "out.mp4");
       for (const way of [{}, { draft: true }, { cache: true }, { cache: true, draft: true }]) {
@@ -114,16 +118,61 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(wrong(file, many, out)).toBe(0);
     }, 120_000);
 
-    test("a draft's proxy keeps each frame's time", async () => {
+    test("a project's draft through a proxy keeps each frame's time", async () => {
       const file = phone("1440x1100");
+      const at = frameTimes(file);
+      // On the frame whose time less a millisecond, then plus it, comes back a hair over: its
+      // proxy's clip opens 3e-16 s in, which -ss refuses written out in full.
+      const noisy = at.find((t) => t > 6 && t - (t - 1e-3) - 1e-3 > 0) as number;
+      const from = Math.ceil(noisy * 1000) / 1000;
       const clips: Clip[] = [
         { from: 2, to: 3 },
         { from: 4.017, to: 5.2, speed: 1.5 },
+        { from, to: from + 0.5 },
       ];
+      const project = join(dir, "proxied.json");
+      const edit = mcpTools(
+        async () => ({}),
+        () => {},
+      ).find((t) => t.name === "edit");
+      await edit?.run({
+        project,
+        ops: [
+          ...clips.map((c) => ({ op: "add", type: "clip", path: file, ...c })),
+          { op: "set", look: { skipped: true }, fps: 30 },
+        ],
+      });
       const out = join(dir, "proxied.mp4");
-      await render(file, clips, { draft: true, fps: 30, out });
+      await renderProject(project, () => {}, out, true);
       expect(wrong(file, clips, out)).toBe(0);
     }, 120_000);
+
+    test("a file a few ticks off whose two rates agree is read, not trusted", async () => {
+      // H.264 on a 600 timescale, each frame up to 2 ticks off, the last two on: 30/1 and 30/1.
+      const file = join(dir, "steady.mov");
+      const off = "if(N*lt(N,238),mod(N*3,5)-2,0)";
+      ffmpeg(
+        ...[
+          "-f",
+          "lavfi",
+          "-i",
+          `color=black:s=160x120:r=30:d=8,geq=lum='${STRIPES}':cb=128:cr=128`,
+        ],
+        ...["-vf", `settb=1/600,setpts='N*20+${off}'`, "-fps_mode", "passthrough"],
+        ...["-enc_time_base", "1/600", "-video_track_timescale", "600", "-c:v", "libx264"],
+        ...["-bf", "0", "-pix_fmt", "yuv420p", "-y", file],
+      );
+      const rates = Bun.spawnSync([
+        ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
+        ...["-show_entries", "stream=r_frame_rate,avg_frame_rate", "-of", "csv=p=0", file],
+      ]);
+      expect(rates.stdout.toString().trim()).toBe("30/1,30/1");
+      expect((await probe(file)).grid).toBeUndefined();
+      const clips: Clip[] = [{ from: 2, to: 6 }];
+      const out = join(dir, "steady-out.mp4");
+      await render(file, clips, { fps: 30, out });
+      expect(wrong(file, clips, out)).toBe(0);
+    }, 60_000);
 
     test("the frame on screen at a time is found past B-frames", async () => {
       const file = phone("160x120");
