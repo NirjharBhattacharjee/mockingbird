@@ -60,7 +60,7 @@ export async function probe(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,time_base,start_time:stream_side_data=rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_side_data=rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -82,7 +82,6 @@ export async function probe(
     sample_aspect_ratio?: string;
     avg_frame_rate?: string;
     r_frame_rate?: string;
-    time_base?: string;
     start_time?: string;
     side_data_list?: { rotation?: number }[];
   };
@@ -98,21 +97,20 @@ export async function probe(
   // "30000/1001"; a still picture or an odd file says "0/0".
   const [fn, fd] = (picture?.avg_frame_rate ?? "0/0").split("/").map(Number);
   const fps = fn && fd ? Number((fn / fd).toFixed(3)) : 30;
-  // One rate throughout when ffprobe's two rates agree and its clock can only put frames on
-  // their places. A phone's often differ by a hair (30/1 against 29.998) with every frame on
-  // the 30 a second it says: that's its rate (#622). Either way, a clock coarser than a
-  // millisecond, or one a frame isn't a whole number of ticks of, is a phone's or a
-  // recorder's, which can put frames a tick or two off: their times are read (#851).
+  // One rate throughout when every frame is on the places of the rate ffprobe says, read once
+  // per file. A phone's two rates often differ by a hair (30/1 against 29.998) with every
+  // frame on the 30 a second it says: that's its rate (#622). Agreeing rates aren't trusted:
+  // a phone can say 30/1 twice with its frames a few ms off (#851). A file the engine just
+  // wrote, probed for its length (`grid: false`), isn't read (#626).
   const [rn, rd] = (picture?.r_frame_rate ?? "0/0").split("/").map(Number);
   const said = rn && rd ? rn / rd : 0;
-  const [tn = 0, td = 0] = (picture?.time_base ?? "0/0").split("/").map(Number);
-  const ticks = tn && td && said ? td / tn / said : 0;
-  const coarse = !ticks || tn / td > 1e-3 || Math.abs(ticks - Math.round(ticks)) > 1e-6;
   const rate = !(fn && fd)
     ? 0
-    : picture?.r_frame_rate === picture?.avg_frame_rate && !(grid && coarse)
-      ? fn / fd
-      : grid && Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
+    : !grid
+      ? picture?.r_frame_rate === picture?.avg_frame_rate
+        ? fn / fd
+        : 0
+      : Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
         ? said
         : 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);

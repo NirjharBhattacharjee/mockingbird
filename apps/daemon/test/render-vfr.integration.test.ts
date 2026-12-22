@@ -147,32 +147,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(wrong(file, clips, out)).toBe(0);
     }, 120_000);
 
-    test("a file a few ticks off whose two rates agree is read, not trusted", async () => {
-      // H.264 on a 600 timescale, each frame up to 2 ticks off, the last two on: 30/1 and 30/1.
-      const file = join(dir, "steady.mov");
-      const off = "if(N*lt(N,238),mod(N*3,5)-2,0)";
-      ffmpeg(
-        ...[
-          "-f",
-          "lavfi",
-          "-i",
-          `color=black:s=160x120:r=30:d=8,geq=lum='${STRIPES}':cb=128:cr=128`,
-        ],
-        ...["-vf", `settb=1/600,setpts='N*20+${off}'`, "-fps_mode", "passthrough"],
-        ...["-enc_time_base", "1/600", "-video_track_timescale", "600", "-c:v", "libx264"],
-        ...["-bf", "0", "-pix_fmt", "yuv420p", "-y", file],
-      );
-      const rates = Bun.spawnSync([
-        ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
-        ...["-show_entries", "stream=r_frame_rate,avg_frame_rate", "-of", "csv=p=0", file],
-      ]);
-      expect(rates.stdout.toString().trim()).toBe("30/1,30/1");
-      expect((await probe(file)).grid).toBeUndefined();
-      const clips: Clip[] = [{ from: 2, to: 6 }];
-      const out = join(dir, "steady-out.mp4");
-      await render(file, clips, { fps: 30, out });
-      expect(wrong(file, clips, out)).toBe(0);
-    }, 60_000);
+    // H.264, each frame off its place, the last two on, so ffprobe says 30/1 and 30/1:
+    // up to 2 ticks of a phone's 1/600 s clock, and up to 4 ms of a 1/90000 one.
+    for (const [scale, off] of [
+      [600, "mod(N*3,5)-2"],
+      [90000, "90*(mod(N*5,9)-4)"],
+    ] as const) {
+      test(`a file on a 1/${scale} clock whose two rates agree is read, not trusted`, async () => {
+        const file = join(dir, `steady-${scale}.mov`);
+        const at = `N*${scale / 30}+if(N*lt(N,238),${off},0)`;
+        ffmpeg(
+          ...["-f", "lavfi", "-i", `color=black:s=160x120:r=30:d=8,geq=lum='${STRIPES}'`],
+          ...["-vf", `settb=1/${scale},setpts='${at}'`, "-fps_mode", "passthrough"],
+          ...["-enc_time_base", `1/${scale}`, "-video_track_timescale", String(scale)],
+          ...["-c:v", "libx264", "-bf", "0", "-pix_fmt", "yuv420p", "-y", file],
+        );
+        const rates = Bun.spawnSync([
+          ...["ffprobe", "-v", "error", "-select_streams", "v:0"],
+          ...["-show_entries", "stream=r_frame_rate,avg_frame_rate", "-of", "csv=p=0", file],
+        ]);
+        expect(rates.stdout.toString().trim()).toBe("30/1,30/1");
+        expect((await probe(file)).grid).toBeUndefined();
+        const clips: Clip[] = [{ from: 2, to: 6 }];
+        const out = join(dir, `steady-${scale}-out.mp4`);
+        await render(file, clips, { fps: 30, out });
+        expect(wrong(file, clips, out)).toBe(0);
+      }, 60_000);
+    }
 
     test("the frame on screen at a time is found past B-frames", async () => {
       const file = phone("160x120");
