@@ -37,7 +37,7 @@ domain owns, such as the guide.
 | | versions and threads | (`edit` and `motion` save a version) | `packages/versions`; what changed in words is `packages/timeline/src/changes.ts` | no folder yet |
 | Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `burn.ts`; render draws them, in `render/segmented.ts` and `render/pass.ts`; `packages/captions` | `D/captions/` |
 | Effects | catalog, filters, masks, subject mattes | effects | moved: `effects/tools.ts`, `catalog.ts`, `filters.ts`, `masks.ts`, `subject.ts`; `packages/matte` | `D/effects/` |
-| Colour | reference match, auto-balance, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
+| Colour | film grade, reference match, auto-balance, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `alone.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
 | | look boards | look | moved: `motion/look.ts` | `D/motion/` |
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | moved: the mix, `render/mix.ts`; the types, `render/types.ts`; camera movement, `render/camera.ts`; the filter graph, `render/graph.ts` | `D/render/` |

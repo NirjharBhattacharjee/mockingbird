@@ -6,19 +6,17 @@ import {
   MATCH_RANGES,
   type MatchMode,
 } from "@mockingbird/grade";
-import { inputDecode } from "@mockingbird/grade/bake";
-import { balance, scaleBalance } from "@mockingbird/grade/balance";
-import { footageWords } from "@mockingbird/grade/footage";
+import { FILM_MOODS } from "@mockingbird/grade/film";
 import { userLuts } from "../guide.ts";
-import { samples } from "../inspect/samples.ts";
 import { seconds, within } from "../mcp/args.ts";
 import type { Tool } from "../mcp/types.ts";
 import { requireFile } from "../runtime.ts";
+import { type Film, gradeAlone } from "./alone.ts";
 import { INPUT } from "./colour.schema.ts";
 import { exportGrade, haldFile, importFile } from "./files.ts";
 import { listLuts } from "./library.ts";
 import { type MatchRequest, matchFiles, type Source } from "./match.ts";
-import { balanceWords, metricWords } from "./report.ts";
+import { metricWords } from "./report.ts";
 
 /** A `reference` or `clip` argument: a file and, for a video, the stretch of it. */
 function source(value: unknown, what: string): Source {
@@ -48,7 +46,7 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
     {
       name: "color_match",
       description:
-        "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: first a few global numbers (white balance, black point, median, colourfulness, skin's hue), then the reference's colour distribution only as far as it brings the clip closer without banding its dark gradients or greying its vivid colours; as settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's `effect` is the clip's new `grade`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also `residual` (ΔE2000 between the settings alone and the full match: small means the settings are the match), `confidence` of each estimate (low where the reference's shots disagree, so check those by eye), `checks` of the LUT, and `before` and `after` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. `notes` says what was left out and why. Measure the result with `scopes` (its `grade`, and `reference`) and look at a frame of it beside the reference before you save it. `strength` below 1 takes some of it back; `contentTolerance` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds. Leave out `reference` to balance the clip instead: white balance (`temperature`, `tint`, past their range `gainR`/`gainB`), the black point (`liftM`), exposure, skin's hue (a `hueHue` bump) and saturation, each fitted by grading the clip and measuring it again, kept only where it helps; `footage` says whether it reads as log, and on log or can't-tell footage exposure, black point and saturation are held back. The clip is read through `base` and the settings add to it; its `effect` is `base` with them over it, and `strength` takes some back.",
+        "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: first a few global numbers (white balance, black point, median, colourfulness, skin's hue), then the reference's colour distribution only as far as it brings the clip closer without banding its dark gradients or greying its vivid colours; as settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's `effect` is the clip's new `grade`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also `residual` (ΔE2000 between the settings alone and the full match: small means the settings are the match), `confidence` of each estimate (low where the reference's shots disagree, so check those by eye), `checks` of the LUT, and `before` and `after` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. `notes` says what was left out and why. Measure the result with `scopes` (its `grade`, and `reference`) and look at a frame of it beside the reference before you save it. `strength` below 1 takes some of it back; `contentTolerance` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds. Leave out `reference` and the clip is graded on its own, as a film's colourist would: a tone curve, white balance, split tone and saturation fitted to this picture (two clips get two different grades), aimed at where finished films put blacks, skin, lamplight and leaves. The scene's light stays: night stays dark, a lamp stays amber. `film` picks the film: `natural` (default), `moody` (low key, thin colour), `crisp` (true black, clean neutrals), or `off` for a neutral white balance, black point and exposure only. It starts from `base`'s input, exposure, temperature and tint and replaces the rest of its colour; `strength` takes some back; `footage` says whether the clip reads as log, which needs its `input` set first. Use it on footage, not on slides, screens or graphics.",
       inputSchema: INPUT.color_match,
       run: async (a) => {
         if (a.reference == null) {
@@ -57,40 +55,16 @@ export function colourToolsWith(match: (r: MatchRequest) => ReturnType<typeof ma
           );
           if (off.length)
             throw new Error(
-              `${off.join(", ")} only apply with a \`reference\`; balancing takes \`strength\`.`,
+              `${off.join(", ")} only apply with a \`reference\`; without one there's \`film\` and \`strength\`.`,
             );
-          const clip = source(a.clip, "clip");
+          const film = (a.film ?? "natural") as Film;
+          if (film !== "off" && !FILM_MOODS.includes(film))
+            throw new Error(`film must be one of ${FILM_MOODS.join(", ")}, off`);
           const base = a.base === undefined ? GRADE_DEFAULTS : gradeArg(a.base, "base");
           const strength = within(a.strength, 0, 1, "strength", 1);
-          // The frames decoded as the render decodes them: Apple Log is BT.2020 (gradeFilter).
-          const r = balance(
-            await samples(clip.path, {
-              from: clip.from,
-              to: clip.to,
-              frames: 30,
-              decode: inputDecode(base.input),
-            }),
-            base,
-          );
-          const settings = scaleBalance(r.settings, base, strength);
-          const g = checkGrade({ ...base, ...settings });
-          if (!g.ok) throw new Error(`The balance made a grade that doesn't check: ${g.error}`);
-          return json({
-            effect: {
-              name: "grade",
-              ...Object.fromEntries(
-                Object.entries(g.grade).filter(
-                  ([k, v]) => v !== GRADE_DEFAULTS[k as keyof typeof GRADE_DEFAULTS],
-                ),
-              ),
-            },
-            settings,
-            footage: footageWords(r.footage),
-            ...(r.skipped.length ? { held_back: r.skipped } : {}),
-            before: balanceWords(r.before),
-            after: balanceWords(r.after),
-          });
+          return json(await gradeAlone(source(a.clip, "clip"), base, film, strength));
         }
+        if (a.film !== undefined) throw new Error("`film` only applies without a `reference`.");
         const mode = (a.mode ?? "editable") as MatchMode;
         if (!MATCH_MODES.includes(mode))
           throw new Error(`mode must be one of ${MATCH_MODES.join(", ")}`);
