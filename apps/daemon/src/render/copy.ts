@@ -149,9 +149,10 @@ export async function copyRender(
   await inBatches(copied, 8, ({ q, i }) =>
     ffmpeg(
       [
-        // Half a frame in, so the seek lands on this keyframe, not the one before.
-        ...["-ss", ((q.a + 0.5) / fps).toFixed(6), "-i", from, "-map", "0:v:0"],
-        ...["-frames:v", String(q.b - q.a), "-c", "copy", "-f", "mpegts"],
+        // Half a frame early, and nothing from before that is kept: a seek can land on the
+        // keyframe before this one, and its whole group would be copied in its place (#862).
+        ...["-ss", (Math.max(0, q.a - 0.5) / fps).toFixed(6), "-i", from, "-map", "0:v:0"],
+        ...["-copypriorss", "0", "-frames:v", String(q.b - q.a), "-c", "copy", "-f", "mpegts"],
         join(dir, files[i] as string),
       ],
       `copy ${from} from ${(q.a / fps).toFixed(2)}s`,

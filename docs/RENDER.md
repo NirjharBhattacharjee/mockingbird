@@ -71,7 +71,9 @@ falls back to encoding everything. Copies come from the first clip's source
 only. On the v2 edit (96 clips averaging 4 s, keyframes every 1.95 s), 57%
 of frames are copied: 72.5 to 90.9 s became 49.7 to 51.5 s on a loaded M3.
 Ten 35 s clips from the same recording went from 57.4 s to 12.4 s.
-Copied frames are bit-identical to the source.
+Copied frames are bit-identical to the source. Each copy seeks half a frame
+before its keyframe and drops what's before that: in an MKV, or an MP4 trimmed
+without encoding, the seek can land a keyframe early (#862).
 
 **Whole frames (#837).** A cut can be at any millisecond, but a picture only
 changes on a frame. `place` in `render/place.ts` puts every clip on whole
