@@ -139,4 +139,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a plain cut's picture (in
       expect(Math.max(...off)).toBeLessThan(6);
     }, 60_000);
   }
+
+  for (const [rate, fps] of [
+    ["30000/1001", 29.97],
+    ["24000/1001", 23.976],
+    ["60000/1001", 59.94],
+  ] as const) {
+    test(`${fps} fps is still copied, frame for frame, seven minutes in (#905)`, async () => {
+      const group = Math.round(fps);
+      const source = numbered(`${group}-long.mp4`, rate, 430, group);
+      const [n, d] = rate.split("/").map(Number) as [number, number];
+      const first = Math.round((420.3 * n) / d);
+      const out = await cut(source, 420.3, 420.3 + (8 * group * d) / n);
+      // The edges are encoded: a frame skipped or doubled where they meet the copy shows here.
+      expect(numbers(out)).toEqual(row(first, 8 * group));
+      expect(copied(source, out)).toBeGreaterThanOrEqual(6 * group);
+      rmSync(source);
+    }, 180_000);
+  }
 });

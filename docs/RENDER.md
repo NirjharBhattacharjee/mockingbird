@@ -60,7 +60,9 @@ transition, a J or L cut or a speed, `render` copies what it can instead
 of encoding it. That needs a source in H.264 yuv420p at the output's size
 and rate, with every frame on that rate's grid, shown just as it's stored: a
 turned or mirrored picture, or one whose pixels aren't square, is encoded,
-since a copy would keep it on its side or squashed (#863). Each unzoomed clip keeps
+since a copy would keep it on its side or squashed (#863). Times in the source
+are counted at its exact rate (30000/1001, not 29.97), so an NTSC recording is
+copied however far in the clip is (#905). Each unzoomed clip keeps
 the whole groups of pictures inside it: from its first closed keyframe to
 its last, copied as they are. Only the frames before the first and after
 the last are encoded, with zoomed clips encoded whole. All of those are one
