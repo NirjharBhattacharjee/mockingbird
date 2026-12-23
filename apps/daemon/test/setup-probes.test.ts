@@ -1,9 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FFMPEG_NEEDS } from "../src/install/probes.ts";
+import { wontStart } from "../src/install/whisper.ts";
 import { setup } from "../src/setup.ts";
+import { checks, runIt } from "../src/setup-checks.ts";
 
 /** A full ffmpeg's `-encoders` and `-filters` listing. */
 const lists = [...FFMPEG_NEEDS.encoders, ...FFMPEG_NEEDS.filters]
@@ -73,4 +75,41 @@ test("setup probes again after it installs something (#339)", async () => {
   });
   // Once before the download and once for doctor's report on what it left.
   expect(encoders).toBe(2);
+});
+
+test("a whisper-server gets 60 s to start, and a slower one isn't told to reinstall (#857)", () => {
+  const limits: Record<string, number | undefined> = {};
+  const server = checks({
+    platform: "darwin",
+    arch: "arm64",
+    mbHome: mkdtempSync(join(tmpdir(), "mb-slow-")),
+    env: {},
+    // Like Bun.which, a full path comes back as it is.
+    which: (n) => (n.startsWith("/") ? n : `/usr/bin/${n}`),
+    run: (argv, timeout) => {
+      limits[argv[1] === "--help" ? "whisper" : "ffmpeg"] = timeout;
+      return argv[1] === "--help"
+        ? { code: 1, out: "ggml_metal_library_init: using embedded metal library", timedOut: true }
+        : { code: 0, out: "" };
+    },
+  }).find((c) => c.name === "whisper-server");
+  expect(limits).toEqual({ ffmpeg: 10_000, whisper: 60_000 });
+  expect(server?.detail).toContain("took too long to answer");
+  expect(server?.detail).not.toContain("ggml_metal");
+  expect(server?.fix).not.toContain("install");
+});
+
+test("a probe that outruns its limit says so", () => {
+  const r = runIt([process.execPath, "-e", "await Bun.sleep(5000)"], 100);
+  expect(r.timedOut).toBe(true);
+});
+
+test("status and models pull give whisper-server 60 s too (#857)", async () => {
+  const timer = spyOn(globalThis, "setTimeout");
+  try {
+    await wontStart(process.execPath);
+    expect(timer).toHaveBeenCalledWith(expect.any(Function), 60_000);
+  } finally {
+    timer.mockRestore();
+  }
 });
