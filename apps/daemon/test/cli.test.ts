@@ -73,6 +73,7 @@ test("engineStatus says what's installed", async () => {
     ffmpegMissing: [],
     whisperServer: false,
     whisperServerError: null,
+    whisperServerPending: null,
     chrome: false,
     chromeMissing: ["Chrome", ...new Set(FONT_FILES.map((f) => f.name))],
     dictionaryWords: 0,

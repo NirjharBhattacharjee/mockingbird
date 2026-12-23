@@ -104,7 +104,7 @@ test("a probe that outruns its limit says so", () => {
   expect(r.timedOut).toBe(true);
 });
 
-test("status and models pull give whisper-server 60 s too (#857)", async () => {
+test("models pull gives whisper-server 60 s too (#857)", async () => {
   const timer = spyOn(globalThis, "setTimeout");
   try {
     await wontStart(process.execPath);
