@@ -24,7 +24,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/threads/:id/source?file=       a clip's whole video file, with Range (COLOUR.md)
  *   GET  /api/threads/:id/tags?file=         its range and YUV matrix tags → SourceTags (COLOUR.md §11)
  *   GET  /api/lut?grade=                     the .cube a grade bakes to → text
- *   GET  /api/threads/:id/output?name=  a render, with Range; &download: to save → the video file
+ *   GET  /api/threads/:id/output?name=  a render, with Range; &v: when it was made; &download: to save → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
  *   POST /api/threads/:id/keep          {}              → {}
  *   POST /api/threads/:id/edit          HandEdit        → {}

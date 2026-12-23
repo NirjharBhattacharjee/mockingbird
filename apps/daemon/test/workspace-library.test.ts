@@ -385,7 +385,7 @@ test("a full render made in a thread is a finished video too, with the thread it
       name: `${thread}/videos/Film/project-render-1.mp4`,
       title: "Film",
       from: title,
-      url: `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4`,
+      url: `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4&v=${finished[0]?.at}`,
       thumb: `/api/threads/${thread}/still?file=videos%2FFilm%2Fproject-render-1.mp4&t=0`,
     },
   ]);

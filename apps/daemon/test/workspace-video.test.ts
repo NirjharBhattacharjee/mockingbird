@@ -359,7 +359,7 @@ test("renders are served whole or in part, and nothing else is", async () => {
     ["videos/Film/project-draft-1.mp4", true, 20],
   ]);
   expect(outputs[0]?.url).toBe(
-    `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4`,
+    `/api/threads/${thread}/output?name=videos%2FFilm%2Fproject-render-1.mp4&v=${outputs[0]?.at}`,
   );
 
   const whole = await get(outputs[1]?.url ?? "");
