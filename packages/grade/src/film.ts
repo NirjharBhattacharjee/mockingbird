@@ -28,7 +28,7 @@ const WHEEL = 0.01;
 /**
  * Where each mood differs from `natural`, in the numbers its film was
  * measured at: `natural` is Tears of Steel, `moody` is Valkaama (low key,
- * thin colour, a little green), `crisp` is Pioneer One (true black, clean
+ * thin colour, a little green), `crisp` is Pioneer One (deep black, clean
  * neutrals, a bright top). Blacks are where the 1st and 5th percentiles go;
  * the rest multiply.
  */
@@ -54,16 +54,18 @@ const redOf = (b: number, face: boolean) => (b > 0 || face ? 0.3 : 0.85) * b;
 export function filmAims(r: FilmRead, mood: Mood = "natural", pink = 0): FilmRead {
   const m = MOODS[mood];
   // A finished shot has something bright in it, a lamp or a window at night. One with nothing is underexposed.
-  const lift = clamp(0.62 / Math.max(0.05, r.q[6] as number), 1, 1.9) ** 0.8;
-  const [q1, q5, q25, q50, q75, q95, q99] = r.q.map((v) => Math.min(1, v * lift)) as [
-    number,
-    number,
+  // It's lifted a little, as the film's colourist did, and its blacks not at all: they were black already.
+  const lift = clamp(0.62 / Math.max(0.05, r.q[6] as number), 1, 1.9) ** 0.3;
+  const [q1, q5] = r.q as [number, number];
+  const [q25, q50, q75, q95, q99] = r.q.slice(2).map((v) => Math.min(1, v * lift)) as [
     number,
     number,
     number,
     number,
     number,
   ];
+  // A black and white picture has no light to read and no colour to deepen.
+  const colour = clamp((r.chroma - 0.004) / 0.008, 0, 1);
   // Among trees the film's colourist took the pink out toward green; anywhere else they added warmth and kept the red.
   const pull: Tint = [pink * (-0.2 - 1.3 * trees(r)), pink * (2 - 1.3 * trees(r))];
   // How much of the light is lamplight. The film's colourist leaned into it, faces with it.
@@ -71,18 +73,21 @@ export function filmAims(r: FilmRead, mood: Mood = "natural", pink = 0): FilmRea
   // The light's own warmth stays, up to what films show; most of a cast goes, half when it's the lamp's own red.
   const tint = (t: Tint | undefined, k: number, warm: number, a0: number, by: number) => {
     if (!t) return undefined;
+    const to = (was: number, aim: number) => was + colour * (aim - was);
     const b = m.tint * clamp(k * t[1] + warm + by * pull[1], -4.8, 5.2);
     const cast = clamp((0.35 + 0.35 * lamp) * (t[0] - redOf(t[1], !!r.skin)), -1.4, 1.4);
-    return [redOf(b, !!r.skin) + cast + a0 + m.green + by * pull[0], b] as Tint;
+    const a = redOf(b, !!r.skin) + cast + a0 + m.green + by * pull[0];
+    return [to(t[0], a), to(t[1], b)] as Tint;
   };
   // The film has no shot as bright as a noon sky: past what it shows, a bright scene stays nearly as bright as it was.
   // Nor one that's mostly black backdrop, where the lines would lift everything in front of it.
   // The brighter the tone the less it gives: a sky pulled down under its own clouds leaves their edges coloured.
   const top = (aim: number, most: number, was: number) =>
     Math.min(aim, Math.max(most, was * (0.94 + 0.06 * clamp((was - 0.5) / 0.4, 0, 1))), 1.35 * was);
-  // Every shot of the film has something dark in it. One with nothing, a sky or a white wall, has no blacks to bring down.
-  const dark = clamp((0.6 - q1) / 0.35, 0, 1);
-  const black = (aim: number, was: number) => was + dark * (Math.min(aim, was) - was);
+  // Every shot of the film has something dark in it. A percentile that's a sky or a white wall isn't a black to bring down.
+  // Nor may one go lower than the curve can take it.
+  const black = (aim: number, was: number) =>
+    was + clamp((0.6 - was) / 0.35, 0, 1) * (clamp(aim, FLAT * was, was) - was);
   const q = [
     // Blacks come down to the film's, never up: a black backdrop stays black.
     black(m.blacks?.[0] ?? Math.min(0.14, 0.037 + 0.44 * q1), q1),
@@ -96,13 +101,16 @@ export function filmAims(r: FilmRead, mood: Mood = "natural", pink = 0): FilmRea
   // Contrast is never paid for by a face, least of all a dark one, and a black backdrop never washes one out: skin keeps its lightness, or gains a little when it's dim.
   const face = r.skin?.luma;
   if (face) {
-    const now = between(r.q, q, face);
+    // Past the 99th percentile, where a small lit face in the dark is, the curve goes on to white.
+    const now = between([...r.q, 1], [...q, 1], face);
     const off =
       m.mid * clamp(now / m.mid, 0.97 * face, Math.max(1.1 * face, Math.min(1.3 * face, 0.45))) -
       now;
     r.q.forEach((x, i) => {
       // All of it at the face's own luma, none an octave and a half away, so the curve bends without a kink.
-      q[i] = (q[i] as number) + off * Math.max(0, 1 - Math.abs(Math.log2(x / face)) / 1.5);
+      const aim = (q[i] as number) + off * Math.max(0, 1 - Math.abs(Math.log2(x / face)) / 1.5);
+      // Blacks darker than the face don't come up with it.
+      q[i] = i < 2 && x < 0.7 * face ? Math.min(aim, x) : aim;
     });
   }
   return {
@@ -110,7 +118,7 @@ export function filmAims(r: FilmRead, mood: Mood = "natural", pink = 0): FilmRea
     shadows: tint(r.shadows, 0.8, 0.3, -0.7, 0.3),
     mids: tint(r.mids, 1.1 + 0.3 * lamp, 0.3, -0.3, 1),
     highs: tint(r.highs, 0.9, 0.7, -0.3, 0.5),
-    chroma: m.chroma * clamp(0.047 + 0.48 * r.chroma, 0.055, 0.14),
+    chroma: r.chroma + colour * (m.chroma * clamp(0.047 + 0.48 * r.chroma, 0.055, 0.14) - r.chroma),
     green: r.green,
     skin: r.skin && {
       ...r.skin,
@@ -123,13 +131,12 @@ export function filmAims(r: FilmRead, mood: Mood = "natural", pink = 0): FilmRea
 
 /** The line through `ys` at `xs`, read at `x`. */
 function between(xs: number[], ys: number[], x: number): number {
-  const i = clamp(
-    xs.findIndex((v) => v >= x),
+  const i = Math.max(
     1,
-    xs.length - 1,
+    xs.findIndex((v) => v >= x),
   );
   const [x0, x1, y0, y1] = [xs[i - 1], xs[i], ys[i - 1], ys[i]] as [number, number, number, number];
-  return y0 + ((y1 - y0) * (x - x0)) / Math.max(1e-6, x1 - x0);
+  return y0 + (y1 - y0) * clamp((x - x0) / Math.max(1e-6, x1 - x0), 0, 1);
 }
 
 /** Film's saturation against lightness (OkL): full in the lower mids, thin in the highlights and the blacks. */
@@ -240,7 +247,7 @@ export function filmGrade(
     wheel("shadow", r.shadows, aims.shadows);
     wheel("high", r.highs, aims.highs);
     // Colour as deep as film's, but never at the cost of a face gone grey or orange.
-    let more = aims.chroma / Math.max(0.01, r.chroma);
+    let more = Math.max(0.01, aims.chroma) / Math.max(0.01, r.chroma);
     if (r.skin && aims.skin) {
       const face = aims.skin.chroma / Math.max(0.01, r.skin.chroma);
       more = clamp(more, face, 1.2 * face);

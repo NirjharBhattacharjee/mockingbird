@@ -42,6 +42,9 @@ export function pick(rgb: ArrayLike<number>): Pick {
     Float64Array.from(lab, (c) => c[0]),
     [0.01, 0.25, 0.75, 0.99],
   );
+  const found = lab.flatMap((_, i) => (isSkinRgb(at(rgb, i)) ? [i] : []));
+  const skin = found.length >= SKIN_MIN * n ? found : [];
+  const face = new Set(skin);
   const zones = [0, 1, 2].map((z) => {
     const i = lab.flatMap((c, k) =>
       c[0] >= (cuts[z] as number) && c[0] <= (cuts[z + 1] as number) ? [k] : [],
@@ -51,10 +54,13 @@ export function pick(rgb: ArrayLike<number>): Pick {
       const [, a, b] = lab[k] as V3;
       return Math.exp(-((Math.hypot(a, b) / 0.05) ** 2));
     });
+    // Skin has a colour of its own. Before a green wall it's the most neutral thing there, and says nothing of the light.
+    const sum = (of: boolean) =>
+      w.reduce((s, v, j) => s + (face.has(i[j] as number) === of ? v : 0), 0);
+    if (sum(true) > sum(false)) for (const [j, k] of i.entries()) if (face.has(k)) w[j] = 0;
     return { i, w };
   });
-  const skin = lab.flatMap((_, i) => (isSkinRgb(at(rgb, i)) ? [i] : []));
-  return { skin: skin.length >= SKIN_MIN * n ? skin : [], zones };
+  return { skin, zones };
 }
 
 const at = (rgb: ArrayLike<number>, i: number) =>

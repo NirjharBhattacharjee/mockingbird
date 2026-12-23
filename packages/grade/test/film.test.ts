@@ -79,6 +79,35 @@ describe("a film grade keeps the scene (docs/COLOUR_FILM.md)", () => {
     expect(luma(look(grade, LIGHT))).toBeLessThan(1.15 * luma(LIGHT));
   });
 
+  test.each([0.02, 0.03, 0.045, 0.06])("a white room with %d of it dark stays white", (share) => {
+    const white = grey(0.92);
+    for (const face of [0, 0.08]) {
+      const s = picture([white, 1 - share - face], [grey(0.08), share], [LIGHT, face]);
+      const { grade } = filmGrade(s);
+      expect(luma(look(grade, white))).toBeGreaterThan(0.9 * luma(white));
+    }
+  });
+
+  test("night with no lamp in it stays night: its blacks never go up", () => {
+    const s = picture([grey(0.02), 0.4], [grey(0.08), 0.4], [grey(0.25), 0.2]);
+    const { grade, before, after } = filmGrade(s);
+    for (const i of [0, 1]) expect(after.q[i]).toBeLessThan((before.q[i] as number) + 0.003);
+    expect(luma(look(grade, grey(0.25)))).toBeLessThan(0.42);
+  });
+
+  test.each(["moody", "crisp"] as const)("%s's blacks get where they're aimed", (mood) => {
+    const s = picture([grey(0.11), 0.2], [grey(0.45), 0.5], [grey(0.85), 0.3]);
+    const { before, aims, after } = filmGrade(s, undefined, mood);
+    expect(after.q[0]).toBeCloseTo(aims.q[0] as number, 2);
+    expect(after.q[0]).toBeLessThan(0.4 * (before.q[0] as number));
+  });
+
+  test.each(FILM_MOODS)("a black and white picture stays black and white (%s)", (mood) => {
+    const s = picture([grey(0.1), 0.3], [grey(0.5), 0.4], [grey(0.85), 0.3]);
+    const { grade } = filmGrade(s, undefined, mood);
+    for (const v of [0.1, 0.3, 0.5, 0.85]) expect(chroma(look(grade, grey(v)))).toBeLessThan(0.002);
+  });
+
   test("lamplight stays warm; a green cast on the same room goes", () => {
     const lit = (t: V3) =>
       ROOM.map(([c, n]) => [c.map((v, i) => v * (t[i] as number)) as V3, n] as [V3, number]);
@@ -102,6 +131,22 @@ describe("a film grade is kind to faces", () => {
     expect(chroma(face)).toBeGreaterThan(0.027);
     expect(hue(face)).toBeGreaterThan(40);
     expect(hue(face)).toBeLessThan(80);
+  });
+
+  test.each([0.012, 0.019, 0.03])(
+    "a small lit face in the dark isn't burnt (%d of it)",
+    (share) => {
+      const s = picture([grey(0.06), 0.6], [grey(0.12), 0.4 - share], [LIGHT, share]);
+      const { grade } = filmGrade(s);
+      expect(luma(look(grade, LIGHT))).toBeLessThan(1.15 * luma(LIGHT));
+      expect(luma(look(grade, LIGHT))).toBeGreaterThan(0.9 * luma(LIGHT));
+    },
+  );
+
+  test("a face before a green wall isn't taken for the light", () => {
+    const { grade } = filmGrade(picture([[0.2, 0.7, 0.25], 0.7], [LIGHT, 0.3]));
+    expect(grade.gainB / grade.gainR).toBeLessThan(1.08);
+    expect(grade.gainB / grade.gainR).toBeGreaterThan(0.93);
   });
 
   test("a pink face comes toward film's, and no hue curve cuts it out of its surroundings", () => {

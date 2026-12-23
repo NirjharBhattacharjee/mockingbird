@@ -53,7 +53,7 @@ export async function gradeAlone(clip: Source, base: Grade, film: Film, strength
     effect: effect(r.grade),
     film,
     ...(kind ? { footage: footageWords(kind) } : {}),
-    ...(kind?.kind === "log"
+    ...(kind && kind.kind !== "display"
       ? {
           warning:
             "Fitted as Rec.709. If the camera shot log, set base's `input` and run it again.",

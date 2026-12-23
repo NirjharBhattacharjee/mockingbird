@@ -34,6 +34,8 @@ fair test of tone and a kinder one of colour.
 Two independent films gave the other moods their numbers: `moody` is
 Valkaama (blacks at 0.015, mids at 0.8, chroma at 0.78, a little green),
 `crisp` is Pioneer One (blacks at 0.004, chroma at 0.85, near-neutral tints).
+The curve never runs flatter than 0.3, so a grey black of 0.10 stops at 0.03:
+letting it go all the way crushed 39 of the bench's 42 shots.
 
 ## 2. How a clip is fitted
 
@@ -45,7 +47,9 @@ Valkaama (blacks at 0.015, mids at 0.8, chroma at 0.78, a little green),
    that range the scene wins: a noon sky stays bright, a black backdrop
    stays black and doesn't wash out who's in front of it, a shot with nothing
    dark in it (only sky, a white wall) keeps its tones, and a face keeps its
-   lightness, a dark one above all.
+   lightness, a dark one above all. A dim shot is lifted a little and its
+   blacks not at all, which is what the colourist did with the film's nine
+   dim ones. A black and white picture stays black and white.
 3. **Fit** (`filmGrade`). Eight rounds of grading the frames with
    `gradePixel`, measuring, and moving each setting: `curve`, `gainR/G/B`
    (white balance), the shadow and highlight wheels, `saturation`.
@@ -99,12 +103,12 @@ fault and without:
 
 | Fault | film | auto-balance |
 |---|---|---|
-| one stop under | 20% | -15% |
-| one stop over | 8% | -35% |
+| one stop under | 11% | -15% |
+| one stop over | 7% | -35% |
 | too warm | 8% | -2% |
-| too blue | -15% | -14% |
-| green | 47% | 30% |
-| magenta | 26% | 20% |
+| too blue | -14% | -14% |
+| green | 46% | 30% |
+| magenta | 27% | 20% |
 
 This is where the film grade is weakest, and why the playbook has the agent
 set `exposure` and `temperature` in `base` first. To the numbers a wrong

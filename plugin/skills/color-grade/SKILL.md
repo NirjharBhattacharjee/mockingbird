@@ -147,7 +147,7 @@ the cut:
 |---|---|---|---|
 | `natural` (default) | Tears of Steel | real light, soft highlights, blacks just off zero | nearly everything: talking heads, vlogs, travel, interviews, product films |
 | `moody` | Valkaama | low key, thin colour, a breath of green | night, drama, a quiet or tense story |
-| `crisp` | Pioneer One | true black, clean neutrals, a bright top | documentary, news, tech, winter |
+| `crisp` | Pioneer One | deep black, clean neutrals, a bright top | documentary, news, tech, winter |
 | `off` | | a plain balance added to `base`: white balance, black point, exposure, saturation, skin's hue | a shot you'll grade by hand |
 
 **Look at it.** `scopes` with the new `grade`, then a full-size still before

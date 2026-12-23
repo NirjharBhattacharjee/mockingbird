@@ -65,7 +65,6 @@ doesn't. The bars, the numbers and what the checks can't see are in
 
 - `grade-checks.test.ts`: planted bad grades on a made-up picture, one for
   each check. Runs in CI.
-
 - `checks.test.ts`: the parsers and verdicts, no ffmpeg. Runs in CI.
 - `output.integration.test.ts`: plants faults in a synthetic short made with
   ffmpeg from `bench/fixtures/hello.wav` (a black second, 5 s of the sound
