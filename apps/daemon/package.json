@@ -10,6 +10,7 @@
     "@mockingbird/grade": "workspace:*",
     "@mockingbird/matte": "workspace:*",
     "@mockingbird/motion": "workspace:*",
+    "@mockingbird/privacy": "workspace:*",
     "@mockingbird/store": "workspace:*",
     "@mockingbird/timeline": "workspace:*",
     "@mockingbird/vad": "workspace:*",

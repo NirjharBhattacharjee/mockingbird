@@ -82,7 +82,8 @@ The row may import the column:
 
 Tests may import anything.
 
-**Package graph.** `audio`, `store`, `matte`, `agents` and `grade` import no package.
+**Package graph.** `audio`, `store`, `agents`, `grade` and `privacy` import no package.
+`vad` and `matte` import `privacy`, as every file that loads a model must: it turns onnxruntime's telemetry off.
 `asr`, `vad`, `video` and `motion` may import `audio` (`motion` only for
 `@mockingbird/audio/children`, which kills a program and all it started); `captions` may import
 `motion`; `timeline` may import `captions`; `versions` may import `timeline`;

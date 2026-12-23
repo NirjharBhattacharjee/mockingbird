@@ -1,3 +1,4 @@
+import "@mockingbird/privacy";
 import { type PcmAudio, toFloat32 } from "@mockingbird/audio";
 import * as ort from "onnxruntime-node";
 

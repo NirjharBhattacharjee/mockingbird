@@ -1,3 +1,4 @@
+import "@mockingbird/privacy";
 import { join } from "node:path";
 import { bakeInto } from "@mockingbird/grade/bake";
 import { pullChrome } from "./install/chrome.ts";
