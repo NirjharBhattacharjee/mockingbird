@@ -1,6 +1,7 @@
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/wire";
 import { CircleAlert, Columns2, Palette, RotateCcw } from "lucide-react";
 import { use, useEffect, useRef, useState } from "react";
+import { clipAt } from "@/lib/clip-at";
 import { useEditor } from "@/lib/editor";
 import { same, sourceAt, stillAt } from "@/lib/grade";
 import { storedView, storeView, useGrading } from "@/lib/grade-draft";
@@ -74,8 +75,7 @@ function Grading(props: { picture?: boolean }) {
   if (!e?.tl || !e.video.looks) throw new Error("unreachable");
   const { tl, hand, thread } = e;
   const looks = e.video.looks;
-  const clip =
-    tl.clips.find((c) => e.time >= c.start && e.time < c.start + c.length) ?? tl.clips[0];
+  const clip = clipAt(tl.clips, e.time);
   if (!clip) throw new Error("unreachable");
   const s = useGrading(e, tl, clip);
   const { g, live, off } = s;

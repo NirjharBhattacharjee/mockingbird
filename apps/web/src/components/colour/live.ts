@@ -1,5 +1,6 @@
 import type { Area, Grade, SourceTags, Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
+import { clipAt } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 import { fixFor, follows } from "./decode.ts";
@@ -192,7 +193,7 @@ export function useLive(
   const shapeOf = useRef(shape);
   shapeOf.current = shape;
   const [ready, setReady] = useState(false);
-  const clip = tl?.clips.find((c) => time >= c.start && time < c.start + c.length) ?? tl?.clips[0];
+  const clip = tl && clipAt(tl.clips, time);
   const source = grade && clip?.still ? sourceOf(clip.still) : undefined;
   const covered = tl?.inserts.some((i) => !i.box && time >= i.start && time < i.start + i.length);
   // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.

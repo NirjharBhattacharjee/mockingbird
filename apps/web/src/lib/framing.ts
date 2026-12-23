@@ -1,4 +1,5 @@
 import type { Area, Bar, Timeline } from "@mockingbird/wire";
+import { clipAt } from "./clip-at.ts";
 
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
@@ -33,7 +34,7 @@ const clamp = (v: number, hi: number) => Math.min(Math.max(v, 0), Math.max(hi, 0
  * `frame` (apps/daemon/src/render/camera.ts) crops it. Undefined when there's no clip.
  */
 export function cropOf(tl: Timeline, at: number, shape: number, src: number) {
-  const c = tl.clips.find((b) => at >= b.start && at < b.start + b.length) ?? tl.clips.at(-1);
+  const c = clipAt(tl.clips, at);
   if (!c) return;
   const { focus, zoom } = framing(c, at - c.start);
   const w = Math.min(1, shape / src) / zoom;
