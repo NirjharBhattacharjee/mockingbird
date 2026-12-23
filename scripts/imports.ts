@@ -9,12 +9,13 @@ const D = "apps/daemon/src/";
 export const PACKAGES: Record<string, string[]> = {
   audio: [],
   store: [],
-  matte: [],
+  matte: ["privacy"],
+  privacy: [],
   motion: ["audio"],
   agents: [],
   grade: [],
   asr: ["audio"],
-  vad: ["audio"],
+  vad: ["audio", "privacy"],
   video: ["audio"],
   captions: ["motion"],
   timeline: ["captions"],
@@ -126,7 +127,12 @@ export function check(files: Map<string, string>): string[] {
     const dir = path.startsWith(D) && path.slice(D.length).includes("/") ? folder(path) : "";
     if (dir && dir !== "mcp" && !(dir in DOMAINS))
       errors.push(`${path}: ${D}${dir}/ isn't a domain; add it to docs/STRUCTURE.md`);
-    for (const spec of importsOf(text)) {
+    const specs = importsOf(text);
+    // Its telemetry is on unless that's loaded with it (docs/SECURITY_PRIVACY.md §3).
+    if (specs.includes("onnxruntime-node") && !specs.includes("@mockingbird/privacy"))
+      if (layerOf(path).kind !== "test")
+        errors.push(`${path}: imports onnxruntime-node without @mockingbird/privacy`);
+    for (const spec of specs) {
       const to = resolve(path, spec);
       if (!to) continue;
       const why = forbidden(path, to);

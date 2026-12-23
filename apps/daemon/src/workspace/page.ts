@@ -47,6 +47,7 @@ let checked = false;
 function build(): Promise<unknown> {
   building ??= Bun.spawn([process.execPath, "apps/web/build.ts"], {
     cwd: ROOT,
+    env: { ...process.env, DO_NOT_TRACK: "1" }, // Bun's crash report (@mockingbird/privacy)
     stdin: "ignore",
     stdout: "ignore",
     stderr: "inherit",

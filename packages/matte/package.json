@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@mockingbird/privacy": "workspace:*",
     "onnxruntime-node": "1.30.0"
   }
 }

@@ -3,6 +3,7 @@
  * Given a frame's RGB, it says how much of each pixel is the person, 0-255.
  * It knows nothing about video: the engine feeds it frames.
  */
+import "@mockingbird/privacy";
 import * as ort from "onnxruntime-node";
 
 /**
