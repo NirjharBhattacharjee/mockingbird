@@ -89,6 +89,8 @@ export async function copyRender(
     p.pix !== "yuv420p" ||
     p.transfer ||
     p.size !== size ||
+    // A copy keeps the picture as it's stored: on its side, or squashed (#863).
+    !p.asStored ||
     p.fps !== fps
   ) {
     return false;

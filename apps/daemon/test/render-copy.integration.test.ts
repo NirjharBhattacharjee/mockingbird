@@ -93,4 +93,50 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a plain cut's picture (in
       expect(copied(source, out)).toBeGreaterThanOrEqual(4 * group);
     }, 60_000);
   }
+
+  /** Each of the first `n` frames as shown, a 16x9 thumbnail. */
+  const thumbs = (file: string, n: number, from = 0) => {
+    const all = ffmpeg(
+      ...["-ss", String(from), "-i", file, "-vf", "scale=16:9:flags=area,format=gray"],
+      ...["-frames:v", String(n), "-fps_mode", "passthrough", "-f", "rawvideo", "-"],
+    );
+    return Array.from({ length: all.length / 144 }, (_, i) => all.subarray(i * 144, i * 144 + 144));
+  };
+  const sizes = (file: string) =>
+    new Set(
+      run("ffprobe", [
+        ...["-select_streams", "v:0", "-show_entries", "frame=width,height,sample_aspect_ratio"],
+        ...["-of", "csv=p=0", file],
+      ])
+        .toString()
+        .trim()
+        .split("\n")
+        .map((l) => l.replace(/,+$/, "")),
+    );
+
+  for (const [what, size, make] of [
+    ["turned 90 degrees", "180,320", ["-display_rotation", "90"]],
+    ["turned 180 degrees", "320,180", ["-display_rotation", "180"]],
+    ["mirrored", "320,180", ["-display_hflip"]],
+    ["with 4:3 pixels", "426,180", []],
+  ] as const) {
+    test(`a picture ${what} is upright and whole in every frame (#863)`, async () => {
+      const name = what.replace(/\W/g, "-");
+      let source = numbered(`${name}.mp4`, "30", 8, 60, make.length ? "null" : "setsar=4/3");
+      if (make.length) {
+        const turned = join(dir, `${name}-turned.mp4`);
+        ffmpeg(...make, "-i", source, "-c", "copy", turned);
+        source = turned;
+      }
+      const out = await cut(source, 1, 7);
+      expect([...sizes(out)]).toEqual([`${size},1:1`]);
+      const [got, want] = [thumbs(out, 180), thumbs(source, 180, 1)];
+      expect(got.length).toBe(180);
+      const off = got.map((g, i) => {
+        const w = want[i] as Uint8Array;
+        return g.reduce((sum, v, k) => sum + Math.abs(v - (w[k] as number)), 0) / 144;
+      });
+      expect(Math.max(...off)).toBeLessThan(6);
+    }, 60_000);
+  }
 });
