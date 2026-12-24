@@ -39,13 +39,25 @@ function nearest(words: Word[], at: number): number {
   return best;
 }
 
+/**
+ * `words` with a phrase the dictionary made one word as the words it was,
+ * where a fix is on one after its first: the fix was made while they were
+ * words of their own, so the user's hand wins (#885).
+ */
+function apart(words: Word[], fixes: { at: number }[]): Word[] {
+  if (!words.some((w) => w.parts)) return words;
+  const was = words.flatMap((w) => w.parts ?? w);
+  const named = new Set(fixes.map((f) => was[nearest(was, f.at)]));
+  return words.flatMap((w) => (w.parts?.slice(1).some((x) => named.has(x)) ? w.parts : w));
+}
+
 /** `words` with the fixes of their source put in. */
 function put(words: Word[], fixes: Fix[] = []): Word[] {
   if (!fixes.length) return words;
-  const out = [...words];
+  const out = [...apart(words, fixes)];
   for (const f of fixes) {
-    const i = nearest(words, f.at);
-    const w = words[i];
+    const i = nearest(out, f.at);
+    const w = out[i];
     if (w) out[i] = { ...w, word: dress(w.word, f.word) };
   }
   return out;
@@ -141,12 +153,13 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
       c.from + num(a.at, `${what}.at`, (s.from - c.from) / speed, (s.to - c.from) / speed) * speed;
     // The word said at that moment, or the nearest one within half a second.
     const off = (w: Word) => Math.max(0, w.start - t, t - w.end);
-    const w = wordsIn(s, words(c.path)).sort((x, y) => off(x) - off(y))[0];
+    const w = wordsIn(s, heard(p, words)(c.path)).sort((x, y) => off(x) - off(y))[0];
     if (!w || off(w) > 0.5) fail(`${what}: no word is said ${a.at}s into ${c.id}`);
     targets.push({ path: c.path, heard: w as Word });
   }
   for (const { path, heard: w } of targets) {
-    const said = words(path);
+    const here = (p.words ?? []).filter((f) => sameSource(words, f.path, path));
+    const said = apart(words(path), [...here, { at: w.start }]);
     const i = nearest(said, w.start);
     // The word as Whisper heard it, before any fix: a fix back to it is no fix.
     const raw = said[i] ?? w;

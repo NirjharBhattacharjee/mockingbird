@@ -62,7 +62,8 @@ const lettersOf = (text: string) =>
 export function correctionsFor(entries: DictionaryEntry[]): (text: string) => string {
   const fixes = entries.flatMap(({ heard, term }) => {
     if (!heard) return [];
-    const found = escapeForRegex(heard.normalize("NFC"));
+    // Whatever space is between its words, since a run of timed words has its own (#885).
+    const found = escapeForRegex(heard.normalize("NFC")).replace(/\s+/g, "\\s+");
     return [{ term, re: new RegExp(`(?<!${IN_WORD})${found}(?!${IN_WORD})`, "giu") }];
   });
   // NFC, so the same letters typed and transcribed two ways still match.
@@ -178,6 +179,8 @@ export function namesFor(
       // soundOf knows only Latin letters: other scripts are compared as written.
       if (!x && !y) [x, y] = [lettersOf(a), t.letters];
       if (!x || !y) return 0;
+      // Lengths this far apart can't reach the threshold, so their distance isn't worked out.
+      if (1 - Math.abs(x.length - y.length) / Math.max(x.length, y.length) < threshold) return 0;
       return 1 - distance(x, y) / Math.max(x.length, y.length);
     };
 
@@ -192,6 +195,13 @@ export function namesFor(
     for (let i = 0; i < words.length; i += 2) {
       if (!isWord(i)) continue;
       let best: { term: string; score: number; end: number; spelled: number } | undefined;
+      // Each span from here is put together once, not again for every term.
+      const spansHere = new Map<number, string>();
+      const said = (end: number) => {
+        const text = spansHere.get(end) ?? words.slice(i, end + 1).join("");
+        spansHere.set(end, text);
+        return text;
+      };
       for (const t of terms) {
         const spans = [t.words - 1];
         for (let extra = 0; extra <= MAX_EXTRA_WORDS; extra++) spans.push(t.words + extra);
@@ -199,19 +209,17 @@ export function namesFor(
           if (span < 1) continue;
           const end = i + 2 * (span - 1);
           if (end >= words.length || !isWord(end)) continue;
-          const candidate = words.slice(i, end + 1).join("");
-          // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
-          const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
+          const candidate = said(end);
           const whole = like(candidate, t);
           const extra = Math.max(0, span - t.words);
           const score = whole - extra * EXTRA_WORD_PENALTY;
+          // Most spans stop here, before the slower work below.
+          if (score < threshold || (best && score < best.score)) continue;
           const close = spelled(candidate, t);
           // A soundless last word ties with the span without it: spelling decides ("Socket IO").
-          if (
-            score < threshold ||
-            (best && (score < best.score || (score === best.score && close <= best.spelled)))
-          )
-            continue;
+          if (best && score === best.score && close <= best.spelled) continue;
+          // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
+          const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
           if (span > 1) {
             // Every word in the span has to earn its place: if dropping the one
             // at either end matches the term as well or better, that word isn't

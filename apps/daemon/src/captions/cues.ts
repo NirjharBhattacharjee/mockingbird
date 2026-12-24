@@ -35,6 +35,10 @@ const joined = (words: string[]) =>
     "",
   );
 
+/** How many words these show: a name the dictionary made one word can be two ("Gemini Pro"). */
+const count = (words: { text: string }[]) =>
+  words.reduce((n, w) => n + w.text.split(/\s+/).length, 0);
+
 /**
  * Word-by-word captions as SRT, timed to the video `clips` make: `words`
  * holds each clip's words, timed in the source. A cue shows up to `perCue`
@@ -92,7 +96,7 @@ export function wordCaptions(
       const spaceless =
         page.length > 0 && page.every((w) => SPACELESS.test(w.text)) && SPACELESS.test(said.text);
       const full =
-        (spaceless ? chars + said.text.length > perCue * 4 : page.length >= perCue) ||
+        (spaceless ? chars + said.text.length > perCue * 4 : count([...page, said]) > perCue) ||
         (page[0] && (chars + said.text.length) / Math.max(0.3, said.end - page[0].start) > 20) ||
         (last && (last.ends || said.start - last.end >= pauseSeconds)) ||
         (page[0] && said.start - page[0].start >= maxSeconds);

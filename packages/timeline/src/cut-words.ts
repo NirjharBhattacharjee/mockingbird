@@ -2,8 +2,11 @@ import { findClip, freeId, ms, step } from "./ops.ts";
 import { bool, fail, maybe, num, type Obj, obj, str } from "./read.ts";
 import type { Clip, Project } from "./types.ts";
 
-/** A word heard in a source: its start and end, in seconds in that source. */
-export type Word = { word: string; start: number; end: number };
+/**
+ * A word heard in a source: its start and end, in seconds in that source. A
+ * phrase the dictionary made one word has the words it was as `parts` (#885).
+ */
+export type Word = { word: string; start: number; end: number; parts?: Word[] };
 
 /** A source's words, in order, by the path the project gives it. */
 export type Words = (path: string) => Word[];

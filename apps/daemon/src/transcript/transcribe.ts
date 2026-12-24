@@ -1,16 +1,15 @@
 import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
-import { correctionsFor, namesFor } from "@mockingbird/store";
 import { SENTENCE_END } from "@mockingbird/timeline";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
 import type { Engines } from "../install/whisper.ts";
 import { languageCode, type ModelChoice, requireFile, WHISPER_LANGUAGES } from "../runtime.ts";
-import { readDictionary } from "./dictionary.ts";
 import { enginesFor } from "./engines.ts";
 import { languageNotes } from "./languages.ts";
+import { IN_MS, speller, spellRun } from "./spell.ts";
 import { dropTags, unspacedStarts } from "./tokens.ts";
 
 /**
@@ -141,33 +140,6 @@ export const moreLine = (next: number, to?: number) =>
   `\n\nStopped at ${MAX_WORDS} words. Call again with \`from\`: ${next}${to === undefined ? "" : ` and \`to\`: ${to}`} for the rest.`;
 
 /**
- * Spells words the user's way: their `heard => term` corrections, then names
- * matched by sound, which only works for English (as dictation's cleanup
- * did). The dictionary is read from data.db once, and its patterns and sounds
- * built once per language, however many words or sources are spelled with
- * them (#334). If data.db can't be read, words come out as heard.
- */
-export function spellers(log: (m: string) => void): (language: string) => (text: string) => string {
-  let dictionary: ReturnType<typeof readDictionary> = [];
-  try {
-    dictionary = readDictionary();
-  } catch (error) {
-    log(`warning: couldn't read the dictionary from data.db: ${error}`);
-  }
-  const corrections = correctionsFor(dictionary);
-  let names: ((text: string) => string) | undefined;
-  return (language) => {
-    if (language !== "en") return corrections;
-    names ??= namesFor(dictionary);
-    const find = names;
-    return (text) => find(corrections(text));
-  };
-}
-
-/** `spellers` for one language. */
-export const speller = (log: (m: string) => void, language: string) => spellers(log)(language);
-
-/**
  * Whisper's words for `audio`, a piece at a time: VAD's speech, in chunks
  * of up to 30 seconds (an unbroken stretch up to MAX_PIECE_S), each with
  * where it starts and ends in the file, in ms, and the language Whisper
@@ -248,8 +220,8 @@ export async function transcribe(
       if (language) spoken.set(language, (spoken.get(language) ?? 0) + endMs - offsetMs);
       if (words) {
         timed.push(...timedWords(heard, offsetMs));
-        // A full page: the rest of the file waits for the next call, unheard.
-        if (timed.length > MAX_WORDS) break;
+        // A full page, once phrases are made one: the rest of the file waits for the next call, unheard.
+        if (timed.length > MAX_WORDS && spellRun(timed, spell, IN_MS).length > MAX_WORDS) break;
         continue;
       }
       count += timedWords(heard, offsetMs).length;
@@ -258,11 +230,9 @@ export async function transcribe(
         if (text) lines.push(`[${clock(line.atMs)}] ${text}`);
       }
     }
-    const { page, next } = wordPage(timed);
-    // ponytail: names are fixed one word at a time, so a name misheard as
-    // two words stays as heard; the line transcript fixes those.
+    const { page, next } = wordPage(spellRun(timed, spell, IN_MS));
     for (const w of page) {
-      lines.push(`[${fineClock(w.startMs)}-${fineClock(w.endMs)}] ${spell(w.word)}`);
+      lines.push(`[${fineClock(w.startMs)}-${fineClock(w.endMs)}] ${w.word}`);
     }
     count += page.length;
     // Where what's printed ends: the next call's `from` when it stopped early.

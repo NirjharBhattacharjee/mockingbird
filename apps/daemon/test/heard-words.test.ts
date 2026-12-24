@@ -1,0 +1,135 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { parseSrt } from "@mockingbird/captions";
+import { mcpTools } from "../src/mcp/tools.ts";
+import { asrChoice } from "../src/runtime.ts";
+import { withStore } from "../src/transcript/dictionary.ts";
+import { heardFile } from "../src/transcript/words.ts";
+import { parseWords } from "../src/workspace/words.ts";
+
+/**
+ * What every tool makes of a project's words: phrases from the dictionary (#885). The words are
+ * put in the word cache by hand, so nothing is transcribed.
+ */
+const dir = mkdtempSync(join(tmpdir(), "mb-heard-"));
+const KEYS = ["MOCKINGBIRD_HOME", "MOCKINGBIRD_ASR_MODEL", "MOCKINGBIRD_LANGUAGE"] as const;
+const saved = KEYS.map((k) => process.env[k]);
+const tools = mcpTools(
+  async () => ({}),
+  () => {},
+);
+const call = (name: string, args: Record<string, unknown>) =>
+  (tools.find((t) => t.name === name) as (typeof tools)[number]).run(args);
+
+/** A project of one clip whose source, a new one each time, says `text` in `language`. */
+let n = 0;
+let raw = "";
+function talk(text: string, language = "en", more: object = {}) {
+  n += 1;
+  process.env.MOCKINGBIRD_LANGUAGE = language;
+  const source = join(dir, `talk${n}.mp4`);
+  writeFileSync(source, "not a video: its words are cached");
+  const { whisperModel } = asrChoice();
+  raw = heardFile(source, whisperModel, language === "auto" ? "auto []" : language);
+  mkdirSync(dirname(raw), { recursive: true });
+  const words = text
+    .split(" ")
+    .map((word, i) => ({ word, start: i * 0.4, end: Math.round(i * 400 + 300) / 1000 }));
+  writeFileSync(raw, JSON.stringify({ covered: [{ from: 0, to: 60 }], words, gaps: [], ...more }));
+  const project = join(dir, `edit${n}.json`);
+  const clips = [{ id: "c1", path: `talk${n}.mp4`, from: 0, to: 20 }];
+  return { project, make: (fields: object = {}) => writeProject(project, { clips, ...fields }) };
+}
+const writeProject = (file: string, fields: object) => {
+  writeFileSync(file, JSON.stringify({ version: 1, inserts: [], texts: [], audio: [], ...fields }));
+  return file;
+};
+const cues = (srt: string) => parseSrt(srt).map((c) => c.text);
+const words = async (project: string) =>
+  parseWords(await call("transcribe", { project, words: true })).map((w) => w.word);
+
+beforeAll(() => {
+  const home = join(dir, "home");
+  mkdirSync(join(home, "models"), { recursive: true });
+  writeFileSync(join(home, "models", "ggml-base.en.bin"), "");
+  process.env.MOCKINGBIRD_HOME = home;
+  process.env.MOCKINGBIRD_ASR_MODEL = "ggml-base.en.bin";
+  withStore(
+    (s) =>
+      s.addTerms([
+        { term: "TheSoftware", heard: "the software" },
+        { term: "Catppuccin", heard: "cat puck" },
+        { term: "Gemini Pro Max", heard: "geminipro max" },
+        { term: "Nirjhar Bhattacharjee" },
+      ]),
+    home,
+  );
+});
+beforeEach(() => {
+  process.env.MOCKINGBIRD_LANGUAGE = "en";
+});
+afterAll(() => {
+  KEYS.forEach((k, i) => {
+    if (saved[i] === undefined) delete process.env[k];
+    else process.env[k] = saved[i];
+  });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("captions, the word list and the transcript all have the phrase (#885)", async () => {
+  const project = talk("we open the software by Nurj Harbada Charjee now").make();
+  const before = readFileSync(raw, "utf8");
+  const srt = await call("captions", { project, lit: false, maxSeconds: 10 });
+  expect(cues(srt)).toEqual(["we open TheSoftware", "by Nirjhar Bhattacharjee", "now"]);
+  expect(await words(project)).toEqual([
+    ...["we", "open", "TheSoftware", "by"],
+    ...["Nirjhar Bhattacharjee", "now"],
+  ]);
+  expect(await call("transcribe", { project })).toContain(
+    "we open TheSoftware by Nirjhar Bhattacharjee now",
+  );
+  // The words kept are the ones heard, so an entry taken out again leaves no trace.
+  expect(readFileSync(raw, "utf8")).toBe(before);
+});
+
+test("a phrase lights as one, on a cue that shows no more words than asked (#885)", async () => {
+  const project = talk("so geminipro max is out").make();
+  const srt = await call("captions", { project, maxSeconds: 10, perCue: 3 });
+  expect(cues(srt)).toEqual(["*so*", "*Gemini Pro Max*", "*is* out", "is *out*"]);
+});
+
+test("cut_words takes a phrase as it's shown, whole (#885)", async () => {
+  const project = talk("we open the software by hand").make();
+  await expect(
+    call("edit", { project, ops: [{ op: "cut_words", text: "software" }] }),
+  ).rejects.toThrow(`"software" isn't said`);
+  const out = await call("edit", { project, ops: [{ op: "cut_words", text: "TheSoftware" }] });
+  expect(out).toContain('cut "TheSoftware" (1 word');
+  expect(await words(project)).toEqual(["we", "open", "by", "hand"]);
+});
+
+test("fix_word fixes a phrase as one word, and back again (#885)", async () => {
+  const project = talk("we open the software by hand").make();
+  const fix = (text: string, word: string) =>
+    call("edit", { project, ops: [{ op: "fix_word", text, word }] });
+  await fix("TheSoftware", "Blender");
+  expect(await words(project)).toEqual(["we", "open", "Blender", "by", "hand"]);
+  await fix("Blender", "TheSoftware");
+  expect(JSON.parse(readFileSync(project, "utf8")).words).toBeUndefined();
+});
+
+test("an edit saved with a word of the phrase fixed by hand reads as it did (#885)", async () => {
+  const t = talk("we open cat puck by hand");
+  const path = `talk${n}.mp4`;
+  const project = t.make({ words: [{ path, at: 1.2, word: "theme" }] });
+  expect(await words(project)).toEqual(["we", "open", "cat", "theme", "by", "hand"]);
+  // Put back as heard, the phrase is the dictionary's again.
+  await call("edit", {
+    project,
+    ops: [{ op: "fix_word", text: "theme", word: "puck" }],
+  });
+  expect(JSON.parse(readFileSync(project, "utf8")).words).toBeUndefined();
+  expect(await words(project)).toEqual(["we", "open", "Catppuccin", "by", "hand"]);
+});

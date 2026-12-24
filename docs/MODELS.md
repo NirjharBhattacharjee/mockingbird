@@ -128,8 +128,11 @@ folded together (`bh`→`b`, `c`/`k`/`q`, `sh`/`ch`/`j`/`z`/`x`, `v`/`w`), and
 spans of one word fewer to two words more than the term are compared by edit
 distance, at 0.7 similarity or better. Both manglings above resolve to the
 right name, while "llama", "Richard" and "Sid and Ash" are left alone. With
-`words: true`, names are fixed one word at a time, so a name misheard as two
-words stays as heard there.
+`words: true`, in captions and in word cuts, a run of words is fixed the same way as a
+line (`spellRun`): a name misheard as two words becomes one, from the first
+one's start to the last one's end (#885). A phrase isn't matched across a
+pause of more than a second. The word cache keeps the words as heard, so a
+changed dictionary shows at once.
 
 The dictionary is never given to Whisper as a prompt: measured, the hint
 fixed one name and bent two others the model had right ("Bhattacharjee" →
