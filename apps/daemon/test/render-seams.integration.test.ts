@@ -2,8 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { captionStyle } from "@mockingbird/captions";
+import { probe } from "../src/inspect/probe.ts";
 import { findChrome } from "../src/install/chrome.ts";
+import { timeline } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
+import { onePass } from "../src/render/pass.ts";
+import { onClips, place } from "../src/render/place.ts";
 import type { Clip } from "../src/render/types.ts";
 
 /**
@@ -199,6 +204,123 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(6);
     expect(a.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(0.1);
   }, 180_000);
+
+  test("word-edge cuts with a caption, a text, an insert and a sound: cached is what batches give (#1089)", async () => {
+    const file = source("30000/1001");
+    const beep = join(dir, "beep.wav");
+    ffmpeg("-f", "lavfi", "-i", "sine=900:d=0.3", beep);
+    const ms = (t: number) => Math.round(t * 1000) / 1000;
+    // 110 clips of 0.5 to 1 s, each length its own.
+    const clips = Array.from({ length: 110 }, (_, i) => {
+      const from = ms((i * 7.137) % 20);
+      return { from, to: ms(from + 0.5 + ((i * 377) % 509) / 1000) };
+    });
+    const { starts } = timeline(clips);
+    const on = (i: number) => starts[i] as number;
+    const srt = (t: number) =>
+      new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace(".", ",");
+    const over = {
+      inserts: [{ path: file, from: on(20), to: on(21) }],
+      sounds: [{ path: beep, at: on(70), volume: 0.5, loop: false, duck: false }],
+      ...(chrome && {
+        captions: [5, 50, 100]
+          .map((i) => `${i}\n${srt(on(i) + 0.1)} --> ${srt(on(i) + 0.4)}\nMMMM`)
+          .join("\n\n"),
+        texts: [{ text: "WWWW", from: on(60) + 0.05, to: on(61), y: 0.3 }],
+      }),
+    };
+    await many(file, clips, { ...over, cache: false }, 29.97, "words-plain");
+    await many(file, clips, over, 29.97, "words");
+    // A frame early or late is 4 off, and a caption on or off is more.
+    expect(worst("words-plain", "words")).toBeLessThan(2.5);
+    const [a, b] = [sound(join(dir, "words-plain.mp4")), sound(join(dir, "words.mp4"))];
+    // At 29.97 a frame isn't whole samples: in batches each clip's sound rounds, and it adds up to 0.5 ms here.
+    expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(48);
+  }, 180_000);
+
+  test("cached, one-pass, batched and copied renders of one edit agree frame for frame (#1089)", async () => {
+    const file = source("30");
+    const bed = join(dir, "bed.wav");
+    ffmpeg("-f", "lavfi", "-i", "sine=330:d=7:r=48000", bed);
+    const ms = (t: number) => Math.round(t * 1000) / 1000;
+    // 109 word-edge cuts, a push in on some, and a still one long enough to be cut in pieces.
+    const clips = Array.from({ length: 110 }, (_, i): Clip => {
+      const from = i === 40 ? 0.517 : ms((i * 7.137) % 19);
+      const to = i === 40 ? 21.391 : ms(from + 0.5 + ((i * 377) % 509) / 1000);
+      return { from, to, ...(i % 9 === 5 && { moves: [{ at: 0.3, zoom: 1.6 }] }) };
+    });
+    // A grade in a window that follows a path: what of a grade changes over a clip.
+    const path = [
+      { at: 0, x: 0, y: 0.2 },
+      { at: 0.4, x: 0.5, y: 0.4 },
+    ];
+    const grade = (mask?: object) => [{ name: "grade", exposure: 0.6, ...(mask && { mask }) }];
+    const graded = clips.map((c, i) =>
+      i % 5 === 2
+        ? { ...c, effects: grade({ shape: "rect", w: 0.4, h: 0.5, path }) }
+        : i === 40
+          ? { ...c, effects: grade() }
+          : c,
+    );
+    // From between two cuts, looped, under everything.
+    const sounds = [{ path: bed, at: 3.21, volume: 0.2, loop: true, duck: false }];
+    const small = { size: `${W}x${H}`, fps: 30 };
+    const files = (name: string) => join(dir, `${name}.mp4`);
+    /** All of `cut` in one ffmpeg, which render itself does only up to 100 clips. */
+    const whole = async (cut: Clip[], name: string, bare = false) => {
+      const placed = place(cut, 30);
+      return await onePass(file, placed, {
+        ...{ ...small, audio: true, captionsY: 0.7, captionStyle: captionStyle(undefined) },
+        ...{ texts: [], inserts: [], adjust: [], sounds: sounds.map(onClips(placed, 30).sound) },
+        ...{ out: files(name), named: name, kind: "render", draft: false, soundOnly: false },
+        ...{ bare, probes: new Map([[file, await probe(file)]]) },
+      });
+    };
+    const made = (cut: Clip[], name: string, cache: boolean) =>
+      render(file, cut, { ...small, sounds, cache, out: files(name) });
+
+    await whole(graded, "one");
+    await made(graded, "batched-graded", false);
+    expect(await made(graded, "cached", true)).toMatch(/0 of \d+ segments reused/);
+    // With no grade its frames can be copied, all but the ends of each clip and what's zoomed.
+    // Each clip starts on a frame here: from between two, a copy opens on the nearest one and an
+    // encode on the next, so their pictures are a frame apart inside the clip.
+    const onFrames = clips.map((c) => ({ ...c, from: Math.round(c.from * 30) / 30 }));
+    await whole(onFrames, "encoded");
+    await whole(onFrames, "copied", true);
+    // A clip given a frame more than it has: a copy holds its last, an encode shows the source's next.
+    const lasts = new Set(place(onFrames, 30).map(({ at, frames }) => at + frames - 1));
+    // It falls back to encoding in silence, so look for the source's own frames in it, as they're
+    // stored and without the headers each container adds.
+    const bare = "h264_mp4toannexb,filter_units=remove_types=6-9";
+    const packets = (of: string) =>
+      String(ffmpeg("-i", of, "-map", "0:v", "-c", "copy", "-bsf:v", bare, "-f", "framehash", "-"))
+        .split("\n")
+        .flatMap((l) => (l.startsWith("0") ? [l.split(",").at(-1)?.trim()] : []));
+    const own = new Set(packets(file));
+    const kept = (of: string) => packets(files(of)).filter((hash) => own.has(hash)).length;
+    expect([kept("copied") > 200, kept("encoded")]).toEqual([true, 0]);
+
+    for (const [a, b] of [
+      ["one", "batched-graded"],
+      ["one", "cached"],
+      ["encoded", "copied"],
+    ] as const) {
+      const [x, y] = [frames(files(a)), frames(files(b))];
+      expect([b, y.length]).toEqual([b, x.length]);
+      // A frame early or late is 4 off in all of the picture.
+      const far = x.map((p, i) => {
+        const q = y[i] as Uint8Array;
+        return p.reduce((s, v, k) => s + Math.abs(v - (q[k] as number)), 0) / p.length;
+      });
+      const off = far.flatMap((v, i) =>
+        v < 2 || (b === "copied" && lasts.has(i)) ? [] : [[i, v]],
+      );
+      expect([b, off]).toEqual([b, []]);
+      const [s, t] = [sound(files(a)), sound(files(b))];
+      expect([b, Math.abs(s.length - t.length) <= 48]).toEqual([b, true]);
+    }
+  }, 240_000);
 
   test("a montage of more than 100 clips all joined by transitions is rendered in one pass (#901)", async () => {
     const file = source("30");
