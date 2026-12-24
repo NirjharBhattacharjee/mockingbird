@@ -95,7 +95,7 @@ export async function probe(
   // ffmpeg turns the picture upright as it decodes, so filters see it turned,
   // with its pixel ratio turned over too. The size is SQUARE's, so every clip matches it.
   const turned = Math.abs(picture?.side_data_list?.find((d) => d.rotation)?.rotation ?? 0) === 90;
-  const [width, height] = turned ? [even(h / sar), w] : [even(w * sar), h];
+  const [width, height] = turned ? [even(h / sar), even(w)] : [even(w * sar), even(h)];
   // "30000/1001"; a still picture or an odd file says "0/0".
   const [fn, fd] = (picture?.avg_frame_rate ?? "0/0").split("/").map(Number);
   const fps = fn && fd ? Number((fn / fd).toFixed(3)) : 30;
