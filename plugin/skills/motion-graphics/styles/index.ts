@@ -1,5 +1,6 @@
 // Every explainer style, by id. Written by `bun run styles` from the files in
 // this folder; don't edit by hand.
+import { fitted } from "./letters/fit.ts";
 import type { Look, Style } from "./look.ts";
 import artDeco from "./art-deco.ts";
 import asciiRender from "./ascii-render.ts";
@@ -191,5 +192,5 @@ export const STYLES: Record<string, Style> = {
 export function style(id: string, ctx: any, t: number, m: any): Look {
   const s = STYLES[id];
   if (!s) throw new Error(`No style "${id}". Styles: ${Object.keys(STYLES).join(", ")}`);
-  return s.make(ctx, t, m);
+  return fitted(s, s.make(ctx, t, m), t, m);
 }

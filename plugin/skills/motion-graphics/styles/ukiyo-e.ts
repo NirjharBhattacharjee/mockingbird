@@ -180,7 +180,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.save();
       ctx.globalAlpha = pr.color;
       text(ctx, s, left + 22 * u, Y(y) + h / 2, font(size), SUMI);
-      // seal
+      if (o.line && o.line[0] < o.line[1].length - 1) return ctx.restore(); // One seal, at the end.
       ctx.fillStyle = BLOCK.bad;
       ctx.fillRect(left + w + 10 * u, Y(y) + 4 * u, 26 * u, 26 * u);
       ctx.strokeStyle = CARD;
