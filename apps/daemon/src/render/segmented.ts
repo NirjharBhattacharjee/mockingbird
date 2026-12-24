@@ -13,6 +13,7 @@ import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
 import { sameSound } from "./batch.ts";
 import { frameAt, seekClips } from "./camera.ts";
+import { captionTracks, trackInputs } from "./caption-track.ts";
 import { renderGraph } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import { misfit } from "./misfit.ts";
@@ -107,7 +108,7 @@ export async function segmented(
   let made = false;
   try {
     const lines = [...cues.map((c) => c.text), ...texts.map(lineOf)];
-    const [width, height] = (split ? "1080x1920" : size).split("x").map(Number);
+    const [width = 1080, height = 1920] = (split ? "1080x1920" : size).split("x").map(Number);
     const chrome = lines.length ? findChrome() : undefined;
     const wrap = noNetwork();
     const fonts = captionFonts(style, texts);
@@ -115,7 +116,7 @@ export async function segmented(
     // Which shapes Han characters take: in the segment key, since it changes what's drawn.
     const han = hanOrder(language, lines);
     const drawn = lines.length
-      ? await drawCaptions(lines, dir, width ?? 1080, height, {
+      ? await drawCaptions(lines, dir, width, height, {
           chrome,
           wrap,
           fonts,
@@ -128,7 +129,7 @@ export async function segmented(
     if (!("files" in drawn)) return undefined;
     const images = drawn.files;
     const layers = [
-      ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
+      ...cues.map(({ start, end }) => ({ start, end, y: captionsY, held: false })),
       ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
     ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
@@ -209,10 +210,13 @@ export async function segmented(
       // Its own temp name, so two renders of the same segment don't write one file.
       const tmp = join(cache, `${key}.${process.pid}-${randomUUID()}.part.mkv`);
       try {
+        const [said, titles] = [laid.filter((l) => !l.held), laid.filter((l) => l.held)];
+        const tracks = captionTracks(said, { dir, fps, height, y: captionsY });
         await ffmpeg(
           [
             ...seekClips(path, part),
-            ...laid.flatMap((l) => ["-i", l.image]),
+            ...trackInputs(tracks),
+            ...titles.flatMap((l) => ["-i", l.image]),
             ...shown.flatMap((s) => [...(STILL.test(s.path) ? ["-loop", "1"] : []), "-i", s.path]),
             ...graphFile(
               `${renderGraph(part, {
@@ -220,7 +224,7 @@ export async function segmented(
                 size,
                 fps,
                 split,
-                overlays: laid,
+                overlays: [...tracks, ...titles],
                 inserts: shown,
                 adjust: adjusting,
                 whole: true,

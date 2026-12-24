@@ -7,7 +7,6 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname } from "node:path";
-import { deflateSync } from "node:zlib";
 import { GRADE_DEFAULTS, type Grade, LUT_NAME } from "@mockingbird/grade";
 import { cube, parseCube } from "@mockingbird/grade/bake";
 import {
@@ -27,6 +26,7 @@ import {
 import { spawn } from "@mockingbird/motion/children";
 import { LOOKS, userLuts } from "../guide.ts";
 import { probe } from "../inspect/probe.ts";
+import { png } from "../png.ts";
 import { lutPath, saveLut } from "./library.ts";
 
 const run = async (args: string[], what: string) => {
@@ -174,29 +174,12 @@ export function exportGrade(
 }
 
 /** `rgb` (8-bit, `side` by `side`) as a PNG. */
-function png(rgb: Uint8Array, side: number): Uint8Array {
+function rgbPng(rgb: Uint8Array, side: number): Uint8Array {
   const stride = side * 3;
   const raw = new Uint8Array(side * (stride + 1)); // each row after a 0 filter byte
   for (let y = 0; y < side; y++)
     raw.set(rgb.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
-  const chunk = (type: string, data: Uint8Array) => {
-    const b = Buffer.alloc(12 + data.length);
-    b.writeUInt32BE(data.length, 0);
-    b.write(type, 4, "ascii");
-    b.set(data, 8);
-    b.writeUInt32BE(Bun.hash.crc32(b.subarray(4, 8 + data.length)), 8 + data.length);
-    return b;
-  };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(side, 0);
-  head.writeUInt32BE(side, 4);
-  head.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB, no interlace
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", head),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", new Uint8Array()),
-  ]);
+  return png({ width: side, height: side }, raw);
 }
 
 /** The identity Hald CLUT at `level` (`level`³ pixels a side, 8 bits) as a PNG: grade it in another app, then import it. */
@@ -204,6 +187,6 @@ export function haldFile(path: string, level = 8): string {
   if (extname(path).toLowerCase() !== ".png")
     throw new Error(`A Hald CLUT is written to a .png; got ${path}.`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, png(haldIdentity(level), level ** 3));
+  writeFileSync(path, rgbPng(haldIdentity(level), level ** 3));
   return path;
 }

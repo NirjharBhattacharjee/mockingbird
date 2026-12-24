@@ -274,6 +274,17 @@ test("the render graph lays each caption image over the picture for its cue", ()
   );
 });
 
+test("a caption track goes at its own row and never makes the video longer (#864)", () => {
+  const graph = renderGraph([{ from: 0, to: 5 }], {
+    audio: false,
+    fps: 30,
+    overlays: [{ start: 0, end: 3, top: 412 }],
+  });
+  expect(graph).toEndWith(
+    `[c0][1:v]overlay=x=(main_w-overlay_w)/2:y=412:eof_action=pass:enable='gte(t,${-0.5 / 30})*lt(t,${89.5 / 30})'[v]`,
+  );
+});
+
 test("the speech is measured as the render hears it, gain and J cut included (#257)", () => {
   const clip = {
     path: "/a.mp4",
