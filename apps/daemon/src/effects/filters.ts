@@ -123,6 +123,18 @@ export function effectFilters(
 export const masked = (effects: Effect[] = []) => effects.some((e) => e.mask);
 
 /**
+ * `mask` for just as long as `picture` lasts. It's drawn for its whole place in the cut, and an
+ * insert's file can end sooner: ffmpeg then held the file's last frame until the mask ended
+ * (#1071). As the picture's transparency the mask ends with it, and comes out as it went in.
+ */
+const lasting = (mask: string, picture: string, to: string, l: (name: string) => string) => [
+  `${mask}tpad=stop=-1:stop_mode=clone,format=gray${l("u")}`,
+  // `scale` lets the picture keep its own format where it's split.
+  `${picture}scale,format=yuva420p${l("v")}`,
+  `${l("v")}${l("u")}alphamerge=repeatlast=0,format=yuva420p,alphaextract,format=gray${to}`,
+];
+
+/**
  * The picture effects from `input` to `output` as graph steps; each masked
  * one is split off, put through its effect, given the mask as its alpha and
  * laid back over the picture. `tag` keeps the labels apart between clips.
@@ -171,8 +183,9 @@ export function pictureSteps(
     flush(l("p"));
     if (clear) {
       steps.push(
-        `${at}split${l("k")}${l("e")}`,
-        ...maskSteps(e.mask as Mask, ctx, l("m"), `${tag}q${n}`),
+        `${at}split=3${l("k")}${l("e")}${l("t")}`,
+        ...maskSteps(e.mask as Mask, ctx, l("n"), `${tag}q${n}`),
+        ...lasting(l("n"), l("t"), l("m"), l),
         ...(was
           ? clearSteps(e.name, b.filter, l("e"), l("f"), ctx.width, l)
           : [`${l("e")}${b.filter}${l("f")}`]),
@@ -182,9 +195,10 @@ export function pictureSteps(
       return;
     }
     steps.push(
-      `${at}split${l("k")}${l("e")}`,
+      `${at}split=3${l("k")}${l("e")}${l("t")}`,
       // A letter between tag and index, as l() has: clip 1's effect 10 and clip 11's effect 0 differ.
-      ...maskSteps(e.mask as Mask, ctx, l("m"), `${tag}q${n}`),
+      ...maskSteps(e.mask as Mask, ctx, l("n"), `${tag}q${n}`),
+      ...lasting(l("n"), l("t"), l("m"), l),
       `${l("e")}${b.filter},format=yuva420p${l("f")}`,
       `${l("f")}${l("m")}alphamerge${l("x")}`,
       `${l("k")}${l("x")}overlay=format=auto${l("o")}`,
