@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
@@ -75,7 +75,7 @@ test("Review, the dialogs' check and a keep take no more git runs than this, how
   expect(runs(() => keeping(two))).toBeLessThanOrEqual(12);
   expect(runs(() => keepChanges(two, ...ids))).toBeLessThanOrEqual(7);
   expect(runs(() => stays(two, dir, true))).toBeLessThanOrEqual(7);
-  expect(runs(() => keep(two, "Two"))).toBeLessThanOrEqual(35);
+  expect(runs(() => keep(two, "Two"))).toBeLessThanOrEqual(43);
 });
 
 test("what git said is asked again after a save there, and what's unsaved always", () => {
@@ -94,4 +94,50 @@ test("what git said is asked again after a save there, and what's unsaved always
     expect(runs(() => count(dir))).toBe(1);
   });
   expect(runs(() => [count(dir), count(dir)])).toBe(2); // nothing is kept past the end
+});
+
+test("a picture replaced in the project while a thread is kept stays, as nothing here saved it (#1150)", () => {
+  const top = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-once-")));
+  dirs.push(top);
+  const dir = join(top, "Shots");
+  mkdirSync(join(dir, "videos", "Film"), { recursive: true });
+  initProject(dir);
+  const logo = join(dir, "videos", "Film", "logo.png");
+  writeFileSync(logo, "the first");
+  writeFileSync(join(dir, "videos", "Film", "title.html"), '<img src="logo.png">');
+  edit(join(dir, "videos", "Film", "project.json"), [
+    { op: "add", type: "insert", path: "title.html", from: 0, to: 1 },
+  ]);
+  saveVersion(dir);
+  const one = newThread(dir, "one", join(top, "threads"));
+  says(one, "Film", "changed here");
+
+  // Another process, the project's own engine, saves there once this keep has looked at it.
+  const real = Bun.spawnSync;
+  let saved = false;
+  const spy = spyOn(Bun, "spawnSync").mockImplementation(((cmd: string[], how: object) => {
+    if (!saved && cmd.includes("add") && cmd.includes(one)) {
+      saved = true;
+      writeFileSync(logo, "a newer one");
+      for (const args of [
+        ["add", "-f", logo],
+        ["commit", "-q", "-m", "a newer logo"],
+      ]) {
+        expect(real(["git", "-C", dir, ...args]).exitCode).toBe(0);
+      }
+    }
+    return real(cmd, how);
+  }) as typeof Bun.spawnSync);
+  let title = "";
+  try {
+    title = askOnce(() => {
+      expect(keeping(one).keeping.canKeep).toBe(true); // as the server asks before it keeps
+      return keep(one, "One");
+    });
+  } finally {
+    spy.mockRestore();
+  }
+  expect(saved).toBe(true);
+  expect(readFileSync(logo, "utf8")).toBe("a newer one");
+  expect(title).toBe('Kept: One, with the project\'s newer "logo.png"');
 });

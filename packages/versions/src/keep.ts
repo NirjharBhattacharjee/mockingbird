@@ -18,7 +18,7 @@ import { on, starts, videoOf } from "./holds.ts";
 import { noteKept } from "./kept.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
-import { askOnce } from "./steps.ts";
+import { askAgain, askOnce } from "./steps.ts";
 import { type Take, taking } from "./take.ts";
 import { headOf, threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
@@ -265,7 +265,9 @@ function keepNow(dir: string, title: string): string {
     throw new Told("Your latest changes couldn't be saved, so nothing was changed.");
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
-  // Asked again now it's all saved: on Windows a save can take a linked folder's files out.
+  // Asked again now it's all saved: on Windows a save can take a linked folder's files out, and
+  // another process can have saved in the project where this keep had nothing to.
+  askAgain();
   const { own: mine, also } = take();
   const older = olderIn(dir, headOf(main) || "root", id);
   const stay = theirs(dir, main, mine, older);
