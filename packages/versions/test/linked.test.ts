@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import { git } from "../src/git.ts";
 import { linked } from "../src/holds.ts";
@@ -57,12 +57,14 @@ const change = (dir: string, said: string, video = "Film") => {
 };
 const held = (dir: string) =>
   git(dir, ["ls-tree", "-r", "-z", "--name-only", "HEAD"]).out.split("\0").filter(Boolean).sort();
-/** Every file under `dir` and what it holds. */
+/** Every file under `dir` and what it holds, but .git, which git tidies in the background. */
 const all = (dir: string) =>
   Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((e) => e.isFile())
-      .map((e) => [e.name, readFileSync(join(e.parentPath, e.name), "utf8")]),
+      .map((e) => relative(dir, join(e.parentPath, e.name)))
+      .filter((path) => path.split(sep)[0] !== ".git")
+      .map((path) => [path, readFileSync(join(dir, path), "utf8")]),
   );
 
 function project() {
