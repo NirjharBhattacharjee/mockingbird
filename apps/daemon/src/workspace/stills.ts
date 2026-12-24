@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } fro
 import { join } from "node:path";
 import type { SourceTags } from "@mockingbird/wire";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
+import { is601 } from "../inspect/matrix.ts";
 import { SQUARE } from "../inspect/probe.ts";
 import { trimSoon } from "../install/cache.ts";
 
@@ -52,27 +53,31 @@ const toJpeg = (w: number) => `scale=${w}:-2:out_color_matrix=bt601:out_range=pc
  * or brought to SDR by `sdr` is made again.
  */
 const SHAPE = "square-pixels,hdr-to-sdr";
+/** In a graded one's key: a frame kept before #574 may be narrower than `fw`, before #1080 its BT.601 read as BT.709. */
+const GRADED = "fw,601";
 
 /**
  * An HDR source (HLG, PQ) brought to SDR the way render brings it, ahead of
  * everything else, so its still is the render's picture and not flat and
- * grey (#558). Read only when a still is made, not when it's found.
+ * grey (#558). Also whether a source that isn't HDR is BT.601. Read only when a
+ * still is made, not when it's found.
  */
-async function sdr(real: string): Promise<string> {
-  if (!Bun.which("ffprobe")) return "";
+async function sdr(real: string): Promise<{ hdr: string; old?: boolean }> {
+  if (!Bun.which("ffprobe")) return { hdr: "" };
   // Read with the same whitelists as ffmpeg below, so a playlist sends ffprobe nowhere.
   const proc = Bun.spawn(
     [
       ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", FORMATS],
-      ...["-select_streams", "v:0", "-show_entries", "stream=color_transfer"],
+      ...["-select_streams", "v:0", "-show_entries", "stream=color_space,color_transfer"],
       ...["-of", "csv=p=0", real],
     ],
     { stdin: "ignore", stderr: "ignore", timeout: 10_000 },
   );
   const out = (await new Response(proc.stdout).text()).trim();
-  if ((await proc.exited) !== 0) return "";
-  const filters = toSdrFor(transferOf(out));
-  return filters ? `${filters},` : "";
+  if ((await proc.exited) !== 0) return { hdr: "" };
+  const [matrix, transfer] = out.split(",");
+  const filters = toSdrFor(transferOf(transfer));
+  return filters ? { hdr: `${filters},` } : { hdr: "", old: is601(matrix) };
 }
 
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
@@ -143,14 +148,15 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  // "fw": a frame kept before #574 may be narrower than `fw`.
-  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, "fw"]);
+  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED]);
   const folder = join(home, "cache", "frames");
   const file = join(folder, `${key}.mkv`);
-  const hdr = existsSync(file) ? "" : await sdr(real);
+  const { hdr, old } = existsSync(file) ? { hdr: "" } : await sdr(real);
+  // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
+  const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
     ...["-ss", String(t), "-i", real, "-frames:v", "1"],
-    ...["-vf", `${hdr}${SQUARE},scale=${matrix},format=gbrp16le,scale=${fw}:-2`],
+    ...["-vf", `${hdr}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
 }
@@ -206,7 +212,7 @@ export async function still(
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
 function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && "fw"]);
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED]);
   const folder = join(home, "cache", "stills");
   return { size, mtimeMs, key, folder, file: join(folder, `${key}.jpg`) };
 }
@@ -220,7 +226,7 @@ async function stillAt(
 ): Promise<string | undefined> {
   const { size, mtimeMs, key, folder, file } = place(home, real, t, w, grade);
   if (!grade) {
-    const hdr = existsSync(file) ? "" : await sdr(real);
+    const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(real);
     return make(key, folder, LIMIT, file, (part) => [
       ...["-ss", String(t), "-i", real],
       ...["-frames:v", "1", "-vf", `${hdr}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],

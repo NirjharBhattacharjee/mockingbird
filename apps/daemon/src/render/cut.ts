@@ -6,23 +6,24 @@ import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
-import { CLEAR, RGB } from "../effects/clear.ts";
 import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
+import { is601, readsTag, TO_709, to709 } from "../inspect/matrix.ts";
 import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
+import { read } from "./insert.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
 import { framesOf, onCuts, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
-import { STILL, segmented } from "./segmented.ts";
+import { segmented } from "./segmented.ts";
 import { subjectMasks } from "./subjects.ts";
 import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
 
@@ -185,12 +186,23 @@ async function renderCut(
   const audio = clips.some((c) => of(c).audio);
   // An HDR source is brought to SDR first, or it comes out flat and grey (#252). The
   // SDR clips beside one are labelled BT.709 to match, or an untagged clip first (or
-  // a segment of only SDR clips) leaves the whole file untagged.
+  // a segment of only SDR clips) leaves the whole file untagged. A BT.601 one is made it.
   const hdr = clips.some((c) => of(c).transfer);
+  // A grade is BT.709, so the clips it's on, beside or under are read as that, or made it (#1080).
+  const onAll = adjust.some((a) => readsTag(a.effects));
+  const graded = [...clips, ...inserts, ...adjust].some((c) =>
+    c.effects?.some((e) => e.name === "grade"),
+  );
+  const as709 = (c: Clip) => {
+    const reads = onAll || readsTag(c.effects);
+    if (graded && !hdr) return to709(of(c).matrix, reads);
+    const log = !reads && c.effects?.some((e) => e.name === "grade");
+    return hdr ? (is601(of(c).matrix) && !log ? `${TO_709},${BT709}` : BT709) : undefined;
+  };
   const shaped = clips.map((c) => ({
     ...c,
     silent: audio && !of(c).audio,
-    sdr: toSdrFor(of(c).transfer) ?? (hdr ? BT709 : undefined),
+    sdr: toSdrFor(of(c).transfer) ?? as709(c),
   }));
   // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
   // Said before any mask is made, which can take minutes.
@@ -247,22 +259,7 @@ async function renderCut(
     if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
   }
   const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
-  // HDR b-roll too: a video insert is probed for its transfer, a still has none. With effects,
-  // either is probed for whether it can be see-through, which they keep (#887).
-  const placed = await Promise.all(
-    laid.map(async (i) => {
-      const still = STILL.test(i.path);
-      if (still && !i.effects?.length) return i;
-      const { transfer, pix } = await probe(i.path, { grid: false });
-      const clear = !!i.effects?.length && CLEAR.test(pix);
-      return {
-        ...i,
-        ...(!still && { sdr: toSdrFor(transfer) }),
-        ...(clear && { clear }),
-        ...(RGB.test(pix) && { rgb: true }),
-      };
-    }),
-  );
+  const placed = await Promise.all(laid.map(read));
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);
   const bare =

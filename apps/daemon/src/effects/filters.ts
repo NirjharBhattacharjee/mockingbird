@@ -1,5 +1,6 @@
+import { readsTag, TO_709 } from "../inspect/matrix.ts";
 import { type Ctx, DEFAULT_CTX, EFFECTS, type Effect } from "./catalog.ts";
-import { clearSteps, FROM_RGB, laidIn } from "./clear.ts";
+import { clearSteps, FROM_RGB, FROM_SOLID_RGB, laidIn } from "./clear.ts";
 import { checkMask, type Mask, maskSteps } from "./masks.ts";
 
 /** `effects`, checked against the catalog: each one's numbers in range, its files given. */
@@ -119,6 +120,11 @@ export function effectFilters(
   return { video: chains.video.join(","), audio: chains.audio.join(",") };
 }
 
+/** The filters effects are made of that take no RGB. */
+const NO_RGB = /(^|,)(eq|unsharp|deshake)=/;
+
+const isGrade = (e?: Effect) => e?.name === "grade";
+
 /** Whether any of `effects` is masked, so the picture needs pictureSteps' graph. */
 export const masked = (effects: Effect[] = []) => effects.some((e) => e.mask);
 
@@ -158,18 +164,30 @@ export function pictureSteps(
     at = to;
     chain = [];
   };
+  const all = effects.map((e, n) => built(e, ctx, `${tag}g${n}`));
+  // ffmpeg makes a solid RGB picture YUV for a mask, or a filter that takes no RGB, and in BT.601,
+  // which a grade after it reads as BT.709 (#1080). A plain grade first takes it as it is.
+  const turns = effects.findIndex(
+    (e, n) => e.mask || isGrade(e) || NO_RGB.test(all[n]?.filter ?? ""),
+  );
+  const plain = isGrade(effects[turns]) && !effects[turns]?.mask;
+  const early = turns >= 0 && !plain && effects.slice(turns).some(isGrade);
   effects.forEach((e, n) => {
-    const b = built(e, ctx, `${tag}g${n}`);
+    const b = all[n];
     if (!b?.filter || b.kind !== "video") return;
     const l = (s: string) => `[${tag}${s}${n}]`;
     const was = clear;
     // A clip or a layer has nothing under it to show, so only an insert's is kept.
     clear ||= ctx.clear !== undefined && (e.name === "chromakey" || e.name === "crop");
     // Once, and after a key: chromakey looks for its colour in BT.601.
-    if (was && rgb && e.name !== "chromakey") {
-      chain.push(FROM_RGB);
+    if (rgb && e.name !== "chromakey" && (was || early)) {
+      chain.push(was ? FROM_RGB : FROM_SOLID_RGB);
       rgb = false;
     }
+    // Said again where it's split for a mask: left to itself, ffmpeg takes a BT.601 clip's matrix
+    // for it, from under or beside it. A grade before it leaves an RGB picture BT.709 YUV.
+    const yuv = !rgb || effects.slice(0, n).some(isGrade);
+    if (readsTag([e]) && yuv && e.mask) chain.push(TO_709);
     if (!e.mask) {
       if (!was) {
         chain.push(b.filter);

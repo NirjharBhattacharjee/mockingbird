@@ -15,6 +15,7 @@ import { asOneClip, CLIPS_PER_PASS, sameSound, together } from "./batch.ts";
 import { frameAt, seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { renderGraph } from "./graph.ts";
+import { opening, type Read } from "./insert.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import { misfit } from "./misfit.ts";
 import { mixGraph, type Sound } from "./mix.ts";
@@ -25,10 +26,7 @@ import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
 import { ffmpeg, graphFile } from "./run.ts";
 import { ENGINE, lineCache, segments } from "./segments.ts";
 import { fontStamps, stamp, stampFiles } from "./stamp.ts";
-import type { Area, Insert, Shaped, Text } from "./types.ts";
-
-/** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
-export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
+import type { Area, Shaped, Text } from "./types.ts";
 
 /** A draft's picture: the finished one at half the size, captions and all. */
 export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
@@ -61,7 +59,7 @@ export async function segmented(
     captionsY: number;
     style: CaptionStyle;
     texts: Text[];
-    inserts: (Insert & { sdr?: string })[];
+    inserts: Read[];
     adjust: { from: number; to: number; effects: Effect[] }[];
     sounds: (Sound & { path: string })[];
     out?: string;
@@ -238,7 +236,7 @@ export async function segmented(
           ...seekClips(one?.path ?? path, one ? [one.clip] : part),
           ...trackInputs(tracks),
           ...titles.flatMap((l) => ["-i", l.image]),
-          ...shown.flatMap((s) => [...(STILL.test(s.path) ? ["-loop", "1"] : []), "-i", s.path]),
+          ...opening(shown),
           ...graphFile(
             `${renderGraph(one ? [one.clip] : part, {
               ...(one?.look ?? look),

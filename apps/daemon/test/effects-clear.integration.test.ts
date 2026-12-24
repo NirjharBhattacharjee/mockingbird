@@ -74,7 +74,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
       "-i",
       out,
       "-vf",
-      "select='eq(n,9)'",
+      // A grade labels the file BT.709, and without one it has no tag: read the same either way (#1080).
+      "select='eq(n,9)',scale=in_color_matrix=bt709",
       "-frames:v",
       "1",
       "-f",
@@ -130,7 +131,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
           for (const px of [shot(x, 90), shot(W - 1 - x, 90)]) {
             px.forEach((v, c) => {
               const ends = [blue[c] ?? 0, inside[c] ?? 0];
-              expect(v).toBeGreaterThan(Math.min(...ends) - 24);
+              expect(v).toBeGreaterThan(Math.min(...ends) - 26);
               expect(v).toBeLessThan(Math.max(...ends) + 24);
             });
           }

@@ -269,7 +269,9 @@ RGB, a 3D LUT, then BT.709 YUV, with the frames labelled BT.709 so every
 encode after tags the file SDR. That covers a render's video `inserts` as
 well as its clips. In an edit that mixes HDR and SDR sources, the SDR clips
 are labelled BT.709 too, so the file is tagged whichever clip comes first.
-An SDR-only render keeps its source's tags, untagged or not.
+A
+BT.601 one is made BT.709 (#1080). An SDR-only render keeps its source's tags,
+untagged or not, unless something in it has a `grade`: then it's BT.709.
 
 `motion` converts an HDR `path` the same way before the page sees it or it's
 drawn under, and tags its output BT.709, a transparent `alpha` page included.

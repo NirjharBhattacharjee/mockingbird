@@ -47,9 +47,14 @@ test("a browser that follows a full-range tag on a log file is turned back to vi
   for (const s of SAMPLES) near(fix(m, read(s, true, ...BT709)), read(s, false, ...BT709));
 });
 
-test("a BT.601 read is turned into the engine's BT.709", () => {
-  const m = fixFor(SAFARI, { range: "tv", matrix: "smpte170m", boxed: false }, "rec709");
-  for (const s of SAMPLES) near(fix(m, read(s, false, ...BT601)), read(s, false, ...BT709));
+test("a BT.601 file is read as BT.601 for Rec.709, by the engine too (#1080), and as BT.709 for log", () => {
+  const tags = { range: "tv", matrix: "smpte170m", boxed: false } as const;
+  near(fixFor(SAFARI, tags, "rec709"), IDENTITY);
+  const [blind, log] = [fixFor(PINNED, tags, "rec709"), fixFor(SAFARI, tags, "slog3")];
+  for (const s of SAMPLES) {
+    near(fix(blind, read(s, false, ...BT709)), read(s, false, ...BT601));
+    near(fix(log, read(s, false, ...BT601)), read(s, false, ...BT709));
+  }
 });
 
 test("Rec.709 tagged full range is read full by the engine: a browser that doesn't follows is widened", () => {

@@ -15,6 +15,8 @@ export const RGB = /rgb|bgr|gbr|pal8/;
  * ffmpeg makes it BT.601, and pure green came out a tenth darker.
  */
 export const FROM_RGB = "scale=out_color_matrix=bt709:out_range=tv,format=yuva444p10le";
+/** The same for one that isn't see-through. */
+export const FROM_SOLID_RGB = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
 
 /** 16 bits a channel, room for colours times their transparency. */
 const WIDE = "scale=out_range=tv,format=yuva444p16le";
