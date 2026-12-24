@@ -49,3 +49,16 @@ test("a failed job fails its run (#928)", () => {
   const hidden = Object.entries(workflow("ci").jobs).filter(([, job]) => job["continue-on-error"]);
   expect(hidden.map(([id]) => id)).toEqual([]);
 });
+
+test("the Windows edit job runs every render test (#871)", () => {
+  const steps = workflow("ci")
+    .jobs["edit-windows"]?.steps.map((s) => s.run ?? "")
+    .join("\n");
+  for (const files of [
+    "mcp.test.ts",
+    "render-*.integration.test.ts",
+    "motion.test.ts",
+    "music.test.ts",
+  ])
+    expect(steps).toContain(`apps/daemon/test/${files}`);
+});

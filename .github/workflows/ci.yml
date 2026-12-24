@@ -172,7 +172,11 @@ jobs:
       - name: Put the pulled whisper-server on the PATH
         run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
       - run: bun apps/daemon/src/cli.ts status || true
-      - run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/mcp.test.ts
+      # By glob, so a render test split into a new file still runs here (#871).
+      - run: >-
+          MOCKINGBIRD_INTEGRATION=1 bun test --timeout 20000 apps/daemon/test/mcp.test.ts
+          apps/daemon/test/render-*.integration.test.ts
+          apps/daemon/test/motion.test.ts apps/daemon/test/music.test.ts
       # A whole short, tool after tool, as an agent would make it.
       - run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
       - uses: actions/upload-artifact@v4
