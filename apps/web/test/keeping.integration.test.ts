@@ -223,13 +223,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const page = await opened(s, ids[0] ?? "");
       await page.until(`${versionsIn(PANEL)} === 4`);
       await page.click("History", "#review-panel button");
-      // Times, in the page, of each video answer and of the go back's.
+      // Times, in the page, of each video ask and answer, and of the go back's answer.
       await page.eval(`(() => {
       window.heard = [];
       const real = window.fetch;
       window.fetch = async (...a) => {
-        const r = await real(...a);
         const path = new URL(String(a[0].url ?? a[0]), location.href).pathname;
+        if (/\\/video$/.test(path)) heard.push(["ask", performance.now()]);
+        const r = await real(...a);
         if (/\\/(video|back)$/.test(path)) heard.push([path.split("/").pop(), performance.now()]);
         return r;
       };
@@ -250,10 +251,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.click("Go back", '[role="dialog"] button');
       await page.until("window.shown");
       const back = await page.eval<number>(`heard.find(([what]) => what === "back")[1]`);
-      const shown = await page.eval<number>("window.shown");
+      const asks = await page.eval<number[]>(
+        `heard.filter(([what, at]) => what === "ask" && at < window.shown).map(([, at]) => at)`,
+      );
       expect((await listed(page))[0]).toStartWith("Went back to:");
-      // The answer takes a tenth of a second here; waiting out the once-a-second limit took a whole one.
-      expect(shown - back).toBeLessThan(500);
+      // The page asks again at once, not when the once-a-second limit allows it. How long the
+      // server takes to answer isn't counted: a slow computer's answer took half a second.
+      expect(Math.min(...asks.filter((at) => at >= back).map((at) => at - back))).toBeLessThan(250);
     }, 60_000);
   },
 );
