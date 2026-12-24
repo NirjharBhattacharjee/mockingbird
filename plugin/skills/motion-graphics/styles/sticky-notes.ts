@@ -1,6 +1,5 @@
-// A brainstorm on a cork board: paper notes in bright pads slap on with a
-// small bounce and a lifted-corner shadow, push pins hold them, marker
-// writing appears stroke by stroke, and red yarn strings pin to pin.
+// A brainstorm on a cork board: paper notes in bright pads slap on with a small bounce, push pins
+// hold them, marker writing appears stroke by stroke, and red yarn strings pin to pin.
 import {
   along,
   arrowhead,
@@ -11,6 +10,7 @@ import {
   hash,
   type Look,
   leftOf,
+  len,
   type Pt,
   progress,
   roughen,
@@ -225,7 +225,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.restore();
       }
       ctx.restore();
-      const wd = o.dur ?? 0.05 * s.length + 0.2;
+      const wd = o.dur ?? 0.05 * len(s) + 0.2;
       pen(
         s.toUpperCase(),
         left + 30 * u,
@@ -245,7 +245,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 32, tone = "ink", align = "center" } = o;
-      pen(s, X(x), Y(y), size, INK[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      pen(s, X(x), Y(y), size, INK[tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;

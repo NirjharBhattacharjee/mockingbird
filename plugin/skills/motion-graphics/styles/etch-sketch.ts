@@ -13,6 +13,7 @@ import {
   graphemes,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   type Style,
@@ -134,7 +135,7 @@ function make(ctx: any, t: number, m: any): Look {
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
     const g0 = glyphs(s, x, y, size, align);
-    etch(g0.pts, { at, dur: o.dur ?? 0.07 * s.length + 0.15, tone });
+    etch(g0.pts, { at, dur: o.dur ?? 0.07 * len(s) + 0.15, tone });
     return g0;
   }
 

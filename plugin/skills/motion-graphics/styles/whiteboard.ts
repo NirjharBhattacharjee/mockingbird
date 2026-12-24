@@ -11,6 +11,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -59,7 +60,7 @@ function make(ctx: any, t: number, m: any): Look {
   /** Handwriting revealed left to right as the marker moves along it. */
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0) return;
     ctx.save();
@@ -149,7 +150,7 @@ function make(ctx: any, t: number, m: any): Look {
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 64, at = 0 } = o;
       write(s.toUpperCase(), x, y, { ...o, size, at, align: o.align ?? "left" });
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${HAND}`;
       const w = ctx.measureText(s.toUpperCase()).width / W;

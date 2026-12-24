@@ -32,7 +32,7 @@ function fake(name = ""): any {
     strokeText: (s: unknown) => check(s, "draws"),
     measureText: (s: string) => {
       check(s, "measures");
-      return { width: s.length * 10 };
+      return { width: graphemes(s).length * 10 };
     },
     getImageData: (_x: number, _y: number, w: number, h: number) => ({
       width: w,
@@ -49,6 +49,7 @@ function fake(name = ""): any {
     },
     set: (_, key, value) => {
       own[key] = value;
+      if (["string", "number"].includes(typeof value)) calls.push([`${String(key)}=`, [value]]);
       return true;
     },
     apply: (_, __, args) => {
@@ -127,7 +128,8 @@ function onFake(run: () => void) {
 }
 
 const M = { width: 1920, height: 1080, fps: 30, duration: 10 };
-const look = (id: string, t: number) => (STYLES[id] as (typeof STYLES)[string]).make(fake(), t, M);
+const look = (id: string, t: number, m = M) =>
+  (STYLES[id] as (typeof STYLES)[string]).make(fake(), t, m);
 
 test.each(Object.keys(STYLES))("%s never takes a letter or an emoji apart", (id) => {
   bad.clear();
@@ -146,7 +148,7 @@ test.each(Object.keys(STYLES))("%s never takes a letter or an emoji apart", (id)
 // an index into the text can't be seen on the canvas. It's read in the source.
 test("no style walks its text by index", () => {
   const found = Object.keys(STYLES).filter((id) =>
-    /\b(s|str|text|value|caps|title|label|sub)\[(i|j|k|n)\]/.test(
+    /(\b(s|str|text|value|caps|title|label|sub)|to(Upper|Lower)Case\(\))\[(i|j|k|n)\]/.test(
       readFileSync(`${import.meta.dir}/styles/${id}.ts`, "utf8"),
     ),
   );
@@ -184,25 +186,35 @@ test.each(["ascii-render", "teletext", "vector-arcade", "light-painting"])(
   },
 );
 
-// "€" is one code unit and no style has a glyph for it; an emoji is several.
-test.each(["art-deco", "claymation", "neon-sign", "voxel", "vector-arcade", "wireframe-terrain"])(
-  "%s brings a title in at the same pace whatever its letters",
+/** Pixels by their count: writing out a whole frame of them takes seconds. */
+const brief = (_: string, v: unknown) => (ArrayBuffer.isView(v) ? v.byteLength : v);
+
+// Every drawing call of a title, a label and a stat in letters of several code
+// units must come at the same moment as with letters of one. "中" is one, has no
+// capital, and is in no style's glyph table.
+test.each(Object.keys(STYLES))(
+  "%s brings a text in at the same pace whatever its letters",
   (id) => {
     const frames = (letter: string) => {
-      const out: number[][] = [];
+      const s = letter.repeat(12);
+      const out: string[] = [];
       onFake(() => {
-        for (let t = 0; t <= 2; t += 0.02) {
+        for (let t = 0; t <= 2; t += 0.1) {
           calls = [];
-          look(id, t).title(letter.repeat(10));
-          out.push(
-            calls
-              .filter(([name]) => name === "fillText")
-              .map(([, [s]]) => graphemes(String(s)).length),
-          );
+          const l = look(id, t, { ...M, width: 480, height: 270 });
+          l.title(s);
+          l.label(s, 0.5, 0.5);
+          l.stat("7", 0.5, 0.8, { sub: s });
+          l.finish();
+          out.push(String(Bun.hash(JSON.stringify(calls, brief).replaceAll(letter, "中"))));
         }
       });
       return out;
     };
-    expect(frames("👨‍👩‍👧")).toEqual(frames("€"));
+    const one = frames("中");
+    for (const letter of ["👨‍👩‍👧", "ষ্টা"]) {
+      const other = frames(letter);
+      expect(other.findIndex((f, i) => f !== one[i])).toBe(-1);
+    }
   },
 );

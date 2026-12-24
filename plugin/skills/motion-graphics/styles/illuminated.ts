@@ -156,7 +156,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: Cue & { size?: number; align?: string; px?: number } = {},
   ) {
     const { at = 0, size = 30, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * graphemes(s).length + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0) return 0;
     ctx.save();

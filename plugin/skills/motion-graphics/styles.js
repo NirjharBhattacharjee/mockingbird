@@ -40,8 +40,9 @@ function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10,
 }
 
 // plugin/skills/motion-graphics/styles/look.ts
+var len = (s) => graphemes(s).length;
 var first = (s, n) => graphemes(s).slice(0, n).join("");
-var typed = (s, p) => first(s, Math.ceil(graphemes(s).length * p));
+var typed = (s, p) => first(s, Math.ceil(len(s) * p));
 function frame(m) {
   const W = m.width;
   const H = m.height;
@@ -904,7 +905,7 @@ function make3(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 32, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -924,7 +925,7 @@ function make3(ctx, t, m) {
   }
   function bubble(s, x, y, o = {}) {
     const { at = 0, size = 60, tone = "ink", align = "left", reveal = true } = o;
-    const dur = o.dur ?? 0.06 * s.length + 0.1;
+    const dur = o.dur ?? 0.06 * len(s) + 0.1;
     const p = reveal ? progress(t, at, dur) : t >= at ? 1 : 0;
     if (p <= 0)
       return 0;
@@ -975,7 +976,7 @@ function make3(ctx, t, m) {
       const w = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.06 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.06 * len(s) + 0.1);
       pen(curve([X(x), Y(y) + size * 0.72 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.01, 16), {
         at: done,
         dur: 0.3,
@@ -1522,7 +1523,7 @@ function make5(ctx, t, m) {
     const { at = 0, size = 30, tone = "ink", align = "left", weight = 700 } = o;
     if (t < at)
       return 0;
-    const dur = o.dur ?? 0.04 * s.length + 0.1;
+    const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const text = s.toUpperCase();
     ctx.save();
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO2}`;
@@ -1581,7 +1582,7 @@ function make5(ctx, t, m) {
       const w = letter(s, x, y, { ...o, size, at, align: o.align ?? "left", weight: 700 });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       const yy = Y(y) + size * 0.7 * u;
       draft([
         [X(x), yy],
@@ -1897,7 +1898,7 @@ function make6(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 28, tone = "ink", align = "left", italic = true } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.15;
+    const dur = o.dur ?? 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -1923,7 +1924,7 @@ function make6(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.15);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.15);
       const yy = Y(y) + size * 0.62 * u;
       cut([
         [X(x) + w * 0.15, yy],
@@ -2234,7 +2235,7 @@ function make7(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -2290,7 +2291,7 @@ function make7(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" }) || 0;
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       line(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.02, 16), {
         at: done,
         dur: 0.35,
@@ -5413,7 +5414,7 @@ function make17(ctx, t, m) {
     ctx.restore();
   }
   function hand(s, x, y, size, color, align, at) {
-    const dur = 0.04 * s.length + 0.15;
+    const dur = 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -6049,7 +6050,7 @@ function make19(ctx, t, m) {
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
     const g0 = glyphs(s, x, y, size, align);
-    etch(g0.pts, { at, dur: o.dur ?? 0.07 * s.length + 0.15, tone });
+    etch(g0.pts, { at, dur: o.dur ?? 0.07 * len(s) + 0.15, tone });
     return g0;
   }
   function screen() {
@@ -8331,7 +8332,7 @@ function make26(ctx, t, m) {
   }
   function painted(s, x, y, size, o) {
     const { at = 0, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.03 * s.length + 0.2;
+    const dur = o.dur ?? 0.03 * len(s) + 0.2;
     if (t < at)
       return 0;
     ctx.save();
@@ -9030,7 +9031,7 @@ function make28(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 30, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * graphemes(s).length + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -9458,7 +9459,7 @@ function make29(ctx, t, m) {
   }
   function letters(s, x, y, size, o = {}) {
     const { at = 0, tone = "accent", align = "left" } = o;
-    const dur = o.dur ?? 0.03 * s.length + 0.2;
+    const dur = o.dur ?? 0.03 * len(s) + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -11232,7 +11233,7 @@ function make35(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      script(s, X(x), Y(y), size, LIGHT[tone], align, at, o.dur ?? 0.04 * s.length + 0.15);
+      script(s, X(x), Y(y), size, LIGHT[tone], align, at, o.dur ?? 0.04 * len(s) + 0.15);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;
@@ -11559,7 +11560,7 @@ function make36(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 22, tone = "ink", align = "center" } = o;
-      const w = s.length * size * 0.9 * u;
+      const w = len(s) * size * 0.9 * u;
       peeled(X(x) - w / 2, Y(y) - size * u, w, size * 2 * u, at, 0.3, () => caps(s, X(x), Y(y), size, COL[tone], align));
     },
     node(x, y, r, o = {}) {
@@ -12888,7 +12889,7 @@ function make40(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      write(s, X(x), Y(y), size, COL2[tone], at, o.dur ?? 0.04 * s.length + 0.3, align);
+      write(s, X(x), Y(y), size, COL2[tone], at, o.dur ?? 0.04 * len(s) + 0.3, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5, tone = "ink" } = o;
@@ -13534,7 +13535,7 @@ function make42(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
-      const p = progress(t, at, o.dur ?? 0.04 * s.length + 0.1);
+      const p = progress(t, at, o.dur ?? 0.04 * len(s) + 0.1);
       const fill = tone === "good" ? "#2C4C94" : tone === "accent" || tone === "bad" || tone === "ink" ? "#7E1F1A" : "#4A4238";
       ctx.font = `700 ${Math.round(size * u)}px ${SERIF7}`;
       const w = ctx.measureText(s).width + S * 3.5;
@@ -14206,7 +14207,7 @@ function make44(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.1;
+    const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -14237,7 +14238,7 @@ function make44(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       ink(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.72 * u], -0.01, 12), {
         at: done,
         dur: 0.25,
@@ -15753,11 +15754,11 @@ function make49(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.035, y = 0.08, size = 44, at = 0, dur, align = "left" } = o;
-      write(s.toUpperCase(), X(x), Y(y), size, "ink", at, dur ?? 0.05 * s.length + 0.2, align);
+      write(s.toUpperCase(), X(x), Y(y), size, "ink", at, dur ?? 0.05 * len(s) + 0.2, align);
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, tone = "ink", align = "center" } = o;
-      write(s.toUpperCase(), X(x), Y(y), size, tone, at, o.dur ?? 0.03 * s.length + 0.15, align);
+      write(s.toUpperCase(), X(x), Y(y), size, tone, at, o.dur ?? 0.03 * len(s) + 0.15, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.3, tone = "ink" } = o;
@@ -16640,7 +16641,7 @@ function make52(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      typeset(s, X(x), Y(y), `italic 400 ${Math.round(size * u)}px ${SERIF10}`, COLOR[tone], align, progress(t, at, o.dur ?? 0.035 * s.length + 0.1));
+      typeset(s, X(x), Y(y), `italic 400 ${Math.round(size * u)}px ${SERIF10}`, COLOR[tone], align, progress(t, at, o.dur ?? 0.035 * graphemes(s).length + 0.1));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "ink" } = o;
@@ -19450,7 +19451,7 @@ function make61(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -19478,7 +19479,7 @@ function make61(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       const left = leftOf(X(x), w, o.align ?? "left");
       pencil(curve([left - 10 * u, Y(y) + size * 0.75 * u], [left + w + 14 * u, Y(y) + size * 0.7 * u], -0.01, 12), {
         at: done,
@@ -20877,13 +20878,13 @@ function make65(ctx, t, m) {
         ctx.restore();
       }
       ctx.restore();
-      const wd = o.dur ?? 0.05 * s.length + 0.2;
+      const wd = o.dur ?? 0.05 * len(s) + 0.2;
       pen(s.toUpperCase(), left + 30 * u, cy - h * 0.05, size, PEN.ink, "left", progress(t, at + 0.2, wd));
       stroke(curve([left + 30 * u, cy + h * 0.28], [left + 30 * u + tw, cy + h * 0.26], -0.03, 12), at + 0.2 + wd, 0.3, PEN.bad, 3);
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 32, tone = "ink", align = "center" } = o;
-      pen(s, X(x), Y(y), size, INK18[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      pen(s, X(x), Y(y), size, INK18[tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;
@@ -21127,7 +21128,7 @@ function make66(ctx, t, m) {
   }
   function burn(s, x, y, size, at, o = {}) {
     const { align = "left", color = BURN } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.2;
+    const dur = o.dur ?? 0.04 * graphemes(s).length + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -21575,7 +21576,7 @@ function make67(ctx, t, m) {
   }
   function write(s, x, y, size, o = {}) {
     const { at = 0, tone = "ink", align = "left", italic = true } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.2;
+    const dur = o.dur ?? 0.04 * len(s) + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -21642,7 +21643,7 @@ function make67(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.04, y = 0.09, size = 64, at = 0, tone = "ink", align = "left" } = o;
-      const dur = o.dur ?? 0.04 * s.length + 0.2;
+      const dur = o.dur ?? 0.04 * len(s) + 0.2;
       const r = write(s, X(x), Y(y), size, { at, dur, tone, align });
       if (r)
         seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
@@ -26113,7 +26114,7 @@ function make81(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      letter(s, X(x), Y(y), size, tone === "good" ? "#24602B" : PAINT3[tone === "accent" ? "ink" : tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      letter(s, X(x), Y(y), size, tone === "good" ? "#24602B" : PAINT3[tone === "accent" ? "ink" : tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5, tone = "accent" } = o;
@@ -26293,7 +26294,7 @@ function make82(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -26365,7 +26366,7 @@ function make82(ctx, t, m) {
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 64, at = 0 } = o;
       write(s.toUpperCase(), x, y, { ...o, size, at, align: o.align ?? "left" });
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${HAND10}`;
       const w = ctx.measureText(s.toUpperCase()).width / W;
@@ -27272,7 +27273,7 @@ function make85(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      scrawl(s, X(x), Y(y), size, PENCIL2[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      scrawl(s, X(x), Y(y), size, PENCIL2[tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5 } = o;
@@ -29019,6 +29020,7 @@ export {
   graphemes,
   hash,
   leftOf,
+  len,
   lerp,
   progress,
   roughen,
