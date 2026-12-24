@@ -21,15 +21,16 @@ import { seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph, soundOf } from "./graph.ts";
+import { opening, type Read } from "./insert.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import { onTime, type Sound, soundFiles } from "./mix.ts";
 import { canBurn, outputFor, srtFor } from "./output.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
 import { ffmpeg, graphFile, spawn } from "./run.ts";
-import { SMALL, STILL } from "./segmented.ts";
+import { SMALL } from "./segmented.ts";
 import { lineCache } from "./segments.ts";
-import type { Area, Insert, Shaped, Text } from "./types.ts";
+import type { Area, Shaped, Text } from "./types.ts";
 
 /**
  * The captions and texts drawn as images in `dir`. When they can't be, the
@@ -97,7 +98,7 @@ export async function onePass(
     captionsY: number;
     captionStyle: CaptionStyle;
     texts: Text[];
-    inserts: (Insert & { sdr?: string })[];
+    inserts: Read[];
     adjust: { from: number; to: number; effects: Effect[] }[];
     sounds: (Sound & { path: string })[];
     out?: string;
@@ -166,7 +167,7 @@ export async function onePass(
     const extras = [
       ...trackInputs(tracks),
       ...(images ?? []).slice(cues.length).flatMap((image) => ["-i", image]),
-      ...inserts.flatMap((i) => [...(STILL.test(i.path) ? ["-loop", "1"] : []), "-i", i.path]),
+      ...opening(inserts),
       ...soundFiles(sounds),
     ];
     const hasSound = audio || sounds.length > 0;

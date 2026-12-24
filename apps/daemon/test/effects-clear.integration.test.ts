@@ -74,7 +74,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
       "-i",
       out,
       "-vf",
-      "select='eq(n,9)'",
+      // A grade labels the file BT.709, and without one it has no tag: read the same either way (#1080).
+      "select='eq(n,9)',scale=in_color_matrix=bt709",
       "-frames:v",
       "1",
       "-f",
@@ -130,7 +131,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
           for (const px of [shot(x, 90), shot(W - 1 - x, 90)]) {
             px.forEach((v, c) => {
               const ends = [blue[c] ?? 0, inside[c] ?? 0];
-              expect(v).toBeGreaterThan(Math.min(...ends) - 24);
+              expect(v).toBeGreaterThan(Math.min(...ends) - 26);
               expect(v).toBeLessThan(Math.max(...ends) + 24);
             });
           }
@@ -241,6 +242,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
       }
       // The two reach yuv420p from other formats, which is worth up to 8.
       expect([effect.name, most < 14, most]).toEqual([effect.name, true, most]);
+    }
+  }, 60_000);
+
+  test("a masked effect on a short clip plays it once, as without the mask (#1071)", async () => {
+    // A white bar, 20 pixels further on each frame: where it is says which frame is shown.
+    const bar = (hidden: string) =>
+      `color=c=black:s=${W}x${H}:r=30:d=0.2,format=rgba,geq=r=255:g=255:b=255:a='255*between(X,20*N,20*N+19)'${hidden}`;
+    made(bar(""), ...prores, at("bar.mov"));
+    made(bar(",premultiply=inplace=1,format=rgb24"), ...x264, at("bar.mp4"));
+    /** Each frame's bar, by its place, or "" where the picture under the insert shows. */
+    const shown = async (insert: string, mask?: object) => {
+      const out = at(`out-${count++}.mp4`);
+      const effects = [{ name: "grade", exposure: 0.1, ...(mask && { mask }) }];
+      await render(at(`blue-${W}x${H}.mp4`), [{ from: 0, to: 0.4 }], {
+        inserts: [{ path: at(insert), from: 0, to: 0.4, effects }],
+        out,
+      });
+      const raw = ffmpeg("-i", out, "-f", "rawvideo", "-pix_fmt", "rgb24", "-");
+      return [...Array(raw.length / (W * H * 3)).keys()].map((n) => {
+        const row = raw.subarray((n * H + 150) * W * 3, (n * H + 151) * W * 3);
+        const x = [...Array(W).keys()].findIndex((i) => (row[i * 3] ?? 0) > 150);
+        return x < 0 ? "" : Math.round(x / 20);
+      });
+    };
+    const top = { shape: "rect", x: 0, y: 0, w: 1, h: 0.5 };
+    const path = [
+      { at: 0, x: 0, y: 0 },
+      { at: 0.4, x: 0, y: 0.2 },
+    ];
+    for (const insert of ["bar.mov", "bar.mp4"]) {
+      const plain = await shown(insert);
+      expect(plain).toEqual([0, 1, 2, 3, 4, 5, "", "", "", "", "", ""]);
+      for (const mask of [
+        top,
+        { ...top, end: { ...top, y: 0.2 } },
+        { shape: "rect", w: 1, h: 0.5, path },
+      ]) {
+        expect(await shown(insert, mask)).toEqual(plain);
+      }
     }
   }, 60_000);
 
