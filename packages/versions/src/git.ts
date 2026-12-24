@@ -28,8 +28,8 @@ export const git = (dir: string, args: string[]) => exec({ dir, args });
 /** `git`, throwing when it fails. What git said can hold a path: it goes to the log, never the user (#459). */
 export const must = (dir: string, args: string[]) => runSync(mustSteps(dir, args));
 
-export function* mustSteps(dir: string, args: string[]): Steps<string> {
-  const r = yield { dir, args };
+export function* mustSteps(dir: string, args: string[], stdin?: string): Steps<string> {
+  const r = yield { dir, args, stdin };
   if (r.ok) return r.out;
   console.error(`mockingbird: git ${args.join(" ")} in ${dir}: ${r.err}`);
   // git's own words ride along as `cause`, for the code that must tell failures apart.
@@ -137,9 +137,15 @@ export function fileChanges(
 
 /**
  * What changed in the project from version `from` to `to` ("root" is before
- * the first, "" is what's about to be saved), in `fileChanges`' words.
+ * the first, "" is what's about to be saved), in `fileChanges`' words. `only` says which
+ * files to tell of; all of them unless given.
  */
-export function changes(dir: string, from: string, to: string): Change[] {
+export function changes(
+  dir: string,
+  from: string,
+  to: string,
+  only: (name: string, status: string) => boolean = () => true,
+): Change[] {
   const a = from === "root" ? EMPTY_TREE : checkId(from);
   const args = to
     ? ["diff", "--name-status", "--no-renames", a, checkId(to)]
@@ -150,6 +156,7 @@ export function changes(dir: string, from: string, to: string): Change[] {
     .filter(Boolean)
     .flatMap((line) => {
       const [status = "", name = ""] = line.split("\t");
+      if (!only(name, status)) return [];
       return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
     });
 }

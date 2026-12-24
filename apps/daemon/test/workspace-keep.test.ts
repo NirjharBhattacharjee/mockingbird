@@ -1,0 +1,72 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { scripted } from "@mockingbird/agents";
+import { edit, load } from "@mockingbird/timeline";
+import { saveVersion } from "@mockingbird/versions";
+import type { ThreadVideo } from "@mockingbird/wire";
+import { workspaceDb } from "../src/workspace/projects.ts";
+import { type Running, startServer } from "../src/workspace/server.ts";
+
+/** What the page is told keeping would change, with two threads each making a video (#987). */
+
+const dirs: string[] = [];
+const servers: Running[] = [];
+const temp = () => {
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-keep-")));
+  dirs.push(d);
+  return d;
+};
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.stop();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+test("the second thread's keep lists its own video alone, and the project gets both", async () => {
+  const home = temp();
+  process.env.MOCKINGBIRD_PROJECTS = temp();
+  const r = await startServer({ home, port: 0, agents: [scripted()] });
+  servers.push(r);
+  const headers = { authorization: `Bearer ${r.token}`, "content-type": "application/json" };
+  const at = (path: string) => `http://127.0.0.1:${r.port}${path}`;
+  const post = async (path: string, body: object) => {
+    const res = await fetch(at(path), { method: "POST", headers, body: JSON.stringify(body) });
+    expect(res.status).toBe(200);
+    return (await res.json()) as Record<string, string>;
+  };
+  const folder = join(temp(), "Shots");
+  mkdirSync(join(folder, "footage"), { recursive: true });
+  writeFileSync(join(folder, "footage", "a.mp4"), "not really a video");
+  const film = (dir: string, name: string) => join(dir, "videos", name, "project.json");
+  const clip = { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 2 };
+  edit(film(folder, "Film"), [clip]);
+  const { project } = await post("/api/projects", { folder });
+  const db = workspaceDb(home);
+  const make = async (name: string) => {
+    const { thread = "" } = await post(`/api/projects/${project}/threads`, {});
+    return { id: thread, dir: db.thread(thread)?.dir ?? "", name };
+  };
+  const threads = [await make("One"), await make("Two")] as const;
+  db.close();
+  for (const t of threads) {
+    edit(film(t.dir, t.name), [clip]);
+    saveVersion(t.dir);
+  }
+  const video = async (id: string) =>
+    (await (await fetch(at(`/api/threads/${id}/video`), { headers })).json()) as ThreadVideo;
+  const [one, two] = threads;
+  await post(`/api/threads/${one.id}/keep`, {});
+  const v = await video(two.id);
+  expect(v.canKeep).toBe(true);
+  expect(v.replaces).toBeUndefined(); // nothing of the first thread's goes
+  expect(v.against?.map((c) => c.text)).toEqual([
+    "In Two: Clip 1 added at 0:00.0 (a.mp4, 0s to 2s)",
+  ]);
+  await post(`/api/threads/${two.id}/keep`, {});
+  for (const name of ["Film", "One", "Two"]) {
+    expect(load(film(folder, name)).project.clips.length).toBe(1);
+  }
+  expect((await video(one.id)).current).toBe(true);
+  expect((await video(two.id)).current).toBe(true);
+}, 20_000);

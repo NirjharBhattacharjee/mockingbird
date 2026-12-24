@@ -177,8 +177,10 @@ once for each state of the thread and its project (their latest version and
 unsaved work), and kept until one changes: every page asks again whenever
 anything changes anywhere, and reading them each time held the whole server
 for 100 ms (#559). Reading them afresh takes one `git status` of each
-folder before and after, and one `git log` of each folder's history
-(#619). Saving a version is four git runs however many files changed:
+folder before and after, one `git log` of each folder's history (#619), and one more of
+the files the thread's own versions changed (#987). Once the project has a
+version the thread hasn't, one `cat-file` says what each version holds of
+those videos. Saving a version is four git runs however many files changed:
 `add -A`, `diff --cached --raw` for what changed, one `cat-file --batch`
 for those files' text, and `commit`; a folder holding its own `.git` is
 listed as added, with no text read. New project's ten git runs don't hold
@@ -255,7 +257,13 @@ restores a version in the thread as a new version, and starts a draft of
 the video it restored, as a change by hand does, when that video has
 clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
-so the project's edit before it can be gone back to. A thread with nothing of its own can't keep (a 409); `replaces`
+so the project's edit before it can be gone back to. It replaces only the
+videos the thread's own versions changed, each folder in `videos/` whole and
+everything outside them as one more, and leaves every other video as the
+project has it, so two threads can each make a video and both be kept, in
+either order (#987). `against`, `replaces`, `current` and `inVideo` go by those
+videos too. A video both sides changed is still replaced whole, and
+`replaces` warns of it. A thread with nothing of its own can't keep (a 409); `replaces`
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's
 edit is the project's with no unsaved work there (#421). `against` is what
 keeping would change, from the project's latest version to the thread's, said

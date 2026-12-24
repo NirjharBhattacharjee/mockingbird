@@ -19,6 +19,9 @@ const MOST = 300;
 export const MISSING =
   "This thread's files can't be found. They may have been moved or deleted outside mockingbird.";
 
+/** What the keep dialog says of the project's other videos (#987). */
+const OTHERS = "Videos this thread didn't change stay as they are.";
+
 type View = "changes" | "history";
 
 /**
@@ -207,8 +210,8 @@ export function Ask(props: {
             {asking?.kind !== "keep"
               ? "This thread's copy of the video goes back to how it was then. Nothing is lost: going back is saved as a new version."
               : replaces
-                ? `The video's current version, "${replaces.title}", saved ${ago(replaces.at, now)}, is newer than this thread's start. This thread's edit takes its place. That version stays in the video's versions.`
-                : "This thread's edit becomes the video's current one. The one it replaces stays in its versions."}
+                ? `The video's current version, "${replaces.title}", saved ${ago(replaces.at, now)}, is newer than this thread's start. This thread's edit takes its place. That version stays in the video's versions. ${OTHERS}`
+                : `This thread's edit becomes the video's current one. The one it replaces stays in its versions. ${OTHERS}`}
           </DialogDescription>
         </div>
         {asking?.kind === "keep" && replaces && replaces.changes.length > 0 && (

@@ -33,3 +33,4 @@ export {
   threadDir,
   threads,
 } from "./threads.ts";
+export { keepChanges } from "./touched.ts";
