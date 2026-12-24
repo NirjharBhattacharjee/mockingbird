@@ -1,6 +1,6 @@
 ---
 name: look
-description: Design a video's look before editing it, new for every video. Read the transcript, settle the mood with the user, write a style of your own for this video (palette, surface, type, how every graphic arrives), show it as a look board with mockingbird's `look` tool, and start the edit only once the user approves. Use at the start of any edit that will have graphics, titles or explainers, or when the user asks for a look, a style, a mood or a "vibe".
+description: Making a look for one video. Covers reading its mood from the transcript, settling it with the user, writing a style of its own (palette, surface, type, how graphics arrive), drawing it on a board with mockingbird's `look` tool, and saving the user's yes. Helps when a video will have graphics, titles or explainers of its own style, or when the user asks for a look, a style, a mood or a "vibe".
 ---
 
 # Look

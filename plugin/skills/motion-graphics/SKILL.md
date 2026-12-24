@@ -1,6 +1,6 @@
 ---
 name: motion-graphics
-description: Animate a mockingbird edit with code so it looks professionally edited, not templated: kinetic titles, captions with a pill that follows the voice, a camera that jump-cuts, punches in and glides to what's being discussed, chapter cards, glass cards, checklists, counters, hand-drawn rings and arrows, light leaks, grain, and a sound on every beat. You write a short HTML page that uses the kit (kit.js) and mockingbird's `motion` tool renders it frame by frame in a headless Chrome on the Mac. Use whenever a short or long-form edit needs anything on screen to move.
+description: Graphics animated with code over a mockingbird edit, such as kinetic titles, captions with a pill that follows the voice, a camera that jump-cuts, punches in and glides to what's being discussed, chapter cards, glass cards, checklists, counters, hand-drawn rings and arrows, light leaks and grain. Covers the kit (kit.js), its styles and templates, and the HTML pages that mockingbird's `motion` tool renders frame by frame in a headless Chrome on this computer. Helps when anything on screen should move.
 ---
 
 # Motion graphics

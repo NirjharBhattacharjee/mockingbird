@@ -14,7 +14,7 @@ import type { Tool } from "./types.ts";
 /** The plugin's playbooks, one job's at a time; built per call, as the plugin's folder is read. */
 const guideTool = (): Tool => ({
   name: "guide",
-  description: `How to edit with these tools: one job's playbook, from mockingbird's plugin. Call it before an edit and follow it. Topics: ${playbooks()
+  description: `Optional pages on editing with these tools, one for each kind of video or job, from mockingbird's plugin. Topics: ${playbooks()
     .map((p) => p.topic)
     .join(", ")}.`,
   inputSchema: {

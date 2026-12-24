@@ -1,6 +1,6 @@
 ---
 name: music
-description: Put background music under a mockingbird edit without licensing anything: pick a generator (lo-fi, ambient, upbeat corporate, cinematic, minimal electronic), draw its energy curve from the edit's sections, make the bed with the `music` tool and mix it under the speech with `render`. Use whenever an edit needs music, or the user asks for a track that builds, drops or matches a mood.
+description: Background music for a mockingbird edit with nothing to license. Covers the generators (lo-fi, ambient, upbeat corporate, cinematic, minimal electronic), an energy curve that follows the edit's sections, making the bed with the `music` tool and mixing it under speech with `render`. Helps when an edit is to have music, or the user asks for a track that builds, drops or matches a mood.
 ---
 
 # Music

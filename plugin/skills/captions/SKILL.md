@@ -1,6 +1,6 @@
 ---
 name: captions
-description: Make captions for a short or long-form video with mockingbird. Word-by-word captions drawn on a short with the spoken word highlighted, or an SRT file for a long YouTube video, with names spelled right and placed clear of faces and app buttons. Use whenever a render needs captions.
+description: Captions for a short or long-form video with mockingbird. Covers word-by-word captions drawn on a short with the spoken word highlighted, and an SRT file for a long YouTube video, with names spelled right and placed clear of faces and app buttons. Helps when a video is to have captions.
 ---
 
 # Captions
