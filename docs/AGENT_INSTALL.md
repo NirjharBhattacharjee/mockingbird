@@ -47,9 +47,12 @@ ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
 - `uname -sm` must print one of `Darwin arm64`, `Darwin x86_64`,
   `Linux x86_64` or `Linux aarch64`. Anything else isn't supported, so tell
   the person and stop. Every tool works on all four, except on
-  `Linux aarch64`: Chrome has no build for it, so `motion` and `music`
-  don't run, and ffmpeg draws captions in plain type instead (or, if
-  ffmpeg has no `subtitles` filter, writes them as a separate subtitle track).
+  `Linux aarch64`: Chrome has no build for it, so `motion` and `music` run
+  only with `MOCKINGBIRD_CHROME` set to a Chrome that runs. Without one they
+  don't, and ffmpeg draws captions in plain type instead (or, if ffmpeg has
+  no `subtitles` filter, writes them as a separate subtitle track). Set the
+  variable in the shell you install from and in the `env` of your own
+  mockingbird MCP entry.
 - **On a Mac**, the `brew` line must print a path. If it only lists
   `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`, Homebrew is installed
   but not on your PATH. Start each command below with
@@ -105,8 +108,10 @@ if that's what it is (`ls -l` shows the target).
 
 The installer clones the code into `~/mockingbird`, installs Bun and ffmpeg,
 downloads the speech models and whisper-server into `~/.mockingbird`, and
-puts the `mockingbird` command on the PATH. The first run downloads about
-1.1 GB, so it usually takes a few minutes. Where the tools come from:
+puts the `mockingbird` command on the PATH. The first run downloads a speech
+model (about 1.1 GB on an Apple Silicon Mac, 0.2 GB elsewhere) and, except on
+Linux ARM, Chrome with its fonts (about 150 MB), so it usually takes a few
+minutes. Where the tools come from:
 
 - **macOS:** Bun, whisper-cpp and ffmpeg from Homebrew. `mockingbird setup`
   also offers tesseract, which only `screen_privacy` needs.

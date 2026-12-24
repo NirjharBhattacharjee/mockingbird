@@ -222,7 +222,7 @@ Unblock-File mockingbird-windows-x64.exe
 
 - Your footage is read where it is and never uploaded by mockingbird. The
   only downloads are `mockingbird models pull` and `mockingbird setup`, which
-  asks first.
+  asks first, except with `--yes`.
 - **The agent decides where results go.** A transcript returned to a cloud
   model goes to that model's provider. See [MCP.md](./MCP.md#where-your-text-goes).
 - Stills from `frames` go to a temp folder; renders go beside the source and
