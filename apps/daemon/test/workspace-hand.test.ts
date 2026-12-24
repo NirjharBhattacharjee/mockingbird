@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
@@ -6,6 +6,9 @@ import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
 import { MAX_OPS } from "../src/workspace/hand.ts";
 import { CLIP, cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
+
+// Each test starts a workspace, its server and git, which on a busy Mac can take over Bun's 5 s (#1119).
+setDefaultTimeout(30_000);
 
 afterEach(cleanup);
 

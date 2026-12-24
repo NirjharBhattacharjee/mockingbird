@@ -1,90 +1,99 @@
 # The film grade
 
-`color_match` with no `reference` grades a clip as a film's colourist would:
-it reads the picture and fits a tone curve, white balance, split tone and
-saturation to it. Two clips get two different grades and land in the same
-place. A look does the opposite: one fixed change laid over every shot,
-right or wrong.
+`color_grade` grades a project's footage as a film's colourist would. It
+reads each picture and fits a white balance, a tone curve, density and
+saturation to it, then puts each face right on its own. Two shots get two
+different grades and land in the same place. A look does the opposite: one
+fixed change laid over every shot, right or wrong.
 
-The maths is `packages/grade/src/film.ts` and `film-read.ts`; the answer is
-ordinary `grade` settings a person can change in the colour tab, with no
-LUT behind them. Fitting takes 0.1 to 0.2 s after the frames are read.
+The maths is in `packages/grade/src/`: `film.ts` fits, `film-read.ts` reads,
+`film-tone.ts` has the curve and `film-aims.ts` the moods, the light and
+skin. The answer is ordinary `grade` settings a person can change in the
+colour tab, with no LUT behind them.
 
 ## 1. Where the aims come from
 
-[Tears of Steel](https://mango.blender.org) is a live-action short whose
-ungraded frames are public along with the finished film. 107 of its shots were
-paired, the camera's linear light against what the colourist delivered: day,
-night, lamplight, faces from dark to light. What the colourist did follows
-simple lines:
+Three kinds of evidence, each for what it can show:
 
-| | Before `x`, after | Read as |
-|---|---|---|
-| 1st, 5th percentile of luma | `0.037 + 0.44x`, `0.02 + 0.57x` | grey blacks come down, never to zero |
-| 25th, median | `0.96x − 0.026`, `1.16x − 0.044` | the lower mids hold, the median rises a little |
-| 95th, 99th | `0.291 + 0.67x`, `0.31 + 0.67x` | a dull top opens up, a bright one doesn't move |
-| skin | OkLCh hue 18° to 49° becomes 49° to 74°, chroma 0.03 to 0.09 | the camera's pink goes, on every tone of skin |
-| the light | most of its yellow or blue stays | night stays dusk blue, a lamp stays amber |
+- **Finished films against their camera footage.** 133 shots, 107 of [Tears
+  of Steel](https://mango.blender.org) and 26 of Sparks, whose ungraded
+  frames are public. They say blacks go deeper, midtones nearly hold, and
+  vivid colours get denser instead of louder. Valkaama and Pioneer One, two
+  independent films, gave `moody` and `crisp` their direction.
+- **239 camera videos** from Wikimedia Commons. Four in five read within half
+  a stop of a neutral light, so a strong reading is a real lamp or a camera
+  set wrong, and nothing in the pixels says which.
+- **Blind rankings.** Judges who don't know which grade is which put the
+  versions of a still in order ([COLOUR_BENCH.md](./COLOUR_BENCH.md)). They
+  settled how far each aim goes. Clean whites, open blacks and moderate
+  contrast win. A cast, burnt whites and crushed shade lose. They ranked the
+  colourist of Tears of Steel low for its yellow and teal, so being near
+  that colourist isn't the goal.
 
-The tone lines are fitted on every other shot. The other half is what the
-bench scores. The rest (how far tints, skin and saturation go) was set by
-measuring and by eye with shots from both halves in view, so the bench is a
-fair test of tone and a kinder one of colour.
+## 2. How a project is graded
 
-Two independent films gave the other moods their numbers: `moody` is
-Valkaama (blacks at 0.015, mids at 0.8, chroma at 0.78, a little green),
-`crisp` is Pioneer One (blacks at 0.004, chroma at 0.85, near-neutral tints).
-The curve never runs flatter than 0.3, so a grey black of 0.10 stops at 0.03:
-letting it go all the way crushed 39 of the bench's 42 shots.
+1. **Read.** Frames of each shot, through the clip's own `input`, exposure,
+   temperature and tint. YuNet finds the faces. Screens, slides and drawings
+   are left alone, and so is a grade somebody made or changed by hand: a fit
+   signs its work in `fitted`, and anything it didn't sign isn't its own.
+   A clip that cuts to another picture is reported with the times, since one
+   grade can't suit both. In a long clip only the keyframes are read, and
+   every frame just where two of them differ (`cutsBetween`): 1 to 3 s more
+   for two or three minutes of 1080p, 8 s for two minutes of 4K at 60 fps
+   from a phone. It stops at 20 cuts. A shot that starts and ends between two
+   keyframes is missed, and so can be a slow dissolve inside a long clip. A
+   flash isn't reported: the same picture is back within a quarter of a second.
+2. **Share.** Cuts from one take, in the same light (`sameLight`), get one
+   curve and one balance, so a jump cut doesn't show.
+3. **Light** (`whiteBalance`). The light is where the warmth and green of the
+   brightest pixels gather. A clear sky doesn't count, because taking its
+   blue out turns it grey. `auto` takes out half of the likeliest cast, no
+   more than 0.225 stops of warmth. Whoever can see the picture settles the
+   rest: `light: "white"`, `light: "keep"`, or `white`, a spot on something
+   white. The mark in `fitted` keeps what they said, with the film and the
+   strength, so the next grade of that clip holds to it until somebody says
+   something else. A spot is kept as its colour.
+4. **Tone** (`toneAims`, `toneCurve`). One smooth S of four numbers, because a
+   curve through many points runs on each channel and turned a red chair
+   green. Blacks go down and never up. A dim picture's middle gets some
+   light, and a black backdrop, a night and a white room stay what they are.
+   A face counts most of all.
+5. **Colour** (`density.ts`). Film makes colour with dyes that take light
+   away, so a vivid colour gets deeper. Hues hold through the curve, paper
+   white takes no tint, and saturation is fitted to film's: more for a dull
+   picture, less for a loud one. A black and white picture stays so.
+6. **People.** Each shot's faces get a colour warp of their own, most of the
+   way into film's range of skin, and the vignette is centred on them.
+   `relight` puts a soft window of light on people in shade.
 
-## 2. How a clip is fitted
-
-1. **Read.** Up to 30 frames through `base`'s input, exposure, temperature
-   and tint. Skin and the near-neutral pixels are picked once, on that
-   picture, and followed: picking again after a grade would lose a face that
-   changed hue and let a cast hide among the pixels it made neutral.
-2. **Aim** (`filmAims`). The lines above, held to what the film shows. Past
-   that range the scene wins: a noon sky stays bright, a black backdrop
-   stays black and doesn't wash out who's in front of it, a shot with nothing
-   dark in it (only sky, a white wall) keeps its tones, and a face keeps its
-   lightness, a dark one above all. A dim shot is lifted a little and its
-   blacks not at all, which is what the colourist did with the film's nine
-   dim ones. A black and white picture stays black and white.
-3. **Fit** (`filmGrade`). Eight rounds of grading the frames with
-   `gradePixel`, measuring, and moving each setting: `curve`, `gainR/G/B`
-   (white balance), the shadow and highlight wheels, `saturation`.
-   `temperature` and `tint` stay as `base` has them: the fix a person made,
-   and what the next fit starts from. So grading a graded clip gives the
-   same grade. `lumaSat` thins
-   colour in the highlights and the blacks, and leaves get a broad `hueSat`
-   dip.
-
-No hue curve touches skin. An early version turned pink skin with `hueHue`,
-scored well, and left an orange edge along a hairline: only a full-size
-still showed it. The balance does that work now, for the whole picture at
-once. For the same reason the curve is held to a slope of 1.3 in the
-highlights: it runs on each channel, and a steeper one gave white clouds
-pink and cyan edges that no check caught.
+Steps 4 and 5 run six times in a loop through the same pixel maths the
+render uses. `temperature`, `tint` and `exposure` stay as the clip has them,
+and the fit's own balance goes in `gainR/G/B`. So grading a graded clip gives
+the same grade.
 
 ## 3. The bench
 
-`bun run bench:grade` scores each method on the 42 shots the tone lines
-never saw, with `evals/grade-checks.ts`. *Correct* is clipping, crushing,
-exposure, skin, one colour across a face, the tint of blacks and whites, the
-scene's light and the colour kept. *Good* is contrast, blacks, highlight
-roll-off, colour density and skin standing apart. The bars were set by
-measuring all the finished shots, so the first row isn't a surprise; the
-others are the test. It exits with 1 when the colourist or the film grade
-passes under 85% on either score, or a bad grade passes both on over 25%.
+`bun run bench:grade` scores each method on 42 shots of Tears of Steel, with
+`evals/grade-checks.ts`. *Correct* is clipping, crushing, exposure, skin,
+one colour across a face, the tint of blacks and whites, the scene's light
+and the colour kept. *Good* is contrast, blacks, highlight roll-off, colour
+density and skin standing apart. The bars were set by measuring that film's
+finished shots, so the first row isn't a surprise, and they are one film's
+taste. The bench catches a grade that breaks something. Which grade people
+would pick is the blind comparison's job, and that's what the aims follow
+where the two disagree. It exits with 1 when the colourist passes under 85%
+on either score, a bad grade passes both on over 25%, or `natural` passes
+both on under 55%.
 
 | Method | Correct | Good | Both | ΔE2000 to the colourist | Fails most on |
 |---|---|---|---|---|---|
 | colourist | 90% | 100% | 90% | 0.0 | skin (2), tint of blacks and whites (2) |
-| film | 90% | 95% | 86% | 6.4 | tint of blacks and whites (2), colour kept (2) |
-| film, moody | 88% | 86% | 76% | 7.8 | colour kept (4), skin stands apart (4) |
-| film, crisp | 76% | 98% | 76% | 6.6 | colour kept (6), skin (4) |
+| film natural | 69% | 90% | 64% | 8.8 | tint of blacks and whites (10), colour kept (3) |
+| film warm | 79% | 93% | 74% | 8.3 | tint of blacks and whites (6), colour kept (3) |
+| film moody | 57% | 86% | 55% | 8.3 | colour kept (10), tint of blacks and whites (4) |
+| film crisp | 69% | 86% | 60% | 9.2 | tint of blacks and whites (10), blacks (4) |
+| film off | 38% | 21% | 5% | 10.3 | blacks (32), clipping (12) |
 | nothing done | 52% | 19% | 7% | 9.0 | contrast (24), blacks (18) |
-| auto-balance | 31% | 26% | 10% | 10.1 | contrast (21), colour kept (12) |
 | look clean | 55% | 33% | 19% | 9.0 | contrast (21), skin (12) |
 | look punchy | 45% | 33% | 21% | 9.5 | tint of blacks and whites (16), contrast (12) |
 | look warm-film | 48% | 5% | 2% | 9.3 | blacks (32), contrast (23) |
@@ -95,46 +104,47 @@ passes under 85% on either score, or a bad grade passes both on over 25%.
 | green cast | 21% | 7% | 0% | 11.5 | tint of blacks and whites (28), contrast (22) |
 | sepia | 5% | 12% | 0% | 9.8 | colour kept (40), contrast (24) |
 
-A shot has to pass every check of a score to count. "Auto-balance" is what
-`color_match` did here before, still there as `film: "off"`.
+**Why `natural` scores 64% when the first film grade scored 86%.** Ten of its
+shots fail on the tint of their blacks and whites, against two before, and
+nine of those ten have blacks slightly too magenta. The first grade took more
+of a cast out. This one leaves most of it, because it can't tell a cast from
+the scene's light: five of the ten fail before any grade. So part of the fall
+is a real fault that `light: "white"` is there for, and part is taste. The
+first grade was fitted to this colourist, whose finish blind judges ranked
+last of six on other shots of the same film. They rank `natural` over the
+first grade 83% of the time ([COLOUR_BENCH.md](./COLOUR_BENCH.md)).
+
+A shot has to pass every check of a score to count. `film: "off"` only puts
+the camera's faults right, so it isn't meant to pass *good*.
 
 How much of a camera fault each takes out, the same shot graded with the
 fault and without:
 
-| Fault | film | auto-balance |
+| Fault | as it reads | light "white" |
 |---|---|---|
-| one stop under | 11% | -15% |
-| one stop over | 7% | -35% |
-| too warm | 8% | -2% |
-| too blue | -14% | -14% |
-| green | 46% | 30% |
-| magenta | 27% | 20% |
+| one stop under | 6% | 9% |
+| one stop over | 16% | 0% |
+| too warm | -2% | 30% |
+| too blue | -21% | -16% |
+| green | 4% | 52% |
+| magenta | 9% | 38% |
 
-This is where the film grade is weakest, and why the playbook has the agent
-set `exposure` and `temperature` in `base` first. To the numbers a wrong
-white balance is lamplight or dusk, and an underexposed day is night. A
-green or magenta cast is nobody's lighting, so half of it or a quarter goes.
+Left on `auto` it takes out little, on purpose: to the numbers a wrong white
+balance is lamplight or dusk, and an underexposed day is night. Whoever sees
+the picture says which with `light` or `white`, and sets `exposure` for a day
+that's too dark. `bun evals/blind/faults.ts` measures the same on ordinary
+camera videos ([evals/README.md](../evals/README.md)).
 
-One grade for a whole scene does as well as one a shot: on a room (9 shots)
-and a canal (16) with faces, a grade fitted on all of a scene's shots passed
-the same number of checks as separate ones.
+## 4. What the numbers can't see
 
-## 4. What the checks can't see
-
-- **Small smears.** A hue edge along hair, or a sky in two blues, passes.
-  The playbook has the agent look at full-size stills for these.
-- **Taste.** *Good* means inside what one film's colourist did. A deliberate
-  silent-film or neon grade fails it.
-- **A wide exposure bar.** The film's own shots move a lot, so it only fails a
-  picture more than about 1.5 stops out.
-- **Exact colours.** Film moves vivid colours. Tears of Steel's colourist
-  turned blues 25° toward cyan and reds 21° toward orange (medians, OkLCh
-  hue); the film grade moves each about 9°, so a crimson robe comes out a
-  little tomato and a royal blue suit a little azure. A lower `strength`
-  moves them less, and `film: "off"` moves colours too: for a product or a
-  brand, compare a still with the original.
-- **Shots mostly of neon effects** are left out: the ungraded frame has
-  little in common with the finished one.
+- **Whether an orange picture is a lamp or a mistake.** The reply's `doubts`
+  says so, and the agent has to look.
+- **Small smears.** A hue edge along hair, or a sky in two blues, passes
+  every check. The playbook has the agent look at full-size stills.
+- **Taste.** The judges rank ordinary footage. A deliberate silent-film or
+  neon grade would lose.
+- **Exact colours.** A brand, a product or paint is outside what a fitted
+  grade promises. Compare a still with the original.
 
 ## 5. The film's numbers and `scopes`
 
@@ -147,12 +157,14 @@ now use the film's.
 
 ## 6. Footage and licences
 
-None of it is in the repo; the bench fetches about 330 MB once into
+None of it is in the repo. The bench fetches about 330 MB once into
 `MOCKINGBIRD_BENCH_COLOUR` or `~/.cache/mockingbird-bench/colour`.
 
 | Footage | Used for | Licence |
 |---|---|---|
 | Tears of Steel, ungraded and finished frames ([media.xiph.org](https://media.xiph.org/tearsofsteel/)) | the aims, the bench | CC-BY 3.0, (CC) Blender Foundation, mango.blender.org |
+| Sparks, ungraded and finished frames ([Netflix Open Content](https://opencontent.netflix.com/)) | the aims | CC BY 4.0 |
+| 339 camera videos from Wikimedia Commons | the blind comparison, how far lights are off neutral | each one's own, listed in `evals/blind/videos-*.tsv` |
 | [Valkaama](http://www.valkaama.com/), Tim Baumann | `moody`'s numbers | CC BY-SA 3.0 |
 | [Pioneer One](https://web.archive.org/web/20111230205446/http://www.pioneerone.tv/), episode 1 | `crisp`'s numbers | CC BY-NC-SA 3.0. Measured only: no frame of it is in the repo or fetched by the bench |
 

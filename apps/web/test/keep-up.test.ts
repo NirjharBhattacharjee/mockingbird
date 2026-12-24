@@ -1,0 +1,94 @@
+import { expect, test } from "bun:test";
+import { fileAt, keepUp, NEAR } from "../src/components/colour/keep-up.ts";
+import { tenths } from "../src/components/video/graded.tsx";
+
+const bar = (id: string, start: number, from: number, still = "a") => ({
+  ...{ id, start, from, length: 4, label: id },
+  still: `/api/threads/t/still?file=${still}&t=${from}`,
+});
+
+/**
+ * Plays `clips` at 60 frames a second with a video whose seeks take `takes` seconds, as `live.ts`
+ * drives it, and says how much of the time its frame was the player's, and how often it sought.
+ */
+function played(clips: ReturnType<typeof bar>[], takes: (n: number) => number) {
+  const end = clips.length * 4;
+  let [now, paused, drawn, took, seeks, live] = [clips[0]?.from ?? 0, false, 0, 0.1, 0, 0];
+  let aim: number | undefined;
+  let busy: { to: number; until: number; from: number } | undefined;
+  let frames = 0;
+  for (let time = 0; time < end; time += 1 / 60) {
+    if (busy && time >= busy.until) {
+      took = Math.max(time - busy.from, took * 0.7);
+      now = busy.to;
+      busy = undefined;
+    } else if (!busy && !paused) now += 1 / 60;
+    if (!busy) drawn = now;
+    const { at, source } = fileAt(clips, time);
+    frames++;
+    if (Math.abs(drawn - at) <= NEAR) live++;
+    if (busy) continue;
+    const next = keepUp({
+      ...{ time, now, speed: 1, took, aim },
+      file: (t) => {
+        const f = fileAt(clips, t);
+        return f.source === source ? f.at : undefined;
+      },
+    });
+    aim = next.aim;
+    paused = !next.play;
+    if (next.seek !== undefined) {
+      busy = { to: next.seek, from: time, until: time + takes(seeks++) };
+    }
+  }
+  return { live: live / frames, seeks };
+}
+
+// Node has no page; the still's address is read against one.
+Object.assign(globalThis, { location: { origin: "http://127.0.0.1" } });
+const cuts = [bar("1", 0, 1), bar("2", 4, 7), bar("3", 8, 14.5), bar("4", 12, 20.5)];
+
+test("slow seeks land ahead of the player, so each cut costs about one (#916)", () => {
+  // The first is a guess that falls short; the live view is back about a second into each clip.
+  const r = played(cuts, () => 0.8);
+  expect(r.seeks).toBeLessThanOrEqual(4);
+  expect(r.live).toBeGreaterThan(0.7);
+  // Uneven seeks too, long and short in turn.
+  expect(played(cuts, (n) => (n % 2 ? 0.3 : 1.2)).live).toBeGreaterThan(0.6);
+  expect(played(cuts, () => 0.05).live).toBeGreaterThan(0.95);
+});
+
+const at = (o: Partial<Parameters<typeof keepUp>[0]>) =>
+  keepUp({ time: 5, now: 8, speed: 1, took: 1, file: (t) => fileAt(cuts, t).at, ...o });
+
+test("it plays with the player, waits when early and seeks ahead when late", () => {
+  expect(at({})).toEqual({ play: true });
+  // Early by less than a seek takes: it waits.
+  const early = at({ now: 8.8 });
+  expect(early.play).toBe(false);
+  expect(early.seek).toBeUndefined();
+  expect(early.aim).toBeCloseTo(5.8);
+  // Late: ahead by the last seek and a quarter, and a tenth of a second.
+  const late = at({ now: 2 });
+  expect(late.play).toBe(false);
+  expect(late.seek).toBeCloseTo(9.35);
+  expect(late.aim).toBeCloseTo(6.35);
+  // It holds there until the player arrives.
+  expect(at({ now: 9.35, aim: 6.35 })).toEqual({ play: false, aim: 6.35 });
+  expect(at({ time: 6.35, now: 9.35, aim: 6.35 })).toEqual({ play: true });
+  // The player went back: waiting would take longer than a seek.
+  expect(at({ time: 1, now: 9.35, aim: 6.35 }).seek).toBeCloseTo(3.35);
+});
+
+test("near a clip's end it seeks into the next one, unless that's another file's", () => {
+  expect(at({ time: 7.5, now: 2 }).seek).toBeCloseTo(15.35);
+  expect(at({ time: 7.5, now: 2, file: (t) => (t < 8 ? 7 + t - 4 : undefined) })).toEqual({
+    play: false,
+  });
+});
+
+test("the badge's tenths carry into the seconds (#955)", () => {
+  expect([0, 3.24, 3.97, 59.96, 61.5].map(tenths)).toEqual([
+    ...["0:00.0", "0:03.2", "0:04.0", "1:00.0", "1:01.5"],
+  ]);
+});

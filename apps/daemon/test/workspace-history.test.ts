@@ -178,3 +178,54 @@ test("a folder that became a link is seen, though git on Windows says nothing ch
     expect(ask().keeping.refused).toBeUndefined();
   });
 });
+
+test("a file a page or an effect names is seen when it comes, though git says nothing of it (#867)", () => {
+  for (const [page, late] of [
+    ['<img src="late.png">', "late.png"],
+    ["<style>i { background: url(img/late%20one.png) }</style>", "img/late one.png"],
+    ['<script>load("scan.png")</script>', "scan.png"],
+    ["", "look.cube"],
+  ] as const) {
+    const project = join(temp(), "Film");
+    const film = (dir: string, name: string) => join(dir, "videos", "Film", name);
+    edit(film(project, "project.json"), [
+      { op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 },
+      { op: "add", type: "insert", path: "title.html", from: 0, to: 1 },
+    ]);
+    if (!page) {
+      const text = JSON.parse(readFileSync(film(project, "project.json"), "utf8"));
+      text.clips[0].effects = [{ name: "lut", file: late }];
+      writeFileSync(film(project, "project.json"), JSON.stringify(text));
+    }
+    writeFileSync(film(project, "title.html"), page);
+    initProject(project);
+    saveVersion(project);
+    const thread = newThread(project, "one", join(temp(), "threads"));
+    const history = histories(31);
+    const ask = () => history("one", thread, project);
+    expect(ask().keeping.canKeep).toBe(false);
+    mkdirSync(join(film(thread, late), ".."), { recursive: true });
+    writeFileSync(film(thread, late), "late");
+    expect([late, ask().keeping.canKeep]).toEqual([late, true]);
+  }
+});
+
+test("a page that names only what's there, or on the web, has its answer kept", () => {
+  const project = join(temp(), "Film");
+  const film = (name: string) => join(project, "videos", "Film", name);
+  edit(film("project.json"), [
+    { op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 },
+    { op: "add", type: "insert", path: "title.html", from: 0, to: 1 },
+  ]);
+  writeFileSync(film("logo.png"), "1");
+  writeFileSync(
+    film("title.html"),
+    '<img src="logo.png"><img src="https://example.com/x.png"><img src="//example.com/y.png"><script src="gone.js"></script><p>Save it as a.png, or b.jpg.</p>',
+  );
+  initProject(project);
+  saveVersion(project);
+  const thread = newThread(project, "one", join(temp(), "threads"));
+  const history = histories(31);
+  const was = history("one", thread, project);
+  expect(history("one", thread, project)).toBe(was);
+});

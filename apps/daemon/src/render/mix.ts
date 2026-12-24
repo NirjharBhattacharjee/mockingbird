@@ -1,4 +1,4 @@
-import { onClock, TRACK } from "@mockingbird/audio";
+import { onClock, startsOf, TRACK } from "@mockingbird/audio";
 import { num } from "./camera.ts";
 // The sound mixed under a cut's speech.
 import { type Duck, duckFilter } from "./duck.ts";
@@ -8,11 +8,30 @@ export type Sound = {
   at: number;
   /** Seconds into its file it starts from: what a trim of its clip's start skipped (#612). */
   skip?: number;
+  /** Seconds into its file its sound starts, where ffmpeg wouldn't keep that: see `onTime`. */
+  late?: number;
   volume: number;
   loop: boolean;
   duck: boolean;
   ducking?: Duck;
 };
+
+/**
+ * `sounds`, each with how `late` its file's own sound starts when the mix has to
+ * put that back (#1117): ffmpeg loses it in an MPEG-TS, and a loop has no clock.
+ */
+export async function onTime<S extends Sound & { path: string }>(sounds: S[]): Promise<S[]> {
+  return await Promise.all(
+    sounds.map(async (s) => {
+      const { sound, lost } = await startsOf(s.path);
+      return sound > 0.02 && (s.loop || lost) ? { ...s, late: sound } : s;
+    }),
+  );
+}
+
+/** ffmpeg's inputs for `sounds`, in their order. */
+export const soundFiles = (sounds: (Sound & { path: string })[]) =>
+  sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]);
 
 /**
  * The filter steps that mix `sounds` (inputs `first`, `first + 1`, …) under
@@ -40,17 +59,25 @@ export function mixGraph(
   const source = lift.length ? "[lifted]" : "[speech]";
   const speech = ducked ? "[voice]" : source;
   const keys = audio && ducked ? [`${source}asplit=${ducked + 1}${speech}${keyLabels}`] : [];
-  const mixed = sounds.flatMap(({ at, skip, volume, loop, duck, ducking }, i) => {
+  const mixed = sounds.flatMap(({ volume, loop, duck, ducking, late = 0, ...s }, i) => {
+    // A loop waits for its sound to start once, before the first time round.
+    const wait = loop ? late : 0;
+    const at = s.at + Math.max(0, wait - (s.skip ?? 0));
+    const skip = Math.max(0, (s.skip ?? 0) - wait);
     const seek = skip ? `atrim=start=${skip},asetpts=PTS-STARTPTS,` : "";
     // On the file's own clock (#879), but not in a loop, where the joins would be gaps too.
     // Joined to nothing of the same sound, or ffmpeg would mix stereo music down to a mono talk.
-    const from = `[${first + i}:${TRACK}]`;
+    // From its first sample, as ffmpeg keeps the start of some files and loses that of others.
+    const start = late ? `asetpts=PTS-STARTPTS+${num(late - wait)}/TB,` : "";
+    const from = `[${first + i}:${TRACK}]${start}`;
     const read = loop
       ? from
       : `${from}asplit[o${i}][f${i}];[o${i}]atrim=end=0[n${i}];[f${i}]${onClock(`m${i}`)}[t${i}];[n${i}][t${i}]concat=n=2:v=0:a=1,`;
     // A looped sound plays to the end of the video; any other plays once.
     const trim = loop ? `atrim=duration=${num(Math.max(0, length - at))},` : "";
-    const placed = `${read}${seek}${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
+    // adelay gives no times when a cut took the first of the sound, and the delay was lost.
+    const timed = seek ? ",asetpts=N/SR/TB" : "";
+    const placed = `${read}${seek}${trim}adelay=${Math.round(at * 1000)}:all=1${timed},volume=${volume}`;
     return audio && duck
       ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking)}[m${i}]`]
       : [`${placed}[m${i}]`];

@@ -205,8 +205,8 @@ pull chrome`). The whole of `bun run test:integration` also needs, locally:
   quick: fetch it from the same Hugging Face revision as the default model
 
 Every `bun test`, integration runs too, gets a throwaway `MOCKINGBIRD_HOME`; an
-integration run links the finished files of your real `models/`, `bin/` and
-`fonts/` into it (not a half-downloaded `.part` or `.tmp`) and leaves `data.db`,
+integration run links the finished files of your real `models/` and `bin/`
+into it and copies those of `fonts/` (not a half-downloaded `.part` or `.tmp`) and leaves `data.db`,
 the cache, the workspace's projects folder and the rest in the throwaway. Set
 `MOCKINGBIRD_HOME` for an integration run to use a home of your own instead
 (CI does). Run the integration tests for

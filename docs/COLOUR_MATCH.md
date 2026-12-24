@@ -15,8 +15,8 @@ old colour transfer as a residual, after color-grade-ai's `match_grade.py`
 ## 1. A global match in a closed loop
 
 `globalMatch` in `packages/grade/src/match-global.ts` moves a few numbers
-toward the reference's, with auto-balance's loop (`fitStages` in
-`balance.ts`, [COLOUR_BALANCE.md](./COLOUR_BALANCE.md)). In this order:
+toward the reference's, in a closed loop (`fitStages` in `solve.ts`). In
+this order:
 
 | Stage | Setting | Aim |
 |---|---|---|

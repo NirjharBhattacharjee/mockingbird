@@ -261,9 +261,12 @@ test("going back brings that version's source, and never writes over a file no v
   // Grown past the limit: it leaves the versions, and stays on disk through a keep and a go back.
   const big = Buffer.alloc((5 << 20) + 1, "x");
   write(t, at, big);
-  expect(saveNow(t)).toBe("A file of video Film removed");
+  expect(saveNow(t)).toBe("A file of video Film grew too big for a version");
   expect(unsaved(t)).toBe(false);
-  goBack(t, first?.id ?? "");
+  // Nothing else changed, so there's no version to say in that it stays.
+  expect(() => goBack(t, first?.id ?? "")).toThrow(
+    /^Already at that version, with ".*" as it is now\.$/,
+  );
   expect(lstatSync(join(t, at)).size).toBe(big.length);
   write(t, at, "small again");
   saveVersion(t);

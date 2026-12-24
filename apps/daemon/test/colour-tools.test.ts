@@ -60,7 +60,7 @@ const stub = async (r: MatchRequest): Promise<MatchResult & { lutPath?: string }
     lutPath: join(home, "luts", "match-0123456789ab.cube"),
   };
 };
-const [match, lut] = colourToolsWith(stub);
+const [film, match, lut] = colourToolsWith(stub);
 const call = async (tool: typeof match, args: Record<string, unknown>) =>
   JSON.parse(await (tool as NonNullable<typeof match>).run(args));
 
@@ -108,27 +108,29 @@ describe("color_match", () => {
     await bad({ skinLock: 31 }, "skinLock must be from 0 to 30");
     await bad({ base: { warmth: 1 } }, "base: warmth isn't a grade setting");
     await bad({ base: { name: "denoise" } }, 'base is a grade, not a "denoise" effect');
-    await bad({ film: "moody" }, "`film` only applies without a `reference`");
-    // Without a reference there's `film` and `strength` only, and a null reference is no reference.
-    const balancing = { reference: undefined, clip: { path: clip } };
-    for (const [k, v] of [
-      ["mode", "exact"],
-      ["smoothness", 0.01],
-      ["contentTolerance", 0.3],
-      ["skinLock", 4],
-    ] as const)
-      await expect(match?.run({ ...balancing, [k]: v })).rejects.toThrow(
-        `${k} only apply with a \`reference\``,
+    await bad({ reference: null }, "`color_grade` grades without one");
+  });
+});
+
+describe("color_grade", () => {
+  test("checks its arguments and says what's wrong", async () => {
+    const bad = (args: Record<string, unknown>, why: string) =>
+      expect(film?.run({ clip: { path: clip }, ...args })).rejects.toThrow(why);
+    await bad({ clip: undefined }, "Give a `project`, or a `clip`");
+    await bad({ project: join(home, "project.json") }, "Give a `project`, or a `clip`");
+    await bad({ clip: { path: join(home, "nope.mp4") } }, "clip not found");
+    await bad({ film: "noir" }, "film must be one of natural, warm, moody, crisp, off, all");
+    await bad({ light: "sunny" }, "light must be one of auto, white, keep");
+    await bad({ strength: 2 }, "strength must be from 0 to 1");
+    await bad({ white: { x: 0.5 } }, "white.y must be from 0 to 1");
+    await bad({ relight: 3 }, "relight must be from 0 to 2.5");
+    await bad({ base: { warmth: 1 } }, "base: warmth isn't a grade setting");
+    await expect(film?.run({ project: join(home, "none.json") })).rejects.toThrow("No project at");
+    // A lone id, or an empty list, isn't every clip.
+    for (const clips of ["c2", [], [2]])
+      await expect(film?.run({ project: join(home, "none.json"), clips })).rejects.toThrow(
+        "clips is a list of ids",
       );
-    await expect(
-      match?.run({ reference: null, clip: { path: join(home, "nope.mp4") } }),
-    ).rejects.toThrow("clip not found");
-    await expect(match?.run({ ...balancing, strength: 2 })).rejects.toThrow(
-      "strength must be from 0 to 1",
-    );
-    await expect(match?.run({ ...balancing, film: "noir" })).rejects.toThrow(
-      "film must be one of natural, moody, crisp, off",
-    );
   });
 });
 
@@ -273,6 +275,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Hald CLUT (integration)",
 
   test("a PNG that isn't a Hald CLUT is refused", async () => {
     await expect(lut?.run({ op: "hald", path: join(home, "x.jpg") })).rejects.toThrow(".png");
+    mkdirSync(join(home, "hald"), { recursive: true });
     const frame = join(home, "hald", "frame.png");
     const proc = Bun.spawn([
       "ffmpeg",
@@ -288,5 +291,5 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Hald CLUT (integration)",
     ]);
     await proc.exited;
     await expect(lut?.run({ op: "import", path: frame })).rejects.toThrow("isn't a Hald CLUT");
-  });
+  }, 30_000);
 });

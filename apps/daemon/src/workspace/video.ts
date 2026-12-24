@@ -293,8 +293,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         throw new Refuse(400, "That version isn't one of this thread's. Reload the page.");
       }
       const was = new Map(videosOf(t).map((v) => [v.file, textOf(v.file)]));
-      goBack(t.dir, version);
-      ctx.changed();
+      try {
+        goBack(t.dir, version);
+      } finally {
+        ctx.changed(); // refused too, what was unsaved is in a version now
+      }
       // The picture follows, as after a change by hand (#403): a preview of the video it
       // restored. One with no clips has nothing to preview, and the page says so.
       const restored = videosOf(t).find((v) => {

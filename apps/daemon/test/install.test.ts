@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { spawn } from "node:child_process";
 import {
   chmodSync,
@@ -16,6 +16,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+// Each test runs the installer and the scripts it writes, all of them new, and a Mac checks a new
+// script before its first run: on a busy one that's seconds, over Bun's 5 (#1119).
+setDefaultTimeout(30_000);
 
 /**
  * The installers: an old Bun (#856), Ctrl-C (#874, #1045), a custom home (#875), errors on

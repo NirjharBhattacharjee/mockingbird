@@ -256,12 +256,12 @@ mockingbird/
 │   ├── audio/               file decoding through ffmpeg, WAV, PCM helpers,
 │   │                        levels, the speech band, tempo, sections
 │   ├── vad/ · agents/       Silero ONNX wrapper · the user's agent CLIs, one interface
-│   ├── matte/ · privacy/    MODNet ONNX wrapper: a frame's subject matte · turns off other makers' telemetry
+│   ├── matte/ · privacy/    MODNet and YuNet ONNX wrappers: a frame's subject matte, its faces · turns off other makers' telemetry
 │   ├── asr/                 whisper-server adapter, word diff (WER)
 │   ├── captions/            SRT parsing, captions drawn as HTML in Chrome
 │   ├── motion/              HTML pages and Web Audio music in headless Chrome,
 │   │                        to MP4 and WAV
-│   ├── timeline/ · versions/   project files: format, checks, edit ops, outline, changes in words · a project folder's versions and threads, on git
+│   ├── timeline/ · versions/   project files: format, checks, edit ops, outline, changes in words · a project folder's versions (the edit and the pictures its pages show) and threads, on git
 │   ├── video/               source metadata, frame timing and decoding
 │   └── store/               data.db, the dictionary's parsing and name matching
 ├── plugin/                  the Claude Code plugin: skills, the reviewer agent,
