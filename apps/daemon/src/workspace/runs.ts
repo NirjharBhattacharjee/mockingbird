@@ -3,6 +3,7 @@ import type { Workspace, WorkspaceThread } from "@mockingbird/store";
 import { plainText, saveVersion } from "@mockingbird/versions";
 import type { Answer, Item, Send, ServerMessage } from "@mockingbird/wire";
 import { startOptions } from "./instructions.ts";
+import { agentError, Refuse, sentence } from "./refuse.ts";
 import { publish } from "./renders.ts";
 import { recordUsage } from "./usage.ts";
 
@@ -12,38 +13,6 @@ import { recordUsage } from "./usage.ts";
  * Item ids carry the turn's number, so an agent that numbers its runs of
  * text from one every turn can't overwrite an earlier turn's.
  */
-
-const GIT_WORDS = /\b(git|commit|branch|merge|sha|worktree|repository)\b/i;
-
-/** An error as a sentence the user can act on, never in version-control words. */
-export function sentence(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/inside another repository/.test(message)) {
-    return "That folder is already kept by another versioning tool, so it can't be a project. Pick a folder outside it.";
-  }
-  if (GIT_WORDS.test(message)) {
-    return "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.";
-  }
-  return message;
-}
-
-/** Why a turn failed, as the agent put it, unless it put it in version-control words. */
-const agentError = (error: unknown): string => {
-  const message = error instanceof Error ? error.message : String(error);
-  return GIT_WORDS.test(message)
-    ? "The agent ran into a problem it didn't explain in plain words. Send your message again, or ask it what went wrong."
-    : message;
-};
-
-/** A request the user can fix, with the sentence that says how. */
-export class Refuse extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export type Context = {
   ws: Workspace;
@@ -71,7 +40,7 @@ type Turn = {
 };
 type Live = { session?: Session; turn?: Turn };
 
-export { plainText };
+export { plainText, Refuse, sentence };
 
 /** A thread's title until its first message names it. */
 export const UNNAMED = /^New thread( \d+)?$/;

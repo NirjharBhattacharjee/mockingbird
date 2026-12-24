@@ -17,6 +17,7 @@ import {
   saveSteps,
 } from "@mockingbird/versions";
 import { isA, undo, videos } from "./projects.ts";
+import { Refuse } from "./runs.ts";
 
 /**
  * Open a folder: adds a folder that already holds an edit as a project. It versions the
@@ -69,7 +70,7 @@ async function inQueue(ws: Workspace, folder: string): Promise<WorkspaceProject>
     if (typeof p !== "string") return reopen(ws, p);
     queue = p;
   }
-  throw new Error(`${folder} is being opened another way. Try again once that's done.`);
+  throw new Refuse(409, `${folder} is being opened another way. Try again once that's done.`);
 }
 
 /** The folder the user picked, with `~` read as the home folder. Throws when it isn't one. */
@@ -78,7 +79,7 @@ function place(typed: string): string {
   // Joined, so on Windows the rest takes the home folder's separators.
   const folder = /^~(?=$|[/\\])/.test(typed) ? join(homedir(), typed.slice(1)) : typed;
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
-    throw new Error(`${folder} isn't a folder.`);
+    throw new Refuse(400, `${folder} isn't a folder.`);
   }
   return folder;
 }
@@ -138,6 +139,21 @@ function putBack({ file, had, now }: Anchored): void {
 }
 
 /**
+ * `initSteps`, its refusals that quote the folder the user picked made a `Refuse`, so a folder
+ * with "git" in its name is said as it is (#958). Its other errors are left as they are.
+ */
+function* started(folder: string): Steps<string> {
+  try {
+    return yield* initSteps(folder);
+  } catch (error) {
+    const { message } = error as Error;
+    const said = [" holds more than one thing. ", " already has projects in it. "];
+    if (said.some((s) => message.startsWith(folder + s))) throw new Refuse(400, message);
+    throw error;
+  }
+}
+
+/**
  * The steps of Open a folder. Given the `queue` they're run in, they end with the folder's
  * project's top instead when it's another repository's, before writing anything.
  */
@@ -157,13 +173,15 @@ function* adoptSteps(
       existsSync(join(p.dir, ".git"))
     );
   });
-  if (holds) throw new Error(`${folder} already has projects in it. Open one of them instead.`);
+  if (holds) {
+    throw new Refuse(400, `${folder} already has projects in it. Open one of them instead.`);
+  }
   const fresh = !existsSync(join(real, ".git"));
   const anchored: Anchored[] = [];
   let was: ReturnType<typeof kept> | undefined;
   let saved = false;
   try {
-    const top = yield* initSteps(folder);
+    const top = yield* started(folder);
     // Only an existing project's top differs from the folder, and finding it wrote nothing,
     if (queue !== undefined && repoKey(top) !== repoKey(queue)) {
       // Unless that project's versions were taken away meanwhile and `initSteps` versioned

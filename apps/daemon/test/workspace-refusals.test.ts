@@ -1,0 +1,119 @@
+import { Database } from "bun:sqlite";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Agent, type Script, scripted } from "@mockingbird/agents";
+import { edit } from "@mockingbird/timeline";
+import { initProject, saveVersion, versions, walk } from "@mockingbird/versions";
+import type { Item, State } from "@mockingbird/wire";
+import { adoptProject } from "../src/workspace/adopt.ts";
+import { workspaceDb } from "../src/workspace/projects.ts";
+import { Refuse, runs, sentence } from "../src/workspace/runs.ts";
+import { cleanup, setup, until } from "./workspace-setup.ts";
+
+/** Changes the workspace refused wrongly, or should have refused (#913, #922, #923, #958). */
+
+const dirs: string[] = [];
+const temp = () => {
+  const d = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-refuse-")));
+  dirs.push(d);
+  return d;
+};
+afterEach(async () => {
+  await cleanup();
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+const git = (dir: string, args: string[], stdin?: string) => {
+  const r = Bun.spawnSync(["git", "-C", dir, ...args], {
+    ...(stdin !== undefined && { stdin: Buffer.from(stdin) }),
+  });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+};
+
+test("a refusal is said whole, whatever name it quotes (#958)", async () => {
+  const { call } = await setup();
+  for (const name of ["Git course", "Merge", "Film two"]) {
+    expect((await call("/api/projects", { name })).status).toBe(200);
+    expect(await call("/api/projects", { name })).toEqual({
+      status: 400,
+      json: {
+        error: `There's already a folder called ${name}. Pick another name, or open that folder.`,
+      },
+    });
+  }
+  const folder = join(temp(), "git branch");
+  const add = async () => (await call("/api/projects", { folder })).json.error;
+  expect(await add()).toBe(`${folder} isn't a folder.`);
+  // A project inside it that isn't in the list: the versions package finds that one.
+  mkdirSync(join(folder, "inner"), { recursive: true });
+  initProject(join(folder, "inner"));
+  const holds = `${folder} already has projects in it. Open one of them instead.`;
+  expect(await add()).toBe(holds);
+  // And one that is.
+  expect((await call("/api/projects", { folder: join(folder, "inner") })).status).toBe(200);
+  expect(await add()).toBe(holds);
+});
+
+test("the home folder is refused as a sentence for the user (#958)", () => {
+  const ws = workspaceDb(temp());
+  let error: unknown;
+  try {
+    adoptProject(ws, homedir());
+  } catch (e) {
+    error = e;
+  }
+  ws.close();
+  expect(error).toBeInstanceOf(Refuse);
+  expect(sentence(error)).toContain("holds more than one thing");
+});
+
+test("a going back refused for a linked folder names it, whatever it's called (#958)", async () => {
+  const { call, thread, dir, file } = await setup();
+  const video = join(dir, "videos", "git merge");
+  edit(join(video, "project.json"), []);
+  saveVersion(dir);
+  const [had] = versions(dir);
+  rmSync(video, { recursive: true });
+  const outside = temp();
+  symlinkSync(outside, video, "junction");
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  saveVersion(dir);
+  edit(file, [{ op: "trim", id: "c1", to: 4 }]);
+  saveVersion(dir);
+  const back = await call(`/api/threads/${thread}/back`, { version: had?.id });
+  expect(back.status).toBe(400);
+  expect(back.json.error).toStartWith(`That version can't be brought back: "videos/git merge" is`);
+});
+
+test("only a refusal is said as it is: never git's words, the system's or a path (#958)", () => {
+  const said = (message: string, code?: string) =>
+    sentence(Object.assign(new Error(message), code && { code }));
+  expect(sentence(new Refuse(400, "git basics.mp4 is used."))).toBe("git basics.mp4 is used.");
+  expect(said("fatal: not a git repository: /Users/me/x")).toContain("mockingbird doctor");
+  expect(said('Executable not found in $PATH: "git"', "ENOENT")).toContain("mockingbird doctor");
+  for (const [message, code] of [
+    ["ENOSPC: no space left on device, write '/Users/me/Git tutorial/a'", "ENOSPC"],
+    ["EACCES: permission denied, open '/Users/me/a'", "EACCES"],
+    ["database is locked", "SQLITE_BUSY"],
+  ] as const) {
+    expect(said(message, code)).toStartWith("Something went wrong on this computer");
+  }
+});
+
+test("a grade whose LUT is gone is refused with no path (#958)", async () => {
+  const { base, r } = await setup();
+  const grade = encodeURIComponent(JSON.stringify({ lut: "nowhere" }));
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const res = await fetch(`${base}/api/lut?grade=${grade}`, {
+    headers: { authorization: `Bearer ${r.token}` },
+  });
+  logged.mockRestore();
+  expect(res.status).toBe(400);
+  const { error } = (await res.json()) as { error: string };
+  expect(error).toBe(
+    "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
+  );
+});

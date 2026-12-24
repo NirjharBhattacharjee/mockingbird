@@ -284,7 +284,15 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         throw new Refuse(400, "That version isn't one of this thread's. Reload the page.");
       }
       const was = new Map(videosOf(t).map((v) => [v.file, textOf(v.file)]));
-      goBack(t.dir, version);
+      try {
+        goBack(t.dir, version);
+      } catch (error) {
+        // The one refusal of `goBack` that quotes names: said whole, whatever they are (#958).
+        const { message } = error as Error;
+        throw message.startsWith("That version can't be brought back: ")
+          ? new Refuse(400, message)
+          : error;
+      }
       ctx.changed();
       // The picture follows, as after a change by hand (#403): a preview of the video it
       // restored. One with no clips has nothing to preview, and the page says so.
