@@ -121,7 +121,7 @@ jobs:
 
   # whisper-server pulled by `models pull whisper-server` (#153), then the
   # whisper-server and transcribe integration tests with base.en, and the time
-  # for one fixed file (MODELS.md §2).
+  # for one fixed file (MODELS.md §3).
   transcribe-other:
     strategy:
       fail-fast: false
