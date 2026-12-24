@@ -85,7 +85,9 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
   };
   /** Forgets the last no, as when the person moves on to something else. */
   const clear = () => setError(undefined);
-  return { busy, error, run, clear };
+  // Busy to the page until the last one waiting is in: between two, `busy` is false for a render,
+  // and what waits for the changes (focus, a field's sent text) would take that for the end.
+  return { busy: busy || waiting.current.length > 0, error, run, clear };
 }
 
 /**

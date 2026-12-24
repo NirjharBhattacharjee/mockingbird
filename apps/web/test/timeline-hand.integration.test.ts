@@ -232,6 +232,90 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     expect((await clips(page)).slice(1, 3)).toEqual(["Why Lisbon", "The laugh"]);
   }, 30_000);
 
+  test("the press on a mark keeps the focus it gave, as Safari needs (#957)", async () => {
+    const page = await open();
+    await rows(page);
+    // The title shows from 0:01 to 0:06 of the 96 s video.
+    const row = await box(page, q('[data-row="Clips"]'));
+    await page.mouse("down", row.left + (row.width * 3) / 96, row.y);
+    await page.mouse("up", row.left + (row.width * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    await page.eval(`addEventListener("mousedown", (e) => { window.kept = e.defaultPrevented; })`);
+    await click(page, title);
+    expect(await page.eval<boolean>("window.kept")).toBe(true);
+    expect(await page.eval<boolean>(`document.activeElement === ${title}`)).toBe(true);
+  }, 30_000);
+
+  test("Split here right after typing doesn't cut the clip as it was (#957)", async () => {
+    const page = await open();
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    await click(page, bar("Clips", "Why Lisbon"));
+    await page.until(`${hand("Split here")} && !${hand("Split here")}.disabled`);
+    const [start, count] = [await versions(page), (await clips(page)).length];
+    await page.eval(`${hand("Starts at")}.focus(); ${hand("Starts at")}.select()`);
+    await page.text("14");
+    await click(page, hand("Split here"));
+    await saved(page, start);
+    await Bun.sleep(800);
+    expect(await versions(page)).toBe(start + 1);
+    expect((await clips(page)).length).toBe(count);
+  }, 30_000);
+
+  test("a button stays under the mouse while longer words are saved (#915)", async () => {
+    const page = await open("#t2", { width: 1440, height: 1300 });
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    await page.eval(`${q('[data-row="Text"] button')}.click()`);
+    await page.until(hand("Words"));
+    const start = await versions(page);
+    await page.eval(`${hand("Words")}.focus(); ${hand("Words")}.select()`);
+    await page.text("One\nTwo\nThree\nFour");
+    const at = await box(page, hand("Delete"));
+    await page.mouse("down", at.x, at.y);
+    await Bun.sleep(80);
+    expect(await value(page, "Words")).toBe("One\nTwo\nThree\nFour");
+    await page.mouse("up", at.x, at.y);
+    await saved(page, start + 1);
+  }, 30_000);
+
+  test("the Enter that picks a composed word sends nothing from a number (#915)", async () => {
+    const page = await open();
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const start = await versions(page);
+    await page.eval(`${hand("Ends at")}.focus(); ${hand("Ends at")}.select()`);
+    await page.text("50");
+    // As Safari sends it: not composing, key code 229.
+    await page.eval(
+      `${hand("Ends at")}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true }))`,
+    );
+    await Bun.sleep(400);
+    expect(await versions(page)).toBe(start);
+  }, 30_000);
+
+  test("focus stays on the panel through two changes in a row (#957)", async () => {
+    const page = await open();
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const start = await versions(page);
+    await page.eval(`${hand("Ends at")}.focus(); ${hand("Ends at")}.select()`);
+    await page.text("50");
+    await page.key("Tab");
+    await Bun.sleep(100);
+    await page.eval("document.activeElement.click()");
+    await saved(page, start + 1);
+    await Bun.sleep(300);
+    // The button it was made from, or what's selected once that button has nothing to do.
+    expect(
+      await page.eval<boolean>(
+        `document.activeElement.dataset.hand === "Move earlier" || document.activeElement.getAttribute("aria-pressed") === "true"`,
+      ),
+    ).toBe(true);
+  }, 30_000);
+
   test("zooming keeps the moment under the pointer (#957)", async () => {
     const page = await open();
     await rows(page);

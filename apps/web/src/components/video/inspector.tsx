@@ -13,7 +13,7 @@ import {
   stepped,
   trimTo,
 } from "@/lib/hand";
-import { cn } from "@/lib/utils";
+import { cn, composing } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input, Label, Textarea } from "../ui/input";
 import { FontList } from "./text-style";
@@ -80,8 +80,13 @@ export function Inspector(props: {
   // A field's change is out, so the buttons stay on: the press that left the field, by pointer
   // or by Tab, waits behind it (#957). A button's own change turns them off again (#559).
   const [fieldOut, setFieldOut] = useState(false);
+  // The words just sent, shown until their save is answered: the old ones back for that long
+  // would change the field's height and move the button under the mouse.
+  const [sent, setSent] = useState<{ id: string; text: string }>();
   useEffect(() => {
-    if (!disabled) setFieldOut(false);
+    if (disabled) return;
+    setFieldOut(false);
+    setSent(undefined);
   }, [disabled]);
   // What's typed during a save is checked against the bar as it was before that save lands, a
   // known limit: the server still refuses a change that turns out bad once it does. It's sent
@@ -90,22 +95,29 @@ export function Inspector(props: {
     setWhy(
       typeof asked === "string" ? { on, text: asked, id: bar.id, saving: disabled } : undefined,
     );
-    if (typeof asked === "string") return;
+    if (typeof asked === "string") return false;
     if (!disabled && asked.length > 0) setFieldOut(true);
     onOps(asked);
+    return asked.length > 0;
   };
   /** What a field needs so a screen reader ties a refusal to it. */
   const flag = (on: string) => (why?.on === on ? { invalid: true, describedBy: alert } : {});
   // A text or an overlay ends by the end of the video, when there's a clip to make one.
   const length = tl.clips.length > 0 ? tl.length : undefined;
 
-  const act = (name: string, icon: ReactNode, ops: HandOp[], more?: { describedBy?: string }) => (
+  // `waits`: off until every save is in, for a change worked out from the bar as it is (#559).
+  const act = (
+    name: string,
+    icon: ReactNode,
+    ops: HandOp[],
+    more?: { describedBy?: string; waits?: boolean },
+  ) => (
     <Button
       variant="outline"
       size="sm"
       className={TOUCH}
       data-hand={name}
-      disabled={locked || (disabled && !fieldOut) || ops.length === 0}
+      disabled={locked || (disabled && (!fieldOut || more?.waits)) || ops.length === 0}
       aria-describedby={more?.describedBy}
       onClick={() => {
         setFieldOut(false);
@@ -152,10 +164,13 @@ export function Inspector(props: {
         <Field
           label="Words"
           lines
-          value={bar.text ?? bar.label}
+          value={sent?.id === bar.id ? sent.text : (bar.text ?? bar.label)}
           disabled={locked}
           {...flag("Words")}
-          onCommit={(text) => ask("Words", show(bar, { text }, undefined, disabled))}
+          onCommit={(text) => {
+            if (ask("Words", show(bar, { text }, undefined, disabled)))
+              setSent({ id: bar.id, text });
+          }}
         />
       )}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
@@ -228,7 +243,10 @@ export function Inspector(props: {
       <div className="flex flex-wrap items-center gap-2">
         {kind === "clip" && (
           <>
-            {act("Split here", <Scissors />, cut, { describedBy: cut.length ? undefined : hint })}
+            {act("Split here", <Scissors />, cut, {
+              describedBy: cut.length ? undefined : hint,
+              waits: true,
+            })}
             {act("Move earlier", <ArrowLeft />, move(tl.clips, bar.id, -1))}
             {act("Move later", <ArrowRight />, move(tl.clips, bar.id, 1))}
           </>
@@ -297,7 +315,7 @@ function Field(props: {
         <Textarea
           {...common}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            if (e.key !== "Enter" || e.shiftKey || composing(e.nativeEvent)) return;
             e.preventDefault();
             commit();
           }}
@@ -308,7 +326,7 @@ function Field(props: {
           // Text, not a number field: that drops a decimal comma as it's typed (#423).
           inputMode={props.number ? "decimal" : undefined}
           onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
+            if (e.key === "Enter" && !composing(e.nativeEvent)) commit();
             // The arrows step a tenth, as a number field's do.
             const by = props.number && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
             if (!by) return;

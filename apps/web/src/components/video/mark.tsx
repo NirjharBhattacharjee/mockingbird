@@ -137,6 +137,11 @@ export function MarkButton(props: {
         spent.current = true;
         props.onPick({ kind: mark.kind, id: mark.id });
       }}
+      // Safari takes the focus off a button right after the press, which would drop the drag
+      // and spend the click. The press has put the focus here itself, so it stays.
+      onMouseDown={(e) => {
+        if (drag.current) e.preventDefault();
+      }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d) return;
