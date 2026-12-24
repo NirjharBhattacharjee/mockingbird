@@ -171,9 +171,12 @@ async function readHoles(path: string): Promise<boolean> {
   const usual = packets.map(([, long]) => long).sort((a, b) => a - b)[packets.length >> 1] ?? 0;
   let end = packets[0]?.[0] ?? 0;
   let last = end;
+  let off = 0;
   for (const [at, long] of packets) {
-    // Both: a clock that's off adds up with no jump, and times that wobble jump but don't add up.
-    if (long - usual > 0.02 || (at - end > 0.02 && at - last > 0.01)) return true;
+    // How far from the lengths' sum, against the 4 s before, as in STEADY: a clock that's off moves
+    // away with no jump, and times that wobble jump but stay near.
+    if (long - usual > 0.02 || (at - end - off > 0.02 && at - last > 0.01)) return true;
+    off += (at - end - off) * Math.min(1, long / 4);
     last = at + long;
     end += long;
   }

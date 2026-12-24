@@ -155,7 +155,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
 
   test("a file with no sound track, and a range past the end, still say so", async () => {
     const range = { from: 0, to: 1 };
-    await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow("couldn't measure");
+    await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow(
+      "has no sound; use frames",
+    );
     await expect(findPauses(at("mute.mp4"), range)).rejects.toThrow("couldn't read the sound");
     const past = audioStats(at("gap.mp4"), { from: 20, to: 21 }, dir);
     await expect(past).rejects.toThrow("has no sound there");
@@ -180,6 +182,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
         quiet = v ? 0 : quiet + 1;
       }
       near(name, [onset / 48000, samples.length / 48000], [back, 6], 0.005);
+    }
+  });
+
+  test("a short hole is found late in a file whose clock is off, and a wobble isn't one", async () => {
+    ffmpeg("-f", "lavfi", "-i", "sine=r=48000:d=300", "-c:a", "aac", at("clock.m4a"));
+    for (const [hole, off, wobble] of [
+      [0.1, 0.9995, 0],
+      [0, 1.0005, 0.012],
+    ]) {
+      const cut = `noise=amount=0:drop='gte(pts*tb,250)*lt(pts*tb,${250 + (hole as number)})'`;
+      const times = `setts=ts='TS*${off}+${wobble}*sin(N*1.7)/TB'`;
+      ffmpeg("-i", at("clock.m4a"), "-c", "copy", "-bsf:a", `${cut},${times}`, at("clock.ts"));
+      const loop = { path: at("clock.ts"), at: 0, volume: 1, loop: true, duck: false };
+      const [read] = await onTime([loop]);
+      expect([hole, read?.path !== loop.path]).toEqual([hole, hole !== 0]);
     }
   });
 
