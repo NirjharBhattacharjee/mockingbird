@@ -109,13 +109,16 @@ describe("uninstall", () => {
       put("cache", "other-app", "file"),
       put("fonts", "user", "Mine.ttf"),
       put("recordings", "gig.wav"),
+      put("luts", "show.cube"),
+      put("uploads", "wedding.mov"),
+      put("threads", "notes.txt"),
+      put("workspace.db"),
     ];
     const ours = [
       put("models", "ggml-small-q5_1.bin"),
       put("bin", "bun-1.4.2", "bun"),
       put("cache", "segments", "a.mp4"),
       put("logs", "install-code.log"),
-      put("workspace.db"),
     ];
     renameSync(join(m.mb, "data.db"), join(drive, "data.db"));
     expect(await uninstall(["--yes"], { ...m.deps, mockingbirdHome: drive })).toBe(0);
@@ -123,7 +126,9 @@ describe("uninstall", () => {
     for (const file of [...ours, join(drive, "data.db"), join(drive, "logs")]) {
       expect(existsSync(file)).toBe(false);
     }
-    expect(m.logged.join("\n")).toContain("still holds files that aren't mockingbird's");
+    expect(m.logged.join("\n")).toContain(
+      `In ${drive}, since they can hold your work: luts, uploads, threads, workspace.db, ${join("fonts", "user")}.`,
+    );
 
     // With nothing of theirs in it, the folder goes too.
     const empty = installed();

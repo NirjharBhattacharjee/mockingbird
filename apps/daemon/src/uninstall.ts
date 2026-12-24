@@ -31,18 +31,13 @@ const SHIM_MARK = "# Written by scripts/install.sh";
  * folder is kept and only what matches inside it goes.
  */
 const MADE: [name: string, inside?: (file: string) => boolean][] = [
-  ...["data.db", "data.db-wal", "data.db-shm", "workspace.db", "workspace.db-wal"].map(
-    (n): [string] => [n],
-  ),
-  ["workspace.db-shm"],
+  ["data.db"],
+  ["data.db-wal"],
+  ["data.db-shm"],
   ["dictionary.txt"],
   ["dictionary.txt.imported"],
   ["fn-key.json"],
-  ["calibration"],
-  ["luts"],
   ["luts-pending"],
-  ["uploads"],
-  ["threads"],
   [
     "bin",
     (f) => /^(bun-|chrome-headless-shell-|whisper-cpp-|mockingbird(\.(cmd|exe|app))?$)/.test(f),
@@ -60,6 +55,12 @@ const MADE: [name: string, inside?: (file: string) => boolean][] = [
   ["models", (f) => /^(ggml-|silero_vad\.onnx|modnet\.onnx)/.test(f)],
   ["recordings", (f) => /\.m4a(\.part)?$/.test(f)],
 ];
+
+/**
+ * What a home of the user's own keeps: these can hold the user's work, an upload being perhaps the
+ * only copy of its footage (#855), and on a drive the names may be the user's own folders.
+ */
+const KEPT = ["luts", "uploads", "threads", "workspace.db", join("fonts", "user"), "calibration"];
 
 /** Removes what's in `MADE` from the home, and then a folder or the home only if that emptied it. */
 function removeMade(mb: string) {
@@ -264,7 +265,11 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
       "in each and click −.",
   ];
-  if (mbGone && existsSync(mb)) kept.push(`${mb} still holds files that aren't mockingbird's.`);
+  if (mbGone && existsSync(mb)) {
+    const work = KEPT.filter((name) => existsSync(join(mb, name)));
+    if (work.length) kept.push(`In ${mb}, since they can hold your work: ${work.join(", ")}.`);
+    kept.push(`Anything else in ${mb} that isn't mockingbird's.`);
+  }
   if (isHomebrew(root)) {
     kept.push("The code and the command came from Homebrew: `brew uninstall mockingbird`.");
   } else if (!removeCode || !mbGone) {

@@ -157,7 +157,9 @@ failing.
 - `mockingbird uninstall` removes `~/.mockingbird`, the code and the
   command, after offering to copy the dictionary out. With a
   `MOCKINGBIRD_HOME` of your own, only the files and folders mockingbird makes
-  in it are removed, and the folder itself only if that leaves it empty.
+  in it are removed, and the folder itself only if that leaves it empty. What can
+  hold your work there stays and is listed: `luts`, `uploads`, `threads`,
+  `workspace.db`, `fonts/user` and `calibration`.
 
 ## 6. Process & trust boundaries
 
