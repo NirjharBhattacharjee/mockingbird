@@ -100,9 +100,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drops and drafts (integra
     const clips = mkdtempSync(join(root, "clips-"));
     const at = await middle(page, BOX);
     await page.drag(at.x, at.y, { files: [clips] });
-    await page.until(`document.body.innerText.includes("couldn't be read")`);
+    await page.until(`document.body.innerText.includes("is a folder")`);
     const said = await page.eval<string>("document.body.innerText");
-    expect(said).toContain("If it's a folder, drop the files in it instead.");
+    expect(said).toContain("a folder can't be added. Drop the files in it instead.");
     expect(said).not.toContain("isn't running");
 
     // With mockingbird really gone, a file that can be read still says so.
