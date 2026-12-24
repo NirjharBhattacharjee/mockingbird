@@ -1,6 +1,7 @@
 import type { HandOp, Timeline } from "@mockingbird/wire";
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
+import { clipAt } from "./clip-at";
 import { split } from "./hand";
 
 /** Whether the person is typing: a field, a menu's select or an editable element has the keyboard. */
@@ -87,7 +88,7 @@ export function useTimelineKeys(keys: TimelineKeys, busy: string) {
       } else if (e.key.toLowerCase() === "s" && (!own || own.closest(TIMELINE))) {
         if (working) say(busy);
         else if (!saving) {
-          const clip = tl.clips.find((c) => time >= c.start && time < c.start + c.length);
+          const clip = clipAt(tl.clips, time);
           const ops = clip ? split(clip, time) : [];
           if (ops.length) onOps(ops);
           else say("Move the player inside a clip, a little way from its ends, to split it.");

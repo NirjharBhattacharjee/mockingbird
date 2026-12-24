@@ -1,5 +1,6 @@
 import type { Area, Grade, SourceTags, Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
+import { clipAt } from "@/lib/clip-at";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 import { fixFor, follows } from "./decode.ts";
@@ -192,7 +193,7 @@ export function useLive(
   const shapeOf = useRef(shape);
   shapeOf.current = shape;
   const [ready, setReady] = useState(false);
-  const clip = tl?.clips.find((c) => time >= c.start && time < c.start + c.length) ?? tl?.clips[0];
+  const clip = tl && clipAt(tl.clips, time);
   const source = grade && clip?.still ? sourceOf(clip.still) : undefined;
   const covered = tl?.inserts.some((i) => !i.box && time >= i.start && time < i.start + i.length);
   // Nothing to play, no canvas and no WebGL: a clip with no file of the engine's, or the tab shut.
@@ -201,12 +202,14 @@ export function useLive(
   const input = grade?.input;
   const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
   // The file's time back to the timeline's, so a move is where the render has it at that
-  // frame, kept inside the clip so a frame at a cut never takes the next clip's framing.
+  // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
     const t =
       clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / (clip.speed ?? 1);
-    const moment = Math.min(Math.max(t, clip.start), clip.start + clip.length - 1e-3);
+    const next = tl?.clips[tl.clips.indexOf(clip) + 1];
+    const end = Math.min(clip.start + clip.length, next?.start ?? Number.POSITIVE_INFINITY);
+    const moment = Math.min(Math.max(t, clip.start), end - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
 
