@@ -413,23 +413,23 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 ## 14. CI/CD pipeline
 
 **`ci.yml`**, on pull requests and pushes to `main` and `staging` (a newer
-push cancels a PR's older run; macOS runners are scarce, so a PR gets one):
+push cancels a PR's older run; a PR takes one macOS runner and a push two):
 
 1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
    `bun run lint` (Biome), `bun test`. `web` (macOS, Linux, Windows) runs the
-   page's Chrome, fonts and motion-network tests; the others need local
-   models (`bun run test:integration`).
+   page's Chrome, fonts and motion-network tests, and on macOS (pushes only)
+   what `bundle`, `desktop` and `cli` test; the rest need local models.
 2. `cli` (Linux): `gofmt`, `go vet`, `go test -race` in `apps/cli`.
-3. `check-other` (Linux, Windows) runs the same checks and fails the run;
-   `cli-other` (Windows) doesn't yet. [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows) lists what each OS skips.
+3. `check-other` (Linux, Windows) and `cli-other` (Windows) run the same. [CONTRIBUTING.md §8](../CONTRIBUTING.md#on-linux-and-windows) lists what each OS skips.
 4. `transcribe-other` (Linux x64 and arm64, Windows): `models pull
    whisper-server`, base.en, the whisper-server and transcribe tests.
-   `bundle` (all OSes, not required): a render through the `.mcpb`.
+   `bundle`, `desktop` (Linux, Windows): the `.mcpb` and window smoke tests.
 5. `dco` (pull requests): every commit carries a `Signed-off-by` line for
    its author ([CONTRIBUTING.md §11](../CONTRIBUTING.md#11-contributor-licensing--dco-not-a-cla)).
 
 **`release.yml`**, on a `v*.*.*` tag (the `production` environment) or a
-push to the `staging` branch (the `staging` environment, #205):
+push to the `staging` branch (the `staging` environment, #205), on Linux. A PR
+that changes the file runs `build` (1 to 4); only `publish` (5) can write:
 
 1. Refuse a tag that isn't on `main` (tags only).
 2. Rerun the checks on the tagged commit.

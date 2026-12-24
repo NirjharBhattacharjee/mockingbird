@@ -1,35 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchChrome } from "../src/chrome.ts";
 import { renderHtml } from "../src/index.ts";
+import { chrome } from "./find-chrome.ts";
 
-/** MOCKINGBIRD_CHROME, or the one `mockingbird models pull chrome` put in ~/.mockingbird/bin. */
-function chrome(): string {
-  if (process.env.MOCKINGBIRD_CHROME) return process.env.MOCKINGBIRD_CHROME;
-  const bin = join(process.env.MOCKINGBIRD_HOME ?? join(homedir(), ".mockingbird"), "bin");
-  for (const version of existsSync(bin) ? readdirSync(bin) : []) {
-    if (!version.startsWith("chrome-headless-shell-")) continue;
-    for (const build of readdirSync(join(bin, version))) {
-      const exe = process.platform === "win32" ? ".exe" : "";
-      const program = join(bin, version, build, `chrome-headless-shell${exe}`);
-      if (existsSync(program)) return program;
-    }
-  }
-  throw new Error("No Chrome: run `mockingbird models pull chrome`, or set MOCKINGBIRD_CHROME.");
-}
-
-const chromePath = () => chrome();
 const dir = mkdtempSync(join(tmpdir(), "html-motion-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -419,18 +396,18 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml (integration)"
         ? `file://127.0.0.1/${png[0]}$/${png.slice(3).replaceAll("\\", "/")}`
         : "file://127.0.0.1/etc/hosts";
     const rawPage = pathToFileURL(page("raw.html", "")).href;
-    const chrome = await launchChrome(chromePath());
+    const browser = await launchChrome(chrome());
     try {
-      const { targetId } = await chrome.send<{ targetId: string }>("Target.createTarget", {
+      const { targetId } = await browser.send<{ targetId: string }>("Target.createTarget", {
         url: rawPage,
       });
-      const { sessionId } = await chrome.send<{ sessionId: string }>("Target.attachToTarget", {
+      const { sessionId } = await browser.send<{ sessionId: string }>("Target.attachToTarget", {
         targetId,
         flatten: true,
       });
       const run = async (call: string) =>
         (
-          await chrome.send<{ result: { value: string } }>(
+          await browser.send<{ result: { value: string } }>(
             "Runtime.evaluate",
             {
               expression: `(async () => { try { await ${call}; return "reached"; } catch { return "failed"; } })()`,
@@ -446,7 +423,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml (integration)"
       // under way throws away what's evaluated in it. A slow Windows runner
       // has taken more than 4 s (#216).
       for (const end = Date.now() + 15_000; ; ) {
-        const at = await chrome
+        const at = await browser
           .send<{ result: { value: string } }>(
             "Runtime.evaluate",
             { expression: "location.href + ' ' + document.readyState", returnByValue: true },
@@ -462,7 +439,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("renderHtml (integration)"
       expect(await run(picture(local))).toBe("reached");
       expect(await run(picture(remote))).toBe("failed");
     } finally {
-      await chrome.close();
+      await browser.close();
       server.stop(true);
     }
     expect(hits).toBe(0);

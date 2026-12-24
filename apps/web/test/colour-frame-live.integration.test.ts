@@ -152,10 +152,10 @@ const liveDiff = async (page: Page) => {
       const drawn = small(["-i", draft()], `select=eq(n\\,${frame})`);
       render = compared("live view vs render, playing", moving, drawn);
     }
-    // Away, then back to that frame (a quarter in, so the seek lands on it), to be drawn from a seek.
+    // Away, then back to that frame (half-way in: the first draw's label, from currentTime, isn't the frame's), to be drawn from a seek.
     await page.eval(`document.querySelector("video").currentTime = 0.2`);
     await page.until(`${LIVE}.dataset.at === "0.20"`, 20_000);
-    await page.eval(`document.querySelector("video").currentTime = ${(frame + 0.25) / FPS}`);
+    await page.eval(`document.querySelector("video").currentTime = ${(frame + 0.5) / FPS}`);
     await page.until(`${LIVE}.dataset.at === "${(frame / FPS).toFixed(2)}"`, 20_000);
     const again = await read(page, LIVE_VIEW, W, H);
     exact = Math.max(exact, compared("live view playing vs sought", moving, again));

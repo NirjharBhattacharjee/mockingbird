@@ -10,9 +10,10 @@ on:
 # A newer push to a PR cancels the run it replaces, queued macOS jobs
 # included. Each push to main or staging has its own group and finishes.
 #
-# The account runs 5 macOS jobs at once, and agents push several PRs at a
-# time, so a PR run has one macOS job (`check`). The macOS legs of desktop,
-# web and bundle run on the push to staging after the merge.
+# About one macOS job in twenty never gets a machine, and the run is red for
+# it (#870). So a PR run has one macOS job (`check`), and a push to staging or
+# main two: `check`, and `web`, whose macOS leg also runs the desktop, bundle
+# and Go tests.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -60,15 +61,14 @@ jobs:
 
   # The workspace's desktop window (#378): the app starts, loads the page its
   # engine serves, and the engine stops with it. First against a stub engine,
-  # then against the real one with the scripted agent. Not required yet.
+  # then against the real one with the scripted agent. `web` runs it on macOS.
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -111,7 +111,6 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -127,8 +126,8 @@ jobs:
       - name: Models (base.en and the VAD, as the integration tests use)
         run: |
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
-          curl -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
-          curl -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
+          curl --retry 3 -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+          curl --retry 3 -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
       - name: Put the pulled whisper-server on the PATH
         run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
       # Says what it found; ffmpeg isn't on the runners and isn't needed here.
@@ -151,7 +150,6 @@ jobs:
   edit-windows:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -169,12 +167,16 @@ jobs:
       - name: Models (base.en and the VAD, as the integration tests use)
         run: |
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
-          curl -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
-          curl -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
+          curl --retry 3 -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+          curl --retry 3 -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
       - name: Put the pulled whisper-server on the PATH
         run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
       - run: bun apps/daemon/src/cli.ts status || true
-      - run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/mcp.test.ts
+      # By glob, so a render test split into a new file still runs here (#871).
+      - run: >-
+          MOCKINGBIRD_INTEGRATION=1 bun test --timeout 20000 apps/daemon/test/mcp.test.ts
+          apps/daemon/test/render-*.integration.test.ts
+          apps/daemon/test/motion.test.ts apps/daemon/test/music.test.ts
       # A whole short, tool after tool, as an agent would make it.
       - run: MOCKINGBIRD_ASR_MODEL=ggml-base.en.bin bun bench/edit.ts edit-out
       - uses: actions/upload-artifact@v4
@@ -190,7 +192,6 @@ jobs:
   plugin-windows:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: pwsh
@@ -202,7 +203,16 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - run: npm install -g @anthropic-ai/claude-code
+      # Pinned, so a Claude Code release can't change what this job checks.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.337
+      # `claude mcp list` doesn't start a plugin's server in a folder the user
+      # hasn't trusted, so trust the checkout as running `claude` there would.
+      - name: Trust the checkout
+        run: |
+          New-Item -ItemType Directory -Force $env:CLAUDE_CONFIG_DIR | Out-Null
+          $trusted = @{ hasTrustDialogAccepted = $true }
+          @{ projects = @{ "$pwd" = $trusted; ("$pwd" -replace '\\', '/') = $trusted } } |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 "$env:CLAUDE_CONFIG_DIR\.claude.json"
       - name: No sh on the PATH
         run: |
           $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'Git\\(usr\\)?bin|msys|cygwin' }
@@ -230,7 +240,6 @@ jobs:
   cli-other:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         working-directory: apps/cli
@@ -257,7 +266,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -270,10 +279,6 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       - if: runner.os == 'macOS'
         run: brew install ffmpeg
@@ -293,6 +298,35 @@ jobs:
       # An engine killed mid-call leaves no ffmpeg or Chrome (#827); no whisper-server here, so no transcribe.
       - if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os != 'Windows' }}
         run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/engine-killed.integration.test.ts
+      # On macOS, what `bundle`, `desktop`, `cli` and `cli-other` run on the
+      # other systems, so that they don't each need a macOS machine.
+      - name: Claude Desktop bundle (macOS)
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        run: MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts
+      - name: Desktop window (macOS)
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        run: |
+          bun run build:web
+          cd apps/desktop
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run fetch-electron
+          bun run smoke -- --screenshot smoke-stub.png
+          bun test/smoke.ts --real --screenshot smoke-real.png
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        with:
+          go-version-file: apps/cli/go.mod
+          cache-dependency-path: apps/cli/go.mod
+      - name: Go command (macOS)
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        run: cd apps/cli && go test ./...
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        with:
+          name: desktop-smoke-${{ matrix.os }}
+          path: apps/desktop/smoke-*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -302,15 +336,13 @@ jobs:
 
   # The Claude Desktop bundle (#524, docs/MCPB.md §7): packed, unpacked and
   # started with Desktop's own loader, then `status` and one `render` from
-  # clips through it, with ffmpeg and no model. Not required yet: macOS
-  # runners queue for a long time on this repo.
+  # clips through it, with ffmpeg and no model. `web` runs it on macOS.
   bundle:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     timeout-minutes: 20
     defaults:
       run:
@@ -320,17 +352,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       - if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
-      - if: runner.os == 'macOS'
-        run: brew install ffmpeg
       - run: MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts
 
   # On Linux: the Go command has no macOS-only code, and macOS runners are

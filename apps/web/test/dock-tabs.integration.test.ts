@@ -50,9 +50,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
     }
   });
 
+  // The page before is closed, so a save it still has pending can't write over the next one's.
+  let last: Page | undefined;
   /** The fake's second thread with the dock open on `tab`. */
   const open = async (tab: string) => {
+    await last?.close();
     const page = await chrome.open("about:blank");
+    last = page;
     await page.view({ width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
@@ -170,6 +174,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the dock's Video and Revi
     await page.mouse("up", at.x + 60, at.y);
     expect(await value()).toBeGreaterThan(55);
     const dragged = await value();
+
+    // Let go somewhere the last move didn't reach: drawn there before anything else runs (#930).
+    await page.mouse("move", at.x + 60, at.y);
+    await page.mouse("down", at.x + 60, at.y);
+    const released = await page.eval<number>(`(async () => {
+      const h = ${handle}, frame = h.parentElement.getBoundingClientRect();
+      const x = frame.left + frame.width / 4, pointerId = 1;
+      h.parentElement.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId, clientX: x }));
+      await null;
+      return Number(h.getAttribute("aria-valuenow"));
+    })()`);
+    await page.mouse("up", at.x + 60, at.y);
+    expect(released).toBe(25);
+    await page.eval(`${handle}.focus()`);
+    await keydown(page, handle, `{ key: "End" }`);
+    for (const x of [at.x + 60, at.x]) await page.mouse("move", x, at.y);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x + 60, at.y);
+    await page.mouse("up", at.x + 60, at.y);
+    await page.until(`Number(${handle}.getAttribute("aria-valuenow")) === ${dragged}`);
 
     // The arrows move it 2%, Shift 10%, End to the far side.
     await page.eval(`${handle}.focus()`);

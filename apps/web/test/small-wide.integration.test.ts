@@ -80,7 +80,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation (#559)",
           input.dispatchEvent(new Event("change", { bubbles: true }));
         })()`);
         await page.until(
-          `document.querySelectorAll('ul[aria-label="Attached files"] li').length === 1`,
+          // The spinner is an item too: the file is up once it can be removed.
+          `document.querySelector('ul[aria-label="Attached files"] [aria-label^="Remove "]')`,
         );
         await say(page, "second", "Done: second");
         const m = await page.eval<{

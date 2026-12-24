@@ -19,21 +19,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || !chrome)(
       if (made.exitCode !== 0) throw new Error(made.stderr.toString());
       return made.stdout;
     };
-    /** Each stretch of frames that isn't the plain grey, as [first, count, its frames' brightness]. */
+    /**
+     * Each stretch of frames that isn't the plain grey, as [first, count, its frames' brightness].
+     * Any pixel well off the grey counts, not the frame's mean: ffmpeg rounds the grey to 47 or 48
+     * by system and by segment, and a line of text moves the mean by no more than that.
+     */
     const shown = (file: string) => {
-      const mean = "scale=1:1:flags=area,format=gray";
-      const luma = [
-        ...ffmpeg("-i", file, "-vf", mean, "-fps_mode", "passthrough", "-f", "rawvideo", "-"),
-      ];
+      const size = 40 * 30;
+      const all = ffmpeg(
+        ...["-i", file, "-vf", "scale=40:30:flags=area,format=gray", "-fps_mode", "passthrough"],
+        ...["-f", "rawvideo", "-"],
+      );
       const runs: [number, number, number[]][] = [];
-      luma.forEach((v, i) => {
-        if (v === 48) return;
+      for (let i = 0; i < all.length / size; i++) {
+        const frame = all.subarray(i * size, (i + 1) * size);
+        if (frame.every((p) => Math.abs(p - 48) < 16)) continue;
+        const v = frame.reduce((sum, p) => sum + p, 0) / size;
         const last = runs.at(-1);
         if (last && last[0] + last[1] === i) {
           last[1]++;
           last[2].push(v);
         } else runs.push([i, 1, [v]]);
-      });
+      }
       return runs;
     };
 
@@ -132,10 +139,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || !chrome)(
             const got = shown(out);
             expect(got.map(([from, n]) => [from, n])).toEqual(want);
             // No black frame flashes, and an insert's own frames come in order from its first.
-            expect(Math.min(...got.flatMap(([, , v]) => v))).toBeGreaterThan(48);
+            expect(Math.min(...got.flatMap(([, , v]) => v))).toBeGreaterThan(47);
             for (const [, , luma] of [got[1], got[8]] as [number, number, number[]][]) {
               luma.forEach((v, i) => {
-                expect(Math.abs(v - (luma[0] ?? 0) - 4 * i)).toBeLessThanOrEqual(2);
+                // From the frame before: a repeat adds 0 and a skip 8, in any ffmpeg's rounding.
+                if (i) expect(Math.abs(v - (luma[i - 1] as number) - 4)).toBeLessThanOrEqual(2);
               });
               expect(Math.abs((luma[0] ?? 0) - 90)).toBeLessThanOrEqual(3);
             }

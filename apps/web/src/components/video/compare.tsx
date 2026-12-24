@@ -63,6 +63,8 @@ export function Wipe(props: {
         handle.current?.focus({ preventScroll: true });
       }}
       onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && to(e.clientX)}
+      // The last move is drawn a frame late. The release is drawn at once, where the pointer let go (#930).
+      onPointerUp={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && to(e.clientX)}
     >
       <img
         src={props.after}

@@ -12,7 +12,12 @@ its length (`-t`), so only what's kept is decoded. Then a crop and scale per
 clip for framing and zoom (or two crops stacked for a split), `concat`,
 overlays for b-roll, then the captions and text as PNG overlays drawn by
 `packages/captions` in the pinned Chrome, and an audio graph that mixes music and
-effects under the speech with sidechain ducking. When there's anything to mix,
+effects under the speech with sidechain ducking. The captions are one input
+however many there are (#864, `render/caption-track.ts`): a list of pictures for
+the concat demuxer, padded with clear rows to one height, with a clear picture in
+the gaps, and a second list only where captions overlap. As an input each, 300 took
+2,961 threads and 776 MB, and about 450 failed; now 300 take 73 threads and 141 MB.
+A text is still an input of its own. When there's anything to mix,
 the speech is measured first and raised to −14 LUFS before the mix (#212), so
 a sound's `volume` and the duck's threshold mean the same on a quiet
 recording as on a loud one. The sound is written
@@ -133,8 +138,8 @@ with 28 segments of 13 MB, 0.25 s to find they match and 2.3 s to convert 27 of 
 source by path, size and modified time, a cached proxy or overlay by path alone,
 as its name says what made it and a use sets its time), the captions and texts by their words and times, the inserts, the size, rate and split, the Chrome that
 draws the text, and the code that builds a segment (`ENGINE_CODE` in `render/stamp.ts`, #772):
-`effects/{catalog,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`,
-`render/{batch,camera,copy,cut,duck,graph,mix,overlays,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
+`effects/{catalog,filters,masks}.ts`, `captions/{burn,style}.ts`, `inspect/{probe,track}.ts`, `png.ts`,
+`render/{batch,camera,caption-track,copy,cut,duck,graph,mix,overlays,place,project,proxy,segmented,segments,types}.ts`, every `.ts` file of the captions, timeline, audio and grade packages, and the built-in look LUTs (`plugin/skills/color-grade/luts/*.cube`, #782). Text is keyed by its words, not its pixels: Chrome's antialiasing
 varies a little with the line it drew before. The segments are joined by the
 concat demuxer without encoding again. A segment starts at its first clip's
 frame, and its length is its frames, not its file's length: an .mkv rounds

@@ -20,7 +20,8 @@ export const motionHost: Host = {
       const levelled = join(work, "levelled.mp4");
       const gain = audio ? await speechGain(["-i", target], ["[0:a]"]) : 0;
       const graph = [
-        ...(audio ? ["[0:a]anull[speech]"] : []),
+        // Silence to the end: a ducked sound stops where the speech it's keyed to does (#886).
+        ...(audio ? [`[0:a]apad=whole_dur=${seconds}[speech]`] : []),
         ...mixGraph(sounds, { speech: audio, length: seconds, first: 1, gain }),
       ].join(";");
       const mix = spawn(

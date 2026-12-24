@@ -45,9 +45,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
     server?.stop(true);
   });
 
+  // The page before is closed, so a save it still has pending can't write over the next one's.
+  let last: Page | undefined;
   /** A fake thread with Review open in the dock, or in the side panel with the dock shut. */
   const open = async (dock: boolean, long = false): Promise<Page> => {
+    await last?.close();
     const page = await chrome.open("about:blank");
+    last = page;
     await page.view({ width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:${server.port}/?fake${long ? "&long" : ""}#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
@@ -111,6 +115,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
     },
     60_000,
   );
+
+  test("History's words keep room beside Go back to this in a laptop's window (#908)", async () => {
+    const page = await open(false, true);
+    for (const width of [1024, 1200, 1280]) {
+      await page.view({ width, height: 800 });
+      await page.click("History", "#review-panel button");
+      const list = rows("#review-panel", "History");
+      await page.until(`${list}.length === 8`);
+      const fit = await page.eval<{ words: number; out: number }>(`(() => {
+        const list = ${list}, edge = list[0].getBoundingClientRect().right;
+        const words = list.map((li) => li.querySelector("button[aria-expanded]").lastElementChild.clientWidth);
+        const out = list.flatMap((li) => [...li.querySelectorAll("button")]).map((b) => b.getBoundingClientRect().right - edge);
+        const panel = document.querySelector("#review-panel").getBoundingClientRect().right;
+        return { words: Math.min(...words), out: Math.max(...out, edge - panel) };
+      })()`);
+      expect(fit.words).toBeGreaterThan(150);
+      expect(fit.out).toBeLessThanOrEqual(1);
+    }
+  }, 60_000);
 
   test.each([
     ["dock", true, "#dock-panel"],
