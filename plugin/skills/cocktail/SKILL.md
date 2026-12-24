@@ -110,5 +110,5 @@ box. Cut it, crop past it with a framing, or put a full-frame scene (`word`,
 - One world: the same background, ink and accents in every scene.
 - The pace budget holds: run `scenes` on the final video and check the first
   minute against step 3.
-- No glow blows out text; nothing appears without a sound under it.
+- No glow blows out text.
 - −14 LUFS after the last pass (`measure`), then the **reviewer** agent.

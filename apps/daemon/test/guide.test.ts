@@ -168,8 +168,8 @@ test("the look page is short, and sets no cards, bans or number of looks (#966)"
   const text = guide("look");
   expect(text.split(/\s+/).length).toBeLessThan(1200);
   expect(text).not.toMatch(/constraint card|mod 24|### Never|three looks|every user/i);
-  // One title needs neither a vibe question nor a board, wherever an agent starts.
-  expect(text).toContain("One title, or a style the user named, doesn't need one.");
-  for (const { topic } of playbooks())
-    expect(`${topic}: ${guide(topic)}`).not.toMatch(/three vibes|\*\*look\*\*\s+first/);
+  // Nor does any page send every edit through a look, or ask for a sound on everything.
+  const rule =
+    /three\s+vibes|\*\*look\*\*\s+(first|before)|only\s+(once|after)\s+they\s+approve|approval\s+first|sound\s+on\s+(every|each)\s+beat|without\s+a\s+sound/i;
+  for (const { topic } of playbooks()) expect(`${topic}: ${guide(topic)}`).not.toMatch(rule);
 });

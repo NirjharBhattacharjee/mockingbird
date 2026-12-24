@@ -69,4 +69,3 @@ camera, bloom on everything that glows, and depth of field. Run the
 - No text blown out by the glow: if a label reads as a white smear, keep its
   colour under 0.8 so the bloom skips it.
 - No scene longer than 6 s, and the face back between scenes.
-- Nothing appears without a sound under it.

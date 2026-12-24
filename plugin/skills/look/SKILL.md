@@ -32,7 +32,8 @@ suggests how things move.
 
 Left alone, models land on the same few looks: frosted glass cards, purple to
 blue gradients, neon on a dark grid, cream text and one amber accent on black,
-soft-shadowed rounded cards, a centred title that fades in, drifting particles.
+soft-shadowed rounded cards, a centred title that fades in, drifting particles,
+footage parked still in a box, nodes and links in place of the real subject.
 Any of them can be right for a video, so notice when you've landed on one
 without choosing it.
 
@@ -103,7 +104,7 @@ That shows a look before the edit is drawn in it. A draft of the edit does too.
 draw what the video is about over a few seconds of its footage
 (`path`, which the page gets as `m.video` with `mockingbird.drawVideo = true` or
 the kit's `page()`). Without a `page`, `board` (`title`, `points`, `stat`)
-fills a storyboard of nodes and boxes, which only shows that the pieces work.
+fills a storyboard of nodes and links, which only shows that the pieces work.
 
 The stills show what the user will see: labels that don't read, things that
 overlap, a mood that isn't the one you described. When the user asks for a
@@ -127,7 +128,9 @@ If they say no, nothing in that edit is saved. The outline says who approved it;
 them.
 
 The yes stays when the look changes. If you've redrawn it into something they
-haven't seen, `"approved": false` takes the old yes back until they have.
+haven't seen, set the look again with `"approved": false` to take the old yes
+back.
+Send its `file` and `mood` too: a set replaces the whole look.
 
 ## Edit with it
 
