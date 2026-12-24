@@ -347,7 +347,9 @@ no sound is refused by name, as `transcribe`, `pauses` and `sync` refuse it.
   when there's a steady one, from the autocorrelation of onset strength.
   Speech over music hides its beat, so measure the music file itself. One
   tempo for the whole track: a track that speeds up or slows down gets the
-  average.
+  average. Past five minutes it reads the five with the least speech, a
+  minute apart, and says which: a whole hour held the engine for 8 seconds
+  (#938).
 - **Sections**, where the level changes by 4 dB or more for at least 4
   seconds on both sides: music dropping out, a chorus starting. In a file
   that's mostly speech the level follows the speaker, so they're left out

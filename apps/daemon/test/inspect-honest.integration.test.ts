@@ -29,7 +29,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("inspection tools (integra
     silent = join(dir, "screen.mp4");
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "4", silent);
     long = join(dir, "long.wav");
-    ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:sample_rate=16000", "-t", "4", long);
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:sample_rate=16000", "-t", "320", long);
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -63,6 +63,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("inspection tools (integra
     expect(lines.at(-1)).toBe(
       "200 stills, the most in one call; call again with from: 8 for the rest.",
     );
+  }, 120_000);
+
+  test("audio_stats reads the tempo from five minutes of a long file, and says which (#938)", async () => {
+    expect(await tool("audio_stats")({ path: long })).toContain("read from 0:00.0 to 5:00.0 only");
   }, 120_000);
 });
 
