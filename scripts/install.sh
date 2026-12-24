@@ -100,7 +100,7 @@ main() {
     fi
     command -v brew >/dev/null 2>&1 || fail "Homebrew is needed first: see https://brew.sh, then run this again."
     ! command -v bun >/dev/null 2>&1 || bun_ok ||
-      fail "mockingbird needs Bun 1.4.0 or newer, and $(command -v bun) is older. Update it (\`bun upgrade\`, or \`brew upgrade bun\` if Homebrew installed it), then run this again."
+      fail "mockingbird needs Bun 1.4.0 or newer, and $(command -v bun) is older, or doesn't run. Update it (\`bun upgrade\`, or \`brew upgrade bun\` if Homebrew installed it), then run this again."
   fi
 
   # Everything a step prints goes to its own log, not the terminal: steps run
@@ -238,7 +238,7 @@ main() {
     # Bun's Linux builds need glibc; on musl (Alpine) the download wouldn't run.
     # ldd exits 1 on musl after printing its banner, so its status is ignored.
     if { ldd --version 2>&1 || true; } | grep -qi musl; then
-      echo "Bun's Linux build needs glibc, and this system uses musl. Install a Bun that runs here (or glibc), put it on the PATH, and run this again." >&2
+      echo "Bun's Linux build needs glibc, and this system uses musl. Install a Bun 1.4 or newer that runs here (or glibc), put it on the PATH, and run this again." >&2
       return 1
     fi
     local zip="bun-linux-x64.zip" sum="36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913"

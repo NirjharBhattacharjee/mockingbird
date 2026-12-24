@@ -101,6 +101,12 @@ sh("on Linux an old Bun is passed over for the pinned one, in the shim too", () 
   expect(shim).toContain(`export PATH="${join(r.mb, "bin", "bun-1.4.2")}:$PATH"`);
 });
 
+sh("a Bun that prints no version isn't called just older, and musl is told the version", () => {
+  expect(install("Darwin", { bunVersion: "" }).out).toContain("is older, or doesn't run");
+  const sh = readFileSync(join(SCRIPTS, "install.sh"), "utf8");
+  expect(sh).toContain("Install a Bun 1.4 or newer that runs here");
+});
+
 sh(
   "Ctrl-C stops the model download too (#874)",
   async () => {
@@ -179,7 +185,8 @@ test("install.ps1's errors don't end an `irm | iex` session (#876)", () => {
 
 test("install.ps1 counts a Bun older than 1.4 as none", () => {
   const ps1 = readFileSync(join(SCRIPTS, "install.ps1"), "utf8");
-  const old = new RegExp(ps1.match(/--version\) -match '([^']+)'/)?.[1] ?? "(?!)");
-  for (const v of ["0.9.0", "1.2.23", "1.3.14"]) expect(old.test(v)).toBe(true);
+  const old = new RegExp(ps1.match(/--version\)"? -match '([^']+)'/)?.[1] ?? "(?!)");
+  // "" is one that printed nothing: broken.
+  for (const v of ["", "0.9.0", "1.2.23", "1.3.14"]) expect(old.test(v)).toBe(true);
   for (const v of ["1.4.0", "1.4.2", "1.10.0", "2.0.0"]) expect(old.test(v)).toBe(false);
 });

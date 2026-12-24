@@ -233,16 +233,22 @@ export async function pullWhisper(
     const why = await starts(join(unpacking, relative(pin.dir, pin.program)));
     if (why) {
       rmSync(unpacking, { recursive: true, force: true });
+      // Out of time isn't known to be broken (#857).
+      const slow = why === noAnswer(WHISPER_HELP_MS);
+      const failed = slow ? "didn't answer in time" : "doesn't run";
       const other = findWhisperServer(process.env, home);
       if (other && !(await starts(other))) {
         log(
-          `whisper.cpp's whisper-server ${WHISPER_BUILD} doesn't run here (${why}); using ${other}.`,
+          `whisper.cpp's whisper-server ${WHISPER_BUILD} ${failed} here (${why}); using ${other}.`,
         );
         return 0;
       }
       log(
-        `whisper.cpp's whisper-server ${WHISPER_BUILD} doesn't run on this computer: ${why}\n` +
-          "Install one built for it (`brew install whisper-cpp`, or build whisper.cpp from source) " +
+        `whisper.cpp's whisper-server ${WHISPER_BUILD} ${failed} on this computer: ${why}\n` +
+          (slow
+            ? "It may only be slow to start: run this again. If it still doesn't answer, i"
+            : "I") +
+          "nstall one built for it (`brew install whisper-cpp`, or build whisper.cpp from source) " +
           "and put it on your PATH, or set MOCKINGBIRD_WHISPER_SERVER to it, then run this again.",
       );
       return 1;

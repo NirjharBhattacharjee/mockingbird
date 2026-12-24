@@ -57,7 +57,7 @@ $bunVersion = "1.4.2"
 $bunDir = Join-Path $mbHome "bin\bun-$bunVersion"
 $bun = (Get-Command bun -ErrorAction SilentlyContinue).Source
 # bun.lock needs Bun 1.4 to be read (#856): an older one counts as none.
-if ($bun -and (& $bun --version) -match '^(0|1\.[0-3])\.') { $bun = $null }
+if ($bun -and "$(& $bun --version)" -match '^$|^(0|1\.[0-3])\.') { $bun = $null }
 if (-not $bun) {
   $bun = Join-Path $bunDir "bun.exe"
   if (-not (Test-Path $bun)) {
