@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bakeInto, gradeLut, settle } from "../src/bake.ts";
+import { BAKED_MAX, bakeInto, bakeSoon, cube, gradeLut, settle } from "../src/bake.ts";
 import { GRADE_DEFAULTS, type Grade } from "../src/index.ts";
 
 const failing = (code: string) => () => {
@@ -45,4 +45,26 @@ test("LUTs bake into the engine's cache, and one found again is marked used (#62
     bakeInto(tmpdir());
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a fine LUT bakes with other work let in as it goes, once for two who ask (#894)", async () => {
+  const g = { ...GRADE_DEFAULTS, hueSat: "0/0.5 0.4/0.9" } as Grade;
+  let turns = 0;
+  const other = setInterval(() => turns++, 0);
+  const [a, b] = await Promise.all([bakeSoon(g), bakeSoon(g)]);
+  clearInterval(other);
+  // Baked in one go it's 0: a timer can't fire until the bake is done.
+  expect(turns).toBeGreaterThan(5);
+  expect(b).toBe(a);
+  expect(a.text === cube(g, undefined, 65)).toBe(true);
+});
+
+test("only the last few LUTs stay in memory (#891)", async () => {
+  const step = (i: number) => bakeSoon({ ...GRADE_DEFAULTS, exposure: i / 100 } as Grade);
+  const first = await step(1);
+  expect(await step(1)).toBe(first);
+  for (let i = 2; i <= BAKED_MAX + 1; i++) await step(i);
+  const again = await step(1);
+  expect(again).not.toBe(first);
+  expect(again.name).toBe(first.name);
 });
