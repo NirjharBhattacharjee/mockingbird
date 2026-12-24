@@ -2,7 +2,7 @@ import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Host, makeMotion } from "../motion/run.ts";
 import { level, speechGain } from "./loudness.ts";
-import { mixGraph } from "./mix.ts";
+import { mixGraph, onTime, soundFiles } from "./mix.ts";
 import { claim, outputFor } from "./output.ts";
 import { ffmpeg, spawn } from "./run.ts";
 
@@ -11,7 +11,8 @@ export const motionHost: Host = {
   outputFor,
   claim,
   ffmpeg,
-  async mix(target, { audio, sounds, seconds }) {
+  async mix(target, { audio, sounds: given, seconds }) {
+    const sounds = await onTime(given);
     // A folder of its own beside the target: the same disk, so the move is a rename,
     // and a name no one else's file can have.
     const work = mkdtempSync(join(dirname(target), ".mockingbird-mix-"));
@@ -27,7 +28,7 @@ export const motionHost: Host = {
       const mix = spawn(
         [
           ...["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", target],
-          ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
+          ...soundFiles(sounds),
           ...["-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-c:v", "copy"],
           // Floating point, as in render: the mix can go past full scale.
           ...["-c:a", "pcm_f32le", mixing],

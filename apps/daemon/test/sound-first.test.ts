@@ -39,6 +39,6 @@ test("a clip from before the picture isn't cut in pieces, so its first frame is 
 test("a sound is put on its own clock, and a looped one isn't, or its joins would be gaps", () => {
   const steps = (loop: boolean) =>
     mixGraph([{ at: 0, volume: 1, loop, duck: false }], { speech: false, length: 4, first: 1 });
-  expect(steps(false).join()).toContain("aresample=async=1");
+  expect(steps(false).join()).toContain("aresample=async=1000");
   expect(steps(true).join()).not.toContain("aresample");
 });

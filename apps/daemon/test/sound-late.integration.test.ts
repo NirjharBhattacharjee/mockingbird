@@ -2,11 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { onClock } from "@mockingbird/audio";
 import { audioStats } from "../src/inspect/audio-stats.ts";
 import { findPauses } from "../src/inspect/pauses.ts";
-import { BEEPS, FLASHES, ffmpeg, near, X264 } from "./beeps.ts";
+import { render } from "../src/render/cut.ts";
+import { BEEPS, beeps, FLASHES, ffmpeg, near, X264 } from "./beeps.ts";
 
-/** Ranges with no sound in them (#1122): in a gap, or before sound that starts late. */
+/** Music whose sound starts after its picture (#1117), and ranges with no sound in them (#1122). */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (integration)", () => {
   let dir = "";
   const saved = process.env.MOCKINGBIRD_HOME;
@@ -18,7 +20,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     const signal = ["-t", "8", "-f", "lavfi", "-i", BEEPS, "-t", "8", "-f", "lavfi", "-i", FLASHES];
     const make = (filter: string, name: string) =>
       ffmpeg(...signal, "-af", filter, "-map", "1:v", "-map", "0:a", ...X264, at(name));
-    // Nothing for 1.9 s, then a beep at every second from 2 to 6.
+    // Nothing for 1.9 s, then a beep at every second from 2 to 6; the .wav has silence there.
+    ffmpeg(...signal.slice(0, 6), "-af", "volume=0:enable='lt(t,1.9)',atrim=end=7", at("late.wav"));
     for (const type of ["ts", "mkv"]) make("atrim=start=1.9:end=7", `late.${type}`);
     for (const type of ["ts", "mkv", "mp4"]) {
       make("aselect='not(between(t,3.3,5.7))'", `gap.${type}`);
@@ -30,6 +33,32 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     else process.env.MOCKINGBIRD_HOME = saved;
     rmSync(dir, { recursive: true, force: true });
   });
+
+  test.each(["wav", "ts", "mkv"])(
+    "music from a .%s begins where the .wav's does",
+    async (type) => {
+      const ways = [{ draft: true }, { draft: false }, { cache: true, draft: true }];
+      for (const look of ways) {
+        for (const [loop, skip, first] of [
+          [false, undefined, 2.5],
+          [true, undefined, 2.5],
+          [false, 1, 1.5],
+          [true, 1, 1.5],
+          [false, 2.5, 1],
+        ] as const) {
+          const out = at("music.mp4");
+          rmSync(out, { force: true });
+          const sounds = [
+            { path: at(`late.${type}`), at: 0.5, volume: 1, loop, duck: false, skip },
+          ];
+          await render(at("mute.mp4"), [{ from: 0, to: 6 }], { ...look, fps: 30, sounds, out });
+          const what = `${type}, ${JSON.stringify({ ...look, loop, skip })}`;
+          near(what, beeps(out).slice(0, 3), [first, first + 1, first + 2], 0.03);
+        }
+      }
+    },
+    60_000,
+  );
 
   test.each(["late.ts", "late.mkv", "gap.ts", "gap.mkv", "gap.mp4"])(
     "a range with no sound in it is a pause, and silent: %s",
@@ -69,5 +98,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     const past = audioStats(at("gap.mp4"), { from: 20, to: 21 }, dir);
     await expect(past).rejects.toThrow("has no sound there");
     expect(await findPauses(at("gap.mp4"), { from: 20, to: 21 })).toEqual([]);
+  });
+
+  test("a clock that runs a little off leaves no holes, and doesn't drift", () => {
+    // 20 ms every 40 s: half a thousandth, ten times what a recorder's is.
+    const slow = ["-c:a", "pcm_s16le", "-bsf:a", "setts=ts='TS*1.0005'"];
+    ffmpeg("-f", "lavfi", "-i", "sine=f=440:r=48000:d=100", ...slow, at("slow.nut"));
+    const raw = ffmpeg("-i", at("slow.nut"), "-af", onClock(), "-ac", "1", "-f", "f32le", "-");
+    const samples = new Float32Array(new Uint8Array(raw).buffer);
+    let [quiet, longest] = [0, 0];
+    for (const v of samples) {
+      quiet = Math.abs(v) < 1e-4 ? quiet + 1 : 0;
+      longest = Math.max(longest, quiet);
+    }
+    expect(longest).toBeLessThan(48);
+    expect(samples.length / 48000).toBeCloseTo(100.04, 2);
   });
 });

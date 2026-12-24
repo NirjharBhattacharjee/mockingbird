@@ -19,6 +19,10 @@ export const TRACK = "a:0";
  * each frame on from where the last one ended, kept in ld(0), unless there's a
  * gap, and aresample only ever fills.
  *
+ * Timestamps that run a little faster than the samples add up to 20 ms too, every
+ * 400 s at 50 parts in a million, and silence there is a dropout (#1117). So up to
+ * 30 ms is made up by playing the next 4 s up to 0.75% slower, not with silence.
+ *
  * It holds the silence it adds in memory, 4.3 GB for an hour. So a silent
  * sample is put into a gap every second, and it fills a second at a time:
  * the sound's own first sample, silenced and repeated, dropped by aselect
@@ -32,7 +36,7 @@ export const onClock = (label: number | string = "") => {
     // ainterleave gives microseconds, whatever time base it says it has.
     `${s}[every${label}]ainterleave=duration=first,asetpts=round(PTS/1000000/TB),` +
       "aselect='if(gt(samples_n,1),1+0*st(0,pts+samples_n),gt(pts,ld(0)+0.02/TB))'," +
-      "aresample=async=1:min_hard_comp=0.01:first_pts=0",
+      "aresample=async=1000:min_hard_comp=0.03:comp_duration=4:first_pts=0",
   ].join(";");
 };
 
