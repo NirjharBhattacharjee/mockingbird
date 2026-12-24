@@ -150,7 +150,13 @@ export function LibraryView({ project, onAdded }: { project: Project; onAdded?: 
         dragging && !busy && "ring-2 ring-primary ring-inset",
       )}
       onDragOver={(e) => {
+        // Only files can be added: dragged text or a link isn't taken.
+        // Taken and refused, not left alone: a browser would open a dropped link over the page.
         e.preventDefault();
+        if (!e.dataTransfer.types.includes("Files")) {
+          e.dataTransfer.dropEffect = "none";
+          return;
+        }
         setDragging(true);
       }}
       onDragLeave={(e) => {
