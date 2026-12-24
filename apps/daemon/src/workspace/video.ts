@@ -14,7 +14,7 @@ import {
 } from "@mockingbird/wire";
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
-import { stillGrade } from "./grade.ts";
+import { withGrade } from "./grade.ts";
 import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
 import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./projects.ts";
@@ -268,13 +268,12 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return Response.json(tags);
       }
       // A graded still (docs/COLOUR.md): the frame through the grade's own render filter.
-      const grade = stillGrade(url);
       const at = Number(url.searchParams.get("t") ?? 0);
       const w = Math.round(Number(url.searchParams.get("w") ?? 480));
       if (!Number.isFinite(at) || at < 0 || !(w >= 64 && w <= 1280)) {
         throw new Refuse(400, "A still needs a time from 0 and a width from 64 to 1280.");
       }
-      const jpg = await still(ctx.home, real, at, w, grade);
+      const jpg = await withGrade(url, (grade, key) => still(ctx.home, real, at, w, grade, key));
       if (!jpg) throw new Refuse(404, "There's no picture of that moment.");
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
     },

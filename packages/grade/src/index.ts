@@ -304,4 +304,17 @@ export const correction = (g: Grade): Grade => ({
   tint: g.tint,
 });
 
+/** The points a side of most grades' LUT, and of every one the page shows while a control moves. */
+export const SMALL = 33;
+
+/**
+ * Whether `g` needs the fine LUT, 65 points a side read with tetrahedral
+ * interpolation: a curve against hue changes colour faster than 33 points
+ * can follow (p99 ΔE2000 2.6 for narrow ones, docs/COLOUR.md §4). Every
+ * other grade stays `SMALL`, trilinear, so an old render doesn't change.
+ * ponytail: any hue curve counts, broad ones too (0.85 at 33); judge each
+ * curve's steepness if the 400 ms bake bites.
+ */
+export const fine = (g: Grade) => Boolean(g.hueHue.trim() || g.hueSat.trim() || g.hueLuma.trim());
+
 export { GRADE_ABOUT } from "./about.ts";
