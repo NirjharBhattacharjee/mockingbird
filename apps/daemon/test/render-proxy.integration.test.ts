@@ -109,41 +109,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("draft proxies (integratio
       (e) => `failed: ${e}`,
     );
 
-  // On Windows the file can still be open when the cancelled draft cleans up (#1039).
-  const cancelTest = test;
+  test("a proxy cancelled mid-way leaves no temp file", async () => {
+    await withSource(async (path, files) => {
+      const stop = new AbortController();
+      const ended = draft(path, stop);
+      await until(() => files().length > 0, 20_000);
+      expect(files()).toEqual([expect.stringMatching(/\.tmp\.mp4$/)]);
+      stop.abort();
+      expect(await ended).toStartWith("failed");
+      expect(files()).toEqual([]);
+    });
+  }, 60_000);
 
-  cancelTest(
-    "a proxy cancelled mid-way leaves no temp file",
-    async () => {
-      await withSource(async (path, files) => {
-        const stop = new AbortController();
-        const ended = draft(path, stop);
-        await until(() => files().length > 0, 20_000);
-        expect(files()).toEqual([expect.stringMatching(/\.tmp\.mp4$/)]);
-        stop.abort();
-        expect(await ended).toStartWith("failed");
-        expect(files()).toEqual([]);
-      });
-    },
-    60_000,
-  );
-
-  cancelTest(
-    "cancelling one draft leaves another draft of the same stretch to finish",
-    async () => {
-      await withSource(async (path, files, proxies) => {
-        const stop = new AbortController();
-        const cancelled = draft(path, stop);
-        const kept = draft(path, new AbortController());
-        // Both are writing: each has a temp file of its own.
-        await until(() => files().length > 1, 1_000);
-        stop.abort();
-        expect(await cancelled).toStartWith("failed");
-        expect(await kept).toBe("finished");
-        expect(files()).toEqual([expect.stringMatching(/^\w+\.mp4$/)]);
-        expect(seconds(join(proxies, files()[0] as string))).toBeCloseTo(20, 1);
-      });
-    },
-    60_000,
-  );
+  test("cancelling one draft leaves another draft of the same stretch to finish", async () => {
+    await withSource(async (path, files, proxies) => {
+      const stop = new AbortController();
+      const cancelled = draft(path, stop);
+      const kept = draft(path, new AbortController());
+      // Both are writing: each has a temp file of its own.
+      await until(() => files().length > 1, 1_000);
+      stop.abort();
+      expect(await cancelled).toStartWith("failed");
+      expect(await kept).toBe("finished");
+      expect(files()).toEqual([expect.stringMatching(/^\w+\.mp4$/)]);
+      expect(seconds(join(proxies, files()[0] as string))).toBeCloseTo(20, 1);
+    });
+  }, 60_000);
 });

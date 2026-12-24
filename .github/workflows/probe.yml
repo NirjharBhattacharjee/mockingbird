@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [1, 2, 3, 1b, 2b, 3b]
+        how: [1, 2, 3, tests1, tests2, stop]
     runs-on: windows-latest
     timeout-minutes: 12
     defaults:
@@ -27,4 +27,21 @@ jobs:
       - run: choco install ffmpeg -y --no-progress > /dev/null
       - name: ${{ matrix.how }}
         run: |
-          how="${{ matrix.how }}"; bun probe.ts x 100 "${how%b}"
+          case "${{ matrix.how }}" in
+            tests*) MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/render-proxy.integration.test.ts -t cancel --rerun-each 15 --timeout 120000 ;;
+            stop) git fetch -q --depth 1 origin 792ec5cf24812adf001381f10d622bc857582c27; git worktree add -q ../before 792ec5cf24812adf001381f10d622bc857582c27; (cd ../before && bun install --frozen-lockfile > /dev/null)
+              for i in 1 2; do echo before; bun stop.ts "$(cygpath -m "$PWD/../before")" 20; echo after; bun stop.ts "$(cygpath -m "$PWD")" 20; done ;;
+            *) bun probe.ts x 100 "${{ matrix.how }}" ;;
+          esac
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - run: bun install --frozen-lockfile && sudo apt-get update -q > /dev/null && sudo apt-get install -yq ffmpeg > /dev/null
+      - run: |
+          git fetch -q --depth 1 origin 792ec5cf24812adf001381f10d622bc857582c27; git worktree add -q ../before 792ec5cf24812adf001381f10d622bc857582c27; (cd ../before && bun install --frozen-lockfile > /dev/null)
+          for i in 1 2; do echo before; bun stop.ts "$PWD/../before" 40; echo after; bun stop.ts "$PWD" 40; done
+          MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/render-proxy.integration.test.ts apps/daemon/test/cancel.integration.test.ts -t cancel --timeout 120000
