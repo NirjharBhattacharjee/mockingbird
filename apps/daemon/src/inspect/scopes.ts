@@ -171,6 +171,8 @@ export type Extras = {
   every: number;
   /** The grade's filters alone, and with an HDR source's tone map first. */
   grade?: string;
+  /** The grade reads a camera's log. */
+  asLog?: boolean;
   sdr?: string;
   detail?: boolean;
   reference?: { path: string; from?: number; to?: number };
@@ -184,7 +186,8 @@ export async function extras(path: string, o: Extras): Promise<string[]> {
   const out: string[] = [];
   if (o.detail || o.reference) {
     const frames = Math.max(1, Math.round(span / step));
-    const clip = await samples(path, { from: o.from, to: o.to, frames, filter: o.grade });
+    const { from, to, asLog } = o;
+    const clip = await samples(path, { from, to, frames, filter: o.grade, asLog });
     if (o.detail) out.push(detail(clip));
     if (o.reference) {
       const { path: ref, from = 0, to } = o.reference;
