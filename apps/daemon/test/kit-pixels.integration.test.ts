@@ -205,6 +205,283 @@ mockingbird.draw = async (t) => {
     60_000,
   );
 
+  /** How much of `whole`'s ink `got` has wrong, or "a little" for the edges that land on part of a pixel. */
+  const wrong = (whole: Uint8Array, got: Uint8Array) => {
+    const ink = whole.filter((v) => v > 128).length;
+    const off = whole.filter((v, i) => Math.abs(v - (got[i] as number)) > 128).length;
+    expect(ink).toBeGreaterThan(500);
+    return off / ink < 0.02 ? "a little" : off / ink;
+  };
+  /** A page's drawing in plain white on black: no shadow to see, and a pill that can't be. */
+  const bare = `kit(ctx, t, k.m, { ...THEMES.night, ink: "#fff", accent: "#000", onAccent: "#fff" })`;
+  /** `text` as one fillText from (x, y), its spaces wider by `gap`, running `way`. */
+  const one = (text: string, way: string, x: string, y = "k.H / 2", gap = 0) =>
+    `ctx.save(); ctx.direction = "${way}"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.wordSpacing = "${gap}px"; { const w = ctx.measureText(${JSON.stringify(text)}).width; ctx.fillText(${JSON.stringify(text)}, ${x}, ${y}); } ctx.restore();`;
+
+  // Their words were put from left to right, so the line read back to front (#1128).
+  test.each([
+    ["Arabic", "قمر جميل فوق النهر!", "rtl"],
+    ["Persian", "پرنده‌ای کنار گل، آرام", "rtl"],
+    ["Urdu", "ٹھنڈی ہوا چلتی ہے۔", "rtl"],
+    ["Hebrew", "ירח, מעל (הנהר)!", "rtl"],
+    ["Arabic with Latin and digits", "قمر Luna Nova 7 و 2026 نجمة!", "rtl"],
+    ["Latin with Arabic", "Luna قمر 2026 جميل, ok!", "ltr"],
+  ])(
+    "%s has the order of one fillText in a title and a caption",
+    async (_, text, way) => {
+      const line = JSON.stringify(text);
+      const size = 130;
+      const gap = (size * 360 * 0.3) / 1080;
+      const [plain, rise, slam, runs, spaced, caption] = (await frames("lines", [
+        `ctx.font = k.font(${size}, 800); ${one(text, way, "(k.W - w) / 2")}`,
+        `${bare}.title({ lines: [${line}], at: -9, size: ${size}, maxWidth: 9e9 });`,
+        `${bare.replace('accent: "#000"', 'accent: "#fff"')}.title({ lines: [${line}], at: -9, size: ${size}, maxWidth: 9e9, style: "slam", gradient: true });`,
+        // The same line in runs of one face, cut after its first word and in the middle of a space.
+        `const cut = ${line}.indexOf(" "); ${bare}.title({ lines: [[{ text: ${line}.slice(0, cut) }, { text: ${line}.slice(cut), color: "#fefefe" }]], at: -9, size: ${size}, maxWidth: 9e9 });`,
+        `ctx.font = k.font(${size}, 800); ${one(text, way, "(k.W - w) / 2", "k.H / 2 + 2 * k.u", gap)}`,
+        `k.m.cues = [{ start: 0, end: 9, text: ${line} }]; kit(ctx, 5, k.m, { ...THEMES.night, ink: "#fff", accent: "#000", onAccent: "#fff" }).captions({ y: k.H / 2, size: ${size}, upper: false, maxWidth: 9e9 });`,
+      ])) as Uint8Array[];
+      expect({
+        rise: wrong(plain as Uint8Array, rise as Uint8Array),
+        slam: wrong(plain as Uint8Array, slam as Uint8Array),
+        runs: wrong(plain as Uint8Array, runs as Uint8Array),
+        caption: wrong(spaced as Uint8Array, caption as Uint8Array),
+      }).toEqual({ rise: "a little", slam: "a little", runs: "a little", caption: "a little" });
+    },
+    60_000,
+  );
+
+  test("a right-to-left line in two weights has each word in its own, in order", async () => {
+    const [plain, got] = (await frames("weights", [
+      `ctx.save(); ctx.direction = "rtl"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+       const [bold, thin] = [k.font(130, 800), k.font(130, 400)];
+       ctx.font = bold; const a = ctx.measureText("قمر").width;
+       ctx.font = thin; const b = ctx.measureText(" جميل 2026").width;
+       const x = (k.W - a - b) / 2;
+       ctx.fillText(" جميل 2026", x, k.H / 2); ctx.font = bold; ctx.fillText("قمر", x + b, k.H / 2); ctx.restore();`,
+      `${bare}.title({ lines: [[{ text: "قمر" }, { text: " جميل 2026", weight: 400 }]], at: -9, size: 130, maxWidth: 9e9 });`,
+    ])) as [Uint8Array, Uint8Array];
+    expect(wrong(plain, got)).toBe("a little");
+  }, 60_000);
+
+  test("Arabic wrapped in a quote runs from the right on every line, a Latin one too", async () => {
+    const lines = ["قمر جميل فوق النهر", "Luna Nova 7!", "نجمة بعيدة"];
+    const face = "k.font(90, 500, k.theme.serif, true)";
+    const right = "k.W * 0.1 + widest - w";
+    const [plain, got] = (await frames("wrapped", [
+      `ctx.font = ${face}; const widest = Math.max(...${JSON.stringify(lines)}.map((l) => ctx.measureText(l).width));
+       ${lines.map((l, i) => one(l, "rtl", right, `k.H / 2 + ${i - 1} * 90 * k.u * 1.25`)).join(" ")}`,
+      `${bare}.title({ lines: ${JSON.stringify(lines)}.map((text) => [{ text, italic: true, weight: 500, family: k.theme.serif }]), at: -9, x: k.W * 0.1, align: "left", size: 90, leading: 1.25, way: "rtl" });`,
+    ])) as [Uint8Array, Uint8Array];
+    expect(wrong(plain, got)).toBe("a little");
+  }, 60_000);
+
+  test("the page's own CSS doesn't move a right-to-left line's words", async () => {
+    const line = JSON.stringify("قمر Luna جميل 2026");
+    const css = `const s = document.createElement("style");
+      s.textContent = "html{zoom:2} body{transform:scale(.5)} span,div,*{letter-spacing:20px!important;word-spacing:9px!important}"; document.head.append(s);`;
+    const [plain, got] = (await frames("css", [
+      `ctx.font = k.font(130, 800); ${one(JSON.parse(line), "rtl", "(k.W - w) / 2")}`,
+      `${css} try { ${bare}.title({ lines: [${line}], at: -9, size: 130, maxWidth: 9e9 }); } finally { s.remove(); }`,
+    ])) as [Uint8Array, Uint8Array];
+    expect(wrong(plain, got)).toBe("a little");
+  }, 60_000);
+
+  test.each([
+    // How far each word's middle is from the left, as a rank: the line as it's read.
+    ["قمر Luna جميل 2026", [3, 2, 1, 0]],
+    // The comma stands to the right of the Arabic, away from the word it follows.
+    ["Luna قمر 2026 جميل, ok", [0, 3, 2, 1, 4]],
+  ])(
+    "the caption's pill sits on the spoken word: %s",
+    async (line, rank) => {
+      const words = line.split(" ");
+      // Only the pill is lit, for each word said in turn.
+      const draws = words.map((_, n) => {
+        const text = words.map((w, i) => (i === n ? `*${w}*` : w)).join(" ");
+        return `k.m.cues = [{ start: 0, end: 9, text: ${JSON.stringify(text)} }]; kit(ctx, 5, k.m, { ...THEMES.night, ink: "#000", accent: "#fff", onAccent: "#fff" }).captions({ y: k.H / 2, size: 110, maxWidth: 9e9 });`;
+      });
+      const pills = (await frames("pill", draws)).map((f) => {
+        const row = f.subarray((H / 2) * W, (H / 2 + 1) * W);
+        const lit = [...row.keys()].filter((x) => (row[x] as number) > 250);
+        return [lit[0] ?? 0, lit.at(-1) ?? 0] as [number, number];
+      });
+      const sorted = [...pills].sort((a, b) => a[0] - b[0]);
+      expect(pills.map((p) => sorted.indexOf(p))).toEqual(rank);
+      // Each is on its own word: past the padding, it leaves the next one's alone.
+      for (const [i, p] of sorted.entries()) {
+        const after = sorted[i + 1];
+        if (after) expect(p[1] - after[0]).toBeLessThan(20);
+      }
+    },
+    60_000,
+  );
+
+  /**
+   * A caption's spoken word against the same word drawn alone, so a cut in the wrong place between two
+   * words shows, which the whole line can't: the pieces add up to it. `seen` is the line's pieces from
+   * left to right, each with the word it's from (\u061C, unseen, says it follows an Arabic letter, which
+   * puts a sign on the other side of its number); `css` is the page's own.
+   */
+  async function spoken(text: string, way: string, seen: [string, number][], css = "") {
+    const size = 100;
+    const words = text.split(" ");
+    const sheet = `const s = document.createElement("style"); s.textContent = ${JSON.stringify(css)}; document.head.append(s);`;
+    const caption = (n: number, look: string) => {
+      const cue = words.map((w, i) => (i === n ? `*${w}*` : w)).join(" ");
+      return `${sheet} try { k.m.cues = [{ start: 0, end: 9, text: ${JSON.stringify(cue)} }]; kit(ctx, 5, k.m, { ...THEMES.night, ${look} }).captions({ y: k.H / 2, size: ${size}, upper: false, maxWidth: 9e9 }); } finally { s.remove(); }`;
+    };
+    /** The pieces `keep` says, each where it stands in the line. A piece joined to the one before has no space. */
+    const alone = (keep: (n: number, piece: string) => boolean) =>
+      `ctx.save(); ctx.font = k.font(${size}, 800); ctx.direction = "${way}"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+       const parts = ${JSON.stringify(seen.map(([p, n]) => [p, keep(n, p.trim())]))};
+       const wide = (p) => ctx.measureText(p.trim()).width + (p.endsWith(" ") ? ctx.measureText(" ").width + ${size * 0.3} * k.u : 0);
+       let x = (k.W - parts.reduce((sum, [p]) => sum + wide(p), 0)) / 2;
+       for (const [p, on] of parts) { if (on) ctx.fillText(p.trim(), x, k.H / 2 + 2 * k.u); x += wide(p); } ctx.restore();`;
+    const mark = (p: string) => /^[()]$/.test(p);
+    const all = await frames(
+      "spoken",
+      words.flatMap((_, n) => [
+        alone((i, p) => i === n && !mark(p)),
+        caption(n, 'ink: "#000", accent: "#000", onAccent: "#fff"'),
+        alone((i, p) => i !== n || mark(p)),
+        caption(n, 'ink: "#fff", accent: "#000", onAccent: "#000"'),
+        caption(n, 'ink: "#000", accent: "#fff", onAccent: "#fff"'),
+      ]),
+    );
+    const span = (f: Uint8Array, over: number) => {
+      const xs = [...f.keys()].filter((i) => (f[i] as number) > over).map((i) => i % W);
+      return [Math.min(...xs), Math.max(...xs)] as [number, number];
+    };
+    return words.map((word, n) => {
+      const [want, lit, others, rest, pill] = all.slice(n * 5, n * 5 + 5) as Uint8Array[];
+      const [ink, under] = [span(want as Uint8Array, 128), span(pill as Uint8Array, 250)];
+      const off = (a: Uint8Array, b: Uint8Array) => {
+        const inked = a.filter((v) => v > 128).length;
+        return a.filter((v, i) => Math.abs(v - (b[i] as number)) > 128).length / inked;
+      };
+      return {
+        word,
+        lit: off(want as Uint8Array, lit as Uint8Array) < 0.02,
+        others: off(others as Uint8Array, rest as Uint8Array) < 0.02,
+        // The pill covers it, and little more than its padding of 0.22 of the size.
+        pill: under[0] < ink[0] && under[1] > ink[1] && under[1] - under[0] < ink[1] - ink[0] + 24,
+      };
+    });
+  }
+  const right = (text: string) =>
+    text.split(" ").map((word) => ({ word, lit: true, others: true, pill: true }));
+
+  // The browser gives one word in several boxes where a sign, a digit or a joiner is in it.
+  test.each([
+    [
+      "خصم 50% اليوم",
+      "rtl",
+      [
+        ["اليوم ", 2],
+        ["\u061C50% ", 1],
+        ["خصم", 0],
+      ],
+    ],
+    [
+      "اتصل 1712-345678 الآن",
+      "rtl",
+      [
+        ["الآن ", 2],
+        ["\u061C1712-345678 ", 1],
+        ["اتصل", 0],
+      ],
+    ],
+    [
+      "ירח ב-2026 מים",
+      "rtl",
+      [
+        ["מים ", 2],
+        ["ב-2026 ", 1],
+        ["ירח", 0],
+      ],
+    ],
+    [
+      "قمر و2026 الـAPI",
+      "rtl",
+      [
+        ["الـAPI ", 2],
+        ["و2026 ", 1],
+        ["قمر", 0],
+      ],
+    ],
+    [
+      "پرنده‌ای کنار گل،",
+      "rtl",
+      [
+        ["گل، ", 2],
+        ["کنار ", 1],
+        ["پرنده‌ای", 0],
+      ],
+    ],
+    // Luna's bracket is past Nova, and Nova's past Luna: each stays as the words around it.
+    [
+      "قمر (Luna Nova) جميل",
+      "rtl",
+      [
+        ["جميل ", 3],
+        [")", 2],
+        ["Luna ", 1],
+        ["Nova", 2],
+        ["( ", 1],
+        ["قمر", 0],
+      ],
+    ],
+  ] as [string, string, [string, number][]][])(
+    "the pill covers the whole spoken word, and only that is in its colour: %s",
+    async (text, way, seen) => {
+      expect(await spoken(text, way, seen)).toEqual(right(text));
+    },
+    60_000,
+  );
+
+  test("the page's own CSS doesn't move where the spoken word is cut out", async () => {
+    const css =
+      "html{zoom:2} body{transform:scale(.5)} span,div,*{letter-spacing:20px!important;word-spacing:9px!important}";
+    const text = "قمر Luna جميل 50%";
+    const seen: [string, number][] = [
+      ["\u061C50% ", 3],
+      ["جميل ", 2],
+      ["Luna ", 1],
+      ["قمر", 0],
+    ];
+    expect(await spoken(text, "rtl", seen, css)).toEqual(right(text));
+  }, 60_000);
+
+  test.each([
+    // Which side of its word the cursor is on after each word: the next one's, then the line's end.
+    ["Luna قمر 2026", ["right", "left", "right"]],
+    ["Luna قمر ok", ["right", "right", "right"]],
+    ["قمر Luna Nova جميل", ["left", "right", "left", "left"]],
+    ["قمر Luna 2026", ["left", "right", "left"]],
+  ])(
+    "kinetic's cursor goes on the side the next word comes to: %s",
+    async (text, want) => {
+      // The cursor is on in the first quarter second and off in the next.
+      const at = (n: number, t: number) =>
+        `kit(ctx, ${t}, k.m, { ...THEMES.night, ink: "#000" }).kinetic({ text: ${JSON.stringify(text)}, at: ${t} - ${n} * 0.035 - 0.01, size: 80, color: "#fff", mode: "type" });`;
+      const seen = await frames(
+        "cursor",
+        want.flatMap((_, n) => [at(n, 1.1), at(n, 1.35)]),
+      );
+      const middle = (on: Uint8Array, off?: Uint8Array) => {
+        const xs = [...on.keys()].filter((i) => (on[i] as number) - (off?.[i] ?? 0) > 128);
+        return xs.reduce((sum, i) => sum + (i % W), 0) / xs.length;
+      };
+      const sides = want.map((_, n) => {
+        const [on, off] = [seen[n * 2] as Uint8Array, seen[n * 2 + 1] as Uint8Array];
+        return middle(on, off) < middle(off, n ? seen[n * 2 - 1] : undefined) ? "left" : "right";
+      });
+      expect<string[]>(sides).toEqual(want);
+    },
+    60_000,
+  );
+
   test("Arabic comes on a word at a time, from the right", async () => {
     const at = (t: number) =>
       `kit(ctx, ${t}, k.m, THEMES.night).kicker({ text: "قمر جميل فوق النهر", at: 0, y: k.H / 2, size: 90, color: "#fff" });`;

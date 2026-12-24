@@ -1,19 +1,22 @@
 import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
+import { resolve } from "node:path";
+import { type Change, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
-import { hidden, hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
+import { hadIn, isCopy } from "./had.ts";
+import { hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
+import { pictures, thisTime } from "./plays.ts";
+import { counted, fileChanges, isText, statusOf } from "./said.ts";
 import { exec, runSync, type Steps } from "./steps.ts";
 import { Told } from "./told.ts";
 
 export { gitRunning };
 
 /**
- * A project folder's versions, kept in git (#370). Only the edit and the
- * source of what's made for it are versioned (`holds.ts`). Footage, assets
- * and renders are referenced by path and stay out, so nothing new appears in the user's folder but `.git`. Nothing outside this
- * package needs to know it's git.
+ * A project folder's versions, kept in git (#370). Only the edit, the source of what's made for
+ * it (`holds.ts`) and the pictures and other files its pages show (`pictures`, #867) are
+ * versioned. Footage, assets and renders are referenced by path and stay out, so nothing new
+ * appears in the user's folder but `.git`. Nothing outside this package needs to know it's git.
  */
 
 /** git's empty tree: what "before" is for a first version. */
@@ -83,66 +86,6 @@ export function checkId(id: string): string {
 }
 
 /**
- * A file as the user knows it, never by its path or name (#405): a video's project file by its
- * folder's name, its look, a graphic's page or a style by what it is, with the video it's in.
- */
-function called(name: string, isProject: boolean): string {
-  const folder = dirname(name) === "." ? "" : basename(dirname(name));
-  if (isProject) return folder ? `Video ${folder}` : "The video";
-  const file = basename(name);
-  const what = /(^|\.)look\.[cm]?[jt]s$/.test(file)
-    ? "The look"
-    : file.endsWith(".html")
-      ? "A graphic"
-      : file.endsWith(".css")
-        ? "A style"
-        : "A file";
-  return folder ? `${what} of video ${folder}` : what;
-}
-
-/** Whether a file's text says what changed in it. Any other is said by name, so it's never read. */
-export const isText = (name: string) => name.endsWith(".json");
-
-/**
- * What changed in one file, given its text before and after (undefined where it isn't there):
- * a project file's changes in words, any other file by name. At least one line, but for a hidden file. A
- * change's frames name their source from the project folder, wherever under it the file is.
- * A hidden file says nothing: versions from before it was left out can hold one, and it
- * leaving them isn't the user's change. Only a .json's text is read, so only it needs giving.
- * `changes` and `changesMany` both say it this way, so the two can't drift apart.
- */
-export function fileChanges(
-  status: string,
-  name: string,
-  before?: string,
-  after?: string,
-): Change[] {
-  if (hidden(name)) return [];
-  const was = read(before);
-  const now = read(after);
-  const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
-  // A clip's path is from its project file's folder; a caller has only the project's.
-  const here = (s?: Shot) =>
-    s && { ...s, path: isAbsolute(s.path) ? s.path : join(dirname(name), s.path) };
-  const said = isProject
-    ? describe(was, now, dirname(name).replace(/^\.$/, "")).map((c) => ({
-        ...c,
-        ...{ before: here(c.before), after: here(c.after), file: name },
-      }))
-    : [];
-  // A change with no wording (a reformatted file, a field describe doesn't know) is still a change.
-  if (said.length) return said;
-  // A project file that stopped reading as one, or reads as one again (#568).
-  const broke = name.endsWith(".json") && before !== undefined && after !== undefined;
-  if (broke && !was !== !now) {
-    return [{ text: `The project file was ${was ? "damaged" : "repaired"}`, file: name }];
-  }
-  const done = status === "A" ? "added" : status === "D" ? "removed" : "changed";
-  // Not in `what`, which a version's title is counted from: it says the file by name (#686).
-  return [{ text: `${called(name, !!isProject)} ${done}`, status: done }];
-}
-
-/**
  * What changed in the project from version `from` to `to` ("root" is before
  * the first, "" is what's about to be saved), in `fileChanges`' words. `only` says which
  * files to tell of; all of them unless given.
@@ -155,11 +98,14 @@ export function changes(
 ): Change[] {
   const a = from === "root" ? EMPTY_TREE : checkId(from);
   const args = ["diff", ...(to ? [] : ["--cached"]), "--name-status", "-z", "--no-renames", a];
-  return statuses(must(dir, to ? [...args, checkId(to)] : args)).flatMap(({ status, name }) => {
-    if (!only(name, status)) return [];
-    if (!isText(name)) return fileChanges(status, name);
-    return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
-  });
+  const files = statuses(must(dir, to ? [...args, checkId(to)] : args));
+  return counted(
+    files.flatMap(({ status, name }) => {
+      if (!only(name, status)) return [];
+      if (!isText(name)) return fileChanges(statusOf(dir, status, name), name);
+      return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
+    }),
+  );
 }
 
 /** Each file `--name-status -z` lists, a status and then a name, which git gives unquoted only so. */
@@ -168,19 +114,28 @@ export function statuses(out: string): { status: string; name: string }[] {
   return said.flatMap((status, i) => (i % 2 ? [] : { status, name: said[i + 1] ?? "" }));
 }
 
-/** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
-export const saveNow = (dir: string, note?: string, ps?: Ps) => runSync(saveSteps(dir, note, ps));
+/**
+ * Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws
+ * if it can't. `also` names files to take in that no version would: ones about to be replaced.
+ */
+export const saveNow = (dir: string, note?: string, ps?: Ps, also?: string[]) =>
+  runSync(saveSteps(dir, note, ps, also));
 
-export function* saveSteps(dir: string, note?: string, ps?: Ps): Steps<string | undefined> {
+export function* saveSteps(
+  dir: string,
+  note?: string,
+  ps?: Ps,
+  also: string[] = [],
+): Steps<string | undefined> {
   const top = yield* projectOfSteps(dir);
   if (!top) return;
   try {
-    return yield* save(top, note);
+    return yield* save(top, note, also);
   } catch (error) {
     if (!String((error as Error).cause).includes("index.lock")) throw error;
     const lock = (yield { dir: top, args: ["rev-parse", "--git-path", "index.lock"] }).out.trim();
     if (!unlock(resolve(top, lock), ps)) throw error;
-    return yield* save(top, note);
+    return yield* save(top, note, also);
   }
 }
 
@@ -206,7 +161,11 @@ function* staged(dir: string): Steps<Change[] | undefined> {
   if (!files.length) return;
   const read = files.filter((f) => isText(f.name)).flatMap((f) => [f.was, f.now]);
   const text = yield* blobSteps(dir, [...new Set(read.filter(Boolean))]);
-  return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
+  return counted(
+    files.flatMap((f) =>
+      fileChanges(statusOf(dir, f.status, f.name), f.name, text.get(f.was), text.get(f.now)),
+    ),
+  );
 }
 
 /** Takes `names` out of the next version, and leaves them on disk. */
@@ -216,7 +175,7 @@ function* takeOut(top: string, names: string[]): Steps<void> {
 }
 
 /** Puts what a version holds, and nothing else, in the next one (`holds.ts`). */
-function* stage(top: string): Steps<void> {
+function* stage(top: string, also: string[]): Steps<void> {
   hideHidden(top);
   // What the latest version holds, and what `add` would take.
   const list = yield* mustSteps(top, ["ls-files", "-z", "-c", "-o", "--exclude-standard"]);
@@ -224,13 +183,26 @@ function* stage(top: string): Steps<void> {
   const over = linked(top);
   const away = names.filter(over).map((n) => n.replace(/\/$/, ""));
   yield* takeOut(top, [...leaving(top, names), ...away]);
+  // Pictures and video hardly get smaller, and trying took three times as long as the rest.
+  const quick = ["-c", "core.compression=0"];
+  const [held, had, shown] = [new Set(names), hadIn(top), pictures(top)];
+  yield* addEach(
+    top,
+    shown.filter((name) => held.has(name)),
+    quick,
+  );
   yield* mustSteps(top, ["add", "-A"]);
   yield* takeOut(top, away); // git took them again where it walks into a linked folder
-  const found = sources(top);
-  if (!found.length) return;
-  if (yield* addSources(top, found)) return;
-  // One source git refuses keeps them all out, so each on its own: only that one is left out.
-  if (found.length > 1) for (const name of found) yield* addSources(top, [name]);
+  yield* addEach(top, sources(top));
+  // Not a copy of the project's picture that the thread hasn't changed: that's no work of its own.
+  const fresh = shown.filter((name) => !held.has(name) && !isCopy(top, had, name));
+  yield* addEach(top, [...new Set([...also, ...thisTime(top, fresh)])], quick);
+}
+
+/** Adds `names`. One git refuses keeps them all out, so then each on its own: only that one is left out. */
+function* addEach(top: string, names: string[], how: string[] = []): Steps<void> {
+  if (!names.length || (yield* addSources(top, names, how))) return;
+  if (names.length > 1) for (const name of names) yield* addSources(top, [name], how);
 }
 
 /**
@@ -239,9 +211,9 @@ function* stage(top: string): Steps<void> {
  * does too, and a renamed source would be held under both and lost with one (#988). A source
  * that can't be added mustn't stop the edit being saved; a lock is `saveSteps`' to clear.
  */
-function* addSources(top: string, names: string[]): Steps<boolean> {
+function* addSources(top: string, names: string[], how: string[]): Steps<boolean> {
   const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
-  const args = ["--literal-pathspecs", "add", "-f", ...from];
+  const args = [...how, "--literal-pathspecs", "add", "-f", ...from];
   try {
     yield* mustSteps(top, args, names.join("\0"));
     return true;
@@ -251,8 +223,8 @@ function* addSources(top: string, names: string[]): Steps<boolean> {
   }
 }
 
-function* save(top: string, note?: string): Steps<string | undefined> {
-  yield* stage(top);
+function* save(top: string, note?: string, also: string[] = []): Steps<string | undefined> {
+  yield* stage(top, also);
   const list = yield* staged(top);
   if (!list) return; // nothing to save
   // A title's words can hold a control character, and a version's note can't (#428).

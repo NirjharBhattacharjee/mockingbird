@@ -1,15 +1,14 @@
 /**
  * The reference match's first step (#574), ported from color-grade-ai's
  * `match_grade.py` (MIT): a few global numbers moved toward the reference's
- * in auto-balance's closed loop (`fitStages`). The black point, the median
- * through a gamma, the white balance (channel means on the pixels that
- * carry the light), colourfulness and skin's hue are each tried at 0.1 to
- * 1.5 times their fit. A try is kept only if the distance to the reference
- * falls, the clip's dark gradients don't band and its vivid colours don't
- * go grey. Tone isn't matched when one picture reads as log and the other
- * as Rec.709 (`footage.ts`): those differ by a conversion, not a grade.
+ * in a closed loop (`fitStages`). The black point, the median through a
+ * gamma, the white balance (channel means on the pixels that carry the
+ * light), colourfulness and skin's hue are each tried at 0.1 to 1.5 times
+ * their fit. A try is kept only if the distance to the reference falls, the
+ * clip's dark gradients don't band and its vivid colours don't go grey.
+ * Tone isn't matched when one picture reads as log and the other as Rec.709
+ * (`footage.ts`): those differ by a conversion, not a grade.
  */
-import { type Fit, fitStages, skinBump, some } from "./balance.ts";
 import { type BalanceRead, readBalance, SKIN_FULL } from "./balance-read.ts";
 import { hueDelta, luma, SKIN_MIN } from "./colour.ts";
 import { type Footage, footage, footageStats } from "./footage.ts";
@@ -34,6 +33,7 @@ import {
   wheels,
 } from "./match-region.ts";
 import { banding, chromaLost, compare } from "./metrics.ts";
+import { type Fit, fitStages, skinBump, some } from "./solve.ts";
 
 /** Most starved levels a grade may leave in the clip's dark gradients (`banding`): about a slope of 1.25. */
 export const BANDING_MAX = 0.2;

@@ -13,6 +13,8 @@ test("letterbox and pillarbox bars are cut off, a dark picture isn't", () => {
   const cut = cropBars(rgb, w, h);
   expect([cut.width, cut.height]).toEqual([6, 4]);
   expect(cut.rgb.every((v) => v === 0.5)).toBe(true);
+  // And says where in the frame what's left is.
+  expect(cut.cut).toEqual({ x: 2 / 8, y: 1 / 6, w: 6 / 8, h: 4 / 6 });
   // An all-dark frame keeps at least 40% of each side.
   const dark = cropBars(new Float32Array(w * h * 3), w, h);
   expect(dark.width).toBeGreaterThanOrEqual(w * 0.4);

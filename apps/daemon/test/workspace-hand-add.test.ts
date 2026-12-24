@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
@@ -110,11 +111,22 @@ test("in one change adding two pieces of footage, the first renamed while the se
 
 test("footage that can't be read isn't added (#407)", async () => {
   const { hand, file } = await setup();
-  const res = await hand([{ op: "add", name: "a.mp4" }]);
-  expect([res.status, res.json.error]).toEqual([
-    400,
-    "That footage couldn't be read, so it wasn't added. Check it plays.",
-  ]);
+  // An ffprobe of our own that fails on the file: CI's Mac has none installed.
+  const bin = mkdtempSync(join(tmpdir(), "mb-ffprobe-"));
+  if (process.platform === "win32") writeFileSync(join(bin, "ffprobe.cmd"), "@exit /b 1\r\n");
+  else writeFileSync(join(bin, "ffprobe"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = bin;
+  try {
+    const res = await hand([{ op: "add", name: "a.mp4" }]);
+    expect([res.status, res.json.error]).toEqual([
+      400,
+      "That footage couldn't be read, so it wasn't added. Check it plays.",
+    ]);
+  } finally {
+    process.env.PATH = path;
+    rmSync(bin, { recursive: true });
+  }
   expect(load(file).project.clips).toHaveLength(2);
 });
 
@@ -133,4 +145,21 @@ test("a thread with no video gets one for the footage added to it, by a plain na
   expect([t?.name, t?.clips.length, t?.length]).toEqual(["Lisbon", 1, 6]);
   const made = load(join(dir, "videos", "Lisbon", "project.json")).project;
   expect(made.clips[0]).toMatchObject({ path: CLIP, from: 0, to: 6 });
+});
+
+test("with ffprobe missing, adding footage says so, not that the file is bad (#1109)", async () => {
+  const gone: Probe = async () => {
+    throw new Error("ffprobe is unavailable. Install it locally and try again.");
+  };
+  const { hand } = await setup({ probe: gone });
+  const path = process.env.PATH;
+  // An empty PATH: ffprobe isn't found, whatever this computer has.
+  process.env.PATH = "";
+  try {
+    const res = await hand([{ op: "add", name: "a.mp4" }]);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toStartWith("ffmpeg is missing from this computer");
+  } finally {
+    process.env.PATH = path;
+  }
 });

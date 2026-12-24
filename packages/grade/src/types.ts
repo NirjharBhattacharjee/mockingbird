@@ -18,7 +18,18 @@ export type Samples = {
   height: number;
   /** The shot each frame is in, from 0, one per frame: a still is one shot. */
   shots: number[];
+  /** Faces found in the frames, when something looked for them (`packages/matte`). */
+  faces?: Face[];
+  /** Where these pixels are in the whole frame, in shares of it, when a letterbox was cut off. */
+  cut?: { x: number; y: number; w: number; h: number };
+  /** Where one picture cuts to another between them, in seconds of the file, when that was asked for. */
+  cuts?: number[];
+  /** The moment each frame is really from, in seconds of the file, when that isn't the middle of its share of the stretch. */
+  at?: number[];
 };
+
+/** A face in frame `frame`: its box from the frame's top left, in shares of its width and height. */
+export type Face = { frame: number; x: number; y: number; w: number; h: number };
 
 export const MATCH_MODES = ["editable", "exact"] as const;
 /**
