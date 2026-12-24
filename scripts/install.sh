@@ -8,9 +8,7 @@
 #
 # That URL is this file as attached to the latest release, so a change merged
 # to main reaches users only when it's released.
-#
 # Or from a clone: ./scripts/install.sh
-#
 # MOCKINGBIRD_DIR   where to clone the code (default ~/mockingbird; ignored
 #                   when run from inside a clone)
 # MOCKINGBIRD_HOME  where models/ goes (default ~/.mockingbird), kept by the command
@@ -28,11 +26,13 @@ main() {
   sq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
   # sq makes one /bin/sh word. A plain update reads the command's home back as text, never running it.
   local keep='[ -n "${MOCKINGBIRD_HOME:-}" ] || export MOCKINGBIRD_HOME=' old="$HOME/.local/bin/mockingbird"
-  [ -n "${MOCKINGBIRD_HOME:-}" ] || [ ! -f "$old" ] ||
-    export MOCKINGBIRD_HOME="$(sed -n "s/^.*|| export MOCKINGBIRD_HOME='\(.*\)'\$/\1/p" "$old" | sed "s/'\\\\''/'/g")"
   local repo_url="https://github.com/NirjharBhattacharjee/mockingbird.git"
-
   fail() { printf '\n\033[1;31merror:\033[0m %s\n' "$1" >&2 && exit 1; }
+  if [ -z "${MOCKINGBIRD_HOME:-}" ] && [ -f "$old" ]; then
+    export MOCKINGBIRD_HOME="$(sed -n "s/^.*|| export MOCKINGBIRD_HOME='\(.*\)'\$/\1/p" "$old" | sed "s/'\\\\''/'/g")"
+    [ -z "$MOCKINGBIRD_HOME" ] || [ -d "$MOCKINGBIRD_HOME" ] ||
+      fail "$MOCKINGBIRD_HOME, where mockingbird was installed, isn't there. Plug its drive in, or set MOCKINGBIRD_HOME to another folder, then run this again."
+  fi
 
   # The Go command's release asset for this system: mockingbird-<os>-<arch>.
   local os arch

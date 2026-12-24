@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
-  renameSync,
+  readlinkSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,48 +98,48 @@ describe("uninstall", () => {
     expect(m.calls).toContain("retire");
   });
 
-  test("a home of the user's own loses only what mockingbird made there (#875)", async () => {
-    const m = installed();
-    const drive = join(m.home, "SSD");
-    const put = (...path: string[]) => {
-      mkdirSync(join(drive, ...path, ".."), { recursive: true });
-      writeFileSync(join(drive, ...path), "x");
-      return join(drive, ...path);
-    };
-    const theirs = [
-      put("footage", "wedding.mov"),
-      put("models", "mine.safetensors"),
-      put("bin", "my-script"),
-      put("cache", "other-app", "file"),
-      put("fonts", "user", "Mine.ttf"),
-      put("recordings", "gig.wav"),
-      put("luts", "show.cube"),
-      put("uploads", "wedding.mov"),
-      put("threads", "notes.txt"),
-      put("workspace.db"),
-    ];
-    const ours = [
-      put("models", "ggml-small-q5_1.bin"),
-      put("bin", "bun-1.4.2", "bun"),
-      put("cache", "segments", "a.mp4"),
-      put("logs", "install-code.log"),
-    ];
-    renameSync(join(m.mb, "data.db"), join(drive, "data.db"));
-    expect(await uninstall(["--yes"], { ...m.deps, mockingbirdHome: drive })).toBe(0);
-    for (const file of theirs) expect(existsSync(file)).toBe(true);
-    for (const file of [...ours, join(drive, "data.db"), join(drive, "logs")]) {
-      expect(existsSync(file)).toBe(false);
-    }
-    expect(m.logged.join("\n")).toContain(
-      `In ${drive}, since they can hold your work: luts, uploads, threads, workspace.db, ${join("fonts", "user")}.`,
-    );
+  /** Every file and link under `dir`, with what's in it. */
+  const all = (dir: string): string[] =>
+    readdirSync(dir)
+      .sort()
+      .flatMap((name) => {
+        const path = join(dir, name);
+        const s = lstatSync(path);
+        if (s.isSymbolicLink()) return [`${path} -> ${readlinkSync(path)}`];
+        return s.isDirectory() ? all(path) : [`${path} ${readFileSync(path, "base64")}`];
+      });
 
-    // With nothing of theirs in it, the folder goes too.
-    const empty = installed();
-    const own = join(empty.home, "elsewhere");
-    renameSync(empty.mb, own);
-    expect(await uninstall(["--yes"], { ...empty.deps, mockingbirdHome: own })).toBe(0);
-    expect(existsSync(own)).toBe(false);
+  test.each([
+    ["inside the user's folder", false],
+    ["on another path", true],
+  ])("a home of the user's own, %s, is left as it is (#875)", async (_where, away) => {
+    const m = installed();
+    const drive = away ? mkdtempSync(join(tmpdir(), "mockingbird-drive-")) : join(m.home, "SSD");
+    const models = mkdtempSync(join(tmpdir(), "mockingbird-models-"));
+    writeFileSync(join(models, "ggml-mine.bin"), "weights");
+    const put = (name: string) => {
+      mkdirSync(join(drive, name, ".."), { recursive: true });
+      writeFileSync(join(drive, name), name);
+    };
+    for (const name of [
+      "footage/wedding.mov",
+      "cache/segments/theirs.mp4",
+      "recordings/take.m4a",
+      "recordings/take.wav",
+      "dictionary.txt",
+      "data.db",
+    ]) {
+      put(name);
+    }
+    symlinkSync(models, join(drive, "models"), "junction");
+    const before = [all(drive), all(models)];
+    expect(await uninstall(["--yes"], { ...m.deps, mockingbirdHome: drive })).toBe(0);
+    expect([all(drive), all(models)]).toEqual(before);
+    for (const p of [m.clone, join(m.home, ".local", "bin", "mockingbird")]) {
+      expect(existsSync(p)).toBe(false);
+    }
+    expect(m.logged.join("\n")).toContain(`${drive} (1.1G) was left as it is`);
+    expect(m.calls.some((c) => c.includes("recordings"))).toBe(false);
   });
 
   test("asks about recordings, and keeps them by default", async () => {
@@ -249,13 +253,21 @@ describe("uninstall stops before losing anything", () => {
     );
   });
 
-  test("if the data folder can't go, the command and code stay to run it again", async () => {
-    const m = installed();
-    // A NUL byte: no path like it can ever be removed.
-    m.deps.mockingbirdHome = join(m.home, "missing", "..", "\0bad");
-    expect(await uninstall(["--yes"], m.deps)).toBe(1);
-    expect(existsSync(m.clone)).toBe(true);
-    expect(existsSync(join(m.home, ".local", "bin", "mockingbird"))).toBe(true);
-    expect(m.logged.join("\n")).toContain("so you can run this again");
-  });
+  // A folder that can't be written to keeps what's in it; root and Windows would remove it anyway.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "if the data folder can't go, the command and code stay to run it again",
+    async () => {
+      const m = installed();
+      writeFileSync(join(m.mb, "models", "model.bin"), "x");
+      chmodSync(join(m.mb, "models"), 0o500);
+      try {
+        expect(await uninstall(["--yes"], m.deps)).toBe(1);
+      } finally {
+        chmodSync(join(m.mb, "models"), 0o700);
+      }
+      expect(existsSync(m.clone)).toBe(true);
+      expect(existsSync(join(m.home, ".local", "bin", "mockingbird"))).toBe(true);
+      expect(m.logged.join("\n")).toContain("so you can run this again");
+    },
+  );
 });

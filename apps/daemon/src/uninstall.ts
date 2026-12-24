@@ -5,14 +5,11 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
-  rmdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { FONT_FILES } from "./install/fonts.ts";
 import { retireDictation } from "./retire.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { UsageError } from "./transcribe.ts";
@@ -24,61 +21,6 @@ const PROFILE_LINES =
 
 /** The first line the installer writes into ~/.local/bin/mockingbird. */
 const SHIM_MARK = "# Written by scripts/install.sh";
-
-/**
- * What mockingbird makes in its home, by name. A home of the user's choosing can be a drive or a
- * folder with their own files in it (#875), so only these are removed there. With a test, the
- * folder is kept and only what matches inside it goes.
- */
-const MADE: [name: string, inside?: (file: string) => boolean][] = [
-  ["data.db"],
-  ["data.db-wal"],
-  ["data.db-shm"],
-  ["dictionary.txt"],
-  ["dictionary.txt.imported"],
-  ["fn-key.json"],
-  ["luts-pending"],
-  [
-    "bin",
-    (f) => /^(bun-|chrome-headless-shell-|whisper-cpp-|mockingbird(\.(cmd|exe|app))?$)/.test(f),
-  ],
-  [
-    "cache",
-    (f) =>
-      /^(captions|frames|grades|grids|masks|music|overlays|proxies|segments|segments-draft|stills|words)$/.test(
-        f,
-      ),
-  ],
-  // `fonts/user` holds the fonts the user put there.
-  ["fonts", (f) => f === "licences" || FONT_FILES.some((font) => f.startsWith(font.file))],
-  ["logs", (f) => /^(install-.*\.log|install-progress|agent\.log)$/.test(f)],
-  ["models", (f) => /^(ggml-|silero_vad\.onnx|modnet\.onnx)/.test(f)],
-  ["recordings", (f) => /\.m4a(\.part)?$/.test(f)],
-];
-
-/**
- * What a home of the user's own keeps: these can hold the user's work, an upload being perhaps the
- * only copy of its footage (#855), and on a drive the names may be the user's own folders.
- */
-const KEPT = ["luts", "uploads", "threads", "workspace.db", join("fonts", "user"), "calibration"];
-
-/** Removes what's in `MADE` from the home, and then a folder or the home only if that emptied it. */
-function removeMade(mb: string) {
-  const ifEmpty = (dir: string) => {
-    if (existsSync(dir) && !lstatSync(dir).isSymbolicLink() && readdirSync(dir).length === 0)
-      rmdirSync(dir);
-  };
-  const remove = (path: string) => rmSync(path, { recursive: true, force: true });
-  for (const [name, inside] of MADE) {
-    const path = join(mb, name);
-    if (!inside) remove(path);
-    else if (existsSync(path) && statSync(path).isDirectory()) {
-      for (const file of readdirSync(path)) if (inside(file)) remove(join(path, file));
-      ifEmpty(path);
-    }
-  }
-  ifEmpty(mb);
-}
 
 export type UninstallDeps = {
   home?: string;
@@ -121,6 +63,23 @@ export function clonePristine(dir: string, git: UninstallDeps["git"]): boolean {
   );
 }
 
+/**
+ * Whether `mb` is the folder `~/.mockingbird` is, and so mockingbird's alone. Any other home can
+ * be a drive or a folder with the user's own files in it (#875), so when in doubt it isn't. A
+ * link at `~/.mockingbird` counts only by its own name, which removes the link and no more.
+ */
+function usualHome(mb: string, home: string): boolean {
+  const usual = join(home, ".mockingbird");
+  if (resolve(mb) === usual) return true;
+  try {
+    return (
+      !lstatSync(usual).isSymbolicLink() && realpathSync.native(mb) === realpathSync.native(usual)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** `path`, or the first of `stem-2.txt`, `stem-3.txt`… that doesn't exist yet. */
 function freshName(path: string): string {
   let n = 1;
@@ -131,7 +90,7 @@ function freshName(path: string): string {
 
 /**
  * `mockingbird uninstall` (#55): everything an install put on this Mac, after
- * one question. The user's dictionary gets its own question, and the Homebrew
+ * one question, except a home of the user's own, which is left as it is. The user's dictionary gets its own question, and the Homebrew
  * tools are never removed. Anything that can lose the user's data stops it before anything is
  * deleted; after that, each removal is tried on its own and failures are
  * reported at the end. The code goes last: it's what's running this.
@@ -142,13 +101,16 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const { log, root, mockingbirdHome: mb } = deps;
   const ask = (q: string, fallback: boolean) => (yes ? fallback : deps.ask(q, fallback));
 
+  const usual = usualHome(mb, home);
+
   // Read the user's words first: if they can't be read, nothing is touched.
   let words: string[];
   // Reading also moves a dictionary.txt not yet imported into data.db.
   try {
-    words = readDictionary(mb).map(formatEntry);
+    // A home that stays keeps its words, and reading could rewrite a dictionary.txt there.
+    words = usual ? readDictionary(mb).map(formatEntry) : [];
     // Still there means its import failed, and its words aren't in `words`.
-    if (existsSync(join(mb, "dictionary.txt")))
+    if (usual && existsSync(join(mb, "dictionary.txt")))
       throw new Error("dictionary.txt couldn't be imported");
   } catch (error) {
     log(`Couldn't read your dictionary in ${mb}, so nothing was removed: ${error}`);
@@ -168,24 +130,21 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const removeCode =
     !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
 
-  const usual = resolve(mb) === resolve(home, ".mockingbird");
-  const items: [string, string][] = [
-    [usual ? "models and your dictionary" : "mockingbird's own files, and no others, in", mb],
-  ];
+  const items: [string, string][] = usual ? [["models and your dictionary", mb]] : [];
   // Recordings (#89), from the dictation-era recorder, are kept unless the
   // user says otherwise, asked below.
   const recordings = join(mb, "recordings");
-  const recorded = existsSync(recordings)
-    ? readdirSync(recordings).filter((n) => /\.m4a(\.part)?$/.test(n)).length
-    : 0;
+  const recorded =
+    usual && existsSync(recordings)
+      ? readdirSync(recordings).filter((n) => /\.m4a(\.part)?$/.test(n)).length
+      : 0;
   if (recorded) items.push([`${recorded} recordings, which you'll be asked about`, recordings]);
   if (removeCode) items.push(["the code", root]);
   if (ownShim) items.push(["the mockingbird command", shim]);
   for (const p of profiles) items.push(["the PATH line the installer added", p]);
   log("This removes:");
   for (const [what, path] of items) {
-    // A home of the user's own can hold far more than will go.
-    const size = path === mb && !usual ? "" : deps.sizeOf(path);
+    const size = deps.sizeOf(path);
     log(`  ${what}: ${path}${size ? ` (${size})` : ""}`);
   }
   if (!yes && !deps.ask("Remove all of this? [y/N]", false)) {
@@ -245,7 +204,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   // A copy that couldn't be written means the originals stay.
   const mbGone =
     dataSafe &&
-    attempt(mb, () => (usual ? rmSync(mb, { recursive: true, force: true }) : removeMade(mb)));
+    (!usual || attempt(mb, () => rmSync(resolve(mb), { recursive: true, force: true })));
   if (!dataSafe) {
     failed.push(`${mb} was kept, since your words or recordings couldn't be copied out of it`);
   }
@@ -265,10 +224,12 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
       "in each and click −.",
   ];
-  if (mbGone && existsSync(mb)) {
-    const work = KEPT.filter((name) => existsSync(join(mb, name)));
-    if (work.length) kept.push(`In ${mb}, since they can hold your work: ${work.join(", ")}.`);
-    kept.push(`Anything else in ${mb} that isn't mockingbird's.`);
+  if (!usual && existsSync(mb)) {
+    const size = deps.sizeOf(mb);
+    kept.push(
+      `${mb}${size ? ` (${size})` : ""} was left as it is; the models and caches in it can be ` +
+        "deleted by hand.",
+    );
   }
   if (isHomebrew(root)) {
     kept.push("The code and the command came from Homebrew: `brew uninstall mockingbird`.");

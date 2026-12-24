@@ -193,6 +193,20 @@ sh(
   30_000,
 );
 
+sh("an update says when the home it remembers isn't there (#875)", () => {
+  const p = pretend("Darwin", { bunVersion: "1.4.2" });
+  const gone = join(p.home, "unplugged", "mb");
+  mkdirSync(join(p.home, ".local", "bin"), { recursive: true });
+  writeFileSync(
+    join(p.home, ".local", "bin", "mockingbird"),
+    `[ -n "\${MOCKINGBIRD_HOME:-}" ] || export MOCKINGBIRD_HOME='${gone}'\n`,
+  );
+  const r = Bun.spawnSync(["bash", p.script], { cwd: p.home, env: p.env });
+  expect(r.exitCode).toBe(1);
+  expect(`${r.stderr}`).toContain(`${gone}, where mockingbird was installed, isn't there`);
+  expect(existsSync(gone)).toBe(false);
+});
+
 // Runs where there's a PowerShell (CI's runners have one).
 const powershell = Bun.which("pwsh") ?? Bun.which("powershell");
 test("install.ps1's errors don't end an `irm | iex` session (#876)", () => {
