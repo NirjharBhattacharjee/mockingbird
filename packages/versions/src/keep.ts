@@ -4,7 +4,7 @@ import { inPlace, type Made, putBack, putFiles } from "./back.ts";
 import { same } from "./bytes.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
-import { jsons, on, videoOf } from "./holds.ts";
+import { on, starts, videoOf } from "./holds.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
 import { headOf, threadDir } from "./threads.ts";
@@ -49,7 +49,7 @@ function waiting(dir: string, names = untaken(dir, pictures(dir))): boolean {
 /** Of the thread's `older` files and the copies it was given, by name, those the project has another in place of. */
 function theirs(dir: string, main: string, own: Set<string>, older: Set<string>): string[] {
   const had = hadIn(dir);
-  const copies = plays(dir, jsons(dir)).flatMap(({ inside, what }) => {
+  const copies = plays(dir, starts(dir)).flatMap(({ inside, what }) => {
     const name = nameIn(dir, inside);
     if (what === "clip" || !isCopy(dir, had, name) || !existsSync(join(main, inside))) return [];
     return same(join(dir, inside), join(main, inside)) ? [] : [name];
@@ -91,8 +91,10 @@ export function keeping(
 ): { keeping: Keeping; inVideo?: string; top?: string; topTime?: number; loose?: true } {
   const main = known.main ?? threadDir(dir, "");
   let away = false;
-  const all = plays(dir, jsons(dir), dir, () => {
-    away = true;
+  const all = plays(dir, starts(dir), {
+    away: () => {
+      away = true;
+    },
   });
   const held = pictures(dir, all);
   const wait = untaken(dir, held);

@@ -181,16 +181,17 @@ export const videoOf = (name: string) => /^videos\/[^/]+(?=\/)/.exec(name)?.[0] 
 export const isLibrary = (name: string) => LIBRARY.has(name.split("/")[0] ?? "");
 
 /**
- * The .json files in the project or thread at `top` a version holds, by name from there. Read
- * from the disk: Review asks on every look, and a git run is what makes that slow (#619).
+ * The project files, data and pages in the project or thread at `top` a version holds, by name
+ * from there: where `plays` starts. Read from the disk: Review asks on every look, and a git run
+ * is what makes that slow (#619).
  */
-export function jsons(top: string, folder = ""): string[] {
+export function starts(top: string, folder = ""): string[] {
   return entries(join(top, folder)).flatMap((e) => {
     if (hidden(e.name) || (!folder && LIBRARY.has(e.name))) return [];
     const name = folder ? `${folder}/${e.name}` : e.name;
     // Asked of the disk, since a junction can be listed as a plain folder.
-    if (on(join(top, name))?.isDirectory()) return jsons(top, name);
-    return name.endsWith(".json") ? [name] : [];
+    if (on(join(top, name))?.isDirectory()) return starts(top, name);
+    return /\.(json|html)$/.test(name) ? [name] : [];
   });
 }
 
@@ -216,7 +217,17 @@ export function lookName(top: string, folder: string, look: string): string | un
  * build folder stays out. The one path taken from a project file is its look's, and only
  * inside that video's folder, so none can name a file elsewhere (`lookName`).
  */
-export function sources(top: string): string[] {
+export const sources = (top: string) => beside(top).filter((name) => isSource(join(top, name)));
+
+/** Those that would be sources but for their size (#1070): no version holds one, so nothing brings it to the project. */
+export const tooBig = (top: string) =>
+  beside(top).filter((name) => {
+    const [path, s] = [join(top, name), on(join(top, name))];
+    return !!s?.isFile() && s.size > MOST && !NOT_SOURCE.test(path) && !isStream(path);
+  });
+
+/** Every file where a source can be, but the edit's own types. */
+function beside(top: string): string[] {
   const inVideos = on(join(top, "videos"))?.isDirectory()
     ? entries(join(top, "videos")).filter((e) => e.isDirectory() && !hidden(e.name))
     : [];
@@ -232,7 +243,7 @@ export function sources(top: string): string[] {
     });
     return [...files.map((e) => (folder ? `${folder}/${e.name}` : e.name)), ...looks];
   });
-  return [...new Set(all)].filter((name) => !isEdit(name) && isSource(join(top, name)));
+  return [...new Set(all)].filter((name) => !isEdit(name));
 }
 
 /**
@@ -247,6 +258,16 @@ export const leaving = (top: string, tracked: string[]): string[] =>
     const s = on(join(top, name));
     return !!s && !s.isDirectory() && !fits(join(top, name));
   });
+
+/** The project's own folder, for the thread at `top`; undefined for a project itself. Read from the disk. */
+export function mainOf(top: string): string | undefined {
+  try {
+    const own = gitFolder(top);
+    return dirname(resolve(own, readFileSync(join(own, "commondir"), "utf8").trim()));
+  } catch {
+    return;
+  }
+}
 
 /** The folder git keeps the project or thread at `top` in. A thread's `.git` is a file that says where it is. */
 export function gitFolder(top: string): string {

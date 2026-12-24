@@ -119,8 +119,8 @@ export function linkLibrary(dir: string, thread: string): void {
 export function bringShown(from: string, thread: string, isProject: boolean): void {
   const had: Had = {};
   const its = hadIn(from);
-  const names = must(thread, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean);
-  for (const { inside, what } of plays(thread, names, from)) {
+  const names = must(thread, ["ls-files", "-z", "*.json", "*.html"]).split("\0").filter(Boolean);
+  for (const { inside, what } of plays(thread, names, { at: from })) {
     const name = slashed(inside);
     if (what === "clip" || hidden(name)) continue;
     if (isLibrary(name) && !OWN.has(name.split("/")[0] ?? "")) continue;
