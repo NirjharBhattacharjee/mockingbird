@@ -20,7 +20,7 @@ import { DUCK, duckNote } from "./duck.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
-import { framesOf, onCuts, type Placed, place } from "./place.ts";
+import { framesOf, onClips, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
 import { STILL, segmented } from "./segmented.ts";
 import { subjectMasks } from "./subjects.ts";
@@ -54,6 +54,8 @@ type Cut = {
   soundOnly?: boolean;
   /** A project's: rendered from cached segments, so an edit renders only what it changed (#165). */
   cache?: boolean;
+  /** Everything over the cut and its sounds are where `onClips` puts them already (#1089). */
+  onFrames?: boolean;
 };
 
 /**
@@ -157,6 +159,7 @@ async function renderCut(
     draft = false,
     soundOnly = false,
     cache = false,
+    onFrames = false,
     language,
     progress: whole,
   }: Cut,
@@ -239,14 +242,15 @@ async function renderCut(
   }
   // On whole frames once, for every kind of render, and what's on a cut with it (#837).
   const cut = place(shaped, rate);
-  const snap = onCuts(cut, rate);
+  const on = onClips(cut, rate, onFrames);
+  const [said, heard] = [on.captions(captions), sounds.map(on.sound)];
   // Clamped once placed, so no cut or caption after it moves; the last frame and silence fill it.
   for (const c of cut) {
     const end = of(c).seconds || Number.POSITIVE_INFINITY;
     c.to = Math.min(c.to, end);
     if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
   }
-  const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
+  const [laid, layers, lines] = [inserts.map(on.layer), adjust.map(on.layer), texts.map(on.layer)];
   // HDR b-roll too: a video insert is probed for its transfer, a still has none. With effects,
   // either is probed for whether it can be see-through, which they keep (#887).
   const placed = await Promise.all(
@@ -267,7 +271,7 @@ async function renderCut(
   const frameSize = split ? source.size : (size ?? source.size);
   const bare =
     !soundOnly &&
-    !captions?.trim() &&
+    !said?.trim() &&
     !texts.length &&
     !split &&
     !draft &&
@@ -281,13 +285,13 @@ async function renderCut(
       size: frameSize,
       fps: rate,
       split,
-      cues: captions?.trim() ? parseSrt(captions.trim()) : [],
+      cues: said?.trim() ? parseSrt(said.trim()) : [],
       captionsY,
       style,
       texts: lines,
       inserts: placed,
       adjust: layers,
-      sounds,
+      sounds: heard,
       out,
       named,
       kind,
@@ -299,12 +303,9 @@ async function renderCut(
     if (made) return made;
   }
   const over = {
-    captions,
+    ...{ captions: said, texts: lines, adjust: layers, sounds: heard },
     captionsY,
     captionStyle: style,
-    texts: lines,
-    adjust: layers,
-    sounds,
     out,
     named,
     kind,
@@ -339,8 +340,7 @@ async function renderBatches(
     const { seconds } = await probe(joined);
     // Framed and split already; this pass lays everything else over it.
     return await renderCut(joined, [{ from: 0, to: Math.min(seconds, length) }], {
-      ...over,
-      fps: look.fps,
+      ...{ ...over, onFrames: true, fps: look.fps },
       progress: progress && ((f) => progress(0.5 + f / 2)),
     });
   } finally {

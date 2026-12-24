@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CLIPS_PER_PASS } from "../src/render/batch.ts";
 import { frameAt, timeline } from "../src/render/camera.ts";
 import { pieceRuns } from "../src/render/pieces.ts";
-import { onCuts, place } from "../src/render/place.ts";
+import { onClips, place } from "../src/render/place.ts";
 import { segments } from "../src/render/segments.ts";
 
 describe("segments", () => {
@@ -66,6 +66,56 @@ describe("segments", () => {
       // By length alone, up to every segment there is.
       expect(out / rounds).toBeLessThan(2.5);
       expect(trimmed / rounds).toBeLessThan(2.5);
+    }
+  });
+
+  test("so does one taken out of cuts at word edges, captions and all (#1089)", () => {
+    let x = 11;
+    const next = () => {
+      x = (x * 48271) % 2147483647;
+      return x / 2147483647;
+    };
+    const ms = (t: number) => Math.round(t * 1000) / 1000;
+    /** What each segment's key has of its cuts and the captions over it: two in each clip. */
+    const drawn = (clips: { path: string; from: number; to: number }[], fps: number) => {
+      const cut = place(clips, fps);
+      const { starts } = timeline(clips);
+      const { layer } = onClips(cut, fps);
+      const said = clips.flatMap((c, i) => {
+        const [from, to] = [starts[i] as number, (starts[i] as number) + c.to - c.from];
+        return [
+          { from: ms(from + 0.05), to: ms(from + 0.21) },
+          { from: ms(from + 0.21), to: ms(to) },
+        ].map(layer);
+      });
+      return segments(cut, [], fps).map(([a, b]) => {
+        const at = cut[a]?.at ?? 0;
+        return JSON.stringify([
+          cut.slice(a, b).map((c) => ({ ...c, at: c.at - at, heard: 0 })),
+          said.slice(2 * a, 2 * b).map((l) => [frameAt(l.from, fps) - at, frameAt(l.to, fps) - at]),
+        ]);
+      });
+    };
+    // Rounded from the video's start, 13 to 15 of 16 were drawn again, 19 to 27 of 30, 25 to 39 of 43
+    // and 32 to 76 of 86, without captions and with them.
+    for (const [least, most, mean, worst] of [
+      [1, 2, 6, 14],
+      [1.5, 4, 7, 16],
+      [2, 6, 9, 18],
+      [3, 12, 12, 26],
+    ] as const) {
+      for (const fps of [29.97, 60]) {
+        const again = Array.from({ length: 10 }, () => {
+          const clips = Array.from({ length: 120 }, () => {
+            const from = ms(next() * 600);
+            return { path: "/a/v.mp4", from, to: ms(from + least + next() * (most - least)) };
+          });
+          const kept = new Set(drawn(clips, fps));
+          return drawn(clips.toSpliced(4, 1), fps).filter((s) => !kept.has(s)).length;
+        });
+        expect(again.reduce((a, b) => a + b) / again.length).toBeLessThan(mean);
+        expect(Math.max(...again)).toBeLessThanOrEqual(worst);
+      }
     }
   });
 
@@ -167,7 +217,7 @@ describe("segments", () => {
     const fps = 30;
     // #840's two: an insert starting on a cut at 10.567 s, and one ending on it.
     const cuts = place([{ from: 1, to: 11.567 }, ...clips.slice(2)], fps);
-    const snap = onCuts(cuts, fps);
+    const snap = onClips(cuts, fps).layer;
     /** The frames where one segment ends and the next starts. */
     const seams = (cut: typeof cuts, inserts: { from: number; to: number }[]) =>
       segments(cut, inserts, fps)
@@ -200,7 +250,7 @@ describe("segments", () => {
       const { starts } = timeline(cut);
       const inserts = Array.from({ length: 6 }, () => {
         const at = ms((starts[Math.floor(next() * 40)] as number) + (next() - 0.5) * 0.1);
-        return onCuts(cut, fps)({ from: at, to: ms(at + 0.5 + next() * 2) });
+        return onClips(cut, fps).layer({ from: at, to: ms(at + 0.5 + next() * 2) });
       });
       for (const seam of seams(cut, inserts)) {
         expect(inserts.filter((i) => across(seam, i))).toEqual([]);

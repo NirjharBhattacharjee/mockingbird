@@ -1,42 +1,158 @@
 import { expect, test } from "bun:test";
-import { timeline } from "../src/render/camera.ts";
-import { framesOf, onCuts, place, placed } from "../src/render/place.ts";
+import { parseSrt, toSrt } from "@mockingbird/captions";
+import { lengthOf } from "@mockingbird/timeline";
+import { frameAt, timeline } from "../src/render/camera.ts";
+import { framesOf, onClips, place, placed } from "../src/render/place.ts";
 import type { Shaped } from "../src/render/types.ts";
 
 /** `n` clips whose lengths are anything, to the millisecond, as cuts at word edges are. */
-const random = (n: number): Shaped[] => {
-  let x = 7;
+const random = (n: number, seed = 7, least = 0.2, more = least + 0.3): Shaped[] => {
+  let x = Math.round(seed * 1000) + 7;
   const next = () => {
     x = (x * 48271) % 2147483647;
     return x / 2147483647;
   };
   return Array.from({ length: n }, () => {
     const from = Math.round(next() * 20_000) / 1000;
-    return { from, to: Math.round((from + 0.2 + next() * 0.3) * 1000) / 1000 };
+    return { from, to: Math.round((from + least + next() * (more - least)) * 1000) / 1000 };
   });
 };
 
-test("each cut is on the frame nearest its time, however many come before it (#837)", () => {
-  for (const fps of [24, 25, 29.97, 30]) {
-    const clips = random(400).map((c, i) => ({
-      ...c,
-      ...(i % 7 === 3 && { speed: 1.5 }),
-      ...(i % 9 === 4 && { transition: { type: "fade", duration: 0.1 } }),
-    }));
+const RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
+
+test("each cut is within a frame of its time, however many come before it (#837, #1089)", () => {
+  for (const fps of RATES) {
+    for (const n of [1, 2, 3, 40, 400]) {
+      const clips = random(n, n + fps).map((c, i) => ({
+        ...c,
+        ...(i % 7 === 3 && { speed: 1.5 }),
+        ...(i % 9 === 4 && { transition: { type: "fade", duration: 0.1 } }),
+      }));
+      const { starts, length } = timeline(clips);
+      const cut = place(clips, fps);
+      for (const [i, c] of cut.entries()) {
+        expect(Math.abs(c.at - (starts[i] as number) * fps)).toBeLessThanOrEqual(1 + 1e-5);
+        // As long as its stretch to within a frame, so none is lost from a word at its end but part of one.
+        expect(Math.abs(c.frames - lengthOf(c) * fps)).toBeLessThanOrEqual(1 + 1e-5);
+        expect(c.frames).toBeGreaterThan(0);
+        // Its sound is its picture's, and no gap or overlap comes before it but a transition's.
+        expect(c.heard).toEqual({ from: c.at, to: c.at + c.frames });
+        const before = cut[i - 1];
+        const over = before ? before.at + before.frames - c.at : 0;
+        if (c.transition && before)
+          expect(Math.abs(over - 0.1 * fps)).toBeLessThanOrEqual(1 + 1e-5);
+        else expect(over).toBe(0);
+      }
+      // The end is the nearest.
+      expect(Math.abs(framesOf(cut) - length * fps)).toBeLessThanOrEqual(0.5 + 1e-5);
+    }
+  }
+});
+
+test("half an hour of word-edge cuts: sound and picture share their frames to the end (#1089)", () => {
+  for (const fps of [29.97, 60]) {
+    const clips = random(1200, 5, 1, 2);
     const { starts, length } = timeline(clips);
+    expect(length).toBeGreaterThan(1790);
     const cut = place(clips, fps);
     for (const [i, c] of cut.entries()) {
-      expect(Math.abs(c.at - (starts[i] as number) * fps)).toBeLessThanOrEqual(0.5 + 1e-5);
-      expect(c.frames).toBeGreaterThan(0);
-      // Its sound is its picture's, and no gap or overlap comes before it but a transition's.
-      expect(c.heard).toEqual({ from: c.at, to: c.at + c.frames });
-      const before = cut[i - 1];
-      const over = before ? before.at + before.frames - c.at : 0;
-      if (c.transition) expect(Math.abs(over - 0.1 * fps)).toBeLessThanOrEqual(1);
-      else expect(over).toBe(0);
+      expect([c.heard.from, c.heard.to]).toEqual([c.at, c.at + c.frames]);
+      expect(Math.abs(c.at - (starts[i] as number) * fps)).toBeLessThanOrEqual(1 + 1e-5);
     }
-    expect(Math.abs(framesOf(cut) - length * fps)).toBeLessThanOrEqual(0.5 + 1e-5);
   }
+});
+
+test("a caption is within half a frame of its word, and what's in a clip moves with it (#1089)", () => {
+  for (const fps of RATES) {
+    const clips = random(200, fps).map((c, i) => ({
+      ...c,
+      ...(i % 7 === 3 && { speed: 1.5 }),
+      // By turns, a sound that starts 60 ms before its picture, or after it.
+      ...(i % 5 === 2 && { sound: { from: c.from - 0.06 * (i % 7 === 3 ? 1.5 : 1), to: c.to } }),
+    }));
+    // The one before each gives up as much of its sound.
+    for (const [i, c] of clips.entries()) {
+      const next = clips[i + 1];
+      if (next?.sound)
+        c.sound = { from: c.sound?.from ?? c.from, to: c.to - 0.06 * (c.speed ?? 1) };
+    }
+    const { starts } = timeline(clips);
+    const cut = place(clips, fps);
+    const on = onClips(cut, fps);
+    for (const [i, c] of cut.entries()) {
+      const { from, to } = c.sound ?? c;
+      const speed = c.speed ?? 1;
+      // A word in the middle of its sound, and where it's heard and shown.
+      const word = from + Math.round(((to - from) / 2) * 1000) / 1000;
+      const t = (starts[i] as number) + (word - c.from) / speed;
+      const heard = c.heard.from + ((word - from) / speed) * fps;
+      const [cue] = parseSrt(on.captions(toSrt([{ start: t, end: t + 5, text: "so" }])) as string);
+      const shown = frameAt(cue?.start as number, fps);
+      // An SRT's times are whole milliseconds, twice.
+      expect(Math.abs(shown - heard)).toBeLessThanOrEqual(0.5 + 0.0015 * fps);
+      const sound = on.sound({ at: starts[i] as number }).at;
+      expect(sound * fps).toBeCloseTo(c.at, 6);
+      const layer = on.layer({ from: starts[i] as number, to: (starts[i] as number) + 0.1 });
+      expect(layer.from * fps).toBeCloseTo(c.at, 6);
+    }
+    // Moved once: what's done is left alone.
+    const done = { from: 1.234, to: 2.345 };
+    expect(onClips(cut, fps, true).layer(done)).toEqual(done);
+  }
+});
+
+test("clips of one to three frames each keep one at least", () => {
+  for (const fps of RATES) {
+    for (let seed = 1; seed < 30; seed++) {
+      const ms = (t: number) => Math.round(t * 1000) / 1000;
+      const clips = random(150, seed).map(({ from }, i) => ({
+        from,
+        // Rounded up, so none is shorter than its frames.
+        to:
+          from +
+          Math.ceil(((((i * seed) % 3) + 1) / fps) * 1000) / 1000 +
+          (i % 11 ? 0 : ms(from % 0.4)),
+      }));
+      const { starts } = timeline(clips);
+      for (const [i, c] of place(clips, fps).entries()) {
+        expect(c.frames).toBeGreaterThan(0);
+        expect(Math.abs(c.at - (starts[i] as number) * fps)).toBeLessThanOrEqual(1 + 1e-5);
+      }
+    }
+  }
+});
+
+test("clips on whole frames are where they always were, and the fixed points don't change", () => {
+  for (const fps of [24, 25, 30, 60]) {
+    let at = 0;
+    const clips = random(300, 3).map(({ from, to }) => ({
+      from: Math.round(from * fps) / fps,
+      to: Math.round(to * fps) / fps + 1,
+    }));
+    for (const c of place(clips, fps)) {
+      expect(c.at).toBe(at);
+      at += Math.round((c.to - c.from) * fps);
+    }
+  }
+  // Pinned: another computer or a later version has to give the same cuts.
+  expect(
+    place(random(60, 7, 1, 2), 29.97)
+      .filter((_, i) => i % 6 === 5)
+      .map((c) => c.at),
+  ).toMatchInlineSnapshot(`
+    [
+      244,
+      507,
+      790,
+      1042,
+      1282,
+      1530,
+      1793,
+      2069,
+      2337,
+      2617,
+    ]
+  `);
 });
 
 test("a J or L cut's sound meets on its own frame, and a part of an edit keeps its places", () => {
@@ -75,9 +191,10 @@ test("a layer that starts or ends on a cut does so on the cut's frame (#837)", (
     30,
   );
   expect(cut[1]?.at).toBe(315);
-  const on = onCuts(cut, 30);
+  const on = onClips(cut, 30).layer;
   expect(on({ from: 9, to: 10.483 })).toEqual({ from: 9, to: 10.5 });
-  expect(on({ from: 10.483, to: 11 })).toEqual({ from: 10.5, to: 11 });
+  // One that ends inside a clip goes with it: 0.517 s after the cut is 16 frames, here and wherever it moves.
+  expect(on({ from: 10.483, to: 11 })).toEqual({ from: 10.5, to: 331 / 30 });
   // Off a cut, it's the nearest frame.
   expect(on({ from: 3.01, to: 3.02 })).toEqual({ from: 3, to: 91 / 30 });
 });

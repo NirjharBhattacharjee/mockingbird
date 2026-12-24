@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findChrome } from "../src/install/chrome.ts";
+import { timeline } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
 import type { Clip } from "../src/render/types.ts";
 
@@ -198,6 +199,39 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     const [a, b] = [sound(join(dir, "plain.mp4")), sound(join(dir, "batched.mp4"))];
     expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(6);
     expect(a.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(0.1);
+  }, 180_000);
+
+  test("word-edge cuts with a caption, a text, an insert and a sound: cached is what batches give (#1089)", async () => {
+    const file = source("30000/1001");
+    const beep = join(dir, "beep.wav");
+    ffmpeg("-f", "lavfi", "-i", "sine=900:d=0.3", beep);
+    const ms = (t: number) => Math.round(t * 1000) / 1000;
+    // 110 clips of 0.5 to 1 s, each length its own.
+    const clips = Array.from({ length: 110 }, (_, i) => {
+      const from = ms((i * 7.137) % 20);
+      return { from, to: ms(from + 0.5 + ((i * 377) % 509) / 1000) };
+    });
+    const { starts } = timeline(clips);
+    const on = (i: number) => starts[i] as number;
+    const srt = (t: number) =>
+      new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace(".", ",");
+    const over = {
+      inserts: [{ path: file, from: on(20), to: on(21) }],
+      sounds: [{ path: beep, at: on(70), volume: 0.5, loop: false, duck: false }],
+      ...(chrome && {
+        captions: [5, 50, 100]
+          .map((i) => `${i}\n${srt(on(i) + 0.1)} --> ${srt(on(i) + 0.4)}\nMMMM`)
+          .join("\n\n"),
+        texts: [{ text: "WWWW", from: on(60) + 0.05, to: on(61), y: 0.3 }],
+      }),
+    };
+    await many(file, clips, { ...over, cache: false }, 29.97, "words-plain");
+    await many(file, clips, over, 29.97, "words");
+    // A frame early or late is 4 off, and a caption on or off is more.
+    expect(worst("words-plain", "words")).toBeLessThan(2.5);
+    const [a, b] = [sound(join(dir, "words-plain.mp4")), sound(join(dir, "words.mp4"))];
+    // At 29.97 a frame isn't whole samples: in batches each clip's sound rounds, and it adds up to 0.5 ms here.
+    expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(48);
   }, 180_000);
 
   test("a montage of more than 100 clips all joined by transitions is rendered in one pass (#901)", async () => {

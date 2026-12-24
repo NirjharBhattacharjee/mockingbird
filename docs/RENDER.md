@@ -87,16 +87,38 @@ without encoding, the seek can land a keyframe early (#862).
 **Whole frames (#837).** A cut can be at any millisecond, but a picture only
 changes on a frame. `place` in `render/place.ts` puts every clip on whole
 frames once, before any kind of render starts, and each one then takes its
-clips' `at`, `frames` and `heard` from that. A cut goes to the frame nearest its
-time on the timeline (`frameAt` in `render/camera.ts`, half way going to the
-later one), so it's never more than half a frame off, however many clips come
-before it. Rounding each clip's length instead let picture and sound drift
-apart, by 12 frames in 60 clips. Layers use the same function, and one that
-starts or ends on a cut, to the millisecond, goes to the cut's frame (`onCuts`).
+clips' `at`, `frames` and `heard` from that. Rounding each clip's length alone let
+picture and sound drift from the timeline, by 12 frames in 60 clips. Rounding
+every cut from the start of the video kept them together, but taking out one
+early clip moved most later cuts by a frame and drew them all again (#1089).
+
+So some cuts are fixed points: about one every 40 s, and always the video's
+start and end. A fixed point goes on the frame nearest its time on the timeline
+(`frameAt` in `render/camera.ts`, half way going to the later one). A cut
+between two goes on the frame nearest its time counted from the first of them.
+The two can then be one frame more or less apart than the clips between them
+make, and one of those clips takes that frame. It's chosen so that no cut is
+more than a frame from its time, however many clips come before it, and a clip
+with a single frame keeps it. A clip that gets a frame more than it has holds
+its last one, in silence.
+
+Which cuts are fixed points comes from the lengths of the clips around them, in
+whole milliseconds, and nothing else: each length is stirred into a number, and
+the cut after the smallest within 20 s either way is one. It's the same on every
+computer. Take a clip out and the fixed points further on stay the same, and
+with them what's drawn between them. Clips that are all as long as each other
+have no fixed points: on whole frames nothing moves anyway, and off them every
+cut after a clip that's taken out can.
+
+Everything timed on the timeline moves with the clip it's on (`onClips` in
+`render/place.ts`), once: texts, inserts, adjustment layers, captions and
+sounds. One that starts or ends on a cut, to the millisecond, goes to the cut's
+frame. Zooms, moves and effects are timed inside their clip already.
+
 A clip shows no frame and plays no sound from outside its `from` and `to`:
-where rounding makes it longer, by half a frame at most at each end, its last frame is held
+where rounding makes it longer, by less than a frame, its last frame is held
 and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
-sound isn't stretched, and captions stay on the timeline's times, so at normal
+sound isn't stretched, and a caption is placed from the clip its word is heard in, so at normal
 speed a word is within half a frame of its caption.
 
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
