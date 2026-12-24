@@ -14,7 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@mockingbird/store";
-import { clonePristine, type UninstallDeps, uninstall } from "../src/uninstall.ts";
+import { type UninstallDeps, uninstall } from "../src/uninstall.ts";
+import { clonePristine } from "../src/uninstall-clone.ts";
 
 /** Real git, with an identity so test commits work anywhere. */
 const git = (args: string[]) => {
@@ -29,7 +30,9 @@ function cloneAt(dir: string): string {
   const origin = `${dir}-origin.git`;
   git(["init", "-q", "--bare", "-b", "main", origin]);
   git(["clone", "-q", origin, dir]);
-  writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\n");
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\ndist/\ndist.new/\n.DS_Store\n");
+  mkdirSync(join(dir, "apps", "web"), { recursive: true });
+  writeFileSync(join(dir, "apps", "web", "package.json"), "{}");
   git(["-C", dir, "add", "."]);
   git(["-C", dir, "commit", "-q", "-m", "release"]);
   git(["-C", dir, "push", "-q", "origin", "main"]);
@@ -41,9 +44,17 @@ const PROFILE =
   'alias ll="ls -l"\n\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
 
 /** A Mac after the curl install, inside a temp folder, and deps that record what they're asked. */
-function installed({ root, answers = true }: { root?: string; answers?: boolean } = {}) {
+function installed({
+  root,
+  answer = () => "y",
+}: {
+  root?: string;
+  answer?: (question: string) => string | null;
+} = {}) {
   const home = mkdtempSync(join(tmpdir(), "mockingbird-uninstall-"));
   const mb = join(home, ".mockingbird");
+  // Only ever a throwaway folder: nothing here may reach the real home.
+  expect(home.startsWith(tmpdir())).toBe(true);
   mkdirSync(join(mb, "models"), { recursive: true });
   const store = openStore(join(mb, "data.db"));
   store.addTerms([{ term: "Catppuccin", heard: "cat puck" }]);
@@ -61,9 +72,10 @@ function installed({ root, answers = true }: { root?: string; answers?: boolean 
     home,
     mockingbirdHome: mb,
     root: root ?? clone,
+    platform: "darwin",
     ask: (question) => {
       calls.push(`ask ${question}`);
-      return answers;
+      return answer(question);
     },
     log: (m) => logged.push(m),
     retire: () => {
@@ -71,14 +83,14 @@ function installed({ root, answers = true }: { root?: string; answers?: boolean 
       return [];
     },
     git,
-    sizeOf: () => "1.1G",
+    unpath: (folders) => !!calls.push(`unpath ${folders}`),
   };
   return { home, mb, clone, deps, calls, logged };
 }
 
 describe("uninstall", () => {
   test("a no removes nothing and stops nothing", async () => {
-    const m = installed({ answers: false });
+    const m = installed({ answer: () => null });
     expect(await uninstall([], m.deps)).toBe(0);
     expect(m.calls).toEqual(["ask Remove all of this? [y/N]"]);
     for (const p of [m.mb, m.clone]) expect(existsSync(p)).toBe(true);
@@ -96,6 +108,20 @@ describe("uninstall", () => {
       "cat puck => Catppuccin\n",
     );
     expect(m.calls).toContain("retire");
+  });
+
+  test("the PATH lines go from a profile, twice too, and no other byte changes", async () => {
+    const m = installed();
+    const lines = '\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
+    // An é in Latin-1, which isn't UTF-8.
+    const before = Buffer.from([...Buffer.from("# caf"), 0xe9, 0x0a]);
+    const after = Buffer.from([0xff, 0x0d, 0x0a]);
+    const file = Buffer.concat([before, Buffer.from(lines), Buffer.from(lines), after]);
+    writeFileSync(join(m.home, ".zshrc"), file);
+    expect(await uninstall(["--yes"], m.deps)).toBe(0);
+    expect(readFileSync(join(m.home, ".zshrc")).toString("hex")).toBe(
+      Buffer.concat([before, Buffer.from("\n\n"), after]).toString("hex"),
+    );
   });
 
   /** Every file and link under `dir`, with what's in it. */
@@ -138,25 +164,8 @@ describe("uninstall", () => {
     for (const p of [m.clone, join(m.home, ".local", "bin", "mockingbird")]) {
       expect(existsSync(p)).toBe(false);
     }
-    expect(m.logged.join("\n")).toContain(`${drive} (1.1G) was left as it is`);
+    expect(m.logged.join("\n")).toMatch(/\(\d+ KB\) was left as it is/);
     expect(m.calls.some((c) => c.includes("recordings"))).toBe(false);
-  });
-
-  test("asks about recordings, and keeps them by default", async () => {
-    const m = installed();
-    mkdirSync(join(m.mb, "recordings"));
-    writeFileSync(join(m.mb, "recordings", "2026-10-15-1430.m4a"), "audio");
-    // Cut off by a crash, and still the user's.
-    writeFileSync(join(m.mb, "recordings", "2026-10-15-1600.m4a.part"), "more");
-    mkdirSync(join(m.home, "mockingbird-recordings")); // an earlier uninstall's
-    expect(await uninstall(["--yes"], m.deps)).toBe(0);
-    expect(existsSync(m.mb)).toBe(false);
-    expect(
-      readFileSync(join(m.home, "mockingbird-recordings-2", "2026-10-15-1430.m4a"), "utf8"),
-    ).toBe("audio");
-    expect(m.logged.some((l) => l.includes("2 recordings, which you'll be asked about"))).toBe(
-      true,
-    );
   });
 
   test("--yes asks nothing, and leaves a Homebrew or edited clone alone", async () => {
@@ -180,9 +189,64 @@ describe("clonePristine", () => {
 
   test("an installer's clone, node_modules and all, is pristine", () => {
     expect(clonePristine(fresh(), git)).toBe(true);
+    // What opening the workspace once builds, and what Finder leaves (#933).
+    const opened = fresh();
+    for (const made of ["apps/web/dist", "apps/web/dist.new"]) {
+      mkdirSync(join(opened, made), { recursive: true });
+      writeFileSync(join(opened, made, "index.html"), "page");
+    }
+    writeFileSync(join(opened, ".DS_Store"), "");
+    expect(clonePristine(opened, git)).toBe(true);
   });
 
   // Real git, which is slow on Windows runners: over 5 s once.
+  test("the user's git settings can't hide their work, and neither can a tag or a worktree", () => {
+    const mine = (dir: string) => writeFileSync(join(dir, "notes.md"), "mine");
+    const commit = (dir: string) => {
+      mine(dir);
+      git(["-C", dir, "add", "notes.md"]);
+      git(["-C", dir, "commit", "-q", "-m", "mine"]);
+    };
+    const cases: Record<string, (dir: string) => void> = {
+      "status.showUntrackedFiles": (dir) => {
+        git(["-C", dir, "config", "status.showUntrackedFiles", "no"]);
+        mine(dir);
+      },
+      "core.excludesFile": (dir) => {
+        writeFileSync(join(dir, ".git", "mine"), "*.md\n");
+        git(["-C", dir, "config", "core.excludesFile", join(dir, ".git", "mine")]);
+        mine(dir);
+      },
+      "assume-unchanged": (dir) => {
+        git(["-C", dir, "update-index", "--assume-unchanged", "apps/web/package.json"]);
+        writeFileSync(join(dir, "apps", "web", "package.json"), "mine");
+      },
+      "a local tag": (dir) => {
+        git(["-C", dir, "checkout", "-q", "--detach"]);
+        commit(dir);
+        git(["-C", dir, "tag", "mine"]);
+        git(["-C", dir, "checkout", "-q", "main"]);
+      },
+      "a detached worktree": (dir) => {
+        git(["-C", dir, "worktree", "add", "-q", "--detach", `${dir}-tree`]);
+        commit(`${dir}-tree`);
+      },
+    };
+    for (const [how, change] of Object.entries(cases)) {
+      const dir = fresh();
+      change(dir);
+      expect({ how, pristine: clonePristine(dir, git) }).toEqual({ how, pristine: false });
+    }
+    // A release or staging build no branch has any more is still ours.
+    const old = fresh();
+    commit(old);
+    for (const tag of ["v0.4.2", "staging-0a1b"]) git(["-C", old, "tag", tag]);
+    git(["-C", old, "checkout", "-q", "v0.4.2"]);
+    git(["-C", old, "branch", "-q", "-D", "main"]);
+    expect(clonePristine(old, git)).toBe(true);
+  }, 30_000);
+
+  // Real git, slow on Windows as below.
   test("ignored files, a local commit or a stash are the user's work", () => {
     const ignored = fresh();
     writeFileSync(join(ignored, ".env"), "SECRET=1");
@@ -253,12 +317,21 @@ describe("uninstall stops before losing anything", () => {
     );
   });
 
+  test("a dictionary copy's name taken by a link to nowhere is left, and the next one used", async () => {
+    const m = installed();
+    symlinkSync(join(m.home, "gone"), join(m.home, "mockingbird-dictionary.txt"), "junction");
+    expect(await uninstall(["--yes"], m.deps)).toBe(0);
+    expect(readFileSync(join(m.home, "mockingbird-dictionary-2.txt"), "utf8")).toBe(
+      "cat puck => Catppuccin\n",
+    );
+  });
+
   // A folder that can't be written to keeps what's in it; root and Windows would remove it anyway.
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "if the data folder can't go, the command and code stay to run it again",
     async () => {
       const m = installed();
-      writeFileSync(join(m.mb, "models", "model.bin"), "x");
+      writeFileSync(join(m.mb, "models", "ggml-tiny.bin.part"), "x");
       chmodSync(join(m.mb, "models"), 0o500);
       try {
         expect(await uninstall(["--yes"], m.deps)).toBe(1);

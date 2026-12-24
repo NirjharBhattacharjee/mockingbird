@@ -90,8 +90,8 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Install logs | Low | `~/.mockingbird/logs/` | yes |
 
 An upgraded Mac may still have dictation's `~/.mockingbird/recordings/` and
-`calibration/` folders. Nothing reads them now; `mockingbird uninstall` asks
-about recordings before deleting `~/.mockingbird`.
+`calibration/` folders. Nothing reads them now; `mockingbird uninstall` lists
+them and leaves them in place, unless you say to delete your own work.
 
 ## 3. Network policy
 
@@ -154,10 +154,11 @@ failing.
   workspace's stills stay in `~/.mockingbird/cache/stills/` and `cache/frames/` until
   they're removed.
 - Renders never overwrite an existing file.
-- `mockingbird uninstall` removes `~/.mockingbird`, the code and the
-  command, after offering to copy the dictionary out. A `MOCKINGBIRD_HOME` of
-  your own is left as it is, whole: only the code and the command go, and it says
-  where the folder is and how big.
+- `mockingbird uninstall` removes the code, the command and what it can fetch or make
+  again in `~/.mockingbird`, once the dictionary is copied out. Conversations, threads,
+  uploads, own fonts, LUTs and speech models are listed and stay, unless you say to
+  delete them. A model goes only when its contents match one the engine picks itself. A
+  `MOCKINGBIRD_HOME` of your own is left whole, and it says where that is and how big.
 
 ## 6. Process & trust boundaries
 
