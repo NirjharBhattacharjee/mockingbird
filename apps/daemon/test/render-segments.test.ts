@@ -144,7 +144,8 @@ describe("segments", () => {
     // A logo that ends part way through the long clip: its pieces after that are still pieces.
     const part = under(205, clips);
     expect(part[0]?.clips.length).toBe(91);
-    expect(part[0]?.clips.at(-1)?.from).toBe(100);
+    // Its picture from half a frame before its first, as at every cut.
+    expect(part[0]?.clips.at(-1)?.from).toBeCloseTo(100 - 0.5 / 30, 6);
     // Joined, it reads sound to its own end, not to its first piece's (#1036).
     const joined = part[0]?.clips.at(-1) as { from: number; to: number; sound?: (typeof clips)[0] };
     expect(joined.to).toBeGreaterThan(120);

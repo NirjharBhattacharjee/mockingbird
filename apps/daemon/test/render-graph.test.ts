@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { onClock } from "@mockingbird/audio";
 import { num, seekClips } from "../src/render/camera.ts";
-import { fitted, renderGraph, soundOf } from "../src/render/graph.ts";
+import { fitted, soundOf } from "../src/render/clip-sound.ts";
+import { renderGraph } from "../src/render/graph.ts";
 
 /** A crop to the whole of a 16:9 picture: what framing a clip to 16:9 does without a zoom. */
 const FULL =

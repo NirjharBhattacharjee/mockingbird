@@ -13,12 +13,15 @@ const cut = <C extends { from: number; to: number; hush?: number }>(clips: C[], 
 test("a long steady clip is cut half a frame before each 10 s, no piece under 5 s (#567)", () => {
   // 3 s is frame 75; the whole keeps 775 frames from there, to frame 850.
   expect(spans(cut([{ from: 3, to: 34 }]))).toEqual([
-    [3, 9.98, 175],
+    [2.98, 9.98, 175],
     [9.98, 19.98, 250],
     [19.98, 34, 350],
   ]);
   // Trimming the start keeps the pieces after it, so the cache still has them.
   expect(spans(cut([{ from: 6, to: 34 }])).slice(1)).toEqual([[19.98, 34, 350]]);
+  // By a quarter of a frame too, their sound with them.
+  const last = (from: number) => ({ ...cut([{ from, to: 34 }]).at(-1), at: 0, heard: 0 });
+  expect({ ...last(3.03), frames: 0 }).toEqual({ ...last(3), frames: 0 });
   // Too short to cut: it keeps the frames its pieces would have (#622).
   expect(spans(cut([{ from: 0, to: 12 }]))).toEqual([[0, 12, 300]]);
 });
@@ -41,17 +44,21 @@ test("the last piece takes the frames left of the clip's, and the first makes up
   // 30.008 s is 750 frames, from source frame 1.
   const pieces = cut<Span>([{ from: 0.004, to: 30.012 }]);
   expect(spans(pieces)).toEqual([
-    [0.004, 9.98, 249],
+    [0.02, 9.98, 249],
     [9.98, 19.98, 250],
     [19.98, 30.012, 251],
   ]);
-  // 249 frames are 9.96 s and the first piece has 9.976 s of sound: 16 ms of its start is left out.
+  // 249 frames are 9.96 s, and its sound up to frame 249's time is 9.956 s: 4 ms of silence comes first.
   // The ones after it have as much sound as picture, so nothing's added or lost in the middle of a word.
-  expect(pieces[0]?.hush).toBeCloseTo(-0.016, 6);
+  expect(pieces[0]?.hush).toBeCloseTo(0.004, 6);
   expect(pieces[1]).not.toHaveProperty("hush");
   expect(pieces[2]).not.toHaveProperty("hush");
-  // From just after a frame, its sound is short of its picture, and silence comes first.
-  expect(cut<Span>([{ from: 0.036, to: 30 }])[0]?.hush).toBeCloseTo(0.016, 6);
+  // From just before a frame, its sound is longer than its picture: as much of its start is left out.
+  expect(cut<Span>([{ from: 0.036, to: 30 }])[0]?.hush).toBeCloseTo(-0.004, 6);
+  // From a frame, each cut is where one pass has it, and there's nothing to make up (#1091).
+  const on = cut<Span & { sound?: Span }>([{ from: 3, to: 30 }]);
+  expect(on[0]).not.toHaveProperty("hush");
+  expect(on.map((p) => p.sound?.from)).toEqual([3, 10, 20]);
 });
 
 test("a picture on a steady rate to the millisecond is on it; one with a frame missing or a tick off isn't (#622, #851)", () => {
@@ -119,7 +126,9 @@ test("a clip from before its picture stays whole (#1036)", () => {
   const late = (held: number) =>
     inPieces([{ from: 0, to: 60, frames: 1800, held }], 30, () => undefined);
   expect(late(0.3)).toHaveLength(1);
-  expect(late(1e-4)).toHaveLength(6);
+  // A phone's first frame can be a tick late, but not half a frame (#1091).
+  expect(late(0.016)).toHaveLength(6);
+  expect(late(0.017)).toHaveLength(1);
   // On a grid too, from more than a frame before it.
   expect(cut([{ from: 0, to: 60 }], { rate: 25, start: 0.8 })).toHaveLength(1);
   expect(cut([{ from: 0, to: 60 }], { rate: 25, start: 0.02 })).toHaveLength(6);

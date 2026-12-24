@@ -59,10 +59,12 @@ const up = (x: number) => Math.ceil(x - 1e-6);
  * half way between two frames, where it can't land on the wrong side of one,
  * and the last piece takes what the others leave of the clip's `frames`.
  *
- * The sound is cut there too, and a piece between two cuts has as much of it
- * as of the picture. The first piece has up to half a frame more or less,
- * which is made up at its start, where the clip was cut anyway and not in
- * the middle of a word (`hush`, #837).
+ * The sound is cut on a frame's own time, where a clip that starts on a frame
+ * has it in one pass (#1091): the frame the next piece starts with, or the one
+ * before for a clip that starts just after a frame. So the cuts after the first
+ * stay put when its start is trimmed by part of a frame. What that leaves, half
+ * a frame at most, is made up at the clip's start and not in the middle of a
+ * word (`hush`, #837).
  *
  * A source with a grid (`gridOf`) has to be at the output rate `fps`: at any
  * other rate a piece's frames are chosen from its own start, and they'd differ
@@ -89,7 +91,8 @@ export function inPieces<C extends Cuttable>(
     if (!steady(c) || !c.frames || !grid || Math.abs(grid.rate - fps) > 5e-4) return [c];
     const frame = (t: number) => (t - grid.start) * grid.rate;
     const first = up(frame(c.from));
-    if (first < 0 || (c.held ?? 0) > c.from + 1e-3) return [c]; // from before its picture
+    // From before its picture, by more than a phone's first frame can be late.
+    if (first < 0 || (c.held ?? 0) > c.from + 0.5 / fps) return [c];
     const end = first + c.frames;
     const base = (c.at ?? 0) - first;
     // The piece from source frame `a` up to `b`, in its place.
@@ -100,8 +103,12 @@ export function inPieces<C extends Cuttable>(
     // Only the first opens where the clip does.
     const held = (n: number) => off && n > 0 && { held: undefined };
     const out: C[] = [];
-    let from = c.from;
+    // Half a frame before its first frame, as at every cut: the input opens sooner, for the sound.
+    let from = off ? c.from : Math.max(0, grid.start + (first - 0.5) / grid.rate);
     let start = first;
+    // How far from a frame's time to its cut's sound, in frames: see above. Off a grid it's the picture's cut.
+    const back = first - frame(c.from) > 0.5 + 1e-6 ? 1 : 0;
+    let heard = c.from;
     for (let k = Math.floor(c.from / every) + 1; k * every <= c.to - every / 2; k++) {
       // The frame that starts the next piece, and half a frame before it.
       const next = Math.round(frame(k * every));
@@ -110,15 +117,17 @@ export function inPieces<C extends Cuttable>(
         ? Number((grid.start + next / grid.rate).toFixed(6))
         : grid.start + (next - 0.5) / grid.rate;
       if (at - from < every / 2) continue;
-      const hush = (next - start) / grid.rate - (at - from);
-      const head = !out.length && !off && { hush };
+      const cut = off ? at : grid.start + (next - back) / grid.rate;
+      const hush = (next - start) / grid.rate - (cut - heard);
+      const head = !out.length && Math.abs(hush) > 1e-6 && { hush };
       // Read a little past the cut, or it can end a sample short, and the silence there clicks (#1036).
-      const sound = { from, to: at + SPARE };
+      const sound = { from: heard, to: cut + SPARE };
       out.push({ ...c, from, to: at, sound, ...piece(start, next), ...head, ...held(out.length) });
-      [from, start] = [at, next];
+      [from, start, heard] = [at, next, cut];
     }
     if (!out.length) return [c];
-    out.push({ ...c, from, to: c.to, ...piece(start, end), ...held(out.length) });
+    const sound = !off && { sound: { from: heard, to: c.to } };
+    out.push({ ...c, from, to: c.to, ...sound, ...piece(start, end), ...held(out.length) });
     // A proxy's clip says no frame is held with `held` there but undefined: on a grid, none is to be read.
     if (!off) for (const p of out) delete p.held;
     // The clip's own sound edges, which a J cut after it moves off its picture's.
@@ -163,7 +172,7 @@ export function pieceRuns<C extends Cuttable & Placed>(
       const end = (p.sound ?? p).to;
       const sound = before.sound && { sound: { ...before.sound, to: end } };
       const joined = { ...before, ...sound, to: p.to, frames: before.frames + p.frames, heard };
-      clips[clips.length - 1] = joined.from === c.from && joined.to === c.to ? c : joined;
+      clips[clips.length - 1] = joined.at === c.at && joined.frames === c.frames ? c : joined;
     }
     return { clips, first };
   });

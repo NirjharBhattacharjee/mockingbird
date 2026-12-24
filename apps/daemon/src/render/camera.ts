@@ -4,15 +4,16 @@ import type { Area, Clip } from "./types.ts";
 /**
  * The stretch of the source a clip's input opens: its picture's and its sound's together, and
  * the frame on screen at its start (#846), a millisecond before it so `-ss` doesn't drop it for a rounding.
+ * One of a long clip's pieces opens half a second sooner, for its sound to find its place by (#1091).
  * Before the picture's first frame it opens at 0: a seek there goes to that frame, past the sound ahead of it (#879).
  */
-export const opened = (c: Clip) => ({
+export const opened = (c: Clip & { piece?: boolean }) => ({
   from:
     c.held !== undefined && c.held > c.from
       ? 0
       : Math.min(
           c.from,
-          c.sound?.from ?? c.from,
+          Math.max(0, (c.sound?.from ?? c.from) - (c.piece ? 0.5 : 0)),
           c.held === undefined ? c.from : Math.max(0, c.held - 1e-3),
         ),
   to: Math.max(c.to, c.sound?.to ?? c.to),
