@@ -203,9 +203,13 @@ describe("cut_words", () => {
     const name = { word: " Blender", start: 0.4, end: 1.1, parts: [cat, puck] };
     const heard = () => [word("open", 0), name, word("by", 1.2)];
     const p = check({ version: 1, clips: [{ id: "c1", path: "a.mp4", from: 0, to: 10 }] });
-    for (const op of [{ text: "puck by" }, { text: "open cat" }, { from: "open", to: "cat" }]) {
+    for (const [op, how] of [
+      [{ text: "puck by" }, "runs into"],
+      [{ text: "open cat" }, "runs into"],
+      [{ from: "open", to: "cat" }, "is part of"],
+    ] as const) {
       expect(() => apply(p, [{ op: "cut_words", ...op }], heard)).toThrow(
-        'is part of "Blender" in c1, which is cut or fixed whole',
+        `${how} "Blender" in c1, which is cut or fixed whole`,
       );
     }
     expect(() => apply(p, [{ op: "cut_words", text: "puck open" }], heard)).toThrow("isn't said");

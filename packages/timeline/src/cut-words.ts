@@ -136,7 +136,8 @@ export function partOf(said: Spoken, query: string[], scope?: Set<string>): stri
         (run[0]?.first ? undefined : run[0]) ??
         (run.at(-1)?.last ? undefined : run.at(-1));
       if (cut) {
-        return `is part of "${cut.s.word.word.trim()}" in ${cut.s.clip.id}, which is cut or fixed whole: give all of it`;
+        const how = run.every((r) => r.s === cut.s) ? "is part of" : "runs into";
+        return `${how} "${cut.s.word.word.trim()}" in ${cut.s.clip.id}, which is cut or fixed whole: give all of it`;
       }
     }
   }
