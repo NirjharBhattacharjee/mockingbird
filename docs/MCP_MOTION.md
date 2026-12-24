@@ -25,12 +25,26 @@ from the motion-graphics skill's `styles/` folder) the same way.
 A page can import the kit `from "KIT"`, the explainer styles `from "STYLES"`
 and three.js `from "THREE"` (0.187.0, shipped in the plugin, #270) with its
 light and post-processing add-ons `from "THREE_ADDONS"` (#275); `motion`
-fills each one in with its file. A page that imports three.js is drawn on the
-GPU (ANGLE on Metal on macOS, falling back to Chrome's software renderer when
-the GPU can't start; elsewhere, software), and 2D pages keep software
-rendering so their pixels don't change. On an M3, 10 s of a
-lit, shadowed 1920x1080 scene with footage as a texture drew in 33.4 s,
-against 199 s in software. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
+fills each one in with its file. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
+
+**The GPU** (#270, #984). On macOS every page's WebGL and WebGPU is drawn on the
+GPU (WebGL through ANGLE on Metal), whoever wrote the code and wherever the page
+is shown: `motion`, a `look` board or an insert in a project. CSS and 2D
+canvases stay in software, so a page without 3D has the pixels it always had.
+Without a GPU, WebGL falls back to Chrome's software renderer, and WebGPU isn't
+there. On Linux and Windows, WebGL is drawn in software.
+
+- On an M3, half a second of a hand-written WebGL page at 1280x720 took 0.8 s,
+  against 8.0 s in software. 10 s of a lit, shadowed 1920x1080 three.js scene
+  with footage as a texture took 33.4 s, against 199 s.
+- **WebGPU** needs Chrome started another way, so the first time a page asks for
+  a WebGPU canvas, the render starts over (about 0.3 s). That page's CSS and
+  text are put together on the GPU too, so edges and blurs can come out slightly
+  different from a page without WebGPU.
+- **If the GPU gives up** (its process dies, or it drops the page's context
+  because a frame asked for too much), the render fails and says so.
+- **Draw on the page, not in a worker.** A worker's picture reaches the page
+  late, so its frames can be wrong or blank. The result warns about it.
 
 ```html
 <!-- title.html -->

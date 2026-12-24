@@ -283,13 +283,15 @@ or zoom. A box that looks right on one still can drift on the next.
 - The video is drawn under each frame. To zoom or pan, `camera` redraws it;
   for anything custom, `ctx.drawImage(m.video, sx, sy, sw, sh, dx, dy, dw, dh)`.
 
-## 3D with three.js
+## 3D: three.js, WebGL and WebGPU
 
 For real depth (a camera flying through a scene, footage on a plane that
 tilts in space, lit and shadowed objects, extruded shapes), a page can
 import three.js `from "THREE"`. `motion` fills it in with the copy shipped
-in `vendor/` (0.187.0), since pages have no network, and draws the page on
-the Mac's GPU. Start from [templates/three.html](./templates/three.html).
+in `vendor/` (0.187.0), since pages have no network. Start from
+[templates/three.html](./templates/three.html). Your own WebGL or WebGPU
+shaders work too. On a Mac all of it is drawn on the GPU, in `motion`, a look
+board or a project's insert.
 
 - **Draw in `mockingbird.draw(t)` and work everything out from `t`.** Don't
   use three's `Clock`, `requestAnimationFrame` loops or `setTimeout`.
@@ -309,6 +311,9 @@ the Mac's GPU. Start from [templates/three.html](./templates/three.html).
 - **Move the camera with the kit's presets**: `import { cameraAt } from
   "KIT"` and turn `cameraAt(t, { moves, shakes })` into a position, a field
   of view and a roll, as the template's `place(t)` does.
+- **"The GPU gave up on this page"** means a frame asked for too much at once:
+  use fewer passes or samples, or smaller textures. Don't draw in a worker; its
+  picture comes too late.
 - **Speed:** on an M3, 10 s of a lit, shadowed 1080p scene with footage took
   33.4 s. The template's environment, bloom and depth of field took 4 s of
   720p from 5.9 s to 10.0 s. 3D costs about five times what a 2D page does, so use it for the

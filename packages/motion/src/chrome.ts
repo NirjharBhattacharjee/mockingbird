@@ -31,8 +31,11 @@ export type Chrome = {
 
 /** How Chrome starts for a page. */
 export type Launch = {
-  /** Draw WebGL on the GPU (macOS), for 3D pages. */
-  gpu?: boolean;
+  /**
+   * Draw a page's WebGL on the GPU (macOS). "webgpu" also joins the page's layers
+   * there, which a WebGPU canvas needs and which can change the pixels of the rest.
+   */
+  gpu?: boolean | "webgpu";
   /** The only folders a page may read files from (#312); without it, any file on this computer. */
   folders?: string[];
 };
@@ -89,18 +92,23 @@ export async function launchChrome(
       "--mute-audio",
       // Colours as the page wrote them, not as this Mac's display would show them.
       "--force-color-profile=srgb",
-      // WebGL on the Mac's GPU through Metal, for 3D pages (#270): headless Chrome
-      // otherwise draws WebGL in software (SwiftShader), about 6x slower. Only
-      // when asked, so 2D pages keep their exact pixels. If the GPU can't start,
+      // WebGL on the Mac's GPU through Metal (#270): headless Chrome otherwise
+      // draws it in software (SwiftShader), far slower. If the GPU can't start,
       // Chrome gives a page no WebGL at all unless SwiftShader is allowed, so it
       // is: the page draws in software instead of blank. Pages are local and
-      // offline, which is what "unsafe" there warns about.
+      // offline, which is what "unsafe" there warns about. CSS, 2D canvases and
+      // joining the layers stay in software, so a 2D page keeps its exact pixels
+      // and nobody has to say which kind a page is (#984).
       ...(gpu && process.platform === "darwin"
         ? [
             "--use-angle=metal",
             "--enable-gpu",
             "--ignore-gpu-blocklist",
             "--enable-unsafe-swiftshader",
+            "--disable-gpu-rasterization",
+            "--disable-accelerated-2d-canvas",
+            // With this, a WebGPU canvas comes out blank.
+            ...(gpu === "webgpu" ? [] : ["--disable-gpu-compositing"]),
           ]
         : []),
       "--allow-file-access-from-files",

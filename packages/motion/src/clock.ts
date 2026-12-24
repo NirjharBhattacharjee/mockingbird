@@ -1,3 +1,4 @@
+import { gpuWatch } from "./gpu.ts";
 import type { Cue } from "./index.ts";
 
 /** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
@@ -26,7 +27,7 @@ export type PageFont = { family: string; url: string; weight: string; style: str
 /**
  * Page script defining `checkFonts(dom)` (#276). Chrome draws text whose font
  * the page doesn't have in a system font, and says nothing, so the same page
- * looks different on every machine. This records a warning in `fontWarnings`
+ * looks different on every machine. This records a warning in `warnings`
  * when the first family of a canvas's `font`, or with `dom` of any element
  * holding text, isn't one in `document.fonts` (a pinned font, or the page's
  * own @font-face), or is only a generic like `sans-serif`. The render goes on
@@ -35,7 +36,7 @@ export type PageFont = { family: string; url: string; weight: string; style: str
 export const fontCheck = `
   const fontsAsked = new Set();
   const fontsSeen = new Set();
-  const fontWarnings = new Set();
+  const warnings = new Set();
   for (const P of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
     const d = Object.getOwnPropertyDescriptor(P, "font");
     Object.defineProperty(P, "font", { ...d, set(v) { fontsAsked.add(v); d.set.call(this, v); } });
@@ -50,9 +51,9 @@ export const fontCheck = `
     const known = have.some((f) => f.toLowerCase() === first.toLowerCase());
     const hint = "Use one of the fonts the page has (" + (have.join(", ") || "none") + "), or load one with @font-face.";
     if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|emoji|math|fangsong)$/i.test(first))
-      fontWarnings.add(where + " names no font, only the generic " + first + ", which draws differently on every machine. " + hint);
+      warnings.add(where + " names no font, only the generic " + first + ", which draws differently on every machine. " + hint);
     else if (!known)
-      fontWarnings.add("the font " + JSON.stringify(first) + " (" + where + ") isn't loaded, so Chrome drew a fallback in its place. If it's one of mockingbird's fonts, run \\\`mockingbird models pull chrome\\\`. " + hint);
+      warnings.add("the font " + JSON.stringify(first) + " (" + where + ") isn't loaded, so Chrome drew a fallback in its place. If it's one of mockingbird's fonts, run \\\`mockingbird models pull chrome\\\`. " + hint);
     fontsSeen.add(first);
   };
   const checkFonts = (dom) => {
@@ -81,10 +82,17 @@ export const fontCheck = `
 export const pageFonts = (fonts: PageFont[]) =>
   `for (const f of ${JSON.stringify(fonts)}) document.fonts.add(new FontFace(f.family, "url(" + JSON.stringify(f.url) + ")", { weight: f.weight, style: f.style }));`;
 
-export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = []): string {
+/** The script itself. `webgpu` is whether Chrome was started so that a WebGPU canvas shows. */
+export function pageClock(
+  scene: PageScene,
+  epoch: number,
+  fonts: PageFont[] = [],
+  webgpu = true,
+): string {
   return `(() => {
   ${pageFonts(fonts)}
   ${fontCheck}
+  ${gpuWatch(webgpu)}
   let now = 0;
   const born = new WeakMap();
   const callbacks = new Map();
@@ -147,6 +155,7 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
       checkFonts(true);
       for (const a of document.getAnimations()) born.set(a, 0);
       const audio = m.audio === undefined ? null : JSON.parse(JSON.stringify(m.audio));
+      gpuCheck();
       return { errors, audio, drawVideo: m.drawVideo === true };
     },
     // \`picture\`, a JPEG as base64, is the video's frame \`to\`. It's m.video for that
@@ -168,7 +177,12 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
         callbacks.clear();
         for (const cb of due) cb(now);
         if (typeof m.draw === "function") {
-          await drawn();
+          await drawn().catch(async (e) => {
+            // A lost GPU makes WebGPU calls throw before it says it's lost: that's the reason to give.
+            await new Promise((r) => setTimeout(r, 0));
+            gpuCheck();
+            throw e;
+          });
         }
         seek();
         // A font draw used for the first time loads now; the frame waits for it.
@@ -179,6 +193,7 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
     },
     // An error the page caught nowhere, from a frame or from work it left running.
     check() {
+      gpuCheck();
       if (errors.length) throw new Error(errors[0]);
       // A font that failed to load would be drawn as fallback glyphs or boxes.
       for (const f of document.fonts) {
@@ -191,7 +206,7 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
       checkFonts(true);
       this.check();
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
-      return { fonts: [...fontsSeen].sort(), warnings: [...fontWarnings] };
+      return { fonts: [...fontsSeen].sort(), warnings: [...warnings] };
     },
   } });
 })();`;

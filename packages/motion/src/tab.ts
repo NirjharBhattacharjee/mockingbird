@@ -1,7 +1,11 @@
 import { pathToFileURL } from "node:url";
 import type { Chrome } from "./chrome.ts";
 
-export type Tab = { session: string; audio: unknown; drawVideo: boolean };
+export type Tab = {
+  session: string;
+  audio: unknown;
+  drawVideo: boolean;
+};
 
 /** A tab the size of the video, transparent, with the clock in and `page` loaded. */
 export async function openTab(
@@ -9,7 +13,7 @@ export async function openTab(
   page: string,
   scene: { width: number; height: number },
   clock: string,
-) {
+): Promise<Tab> {
   const { targetId } = await chrome.send<{ targetId: string }>("Target.createTarget", {
     url: "about:blank",
   });
@@ -41,22 +45,30 @@ export async function openTab(
   );
   if (errorText) throw new Error(`Chrome couldn't open ${page}: ${errorText}`);
   const ready = await evaluate(chrome, session, "__mockingbird.ready()");
-  const { errors, audio, drawVideo } = ready as Omit<Tab, "session"> & { errors: string[] };
+  const { errors, audio, drawVideo } = ready as Tab & { errors: string[] };
   const failed = errors[0] ?? (chrome.refused[0] && `couldn't load ${chrome.refused[0]}`);
   if (failed) throw new Error(`${page} failed while loading: ${failed}`);
   return { session, audio, drawVideo };
 }
 
 /** Runs `call` on the page's clock in `tab`, naming `frame` if the page fails. */
-export async function onClock(
-  chrome: Chrome,
-  tab: Tab,
-  call: string,
-  frame: number,
-  fps: number,
-): Promise<unknown> {
+export const onClock = (chrome: Chrome, tab: Tab, call: string, frame: number, fps: number) =>
+  naming(frame, fps, () => evaluate(chrome, tab.session, `__mockingbird.${call}`));
+
+/** `tab` as it is now, a PNG. Work a page left the GPU is waited for here, so a slow page can fail here too. */
+export const capture = (chrome: Chrome, tab: Tab, frame: number, fps: number) =>
+  naming(frame, fps, async () => {
+    const { data } = await chrome.send<{ data: string }>(
+      "Page.captureScreenshot",
+      { format: "png", optimizeForSpeed: true },
+      tab.session,
+    );
+    return Buffer.from(data, "base64");
+  });
+
+async function naming<T>(frame: number, fps: number, work: () => Promise<T>): Promise<T> {
   try {
-    return await evaluate(chrome, tab.session, `__mockingbird.${call}`);
+    return await work();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
