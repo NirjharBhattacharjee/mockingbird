@@ -368,7 +368,6 @@ test("a draft says it started, how far along it is, and that it's done", async (
       "ffmpeg couldn't render /Users/x/project-draft-1.mp4: Invalid data",
       /^The preview couldn't be/,
     ],
-    ["This project has graphics, but the user hasn't approved a look", /look needs your yes/],
     ["/a/project.json has no clips yet; add some with `edit`.", /has no clips yet/],
   ] as const) {
     const n = engine.asked.length;
@@ -547,4 +546,24 @@ test("one change can grade every clip of a video with more clips than the limit 
   );
   expect(saved.length).toBe(n);
   expect((await video()).versions.length).toBe(versions + 1);
+});
+
+test("asking for the full video is the user's yes to its graphics, saved once (#964)", async () => {
+  const { call, thread, file, video, engine } = await setup();
+  const render = async (full: boolean) => {
+    const n = engine.asked.length;
+    const body = { video: "Film", ...(full && { full }) };
+    expect((await call(`/api/threads/${thread}/render`, body)).status).toBe(200);
+    await until(() => engine.asked.length === n + 1);
+    // The yes is in the file before the engine starts.
+    const { look } = load(file).project;
+    engine.asked[n]?.finish();
+    await until(async () => (await video()).rendering === undefined);
+    return look;
+  };
+  expect(await render(false)).toBeUndefined();
+  const before = (await video()).versions.length;
+  expect(await render(true)).toEqual({ approved: true, by: "user" });
+  expect(await render(true)).toEqual({ approved: true, by: "user" });
+  expect((await video()).versions.length).toBe(before + 1);
 });

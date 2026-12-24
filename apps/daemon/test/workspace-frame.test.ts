@@ -109,7 +109,7 @@ describe.skipIf(!Bun.which("ffmpeg"))("a layout change's pictures", () => {
     expect(Date.now() - again).toBeLessThan(500);
   }, 60_000);
 
-  test("a text moved in a video whose look isn't approved has its words only", async () => {
+  test("a text moved in a video nobody has said yes to has its pictures (#964)", async () => {
     const { get, dir, mine, latest } = await thread();
     edit(mine, [{ op: "add", type: "text", text: "Hello", from: 0, to: 2, y: 0.2 }]);
     saveVersion(dir);
@@ -117,15 +117,8 @@ describe.skipIf(!Bun.which("ffmpeg"))("a layout change's pictures", () => {
     saveVersion(dir);
     const c = await latest();
     expect(c?.text).toBe('Text "Hello" at 0:00.0 moved down 60% of the picture');
-    expect((await get(c?.after ?? "")).status).toBe(404);
-    expect((await get(c?.before ?? "")).status).toBe(404);
-    // With the look settled, the same move has its pictures.
-    edit(mine, [{ op: "set", look: { skipped: true, by: "user" } }]);
-    saveVersion(dir);
-    edit(mine, [{ op: "set", id: "t1", y: 0.5 }]);
-    saveVersion(dir);
-    const settled = await latest();
-    expect((await get(settled?.after ?? "")).status).toBe(200);
+    expect((await get(c?.after ?? "")).status).toBe(200);
+    expect((await get(c?.before ?? "")).status).toBe(200);
   }, 60_000);
 
   test("the route refuses a file outside the thread or a made-up version", async () => {

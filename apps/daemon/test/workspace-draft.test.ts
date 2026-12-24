@@ -80,13 +80,13 @@ for await (const chunk of Bun.stdin.stream()) {
     for (const progress of [1, 2]) {
       send({ method: "notifications/progress", params: { progressToken, progress, total: 4 } });
     }
-    const text = "This project has graphics, but the user hasn't approved a look for them yet.";
+    const text = "ffmpeg couldn't render it";
     if (mode === "ok") {
       // A full render is finished, with its moov box, so it's found and copied out.
       writeFileSync(out, full ? Buffer.from([0, 0, 0, 8, ...Buffer.from("moov")]) : "a video");
       send({ id: m.id, result: { content: [{ type: "text", text: out }] } });
     }
-    if (mode === "look") {
+    if (mode === "fails") {
       rmSync(out);
       send({ id: m.id, result: { content: [{ type: "text", text }], isError: true } });
     }
@@ -209,9 +209,9 @@ test.skipIf(process.platform === "win32")(
 test.skipIf(process.platform === "win32")(
   "an engine that refuses or dies ends the draft with a sentence",
   async () => {
-    const refused = await faked("look");
+    const refused = await faked("fails");
     await until(() => refused.got.some((m) => m.done));
-    expect(refused.got.at(-1)?.error).toMatch(/look needs your yes first/);
+    expect(refused.got.at(-1)?.error).toMatch(/^The preview couldn't be made/);
     const died = await faked("dies");
     await until(() => died.got.some((m) => m.done));
     expect(died.got.at(-1)?.error).toBe(
@@ -253,12 +253,12 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "a full video the look gate refuses says so, leaves nothing, and copies nothing (#427)",
+  "a full video the engine refuses says so, leaves nothing, and copies nothing (#427)",
   async () => {
     const project = temp();
-    const refused = await faked("look", false, project);
+    const refused = await faked("fails", false, project);
     await until(() => refused.got.some((m) => m.done));
-    expect(refused.got.at(-1)?.error).toMatch(/look needs your yes first.*make the video again/);
+    expect(refused.got.at(-1)?.error).toMatch(/^The full video couldn't be made/);
     await refused.gone();
     expect(refused.left()).not.toContain("project-render-1.mp4");
     expect(existsSync(join(project, "renders"))).toBe(false);

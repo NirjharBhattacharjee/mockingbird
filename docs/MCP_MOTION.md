@@ -223,6 +223,9 @@ default `size` 1920x1080. It saves `<name>-board-N.mp4` (or `out`) and
 built module by its path from the page's folder (`./look.look.js` beside it), so they still draw when the folder is copied or moved (#866). On an M-series Mac, a test
 look's board drew in 3.6 s at 1280x720.
 
+A draft with graphics needs no approved look. A final render needs the user's
+yes once a project (#964): see `look` in [MCP_PROJECTS.md](./MCP_PROJECTS.md).
+
 ## Music
 
 `music` makes background music from code, so there are no samples to
