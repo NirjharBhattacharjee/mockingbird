@@ -87,7 +87,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       );
       const last = list[0]?.id;
       for (const from of [k.replaces?.id, k.canKeep ? (past.top ?? "root") : undefined]) {
-        const key = `${from}..${last}`;
+        const key = `${t.id} ${from}..${last}`;
         if (!from || !last || dirty || said.has(key) || words.has(key)) continue;
         try {
           words.set(key, keepChanges(t.dir, from, last));
@@ -170,7 +170,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // saved by keeping first, so the last version isn't what's kept: no changes said.
     const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
-      const c = dirty ? [] : (said.get(`${v.id}..${last.id}`) ?? []);
+      const c = dirty ? [] : (said.get(`${t.id} ${v.id}..${last.id}`) ?? []);
       return pictured(t, c, several, [v, last]);
     };
     const r = k.replaces;
@@ -188,6 +188,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
       ...(k.refused && { refused: k.refused }),
+      ...(k.left && { left: k.left.map((v) => v.slice("videos/".length)) }),
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
       ...(count !== undefined && count > shown.length && { count }),

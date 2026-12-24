@@ -5,11 +5,13 @@ import { same } from "./bytes.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { on, starts, videoOf } from "./holds.ts";
+import { noteKept } from "./kept.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
+import { type Take, taking } from "./take.ts";
 import { headOf, threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
-import { alike, changedIn, hasAny, inTheWay, olderIn, touched } from "./touched.ts";
+import { alike, apart, changedIn, hasAny, inTheWay, olderIn, touched } from "./touched.ts";
 
 /**
  * Keeping a thread's edit as the project's (#370, #421, #441): whether a
@@ -29,6 +31,11 @@ export type Keeping = {
    * and keeping replaces it.
    */
   replaces?: Version;
+  /**
+   * Videos this thread kept before that the project has another edit of now, by their folder ("" for the
+   * project's own): keeping leaves the project's, and the thread's is in its versions (#1048).
+   */
+  left?: string[];
   /** Why keeping is refused though the thread has something to keep, in a sentence for the user. */
   refused?: string;
 };
@@ -40,10 +47,10 @@ function untaken(dir: string, names: string[]): string[] {
   return names.filter((name) => !held.has(name));
 }
 
-/** Whether any of `names`, `untaken` ones, is the thread's own, so its next save has it to take: 50 MB of them each. */
-function waiting(dir: string, names = untaken(dir, pictures(dir))): boolean {
+/** Those of `names`, `untaken` ones, that are the thread's own, so its next saves take them: 50 MB of them each. */
+function waiting(dir: string, names = untaken(dir, pictures(dir))): string[] {
   const had = hadIn(dir);
-  return names.some((name) => !isCopy(dir, had, name));
+  return names.filter((name) => !isCopy(dir, had, name));
 }
 
 /** Of the thread's `older` files and the copies it was given, by name, those the project has another in place of. */
@@ -98,7 +105,8 @@ export function keeping(
   });
   const held = pictures(dir, all);
   const wait = untaken(dir, held);
-  dirty ||= waiting(dir, wait);
+  const fresh = waiting(dir, wait);
+  dirty ||= fresh.length > 0;
   // The project's versions: its latest edit, and whether the thread's latest is among them.
   const project = walk(main);
   const top = project[0]?.tree ?? "";
@@ -106,10 +114,10 @@ export function keeping(
   const projectDirty = () => (mainDirty ??= unsaved(main));
   let walked = known.walked;
   const log = () => (walked ??= walk(dir));
-  let own: Set<string> | undefined;
-  let files: Map<string, string> | undefined;
-  const mineNow = () => (files ??= changedIn(dir, project[0]?.id ?? "", dirty, known.files));
-  const changed = () => (own ??= touched(main, mineNow()));
+  let takes: Take | undefined;
+  const take = () =>
+    (takes ??= taking(dir, main, project[0]?.id ?? "", { dirty, now: known.files, wait: fresh }));
+  const changed = () => take().own;
   let same: Set<string> | undefined;
   /** Whether `v` has the project's latest copy of each video the thread changed. */
   const isAlike = (v: Walked) => {
@@ -134,13 +142,18 @@ export function keeping(
       page ? !taken.has(nameIn(dir, inside)) : what === "file" && !on(join(dir, inside)),
     );
   const refused =
-    (none ? undefined : inTheWay(dir, main, mineNow())) ??
+    (none ? undefined : (inTheWay(dir, main, take().files) ?? take().refused)) ??
     strayClip(dir, main, none ? new Set() : changed(), all);
   // The video is a version whose files it has, all of them: one that's refused hasn't got them all.
   const is = refused ? (v: Walked) => v.tree === top : isIt;
   const here = top && !projectDirty() ? log().find(is)?.id : undefined;
+  // Those left whose edit the project has as it is here are nobody's loss.
+  const other = () =>
+    none || !take().left.size || !project[0] ? [] : [...take().left].filter((v) => differ().has(v));
+  const differ = () => apart(dir, main, project[0]?.id ?? "", [latest()])[0] ?? new Set();
+  const left = other();
   const answer = (k: Keeping) => ({
-    keeping: k,
+    keeping: { ...k, ...(left.length && { left }) },
     ...(here && { inVideo: here }),
     ...(project[0] && { top: project[0].id, topTime: project[0].time }),
     ...(loose && { loose }),
@@ -158,8 +171,8 @@ export function keeping(
 }
 
 /**
- * Makes the thread at `dir`'s edit of the videos it changed the project folder's, as a new
- * version titled `Kept: <title>`, so the project's own edit before it can be gone
+ * Makes the thread at `dir`'s edit of the videos it changed since its last keep (`taking`) the
+ * project folder's, as a new version titled `Kept: <title>`, so the project's own edit before it can be gone
  * back to. Every other video there stays as it is (#987), and so does a source the thread
  * hasn't got (#988), or a picture the user put a newer one of in the project while the thread
  * left its own as it was (#867): the new version's title names that one. A thread with nothing
@@ -170,24 +183,24 @@ export function keeping(
 export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");
   // Keeping it would only put back an edit the project has moved on from.
-  const own = (dirty = false) => {
-    const files = changedIn(dir, headOf(main), dirty);
-    const mine = touched(main, files);
-    const why = inTheWay(dir, main, files) ?? strayClip(dir, main, mine);
+  const take = (dirty = false, wait: string[] = []) => {
+    const t = taking(dir, main, headOf(main), { dirty, wait });
+    const why = inTheWay(dir, main, t.files) ?? t.refused ?? strayClip(dir, main, t.own);
     if (why) throw new Told(why);
-    return mine;
+    return t;
   };
-  const dirty = unsaved(dir) || waiting(dir);
-  if (!own(dirty).size && !dirty) {
+  const wait = waiting(dir);
+  const dirty = unsaved(dir) || wait.length > 0;
+  if (!take(dirty, wait).own.size && !dirty) {
     throw new Told("This thread has no edit of its own to keep.");
   }
   const before = new Map<string, string>();
   try {
     saveNow(main); // first, so its failing leaves nothing of the thread's to put back
-    const mine = own(dirty);
+    const mine = take(dirty, wait).own;
     rename(dir, main, mine, before);
     saveNow(dir);
-    while (waiting(dir) && saveNow(dir));
+    while (waiting(dir).length && saveNow(dir));
     // What the thread's pictures go over in the project is in a version first.
     const over = inPlace(main, headOf(dir), (name) => mine.has(videoOf(name)));
     if (over.length) saveNow(main, undefined, undefined, over);
@@ -206,7 +219,7 @@ export function keep(dir: string, title: string): string {
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   // Asked again now it's all saved: on Windows a save can take a linked folder's files out.
-  const mine = own();
+  const { own: mine, also } = take();
   const older = olderIn(dir, headOf(main) || "root", id);
   const stay = theirs(dir, main, mine, older);
   const made: string[] = [];
@@ -214,7 +227,12 @@ export function keep(dir: string, title: string): string {
   const folders: string[] = [];
   try {
     // ponytail: the thread's edit of a video replaces the project's whole; joining two edits element by element is a later phase.
-    putFiles(main, id, sources, (name) => mine.has(videoOf(name)) && !older.has(name));
+    putFiles(
+      main,
+      id,
+      sources,
+      (name) => also.has(name) || (mine.has(videoOf(name)) && !older.has(name)),
+    );
     carry(dir, main, mine, made, folders);
     const some = stay.slice(0, 3).map((name) => `"${basename(name)}"`);
     const more = stay.length > 3 ? ` and ${stay.length - 3} more` : "";
@@ -251,7 +269,10 @@ export function keep(dir: string, title: string): string {
   }
 }
 
-/** Notes what the thread at `dir` and the project at `main` have alike now: a picture that's newer in one later is told by it. */
+/**
+ * Notes what the thread at `dir` and the project at `main` have alike now: a picture that's newer
+ * in one later is told by it, and so is what the next keep takes.
+ */
 function note(dir: string, main: string): void {
   try {
     noteAlike(dir, main);
@@ -260,6 +281,10 @@ function note(dir: string, main: string): void {
       return existsSync(its) && same(join(dir, name), its);
     });
     noteHad(dir, Object.fromEntries(alike.map((name) => [name, copied(dir, name)])));
+    const [id, now] = [headOf(dir), headOf(main)];
+    const others = apart(dir, main, now, [id])[0];
+    const all = touched(main, changedIn(dir, now));
+    noteKept(dir, { id, videos: [...all].filter((video) => !others?.has(video)) });
   } catch (error) {
     // It's kept. Not noted, a picture counts as the thread's own.
     console.error(`mockingbird: keeping, noting what's kept: ${(error as Error).message}`);

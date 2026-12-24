@@ -22,6 +22,13 @@ export const MISSING =
 /** What the keep dialog says of the project's other videos (#987). */
 const OTHERS = "Videos this thread didn't change stay as they are.";
 
+/** What Review says of the videos this thread kept once and the project has another edit of now (#1048). */
+function leaves(left: string[]) {
+  const names = left.map((name) => name || "files outside any video");
+  const all = new Intl.ListFormat("en").format(names);
+  return `The project has a newer edit of ${all}, so keeping leaves that as it is. This thread's own is in its versions.`;
+}
+
 type View = "changes" | "history";
 
 /**
@@ -165,6 +172,11 @@ export const Versions = memo(function Versions(props: {
             <History /> Show older
           </Button>
         </div>
+      )}
+      {video.left && !video.missing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {leaves(video.left)}
+        </p>
       )}
       {video.refused && (
         <p role="status" className="rounded-lg border bg-secondary px-3 py-2.5 text-sm">

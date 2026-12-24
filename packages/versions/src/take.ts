@@ -1,0 +1,107 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { Change } from "@mockingbird/timeline/changes";
+import { same } from "./bytes.ts";
+import { changes, type Unsaved } from "./git.ts";
+import { hidden, isEdit, on, videoOf } from "./holds.ts";
+import { keptIn } from "./kept.ts";
+import { played } from "./made.ts";
+import { nameIn } from "./plays.ts";
+import { threadDir } from "./threads.ts";
+import { carries, changedIn, olderIn, touched } from "./touched.ts";
+
+/** Which of a thread's changes a keep takes to the project (#1048). */
+export type Take = {
+  /** The videos it takes, each whole. */
+  own: Set<string>;
+  /** The changed files that are asked of: those videos', and `also` (`inTheWay`). */
+  files: Map<string, string>;
+  /** Files of other videos that those play, the thread changed and the project hasn't got: they come too. */
+  also: Set<string>;
+  /** Videos the thread kept before and hasn't changed since: the project's stay. */
+  left: Set<string>;
+  /** Why it can't be kept, in a sentence for the user. */
+  refused?: string;
+};
+
+/**
+ * What keeping the thread at `dir` takes to the project at `main`, whose latest version is
+ * `project` ("" when it has none): the videos the thread changed since its last keep, or since it
+ * started when it has none noted. With nothing changed since, it's those the project had from it
+ * then, so a thread can still be kept again after the project went back or another thread
+ * replaced them. `dirty` and `now` are as `changedIn` has them, and `wait` names pictures the
+ * next save takes in.
+ */
+export function taking(
+  dir: string,
+  main: string,
+  project: string,
+  { dirty = false, now, wait = [] }: { dirty?: boolean; now?: Unsaved[]; wait?: string[] } = {},
+): Take {
+  const all = changedIn(dir, project, dirty, now);
+  const every = new Set([...touched(main, all), ...wait.map(videoOf)]);
+  const kept = every.size || all.size ? keptIn(dir) : undefined;
+  if (!kept) return { own: every, files: all, also: new Set(), left: new Set() };
+  // A source the thread took away is no change to the project (#988).
+  const matters = ([name, status]: [string, string]) =>
+    !hidden(name) && (isEdit(name) || !status.includes("D"));
+  const since = [...changedIn(dir, kept.id, dirty, now)].filter(matters).map(([name]) => name);
+  const only = new Set([...since, ...wait].map(videoOf));
+  const takes = only.size ? only : new Set(kept.videos);
+  const own = new Set([...every].filter((video) => takes.has(video)));
+  const files = new Map([...all].filter(([name]) => takes.has(videoOf(name))));
+  const left = new Set([...every].filter((video) => !own.has(video)));
+  const { also, refused } = shared(dir, main, own, all, wait);
+  for (const name of also) files.set(name, all.get(name) ?? "A");
+  return { own, files, left, also, ...(refused && { refused }) };
+}
+
+/**
+ * Of the files the videos in `own` play, those the thread changed that are another video's: the
+ * ones the project hasn't got, to bring, or why it can't be kept when the project has another by
+ * that name, which its own video plays. A clip no version holds isn't one: `rename` and `carry`
+ * see to it.
+ */
+function shared(
+  dir: string,
+  main: string,
+  own: Set<string>,
+  all: Map<string, string>,
+  wait: string[],
+): Pick<Take, "also" | "refused"> {
+  const changed = new Set([...all.keys(), ...wait].filter((name) => !own.has(videoOf(name))));
+  const also = new Set<string>();
+  if (!changed.size || !own.size) return { also };
+  const loaded: string[] = [];
+  const list = played(dir, own, { loads: (inside) => loaded.push(inside) }).filter((p) => !p.drawn);
+  for (const inside of [...list.map((p) => p.inside), ...loaded]) {
+    const name = nameIn(dir, inside);
+    if (!changed.has(name) || hidden(name) || !on(join(dir, inside))?.isFile()) continue;
+    const its = join(main, inside);
+    if (!existsSync(its)) also.add(name);
+    else if (!same(join(dir, inside), its)) {
+      return {
+        also,
+        refused: `This edit can't be kept: it plays "${name}", which belongs to another video, and the project has a newer one. Ask the agent to give this edit a copy under another name, then keep it again.`,
+      };
+    }
+  }
+  return { also };
+}
+
+/**
+ * What keeping the thread at `dir` would change in the project, from the project's latest
+ * version `project` ("root" when it has none) to the thread's, `mine`, in `changes`' words.
+ * `main` is the project's folder.
+ */
+export function keepChanges(
+  dir: string,
+  project: string,
+  mine: string,
+  main = threadDir(dir, ""),
+): Change[] {
+  const { own, also } = taking(dir, main, project === "root" ? "" : project);
+  const older = olderIn(dir, project, mine);
+  const takes = (name: string) => also.has(name) || (own.has(videoOf(name)) && !older.has(name));
+  return changes(dir, project, mine, (name, how) => takes(name) && carries(main, name, how));
+}

@@ -26,6 +26,11 @@ export type ThreadVideo = {
   canKeep: boolean;
   /** Why this thread's edit can't be kept though it has one (#865), with what to do about it. `canKeep` is false then. */
   refused?: string;
+  /**
+   * Videos this thread kept before that the project has another edit of now, by name ("" for files
+   * outside any video): keeping leaves the project's (#1048).
+   */
+  left?: string[];
   /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
   current?: true;
   /** The thread's version the video is now, if one is (#441). */
