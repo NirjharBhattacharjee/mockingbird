@@ -217,7 +217,8 @@ in, and `old plugin` means Claude Code still has the out-of-date
 mockingbird-studio plugin. Run the `fix:` line, asking the person first for
 anything in Claude Code. On `Linux aarch64` there's no Chrome to download,
 so leave that `!` alone. The last lines list the coding agents on this
-computer and whether each has mockingbird.
+computer and whether each has mockingbird. One whose entry runs a
+mockingbird that has moved or gone counts as not having it.
 `--json` gives the same as JSON.
 
 ## 4. Connect it to yourself
@@ -240,7 +241,13 @@ Windows:
 
 It adds the MCP server to each agent's config (Claude Code with `claude mcp
 add`; Cursor, Gemini CLI, VS Code and Codex in their config files, which it
-edits rather than replaces). If you're not in that list, the server is the
+edits rather than replaces). An entry whose program has gone is repaired
+where it is, and the rest of the file stays as it was. If `setup` says it
+left a file alone, it names the file and what the entry should run: show
+that to the person. Entries from the Claude Code plugin are never changed.
+VS Code's settings are looked for in `~/Library/Application Support`,
+`~/.config` and `~/AppData/Roaming`, whichever has `Code/User`.
+If you're not in that list, the server is the
 `mockingbird` command with the argument `mcp`, over stdio, and
 [MCP.md](./MCP.md#register-it) has the JSON. Write the full path, because
 JSON configs don't expand `~`:
