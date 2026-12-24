@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probe } from "../src/inspect/probe.ts";
+import { moving } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
+import type { Clip } from "../src/render/types.ts";
 
 // Things render refused that it should take (#902, #903, #904). ffmpeg only, on tiny files.
 describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
@@ -44,5 +46,19 @@ describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
     const even = join(dir, "even.mkv");
     ffmpeg([...picture("320x180"), "-c:v", "ffv1", even]);
     expect((await probe(even)).size).toBe("320x180");
+  });
+
+  test("200 camera moves on one clip (#903)", () => {
+    const moves = Array.from({ length: 200 }, (_, i) => ({
+      at: (i + 1) / 100,
+      zoom: i % 2 ? 1 : 2,
+      focus: { x: (i % 10) / 10, y: 0.5 },
+    }));
+    const clip: Clip = { from: 0, to: 2, moves };
+    const frames = ffmpeg([
+      ...picture("320x180", "30", 2),
+      ...["-vf", moving(clip, "320x180", 30), "-f", "framemd5", "-"],
+    ]);
+    expect(frames.split("\n").filter((l) => l && !l.startsWith("#"))).toHaveLength(60);
   });
 });

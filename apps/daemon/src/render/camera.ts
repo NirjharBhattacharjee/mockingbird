@@ -72,7 +72,8 @@ export function moving(clip: Clip, shape: string, fps: number, skip = 0): string
   const [sw = 1, sh = 1] = shape.split("x").map(Number);
   const [a, b] = [sw / gcd(sw, sh), sh / gcd(sw, sh)];
   const t = skip ? `((in-1)/${fps}+${skip})` : `((in-1)/${fps})`;
-  // Each value over time: a nested if() of eased segments, then the last value held.
+  // Each value over time: eased segments, then the last value held, picked by a balanced tree
+  // of if()s as along() does: one nested per move, ffmpeg stops at 100 (#903).
   const over = (pick: (s: { focus: { x: number; y: number }; zoom: number }) => number) => {
     let at = 0;
     let now = { focus: clip.focus ?? { x: 0.5, y: 0.5 }, zoom: clip.zoom ?? 1 };
@@ -86,10 +87,15 @@ export function moving(clip: Clip, shape: string, fps: number, skip = 0): string
       at = m.at;
       now = next;
     }
-    return parts.reduceRight(
-      (rest, [until, value]) => `if(lt(${t},${until}),${value},${rest})`,
-      `${pick(now)}`,
-    );
+    const last: [number, string] = [at, `${pick(now)}`];
+    // The value of parts lo..hi, `parts.length` being the last one held.
+    const tree = (lo: number, hi: number): string => {
+      if (lo === hi) return (parts[lo] ?? last)[1];
+      const mid = (lo + hi) >> 1;
+      const [until] = parts[mid] as [number, string];
+      return `if(lt(${t},${until}),${tree(lo, mid)},${tree(mid + 1, hi)})`;
+    };
+    return tree(0, parts.length);
   };
   const z = over((s) => s.zoom);
   const w = `(min(W,H*${a}/${b})/${z})`;
