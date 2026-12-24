@@ -25,8 +25,8 @@ export type Agent = {
   /** The file mockingbird goes in, or the command that adds it. */
   where: string;
   registered: boolean;
-  /** Adds mockingbird; throws, saying what to add by hand, if it can't. */
-  register: () => void;
+  /** Adds mockingbird, and gives anything the user should know about it; throws, saying what to add by hand, if it can't. */
+  register: () => string | undefined;
 };
 
 export type AgentDeps = {
@@ -83,9 +83,15 @@ export function launch(command: string): { command: string; args: string[] } {
 
 type Which = (name: string) => string | null;
 
-/** Whether a program is there. A path (either separator: Windows writes C:\...) must exist; a bare name, be on the PATH. */
+/** A program named with a variable the agent fills in, as `${userHome}/…` or `%USERPROFILE%\…`. */
+const hasVariable = (program: string) => /\$|%[^%]+%/.test(program);
+
+/**
+ * Whether a program is there. A path (either separator: Windows writes C:\...) must exist; a bare
+ * name, be on the PATH. One with a variable in it can't be checked, so it isn't called gone.
+ */
 const programThere = (program: string, which: Which) =>
-  /[\\/]/.test(program) ? existsSync(program) : !!which(program);
+  hasVariable(program) || (/[\\/]/.test(program) ? existsSync(program) : !!which(program));
 
 /** The program a config entry runs, and what it's given: through `cmd /c`, the ones after that. */
 function runs(entry: unknown) {
@@ -108,7 +114,8 @@ function runs(entry: unknown) {
 function works(entry: unknown, which: Which): boolean {
   if (isTable(entry) && [entry.url, entry.httpUrl].some((u) => typeof u === "string")) return true;
   const { viaCmd, program } = runs(entry);
-  if (typeof program !== "string" || (!viaCmd && /\.cmd$/i.test(program))) return false;
+  if (typeof program !== "string") return false;
+  if (!viaCmd && /\.cmd$/i.test(program) && !hasVariable(program)) return false;
   return programThere(program, which);
 }
 
@@ -218,6 +225,12 @@ function codexConfig(file: string, entry: Table, which: Which): Agent {
   };
 }
 
+/** An argument as it's typed in a shell. A Windows path has its backslashes as they are. */
+const quoted = (arg: string) => {
+  if (/^[\w./:-]+$/.test(arg)) return arg;
+  return /^[A-Za-z]:\\/.test(arg) ? `"${arg}"` : `'${arg.replaceAll("'", "'\\''")}'`;
+};
+
 /** Claude Code, through its own `claude mcp`: its config holds much more than servers. */
 function claudeCode(stdio: { command: string; args: string[] }, which: Which, run: Run): Agent {
   /** The entry Claude Code uses for mockingbird, or undefined when there's none. */
@@ -227,16 +240,20 @@ function claudeCode(stdio: { command: string; args: string[] }, which: Which, ru
       out.match(new RegExp(`^ *${name}: *(.*?)\\s*$`, "m"))?.[1] ?? "";
     const command = field("Command");
     if (!command) return;
-    // `cmd /c <path> mcp` on Windows; the path can hold spaces.
+    // `cmd /c <path> mcp` on Windows. The path can hold spaces, so it ends at the first .cmd that
+    // ends a word. Written another way, it can't be told from here, so it isn't called gone.
     const viaCmd = /^cmd(\.exe)?$/i.test(command);
-    const [, path = "", rest = ""] =
-      (viaCmd && field("Args").match(/^\/c\s+"?(.*\.(?:cmd|bat|exe)|\S+?)"?(?:\s+(.*))?$/i)) || [];
+    const [, program, args = ""] = viaCmd
+      ? (field("Args").match(/^\/c\s+"?(.*?\.(?:cmd|bat|exe))"?(?:\s+(.*))?$/i) ?? [])
+      : ["", command, field("Args")];
     return {
       command,
-      args: viaCmd ? rest : field("Args"),
-      there: programThere(viaCmd ? path : command, which),
+      program,
+      args,
+      there: !program || programThere(program, which),
       scope: field("Scope").split(" ")[0]?.toLowerCase(),
-      env: /^ *Environment:/m.test(out),
+      // The heading is there for an entry with none too: `mcp add` saves an empty `env`.
+      env: /^ *Environment:\s*[^\s=]+=/m.test(out),
     };
   };
   // `mcp list` shows servers from `claude mcp add` and from plugins alike.
@@ -262,6 +279,7 @@ function claudeCode(stdio: { command: string; args: string[] }, which: Which, ru
     registered,
     register: () => {
       // `add` refuses a name that's taken. One of the user's and one of this folder's can both be there.
+      let folders = false;
       for (let entry = get(), n = 0; entry && n < 2; entry = get(), n++) {
         if (entry.there) return;
         const { scope } = entry;
@@ -276,21 +294,25 @@ function claudeCode(stdio: { command: string; args: string[] }, which: Which, ru
                 ? "It's in this folder's .mcp.json, which others may share"
                 : "It isn't one of your own";
           throw new Error(
-            `its mockingbird entry runs ${entry.command}, which is gone. ${why}, so it was left alone. ` +
+            `its mockingbird entry runs ${entry.program}, which is gone. ${why}, so it was left alone. ` +
               `Make it run ${JSON.stringify(stdio.command)} with args ${JSON.stringify(stdio.args)}${own ? ", and yours" : ""}.`,
           );
         }
         const r = run(["claude", "mcp", "remove", "--scope", scope, "mockingbird"]);
         if (r.code !== 0) throw new Error(`claude mcp remove failed: ${r.out.trim()}`);
+        folders ||= scope === "local";
       }
       const r = run(add);
       if (r.code !== 0) {
         // An old entry may be gone by now, so say how to put the new one in.
-        const typed = add.map((a) => (/^[\w./:-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");
+        const typed = add.map(quoted).join(" ");
         throw new Error(
           `claude mcp add failed: ${r.out.trim()}. To add it yourself, run: ${typed}`,
         );
       }
+      return folders
+        ? "its old entry was for this folder only, and the new one is for all your projects"
+        : undefined;
     },
   };
 }

@@ -66,8 +66,10 @@ function claudeCode(
     }
     if (argv[2] === "get") {
       if (!entry) return { code: 1, out: 'No MCP server found with name: "mockingbird".' };
-      const env = has.env ? "  Environment:\n    KEY=[REDACTED]\n" : "";
-      const out = `mockingbird:\n  Scope: ${SCOPES[scope]}\n  Status: ✘ Failed to connect\n  Type: stdio\n  Command: ${entry[0]}\n  Args: ${entry.slice(1).join(" ")}\n${env}`;
+      // The heading and the last line are always there, as Claude Code prints them.
+      const env = `  Environment:\n${has.env ? "    KEY=[REDACTED]\n" : ""}`;
+      const end = `\nTo remove this server, run: claude mcp remove "mockingbird" -s ${scope}\n`;
+      const out = `mockingbird:\n  Scope: ${SCOPES[scope]}\n  Status: ✘ Failed to connect\n  Type: stdio\n  Command: ${entry[0]}\n  Args: ${entry.slice(1).join(" ")}\n${env}${end}`;
       return { code: 0, out };
     }
     if (argv[2] === "remove") {
@@ -472,5 +474,79 @@ describe("agents", () => {
     const cursor = agents("mb", { home: h, which: none }).find((a) => a.name === "Cursor");
     expect(() => cursor?.register()).toThrow("starts with a byte order mark (BOM), so it was left");
     expect(readFileSync(file, "utf8")).toBe('\uFEFF{"mcpServers":{}}');
+  });
+
+  test("a Windows entry in Claude Code is only called gone when its path can be read", () => {
+    const h = home();
+    const spaced = join(h, "my tools");
+    mkdirSync(spaced);
+    const [there, away] = [join(h, "mockingbird.cmd"), join(spaced, "mockingbird.cmd")];
+    for (const file of [there, away]) writeFileSync(file, "");
+    for (const args of [
+      ["/c", there, "mcp"],
+      ["/c", away, "mcp"],
+      ["/c", `"${away}"`, "mcp"],
+      ["/c", there, "mcp", "--helper", "C:\\t\\h.exe"],
+      ["/c", `"${away}"`, "mcp", "--helper", "C:\\t\\h.exe"],
+      ["/d", "/c", there, "mcp"],
+      ["/c", "mockingbird", "mcp"],
+    ]) {
+      const user = ["cmd", ...args];
+      const claude = claudeCode(h, { user });
+      expect([args, claude.agent().registered]).toEqual([args, true]);
+      claude.agent().register();
+      expect(claude.servers).toEqual({ user });
+    }
+    for (const path of ["C:\\gone away\\mockingbird.cmd", '"C:\\gone away\\mockingbird.cmd"']) {
+      const claude = claudeCode(h, { user: ["cmd", "/c", path, "mcp"] });
+      expect([path, claude.agent().registered]).toEqual([path, false]);
+      claude.agent().register();
+      expect(claude.servers).toEqual({ user: [mbAt(h), "mcp"] });
+    }
+  });
+
+  test("a command with a variable in it is left alone everywhere", () => {
+    const h = home();
+    const vscode = "Library/Application Support/Code/User/mcp.json";
+    for (const command of [
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the agent fills it in
+      "${userHome}/bin/mockingbird",
+      "$HOME/bin/mockingbird",
+      "%USERPROFILE%\\mockingbird.cmd",
+    ]) {
+      const entry = { command, args: ["mcp"] };
+      const texts = {
+        ".cursor/mcp.json": JSON.stringify({ mcpServers: { mockingbird: entry } }),
+        ".gemini/settings.json": JSON.stringify({ mcpServers: { mockingbird: entry } }),
+        [vscode]: JSON.stringify({ servers: { mockingbird: entry } }),
+        ".codex/config.toml": `[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(command)}\nargs = ["mcp"]\n`,
+      };
+      for (const [file, text] of Object.entries(texts)) writeFileSync(join(h, file), text);
+      const found = agents(mbAt(h), { home: h, which: none });
+      expect(found.map((a) => a.registered)).toEqual([true, true, true, true]);
+      for (const a of found) a.register();
+      for (const [file, text] of Object.entries(texts))
+        expect(readFileSync(join(h, file), "utf8")).toBe(text);
+      expect(claudeCode(h, { user: [command, "mcp"] }).agent().registered).toBe(true);
+    }
+  });
+
+  test("setup says when one folder's entry becomes one for every project", () => {
+    const h = home();
+    const gone = ["/gone/mockingbird", "mcp"];
+    expect(claudeCode(h, { local: gone }).agent().register()).toContain("for all your projects");
+    expect(claudeCode(h, { user: gone }).agent().register()).toBeUndefined();
+  });
+
+  test("the command to type keeps a Windows path as it is", () => {
+    const run = (argv: string[]) => ({ code: argv[2] === "add" ? 1 : 0, out: "" });
+    const which = (n: string) => (n === "claude" ? "/bin/claude" : null);
+    const empty = mkdtempSync(join(tmpdir(), "mb-agents-"));
+    const typed = (command: string) => () =>
+      agents(command, { home: empty, which, run })[0]?.register();
+    expect(typed("C:\\My Tools\\mockingbird.cmd")).toThrow(
+      '-- cmd /c "C:\\My Tools\\mockingbird.cmd" mcp',
+    );
+    expect(typed("/a b/it's/mockingbird")).toThrow("-- '/a b/it'\\''s/mockingbird' mcp");
   });
 });
