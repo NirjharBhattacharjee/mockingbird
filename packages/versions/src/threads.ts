@@ -12,6 +12,7 @@ import { read } from "@mockingbird/timeline/changes";
 import { git, must, projectId, projectOf } from "./git.ts";
 import { copied, type Had, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { hidden, isLibrary, on } from "./holds.ts";
+import { copyKept } from "./kept.ts";
 import { link, unlinkLibrary } from "./links.ts";
 import { copyWhole, linkTo, openOwn } from "./own.ts";
 import { nameIn, plays, slashed } from "./plays.ts";
@@ -119,8 +120,8 @@ export function linkLibrary(dir: string, thread: string): void {
 export function bringShown(from: string, thread: string, isProject: boolean): void {
   const had: Had = {};
   const its = hadIn(from);
-  const names = must(thread, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean);
-  for (const { inside, what } of plays(thread, names, from)) {
+  const names = must(thread, ["ls-files", "-z", "*.json", "*.html"]).split("\0").filter(Boolean);
+  for (const { inside, what } of plays(thread, names, { at: from })) {
     const name = slashed(inside);
     if (what === "clip" || hidden(name)) continue;
     if (isLibrary(name) && !OWN.has(name.split("/")[0] ?? "")) continue;
@@ -195,6 +196,7 @@ export function newThread(dir: string, name: string, home: string, from?: string
   noteAlike(path, main, from ? hadIn(from) : {});
   // A thread's own files too big for a version come from that thread, before the project's.
   if (from && resolve(from) !== resolve(main)) bringShown(from, path, false);
+  if (from) copyKept(from, path);
   bringShown(main, path, true); // before the links, so a folder with a page's files in it is a real one
   linkLibrary(main, path);
   return path;

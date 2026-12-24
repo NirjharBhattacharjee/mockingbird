@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useWorkspace } from "@/lib/context";
 import { Confirm, failed } from "../confirm";
 import { chatName, NeedsYou } from "../side-chat";
+import { useStaying } from "../staying";
 
 const ROW = "rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -14,6 +15,7 @@ const ROW = "rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-
 export function RecentChats(props: { project: Project; open: (thread: string) => void }) {
   const w = useWorkspace();
   const [doomed, setDoomed] = useState<Thread>();
+  const staying = useStaying(doomed?.id, "delete");
   const chats = props.project.threads.filter((t) => t.side);
   return (
     <section aria-labelledby="recent-chats" className="mt-4 grid gap-0.5">
@@ -52,6 +54,8 @@ export function RecentChats(props: { project: Project; open: (thread: string) =>
         title={`Delete ${chatName(doomed, chats)}?`}
         action="Delete"
         danger
+        more={staying.list}
+        wait={!staying.asked}
         onConfirm={async () => (doomed ? failed(() => w.t.deleteThread(doomed.id)) : undefined)}
       >
         Its messages and its copy of the edit are deleted for good. The video and the other chats

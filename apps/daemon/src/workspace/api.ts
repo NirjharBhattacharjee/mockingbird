@@ -27,6 +27,7 @@ import { prefs } from "./prefs.ts";
 import { createProjectAsync, FOLDER_GONE, threadsHome, videos } from "./projects.ts";
 import { remove, renders } from "./renders.ts";
 import { type Context, plainText, Refuse, type Runs, sentence, titleOf } from "./runs.ts";
+import { staying } from "./stays.ts";
 import { upload } from "./upload.ts";
 import { discardUpload } from "./uploads.ts";
 import { video } from "./video.ts";
@@ -275,13 +276,14 @@ export function api(
         if (req.method === "GET" && url.pathname === "/api/agents") {
           return Response.json(await about.report());
         }
-        if (req.method === "GET" && url.pathname === "/api/lut") return lutOf(req, url);
+        if (req.method === "GET" && url.pathname === "/api/lut") return await lutOf(req, url);
         const seen = url.pathname.match(
-          /^\/api\/threads\/([^/]+)\/(video|still|source|tags|output|captions|colour|frame)$/,
+          /^\/api\/threads\/([^/]+)\/(video|still|source|tags|output|captions|colour|frame|stays)$/,
         );
         if (req.method === "GET" && seen) {
           const t = findThread(decodeURIComponent(seen[1] as string));
           if (seen[2] === "captions") return Response.json(await words(t, url));
+          if (seen[2] === "stays") return Response.json(staying(ctx, t, url));
           if (seen[2] === "frame")
             return await frame(ctx, t, ctx.servers.mockingbird, url, req.signal);
           return await side.get(t, seen[2] as string, req, url);

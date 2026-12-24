@@ -139,7 +139,7 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
  * decoded once, made 16-bit RGB with the YUV matrix and range the grade's
  * filter names, and scaled to half as wide again as the still: a narrower source
- * too, since that's the width `stillGrade` sizes the finishing for (#574).
+ * too, since that's the width `withGrade` sizes the finishing for (#574).
  * It's kept in its own folder, so each new grade of that moment runs only
  * the LUT and the scale, not the seek and the decode.
  */
@@ -193,7 +193,8 @@ async function lastFrame(real: string): Promise<number | undefined> {
  * through the filter `grade` if given, under `<home>/cache/stills/`. A time
  * past the last frame, as a trimmed end of footage with few frames a second
  * is (#568), gets the last frame, kept under t's key (#608). Undefined when ffmpeg isn't installed or
- * can't read it: the page then shows no picture.
+ * can't read it: the page then shows no picture. `by` is `grade` as the still's key has it, for
+ * a filter that names a file by chance (`withGrade`).
  */
 export async function still(
   home: string,
@@ -201,14 +202,16 @@ export async function still(
   t: number,
   w: number,
   grade?: string,
+  by = grade,
 ): Promise<string | undefined> {
-  const made = await stillAt(home, real, t, w, grade);
+  const made = await stillAt(home, real, t, w, grade, by);
   if (made || !Bun.which("ffmpeg")) return made;
   const end = await lastFrame(real);
-  const last = end !== undefined && end < t ? await stillAt(home, real, end, w, grade) : undefined;
+  const last =
+    end !== undefined && end < t ? await stillAt(home, real, end, w, grade, by) : undefined;
   if (!last) return;
   // Kept under t's own key too, so the next ask for t finds it and runs neither ffmpeg nor ffprobe.
-  const { file } = place(home, real, t, w, grade);
+  const { file } = place(home, real, t, w, by);
   const part = `${file}.${process.pid}.part`;
   copyFileSync(last, part);
   renameSync(part, file);
@@ -229,8 +232,9 @@ async function stillAt(
   t: number,
   w: number,
   grade?: string,
+  by?: string,
 ): Promise<string | undefined> {
-  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, grade);
+  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
   if (!grade) {
     const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(real);
     return make(key, folder, LIMIT, file, (part) => [

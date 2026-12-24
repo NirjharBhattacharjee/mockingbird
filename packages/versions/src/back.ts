@@ -3,7 +3,7 @@ import { readFileSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
 import { hadIn, isCopy, treeOf } from "./had.ts";
-import { fits, hidden, isEdit, isLibrary, jsons, linked, on } from "./holds.ts";
+import { fits, hidden, isEdit, isLibrary, linked, on, starts } from "./holds.ts";
 import { nameIn, plays } from "./plays.ts";
 import { runSync } from "./steps.ts";
 import { bringShown, threadDir } from "./threads.ts";
@@ -214,7 +214,7 @@ function asNow(top: string, id: string, time: number): string {
     const path = join(top, name);
     return !isEdit(name) && !hidden(name) && !over(name) && !!on(path) && !fits(path);
   });
-  const others = plays(top, jsons(top)).flatMap(({ inside, what, page }) => {
+  const others = plays(top, starts(top)).flatMap(({ inside, what, page }) => {
     const name = nameIn(top, inside);
     if ((!page && what !== "file") || held.has(name) || hidden(name) || isLibrary(name)) return [];
     return [name];

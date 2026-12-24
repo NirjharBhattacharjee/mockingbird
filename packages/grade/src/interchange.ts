@@ -71,6 +71,12 @@ export function readCube(text: string): ColourFn {
     throw new Error(
       "The .cube's DOMAIN_MIN and DOMAIN_MAX aren't three numbers each, min below max.",
     );
+  for (const [key, r] of [
+    ["LUT_1D_INPUT_RANGE", range1],
+    ["LUT_3D_INPUT_RANGE", range3],
+  ] as const)
+    if (r && !(r.length === 2 && r.every(Number.isFinite) && r[0] < r[1]))
+      throw new Error(`The .cube's ${key} isn't two numbers, the first below the second.`);
   const shaper = size1 >= 2 ? data.slice(0, size1) : undefined;
   const lut3: Lut | undefined =
     size3 >= 2
