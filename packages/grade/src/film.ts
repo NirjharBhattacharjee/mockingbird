@@ -12,6 +12,7 @@
  * closed loop through `gradePixel`.
  */
 import {
+  FILM_LIGHTS,
   type FilmLight,
   type FilmMood,
   filmChroma,
@@ -42,6 +43,7 @@ import { curveText, greyed, LIT, lift, toneAims, toneAt, toneCurve, WEIGH } from
 import { correction, FINISH_KEYS, GRADE_DEFAULTS, type Grade, type Samples } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 import { gradeAll } from "./solve.ts";
+import { median } from "./stats.ts";
 
 export { FILM_LIGHTS, FILM_MOODS, type FilmLight, type Mood } from "./film-aims.ts";
 /** What a grade is fitted to: a mood, or only the camera's faults put right. */
@@ -73,7 +75,7 @@ function start(s: Samples | Pixels, base: Grade, light: FilmLight, lean: number)
   const skin = pickFaces(rgb, px);
   const before = readFilm(rgb, px, skin);
   if (light === "white") before.light = readLight(rgb, px, true);
-  if (typeof light === "object") before.light = lightOf(gradeAll(light.white, from));
+  if (typeof light === "object") before.light = lightOf(gradeAll(spot(light.white), from));
   // A black and white picture has no light to read, and stays black and white.
   const tinted = clamp((before.chroma - 0.004) / 0.008, 0, 1);
   const took = whiteBalance(before, light, tinted * lean);
@@ -94,7 +96,7 @@ export function cameraGrade(
 ): FilmResult {
   const { px, from, skin, before, took, gain } = start(s, base, light, 0);
   const all = { ...from, ...gain, gainM: round(lift(before.q[6] as number)) };
-  const grade = own(px, skin, partOf(from, all, strength), base, "off", strength);
+  const grade = own(px, skin, partOf(from, all, strength), base, "off", strength, light);
   return { grade, before, after: readTones(gradeAll(px.rgb, grade), px, skin), took };
 }
 
@@ -167,7 +169,7 @@ export function filmGrade(
     g.saturation = round(clamp(g.saturation * more ** 0.8, 0.7, 1.5), 3);
   }
 
-  const grade = own(px, skin, partOf(from, g, strength), base, mood, strength);
+  const grade = own(px, skin, partOf(from, g, strength), base, mood, strength, light);
   return {
     ...{ grade, took, after: read(grade) },
     before: { ...before, skin: readSkin(rgb, skin) },
@@ -190,10 +192,11 @@ export function forPeople(
 ): Grade {
   const px = "n" in s ? s : pixels(s);
   const skin = pickFaces(gradeAll(px.rgb, kept(base)), px);
-  return own(px, skin, { ...shared, ...finishing(base) }, base, film, strength, edges);
+  const grade = { ...shared, ...finishing(base) };
+  return own(px, skin, grade, base, film, strength, saidOf(shared)?.light, edges);
 }
 
-/** `grade` with what's one shot's own in it, and the mark of the fit that made it (`filmOf`). */
+/** `grade` with what's one shot's own in it, and the mark of the fit that made it (`saidOf`). */
 function own(
   px: Pixels,
   skin: Skin,
@@ -201,6 +204,7 @@ function own(
   base: Grade,
   film: Film,
   strength: number,
+  light: FilmLight = "auto",
   edges = true,
 ): Grade {
   const out = { ...grade, warp: "" };
@@ -217,7 +221,9 @@ function own(
     const down = vignetteOf(skin.faces, MOODS[film], strength * (1 - burnt(rgb, px.n)));
     if (mine && edges && down.vignette) Object.assign(out, down);
   }
-  out.fitted = [film, round(strength, 3), mine ? drawn(out) : "-", sum(out)].join(" ");
+  const lamp =
+    typeof light === "object" ? [spot(light.white).join()] : light === "auto" ? [] : [light];
+  out.fitted = [film, round(strength, 3), mine ? drawn(out) : "-", sum(out), ...lamp].join(" ");
   return out;
 }
 
@@ -249,18 +255,39 @@ function sum(g: Grade): string {
   return (h >>> 0).toString(36);
 }
 
+/** The one colour of `rgb`, some pixels of something white: short enough to keep in a mark. */
+const spot = (rgb: ArrayLike<number>): V3 =>
+  [0, 1, 2].map((k) =>
+    round(
+      median(Float64Array.from({ length: rgb.length / 3 }, (_, i) => rgb[i * 3 + k] as number)),
+    ),
+  ) as V3;
+
+export type Said = { film: Film; strength: number; light?: FilmLight };
+
 /**
- * The film `g` was fitted to and how much of it, off the mark a fit leaves:
- * the film, the strength, the vignette it drew ("-" when somebody's own was
- * left) and a sum of the rest. So the next fit knows its own work, which it
- * may do again, from what a person has made, or changed the colour of since:
- * nothing back for those.
+ * What the last fit of `g` was asked for, off the mark it left: the film, the
+ * strength, the vignette it drew ("-" when somebody's own was left), a sum of
+ * the rest, and what somebody said of the light: `white`, `keep`, or the
+ * colour of something white as the camera has it. It's there after a person
+ * has changed the grade too: what they said of the clip still holds.
  */
-export function filmOf(g: Grade): { film: Film; strength: number } | undefined {
-  const [film = "", strength, , was] = g.fitted.split(" ");
-  if ((film === "off" || Object.hasOwn(MOODS, film)) && was === sum(g))
-    return { film: film as Film, strength: Number(strength) };
+export function saidOf(g: Grade): Said | undefined {
+  const [film = "", strength, , , lamp = ""] = g.fitted.split(" ");
+  if (film !== "off" && !Object.hasOwn(MOODS, film)) return;
+  const said = { film: film as Film, strength: clamp(Number(strength) || 0, 0, 1) };
+  if ((FILM_LIGHTS as readonly string[]).includes(lamp)) return { ...said, light: lamp as "white" };
+  const white = lamp.split(",").map(Number);
+  return white.length === 3 && white.every(Number.isFinite) ? { ...said, light: { white } } : said;
 }
+
+/**
+ * `saidOf` a grade that's still as a fit left it. So the next fit knows its
+ * own work, which it may do again, from what a person has made, or changed the
+ * colour of since: nothing back for those.
+ */
+export const filmOf = (g: Grade): Said | undefined =>
+  g.fitted.split(" ")[3] === sum(g) ? saidOf(g) : undefined;
 
 /** What a film grade keeps of the grade a clip has: its input, exposure, temperature, tint and finishing. */
 const kept = (base: Grade): Grade => ({ ...correction(base), ...finishing(base) });

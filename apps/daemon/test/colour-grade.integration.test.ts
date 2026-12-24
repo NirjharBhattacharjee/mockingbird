@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FaceFinder } from "@mockingbird/matte/faces";
 import { cancellable } from "@mockingbird/motion/children";
 import { initProject, walk } from "@mockingbird/versions";
 import { drawnFace, H, W } from "../../../packages/matte/test/drawn-face.ts";
@@ -105,6 +106,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     rmSync(dir, { recursive: true, force: true });
   });
 
+  // First, while nothing has loaded the model.
+  test("with the face model gone it still grades, and says so", async () => {
+    const file = projectOf("faceless", [{ path: room }]);
+    const load = spyOn(FaceFinder, "load").mockRejectedValue(new Error("no such file"));
+    try {
+      const r = await grade({ project: file });
+      expect(r).toMatchObject({
+        saved: file,
+        face_model: expect.stringContaining("skin's colour"),
+      });
+      expect(await grade({ project: file, film: "all" })).toHaveProperty("face_model");
+      expect(await grade({ clip: { path: room, from: 0, to: 1 } })).toHaveProperty("face_model");
+    } finally {
+      load.mockRestore();
+    }
+    expect(await grade({ project: file })).not.toHaveProperty("face_model");
+  }, 60_000);
+
   test("every film side by side saves nothing", async () => {
     const was = readFileSync(project, "utf8");
     const r = await grade({ project, film: "all", clips: [ids[1]] });
@@ -150,6 +169,73 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     expect(of(project, b)?.gainB).toBeGreaterThan(was?.gainB as number);
     expect(of(project, a)).toHaveProperty("curve");
     await expect(grade({ project, clips: ["c99"] })).rejects.toThrow("No clip c99");
+  }, 60_000);
+
+  test("what was said of a clip's light holds for every later run, until something else is said", async () => {
+    const file = projectOf("light", [{ path: warm }, { path: room }]);
+    const blue = () => (of(file, "c1")?.gainB as number | undefined) ?? 1;
+    const both = () => [of(file, "c1"), of(file, "c2")];
+    await grade({ project: file });
+    const auto = blue();
+    const point = { white: { x: 0.8, y: 0.8 } };
+    for (const said of [{ light: "white" }, point, { light: "keep" }]) {
+      const [one] = (await grade({ project: file, clips: ["c1"], ...said })).scenes;
+      const [was, gain] = [both(), blue()];
+      if (said.light === "keep") expect(gain).toBe(1);
+      else expect(gain).toBeGreaterThan(auto + 0.05);
+      // The whole project again, then the clip at another strength, in another film, and after a change by hand.
+      const [again] = (await grade({ project: file })).scenes;
+      expect(both()).toEqual(was);
+      expect(again).toEqual(one);
+      await grade({ project: file, clips: ["c1"], strength: 0.5 });
+      expect(blue()).toBeCloseTo(1 + (gain - 1) / 2, 2);
+      const mine = { ...(of(file, "c1") as Effect), contrast: 1.2 };
+      await edit(file, [{ op: "set", id: "c1", effects: [mine] }]);
+      await grade({ project: file, clips: ["c1"], strength: 1 });
+      expect(of(file, "c1")).toEqual(was[0] as Effect);
+      // The same clip in no project, from the grade it has.
+      const clip = { path: warm, from: 0, to: 1 };
+      const alone = await grade({ clip, base: of(file, "c1"), strength: 0.5 });
+      expect(alone.effect.gainB ?? 1).toBeCloseTo(1 + (gain - 1) / 2, 2);
+    }
+    await grade({ project: file, clips: ["c1"], light: "auto" });
+    expect(blue()).toBe(auto);
+  }, 60_000);
+
+  test("another film is as strong as the one before it", async () => {
+    const file = projectOf("strength", [{ path: warm }]);
+    await grade({ project: file, strength: 0.4 });
+    const { scenes } = await grade({ project: file, film: "moody" });
+    expect(scenes[0]).toMatchObject({ film: "moody", strength: 0.4 });
+    const full = await grade({ project: file, film: "natural", strength: 1 });
+    expect(full.scenes[0]).not.toHaveProperty("strength");
+  }, 60_000);
+
+  test("a clip that holds two scenes is said to, however long it is", async () => {
+    // Two minutes that cut at 60 s: a keyframe at the cut, none near it, and none but the first.
+    for (const keys of [
+      [],
+      ["-sc_threshold", "0", "-g", "77"],
+      ["-sc_threshold", "0", "-g", "9999"],
+    ]) {
+      const file = join(dir, "long.mp4");
+      const half = (c: string) => [
+        "-f",
+        "lavfi",
+        "-i",
+        `${wall.replaceAll("E0E0E0", c)}s=320x180:r=10:d=60`,
+      ];
+      ffmpeg(
+        ...[...half("E0E0E0"), ...half("605040")],
+        ...["-filter_complex", `[1]hflip,vflip[b];[0][b]concat,${noise},format=yuv420p`],
+        ...["-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", ...keys, file],
+      );
+      const long = projectOf("long", [{ path: file, to: 120 }]);
+      const [scene] = (await grade({ project: long })).scenes;
+      expect(scene.doubts.join()).toContain("c1 cuts to another picture at 60 s of its file, and");
+      const one = projectOf("long", [{ path: file, to: 59.5 }]);
+      expect(JSON.stringify(await grade({ project: one }))).not.toContain("cuts to another");
+    }
   }, 60_000);
 
   test("a face in shade gets a window of light that follows it, and one more replaces it", async () => {
@@ -216,6 +302,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     expect(effects(file, "c1")).toEqual(own);
     expect(effects(file, "c2").map((e) => e.name)).toEqual(["grade", "denoise"]);
     expect(read(file).clips[1].to).toBe(0.5);
+    // A window is timed from the clip's start, so one that was trimmed gets none.
+    const cut = projectOf("trim", [{ path: room, to: 3 }]);
+    const late = await grade({ project: cut, clips: ["c1"], light: "white" }, () => {
+      const p = read(cut);
+      p.clips[0].from = 1;
+      writeFileSync(cut, JSON.stringify(p));
+    });
+    expect(late).toMatchObject({
+      saved: null,
+      left_alone: { c1: expect.stringContaining("start") },
+    });
     // A grade changed by hand is somebody's own from then on.
     const mine = { ...(of(file, "c2") as Effect), contrast: 1.2 };
     await edit(file, [{ op: "set", id: "c2", effects: [mine] }]);

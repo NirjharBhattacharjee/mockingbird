@@ -2,7 +2,15 @@
 import { describe, expect, test } from "bun:test";
 import { gradePixel } from "../src/bake.ts";
 import { displayToOklab, luma, toLch } from "../src/colour.ts";
-import { cameraGrade, type Film, filmGrade, filmOf, forPeople, relight } from "../src/film.ts";
+import {
+  cameraGrade,
+  type Film,
+  filmGrade,
+  filmOf,
+  forPeople,
+  relight,
+  saidOf,
+} from "../src/film.ts";
 import { skinWarp, whiteBalance } from "../src/film-aims.ts";
 import { checkGrade, GRADE_DEFAULTS, type Grade, type Samples } from "../src/index.ts";
 import type { V3 } from "../src/inputs.ts";
@@ -190,6 +198,37 @@ describe("whose a grade is", () => {
     }
     expect(filmOf(GRADE_DEFAULTS)).toBeUndefined();
     expect(filmOf({ ...GRADE_DEFAULTS, saturation: 1.2, gainR: 1.1 })).toBeUndefined();
+  });
+
+  test("the mark keeps what was said of the light, whoever changed the colour since", () => {
+    const paper = Float32Array.from({ length: 90 }, (_, i) => [0.9, 0.85123, 0.7][i % 3] as number);
+    const lights = [
+      ["white", "white"],
+      ["keep", "keep"],
+      [{ white: paper }, { white: [0.9, 0.8512, 0.7] }],
+    ] as const;
+    for (const [light, kept] of lights)
+      for (const film of ["warm", "off"] as const) {
+        const { grade } =
+          film === "off"
+            ? cameraGrade(shot, GRADE_DEFAULTS, 0.6, light)
+            : filmGrade(shot, GRADE_DEFAULTS, film, 0.6, light);
+        expect(checkGrade(grade)).toEqual({ ok: true, grade });
+        expect(filmOf(grade)).toEqual({ film, strength: 0.6, light: kept });
+        expect(saidOf(forPeople(shot, grade, GRADE_DEFAULTS, film, 0.6))?.light).toEqual(kept);
+        const own = { ...grade, saturation: 1.3 };
+        expect(filmOf(own)).toBeUndefined();
+        expect(saidOf(own)).toEqual({ film, strength: 0.6, light: kept });
+        // Read back off the mark, it's the same light.
+        const again =
+          film === "off"
+            ? cameraGrade(shot, grade, 0.6, saidOf(grade)?.light)
+            : filmGrade(shot, grade, film, 0.6, saidOf(grade)?.light);
+        expect(again.grade).toEqual(grade);
+      }
+    expect(saidOf(fit(GRADE_DEFAULTS, "warm"))).not.toHaveProperty("light");
+    for (const fitted of ["", "sepia 1 - x", "- - - - white"])
+      expect(saidOf({ ...GRADE_DEFAULTS, fitted })).toBeUndefined();
   });
 
   test("the vignette a fit drew follows the next fit, and one somebody set, moved or took off stays", () => {

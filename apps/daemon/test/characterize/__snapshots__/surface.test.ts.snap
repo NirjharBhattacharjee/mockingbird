@@ -867,7 +867,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "string",
         },
         "light": {
-          "description": "What the light's colour is, which only somebody who sees the picture can say. \`auto\` (default): takes out a little, a fifth of it at most. \`white\`: the camera was set wrong, so most of it goes. \`keep\`: a lamp, a sunset, a neon sign, so none does",
+          "description": "What the light's colour is, which only somebody who sees the picture can say. Default: what was last said of the clip, here or with \`white\`, or \`auto\`. \`auto\`: takes out a little, a fifth of it at most. \`white\`: the camera was set wrong, so most of it goes. \`keep\`: a lamp, a sunset, a neon sign, so none does",
           "enum": [
             "auto",
             "white",

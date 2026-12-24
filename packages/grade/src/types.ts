@@ -24,6 +24,8 @@ export type Samples = {
   cut?: { x: number; y: number; w: number; h: number };
   /** Where one picture cuts to another between them, in seconds of the file, when that was asked for. */
   cuts?: number[];
+  /** The moment each frame is really from, in seconds of the file, when that isn't the middle of its share of the stretch. */
+  at?: number[];
 };
 
 /** A face in frame `frame`: its box from the frame's top left, in shares of its width and height. */

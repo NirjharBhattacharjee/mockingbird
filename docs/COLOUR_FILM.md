@@ -36,6 +36,12 @@ Three kinds of evidence, each for what it can show:
    temperature and tint. YuNet finds the faces. Screens, slides and drawings
    are left alone, and so is a grade somebody made or changed by hand: a fit
    signs its work in `fitted`, and anything it didn't sign isn't its own.
+   A clip that cuts to another picture is reported with the times, since one
+   grade can't suit both. In a long clip only the keyframes are read, and
+   every frame just where two of them differ (`cutsBetween`): 1 to 3 s more
+   for two or three minutes of 1080p, 8 s for two minutes of 4K at 60 fps
+   from a phone. It stops at 20 cuts. A shot that starts and ends between two
+   keyframes is missed.
 2. **Share.** Cuts from one take, in the same light (`sameLight`), get one
    curve and one balance, so a jump cut doesn't show.
 3. **Light** (`whiteBalance`). The light is where the warmth and green of the
@@ -43,7 +49,9 @@ Three kinds of evidence, each for what it can show:
    blue out turns it grey. `auto` takes out half of the likeliest cast, no
    more than 0.225 stops of warmth. Whoever can see the picture settles the
    rest: `light: "white"`, `light: "keep"`, or `white`, a spot on something
-   white.
+   white. The mark in `fitted` keeps what they said, with the film and the
+   strength, so the next grade of that clip holds to it until somebody says
+   something else. A spot is kept as its colour.
 4. **Tone** (`toneAims`, `toneCurve`). One smooth S of four numbers, because a
    curve through many points runs on each channel and turned a red chair
    green. Blacks go down and never up. A dim picture's middle gets some

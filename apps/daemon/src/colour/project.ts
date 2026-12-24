@@ -21,7 +21,15 @@ import { even, probe } from "../inspect/probe.ts";
 import { editProject } from "../project/edit.ts";
 import { editInThread } from "../project/thread.ts";
 import { frame } from "../render/camera.ts";
-import { type Ask, effect, type Graded, gradeAll, type Progress, seeAll } from "./grade.ts";
+import {
+  type Ask,
+  effect,
+  faceless,
+  type Graded,
+  gradeAll,
+  type Progress,
+  seeAll,
+} from "./grade.ts";
 import { NUMBERS, sceneWords } from "./report.ts";
 import { alike, type Seen, type Shot } from "./see.ts";
 import { sheets } from "./sheet.ts";
@@ -156,6 +164,7 @@ async function everyFilm(seen: Seen[], how: Omit<Ask, "film">, before: (id: stri
     sheets: await sheets(rows),
     columns: ["before", ...FILM_MOODS],
     rows: Object.fromEntries(rows.map((r, i) => [i + 1, r.shot.id])),
+    ...(await faceless()),
   };
 }
 
@@ -195,9 +204,8 @@ export async function gradeFile(
     effect: after[0],
     ...(light ? { window: light.effect ?? null, relit: light.said } : {}),
     sheets: await sheets([{ shot, looks: [before, after] }]),
-    ...(scene
-      ? { film: scene.film, numbers: NUMBERS, ...sceneWords(scene, { ...how, relight }) }
-      : {}),
+    ...(await faceless()),
+    ...(scene ? { film: scene.film, numbers: NUMBERS, ...sceneWords(scene, relight) } : {}),
   };
 }
 
@@ -279,6 +287,7 @@ export async function gradeProject(
   return {
     saved: saved ? file : null,
     sheets: drew,
+    ...(await faceless()),
     ...(again ? { numbers: NUMBERS } : { pairs: which(0) }),
     ...(light.size
       ? { relit: Object.fromEntries([...light].map(([id, { said }]) => [id, said])) }
@@ -287,7 +296,7 @@ export async function gradeProject(
       ? {
           scenes: scenes.map((scene, i) => ({
             ...{ pairs: which(i), film: scene.film },
-            ...sceneWords(scene, { ...how, relight }),
+            ...sceneWords(scene, relight),
           })),
         }
       : {}),
@@ -309,12 +318,17 @@ async function saveOver(
 ): Promise<boolean> {
   const { project } = load(file);
   const colour = (c?: Item) => JSON.stringify([c?.path, c?.effects?.filter(tints) ?? []]);
+  // A window is timed from where the clip starts in its file.
+  const starts = new Map([
+    ...project.clips.map((c) => [c.id, c.from] as const),
+    ...project.inserts.map((i) => [i.id, i.trimmed ?? 0] as const),
+  ]);
   const ops = graded.flatMap((s) => {
     const now: Item | undefined = [...project.clips, ...project.inserts].find((c) => c.id === s.id);
-    if (now && colour(now) === colour(items.get(s.id)))
+    if (now && colour(now) === colour(items.get(s.id)) && starts.get(s.id) === s.from)
       return [{ op: "set", id: s.id, effects: next(s, now.effects ?? []) }];
     left[s.id] = now
-      ? "its colour was changed while this ran, and that was kept"
+      ? "its colour or its start was changed while this ran, and that was kept: grade it again"
       : "it was taken out while this ran";
     return [];
   });

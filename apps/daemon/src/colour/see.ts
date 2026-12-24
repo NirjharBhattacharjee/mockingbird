@@ -98,7 +98,7 @@ export async function see(shot: Shot, faces?: FaceFinder): Promise<Seen | undefi
   return {
     ...shot,
     // A still picture has only the one moment.
-    ...{ px, size, at: info.seconds > 0.1 ? from + (best + 0.5) * every : 0 },
+    ...{ px, size, at: info.seconds > 0.1 ? (s.at?.[best] ?? from + (best + 0.5) * every) : 0 },
     small: shrunk(s, best),
     ...{ frames: s.shots.length, every, cuts: s.cuts ?? [] },
     drawn: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya\d)/.test(info.pix) || isDrawn(s),

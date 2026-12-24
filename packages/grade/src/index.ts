@@ -284,7 +284,7 @@ export function checkGrade(raw: unknown): GradeCheck {
       const why = typeof value === "string" ? warpError(value) : "must be a string";
       if (why) return fail(`warp: ${why}`);
     } else if (key === "fitted") {
-      if (typeof value !== "string" || value.length > 64)
+      if (typeof value !== "string" || value.length > 96)
         return fail("fitted is a mark, not a setting: leave it out");
     } else return fail(`${key} isn't a grade setting`);
     grade[key] = value;

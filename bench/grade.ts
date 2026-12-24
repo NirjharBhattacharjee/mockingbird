@@ -275,6 +275,9 @@ if (!names.length) {
     });
     console.log(`| ${fault} | ${mean.join(" | ")} |`);
   }
+  console.log(
+    "\nThis is how much nearer the whole picture comes, and a grade's contrast and colour make what's left of a fault count for more. So light \"white\" reads far lower here than the 61 to 95% of a cast it takes off a grey surface, on 40 videos (plugin/skills/color-grade/SKILL.md).",
+  );
 }
 for (const w of wrong) console.error(`\nFAILED: ${w}.`);
 process.exit(wrong.length ? 1 : 0);

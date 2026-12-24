@@ -28,7 +28,9 @@ the tools, what they do to a picture, and what finished films measure at.
    are its own. A clip's `input`, exposure, temperature, tint and finishing
    are kept. `left_alone` lists what it didn't touch, and why: screens,
    slides, drawings, motion pages, inserts keyed or blended over the cut, and
-   any clip whose grade somebody made or changed by hand.
+   any clip whose grade somebody made or changed by hand. Look for dashboards
+   and colourful title pages: with many colours in them they aren't recognised
+   as drawings, and get graded. Put their colours back with `edit`'s `set`.
 3. **Open every file in `sheets`.** Each numbered pair is a clip before and
    after, with its framing and its colour effects as the render draws them.
    Blur, captions and other effects aren't drawn. `scenes[].pairs` says which
@@ -52,6 +54,10 @@ project: `{clip: {path, from, to}}` returns its `effect` and saves nothing.
 | Right, but too much | `strength: 0.6` to `0.8` | goes back toward the camera's picture |
 | Night that came out as day | `strength: 0.5`, or `film: "moody"` | keeps it dark |
 | Day, and still too dark | put `exposure` 0.5 to 1.5 in the clip's `grade` first (section 4), then grade it again | builds on it; left alone it lifts a dark picture by a third or less, since it could be night |
+
+A clip remembers what you said of its light, its `film` and its `strength`,
+and every later `color_grade` holds to it, even after a change by hand. Say
+something else to change it: `light: "auto"` forgets a `white` or a `keep`.
 
 Left on `auto`, `color_grade` takes out only part of what looks like a cast,
 because most cameras are nearly right and most coloured light is there on

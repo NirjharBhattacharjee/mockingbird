@@ -10,10 +10,11 @@ import {
   cameraGrade,
   FILM_MOODS,
   type Film,
+  type FilmLight,
   type FilmResult,
   filmGrade,
-  filmOf,
   forPeople,
+  saidOf,
 } from "@mockingbird/grade/film";
 import { pool, sameLight } from "@mockingbird/grade/film-read";
 import { FaceFinder } from "@mockingbird/matte/faces";
@@ -25,7 +26,7 @@ import { patch, type Seen, type Shot, see } from "./see.ts";
 export const FILMS = [...FILM_MOODS, "off"] as const;
 
 export type Ask = {
-  /** Left out, a shot keeps the film it has, and how much of it: `natural` when it has none. */
+  /** Each one left out stays what a shot was last graded for: at first `natural`, all of it, in `auto` light. */
   film?: Film;
   strength?: number;
   light?: "auto" | "white" | "keep";
@@ -37,7 +38,12 @@ export type Ask = {
 export type Progress = (done: number, total: number, message?: string) => void;
 export type Graded = Seen & { grade: Grade };
 /** Clips of one take, which share a grade, how much of it they got, and what it measured. */
-export type Scene = Omit<FilmResult, "grade"> & { film: Film; strength: number; shots: Graded[] };
+export type Scene = Omit<FilmResult, "grade"> & {
+  film: Film;
+  strength: number;
+  light: FilmLight;
+  shots: Graded[];
+};
 
 /** One for the process, loaded when it's first needed. It holds about 75 MB. */
 let finder: Promise<FaceFinder | undefined> | undefined;
@@ -49,6 +55,15 @@ function faceFinder() {
   });
   return finder;
 }
+
+/** What a reply says when the face model can't be loaded, and nothing when it can. */
+export const faceless = async () =>
+  (await faceFinder())
+    ? {}
+    : {
+        face_model:
+          "The face model couldn't be loaded, so people were found by skin's colour alone and `relight` can't work: look at them closely. Reinstalling mockingbird puts it back.",
+      };
 
 /** Reads `shots`, three at a time, telling `progress` as they come. One that can't be read is left out, and `lost` hears why. */
 export async function seeAll(
@@ -76,11 +91,13 @@ export async function seeAll(
 /** Grades `seen`, a take at a time, in the order the takes first appear. */
 export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
   /** What a shot is graded for and from: two that differ in it share nothing. */
+  const spot = ask.white && { white: await whiteAt(seen, ask.white) };
   const how = ({ base }: Seen) => {
-    const was = ask.film ? undefined : filmOf(base);
+    const was = saidOf(base);
     return {
       film: ask.film ?? was?.film ?? "natural",
       strength: ask.strength ?? was?.strength ?? 1,
+      light: spot ?? ask.light ?? was?.light ?? "auto",
       from: correction(base),
     };
   };
@@ -93,18 +110,17 @@ export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
     if (scene) scene.push(x);
     else scenes.push([x]);
   }
-  const light = ask.white ? { white: await whiteAt(seen, ask.white) } : ask.light;
   const out: Scene[] = [];
   for (const shots of scenes) {
     const px = pool(shots.map((x) => x.px));
     const { base } = shots[0] as Seen;
-    const { film, strength } = how(shots[0] as Seen);
+    const { film, strength, light } = how(shots[0] as Seen);
     const { grade, ...r } =
       film === "off"
         ? cameraGrade(px, base, strength, light)
         : filmGrade(px, base, film, strength, light);
     out.push({
-      ...{ ...r, film, strength },
+      ...{ ...r, film, strength, light },
       shots: shots.map((x) => ({
         ...x,
         grade: forPeople(x.px, grade, x.base, film, strength, !x.split),
@@ -119,7 +135,7 @@ export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
 async function whiteAt(seen: Seen[], { clip, x, y, at }: NonNullable<Ask["white"]>) {
   const shot = clip === undefined ? seen[0] : seen.find((s) => s.id === clip);
   if (!shot) throw new Error(`white.clip is ${clip}, which isn't one of the clips being graded.`);
-  return patch(shot, { x, y, at: at ?? shot.at });
+  return Array.from(await patch(shot, { x, y, at: at ?? shot.at }));
 }
 
 /** `grade` as an effect: what isn't at its default. */

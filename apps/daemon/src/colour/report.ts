@@ -2,7 +2,8 @@
 import { type Metrics, ZONES } from "@mockingbird/grade";
 import type { Tones } from "@mockingbird/grade/film-read";
 import { footageWords } from "@mockingbird/grade/footage";
-import type { Ask, Scene } from "./grade.ts";
+import { MANY } from "../inspect/samples.ts";
+import type { Scene } from "./grade.ts";
 
 /** A delta of Oklab a, b or L as "0.02 redder", or nothing when it's under 0.005. */
 const by = (v: number, plus: string, minus: string) =>
@@ -43,19 +44,27 @@ const tint = (l: { warm: number; green: number }) =>
 export const NUMBERS =
   "before > after. light: read off what's bright and plain, and what was taken out. tone: luma's 5th, 50th and 95th percentiles. colour: chroma's 95th. faces: hue, chroma and luma (finished films: 41 to 58°, 0.03 to 0.09)";
 
-/** What a scene's grade measured and did (docs/COLOUR_FILM.md). */
-export function sceneWords(whole: Scene, ask: Ask & { relight?: number }) {
+/** What a scene's grade measured and did (docs/COLOUR_FILM.md). `relight` is what was asked for. */
+export function sceneWords(whole: Scene, relight?: number) {
   const { before, after, strength } = whole;
   const took = { warm: strength * whole.took.warm, green: strength * whole.took.green };
   const scene = { ...whole, took };
   const both = (f: (r: Tones) => string) => `${f(before)} > ${f(after)}`;
-  const doubts = doubtsOf(scene, ask);
+  const doubts = doubtsOf(scene, relight);
+  // It holds for the next grade too, so whoever reads this can take it back.
+  const said =
+    typeof whole.light === "object"
+      ? " (`white`, off the point given)"
+      : whole.light === "auto"
+        ? ""
+        : ` (\`light: "${whole.light}"\`)`;
   return {
     ...(strength === 1 ? {} : { strength }),
-    light:
+    light: `${
       before.light.sure < 0.2
         ? "nothing bright and plain enough to read it off, so it stays as it came: `white` if it's wrong"
-        : `${tint(before.light) || "neutral"}; took out ${tint(took) || "nothing"}`,
+        : `${tint(before.light) || "neutral"}; took out ${tint(took) || "nothing"}`
+    }${said}`,
     tone: both((r) => [1, 3, 5].map((i) => (r.q[i] as number).toFixed(2)).join(" ")),
     colour: both((r) => r.chroma.toFixed(3)),
     ...(before.skin?.face && after.skin
@@ -72,10 +81,7 @@ export function sceneWords(whole: Scene, ask: Ask & { relight?: number }) {
 }
 
 /** What only somebody who sees the picture can settle, and what to do about it. */
-function doubtsOf(
-  { before, after, took, shots }: Scene,
-  { light = "auto", white, relight }: Parameters<typeof sceneWords>[1],
-): string[] {
+function doubtsOf({ before, after, took, shots, light }: Scene, relight?: number): string[] {
   const out: string[] = [];
   const [was, is] = [before.q[6] as number, after.q[6] as number];
   // All but black: there's nothing to doubt.
@@ -83,17 +89,19 @@ function doubtsOf(
   const left = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
   const tinted =
     before.light.sure > 0.2 && (Math.abs(left.warm) > 0.35 || Math.abs(left.green) > 0.15);
-  if (tinted && light === "auto" && !white)
+  if (tinted && light === "auto")
     out.push(
       `The light reads ${tint(before.light)}, and ${tint(left)} is still there: more often than not that's the place (a lamp, a low sun, sand, a hazy sky, a wall of one colour). If the camera was set wrong and white things look tinted, grade these clips again with light "white", or better with \`white\` on something in the picture that should be white or grey.`,
     );
-  if (tinted && light === "white" && !white)
+  if (tinted && light === "white")
     out.push(
       `The light reads ${tint(before.light)}, and ${tint(left)} is still there: light "white" goes only so far on what it reads by itself. \`white\` on something in the picture that should be white or grey takes out all of it.`,
     );
   for (const { id, cuts } of shots.filter((s) => s.cuts.length)) {
     const at = cuts.slice(0, 5).map((c) => Number(c.toFixed(2)));
-    const more = cuts.length > at.length ? ` and ${cuts.length - at.length} more times` : "";
+    const least = cuts.length < MANY ? "" : "at least ";
+    const more =
+      cuts.length > at.length ? ` and ${least}${cuts.length - at.length} more times` : "";
     out.push(
       `${id} cuts to another picture at ${at.join(", ")} s of its file${more}, and one grade can't suit them all. Split it there (\`edit\`'s {op:"split", id, at}) and grade again.`,
     );

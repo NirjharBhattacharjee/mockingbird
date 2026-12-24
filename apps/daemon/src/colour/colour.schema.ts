@@ -42,7 +42,7 @@ export const INPUT = {
         type: "string",
         enum: [...FILM_LIGHTS],
         description:
-          "What the light's colour is, which only somebody who sees the picture can say. `auto` (default): takes out a little, a fifth of it at most. `white`: the camera was set wrong, so most of it goes. `keep`: a lamp, a sunset, a neon sign, so none does",
+          "What the light's colour is, which only somebody who sees the picture can say. Default: what was last said of the clip, here or with `white`, or `auto`. `auto`: takes out a little, a fifth of it at most. `white`: the camera was set wrong, so most of it goes. `keep`: a lamp, a sunset, a neon sign, so none does",
       },
       white: {
         type: "object",
