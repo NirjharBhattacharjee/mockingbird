@@ -11,7 +11,7 @@ import type { Grid } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
-import { CLIPS_PER_PASS, sameSound } from "./batch.ts";
+import { asOneClip, CLIPS_PER_PASS, sameSound, together } from "./batch.ts";
 import { frameAt, seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { renderGraph } from "./graph.ts";
@@ -19,7 +19,7 @@ import { level, levelledNote, speechGain } from "./loudness.ts";
 import { misfit } from "./misfit.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { outputFor } from "./output.ts";
-import { inPieces } from "./pieces.ts";
+import { pieceRuns } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
 import { ffmpeg, graphFile } from "./run.ts";
@@ -40,9 +40,9 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  * so an edit renders again only the segments it touches. The segments are
  * joined without encoding again, then the sounds are mixed and levelled over
  * the whole video. Undefined, having made nothing, if the captions or texts
- * can't be drawn as pictures here, a segment would open more clips than one
- * ffmpeg can (#901), or one comes out the wrong length: render's own way
- * handles those.
+ * can't be drawn as pictures here, or a segment comes out the wrong length:
+ * render's own way handles those. A segment of more clips than one ffmpeg
+ * should open, all under one layer, has them joined in batches first (#901).
  */
 export async function segmented(
   path: string,
@@ -103,13 +103,14 @@ export async function segmented(
       reached = Math.max(reached, f);
       given(reached);
     });
-  // A segment never cuts through an insert or an adjustment layer. One over the whole of a long
-  // cut makes a segment of all of it, so its clips aren't cut in pieces, each an input more, if
-  // that's too many. If the clips alone are, render joins them in batches (#901).
-  const [clips, runs] = [inPieces(whole, fps, grid ?? (() => undefined)), whole]
-    .map((cs) => [cs, segments(cs, [...inserts, ...adjust], fps)] as const)
-    .find(([, rs]) => rs.every(([a, b]) => b - a <= CLIPS_PER_PASS)) ?? [whole];
-  if (!runs) return undefined;
+  // A segment never cuts through an insert or an adjustment layer.
+  const runs = pieceRuns(
+    whole,
+    fps,
+    grid ?? (() => undefined),
+    (cs) => segments(cs, [...inserts, ...adjust], fps),
+    CLIPS_PER_PASS,
+  );
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
   let made = false;
@@ -141,7 +142,7 @@ export async function segmented(
     ].map((l, i) => ({ ...l, image: images[i] as string, text: lines[i] }));
     const put = inserts.map(({ from, to, ...rest }) => ({ ...rest, start: from, end: to }));
     const adjusted = adjust.map(({ from, to, effects }) => ({ start: from, end: to, effects }));
-    const length = framesOf(clips) / fps;
+    const length = framesOf(whole) / fps;
     const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
     const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
     mkdirSync(cache, { recursive: true });
@@ -153,10 +154,10 @@ export async function segmented(
     const heardOf = (c: Placed[]) =>
       audio ? (c.at(-1) as Placed).heard.to - (c[0] as Placed).heard.from : undefined;
     let reused = 0;
-    for (const [a, b] of runs) {
-      const from = (clips[a] as Placed).at;
+    for (const { clips, first } of runs) {
+      const from = (clips[0] as Placed).at;
       // Placed from the segment's own start, so one that only moved keeps its key.
-      const part = clips.slice(a, b).map(({ at, heard, ...c }) => ({
+      const part = clips.map(({ at, heard, ...c }) => ({
         ...{ ...c, at: at - from },
         heard: { from: heard.from - from, to: heard.to - from },
       }));
@@ -217,38 +218,49 @@ export async function segmented(
       try {
         const [said, titles] = [laid.filter((l) => !l.held), laid.filter((l) => l.held)];
         const tracks = captionTracks(said, { dir, fps, height, y: captionsY });
-        await ffmpeg(
-          [
-            ...seekClips(path, part),
-            ...trackInputs(tracks),
-            ...titles.flatMap((l) => ["-i", l.image]),
-            ...shown.flatMap((s) => [...(STILL.test(s.path) ? ["-loop", "1"] : []), "-i", s.path]),
-            ...graphFile(
-              `${renderGraph(part, {
-                audio,
-                size,
-                fps,
-                split,
-                overlays: [...tracks, ...titles],
-                inserts: shown,
-                adjust: adjusting,
-                whole: true,
-              })}${draft ? `;[v]${SMALL}[small]` : ""}`,
-              dir,
-              "segment",
-            ),
-            ...["-map", draft ? "[small]" : "[v]"],
-            ...(audio ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
-            ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
-            ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
-          ],
-          `render clips ${a + 1}-${b} of ${named}`,
-          (s) => encoded(from / fps + s),
+        const last = first + part.length;
+        const look = { audio, size, fps, split };
+        // Too many for one ffmpeg, all under one layer: half of its progress is joining them.
+        const one = await asOneClip(
+          path,
+          part,
+          dir,
+          look,
+          (s) => encoded(from / fps + s / 2),
+          first,
         );
+        const done = one ? frames / fps / 2 : 0;
+        const args = [
+          ...seekClips(one?.path ?? path, one ? [one.clip] : part),
+          ...trackInputs(tracks),
+          ...titles.flatMap((l) => ["-i", l.image]),
+          ...shown.flatMap((s) => [...(STILL.test(s.path) ? ["-loop", "1"] : []), "-i", s.path]),
+          ...graphFile(
+            `${renderGraph(one ? [one.clip] : part, {
+              ...(one?.look ?? look),
+              overlays: [...tracks, ...titles],
+              inserts: shown,
+              adjust: adjusting,
+              whole: true,
+            })}${draft ? `;[v]${SMALL}[small]` : ""}`,
+            dir,
+            "segment",
+          ),
+          ...["-map", draft ? "[small]" : "[v]"],
+          ...(audio ? ["-map", "[a]", "-c:a", "pcm_f32le"] : []),
+          ...["-c:v", "libx264", "-crf", draft ? "23" : "18"],
+          ...["-preset", draft ? "ultrafast" : "veryfast", "-pix_fmt", "yuv420p", tmp],
+        ];
+        await together(first, one ? first : last, () =>
+          ffmpeg(args, `render clips ${first + 1}-${last} of ${named}`, (s) =>
+            encoded(from / fps + done + (one ? s / 2 : s)),
+          ),
+        );
+        if (one) rmSync(one.path, { force: true });
         const why = await check(tmp, frames, fps, heards.at(-1));
         if (why) {
           console.error(
-            `clips ${a + 1}-${b} of ${named} came out wrong (${why}): rendering in one pass`,
+            `clips ${first + 1}-${last} of ${named} came out wrong (${why}): rendering in one pass`,
           );
           return undefined;
         }
@@ -275,7 +287,7 @@ export async function segmented(
     // The converted copies aren't needed now, and a long edit's can come to hundreds of MB.
     for (const f of ready) if (!files.includes(f)) rmSync(f, { force: true });
     // Each was checked when it was made, so a wrong one was changed in the cache since.
-    if (await check(joined, framesOf(clips), fps, heardOf(clips))) {
+    if (await check(joined, framesOf(whole), fps, heardOf(whole))) {
       const damaged: string[] = [];
       for (const [i, file] of files.entries()) {
         if (!(await check(file, counts[i] as number, fps, heards[i]))) continue;

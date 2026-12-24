@@ -29,7 +29,7 @@ the same step.
 It never overwrites a file.
 
 Each input costs a decoder, about 23 MB at 1080p, so one pass opens at most
-100 clips (`CLIPS_PER_PASS`). More are cut and joined in batches of up to
+100 clips (`CLIPS_PER_PASS`), unless transitions join more than that in a row. More are cut and joined in batches of up to
 100, encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
 demuxer, and then given the overlays, sound and loudness in one last pass.
 A batch never ends at a transition, which needs both its clips in one ffmpeg.
@@ -125,26 +125,32 @@ every kind of render, and 42 of 69 in a project's draft through a proxy; none
 are after. A 100-clip draft of a 2-minute
 1080p one took 49.4 s, against 49.2 s before (median of four).
 
-One layer over the whole edit (a grade, a logo) can't be cut into segments, so
-with more than 100 clips under it the project is rendered in batches too, not
-from the segment cache (#901). In one ffmpeg, 300 clips of 0.2 s from a 1080p
-source peaked at 3,530 MB and 500 failed to open; in batches 300 peak at 1,701 MB, 500
-with an adjustment layer at 1,817 MB, and 500 with a logo at 1,855 MB. Two kinds of project notice:
+A stretch under one layer (a grade, a logo) can't be cut into segments. With
+more than 100 clips under it, that stretch alone is joined in batches, then
+given the layer as one clip and kept as one segment (#901). The clips before
+and after it are cut and kept as ever, and nothing is drawn again in a draft
+with nothing changed. In one ffmpeg, 300 clips of 0.2 s from a 1080p source
+under a layer peaked at 3,530 MB and 500 failed to open. In batches 300 peaked
+at 1,701 MB, 500 with an adjustment layer at 1,817 MB and 500 with a logo at
+1,855 MB. Batches cost time: the 300 took 106.8 s against 58.4 s, one run each
+on a busy Mac. Any change under the layer draws the whole stretch again.
 
-- One like that draws everything again on every draft, a draft with nothing
-  changed included, which used to be reused. An edit redrew it all before too.
-- One with more than 100 clips in a row joined by transitions is now refused,
-  naming the clips. Up to about 450 used to render in one ffmpeg.
+Where a stretch is too long only because a long clip in it is in 10 s pieces,
+its pieces are joined again there, each being an input. That clip's pieces
+past the layer, and every other clip's, stay as they are.
 
-A long clip under such a layer is one input, not one for each 10 s piece, if
-the pieces come to more than 100, so it stays in the cache.
+More than 100 clips in a row all joined by transitions can't be parted, so
+they're rendered in one ffmpeg, over the limit. Only if that fails for want of
+memory, threads or open files is the edit refused, naming the clips. About 450
+is where it was seen to fail.
 
 **Segment cache (#165).** A project's render (`segmented` in `render/segmented.ts`) is
 cut into segments of whole clips. Once a segment is 6 s long it ends after the
 first clip that marks an end, and at 20 s or `CLIPS_PER_PASS` clips it ends at
 the next clip edge, but never where a transition joins two clips, a J or L cut
 moves the sound's edge, or an insert or adjustment layer plays across it
-(`segments`). A clip marks an end by a hash of its file's name, its stretch and its settings, never its
+(`segments`). Before a stretch with no such edge that would take it past 100
+clips, it ends at the last edge it can. A clip marks an end by a hash of its file's name, its stretch and its settings, never its
 place: always if it plays 7 s or more, and the less often the shorter it is.
 So the segments after a clip that's taken out end where they did before (#890, measured below). Each
 segment is rendered on its own with its part of the captions and texts over

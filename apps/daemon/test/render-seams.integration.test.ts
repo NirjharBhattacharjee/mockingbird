@@ -145,42 +145,71 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     }, 180_000);
   }
 
-  test("one layer over more clips than an ffmpeg can open is rendered in batches (#901)", async () => {
+  /** `n` clips of 0.2 s, more than one ffmpeg should open. */
+  const cut = (n: number, more: (i: number) => Partial<Clip> = () => ({})): Clip[] =>
+    Array.from({ length: n }, (_, i) => {
+      const from = (i % 100) / 5;
+      return { from, to: from + 0.2, ...more(i) };
+    });
+  const many = (path: string, clips: Clip[], how: object, fps = 30, name = "many") => {
+    const out = join(dir, `${name}.mp4`);
+    rmSync(out, { force: true });
+    return render(path, clips, { cache: true, draft: true, fps, out, ...how });
+  };
+  /** The mean difference of two renders' worst frame. */
+  const worst = (a: string, b: string, w = W / 2, h = H / 2) => {
+    const [x, y] = [frames(join(dir, `${a}.mp4`), w, h), frames(join(dir, `${b}.mp4`), w, h)];
+    expect(y.length).toBe(x.length);
+    return x.reduce((top, p, i) => {
+      const q = y[i] as Uint8Array;
+      return Math.max(top, p.reduce((s, v, k) => s + Math.abs(v - (q[k] as number)), 0) / p.length);
+    }, 0);
+  };
+  const effects = [{ name: "color", exposure: 0.1 }];
+
+  test("one layer over more clips than an ffmpeg can open has them joined in batches, and is kept (#901)", async () => {
     const [file, logo] = [source("30"), join(dir, "logo.png")];
     ffmpeg("-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1", logo);
-    const cut = (n: number, more: (i: number) => Partial<Clip> = () => ({})): Clip[] =>
-      Array.from({ length: n }, (_, i) => {
-        const from = (i % 100) / 5;
-        return { from, to: from + 0.2, ...more(i) };
-      });
-    const effects = [{ name: "color", exposure: 0.1 }];
     const box = { x: 0, y: 0, w: 0.2, h: 0.2 };
-    const go = (path: string, clips: Clip[], how: object, fps = 30) => {
-      const out = join(dir, "many.mp4");
-      rmSync(out, { force: true });
-      return render(path, clips, { cache: true, draft: true, fps, out, ...how });
-    };
     for (const over of [
       { adjust: [{ from: 0, to: 100, effects }] },
       { inserts: [{ path: logo, from: 0, to: 100, box }] },
     ]) {
-      expect(await go(file, cut(500), over)).not.toContain("segments reused");
+      expect(await many(file, cut(500), over)).toContain("0 of 1 segments reused");
       expect(frames(join(dir, "many.mp4"), W / 2, H / 2).length).toBe(3000);
-      // Up to 100 clips under it are still one segment, kept.
-      expect(await go(file, cut(100), over)).toContain("0 of 1 segments reused");
-      expect(await go(file, cut(100), over)).toContain("1 of 1 segments reused");
+      expect(await many(file, cut(500), over)).toContain("1 of 1 segments reused");
     }
     // A long clip under one isn't cut in more pieces than that: here 110, of 10 s.
     const long = join(dir, "long.mp4");
     ffmpeg("-f", "lavfi", "-i", `color=gray:s=${W}x${H}:r=5:d=1100`, "-pix_fmt", "yuv420p", long);
     const all = { adjust: [{ from: 0, to: 1100, effects }] };
-    expect(await go(long, [{ from: 0, to: 1100 }], all, 5)).toContain("0 of 1 segments reused");
-    // More than 100 in a row joined by transitions need one ffmpeg, so they're refused by name.
+    expect(await many(long, [{ from: 0, to: 1100 }], all, 5)).toContain("0 of 1 segments reused");
+  }, 180_000);
+
+  test("only the clips under a long layer are in batches: every segment is kept, and it's what one pass gives (#901)", async () => {
+    const file = source("30");
+    const over = { adjust: [{ from: 0, to: 22, effects }] };
+    const first = await many(file, cut(170), over, 30, "batched");
+    const [, n = 0] = (first.match(/0 of (\d+) segments reused/) ?? []).map(Number);
+    expect(n).toBeGreaterThan(1);
+    expect(await many(file, cut(170), over, 30, "batched")).toContain(`${n} of ${n} segments`);
+    await many(file, cut(170), { ...over, cache: false }, 30, "plain");
+    expect(worst("plain", "batched")).toBeLessThan(2);
+    const [a, b] = [sound(join(dir, "plain.mp4")), sound(join(dir, "batched.mp4"))];
+    expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(6);
+    expect(a.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(0.1);
+  }, 180_000);
+
+  test("a montage of more than 100 clips all joined by transitions is rendered in one pass (#901)", async () => {
+    const file = source("30");
     const faded = cut(120, (i) =>
       i && i < 110 ? { transition: { type: "fade", duration: 0.1 } } : {},
     );
-    await expect(go(file, faded, {})).rejects.toThrow(
-      "Clips 1 to 110 are all joined by transitions, 110 in a row, and render can join 100 in a row at most. Take the transition off at least one of them.",
-    );
+    expect(await many(file, faded, {}, 30, "faded")).toMatch(/0 of \d+ segments reused/);
+    // 120 clips of 6 frames, 109 of them 3 frames over the one before.
+    expect(frames(join(dir, "faded.mp4"), W / 2, H / 2).length).toBe(720 - 109 * 3);
+    // Without the cache too, in render's own batches.
+    await many(file, faded, { cache: false }, 30, "faded-plain");
+    expect(worst("faded", "faded-plain")).toBeLessThan(2);
   }, 180_000);
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CLIPS_PER_PASS } from "../src/render/batch.ts";
 import { frameAt, timeline } from "../src/render/camera.ts";
+import { pieceRuns } from "../src/render/pieces.ts";
 import { onCuts, place } from "../src/render/place.ts";
 import { segments } from "../src/render/segments.ts";
 
@@ -95,11 +96,65 @@ describe("segments", () => {
   });
 
   test("a segment holds at most CLIPS_PER_PASS clips", () => {
-    const short = Array.from({ length: CLIPS_PER_PASS + 5 }, (_, i) => ({
+    const many = Array.from({ length: CLIPS_PER_PASS + 5 }, (_, i) => ({
       from: i * 0.05,
       to: i * 0.05 + 0.05,
     }));
-    expect(segments(place(short, 30), [], 30)[0]).toEqual([0, CLIPS_PER_PASS]);
+    expect(segments(place(many, 30), [], 30)[0]).toEqual([0, CLIPS_PER_PASS]);
+  });
+
+  /** `n` clips of `seconds` each, no two the same stretch. */
+  const short = (n: number, seconds: number) =>
+    Array.from({ length: n }, (_, i) => ({ from: i * 0.7, to: i * 0.7 + seconds }));
+
+  test("a run ends at the last edge it can before a layer takes it past CLIPS_PER_PASS (#901)", () => {
+    // 8 clips, only 4 s of them, then 95 under a layer, then 40 more.
+    const runs = segments(place(short(143, 0.5), 30), [{ from: 4, to: 51.5 }], 30);
+    expect(runs[0]).toEqual([0, 8]);
+    expect(runs.every(([a, b]) => b - a <= CLIPS_PER_PASS)).toBe(true);
+    // One clip free, then as many under a layer as a segment holds.
+    expect(segments(place(short(101, 0.2), 30), [{ from: 0.2, to: 20.2 }], 30)).toEqual([
+      [0, 1],
+      [1, 101],
+    ]);
+    // More than that under one is one run, and the clips on both sides are cut as ever.
+    const long = segments(place(short(170, 0.5), 30), [{ from: 5, to: 60 }], 30);
+    expect(long.filter(([a, b]) => b - a > CLIPS_PER_PASS)).toEqual([[10, 120]]);
+    expect(long[0]).toEqual([0, 10]);
+    expect(long.length).toBeGreaterThan(3);
+  });
+
+  test("pieces are joined again only inside a run too long with them (#901)", () => {
+    const grid = { start: 0, rate: 30 };
+    const under = (to: number, clips: { from: number; to: number }[]) =>
+      pieceRuns(
+        place(clips, 30),
+        30,
+        () => grid,
+        (cs) => segments(cs, [{ from: 0, to }], 30),
+        CLIPS_PER_PASS,
+      );
+    // 90 short clips and a 3-minute one under a logo, then an hour of talking.
+    const clips = [...short(90, 0.5), { from: 100, to: 280 }, { from: 300, to: 3900 }];
+    const runs = under(225, clips);
+    expect(runs[0]?.first).toBe(0);
+    expect(runs[0]?.clips).toEqual(place(clips, 30).slice(0, 91));
+    expect(runs.length).toBe(361);
+    expect(runs.slice(1).every((r) => r.first === 91 && r.clips.length === 1)).toBe(true);
+    // A logo that ends part way through the long clip: its pieces after that are still pieces.
+    const part = under(205, clips);
+    expect(part[0]?.clips.length).toBe(91);
+    expect(part[0]?.clips.at(-1)?.from).toBe(100);
+    const all = part.flatMap((r) => r.clips);
+    const whole = place(clips, 30);
+    expect(all.reduce((n, c) => n + c.frames, 0)).toBe(whole.reduce((n, c) => n + c.frames, 0));
+    // Nothing missing or twice: each starts on the frame, picture and sound, the last one ends on.
+    for (const [i, c] of all.slice(1).entries()) {
+      const before = all[i] as (typeof all)[number];
+      expect([c.at, c.heard.from]).toEqual([before.at + before.frames, before.heard.to]);
+    }
+    // Few enough to be opened together stay pieces, as before.
+    expect(under(180, [{ from: 0, to: 180 }])[0]?.clips.length).toBe(18);
   });
 
   test("an insert is never split between two segments, on a cut or a frame off one (#837)", () => {
