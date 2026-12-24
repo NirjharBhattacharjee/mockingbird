@@ -1151,11 +1151,11 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "music",
   },
   {
-    "description": "Save stills from a video file, one every \`every\` seconds (default 60), and return their paths with [mm:ss] times, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. \`from\`/\`to\` (seconds) take stills from one stretch only.",
+    "description": "Save stills from a video file, one every \`every\` seconds (default 60; 0.04 or more, at most 200 a call), and return their paths with [mm:ss] times, to the hundredth between whole seconds, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. \`from\`/\`to\` (seconds) take stills from one stretch only.",
     "inputSchema": {
       "properties": {
         "every": {
-          "description": "Seconds between stills",
+          "description": "Seconds between stills, 0.04 or more (default 60)",
           "type": "number",
         },
         "from": {

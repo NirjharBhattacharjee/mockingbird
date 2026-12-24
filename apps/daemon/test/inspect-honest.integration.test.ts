@@ -1,0 +1,78 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inspectTools } from "../src/inspect/tools.ts";
+import { transcriptTools } from "../src/transcript/tools.ts";
+
+/** The inspection tools answer a reasonable call (#936, #938). ffmpeg only: no model. */
+const tool = (name: string) => {
+  const found = [
+    ...inspectTools,
+    ...transcriptTools(
+      () => {},
+      async () => "",
+    ),
+  ].find((t) => t.name === name);
+  if (!found) throw new Error(name);
+  return async (args: Record<string, unknown>) => String(await found.run(args));
+};
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("inspection tools (integration)", () => {
+  let dir = "";
+  let silent = "";
+  let long = "";
+  const ffmpeg = (...args: string[]) =>
+    expect(Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", ...args]).exitCode).toBe(0);
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "mockingbird-honest-"));
+    silent = join(dir, "screen.mp4");
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "4", silent);
+    long = join(dir, "long.wav");
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:sample_rate=16000", "-t", "4", long);
+  }, 60_000);
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("scopes measures a stretch under half a second (#936)", async () => {
+    expect(await tool("scopes")({ path: silent, from: 1, to: 1.3 })).toContain("1.00-1.30 s");
+  }, 60_000);
+
+  test("a video with no sound is named as one by every tool that hears it (#936)", async () => {
+    const no = `${silent} has no sound; use frames or screen_changes`;
+    for (const [name, args] of [
+      ["transcribe", { path: silent }],
+      ["pauses", { path: silent }],
+      ["audio_stats", { path: silent }],
+      ["sync", { paths: [long, silent] }],
+    ] as const) {
+      await expect(tool(name)(args)).rejects.toThrow(no);
+    }
+  }, 60_000);
+
+  test("frames takes stills under a second apart, labelled with their times (#936)", async () => {
+    const out = await tool("frames")({ path: silent, every: 0.25, from: 1.5, to: 3.5 });
+    expect(out.split("\n").map((l) => l.split(" ")[0])).toEqual(
+      ["01.50", "01.75", "02.00", "02.25", "02.50", "02.75", "03.00", "03.25"].map(
+        (t) => `[00:${t}]`,
+      ),
+    );
+    const many = join(dir, "many.mp4");
+    ffmpeg("-f", "lavfi", "-i", "color=size=64x64:rate=25", "-t", "10", many);
+    const lines = (await tool("frames")({ path: many, every: 0.04 })).split("\n");
+    expect(lines).toHaveLength(201);
+    expect(lines.at(-1)).toBe(
+      "200 stills, the most in one call; call again with from: 8 for the rest.",
+    );
+  }, 120_000);
+});
+
+test("transcribe refuses from and to with a project (#936)", async () => {
+  const project = join(tmpdir(), "mockingbird-honest-none.json");
+  writeFileSync(project, JSON.stringify({ version: 1 }));
+  for (const range of [{ from: 5 }, { to: 6 }]) {
+    await expect(tool("transcribe")({ project, ...range })).rejects.toThrow(
+      "`from` and `to` go with a `path`, not a `project`.",
+    );
+  }
+  rmSync(project);
+});

@@ -83,6 +83,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("audio_stats (integration)
   test("a file with no sound says so", async () => {
     const silent = join(dir, "no-audio.mp4");
     ffmpeg(...["-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-an", silent]);
-    await expect(audioStats(silent, {}, home)).rejects.toThrow("couldn't measure");
+    await expect(audioStats(silent, {}, home)).rejects.toThrow("has no sound; use frames");
   });
 });
