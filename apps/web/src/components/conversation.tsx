@@ -25,6 +25,8 @@ export function Conversation(props: {
   const following = useRef(true);
   /** Where it was last scrolled to, by the user or from here, so a scroll up can be told. */
   const top = useRef(0);
+  /** The box's size at the last look: a new one makes the browser move the scroll by itself. */
+  const size = useRef("");
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
   const sent = useRef(props.items.findLast((i) => i.kind === "user")?.id);
   // A message sent before this opened is either shown already or comes into view as it arrives,
@@ -48,6 +50,7 @@ export function Conversation(props: {
     if (!el) return;
     const sized = new ResizeObserver(() => {
       if (following.current) top.current = toEnd(el);
+      size.current = `${el.clientWidth} ${el.clientHeight}`;
     });
     sized.observe(el);
     return () => sized.disconnect();
@@ -59,11 +62,16 @@ export function Conversation(props: {
       className="min-h-0 flex-1 overflow-y-auto"
       onScroll={(e) => {
         const el = e.currentTarget;
-        // Only a scroll that moved is the user leaving: a smaller window puts the end out of reach
-        // without moving.
+        const now = `${el.clientWidth} ${el.clientHeight}`;
+        // A scroll up is the user leaving, even while the window changes size. One down, into a
+        // step they opened, is too, but only in a box of the same size: a narrower one makes the
+        // text taller, and the browser moves the scroll down by itself to hold its place. One that
+        // didn't move is a shorter window putting the end out of reach.
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) following.current = true;
-        else if (el.scrollTop !== top.current) following.current = false;
+        else if (el.scrollTop < top.current || (el.scrollTop > top.current && now === size.current))
+          following.current = false;
         top.current = el.scrollTop;
+        size.current = now;
       }}
     >
       <div
