@@ -66,6 +66,7 @@ export function Graded(props: {
   at?: number;
   plain?: boolean;
   playing?: boolean;
+  rate?: number;
   grade?: Grade;
   tl?: Timeline;
   time?: number;
@@ -77,7 +78,15 @@ export function Graded(props: {
   const framed = props.framed;
   // What the render shows at a moment, for a source of width over height `a`; the live view asks each frame.
   const viewsAt = (at: number, a: number) => (framed && r ? viewsOf(framed, at, r, a) : undefined);
-  const live = useLive(props.tl, props.time ?? 0, props.grade, !!props.playing, viewsAt, r);
+  const live = useLive(
+    props.tl,
+    props.time ?? 0,
+    props.grade,
+    !!props.playing,
+    viewsAt,
+    r,
+    props.rate,
+  );
   const src = props.graded && (props.compare ? props.before : props.graded);
   const shot = useLoaded(src ? { src, at: props.at, compare: props.compare } : undefined);
   const still = !props.playing && !!src && !!shot;

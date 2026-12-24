@@ -75,7 +75,7 @@ export function listModels(deps: ModelsDeps = {}): SpeechModel[] {
     // None installed: nothing is in use.
   }
   // A ".en" model only knows English, so it's no choice in another language,
-  // unless it's the one in use: that is what the startup warning is about.
+  // unless it's the one in use: a transcript's caution names it.
   if (spokenLanguage(env) !== "en")
     files = files.filter((file) => !englishOnly(file) || file === inUse);
   // An entry that can't be read (a broken link, a file deleted meanwhile) is

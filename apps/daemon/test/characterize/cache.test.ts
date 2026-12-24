@@ -8,9 +8,10 @@ import { pieces } from "../../src/render/copy.ts";
 import { inPieces } from "../../src/render/pieces.ts";
 import { place } from "../../src/render/place.ts";
 import { segments } from "../../src/render/segments.ts";
+import { align } from "../../src/transcript/align.ts";
 import { spans } from "../../src/transcript/clips.ts";
 import { chunks, timedLines, timedWords } from "../../src/transcript/transcribe.ts";
-import { align, uncovered, union } from "../../src/transcript/words.ts";
+import { uncovered, union } from "../../src/transcript/words.ts";
 
 const s = (from: number, to: number) => ({ from, to });
 

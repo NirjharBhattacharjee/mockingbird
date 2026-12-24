@@ -8,8 +8,8 @@ import { changed, colour, noPicture, stills } from "./grade";
  * the tab is open, the frame as shot while compare is held, and `at`, the
  * timeline's moment they're of. The player shows `before` over `graded`
  * when `compare` is on, and the video when neither is set or it's playing.
- * `plain` when the clip has no grade. `playing` is the player's side: the
- * tab holds its moment while it's on. `grade` is the tab's grade, unsaved
+ * `plain` when the clip has no grade. `playing` and `rate` (its speed
+ * menu) are the player's side: the tab holds its moment while it plays. `grade` is the tab's grade, unsaved
  * moves included, which the live view plays (components/colour/live.ts).
  */
 export type Shown = {
@@ -20,6 +20,7 @@ export type Shown = {
   at?: number;
   plain?: boolean;
   playing?: boolean;
+  rate?: number;
 };
 
 let shown: Shown = {};
@@ -32,7 +33,7 @@ export const viewer = {
     for (const fn of heard) fn();
   },
   clear() {
-    shown = { playing: shown.playing };
+    shown = { playing: shown.playing, rate: shown.rate };
     for (const fn of heard) fn();
   },
   subscribe(fn: () => void) {
