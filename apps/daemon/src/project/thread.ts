@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { ProjectLook } from "@mockingbird/timeline";
 import { threadDir } from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
 
@@ -258,22 +259,35 @@ export function portable(file: string, path: string): string {
   return between(file, thread, join(...parts));
 }
 
+/** `look` with its file named as `portable` names a source. One with no file, or a bad one, is as it came. */
+export const portableLook = (file: string, look: ProjectLook): ProjectLook =>
+  typeof look.file === "string" ? { ...look, file: portable(file, look.file) } : look;
+
 /**
  * `ops` for the thread's project file `file`, with every source named as
  * `portable` names it, and a `relink` first for each source the file already
  * names another way, so one edit mends an older project. `paths` are the
  * sources the file names, fixed words' too: a relink moves a source's fixes
- * with it (#608).
+ * with it (#608). The look's file is named the same way, whether an op sets it or the file
+ * already has it as `look` (#865): kept by its whole path, it was lost with the thread.
  */
-export function portableOps(file: string, ops: unknown[], paths: string[]): unknown[] {
+export function portableOps(
+  file: string,
+  ops: unknown[],
+  paths: string[],
+  look?: ProjectLook,
+): unknown[] {
   if (!threadOf() || ops.length === 0) return ops;
-  const mended = [...new Set(paths)].flatMap((from) => {
+  const mended: object[] = [...new Set(paths)].flatMap((from) => {
     const to = portable(file, from);
     return to === from ? [] : [{ op: "relink", from, to }];
   });
+  const drawn = look && portableLook(file, look);
+  if (drawn?.file !== look?.file) mended.unshift({ op: "set", look: drawn });
   const named = ops.map((o) => {
-    const path = (o as { path?: unknown } | null)?.path;
-    return typeof path === "string" ? { ...(o as object), path: portable(file, path) } : o;
+    const op = o as { path?: unknown; look?: ProjectLook | null } | null;
+    if (typeof op?.path === "string") return { ...op, path: portable(file, op.path) };
+    return op?.look ? { ...op, look: portableLook(file, op.look) } : o;
   });
   return [...mended, ...named];
 }

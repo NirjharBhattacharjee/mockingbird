@@ -283,7 +283,9 @@ project has it, so two threads can each make a video and both be kept, in
 either order (#987). `against`, `replaces`, `current` and `inVideo` go by those
 videos too. A video both sides changed is still replaced whole, and
 `replaces` warns of it. A source the thread never had, or still has on disk,
-is never taken out of the project, and the thread gets a copy (#988). A thread with nothing of its own can't keep (a 409); `replaces`
+is never taken out of the project, and the thread gets a copy (#988). A look
+approved by its whole path is stored from the project file's folder, as footage
+is, so it's found once the thread is gone (#865). A thread with nothing of its own can't keep (a 409); `replaces`
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's
 edit is the project's with no unsaved work there (#421). `against` is what
 keeping would change, from the project's latest version to the thread's, said

@@ -47,9 +47,9 @@ export function projectTools(log: (m: string) => void): [edit: Tool, exportProje
         editInThread(file);
         const asked = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
         // In a thread, footage is named from the project file, never through the thread's folder (#559).
-        const { clips, inserts, audio, words = [] } = load(file).project;
+        const { clips, inserts, audio, words = [], look } = load(file).project;
         const paths = [...clips, ...inserts, ...audio, ...words].flatMap((x) => x.path ?? []);
-        const ops = portableOps(file, asked, paths);
+        const ops = portableOps(file, asked, paths, look);
         const out = await editProject(file, ops, log);
         // In a versioned project folder, every saved edit is a version (#370).
         if (ops.length) saveVersion(dirname(file));
