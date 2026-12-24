@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { killOnAbort, ownGroup } from "@mockingbird/audio/children";
 
 export { killTree } from "@mockingbird/audio/children";
+export { removeFile } from "./remove.ts";
 
 /**
  * Programs a call starts, stopped when the client cancels the call (#729).
@@ -30,12 +31,16 @@ export const spawn = ((cmd: string[], options?: object) => {
   if (!signal) return Bun.spawn(cmd, options);
   signal.throwIfAborted();
   const proc = Bun.spawn(cmd, { ...options, detached: ownGroup(signal) });
-  // ponytail: an abort listener can't be awaited, so on Windows the call's
-  // cleanup may start while taskkill (up to five seconds) is still ending the
-  // tree, and a file it held can outlive the cleanup. On POSIX the kill is
-  // synchronous. Upgrade: hand the kill to the call so it waits for it.
   const forget = killOnAbort(proc, signal);
-  void proc.exited.finally(forget);
+  // The caller cleans up once it has exited. After a cancel on Windows that waits for taskkill
+  // (five seconds at most), then for the files it had open: they stayed locked for up to 28 ms
+  // after it was gone, in 1 cancel of 25 (#1039). On POSIX the kill has been sent already.
+  const exited = proc.exited.then(async (code) => {
+    await forget();
+    if (signal.aborted && process.platform === "win32") await Bun.sleep(100);
+    return code;
+  });
+  Object.defineProperty(proc, "exited", { value: exited });
   return proc;
 }) as typeof Bun.spawn;
 
