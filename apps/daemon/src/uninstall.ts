@@ -19,6 +19,12 @@ import { formatEntry, readDictionary } from "./transcript/dictionary.ts";
 const PROFILE_LINES =
   '\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
 
+/** What setup put in agents' settings stays: reading them would start every server they list (#933). */
+const AGENTS =
+  "Coding agents you added mockingbird to still list it. For Claude Code, run " +
+  "`claude mcp remove --scope user mockingbird`. For Cursor, Gemini CLI, VS Code or Codex, " +
+  "delete the mockingbird entry from its MCP config.";
+
 /** The first line the installer writes into ~/.local/bin/mockingbird. */
 const SHIM_MARK = "# Written by scripts/install.sh";
 
@@ -45,16 +51,17 @@ const isHomebrew = (root: string) => /\/(Cellar|opt)\/mockingbird(\/|$)/.test(ro
 
 /**
  * Whether deleting a clone can lose nothing of the user's: no changes, no
- * files git ignores other than what `bun install` and the Go build make, no
- * stash, and no commit that isn't on a remote branch or a tag. Anything
+ * files git ignores other than what `bun install`, the Go build, the
+ * workspace's page and Finder make, no stash, and no commit that isn't on a remote branch or a tag. Anything
  * uncertain counts as not pristine, and the clone is left alone.
  */
 export function clonePristine(dir: string, git: UninstallDeps["git"]): boolean {
   const status = git(["-C", dir, "status", "--porcelain", "--ignored"]);
   if (status === undefined) return false;
-  const theirs = status
-    .split("\n")
-    .filter((l) => l && !/^!! (.*\/)?node_modules\/$/.test(l) && l !== "!! apps/cli/mockingbird");
+  // The command on Windows, mockingbird.exe, isn't in .gitignore, so it's `??`.
+  const made =
+    /^(!! ((.*\/)?(node_modules\/|\.DS_Store)|apps\/web\/dist(\.new)?\/)|(!!|\?\?) apps\/cli\/mockingbird(\.exe)?)$/;
+  const theirs = status.split("\n").filter((l) => l && !made.test(l));
   return (
     theirs.length === 0 &&
     !!git(["-C", dir, "for-each-ref", "--contains", "HEAD", "refs/remotes", "refs/tags"]) &&
@@ -223,6 +230,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     "If you used dictation (v0.3.2 and earlier), System Settings → Privacy & Security may " +
       "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
       "in each and click −.",
+    AGENTS,
   ];
   if (!usual && existsSync(mb)) {
     const size = deps.sizeOf(mb);

@@ -29,7 +29,9 @@ function cloneAt(dir: string): string {
   const origin = `${dir}-origin.git`;
   git(["init", "-q", "--bare", "-b", "main", origin]);
   git(["clone", "-q", origin, dir]);
-  writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\n");
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\ndist/\ndist.new/\n.DS_Store\n");
+  mkdirSync(join(dir, "apps", "web"), { recursive: true });
+  writeFileSync(join(dir, "apps", "web", "package.json"), "{}");
   git(["-C", dir, "add", "."]);
   git(["-C", dir, "commit", "-q", "-m", "release"]);
   git(["-C", dir, "push", "-q", "origin", "main"]);
@@ -96,6 +98,7 @@ describe("uninstall", () => {
       "cat puck => Catppuccin\n",
     );
     expect(m.calls).toContain("retire");
+    expect(m.logged.join("\n")).toContain("claude mcp remove --scope user mockingbird");
   });
 
   /** Every file and link under `dir`, with what's in it. */
@@ -209,6 +212,14 @@ describe("clonePristine", () => {
 
   test("an installer's clone, node_modules and all, is pristine", () => {
     expect(clonePristine(fresh(), git)).toBe(true);
+    // What opening the workspace once builds, and what Finder leaves (#933).
+    const opened = fresh();
+    for (const made of ["apps/web/dist", "apps/web/dist.new"]) {
+      mkdirSync(join(opened, made), { recursive: true });
+      writeFileSync(join(opened, made, "index.html"), "page");
+    }
+    writeFileSync(join(opened, ".DS_Store"), "");
+    expect(clonePristine(opened, git)).toBe(true);
   });
 
   // Real git, which is slow on Windows runners: over 5 s once.
