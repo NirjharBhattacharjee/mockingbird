@@ -136,7 +136,8 @@ export async function scopes(
   }: { from?: number; to: number; every?: number; sdr?: string; targets?: boolean },
 ): Promise<string> {
   const span = Math.max(0.04, to - from);
-  const step = Math.max(every, span / 60);
+  // No longer than the stretch: `fps` gives no frame of one shorter than its step.
+  const step = Math.min(span, Math.max(every, span / 60));
   const [w = 1, h = 1] = size.split("x").map(Number);
   const width = 320;
   const height = Math.max(2, Math.round((width * h) / w / 2) * 2);
@@ -171,6 +172,8 @@ export type Extras = {
   every: number;
   /** The grade's filters alone, and with an HDR source's tone map first. */
   grade?: string;
+  /** The grade reads a camera's log. */
+  asLog?: boolean;
   sdr?: string;
   detail?: boolean;
   reference?: { path: string; from?: number; to?: number };
@@ -180,11 +183,12 @@ export type Extras = {
 /** What `detail`, `reference` and `images` add to the report, a block each. */
 export async function extras(path: string, o: Extras): Promise<string[]> {
   const span = Math.max(0.04, o.to - o.from);
-  const step = Math.max(o.every, span / 60);
+  const step = Math.min(span, Math.max(o.every, span / 60));
   const out: string[] = [];
   if (o.detail || o.reference) {
     const frames = Math.max(1, Math.round(span / step));
-    const clip = await samples(path, { from: o.from, to: o.to, frames, filter: o.grade });
+    const { from, to, asLog } = o;
+    const clip = await samples(path, { from, to, frames, filter: o.grade, asLog });
     if (o.detail) out.push(detail(clip));
     if (o.reference) {
       const { path: ref, from = 0, to } = o.reference;

@@ -280,6 +280,41 @@ describe("a phrase the dictionary made one word (#885)", () => {
     expect(read(p, [longer, word("now", 1.2)])).toBe("open Blender, now");
   });
 
+  test("fixing half of a fixed phrase in a clip cut inside it keeps the phrase's fix where it's whole (#1161)", () => {
+    const base = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
+    const cut = { id: "c9", path: "a.mp4", from: 0, to: 0.8 };
+    const clips = [{ id: "c1", path: "a.mp4", from: 0, to: 10 }, cut];
+    const p = check({ ...base, clips });
+    const said = (op: Record<string, unknown>) => read(edit(p, whole, op), whole);
+    expect(said({ text: "cat", clip: "c9", word: "bat" })).toBe("open Blender, now open bat");
+    expect(said({ text: "cat", clip: "c9", word: "cat" })).toBe("open Blender, now open cat");
+  });
+
+  test("a name and its half word both fixed: each is named as it changes, and neither is lost (#1165)", () => {
+    const early = [word("cat", 0.4), word("puck", 0.75), word("now", 1.2)];
+    const name = [
+      { word: " Catppuccin", start: 0.4, end: 1.1, parts: early.slice(0, 2) },
+      early[2],
+    ];
+    const list = name as typeof whole;
+    const cut = { id: "c9", path: "a.mp4", from: 0, to: 0.8 };
+    const clips = [{ id: "c1", path: "a.mp4", from: 0, to: 10 }, cut];
+    const named = edit(check({ ...talk(), clips }), list, {
+      text: "Catppuccin",
+      clip: "c1",
+      word: "Blender",
+    });
+    const both = edit(named, list, { text: "cat", clip: "c9", word: "bat" });
+    const titles = (a: Project, b: Project) => changes(a, b).map((c) => c.text);
+    const half = edit(both, list, { text: "bat", clip: "c9", word: "cat" });
+    expect(titles(both, half)).toEqual(['"bat" reads as heard again']);
+    const renamed = edit(both, list, { text: "Blender", clip: "c1", word: "Krita" });
+    expect(read(renamed, list)).toBe("Krita now bat");
+    // The name back to what's heard: c9 keeps its word.
+    const heard = edit(both, list, { text: "Blender", clip: "c1", word: "Catppuccin" });
+    expect(read(heard, list)).toBe("Catppuccin now bat");
+  });
+
   test("a fix's end is checked, and a change of it alone is a change", () => {
     const p = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
     expect(() => check({ ...p, words: [{ path: "a.mp4", at: 1, to: 0.5, word: "x" }] })).toThrow(

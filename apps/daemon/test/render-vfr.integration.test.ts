@@ -288,9 +288,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const { grid } = await probe(clip?.path as string);
         expect(grid).toBeDefined();
         // A sample of rounding is 0.07 to 0.14 of this tone; 6 ms of it is 0.78.
-        // Cut on the proxy's grid, all its sound is shifted by the first piece's `hush`: no more after a join.
+        // Cut on the proxy's grid, its sound starts with its first frame, and is no further off after a join.
         const [first] = inPieces(place([clip as Clip], 30), 30, () => grid);
-        const { frames, most } = await against(clip as Clip, (first as Shaped).hush);
+        // One from before its picture stays whole, with no sound of its own.
+        const { from: heard } = (first as Shaped).sound ?? (clip as Clip);
+        const shift = (clip as Clip).from - heard;
+        const { frames, most } = await against(clip as Clip, shift);
         expect([from, frames, most < 0.2 || most]).toEqual([from, 0, true]);
       }
     }, 120_000);

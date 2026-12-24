@@ -52,7 +52,7 @@ test("a page insert a trim hid 1 s of is stepped 1 s longer, captured from there
     // No frame time between 2.01 s and 2.02 s into the page: it isn't drawn or laid.
     const sliver = { path: page, from: 2, to: 2.01, trimmed: 2.01 };
     const none = await overlays([sliver], { size: "320x180", fps: 30 }, () => {}, undefined, draw);
-    expect(none).toEqual({ inserts: [], sounds: [] });
+    expect(none).toEqual({ inserts: [], sounds: [], warnings: [] });
     expect(asked).toHaveLength(1);
   }));
 
@@ -93,6 +93,32 @@ test("a trimmed page insert draws each frame it's on screen for, or none (#654, 
       async () => "{}\n",
     );
     expect(kept.inserts).toEqual([]);
+  }));
+
+test("a page's warnings come with it, drawn now or before (#985)", () =>
+  withPage(async (_page, dir) => {
+    // In a folder the cache isn't in, or its writes would change the page's key.
+    mkdirSync(join(dir, "pages"));
+    const page = join(dir, "pages", "card.html");
+    writeFileSync(page, "<body></body>");
+    let drawn = 0;
+    const draw = async (options: object) => {
+      drawn++;
+      writeFileSync(String((options as { out: string }).out), "");
+      return `${JSON.stringify({ frames: 30, sounds: [], warnings: ["the font X isn't loaded"] })}\n`;
+    };
+    const lay = (to: number) =>
+      overlays(
+        [{ path: page, from: 0, to }],
+        { size: "320x180", fps: 30 },
+        () => {},
+        undefined,
+        draw,
+      );
+    const said = ["card.html: the font X isn't loaded"];
+    expect((await lay(1)).warnings).toEqual(said);
+    expect((await lay(1)).warnings).toEqual(said);
+    expect(drawn).toBe(1);
   }));
 
 test("pages report each frame, in order, across several, and a cached one still reports (#734)", () =>

@@ -1,7 +1,8 @@
-import type { Grade, SourceTags, Timeline } from "@mockingbird/wire";
+import { fine, type Grade, type SourceTags, type Timeline } from "@mockingbird/wire";
 import { useEffect, useRef, useState } from "react";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
+import { useMoving } from "@/lib/use-grade";
 import { fixFor, follows } from "./decode.ts";
 import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
@@ -70,7 +71,10 @@ export function useLive(
   // The frame on the canvas is the player's moment, to `NEAR` as it's watched.
   const near = () => Math.abs((s.current.drawn ?? -1e9) - at) / speed <= NEAR;
   const input = grade?.input;
-  const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
+  const settled = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
+  // While a control moves, the small LUT of a grade that has a fine one, which is slow to bake (#894).
+  const moving = useMoving(settled ?? "");
+  const lut = settled && moving && fine(grade) ? `${settled}&moving=1` : settled;
   // The file's time back to the timeline's, so a move is where the render has it at that
   // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {

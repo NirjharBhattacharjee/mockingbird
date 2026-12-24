@@ -1,9 +1,10 @@
 import { dirname, resolve } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { type Project, starts, TEXT_SIZE } from "@mockingbird/timeline";
+import { NEWER, type Project, starts, TEXT_SIZE } from "@mockingbird/timeline";
 import type { probeVideoMetadata } from "@mockingbird/video";
 import type { Area } from "@mockingbird/wire";
 import { gradeOp } from "./hand-grade.ts";
+import { NEWER_SAID } from "./projects.ts";
 import { plainText, Refuse } from "./runs.ts";
 import { listedFont } from "./timeline-view.ts";
 
@@ -198,6 +199,8 @@ const SAID: [RegExp, string][] = [
 
 export function plain(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
+  // The file changed under the page: `noVideo` says it otherwise.
+  if (message.includes(NEWER)) return NEWER_SAID;
   return (
     SAID.find(([said]) => said.test(message))?.[1] ??
     "That change doesn't fit the video as it is now, so nothing was changed."

@@ -228,7 +228,9 @@ for 100 ms (#559). Reading them afresh takes one `git status` of each
 folder before and after, one `git log` of each folder's history (#619), and one more of
 the files the thread's own versions changed (#987). Once the project has a
 version the thread hasn't, one `diff-tree` says how each version differs from
-it in those videos, and one `ls-tree` whether it has them. Each of
+it in those videos, and one `ls-tree` whether it has them. What several steps
+of one answer, or of a keep, ask of git's history is asked once (`askOnce`, #1150), and
+a save drops what it changed; what's on disk is asked every time. Each of
 these reads has 10 seconds, since the server answers nobody while git runs
 (#1092). One that takes longer is ended and none after it is started: the page
 says the versions took too long to read, git isn't asked about that thread for
@@ -316,10 +318,19 @@ the video it restored, as a change by hand does, when that video has
 clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. It replaces only the
-videos the thread's own versions changed, each folder in `videos/` whole and
+videos the thread's own versions changed since its last keep, each folder in `videos/` whole and
 everything outside them as one more, and leaves every other video as the
 project has it, so two threads can each make a video and both be kept, in
-either order (#987). `against`, `replaces`, `current` and `inVideo` go by those
+either order (#987). Each keep notes the thread's version, the videos the
+project then has from it, and the size and time of each clip they play that no version holds, in
+`mockingbird-kept.json`, in the thread's git folder (#1048). A clip rendered again under its name
+since is a change to each video that plays it, and a row in What changed. With
+nothing changed since, keeping again gives those videos; with no note, or one that
+isn't the thread's, it goes by everything the thread changed since it started. A video kept
+before that the project has another edit of now is in `left`, or in `gone` when it has none, and
+Review says so. A page or
+picture of another video that a kept one plays comes with it; if the project
+has a different one by that name, keeping is refused, unless only a page no video plays loads it. `against`, `replaces`, `current` and `inVideo` go by those
 videos too. A video both sides changed is still replaced whole, and
 `replaces` warns of it. A source the thread hasn't got stays in the project,
 and `against`, `current` and whether there's anything to keep don't count it
@@ -356,7 +367,12 @@ so: `Kept: Intro, with the project's newer "logo.png"`. When both changed it,
 the thread's is kept and the project's is in the version before. A file no
 version can hold, over 5 MB say, is copied when the project hasn't got it. If the
 project has a different one by that name, keeping is refused until the
-thread's has another name, also when that's all the thread changed. `refused` says which and what to do, in place of `canKeep`, and the
+thread's has another name, also when that's all the thread changed. A page the edit
+doesn't play, but may play a video drawn from, brings its files the same way: one with a clip
+named after it (`title-motion-1.mp4`), or one the thread added or changed (#1095). What can't come,
+and a source over 5 MB, never stops a keep: `GET /api/threads/:id/stays?for=keep` or `delete` lists
+it, the biggest five and how many more, and the Keep and Delete dialogs show that before the user
+says yes (#1070). A delete copies nothing, so its list has the big files a keep would bring too. `refused` says which and what to do, in place of `canKeep`, and the
 route's 409 says the same.
 The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
@@ -406,7 +422,10 @@ words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
 A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
-the file is damaged and that a version from before can be gone back to.
+the file is damaged and that a version from before can be gone back to. For
+one with a field it doesn't know (`newer`), it says a newer mockingbird may
+have made the video and to update this one, and doesn't advise going back;
+a change by hand says the same (#1160).
 It says `unsaved` when the thread holds changes no version has, such as a
 version that couldn't be saved, and the newest version can then be gone
 back to as well. A git lock a stopped save left is removed by a later save,

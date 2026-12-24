@@ -117,6 +117,7 @@ export const ENGINE_CODE = [
   "batch.ts",
   "camera.ts",
   "caption-track.ts",
+  "clip-sound.ts",
   "copy.ts",
   "cut.ts",
   "duck.ts",

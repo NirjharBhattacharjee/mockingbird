@@ -2,10 +2,11 @@ import { availableParallelism } from "node:os";
 import type { Subprocess } from "bun";
 import { type Chrome, type Launch, launchChrome } from "./chrome.ts";
 import { type PageFont, type PageScene, pageClock } from "./clock.ts";
+import { wantsWebGpu } from "./gpu.ts";
 import type { Cue } from "./index.ts";
 import { jpegs } from "./jpegs.ts";
 import { removeFile } from "./remove.ts";
-import { onClock, openTab, type Tab } from "./tab.ts";
+import { capture, onClock, openTab, type Tab } from "./tab.ts";
 
 /**
  * Tabs capturing at once, one per core up to 8. 150 frames of a title over a
@@ -13,6 +14,45 @@ import { onClock, openTab, type Tab } from "./tab.ts";
  * 6 tabs 1.7 s, 8 tabs 1.6 s, 12 tabs 1.7 s.
  */
 const TABS = Math.min(8, availableParallelism());
+
+const STILL =
+  "the page never moved: every frame is the same, and its script never set mockingbird.draw. If it's meant to move, set draw as the page loads, or before mockingbird.ready is done.";
+
+type RenderOptions = {
+  chrome: string;
+  out: string;
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  /**
+   * Seconds in at which capture starts (#649). Every tab still steps through
+   * each frame before it, unseen, as the page's state may depend on all of
+   * them, so a frame looks as it does from 0; only capturing is skipped.
+   */
+  start?: number;
+  video?: string;
+  /** Whether `video` has sound to keep. */
+  audio?: boolean;
+  cues?: Cue[];
+  /** Fonts the page can use by name, besides the system's. */
+  fonts?: PageFont[];
+  tabs?: number;
+  onLoad?: (page: { audio: unknown }) => void;
+  /**
+   * Each warning the page left, after the last frame: a font it asked for and didn't have (#276), an
+   * error in its console or its shaders, or that it never moved (#985).
+   */
+  onWarning?: (message: string) => void;
+  /** The font families the page's text was drawn in, once the last frame is done. */
+  onFonts?: (families: string[]) => void;
+  /** Each frame captured, of how many: 1 to `count` (#734). */
+  onFrame?: (done: number, count: number) => void;
+  /** Keep the page's transparency: ProRes 4444 in a .mov, to lay over a video later (#163). */
+  alpha?: boolean;
+  /** Filters every frame of `video` goes through first, e.g. the engine's HDR-to-SDR conversion. */
+  videoFilters?: string;
+} & Omit<Launch, "gpu">;
 
 /**
  * Renders the HTML page at `page` frame by frame in the Chrome at `chrome`
@@ -24,8 +64,21 @@ const TABS = Math.min(8, availableParallelism());
  * loaded, before any frame is drawn. `onFrame` hears how many of the `count`
  * frames are captured, each time one is, in order (#734). Returns how many
  * frames were captured.
+ *
+ * A page's WebGL is drawn on the Mac's GPU, and the rest in software (#984).
+ * One that asks for a WebGPU canvas, as it loads or in a frame, is started
+ * over in a Chrome that can show it, so `onLoad` and `onFrame` start over too.
  */
-export async function renderHtml(
+export async function renderHtml(page: string, options: RenderOptions): Promise<number> {
+  try {
+    return await render(page, options, true);
+  } catch (error) {
+    if (!wantsWebGpu(error)) throw error;
+    return render(page, options, "webgpu");
+  }
+}
+
+async function render(
   page: string,
   {
     chrome: chromePath,
@@ -46,40 +99,9 @@ export async function renderHtml(
     onFrame,
     alpha = false,
     videoFilters = "",
-    gpu = false,
     folders,
-  }: {
-    chrome: string;
-    out: string;
-    width: number;
-    height: number;
-    fps: number;
-    duration: number;
-    /**
-     * Seconds in at which capture starts (#649). Every tab still steps through
-     * each frame before it, unseen, as the page's state may depend on all of
-     * them, so a frame looks as it does from 0; only capturing is skipped.
-     */
-    start?: number;
-    video?: string;
-    /** Whether `video` has sound to keep. */
-    audio?: boolean;
-    cues?: Cue[];
-    /** Fonts the page can use by name, besides the system's. */
-    fonts?: PageFont[];
-    tabs?: number;
-    onLoad?: (page: { audio: unknown }) => void;
-    /** Each warning the page left, after the last frame: a font it asked for and didn't have (#276). */
-    onWarning?: (message: string) => void;
-    /** The font families the page's text was drawn in, once the last frame is done. */
-    onFonts?: (families: string[]) => void;
-    /** Each frame captured, of how many: 1 to `count` (#734). */
-    onFrame?: (done: number, count: number) => void;
-    /** Keep the page's transparency: ProRes 4444 in a .mov, to lay over a video later (#163). */
-    alpha?: boolean;
-    /** Filters every frame of `video` goes through first, e.g. the engine's HDR-to-SDR conversion. */
-    videoFilters?: string;
-  } & Launch,
+  }: RenderOptions,
+  gpu: Launch["gpu"],
 ): Promise<number> {
   if (alpha && video) throw new Error("alpha is for a page on its own, not over a video");
   if (start && video) throw new Error("start is for a page on its own, not over a video");
@@ -99,7 +121,13 @@ export async function renderHtml(
   }
   const count = total - first;
   const scene: PageScene = { width, height, fps, duration: total / fps, frame: 0, cues };
-  const clock = pageClock(scene, Date.now(), fonts);
+  // Off a Mac, Chrome starts the same way for every page, so there's nothing to start again for.
+  const clock = pageClock(
+    scene,
+    Date.now(),
+    fonts,
+    gpu === "webgpu" || process.platform !== "darwin",
+  );
   let chrome: Chrome | undefined;
   let encoder: Subprocess<"pipe", "ignore", "pipe"> | undefined;
   let decoder: Subprocess<"ignore", "pipe", "pipe"> | undefined;
@@ -111,6 +139,10 @@ export async function renderHtml(
     const tabs = await Promise.all(
       Array.from({ length: Math.min(tabCount, count) }, () => openTab(browser, page, scene, clock)),
     );
+    // It remembers earlier frames, so one tab draws and captures them all, in order (#975).
+    if (tabs[0]?.everyFrame === true)
+      for (const { targetId } of tabs.splice(1))
+        await browser.send("Target.closeTarget", { targetId });
     onLoad({ audio: tabs[0]?.audio ?? undefined });
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
@@ -165,6 +197,8 @@ export async function renderHtml(
     const stepped = tabs.map(() => -1);
     const pending: Promise<Buffer>[] = [];
     let next = 0;
+    let opening: Buffer | undefined;
+    let moved = false;
     let picture: Promise<string | undefined> = Promise.resolve(undefined);
     const schedule = () => {
       const n = next++;
@@ -190,18 +224,13 @@ export async function renderHtml(
         const second = Math.max(1, Math.round(fps));
         for (let a = (stepped[k] as number) + 1; a < first; a += second) {
           const to = Math.min(a + second - 1, first - 1);
-          await onClock(browser, tab, `step(${a}, ${to}, "")`, to, fps);
+          await onClock(browser, tab, `step(${a}, ${to}, "", false)`, to, fps);
           stepped[k] = to;
         }
         // Every frame since its last, so its page has seen each of them.
         await onClock(browser, tab, `step(${(stepped[k] as number) + 1}, ${i}, ${jpeg})`, i, fps);
         stepped[k] = i;
-        const { data } = await browser.send<{ data: string }>(
-          "Page.captureScreenshot",
-          { format: "png", optimizeForSpeed: true },
-          tab.session,
-        );
-        return Buffer.from(data, "base64");
+        return capture(browser, tab, i, fps);
       });
       queues[k] = shot.then(
         () => {},
@@ -215,6 +244,8 @@ export async function renderHtml(
     while (drawn < count && encoder.exitCode === null && encoder.signalCode === null) {
       const frame = await (pending.shift() as Promise<Buffer>);
       if (next < count) schedule();
+      opening ??= frame;
+      moved ||= !frame.equals(opening);
       try {
         encoder.stdin.write(frame);
         await encoder.stdin.flush();
@@ -241,10 +272,15 @@ export async function renderHtml(
       const said = (await onClock(browser, tab, "done()", total - 1, fps)) as {
         fonts?: unknown[];
         warnings?: unknown[];
+        undrawn?: boolean;
       } | null;
       for (const f of said?.fonts ?? []) used.add(String(f));
       for (const w of said?.warnings ?? []) warned.add(String(w));
+      if (said?.undrawn && !moved && count > 1 && !start) warned.add(STILL);
     }
+    for (const p of browser.problems.slice(0, 3)) warned.add(`the page's console says: ${p}`);
+    const more = browser.problems.length - 3;
+    if (more > 0) warned.add(`Its console has ${more} more like these.`);
     onFonts([...used].sort());
     for (const w of warned) onWarning(w);
     return drawn;

@@ -1,3 +1,5 @@
+import { pageWork } from "./busy.ts";
+import { gpuWatch } from "./gpu.ts";
 import type { Cue } from "./index.ts";
 
 /** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
@@ -26,7 +28,7 @@ export type PageFont = { family: string; url: string; weight: string; style: str
 /**
  * Page script defining `checkFonts(dom)` (#276). Chrome draws text whose font
  * the page doesn't have in a system font, and says nothing, so the same page
- * looks different on every machine. This records a warning in `fontWarnings`
+ * looks different on every machine. This records a warning in `warnings`
  * when the first family of a canvas's `font`, or with `dom` of any element
  * holding text, isn't one in `document.fonts` (a pinned font, or the page's
  * own @font-face), or is only a generic like `sans-serif`. The render goes on
@@ -35,7 +37,7 @@ export type PageFont = { family: string; url: string; weight: string; style: str
 export const fontCheck = `
   const fontsAsked = new Set();
   const fontsSeen = new Set();
-  const fontWarnings = new Set();
+  const warnings = new Set();
   for (const P of [CanvasRenderingContext2D.prototype, OffscreenCanvasRenderingContext2D.prototype]) {
     const d = Object.getOwnPropertyDescriptor(P, "font");
     Object.defineProperty(P, "font", { ...d, set(v) { fontsAsked.add(v); d.set.call(this, v); } });
@@ -50,9 +52,9 @@ export const fontCheck = `
     const known = have.some((f) => f.toLowerCase() === first.toLowerCase());
     const hint = "Use one of the fonts the page has (" + (have.join(", ") || "none") + "), or load one with @font-face.";
     if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|emoji|math|fangsong)$/i.test(first))
-      fontWarnings.add(where + " names no font, only the generic " + first + ", which draws differently on every machine. " + hint);
+      warnings.add(where + " names no font, only the generic " + first + ", which draws differently on every machine. " + hint);
     else if (!known)
-      fontWarnings.add("the font " + JSON.stringify(first) + " (" + where + ") isn't loaded, so Chrome drew a fallback in its place. If it's one of mockingbird's fonts, run \\\`mockingbird models pull chrome\\\`. " + hint);
+      warnings.add("the font " + JSON.stringify(first) + " (" + where + ") isn't loaded, so Chrome drew a fallback in its place. If it's one of mockingbird's fonts, run \\\`mockingbird models pull chrome\\\`. " + hint);
     fontsSeen.add(first);
   };
   const checkFonts = (dom) => {
@@ -81,10 +83,21 @@ export const fontCheck = `
 export const pageFonts = (fonts: PageFont[]) =>
   `for (const f of ${JSON.stringify(fonts)}) document.fonts.add(new FontFace(f.family, "url(" + JSON.stringify(f.url) + ")", { weight: f.weight, style: f.style }));`;
 
-export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = []): string {
+/** How long the first frame waits for `mockingbird.ready`, in ms: short of the 60 s a command gets. */
+const READY = 35_000;
+
+/** The script itself. `webgpu` is whether Chrome was started so that a WebGPU canvas shows. */
+export function pageClock(
+  scene: PageScene,
+  epoch: number,
+  fonts: PageFont[] = [],
+  webgpu = true,
+): string {
   return `(() => {
   ${pageFonts(fonts)}
   ${fontCheck}
+  ${gpuWatch(webgpu)}
+  ${pageWork}
   let now = 0;
   const born = new WeakMap();
   const callbacks = new Map();
@@ -138,21 +151,62 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
       await Promise.allSettled([...started, ...added].map((f) => f.loaded));
     }
   };
+  const turn = (ms = 0) => new Promise((r) => later(r, ms));
+  const draws = () => typeof m.draw === "function";
+  /** Whether \`draw\` was there in time: by the end of a frame's own callbacks. */
+  let drew = false;
+  // Set by work that takes as long as it takes, which every tab is a different time into (#985).
+  const late = () => {
+    if (!drew && draws()) throw new Error("the page set mockingbird.draw after frames were captured, so those are blank. Put its setup in a promise the first frame waits for: mockingbird.ready = (async () => { /* load, compile */ mockingbird.draw = (t) => { /* draw */ }; })()");
+  };
+  /** The page's own promise for its setup, if it gave one: done, or failed, or out of time. */
+  const setUp = async () => {
+    if (m.ready !== undefined) {
+      let done = false;
+      let failed;
+      let out = false;
+      later(() => (out = true), ${READY});
+      Promise.resolve(typeof m.ready === "function" ? m.ready() : m.ready)
+        .catch((e) => (failed = new Error("mockingbird.ready failed: " + (e?.message ?? e))))
+        .finally(() => (done = true));
+      // The GPU may give a reason to stop waiting.
+      while (!done && !gpuFailed && !out) await turn(5);
+      if (out && !done)
+        throw new Error("mockingbird.ready wasn't done in ${READY / 1000} s. No animation frame runs until it is, so it can't wait for one");
+      if (failed) throw failed;
+    }
+    await turn(); // for what the page does right after
+  };
+  /** What's read once, before the first frame. */
+  const asked = () => ({ audio: JSON.stringify(m.audio ?? null), drawVideo: m.drawVideo === true, everyFrame: m.everyFrame });
+  let read;
+  /** False for a page that set \`everyFrame = false\`: draw runs only for a frame that's captured. */
+  let each = true;
   const m = ${JSON.stringify(scene)};
   window.mockingbird = m;
   Object.defineProperty(window, "__mockingbird", { value: {
-    async ready() {
+    // For \`settled\`, once the page has loaded. An animation frame only comes with the first frame, so it isn't work.
+    async look() {
       if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
+      if (draws() || m.ready !== undefined || errors.length || gpuFailed || !document.scripts.length) return "ready";
+      return working() ? "busy" : "quiet";
+    },
+    async ready() {
+      await setUp();
       await document.fonts.ready;
       checkFonts(true);
       for (const a of document.getAnimations()) born.set(a, 0);
-      const audio = m.audio === undefined ? null : JSON.parse(JSON.stringify(m.audio));
-      return { errors, audio, drawVideo: m.drawVideo === true };
+      gpuCheck();
+      read = asked();
+      each = m.everyFrame !== false;
+      if (m.everyFrame !== undefined && typeof m.everyFrame !== "boolean")
+        warnings.add("mockingbird.everyFrame has to be true or false, so " + JSON.stringify(m.everyFrame) + " was ignored.");
+      return { ...read, errors, audio: JSON.parse(read.audio) };
     },
     // \`picture\`, a JPEG as base64, is the video's frame \`to\`. It's m.video for that
     // frame only: the frames before it, stepped through so the page sees each time, get
-    // a blank picture, so no draw sees a frame ahead of its own.
-    async step(from, to, picture) {
+    // a blank picture, so no draw sees a frame ahead of its own. \`shown\` is whether \`to\` is captured.
+    async step(from, to, picture, shown = true) {
       let bitmap = null;
       if (picture) {
         if (m.video !== blank) m.video?.close();
@@ -160,6 +214,7 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
         bitmap = await createImageBitmap(await (await fetch("data:image/jpeg;base64," + picture)).blob());
       }
       for (let f = from; f <= to; f++) {
+        if (f) late();
         now = (f * 1000) / m.fps;
         m.frame = f;
         if (bitmap) m.video = f === to ? bitmap : blank;
@@ -167,8 +222,14 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
         const due = [...callbacks.values()];
         callbacks.clear();
         for (const cb of due) cb(now);
-        if (typeof m.draw === "function") {
-          await drawn();
+        drew ||= draws();
+        if (draws() && (each || (shown && f === to))) {
+          await drawn().catch(async (e) => {
+            // A lost GPU makes WebGPU calls throw before it says it's lost: that's the reason to give.
+            await turn();
+            gpuCheck();
+            throw e;
+          });
         }
         seek();
         // A font draw used for the first time loads now; the frame waits for it.
@@ -179,6 +240,7 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
     },
     // An error the page caught nowhere, from a frame or from work it left running.
     check() {
+      gpuCheck();
       if (errors.length) throw new Error(errors[0]);
       // A font that failed to load would be drawn as fallback glyphs or boxes.
       for (const f of document.fonts) {
@@ -187,12 +249,18 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
     },
     // After the last frame: anything still running gets a turn to fail.
     async done() {
-      await new Promise((r) => setTimeout(r, 0));
+      await turn();
       checkFonts(true);
       this.check();
+      late();
+      const last = asked();
+      for (const k of Object.keys(last))
+        if (last[k] !== read[k]) warnings.add("the page set mockingbird." + k + " after its first frame, when it's no longer read. Set it as the page loads, or before mockingbird.ready is done.");
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
-      return { fonts: [...fontsSeen].sort(), warnings: [...fontWarnings] };
+      return { fonts: [...fontsSeen].sort(), warnings: [...warnings], undrawn: !drew && document.scripts.length > 0 };
     },
+    // For a page in an iframe, which nothing here calls.
+    gpuGone,
   } });
 })();`;
 }

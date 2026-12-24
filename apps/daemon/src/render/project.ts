@@ -1,5 +1,5 @@
 import { basename, dirname } from "node:path";
-import { compile, load } from "@mockingbird/timeline";
+import { compile, load, NEWER, UnknownField } from "@mockingbird/timeline";
 import { projectFonts } from "../captions/burn.ts";
 import { cutCaptions } from "../captions/cues.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
@@ -9,7 +9,7 @@ import { render } from "./cut.ts";
 import { levelGains, levelNote, loudness } from "./loudness.ts";
 import { beds } from "./music.ts";
 import { overlays } from "./overlays.ts";
-import { onCuts, place } from "./place.ts";
+import { onClips, place } from "./place.ts";
 import { type Fraction, PREPARING, part } from "./progress.ts";
 import { proxied } from "./proxy.ts";
 
@@ -71,9 +71,10 @@ export async function renderProject(
   const set = projectFonts(file, cut);
   const fps = cut.fps ?? source.fps;
   // On the frames the render will show them for, before any page is drawn for that many (#837).
-  const inserts = cut.inserts.map(onCuts(place(clips, fps), fps));
+  const on = onClips(place(clips, fps), fps);
+  const inserts = cut.inserts.map(on.layer);
   const laid = soundOnly
-    ? { inserts: [], sounds: [] }
+    ? { inserts: [], sounds: [], warnings: [] }
     : await overlays(
         inserts,
         // A split is always drawn tall, as `render` makes it (#896).
@@ -83,15 +84,18 @@ export async function renderProject(
       );
   const done = await render(clips[0]?.path ?? first, clips, {
     size: cut.size ?? (draft ? source.size : undefined),
-    fps: cut.fps,
+    // The rate everything was placed at, which a draft's proxy could say another way.
+    fps,
     split: cut.split,
-    captions: said,
+    captions: on.captions(said),
     captionsY: cut.captions?.y ?? CAPTIONS_Y,
     captionStyle: set.style,
-    texts: soundOnly ? [] : set.texts,
+    texts: soundOnly ? [] : set.texts.map(on.layer),
     inserts: laid.inserts,
-    adjust: soundOnly ? [] : cut.adjust,
-    sounds: [...(await beds(cut, log)), ...laid.sounds],
+    adjust: soundOnly ? [] : cut.adjust.map(on.layer),
+    // A page's own sounds are timed from its insert, which is on its frames already.
+    sounds: [...(await beds(cut, log)).map(on.sound), ...laid.sounds],
+    onFrames: true,
     out,
     named: file,
     kind: soundOnly ? "sound" : draft ? "draft" : "render",
@@ -102,6 +106,10 @@ export async function renderProject(
     // The project's language draws its Han captions; auto leaves it to the setting.
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
+  }).catch((error) => {
+    // An effect's or a mask's unknown field may be a newer version's, as the project file's may (#1160).
+    throw error instanceof UnknownField ? new Error(`${error.message}. ${NEWER}`) : error;
   });
-  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
+  const wrong = laid.warnings.length ? `. Warning: ${laid.warnings.join(" ")}` : "";
+  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
 }
