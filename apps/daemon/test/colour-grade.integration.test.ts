@@ -277,7 +277,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
       return out;
     };
     const plain = await render("plain.mp4");
-    const { sheets } = await grade({ project: file, film: "moody" });
+    // Named, since a clip with no noise in it can pass for a drawing, which is left alone.
+    const { sheets } = await grade({ project: file, film: "moody", clips: ["c1"] });
     const graded = await render("graded.mp4");
     const { size } = await probe(sheets[0]);
     const [w = 0, h = 0] = size.split("x").map(Number);
