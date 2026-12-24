@@ -49,7 +49,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.shadowColor = color;
       ctx.shadowBlur = glow * u;
     }
-    for (const [c, r, ch] of list) ctx.fillText(ch, c * cw, r * rh);
+    for (const [c, r, ch] of list) ctx.fillText(ch, c * cw, r * rh, cw);
     ctx.restore();
   }
   /** A string laid on the grid, one character per cell. */

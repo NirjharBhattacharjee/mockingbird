@@ -1,6 +1,6 @@
-// Wood-type letterpress broadside: black and red ink on cream stock, heavy condensed display faces,
-// double rules, gear cuts, dashed arrows. Each piece lands with a heavy kiss of the platen, and the
-// ink is worn and uneven, with paper showing through the solids.
+// Wood-type letterpress broadside: black and red ink on cream, condensed faces, double rules, gear
+// cuts, dashed arrows. Each piece drops from a touch larger and darker, then bites in with a heavy
+// kiss of the platen; the ink is worn and uneven, with paper showing through the solids.
 import {
   clamp,
   counting,

@@ -1,5 +1,5 @@
-// A forties crime newsreel in black and white: blind-slat light, a warming spotlight, a spinning
-// headline, dial gauges, white arrows, odometer numbers and a slammed stamp, under grain and weave.
+// A forties crime newsreel, black-and-white only: blind-slat light, a warming spotlight, a spinning
+// headline, dials, white arrows, rolling odometer numbers, a slammed stamp, grain, flicker, weave.
 import {
   arrowhead,
   clamp,

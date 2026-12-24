@@ -106,7 +106,7 @@ function make(ctx: any, t0: number, m: any): Look {
     x: number,
     y: number,
     size: number,
-    o: { align?: Align; seed?: number; pinkEvery?: number },
+    o: { align?: Align; seed?: number; pinkEvery?: number; dry?: boolean },
   ) {
     const { align = "left", seed = 0, pinkEvery = 4 } = o;
     const sz = size * u;
@@ -116,6 +116,7 @@ function make(ctx: any, t0: number, m: any): Look {
       return ch === " " ? sz * 0.35 : ctx.measureText(ch).width + sz * 0.22;
     });
     const total = widths.reduce((a, b) => a + b, 0);
+    if (o.dry) return total;
     let cx = align === "center" ? x - total / 2 : align === "right" ? x - total : x;
     for (const [i, ch] of chars.entries()) {
       const w = widths[i] as number;
@@ -139,11 +140,8 @@ function make(ctx: any, t0: number, m: any): Look {
         ctx.fillStyle = fg;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(
-          hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase(),
-          0,
-          sz * 0.04,
-        );
+        const letter = hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase();
+        ctx.fillText(letter, 0, sz * 0.04);
         ctx.restore();
       }
       cx += w;
@@ -232,7 +230,11 @@ function make(ctx: any, t0: number, m: any): Look {
       if (t < at) return;
       // A torn pink band slams down, then the cut-out letters pile on two per step.
       const shown = first(s, Math.floor((t - at) / 0.0625) + 1);
-      const est = graphemes(s).length * size * 0.75 * u;
+      // The width guess fits Latin; other scripts are measured, and set smaller to stay in frame.
+      const real =
+        /[^ -\u024F\u2000-\u20CF]/.test(s) && ransom(s, 0, 0, size, { seed: 11, dry: true });
+      const sz = real ? size * Math.min(1, (W * 0.9) / real) : size;
+      const est = real ? (real * sz) / size : graphemes(s).length * size * 0.75 * u;
       const left = align === "center" ? X(x) - est / 2 : align === "right" ? X(x) - est : X(x);
       slammed(left + est / 2, Y(y), at, () => {
         offRegister(() => {
@@ -240,13 +242,13 @@ function make(ctx: any, t0: number, m: any): Look {
           ctx.translate(left + est / 2, Y(y));
           ctx.rotate(-0.025);
           ctx.translate(-(left + est / 2), -Y(y));
-          scrap(left - 40 * u, Y(y) - size * 0.95 * u, est + 80 * u, size * 1.9 * u, PINK, 3);
+          scrap(left - 40 * u, Y(y) - sz * 0.95 * u, est + 80 * u, sz * 1.9 * u, PINK, 3);
           ctx.restore();
         });
-        tape(left - 30 * u, Y(y) - size * 0.6 * u, -0.6);
-        tape(left + est + 30 * u, Y(y) + size * 0.5 * u, 0.5);
+        tape(left - 30 * u, Y(y) - sz * 0.6 * u, -0.6);
+        tape(left + est + 30 * u, Y(y) + sz * 0.5 * u, 0.5);
       });
-      ransom(shown, left, Y(y), size, { align: "left", seed: 11 });
+      ransom(shown, left, Y(y), sz, { align: "left", seed: 11 });
     },
     label(s, x, y, o = {}) {
       const size = o.size ?? 30;

@@ -163,7 +163,7 @@ function make(ctx: any, t: number, m: any): Look {
     let cx = snap(x);
     const cy = snap(y);
     for (const ch of graphemes(s.toUpperCase())) {
-      const gl = GLYPHS[ch];
+      const gl = GLYPHS[ch] ?? GLYPHS[ch[0] as string]; // or its base, without the accent
       if (gl) {
         for (let r = 0; r < 5; r++)
           for (let c = 0; c < 3; c++)

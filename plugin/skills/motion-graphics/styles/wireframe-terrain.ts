@@ -10,8 +10,8 @@ import {
   curve,
   ellipse,
   expo,
-  first,
   frame,
+  graphemes,
   type Look,
   type Pt,
   progress,
@@ -59,14 +59,14 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    const shown = first(s, n);
+    const shown = graphemes(s).slice(0, n).join("");
     ctx.fillStyle = tone === "ink" ? "#E8FBFF" : TONE[tone];
     ctx.shadowColor = TONE[tone];
     ctx.shadowBlur = 8 * u;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(shown, left, y);
-    if (n <= s.length + 6 && Math.floor(t * 4) % 2 === 0) {
+    if (n <= graphemes(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
       ctx.fillRect(
         left + ctx.measureText(shown).width + 2 * u,
         y - size * 0.45 * u,
@@ -182,7 +182,7 @@ function make(ctx: any, t: number, m: any): Look {
       const w = typed(s.toUpperCase(), X(x), Y(y), size, { at, align, weight: 700 });
       if (!w) return;
       const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
-      const p = progress(t, at + s.length * 0.03, 0.4);
+      const p = progress(t, at + graphemes(s).length * 0.03, 0.4);
       ctx.beginPath();
       ctx.moveTo(left, Y(y) + size * 0.75 * u);
       ctx.lineTo(left + w * expo(p), Y(y) + size * 0.75 * u);

@@ -94,14 +94,13 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.font = `700 ${Math.round(size * u)}px ${ROUND}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const w = ctx.measureText(s).width;
+    const [w, n] = [ctx.measureText(s).width, graphemes(s).length];
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     for (const [i, ch] of graphemes(s).entries()) {
       const cw = ctx.measureText(ch).width;
       let a = power(at + i * per, i + size, 0.25);
       // One letter in a long sign never quite settles.
-      if (s.length > 6 && i === Math.floor(s.length * 0.6) && hash(Math.floor(t * 9)) > 0.8)
-        a *= 0.25;
+      if (n > 6 && i === Math.floor(n * 0.6) && hash(Math.floor(t * 9)) > 0.8) a *= 0.25;
       if (a > 0) {
         ctx.globalAlpha = a;
         ctx.shadowColor = color;
@@ -166,7 +165,7 @@ function make(ctx: any, t: number, m: any): Look {
         TUBE.accent,
         o.align ?? "left",
         at,
-        (o.dur ?? 0.9) / Math.max(1, s.length),
+        (o.dur ?? 0.9) / Math.max(1, graphemes(s).length),
       );
     },
     label(s, x, y, o = {}) {

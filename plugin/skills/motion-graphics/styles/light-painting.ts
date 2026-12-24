@@ -288,7 +288,7 @@ function make(ctx: any, t: number, m: any): Look {
             ctx.font = `700 ${Math.round(dot * 7)}px ${HAND}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(c, left + i * cw + dot * 2.5, top + dot * 3.5);
+            ctx.fillText(c, left + i * cw + dot * 2.5, top + dot * 3.5, cw);
           }
           return;
         }

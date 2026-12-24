@@ -119,7 +119,7 @@ function make(ctx: any, t: number, m: any): Look {
       pts.push(p);
     };
     for (const [i, ch] of text.entries()) {
-      const g0 = GLYPH[ch];
+      const g0 = GLYPH[ch] ?? GLYPH[ch[0] as string]; // or its base, without the accent
       const ox = left + i * adv;
       if (!g0) continue;
       for (const [j, pair] of g0.split(" ").entries()) {

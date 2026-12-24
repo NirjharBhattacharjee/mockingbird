@@ -97,13 +97,13 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.save();
     ctx.font = font(size, w);
     ctx.letterSpacing = `${Math.round(size * 0.12 * u)}px`;
-    const full = ctx.measureText(str).width;
+    const [full, chars] = [ctx.measureText(str).width, graphemes(str)];
     const start = align === "center" ? x - full / 2 : align === "right" ? x - full : x;
     let left = start;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const per = Math.min(0.06, 0.6 / str.length);
-    for (const [i, ch] of graphemes(str).entries()) {
+    const per = Math.min(0.06, 0.6 / chars.length);
+    for (const [i, ch] of chars.entries()) {
       const p = progress(t, at + i * per, 0.14);
       const cw = ctx.measureText(ch).width;
       if (p > 0) {
@@ -113,7 +113,7 @@ function make(ctx: any, t: number, m: any): Look {
       }
       left += cw;
     }
-    const gp = progress(t, at + str.length * per + 0.2, 0.7);
+    const gp = progress(t, at + chars.length * per + 0.2, 0.7);
     if (gp > 0 && gp < 1) {
       const gx = start - 30 * u + gp * (full + 60 * u);
       const gr = ctx.createLinearGradient(gx - 30 * u, 0, gx + 30 * u, 0);

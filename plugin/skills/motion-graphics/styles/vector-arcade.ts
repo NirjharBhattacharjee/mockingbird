@@ -152,12 +152,12 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.shadowColor = color;
       ctx.shadowBlur = 8 * u;
       ctx.textBaseline = "middle";
-      for (const [ch, cx] of plain) ctx.fillText(ch, cx, y, ch < "\u0e00" ? adv : undefined);
+      for (const [ch, cx] of plain) ctx.fillText(ch, cx, y, adv);
       ctx.restore();
     }
     return tw;
   }
-  const typed = (s: string, at: number, dur: number) => Math.ceil(s.length * progress(t, at, dur));
+  const typed = (s: string, at: number, dur: number) => graphemes(s).length * progress(t, at, dur);
 
   return {
     surface() {

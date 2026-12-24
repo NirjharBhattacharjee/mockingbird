@@ -274,7 +274,7 @@ function make(ctx: any, t0: number, m: any): Look {
         at,
         tone,
         align,
-        per: (o.dur ?? 0.8) / Math.max(1, s.length),
+        per: (o.dur ?? 0.8) / Math.max(1, graphemes(s).length),
       });
     },
     label(s, x, y, o = {}) {
