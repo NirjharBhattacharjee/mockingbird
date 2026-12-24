@@ -127,6 +127,10 @@ export const damagedSaid = (name: string, several: boolean, newer = false) =>
     ? `A newer mockingbird may have made ${several ? `the video ${name}` : "this video"}, so its timeline can't be shown. Update this one to open it.`
     : `${several ? `The file of the video ${name}` : "This video's file"} is damaged, so its timeline can't be shown. Go back to a version from before it broke, under What changed.`;
 
+/** What the page says of a project whose folder can't be found (#950). */
+export const AWAY =
+  "This project's folder can't be found. Its versions and footage are in it, so they show again once it's found. Until then, new edits aren't saved as versions.";
+
 /** What the versions say when the thread holds changes no version has (#428, #415). */
 export const UNSAVED =
   "The latest changes to this video aren't a version yet. Going back saves them as one first, so they can be brought back.";

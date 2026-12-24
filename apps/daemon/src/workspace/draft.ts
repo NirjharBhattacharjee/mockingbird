@@ -6,6 +6,7 @@ import type { Workspace } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
 import { callTool, ENDED } from "./engine.ts";
+import { NO_FFMPEG } from "./refuse.ts";
 import { older, publish, remove, renders } from "./renders.ts";
 
 /**
@@ -87,6 +88,8 @@ function why(error: unknown, full?: boolean): string {
   if (/has no clips yet/.test(message)) {
     return `This video has no clips yet, so there's nothing to ${full ? "render" : "preview"}.`;
   }
+  // Bun's words for a program that isn't there.
+  if (/^Executable not found in \$PATH: "ff(mpeg|probe)"/.test(message)) return NO_FFMPEG;
   console.error(`mockingbird: a draft failed: ${message}`);
   return said(
     "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.",

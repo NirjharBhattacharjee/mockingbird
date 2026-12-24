@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, extname, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
 import {
@@ -22,14 +22,16 @@ import {
 } from "@mockingbird/wire";
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
+import { away, footage, within } from "./footage.ts";
 import { withGrade } from "./grade.ts";
 import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
 import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./projects.ts";
+import { NO_FFMPEG } from "./refuse.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { colourTags, still } from "./stills.ts";
-import { fontsOf, signedStill, timeline, withRate } from "./timeline-view.ts";
+import { fontsOf, timeline, withRate } from "./timeline-view.ts";
 
 /**
  * The video beside a thread's conversation (#382): its renders, its
@@ -42,14 +44,6 @@ const SHOWN = 30;
 /** The route's `shown`: how many versions the page asked for, from SHOWN to some thousands. */
 const shownOf = (url: URL) =>
   Math.min(Math.max(Math.floor(Number(url.searchParams.get("shown"))) || SHOWN, SHOWN), 5000);
-
-/** `file` from the thread's folder, refused when it could name anything outside it. */
-function within(dir: string, file: string | null): string {
-  if (!file || isAbsolute(file) || file.split(/[\\/]/).includes("..")) {
-    throw new Refuse(400, "That file isn't part of this thread's video.");
-  }
-  return join(dir, file);
-}
 
 /** Changes per version: a version never changes, so neither does what it changed. */
 const said = new Map<string, Change[]>();
@@ -216,6 +210,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       ...(running && dirty && { pending: true as const }),
       // Not "no versions yet": the thread isn't new, its files are gone (#568).
       ...(!existsSync(t.dir) && { missing: true as const }),
+      ...(away(ctx.ws, t) && { away: true as const }),
     };
   }
 
@@ -225,34 +220,9 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   /** Refuses in words when the thread's folder or its project's is gone (#415), before git says it with a path. */
   const there = (t: WorkspaceThread, what: string) => {
-    const project = ctx.ws.project(t.projectId);
-    if (project && !existsSync(project.dir)) throw new Refuse(409, FOLDER_GONE);
+    if (away(ctx.ws, t)) throw new Refuse(409, FOLDER_GONE);
     if (!existsSync(t.dir)) {
       throw new Refuse(409, `This thread's files can't be found, so ${what}.`);
-    }
-  };
-
-  /**
-   * The real path of the still and source routes' `file`: one in the thread's folder, or
-   * outside it when one of its project files names it (#559) and the address is the
-   * server's own, signed when the video was listed.
-   */
-  const footage = (t: WorkspaceThread, url: URL): string => {
-    const file = url.searchParams.get("file");
-    const named = !!file && signedStill(t.id, file, url.searchParams.get("k") ?? "");
-    const path = named ? file : within(t.dir, file);
-    try {
-      // `footage/` is a link to the library: the file is wherever it leads, as long as
-      // that's still the thread's folder or its project's.
-      const real = realpathSync.native(path);
-      const roots = [t.dir, ctx.ws.project(t.projectId)?.dir ?? t.dir].map((d) =>
-        realpathSync.native(d),
-      );
-      if (!named && !roots.some((r) => real.startsWith(r + sep))) throw new Error();
-      if (!statSync(real).isFile()) throw new Error();
-      return real;
-    } catch {
-      throw new Refuse(400, "That file isn't part of this thread's video.");
     }
   };
 
@@ -269,7 +239,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         const type = TYPES[extname(path).toLowerCase()] ?? "video/mp4";
         return send(path, type, req, saving(url, name as string));
       }
-      const real = footage(t, url);
+      const real = footage(ctx.ws, t, url);
       // The clip's own file, for the colour tab's live view (docs/COLOUR.md §5). The whole
       // file goes out, so only a video: a project file can name any path.
       if (what === "source") {
@@ -291,7 +261,11 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         throw new Refuse(400, "A still needs a time from 0 and a width from 64 to 1280.");
       }
       const jpg = await withGrade(url, (grade, key) => still(ctx.home, real, at, w, grade, key));
-      if (!jpg) throw new Refuse(404, "There's no picture of that moment.");
+      if (!jpg) {
+        // Nothing is wrong with the clip then (#950).
+        if (!Bun.which("ffmpeg", { PATH: process.env.PATH })) throw new Refuse(501, NO_FFMPEG);
+        throw new Refuse(404, "There's no picture of that moment.");
+      }
       return new Response(Bun.file(jpg), { headers: { "content-type": "image/jpeg" } });
     },
 

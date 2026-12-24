@@ -18,7 +18,7 @@ import {
 } from "./hand-check.ts";
 import { editKeepingLuts } from "./hand-grade.ts";
 import { library } from "./library.ts";
-import { noVideo, type Video, videos } from "./projects.ts";
+import { FOLDER_GONE, noVideo, type Video, videos } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
 import type { WordFixes } from "./words.ts";
@@ -175,6 +175,8 @@ export function hand(
         throw new Refuse(409, "A video is already being made. It'll show here when it's done.");
       }
       const v = videoOf(t, b?.video);
+      const project = ctx.ws.project(t.projectId);
+      if (project && !existsSync(project.dir)) throw new Refuse(409, FOLDER_GONE);
       drafts.start(t.id, t.dir, v, full ? { project: t.projectId } : undefined);
       return {};
     },

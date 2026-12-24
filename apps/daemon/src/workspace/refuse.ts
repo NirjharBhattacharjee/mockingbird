@@ -9,7 +9,7 @@ export const UNREADABLE_FOLDER =
   "That folder can't be read. Allow mockingbird to open it, or pick another one.";
 
 export const NO_FFMPEG =
-  "ffmpeg is missing from this computer, so that wasn't done. Run `mockingbird doctor` to see how to install it.";
+  "ffmpeg is missing from this computer, so that wasn't done. Run `mockingbird setup` to install it.";
 
 /** The codes a Mac and Linux (EACCES) and Windows (EPERM) refuse a read with. */
 export const denied = (code?: string) => code === "EACCES" || code === "EPERM";
