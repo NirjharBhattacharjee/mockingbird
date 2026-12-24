@@ -56,7 +56,7 @@ export function maskSteps(m: Mask, ctx: Ctx, out: string, tag: string): string[]
   const at = speed === 1 ? "t" : `(t*${speed})`;
   const pw = even((m.w ?? 0.2) * W);
   const ph = even((m.h ?? 0.2) * H);
-  const d = lasting(ctx);
+  const d = f(ctx.length);
   // Drawn on one frame, which overlay holds.
   const round =
     m.shape === "ellipse"
@@ -82,14 +82,8 @@ function soft({ feather }: Mask, { width: W, height: H }: Ctx): string {
   return `,scale=${Math.ceil(W / k)}:${Math.ceil(H / k)}:flags=area,${blur},scale=${W}:${H}`;
 }
 
-/**
- * How long a mask's source runs: half a frame short of the clip, which gives as many frames as the
- * clip has. Its own length, rounded up, gave one more, and what followed the clip was a frame late.
- */
-const lasting = ({ fps, length }: Ctx) => f(Math.max(length - 0.5 / fps, 0.5 / fps));
-
 const black = (ctx: Ctx) =>
-  `color=c=black:s=${ctx.width}x${ctx.height}:r=${ctx.fps}:d=${lasting(ctx)},format=gray`;
+  `color=c=black:s=${ctx.width}x${ctx.height}:r=${ctx.fps}:d=${f(ctx.length)},format=gray`;
 
 /** Whether a rect or ellipse goes somewhere over the clip: an `end` that isn't its start. */
 const moves = (m: Mask) =>

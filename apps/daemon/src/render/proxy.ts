@@ -10,12 +10,6 @@ import { num, opened } from "./camera.ts";
 import { ffmpeg } from "./run.ts";
 import type { Clip } from "./types.ts";
 
-/**
- * How far past a J or L cut's sound its proxy goes, in seconds of the finished video: its sound can
- * run on there by up to a frame and a half (`past` in place.ts), and a proxy is made before the rate is known.
- */
-const PAST_SOUND = 0.1;
-
 /** A source bigger than this on its short side is drafted from a proxy. */
 const PROXY_OVER = 1080;
 
@@ -42,7 +36,7 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     }
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
     const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
-    const { from, to } = opened({ ...c, held, past: c.sound ? PAST_SOUND * (c.speed ?? 1) : 0 });
+    const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(path);
     // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
     const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0);

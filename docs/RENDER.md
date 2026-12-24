@@ -117,7 +117,7 @@ The two can then be one frame more or less apart than the clips between them
 make, and one of those clips takes that frame. It's chosen so that no cut is
 more than a frame from its time, however many clips come before it, and a clip
 with a single frame keeps it. A clip that gets a frame more than it has holds
-its last one, in silence.
+its last one.
 
 Which cuts are fixed points comes from the lengths of the clips around them, in
 whole milliseconds, and nothing else: each length is stirred into a number, and
@@ -135,22 +135,20 @@ own clip's. Zooms, moves and effects are timed inside their clip already.
 
 A J or L cut's sound is placed from its own clip's picture, so the two are never
 more than half a frame apart. The clip before it then gains or loses the
-difference: up to a frame and a half, too much or too little for its sound. Too much is
-cut off. Where there's too little, silence just before a word can be heard as a hole in the
-room tone, so there the sound runs on past its end, by exactly what's missing (`past`), and
-fades: 18 dB down in 2 ms, and never over 20. So the room tone goes on, quieter,
-and a word that was cut out right after the clip stays far under the speech: measured with a
-tone as loud as the speech, it came out 16 to 24 dB under it, and 14 or more in the first 6 ms. On a
-60-clip edit at 25 frames a second over room tone at -42 dB, the longest hole at a J or L cut went
-from 38 ms (19 when each sound was placed by itself) to none. A slowed clip keeps a short one, since
-`atempo` drops the end of what it's given: 27 ms at half speed. A clip that starts with a J or L cut can be up to half a
-frame short at its other end too. At an ordinary cut it runs on by that and no more, since a word may
-have been cut out there. Where the file has no more sound, it's silent. A draft's
-proxy of a clip with a J or L cut goes on for 0.1 s past its sound, to have it.
+difference, up to a frame and a half. Too much sound is cut off.
+
+Where a clip's place is longer than its sound, at any cut, silence would be heard as a hole in the
+room tone. So the end of the clip's own sound is played again there, backwards (`fitted` in
+`render/clip-sound.ts`, #1154). It meets itself without a click, and nothing from past the cut is
+in it, where a word may have been cut out. A copied render, whose frames can start before the
+clip, does the same with the clip's start. `atempo` drops the end of what it slows down, so a clip
+slower than normal gets some of its end again before its speed is changed. On a 24-clip edit with
+changed speeds, reversed clips and J and L cuts, 5 to 9 of the 23 cuts had a hole over 5 ms, the
+longest 38 to 58 ms, depending on the frame rate. Now none has. A tone cut out right after each clip is at least 36 dB
+under the speech, where it was 21, and nearly as much is there with no tone at all. Where the file itself has no more sound, the rest is silent.
 
 Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:
-where rounding makes it longer, by less than a frame, its last frame is held
-and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
+where rounding makes it longer, by less than a frame, its last frame is held. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
 sound isn't stretched, and a caption is placed from the clip its word is heard in, so at normal
 speed a word is within half a frame of its caption. In a transition the word can be either
 clip's, and it's within about a frame.

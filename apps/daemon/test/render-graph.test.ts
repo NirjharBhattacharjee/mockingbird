@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { onClock } from "@mockingbird/audio";
-import { num, opened, seekClips } from "../src/render/camera.ts";
+import { num, seekClips } from "../src/render/camera.ts";
 import { fitted, soundOf } from "../src/render/clip-sound.ts";
 import { renderGraph } from "../src/render/graph.ts";
 
@@ -305,27 +305,35 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
     `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB`,
   );
-  // What it runs on by at a J or L cut is more of the source, faded once it's at its speed (#1089).
-  expect(soundOf({ ...clip, past: 0.08 }, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
-    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.58,asetpts=PTS-STARTPTS,atempo=2,` +
-      "afade=t=out:st=1.25:d=0.006:curve=exp:silence=0.1,volume=15dB",
+  // atempo drops the end of what it slows down, so it gets some of it again, backwards (#1154).
+  expect(
+    soundOf({ from: 2, to: 4, speed: 0.5 }, 0, { width: 1, height: 1, fps: 30, length: 4 }),
+  ).toBe(
+    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,asplit[s0a][s0b];` +
+      "[s0b]atrim=start=1.85,areverse,asetpts=N/SR/TB[s0c];[s0a][s0c]concat=n=2:v=0:a=1," +
+      "atempo=0.5,atrim=duration=4",
   );
-  expect(opened({ ...clip, past: 0.08 })).toEqual({ from: 1.5, to: 4.08 });
+});
+
+test("a clip's end goes on over the rest of its place, backwards (#1154)", () => {
+  expect(fitted(3, 1, 1.03)).toBe(
+    ",asplit[f3a][f3b];[f3b]atrim=start=0.92,areverse,asetpts=N/SR/TB[f3c];[f3a][f3c]concat=n=2:v=0:a=1" +
+      ",apad=whole_dur=1.03,asetpts=N/SR/TB,atrim=duration=1.03",
+  );
 });
 
 test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
   // A piece's start, 0 but for float error.
-  expect(fitted(1, 1.7763568394002505e-15)).toBe(
+  expect(fitted(0, 1, 1, 1.7763568394002505e-15)).toBe(
     ",apad=whole_dur=1,asetpts=N/SR/TB,atrim=duration=1",
   );
-  // In milliseconds: ffmpeg 9.0.2 reads `0.016667s` as 0.016667 of one.
-  expect(fitted(0.4, 1 / 60)).toBe(
-    ",adelay=16.666667:all=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
+  expect(fitted(0, 0.4 - 1 / 60, 0.4, 1 / 60)).toBe(
+    ",asplit[h0a][h0b];[h0b]atrim=end=0.016667,areverse,asetpts=N/SR/TB[h0c];[h0c][h0a]concat=n=2:v=0:a=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
-  expect(fitted(0.4, -1 / 60)).toBe(
+  expect(fitted(0, 0.4 + 1 / 60, 0.4, -1 / 60)).toBe(
     ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
   expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
   // atrim reads duration=0 as no limit, so a sound of no length is never written.
-  expect(() => fitted(0)).toThrow("can't last 0 s");
+  expect(() => fitted(0, 1, 0)).toThrow("can't last 0 s");
 });
