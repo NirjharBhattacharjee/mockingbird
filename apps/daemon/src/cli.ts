@@ -1,6 +1,7 @@
 import "@mockingbird/privacy";
 import { join } from "node:path";
 import { bakeInto } from "@mockingbird/grade/bake";
+import { cancellable } from "@mockingbird/motion/children";
 import { pullChrome } from "./install/chrome.ts";
 import { MODNET_FILE, pullModels } from "./install/download.ts";
 import { modelsCommand, type SaveSetting } from "./install/models-command.ts";
@@ -106,7 +107,9 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
     case "dictionary":
       return dictionaryMain(rest);
     case "transcribe":
-      return transcribeMain(rest);
+      // A signal gives whisper-server and ffmpeg a watcher, so they end with
+      // this command however it's ended (#881).
+      return cancellable(new AbortController().signal, () => transcribeMain(rest));
     case "record":
       return recordMain(rest);
     case "uninstall":
