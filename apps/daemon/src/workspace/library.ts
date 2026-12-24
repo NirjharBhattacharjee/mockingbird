@@ -45,8 +45,8 @@ const hashes = new Map<string, Promise<string>>();
  */
 function keyOf(file: string): string | undefined {
   const s = statSync(file, { bigint: true });
-  if (!s.ino || !s.ctimeMs) return;
-  return [realpathSync(file), s.ino, s.ctimeMs, s.mtimeMs, s.size].join("\0");
+  if (!s.ino || !s.ctimeNs) return;
+  return [realpathSync(file), s.ino, s.ctimeNs, s.mtimeNs, s.size].join("\0");
 }
 
 /**
