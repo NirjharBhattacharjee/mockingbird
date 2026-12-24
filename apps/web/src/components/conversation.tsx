@@ -23,6 +23,8 @@ export function Conversation(props: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  /** Where it was last scrolled to, by the user or from here, so a scroll up can be told. */
+  const top = useRef(0);
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
   const sent = useRef(props.items.findLast((i) => i.kind === "user")?.id);
   // A message sent before this opened is either shown already or comes into view as it arrives,
@@ -38,16 +40,14 @@ export function Conversation(props: {
     const mine = props.items.findLast((i) => i.kind === "user")?.id;
     if (mine && mine !== sent.current && takeSent(props.thread.id)) following.current = true;
     sent.current = mine;
-    if (el && following.current) el.scrollTop = el.scrollHeight;
+    if (el && following.current) top.current = toEnd(el);
   });
   // A smaller window keeps them in view too, or the question the agent waits on slides out (#951).
-  const size = useRef("");
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     const sized = new ResizeObserver(() => {
-      size.current = sizeOf(el);
-      if (following.current) el.scrollTop = el.scrollHeight;
+      if (following.current) top.current = toEnd(el);
     });
     sized.observe(el);
     return () => sized.disconnect();
@@ -59,9 +59,10 @@ export function Conversation(props: {
       className="min-h-0 flex-1 overflow-y-auto"
       onScroll={(e) => {
         const el = e.currentTarget;
-        // Told of the last scroll after the window changed size: not the user scrolling away.
-        if (size.current !== sizeOf(el)) return;
-        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        // Only a scroll up is the user leaving: a smaller window also puts the end out of reach.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) following.current = true;
+        else if (el.scrollTop < top.current) following.current = false;
+        top.current = el.scrollTop;
       }}
     >
       <div
@@ -100,7 +101,11 @@ export function Conversation(props: {
   );
 }
 
-const sizeOf = (el: Element) => `${el.clientWidth}x${el.clientHeight}`;
+/** Scrolls `el` to its end, and returns where that is. */
+const toEnd = (el: Element) => {
+  el.scrollTop = el.scrollHeight;
+  return el.scrollTop;
+};
 
 /** The turn's time so far. It ticks here, so the conversation doesn't re-render every second (#422). */
 function Elapsed(props: { items: Item[] }) {

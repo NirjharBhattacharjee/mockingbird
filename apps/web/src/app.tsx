@@ -247,6 +247,8 @@ export function App({ transport: t }: { transport: Transport }) {
           style={{ "--side": `${rail ? SIDE.rail : layout.side}px` } as CSSProperties}
           className={cn(
             "fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] border-r bg-sidebar transition-transform md:static md:visible md:translate-x-0",
+            // The drawer starts under a notice, which would cover its close button.
+            "max-md:top-[anchor(--notice_bottom,0px)]",
             "lg:relative lg:w-(--side) lg:shrink-0 lg:max-w-none",
             drawer ? "translate-x-0" : "invisible -translate-x-full",
           )}
@@ -285,7 +287,7 @@ export function App({ transport: t }: { transport: Transport }) {
             <div
               role="alert"
               // Above the drawer and a dialog: what went wrong in one of them has to be readable.
-              className="absolute top-16 max-lg:top-30 left-1/2 z-60 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
+              className="absolute top-16 left-1/2 z-60 flex shrink-0 max-lg:relative max-lg:top-0 max-lg:my-2 [anchor-name:--notice] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-sm shadow-md"
             >
               <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
               <p className="min-w-0 flex-1">{error}</p>
@@ -304,7 +306,7 @@ export function App({ transport: t }: { transport: Transport }) {
           {note && !(error && link === "up") && (
             <div
               role="status"
-              className="absolute top-16 max-lg:top-30 left-1/2 z-60 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
+              className="absolute top-16 left-1/2 z-60 flex shrink-0 max-lg:relative max-lg:top-0 max-lg:my-2 [anchor-name:--notice] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-md"
             >
               <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
               <p className="min-w-0 flex-1">{note}</p>

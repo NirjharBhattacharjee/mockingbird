@@ -130,35 +130,105 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     expect(await page.eval<number>(`${BOX}.scrollTop`)).toBe(0);
   }, 60_000);
 
-  test("in a narrow window a notice leaves the tab row in sight (#951)", async () => {
-    const page = await open({ width: 800, height: 600 }, "#t2");
-    await page.click("Tabs", "header button");
-    const clear = async (role: string) => {
-      const notice = `document.querySelector('main > [role="${role}"]')`;
-      await page.until(notice);
-      return page.eval<boolean>(
-        `${notice}.getBoundingClientRect().top >= document.querySelector("#side-tabs").parentElement.getBoundingClientRect().bottom`,
+  test.each([false, true])(
+    "scrolling up while the window is being dragged keeps its place (reply streaming: %p, #951)",
+    async (streaming) => {
+      const page = await chrome.open(`http://127.0.0.1:${server.port}/long`);
+      await page.view({ width: 1000, height: 900 });
+      await page.until("document.documentElement.dataset.drawn");
+      await page.eval(
+        `document.head.append(Object.assign(document.createElement("style"), { textContent: "body { margin: 0 } body > div { display: flex; flex-direction: column; height: 100vh } body > div > div { flex: 1; min-height: 0; overflow-y: auto }" }))`,
       );
-    };
-    // The fake server's own state can't be copied, so what's asked of it fails.
-    await page.eval(`(() => {
+      const BOX = `document.querySelector('[role="log"]').parentElement`;
+      const left = `(${BOX}.scrollHeight - ${BOX}.scrollTop - ${BOX}.clientHeight)`;
+      /** The window's edge dragged from one height to another, a new size every step. */
+      const drag = async (from: number, to: number, wheelAt = -1) => {
+        for (let n = 0; n <= 20; n++) {
+          const sized = page.view({
+            width: 1000,
+            height: Math.round(from + ((to - from) * n) / 20),
+          });
+          if (n === wheelAt) await page.wheel(500, 200, -400);
+          await sized;
+          if (streaming) await page.eval("window.piece(1)");
+        }
+        await page.until(`innerHeight === ${to}`);
+        await Bun.sleep(200);
+      };
+      await page.eval("window.piece(1)");
+      await page.until(`${left} < 2`);
+      await drag(900, 700);
+      expect(await page.eval<number>(left)).toBeLessThan(2);
+      await drag(700, 500, 5);
+      expect(await page.eval<number>(left)).toBeGreaterThan(300);
+    },
+    60_000,
+  );
+
+  test.each([
+    [800, 600],
+    [390, 600],
+  ])(
+    "a notice covers nothing at %ix%i (#951)",
+    async (width, height) => {
+      const page = await open({ width, height }, "#t2");
+      /** Whether a click in the middle of the button called `name` lands on it. */
+      const reachable = (name: string) =>
+        page.eval<boolean>(`(() => {
+        const b = [...document.querySelectorAll("button")].findLast((b) => b.checkVisibility() && (b.textContent.trim() === ${JSON.stringify(name)} || b.ariaLabel === ${JSON.stringify(name)}));
+        const r = b?.getBoundingClientRect();
+        return !!r && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })()`);
+      const covered = async (role: string) => {
+        await page.until(`document.querySelector('main > [role="${role}"]')`);
+        const hidden: string[] = [];
+        const check = async (...names: string[]) => {
+          for (const name of names) if (!(await reachable(name))) hidden.push(name);
+        };
+        await page.click("Tabs", "header button");
+        await page.click("Review", "#side-tabs button");
+        await page.until(`document.body.innerText.includes("What changed")`);
+        await check(
+          "Conversation",
+          "Tabs",
+          "Video",
+          "Review",
+          "What changed",
+          "History",
+          "Dismiss",
+        );
+        if (role === "alert") await shot(page, `3-notice-${width}`);
+        await page.click("Conversation", "header button");
+        const end = `document.querySelector("main textarea").closest("form, div:has(button)").getBoundingClientRect().bottom`;
+        if ((await page.eval<number>(end)) > height) hidden.push("the message box");
+        if (width < 768) {
+          await page.click("", 'button[aria-label="Show projects"]');
+          await page.until(`document.querySelector("#sidebar").getBoundingClientRect().left === 0`);
+          await check("Close the list", "New project", "Open a folder", "Dismiss");
+          await page.key("Escape");
+        }
+        return hidden;
+      };
+      // The fake server's own state can't be copied, so what's asked of it fails.
+      await page.eval(`(() => {
       const copy = window.structuredClone;
       window.structuredClone = () => {
         window.structuredClone = copy;
         throw new Error("That couldn't be saved.");
       };
     })()`);
-    await page.click("", 'button[aria-label="New thread in Podcast episode 12"]');
-    expect(await clear("alert")).toBe(true);
-    await shot(page, "3-notice");
-    await page.click("", '[role="alert"] button[aria-label="Dismiss"]');
+      await page.click("", 'button[aria-label="New thread in Podcast episode 12"]');
+      expect(await covered("alert")).toEqual([]);
+      await page.click("", '[role="alert"] button[aria-label="Dismiss"]');
 
-    // A folder that's open already gets a note, not an error, in the same place.
-    await page.click("Open a folder");
-    await page.type('[role="dialog"] input', "/Users/me/Movies/Podcast 12");
-    await page.click("Open", '[role="dialog"] button');
-    expect(await clear("status")).toBe(true);
-  }, 60_000);
+      // A folder that's open already gets a note, not an error, in the same place.
+      await page.click("Open a folder");
+      await page.type('[role="dialog"] input', "/Users/me/Movies/Podcast 12");
+      await page.click("Open", '[role="dialog"] button');
+      expect(await covered("status")).toEqual([]);
+    },
+    60_000,
+  );
 
   test("the System theme's card holds its picture, and no card's words are cut in any font (#951)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
