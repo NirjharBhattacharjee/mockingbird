@@ -1,6 +1,7 @@
 import type { Change } from "@mockingbird/timeline/changes";
 import { run } from "./blobs.ts";
 import { changes, git, must } from "./git.ts";
+import { hidden, isEdit } from "./holds.ts";
 
 /**
  * Which videos a thread changed (#987). Keeping replaces those and leaves every other video in
@@ -26,7 +27,20 @@ export function touched(dir: string, project: string, dirty = false): Set<string
     const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
     names.push(...split(must(dir, args)).map((line) => line.slice(3)));
   }
-  return new Set(names.map(videoOf));
+  return new Set(names.filter((n) => !hidden(n)).map(videoOf));
+}
+
+/**
+ * Whether a file is a source (`holds.ts`) that no version of the thread at `dir` ever held. The
+ * thread can't have deleted it, so keeping leaves the project's (#988).
+ */
+export function neverHad(dir: string): (name: string) => boolean {
+  let had: Set<string> | undefined;
+  return (name) => {
+    if (isEdit(name)) return false;
+    had ??= new Set(split(must(dir, ["log", "--format=", "--name-only", "--no-renames", "-z"])));
+    return !had.has(name);
+  };
 }
 
 /**
@@ -35,7 +49,13 @@ export function touched(dir: string, project: string, dirty = false): Set<string
  */
 export function keepChanges(dir: string, project: string, mine: string): Change[] {
   const own = touched(dir, project === "root" ? "" : project);
-  return changes(dir, project, mine, (name) => own.has(videoOf(name)));
+  const stays = neverHad(dir);
+  return changes(
+    dir,
+    project,
+    mine,
+    (name, status) => own.has(videoOf(name)) && !(status === "D" && stays(name)),
+  );
 }
 
 type Entry = { name: string; folder: boolean; id: string };
@@ -80,8 +100,8 @@ export function videosIn(dir: string, ids: string[]): Map<string, Map<string, st
   };
   return new Map(
     ids.map((id) => {
-      const top = next().filter((e) => e.name !== "videos");
-      const inVideos = next();
+      const top = next().filter((e) => e.name !== "videos" && !hidden(e.name));
+      const inVideos = next().filter((e) => !hidden(e.name));
       const rest = [...top, ...inVideos.filter((e) => !e.folder)];
       const keys = new Map<string, string>(
         inVideos.filter((e) => e.folder).map((e) => [`videos/${e.name}`, e.id]),

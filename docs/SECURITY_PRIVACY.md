@@ -77,7 +77,7 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | Baked grades: a grade's colour as a `.cube` LUT, no picture | Low | `~/.mockingbird/cache/grades/` | yes, held to 256 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp |
-| A versioned project's history: every saved state of its project files, pages and styles, never footage | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
+| A versioned project's history: every saved state of its project files, pages, styles and the small files beside a project file (a look, a graphic's source), never footage or a hidden file | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
 | A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |
 | Renders | High | beside the source, or where `out` says | yes, they're the point |
 | Dictionary (names, jargon) | Medium | `data.db`, `dictionary` | yes, until removed |

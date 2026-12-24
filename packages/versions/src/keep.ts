@@ -1,9 +1,11 @@
 import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { must, mustSteps, saveNow, unsaved, type Version, type Walked, walk } from "./git.ts";
-import { carry, rename } from "./made.ts";
-import { runSync } from "./steps.ts";
+import { join } from "node:path";
+import { putFiles } from "./back.ts";
+import { must, saveNow, unsaved, type Version, type Walked, walk } from "./git.ts";
+import { isEdit } from "./holds.ts";
+import { carry, rename, share } from "./made.ts";
 import { headOf, threadDir } from "./threads.ts";
-import { touched, videoOf, videosIn } from "./touched.ts";
+import { neverHad, touched, videoOf, videosIn } from "./touched.ts";
 
 /**
  * Keeping a thread's edit as the project's (#370, #421, #441): whether a
@@ -103,8 +105,9 @@ export function keeping(
 /**
  * Makes the thread at `dir`'s edit of the videos it changed the project folder's, as a new
  * version titled `Kept: <title>`, so the project's own edit before it can be gone
- * back to. Every other video there stays as it is (#987). A thread with nothing of its own is
- * refused. Both folders' unsaved work is saved first; if that fails, nothing is changed.
+ * back to. Every other video there stays as it is (#987), and so does a source the thread
+ * never had or still has on disk (#988). A thread with nothing of its own is refused. Both
+ * folders' unsaved work is saved first; if that fails, nothing is changed.
  */
 export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");
@@ -119,6 +122,7 @@ export function keep(dir: string, title: string): string {
     saveNow(main); // first, so its failing leaves nothing of the thread's to put back
     const mine = own(dirty);
     rename(dir, main, mine, before);
+    share(dir, main, mine);
     saveNow(dir);
   } catch (error) {
     console.error(`mockingbird: keeping: ${(error as Error).message}`);
@@ -139,17 +143,9 @@ export function keep(dir: string, title: string): string {
   try {
     // ponytail: the thread's edit of a video replaces the project's whole; joining two edits element by element is a later phase.
     const mine = own();
-    const files = [
-      ["ls-files", "-z"],
-      ["ls-tree", "-r", "-z", "--name-only", id],
-    ].flatMap((args) => must(main, args).split("\0").filter(Boolean));
-    const names = [...new Set(files)].filter((name) => mine.has(videoOf(name)));
-    // The names are exact, and too many for a command line.
-    const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
-    const args = ["restore", `--source=${id}`, "--staged", "--worktree", ...from];
-    if (names.length) {
-      runSync(mustSteps(main, ["--literal-pathspecs", ...args], names.join("\0")));
-    }
+    const never = neverHad(dir);
+    const stays = (name: string) => !isEdit(name) && (never(name) || existsSync(join(dir, name)));
+    putFiles(main, id, (name, held) => mine.has(videoOf(name)) && (held || !stays(name)));
     carry(dir, main, mine, made, folders);
     return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
   } catch (error) {

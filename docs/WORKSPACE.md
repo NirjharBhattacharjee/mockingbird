@@ -127,7 +127,7 @@ in a rendered video.
 | What | Where |
 |---|---|
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
-| A video's edit: `project.json`, its pages, its look | the project folder, `videos/<name>/`, the only part that's versioned |
+| A video's edit: `project.json`, its pages, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
 | Versions | a git repository inside the project folder |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
@@ -137,6 +137,23 @@ in a rendered video.
 | The frame a graded still is made from | `~/.mockingbird/cache/frames/`, held to 40 MB the same way, so graded moments never push the thumbnails out |
 
 An agent can cut an attached file where it is, so an upload can be the only copy of a video's footage. The start's sweep keeps a folder named by a conversation, the page's settings, any object in a project's git, or any file or link in a project's or thread's folder, archived projects and threads the workspace has lost included. It reads SVGs and other text files, even in the library and the renders, never `node_modules`. It keeps them all when something can't be read: a project folder that can't be found, a file over 64 MB that isn't media, git failing. It runs after the server is up.
+
+A version holds the edit (every `.json`, `.html`, `.css` and `.js` outside
+`footage/`, `assets/` and `renders/`) and the source of what's made for it:
+any other file directly beside a video's project file, up to 5 MB, that isn't
+a link, video, sound, a picture or a font (#988). So a look's `.ts`, a `.cpp`,
+a `Makefile` or a small `.blend` is kept with its video, is there in a later
+thread and comes back with its version, with no list of languages to keep up
+to date. Subfolders aren't read, so a build folder stays out, and no path is
+taken from a project file, so a project can't pull in a file from elsewhere.
+mockingbird keeps a source and never builds or runs it. A source that grows
+past 5 MB leaves the next version and stays on disk. Nothing hidden is ever in
+a version: no name starting with a dot, and nothing in a folder named so,
+however deep and whatever its type. A project made before these rules takes
+them up at its next version: hidden files leave its versions and stay on disk,
+and its earlier versions aren't rewritten. Going back never writes over a
+hidden file, or over a file on disk that no version holds. The rules are in
+`packages/versions/src/holds.ts`.
 
 Threads live outside `.git` because an agent refuses to edit files under it
 (measured on #364). Footage and assets are never copied per thread. A
@@ -180,9 +197,11 @@ for 100 ms (#559). Reading them afresh takes one `git status` of each
 folder before and after, one `git log` of each folder's history (#619), and one more of
 the files the thread's own versions changed (#987). Once the project has a
 version the thread hasn't, one `cat-file` says what each version holds of
-those videos. Saving a version is four git runs however many files changed:
-`add -A`, `diff --cached --raw` for what changed, one `cat-file --batch`
-for those files' text, and `commit`; a folder holding its own `.git` is
+those videos. Saving a version is five git runs however many files changed:
+`ls-files` for what the last one held, `add -A`, `diff --cached --raw` for
+what changed, one `cat-file --batch` for the project files' text, and
+`commit`; sources beside a project file, and files that leave the versions,
+take an `update-index` each (#988). A folder holding its own `.git` is
 listed as added, with no text read. New project's ten git runs don't hold
 the server (#629): the same steps the command line runs in turn are run
 there with `Bun.spawn`, so other requests are answered meanwhile. Of two
@@ -263,7 +282,8 @@ everything outside them as one more, and leaves every other video as the
 project has it, so two threads can each make a video and both be kept, in
 either order (#987). `against`, `replaces`, `current` and `inVideo` go by those
 videos too. A video both sides changed is still replaced whole, and
-`replaces` warns of it. A thread with nothing of its own can't keep (a 409); `replaces`
+`replaces` warns of it. A source the thread never had, or still has on disk,
+is never taken out of the project, and the thread gets a copy (#988). A thread with nothing of its own can't keep (a 409); `replaces`
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's
 edit is the project's with no unsaved work there (#421). `against` is what
 keeping would change, from the project's latest version to the thread's, said
