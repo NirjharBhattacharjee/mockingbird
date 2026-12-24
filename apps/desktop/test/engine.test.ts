@@ -20,7 +20,7 @@ test("the user's own PATH entries stay first, and a custom MOCKINGBIRD_HOME is u
   const bun = fake(home, "bin", "bun-1.4.2");
   const own = [join(user, "mine"), join(user, "also")];
   const env: NodeJS.ProcessEnv = { PATH: own.join(delimiter), MOCKINGBIRD_HOME: home };
-  addToolDirs(env, user);
+  addToolDirs(env, user, "darwin");
   const dirs = (env.PATH as string).split(delimiter);
   expect(dirs.slice(0, 2)).toEqual(own);
   expect(dirs.slice(2)).toEqual([
@@ -31,8 +31,18 @@ test("the user's own PATH entries stay first, and a custom MOCKINGBIRD_HOME is u
     bun,
   ]);
   const once = env.PATH;
-  addToolDirs(env, user);
+  addToolDirs(env, user, "darwin");
   expect(env.PATH).toBe(once);
+});
+
+test("Windows gets no Unix folders", () => {
+  const user = temp();
+  const env: NodeJS.ProcessEnv = { PATH: "" };
+  addToolDirs(env, user, "win32");
+  expect((env.PATH as string).split(delimiter)).toEqual([
+    join(user, ".bun", "bin"),
+    join(user, ".local", "bin"),
+  ]);
 });
 
 test("a Bun that's too old or doesn't run isn't picked over a good one", () => {
@@ -46,6 +56,11 @@ test("a Bun that's too old or doesn't run isn't picked over a good one", () => {
   expect(findBun(dirs.join(delimiter), versionOf)).toBe(join(dirs[2] as string, exe));
   expect(() => findBun(dirs[0], versionOf)).toThrow("is older");
   expect(() => findBun(temp(), versionOf)).toThrow("isn't installed");
+
+  const slow = () => {
+    throw Object.assign(new Error("spawn ETIMEDOUT"), { code: "ETIMEDOUT" });
+  };
+  expect(() => findBun(dirs[2], slow)).toThrow("took too long");
 
   // Newest first, and by number: 1.10 is after 1.4.
   const env: NodeJS.ProcessEnv = { MOCKINGBIRD_HOME: home };
@@ -86,6 +101,6 @@ await started.stop();`;
   ]);
   expect(err).toBe("");
   const dirs = new URL(out.trim()).searchParams.get("path")?.split(delimiter);
-  expect(dirs).toContain("/opt/homebrew/bin");
+  expect(dirs?.includes("/opt/homebrew/bin")).toBe(process.platform !== "win32");
   expect(dirs).toContain(bunDir);
 }, 20_000);
