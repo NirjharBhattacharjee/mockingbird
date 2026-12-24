@@ -4,7 +4,10 @@ import { callSignal } from "@mockingbird/motion/children";
 import { probe } from "../inspect/probe.ts";
 import { type ModelChoice, requireFile } from "../runtime.ts";
 import { enginesFor } from "./engines.ts";
-import { hear, speller, timedWords } from "./transcribe.ts";
+import { onlyEnglish } from "./languages.ts";
+import { note } from "./notes.ts";
+import { IN_MS, speller, spellRun } from "./spell.ts";
+import { hear, timedWords } from "./transcribe.ts";
 
 /** A clip as far as hearing goes: a stretch of its `path`, or of the call's own source. */
 export type Stretch = { from: number; to: number; path?: string };
@@ -78,12 +81,13 @@ export async function clipWords(
     at += p.length;
   }
   // A whisper-server per call, since two requests can run at once.
-  const { engines, language } = await enginesFor(sample, choice, log);
+  const { engines, language, model } = await enginesFor(sample, choice, log);
   const spell = speller(log, language);
   try {
     for (const source of new Set(clips.map((c) => c.path ?? path))) {
       const mine = clips.flatMap((c, i) => ((c.path ?? path) === source ? [{ c, i }] : []));
       if (!(await hasAudio(source))) continue;
+      note(source, onlyEnglish(model, language));
       const stretches = spans(mine.map(({ c }) => c));
       const heard: AsrWord[][] = [];
       for (const { from, to } of stretches) {
@@ -95,9 +99,9 @@ export async function clipWords(
           (Math.round(from * audio.sampleRate) / audio.sampleRate) * 1000,
           engines,
         )) {
-          for (const w of timedWords(c.heard, c.offsetMs)) said.push({ ...w, word: spell(w.word) });
+          said.push(...timedWords(c.heard, c.offsetMs));
         }
-        heard.push(said);
+        heard.push(spellRun(said, spell, IN_MS));
       }
       // Each clip gets the words of the stretch it's in; wordCaptions keeps the ones inside it.
       for (const { c, i } of mine) {

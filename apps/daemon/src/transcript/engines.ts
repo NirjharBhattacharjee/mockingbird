@@ -98,17 +98,11 @@ export async function enginesFor(
     return { ...first, detected: false };
   }
   // An English-only model can't tell German from English: detect with a
-  // multilingual one from the map, or say detection can't run.
+  // multilingual one from the map; with none, the result says so (`onlyEnglish`).
   const global = first.model;
   if (englishOnly(first.model)) {
     const other = mapped.find(([, file]) => !englishOnly(file))?.[1];
-    if (!other) {
-      log(
-        `warning: ${first.model} only knows English, so the language can't be detected. ` +
-          "Pick a multilingual model with `mockingbird models use`.",
-      );
-      return { ...first, detected: false };
-    }
+    if (!other) return { ...first, detected: false };
     await first.engines.close();
     first = await start({ ...callEnv, MOCKINGBIRD_ASR_MODEL: other });
   }
