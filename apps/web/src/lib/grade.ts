@@ -65,13 +65,20 @@ export const same = (a: Grade, b: Grade) =>
 /**
  * The still route with a grade in it: a clip's still (`Bar.still`, the
  * engine's `GET /api/threads/<id>/still?file=…&t=…`) with `w` and the grade
- * as JSON of what it changes. No `grade` is the frame as shot.
+ * as JSON of what it changes. No `grade` is the frame as shot. `moving` while
+ * a control still is: the engine then keeps nothing of it (#891).
  */
-export function stillUrl(still: string, g: Partial<Grade> | undefined, w = 640): string {
+export function stillUrl(
+  still: string,
+  g: Partial<Grade> | undefined,
+  w = 640,
+  moving = false,
+): string {
   const url = new URL(still, location.origin);
   url.searchParams.set("w", String(w));
   if (g && Object.keys(g).length) url.searchParams.set("grade", JSON.stringify(g));
   else url.searchParams.delete("grade");
+  if (moving) url.searchParams.set("moving", "1");
   return url.pathname + url.search;
 }
 
@@ -105,8 +112,8 @@ export function stillAt(still: string, t: number): string {
  * swaps `get` for one that tints the canned frame in the page.
  */
 export const stills = {
-  async get(still: string, g: Partial<Grade> | undefined, w: number, signal?: AbortSignal) {
-    const res = await fetch(stillUrl(still, g, w), { credentials: "same-origin", signal });
+  async get(still: string, g: Partial<Grade> | undefined, w: number, moving = false) {
+    const res = await fetch(stillUrl(still, g, w, moving), { credentials: "same-origin" });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw Object.assign(new Error(body?.error ?? `The picture didn't come (${res.status}).`), {

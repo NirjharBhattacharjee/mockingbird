@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 /**
@@ -120,7 +120,73 @@ function once(cmd: Cmd): Run {
   return ended ? late() : result(r.exitCode, r.stdout, r.stderr.toString());
 }
 
+/** What git has said of its own history since `askOnce` began: every run then is on one thread. */
+let said: Map<string, { top: string; kind: string; run: Run }> | undefined;
+
+/** Runs that only look, and change no answer. */
+const LOOKS = new Set(["cat-file", "diff", "show", "status"]);
+
+/**
+ * The kind of answer `args` gets, by what can change it: `folder`, `head` or `index`. None for a
+ * run that writes, or that looks at the files on disk, which change without git: those are
+ * always asked.
+ */
+function kindOf(args: string[]): "folder" | "head" | "index" | undefined {
+  const [verb = "", second = ""] = args;
+  if (verb === "rev-parse") return second === "--show-toplevel" ? "folder" : "head";
+  if (verb === "config") return second === "--get" ? "folder" : undefined;
+  if (verb === "worktree") return second === "list" ? "folder" : undefined;
+  if (["log", "ls-tree", "diff-tree", "merge-base"].includes(verb)) return "head";
+  if (verb === "ls-files") return args.includes("-o") ? undefined : "index";
+}
+
+/**
+ * Runs `work` with each thing it asks of git's history asked once (#1150): keeping a thread, and
+ * saying what a keep would do, ask the same in several steps, and a run costs most on Windows.
+ * A run that writes drops what it can change: a save in one of a project's folders leaves what
+ * was said of another's, each with its own latest version and index.
+ * Another process's save in between is seen after the next write, so `work` sees one history
+ * until then. Only for what's done when it returns, not a promise.
+ */
+export function askOnce<T>(work: () => T): T {
+  if (said) return work(); // the outer one's answers hold
+  said = new Map();
+  try {
+    return work();
+  } finally {
+    said = undefined;
+  }
+}
+
+/** Has git asked again, in an `askOnce`, for all it said before. */
+export const askAgain = () => said?.clear();
+
 export function exec(cmd: Cmd): Run {
+  if (!said) return tried(cmd);
+  const kind = kindOf(cmd.args);
+  const top = existsSync(cmd.dir) ? realpathSync.native(cmd.dir) : cmd.dir;
+  const key = JSON.stringify([top, cmd.args, cmd.stdin]);
+  const had = kind && said.get(key);
+  if (had) return had.run;
+  const run = tried(cmd);
+  if (kind) said.set(key, { top, kind, run });
+  else drop(top, cmd.args);
+  return run;
+}
+
+/** Drops the answers that the run `args` in `top` can have changed. */
+function drop(top: string, args: string[]): void {
+  const verb = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "-c") ?? "";
+  if (LOOKS.has(verb) || verb === "ls-files") return;
+  const index = ["add", "update-index", "restore"].includes(verb);
+  if (!index && verb !== "commit") askAgain(); // any other can change anything
+  for (const [key, a] of said ?? []) {
+    if (a.top === top && (a.kind === "index" || (!index && a.kind === "head"))) said?.delete(key);
+  }
+}
+
+/** One run of `cmd`, tried again while another holds the index. */
+function tried(cmd: Cmd): Run {
   for (let tries = 0; ; tries++) {
     const run = once(cmd);
     if (!retry(run, tries)) return run;
