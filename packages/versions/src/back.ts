@@ -1,36 +1,69 @@
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
-import { hidden } from "./holds.ts";
+import { hidden, isEdit, on } from "./holds.ts";
 import { runSync } from "./steps.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
 
 /**
  * Puts the files of version `id` that `wants` names into the project or thread at `top`, and
- * takes away those it hasn't got. Call it once `top` is saved, so what goes is in a version. A
- * file on disk that no version holds is left alone: a source past the size limit, a link, or
- * a hidden file an old version had.
+ * takes away those of the edit's own types it hasn't got: a source stays on disk (`holds.ts`),
+ * since the version may be from before versions held them. Call it once `top` is saved, so what
+ * goes is in a version. A file on disk that no version holds is left alone: a source past the
+ * size limit, a link, or a hidden file an old version had. Adds each source it makes to
+ * `made`, for `putBack`.
  */
 export function putFiles(
   top: string,
   id: string,
-  wants: (name: string, held: boolean) => boolean = () => true,
+  made: string[],
+  wants: (name: string) => boolean = () => true,
 ): void {
   const list = (args: string[]) => must(top, args).split("\0").filter(Boolean);
   const tracked = new Set(list(["ls-files", "-z"]));
   const held = new Set(list(["ls-tree", "-r", "-z", "--name-only", id]));
+  const at = (name: string) => on(join(top, name));
+  // Where the disk takes two letter cases for one name, a file no version holds by this name
+  // can be one it holds by the other.
+  const cased = new Map([...tracked].map((n) => [n.toLowerCase(), n]));
+  const unheld = (name: string): boolean => {
+    const there = at(name);
+    // git would take away a file or a link that's where one of the source's folders was.
+    const up = dirname(name);
+    if (!there)
+      return !isEdit(name) && up !== "." && (at(up) ? !at(up)?.isDirectory() : unheld(up));
+    const other = cased.get(name.toLowerCase());
+    const same = other === undefined ? undefined : at(other);
+    return !same || same.ino !== there.ino || same.dev !== there.dev;
+  };
   const names = [...new Set([...tracked, ...held])].filter(
-    (n) =>
-      !hidden(n) &&
-      wants(n, held.has(n)) &&
-      (tracked.has(n) || !lstatSync(join(top, n), { throwIfNoEntry: false })),
+    (n) => !hidden(n) && wants(n) && (tracked.has(n) ? held.has(n) || isEdit(n) : !unheld(n)),
   );
   if (!names.length) return;
+  made.push(...names.filter((n) => !isEdit(n) && !at(n)));
   // The names are exact, and too many for a command line.
   const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   const args = ["restore", `--source=${id}`, "--staged", "--worktree", ...from];
   runSync(mustSteps(top, ["--literal-pathspecs", ...args], names.join("\0")));
+}
+
+/**
+ * Puts the folder at `top` back as its latest version has it, after a change that failed:
+ * everything was saved before it began, so nothing is lost. A source taken in since then,
+ * which that version hasn't got, stays on disk, but for those in `made`.
+ */
+export function putBack(top: string, made: string[]): void {
+  const args = ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD"];
+  const since = must(top, args)
+    .split("\0")
+    .filter((n) => n && !isEdit(n));
+  if (since.length) {
+    const out = ["update-index", "-z", "--force-remove", "--stdin"];
+    runSync(mustSteps(top, out, since.join("\0")));
+  }
+  must(top, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
+  for (const name of made) if (since.includes(name)) rmSync(join(top, name), { force: true });
 }
 
 /**
@@ -51,18 +84,18 @@ export function goBack(dir: string, id: string): string {
     log(error);
     throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
   }
+  const made: string[] = [];
   try {
     // Going back to a version that was itself a going back names what it went back to once.
     const title = must(top, ["log", "-1", "--format=%s", id])
       .trim()
       .replace(/^(Went back to: )+/, "");
-    putFiles(top, id);
+    putFiles(top, id, made);
     return saveNow(top, `Went back to: ${title}`) ?? "Already at that version.";
   } catch (error) {
     log(error);
-    // Everything was saved just above, so putting the latest version back loses nothing.
     try {
-      must(top, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
+      putBack(top, made);
     } catch (undo) {
       log(undo);
       throw new Error(

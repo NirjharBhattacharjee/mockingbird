@@ -3,7 +3,7 @@ import { blobs, type RawFile, rawFile, run } from "./blobs.ts";
 import { changes, checkId, fileChanges, isText } from "./git.ts";
 
 /** Each pair's changed files with their blobs before and after, from one `diff-tree`. */
-function filesOf(dir: string, pairs: [string, string][]): RawFile[][] {
+export function filesOf(dir: string, pairs: [string, string][]): RawFile[][] {
   // "<to> <from>" diffs from `from`; a lone "<to>" with --root diffs a first version from nothing.
   const lines = pairs.map(([from, to]) =>
     from === "root" ? checkId(to) : `${checkId(to)} ${checkId(from)}`,

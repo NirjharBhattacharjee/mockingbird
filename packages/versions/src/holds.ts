@@ -11,19 +11,24 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  type Stats,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 
 /**
  * What a version holds (#865, #988), in one place:
  * - the edit: every .json, .html, .css and .js outside `footage/`, `assets/` and `renders/`;
  * - the source of what an agent made: any other file directly beside a video's project file, up
- *   to 5 MB, that isn't a link, media, a picture, a sound or a font. The look's `.ts` is one.
+ *   to 5 MB, that isn't a link, media, a picture, a sound, a font or an export. The look's
+ *   `.ts` is one, anywhere in the video's folder;
  * - never a hidden file, or anything in a hidden folder, however deep and whatever its type.
  *
  * git's exclude file says the first and the last. It can't say the second (a size, a neighbour),
  * so `sources` finds those and a save adds them by name.
+ *
+ * A source leaves the versions, never the disk: neither going back nor keeping takes one away,
+ * so a thread that hasn't got one the project has changes nothing by it (#988).
  */
 
 const HIDDEN = `# Nothing hidden: a name starting with a dot, or anything in a folder named so.
@@ -51,13 +56,14 @@ export const hidden = (name: string) => name.split("/").some((part) => part.star
 /** Whether `name` is of the edit's own types, which git's exclude file lets in. */
 export const isEdit = (name: string) => /\.(json|html|css|js)$/.test(name);
 
-/** Video, sound, pictures and fonts, and files something is still writing. */
+/** Video, sound, pictures and fonts, what `export`, `render` and `color_lut` write, and files something is still writing. */
 const NOT_SOURCE = new RegExp(
   `\\.(${[
     "mp4|mov|m4v|mkv|webm|avi|mpe?g|m2ts|mxf|wmv|flv|3gp|ogv|vob|y4m|yuv|braw|r3d",
     "mp3|wav|m4a|aac|flac|ogg|oga|opus|aif|aiff|aifc|wma|caf|midi?|ac3|pcm",
     "png|apng|jpe?g|jfif|webp|gif|svg|hei[cf]|avif|jxl|tiff?|bmp|ico|psd|exr|hdr|dpx|tga|dng|cr[23]|nef|arw",
     "ttf|otf|ttc|woff2?|eot",
+    "fcpxml|fcpxmld|otio|otioz|otiod|edl|srt|vtt|ass|cube|3dl|cdl",
     "tmp|part",
   ].join("|")})$`,
   "i",
@@ -79,18 +85,29 @@ function isStream(path: string): boolean {
   });
 }
 
-/** Whether the file at `path` can be a source: regular, not a link, small, readable and of no other kind. */
-function isSource(path: string): boolean {
-  if (NOT_SOURCE.test(path)) return false;
+/** What's on disk at `path`, a link as itself; nothing too when a file is where one of its folders was. */
+export function on(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch {
+    return;
+  }
+}
+
+/** Whether a version can hold the file at `path`: regular, not a link, small and readable. */
+export function fits(path: string): boolean {
   try {
     const s = lstatSync(path);
     if (!s.isFile() || s.size > MOST) return false;
     accessSync(path, constants.R_OK); // one that can't be read would stop the whole save
-    return !isStream(path);
+    return true;
   } catch {
     return false;
   }
 }
+
+/** Whether the file at `path` can be a source: it fits, and is of no other kind. */
+const isSource = (path: string) => !NOT_SOURCE.test(path) && fits(path) && !isStream(path);
 
 const entries = (dir: string): Dirent[] => {
   try {
@@ -100,46 +117,69 @@ const entries = (dir: string): Dirent[] => {
   }
 };
 
-const isProject = (path: string) => {
+const projectIn = (path: string) => {
   try {
-    return !!read(readFileSync(path, "utf8"));
+    return read(readFileSync(path, "utf8"));
   } catch {
-    return false;
+    return;
   }
 };
+
+/** What the top of a project holds that no version does. */
+const LIBRARY = new Set(["footage", "assets", "renders"]);
+
+/**
+ * The name from the project's top of the look `look`, as a project file in the folder `folder`
+ * ("" for the top) names it, or undefined where no version can hold it: outside that folder,
+ * hidden, through a link, or in the project's library or renders.
+ */
+export function lookName(top: string, folder: string, look: string): string | undefined {
+  const from = join(top, folder);
+  const at = relative(from, resolve(from, look)).split(sep);
+  // `..` starts with a dot too, and another drive's path comes back whole.
+  if (!at[0] || at.some((p) => p.startsWith(".")) || isAbsolute(at.join(sep))) return;
+  if (!folder && LIBRARY.has(at[0])) return;
+  const through = at.slice(0, -1).map((_, i) => join(from, ...at.slice(0, i + 1)));
+  if (through.some((d) => on(d)?.isSymbolicLink())) return;
+  return [folder, ...at].filter(Boolean).join("/");
+}
 
 /**
  * The sources in the project or thread at `top`: beside a project file at its top or in
  * `videos/<name>/`, where the workspace looks for videos. Folders in those aren't read, so a
- * build folder stays out, and no path is taken from a project file, so none can name a file
- * elsewhere.
+ * build folder stays out. The one path taken from a project file is its look's, and only
+ * inside that video's folder, so none can name a file elsewhere (`lookName`).
  */
 export function sources(top: string): string[] {
-  const inVideos = lstatSync(join(top, "videos"), { throwIfNoEntry: false })?.isDirectory()
+  const inVideos = on(join(top, "videos"))?.isDirectory()
     ? entries(join(top, "videos")).filter((e) => e.isDirectory() && !hidden(e.name))
     : [];
-  return ["", ...inVideos.map((e) => `videos/${e.name}/`)].flatMap((folder) => {
-    const files = entries(join(top, folder)).filter((e) => !hidden(e.name));
-    const found = files
-      .filter((e) => e.isFile() && !isEdit(e.name) && isSource(join(top, folder, e.name)))
-      .map((e) => folder + e.name);
-    const beside = () =>
-      files.some((e) => e.name.endsWith(".json") && isProject(join(top, folder, e.name)));
-    return found.length && beside() ? found : [];
+  const all = ["", ...inVideos.map((e) => `videos/${e.name}`)].flatMap((folder) => {
+    const files = entries(join(top, folder)).filter((e) => !hidden(e.name) && !e.isDirectory());
+    const projects = files
+      .filter((e) => e.name.endsWith(".json"))
+      .flatMap((e) => projectIn(join(top, folder, e.name)) ?? []);
+    if (!projects.length) return [];
+    const looks = projects.flatMap((p) => {
+      const file = p.look?.file;
+      return typeof file === "string" ? (lookName(top, folder, file) ?? []) : [];
+    });
+    return [...files.map((e) => (folder ? `${folder}/${e.name}` : e.name)), ...looks];
   });
+  return [...new Set(all)].filter((name) => !isEdit(name) && isSource(join(top, name)));
 }
 
 /**
  * Of `tracked`, what the latest version holds, the files the next one mustn't: hidden ones from
- * before that was a rule, and a source that has grown past the limit or become a link. They
- * leave the versions, never the disk.
+ * before that was a rule, and a source on disk that no longer fits: grown past the limit, become
+ * a link, or not to be read. They leave the versions, never the disk.
  */
 export const leaving = (top: string, tracked: string[]): string[] =>
   tracked.filter((name) => {
     if (hidden(name)) return true;
     if (isEdit(name)) return false;
-    const s = lstatSync(join(top, name), { throwIfNoEntry: false });
-    return !!s && (s.isSymbolicLink() || (s.isFile() && s.size > MOST));
+    const s = on(join(top, name));
+    return !!s && !s.isDirectory() && !fits(join(top, name));
   });
 
 /**

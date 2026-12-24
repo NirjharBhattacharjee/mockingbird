@@ -9,7 +9,6 @@ import {
   openSync,
   readFileSync,
   readSync,
-  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -17,7 +16,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { must } from "./git.ts";
-import { neverHad, videoOf } from "./touched.ts";
+import { videoOf } from "./touched.ts";
 
 /** The files keeping a thread carries between its folder and the project's, besides the versions' own. */
 
@@ -178,29 +177,6 @@ export function carry(
       mkdirSync(dirname(to), { recursive: true });
       made.push(to); // before the copy: one cut short by a full disk is taken away too
       copyFileSync(from, to);
-    }
-  }
-}
-
-/**
- * Copies into the thread the sources only the project has of the videos in `own` (#988): a
- * graphic's source from before versions held them, or another thread's. Keeping leaves them in
- * the project, so the thread has them too, and the two are the same edit afterwards. A file
- * the thread has by that name is its own, and stays; a link there leads to the project's.
- */
-export function share(dir: string, main: string, own: Set<string>): void {
-  const never = neverHad(dir);
-  for (const name of must(main, ["ls-files", "-z"]).split("\0").filter(Boolean)) {
-    const to = join(dir, name);
-    if (!own.has(videoOf(name)) || !never(name) || !existsSync(dirname(to))) continue;
-    const there = lstatSync(to, { throwIfNoEntry: false });
-    if (there && !there.isSymbolicLink()) continue;
-    try {
-      copyFileSync(join(main, name), `${to}.tmp`); // whole or not at all: the disk may be full
-      renameSync(`${to}.tmp`, to);
-    } catch (error) {
-      rmSync(`${to}.tmp`, { force: true });
-      throw error;
     }
   }
 }

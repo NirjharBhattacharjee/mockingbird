@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ProjectLook } from "@mockingbird/timeline";
-import { threadDir } from "@mockingbird/versions";
+import { lookName, threadDir } from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -262,6 +262,30 @@ export function portable(file: string, path: string): string {
 /** `look` with its file named as `portable` names a source. One with no file, or a bad one, is as it came. */
 export const portableLook = (file: string, look: ProjectLook): ProjectLook =>
   typeof look.file === "string" ? { ...look, file: portable(file, look.file) } : look;
+
+/**
+ * Refuses, in a thread, setting a look that no version would hold, so the next conversation
+ * wouldn't have it (#865). A look the file already has stays, and the file takes other edits.
+ */
+export function lookInThread(file: string, ops: unknown[]): void {
+  const thread = threadOf();
+  if (!thread) return;
+  const top = real(thread);
+  const folder = relative(top, real(dirname(file)))
+    .split(sep)
+    .join("/");
+  for (const op of ops as ({ op?: unknown; id?: unknown; look?: ProjectLook } | null)[]) {
+    const look = op?.look?.file;
+    if (typeof look !== "string") continue;
+    // The folder it's in as it really is; `lookName` looks for links from the top down.
+    const named = resolve(dirname(file), portable(file, look));
+    const inside = under(dirname(file), named) ?? under(real(dirname(file)), named);
+    if (inside && lookName(top, folder, inside.join(sep))) continue;
+    throw new Error(
+      `The look ${look} isn't in its video's own folder, so it would be lost with this conversation. Move it, with what it imports, into ${dirname(file)} or a folder in there that isn't hidden or a link, and set \`look\` again with the new path.`,
+    );
+  }
+}
 
 /**
  * `ops` for the thread's project file `file`, with every source named as

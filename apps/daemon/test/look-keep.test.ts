@@ -6,10 +6,11 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { edit, load } from "@mockingbird/timeline";
 import { initProject, keep, newThread, removeThread, saveVersion } from "@mockingbird/versions";
 import { lookCheck } from "../src/project/look.ts";
@@ -119,4 +120,48 @@ test("clearing or skipping a look in a thread still works", async () => {
   expect(film(one).project.look).toMatchObject({ skipped: true });
   await a.edit([{ op: "set", look: null }]);
   expect(film(one).project.look).toBeUndefined();
+});
+
+test("a look in a folder of its video's is kept, and one outside the video is refused before the user is asked", async () => {
+  const { dir, thread } = project();
+  const one = thread("one");
+  const a = agent(one);
+  const put = (at: string) => {
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, "export const look = 1;");
+    return at;
+  };
+  const outside = temp();
+  put(join(outside, "look.ts"));
+  symlinkSync(outside, join(one, FILM, "away"), "junction");
+  for (const at of [
+    put(join(one, "looks", "look.ts")),
+    put(join(one, FILM, ".looks", "look.ts")),
+    join(outside, "look.ts"),
+    "../../looks/look.ts",
+    "away/look.ts",
+  ]) {
+    await expect(a.edit([approved(at)])).rejects.toThrow("isn't in its video's own folder");
+  }
+  expect(a.asked()).toBe(0);
+  expect(film(one).project.look).toBeUndefined();
+  await a.edit([approved(put(join(one, FILM, "looks", "night", "look.ts")))]);
+  expect(film(one).project.look).toMatchObject({ file: "looks/night/look.ts" });
+  keep(one, "One");
+  await removeThread(dir, "one");
+  const { file, project: later } = film(thread("two"));
+  expect(lookCheck(later, file, false)).toBeUndefined();
+});
+
+test("a video already saved with a look outside its folder opens and takes other edits", async () => {
+  const { dir, thread } = project();
+  mkdirSync(join(dir, "looks"));
+  writeFileSync(join(dir, "looks", "look.ts"), "export const look = 1;");
+  const look = { file: "../../looks/look.ts", mood: "calm", approved: true, by: "user" as const };
+  edit(film(dir).file, [{ op: "set", look }]);
+  saveVersion(dir);
+  const one = thread("one");
+  await agent(one).edit([{ op: "set", id: "t1", text: "Hello" }]);
+  expect(film(one).project.look).toEqual(look);
+  expect(film(one).project.texts[0]?.text).toBe("Hello");
 });

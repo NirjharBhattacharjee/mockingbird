@@ -141,13 +141,17 @@ An agent can cut an attached file where it is, so an upload can be the only copy
 A version holds the edit (every `.json`, `.html`, `.css` and `.js` outside
 `footage/`, `assets/` and `renders/`) and the source of what's made for it:
 any other file directly beside a video's project file, up to 5 MB, that isn't
-a link, video, sound, a picture or a font (#988). So a look's `.ts`, a `.cpp`,
+a link, video, sound, a picture, a font or something mockingbird exports
+(`.fcpxml`, `.otio`, `.srt`, a LUT) (#988). So a look's `.ts`, a `.cpp`,
 a `Makefile` or a small `.blend` is kept with its video, is there in a later
 thread and comes back with its version, with no list of languages to keep up
-to date. Subfolders aren't read, so a build folder stays out, and no path is
-taken from a project file, so a project can't pull in a file from elsewhere.
-mockingbird keeps a source and never builds or runs it. A source that grows
-past 5 MB leaves the next version and stays on disk. Nothing hidden is ever in
+to date. Subfolders aren't read, so a build folder stays out. The one file
+taken from deeper is the look the project file names, anywhere in that video's
+own folder; in a thread `edit` refuses to set a look outside it, which no
+version would hold (#865). mockingbird keeps a source and never builds or runs
+it. A source that grows past 5 MB, or can't be read, leaves the next version.
+Going back and keeping never take a source off the disk, even one that version
+or thread hasn't got: it may be from before versions held them. Nothing hidden is ever in
 a version: no name starting with a dot, and nothing in a folder named so,
 however deep and whatever its type. A project made before these rules takes
 them up at its next version: hidden files leave its versions and stay on disk,
@@ -196,12 +200,12 @@ anything changes anywhere, and reading them each time held the whole server
 for 100 ms (#559). Reading them afresh takes one `git status` of each
 folder before and after, one `git log` of each folder's history (#619), and one more of
 the files the thread's own versions changed (#987). Once the project has a
-version the thread hasn't, one `cat-file` says what each version holds of
-those videos. Saving a version is five git runs however many files changed:
+version the thread hasn't, one `diff-tree` says how each version differs from
+it in those videos, and one `ls-tree` whether it has them. Saving a version is five git runs however many files changed:
 `ls-files` for what the last one held, `add -A`, `diff --cached --raw` for
 what changed, one `cat-file --batch` for the project files' text, and
-`commit`; sources beside a project file, and files that leave the versions,
-take an `update-index` each (#988). A folder holding its own `.git` is
+`commit`; sources beside a project file take one more `add`, and files that
+leave the versions an `update-index` (#988). A folder holding its own `.git` is
 listed as added, with no text read. New project's ten git runs don't hold
 the server (#629): the same steps the command line runs in turn are run
 there with `Bun.spawn`, so other requests are answered meanwhile. Of two
@@ -282,8 +286,9 @@ everything outside them as one more, and leaves every other video as the
 project has it, so two threads can each make a video and both be kept, in
 either order (#987). `against`, `replaces`, `current` and `inVideo` go by those
 videos too. A video both sides changed is still replaced whole, and
-`replaces` warns of it. A source the thread never had, or still has on disk,
-is never taken out of the project, and the thread gets a copy (#988). A look
+`replaces` warns of it. A source the thread hasn't got stays in the project,
+and `against`, `current` and whether there's anything to keep don't count it
+(#988). A look
 approved by its whole path is stored from the project file's folder, as footage
 is, so it's found once the thread is gone (#865). A thread with nothing of its own can't keep (a 409); `replaces`
 names a newer project version it would replace, with what changes (none said while the thread has unsaved work), and `current` says the thread's

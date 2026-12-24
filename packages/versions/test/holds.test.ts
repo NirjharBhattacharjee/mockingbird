@@ -197,15 +197,14 @@ test("keeping from a thread that never had a source leaves the project's", () =>
   expect(text(dir, `${FILM}/planet.cpp`)).toBe("the only copy");
   expect(text(dir, ".mcp.json")).toBe("{}");
   expect(keeping(t).keeping).toEqual({ canKeep: false, current: true });
-  // One the thread had and deleted does go.
-  rmSync(join(t, FILM, "planet.cpp"));
-  change(t);
-  saveVersion(t);
-  const said = () =>
-    keepChanges(t, versions(dir)[0]?.id ?? "", versions(t)[0]?.id ?? "").map((c) => c.text);
-  expect(said()).toContain("A file of video Film removed");
-  keep(t, "One");
-  expect(existsSync(join(dir, FILM, "planet.cpp"))).toBe(false);
+  // Nor one it had and deleted: only the versions' own types go with a keep.
+  const u = newThread(dir, "two", home);
+  rmSync(join(u, FILM, "planet.cpp"));
+  change(u);
+  saveVersion(u);
+  keep(u, "Two");
+  expect(text(dir, `${FILM}/planet.cpp`)).toBe("the only copy");
+  expect(keeping(u).keeping).toEqual({ canKeep: false, current: true });
 });
 
 test("another thread's source of the same video isn't said to go, and stays", () => {
@@ -257,8 +256,9 @@ test("going back brings that version's source, and never writes over a file no v
   expect(lstatSync(join(t, at)).size).toBe(big.length);
   write(t, at, "small again");
   saveVersion(t);
+  // That version may be from before sources were held: it can't say this one wasn't there.
   goBack(t, start?.id ?? "");
-  expect(existsSync(join(t, at))).toBe(false);
+  expect(text(t, at)).toBe("small again");
 });
 
 test("a hidden file an old version held isn't put back over today's", () => {

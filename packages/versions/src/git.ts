@@ -153,19 +153,18 @@ export function changes(
   only: (name: string, status: string) => boolean = () => true,
 ): Change[] {
   const a = from === "root" ? EMPTY_TREE : checkId(from);
-  const args = to
-    ? ["diff", "--name-status", "--no-renames", a, checkId(to)]
-    : ["diff", "--cached", "--name-status", "--no-renames", a];
-  return must(dir, args)
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .flatMap((line) => {
-      const [status = "", name = ""] = line.split("\t");
-      if (!only(name, status)) return [];
-      if (!isText(name)) return fileChanges(status, name);
-      return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
-    });
+  const args = ["diff", ...(to ? [] : ["--cached"]), "--name-status", "-z", "--no-renames", a];
+  return statuses(must(dir, to ? [...args, checkId(to)] : args)).flatMap(({ status, name }) => {
+    if (!only(name, status)) return [];
+    if (!isText(name)) return fileChanges(status, name);
+    return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
+  });
+}
+
+/** Each file `--name-status -z` lists, a status and then a name, which git gives unquoted only so. */
+export function statuses(out: string): { status: string; name: string }[] {
+  const said = out.split("\0").filter(Boolean);
+  return said.flatMap((status, i) => (i % 2 ? [] : { status, name: said[i + 1] ?? "" }));
 }
 
 /** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
@@ -212,18 +211,33 @@ function* staged(dir: string): Steps<Change[] | undefined> {
 /** Puts what a version holds, and nothing else, in the next one (`holds.ts`). */
 function* stage(top: string): Steps<void> {
   hideHidden(top);
-  const index = (how: string[], names: string[]) =>
-    mustSteps(top, ["update-index", "-z", ...how, "--stdin"], names.join("\0"));
   const out = leaving(top, (yield* mustSteps(top, ["ls-files", "-z"])).split("\0").filter(Boolean));
-  if (out.length) yield* index(["--force-remove"], out);
+  if (out.length) {
+    yield* mustSteps(top, ["update-index", "-z", "--force-remove", "--stdin"], out.join("\0"));
+  }
   yield* mustSteps(top, ["add", "-A"]);
   const found = sources(top);
   if (!found.length) return;
+  if (yield* addSources(top, found)) return;
+  // One source git refuses keeps them all out, so each on its own: only that one is left out.
+  if (found.length > 1) for (const name of found) yield* addSources(top, [name]);
+}
+
+/**
+ * Adds `names`, which git's exclude file keeps out of `add -A`, and says whether git took them.
+ * `add`, not `update-index`: where the disk takes two letter cases for one name, only `add`
+ * does too, and a renamed source would be held under both and lost with one (#988). A source
+ * that can't be added mustn't stop the edit being saved; a lock is `saveSteps`' to clear.
+ */
+function* addSources(top: string, names: string[]): Steps<boolean> {
+  const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+  const args = ["--literal-pathspecs", "add", "-f", ...from];
   try {
-    yield* index(["--add", "--remove"], found);
+    yield* mustSteps(top, args, names.join("\0"));
+    return true;
   } catch (error) {
-    // A source that can't be added mustn't stop the edit being saved; a lock is `saveSteps`' to clear.
     if (String((error as Error).cause).includes("index.lock")) throw error;
+    return false;
   }
 }
 

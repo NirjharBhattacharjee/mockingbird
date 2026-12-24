@@ -1,11 +1,9 @@
 import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { putFiles } from "./back.ts";
+import { putBack, putFiles } from "./back.ts";
 import { must, saveNow, unsaved, type Version, type Walked, walk } from "./git.ts";
-import { isEdit } from "./holds.ts";
-import { carry, rename, share } from "./made.ts";
+import { carry, rename } from "./made.ts";
 import { headOf, threadDir } from "./threads.ts";
-import { neverHad, touched, videoOf, videosIn } from "./touched.ts";
+import { alike, hasAny, touched, videoOf } from "./touched.ts";
 
 /**
  * Keeping a thread's edit as the project's (#370, #421, #441): whether a
@@ -64,25 +62,21 @@ export function keeping(
   let walked = known.walked;
   const log = () => (walked ??= walk(dir));
   let own: Set<string> | undefined;
-  const changed = () => (own ??= touched(dir, project[0]?.id ?? "", dirty));
-  let read: ReturnType<typeof videosIn> | undefined;
-  /** Whether `v` has the project's latest copy of each video the thread changed; `some` if it has any of them. */
-  const alike = (v: Walked, some = false) => {
-    read ??= videosIn(dir, [project[0]?.id ?? "", ...log().map((x) => x.id)]);
-    const [mine, theirs] = [read.get(v.id), read.get(project[0]?.id ?? "")];
-    const all = [...changed()];
-    return (
-      all.length > 0 &&
-      all.every((f) => mine?.get(f) === theirs?.get(f)) &&
-      (!some || all.some((f) => mine?.has(f)))
-    );
+  const changed = () => (own ??= touched(dir, main, project[0]?.id ?? "", dirty));
+  let same: Set<string> | undefined;
+  /** Whether `v` has the project's latest copy of each video the thread changed. */
+  const isAlike = (v: Walked) => {
+    if (!project[0]) return false;
+    same ??= alike(dir, main, project[0], log(), changed());
+    return same.has(v.id);
   };
   // Until the project moves on from the thread's versions, the whole edit says the same.
   const moved = () => !log().some((v) => v.id === project[0]?.id);
-  const holds = (v?: Walked, some = false) =>
-    !!top && !!v && (v.tree === top || (moved() && alike(v, some)));
+  const holds = (v?: Walked) => !!top && !!v && (v.tree === top || (moved() && isAlike(v)));
   // A version without the thread's video isn't one the project's video is.
-  const here = top && !projectDirty() ? log().find((v) => holds(v, true))?.id : undefined;
+  const isIt = (v: Walked) =>
+    v.tree === top || (holds(v) && hasAny(dir, project[0]?.id ?? "", changed()));
+  const here = top && !projectDirty() ? log().find(isIt)?.id : undefined;
   const answer = (k: Keeping) => ({
     keeping: k,
     ...(here && { inVideo: here }),
@@ -106,13 +100,13 @@ export function keeping(
  * Makes the thread at `dir`'s edit of the videos it changed the project folder's, as a new
  * version titled `Kept: <title>`, so the project's own edit before it can be gone
  * back to. Every other video there stays as it is (#987), and so does a source the thread
- * never had or still has on disk (#988). A thread with nothing of its own is refused. Both
+ * hasn't got (#988). A thread with nothing of its own is refused. Both
  * folders' unsaved work is saved first; if that fails, nothing is changed.
  */
 export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");
   // Keeping it would only put back an edit the project has moved on from.
-  const own = (dirty = false) => touched(dir, headOf(main), dirty);
+  const own = (dirty = false) => touched(dir, main, headOf(main), dirty);
   const dirty = unsaved(dir);
   if (!dirty && !own().size) {
     throw new Error("This thread has no edit of its own to keep.");
@@ -122,7 +116,6 @@ export function keep(dir: string, title: string): string {
     saveNow(main); // first, so its failing leaves nothing of the thread's to put back
     const mine = own(dirty);
     rename(dir, main, mine, before);
-    share(dir, main, mine);
     saveNow(dir);
   } catch (error) {
     console.error(`mockingbird: keeping: ${(error as Error).message}`);
@@ -139,19 +132,17 @@ export function keep(dir: string, title: string): string {
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   const made: string[] = [];
+  const sources: string[] = [];
   const folders: string[] = [];
   try {
     // ponytail: the thread's edit of a video replaces the project's whole; joining two edits element by element is a later phase.
     const mine = own();
-    const never = neverHad(dir);
-    const stays = (name: string) => !isEdit(name) && (never(name) || existsSync(join(dir, name)));
-    putFiles(main, id, (name, held) => mine.has(videoOf(name)) && (held || !stays(name)));
+    putFiles(main, id, sources, (name) => mine.has(videoOf(name)));
     carry(dir, main, mine, made, folders);
     return saveNow(main, `Kept: ${title}`) ?? "Already the project's edit.";
   } catch (error) {
     // The full reason can name a path or be git's own words: it goes to the log, not the user.
     console.error(`mockingbird: keeping: ${(error as Error).message}`);
-    // The project's edit was saved just above, so putting it back loses nothing (#428).
     // Only files this keep copied in are taken away; none of them was there before.
     const remove = (path: string, how: () => void) => {
       try {
@@ -163,7 +154,7 @@ export function keep(dir: string, title: string): string {
     };
     for (const file of made) remove(file, () => rmSync(file));
     try {
-      must(main, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
+      putBack(main, sources);
     } catch (undo) {
       console.error(`mockingbird: keeping, putting the project back: ${(undo as Error).message}`);
       throw new Error(
