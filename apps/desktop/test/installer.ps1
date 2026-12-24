@@ -9,17 +9,10 @@ function Entry { Get-ItemProperty $key | Where-Object { $_.DisplayName -like "mo
 
 # One process, not its children: an app the installer started would keep `-Wait` waiting.
 function Run($exe, $arguments) {
-  $began = Get-Date
   $p = if ($arguments) { Start-Process $exe $arguments -PassThru } else { Start-Process $exe -PassThru }
   $null = $p.Handle # without it, ExitCode is empty
   if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe $arguments was still going after 2 minutes" }
-  if ($p.ExitCode -ne 0) {
-    # After a crash, Windows logs which module it was in, a moment later (#1079).
-    Start-Sleep 5
-    $log = @{ LogName = "Application"; ProviderName = "Application Error"; StartTime = $began }
-    Get-WinEvent $log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
-    throw "$exe $arguments exited with $($p.ExitCode)"
-  }
+  if ($p.ExitCode -ne 0) { throw "$exe $arguments exited with $($p.ExitCode)" }
 }
 
 function Install($arguments) {
