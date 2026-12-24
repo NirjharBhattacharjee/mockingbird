@@ -119,6 +119,25 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
       a.currentTime = now - born.get(a);
     }
   };
+  /**
+   * Calls \`mockingbird.draw\` for this frame, and again while a draw started a font: a canvas
+   * drawn with a font still loading keeps the fallback. Chrome starts the next font in a text's
+   * list only once the one before has loaded and turned out to lack a letter, so an emoji after
+   * two other fonts takes three goes (#1060). Each go again needs a font that hadn't loaded, and
+   * there's at most one for each of those the page has, and one more.
+   */
+  const drawn = async () => {
+    const waiting = () => [...document.fonts].filter((f) => f.status === "unloaded" || f.status === "loading");
+    for (let left = waiting().length + 1; ; left--) {
+      const before = waiting();
+      await m.draw(now / 1000, m);
+      const started = before.filter((f) => f.status !== "unloaded");
+      const added = waiting().filter((f) => f.status === "loading" && !before.includes(f));
+      if (left === 0 || !(started.length + added.length)) return;
+      await document.fonts.ready;
+      await Promise.allSettled([...started, ...added].map((f) => f.loaded));
+    }
+  };
   const m = ${JSON.stringify(scene)};
   window.mockingbird = m;
   Object.defineProperty(window, "__mockingbird", { value: {
@@ -149,12 +168,7 @@ export function pageClock(scene: PageScene, epoch: number, fonts: PageFont[] = [
         callbacks.clear();
         for (const cb of due) cb(now);
         if (typeof m.draw === "function") {
-          await m.draw(now / 1000, m);
-          // A canvas drawn with a font still loading kept the fallback: draw it again.
-          if ([...document.fonts].some((f) => f.status === "loading")) {
-            await document.fonts.ready;
-            await m.draw(now / 1000, m);
-          }
+          await drawn();
         }
         seek();
         // A font draw used for the first time loads now; the frame waits for it.
