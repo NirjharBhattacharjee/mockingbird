@@ -199,6 +199,14 @@ jobs:
             gh release create "$TAG" --verify-tag --generate-notes $prerelease "${assets[@]}"
             exit 0
           fi
+          # Re-running this job alone skips `checked`, so an old run could replace a newer build.
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+            head="$(gh api "repos/$GH_REPO/commits/staging" --jq .sha)"
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::Not published: staging has moved on to $head, which gets its own build."
+              exit 0
+            fi
+          fi
           # Never "latest", so the README's install command keeps the release.
           gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "staging ${GITHUB_SHA:0:7}" \
