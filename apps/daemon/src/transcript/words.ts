@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { loadAudio, type PcmAudio } from "@mockingbird/audio";
+import { loadAudio, type PcmAudio, TRACK } from "@mockingbird/audio";
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
@@ -126,7 +126,7 @@ export async function silences(
         "-i",
         source,
         "-map",
-        "0:a:0",
+        `0:${TRACK}`,
         "-af",
         `silencedetect=n=${noise}dB:d=0.08`,
         "-f",

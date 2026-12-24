@@ -354,6 +354,13 @@ one stretch of it with `from` and `to`, it reports:
 On a 13.5 s file of speech with a 96 BPM kick mixed 20 dB under it, it
 reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
 
+## Which sound
+
+- **The first sound track** is the one every tool reads and `render` plays
+  (#880): in a recording with the microphone and the desktop apart, or an
+  iPhone's spatial audio, the others aren't heard, whichever is flagged
+  default.
+
 ## Motion graphics
 
 `motion`, `look` and `music` are in [MCP_MOTION.md](./MCP_MOTION.md): [motion graphics](./MCP_MOTION.md#motion-graphics), [looks](./MCP_MOTION.md#looks) and [music](./MCP_MOTION.md#music).

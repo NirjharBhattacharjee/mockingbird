@@ -7,6 +7,7 @@
  * video's cuts come from the `scenes` tool.
  */
 
+import { TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** A pause, in seconds of the source, rounded to hundredths as the scripts printed. */
@@ -125,7 +126,8 @@ export async function findPauses(
       ...[
         "-i",
         path,
-        "-vn",
+        "-map",
+        `0:${TRACK}`,
         "-af",
         `silencedetect=noise=${noise}dB:d=${shortest}`,
         "-f",
@@ -180,7 +182,8 @@ export async function measure(path: string): Promise<string> {
       "-nostdin",
       "-i",
       path,
-      "-vn",
+      "-map",
+      `0:${TRACK}`,
       "-af",
       "ebur128=peak=true:framelog=quiet",
       "-f",

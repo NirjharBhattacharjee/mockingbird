@@ -1,3 +1,4 @@
+import { TRACK } from "@mockingbird/audio";
 import { num } from "./camera.ts";
 // The sound mixed under a cut's speech.
 import { type Duck, duckFilter } from "./duck.ts";
@@ -43,7 +44,7 @@ export function mixGraph(
     const seek = skip ? `atrim=start=${skip},asetpts=PTS-STARTPTS,` : "";
     // A looped sound plays to the end of the video; any other plays once.
     const trim = loop ? `atrim=duration=${num(Math.max(0, length - at))},` : "";
-    const placed = `[${first + i}:a]${seek}${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
+    const placed = `[${first + i}:${TRACK}]${seek}${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;
     return audio && duck
       ? [`${placed}[s${i}]`, `[s${i}][key${i}]${duckFilter(ducking)}[m${i}]`]
       : [`${placed}[m${i}]`];

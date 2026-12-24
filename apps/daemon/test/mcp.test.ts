@@ -27,7 +27,7 @@ test("a motion script's sounds mix over the video's own, from input 1, cut to it
   ]).toEqual([
     "[0:a]anull[speech]",
     "[speech]asplit=2[voice][key0]",
-    "[1:a]adelay=1000:all=1,volume=1[s0]",
+    "[1:a:0]adelay=1000:all=1,volume=1[s0]",
     "[s0][key0]sidechaincompress=threshold=0.1:ratio=4:attack=20:release=300[m0]",
     "[voice][m0]amix=inputs=2:duration=longest:normalize=0,atrim=duration=4[a]",
   ]);

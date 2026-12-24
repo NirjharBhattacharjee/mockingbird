@@ -1,4 +1,5 @@
 import { killOnAbort, ownGroup } from "./children.ts";
+import { TRACK } from "./track.ts";
 import { type PcmAudio, readWavFile, WavFormatError } from "./wav.ts";
 
 export class AudioDecodeError extends Error {
@@ -28,7 +29,7 @@ export async function decodeWithFfmpeg(
         ...["-nostdin", "-hide_banner", "-loglevel", "error"],
         ...(from ? ["-ss", String(from)] : []),
         ...(to !== undefined ? ["-to", String(to)] : []),
-        ...["-i", path],
+        ...["-i", path, "-map", `0:${TRACK}`],
         ...["-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", String(sampleRate), "-"],
       ],
       { stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: ownGroup(signal) },

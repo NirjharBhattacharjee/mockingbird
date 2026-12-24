@@ -54,7 +54,7 @@ test("a clip's effects go after its framing, on its picture and its sound", () =
   );
   expect(graph).toContain(",trim=end_frame=60,exposure=exposure=1[v0]");
   expect(graph).toContain(
-    "[0:a]asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,atrim=duration=2[a0]",
+    "[0:a:0]asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,atrim=duration=2[a0]",
   );
 });
 

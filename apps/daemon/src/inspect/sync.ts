@@ -5,6 +5,7 @@
  * exact one, well inside a frame.
  */
 
+import { TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** Envelope hop, in seconds: 10 ms. */
@@ -33,7 +34,7 @@ async function samples(
         "-i",
         path,
       ],
-      ...["-map", "0:a:0", "-ac", "1", "-ar", String(rate), "-f", "f32le", "-"],
+      ...["-map", `0:${TRACK}`, "-ac", "1", "-ar", String(rate), "-f", "f32le", "-"],
     ],
     { stderr: "pipe" },
   );

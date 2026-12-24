@@ -1,5 +1,6 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
 import type { probe } from "../inspect/probe.ts";
@@ -190,7 +191,7 @@ export async function copyRender(
           ...cut.map((c, i) =>
             c.silent
               ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}[a${i}]`
-              : `[${i}:a]asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}[a${i}]`,
+              : `[${i}:${TRACK}]asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}[a${i}]`,
           ),
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]
