@@ -14,6 +14,7 @@ import {
 import { useRef } from "react";
 import { useWorkspace } from "@/lib/context";
 import { useSlide } from "@/lib/slide";
+import { NeedsYou } from "./side-chat";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -72,11 +73,16 @@ export function ProjectSection({
 }) {
   const w = useWorkspace();
   const live = project.threads.filter((t) => !t.archived && !t.side);
+  // A side chat has no row of its own. The open project's is marked on the side panel's icon.
+  const asks =
+    project.threads.some((t) => t.side && t.waiting) &&
+    !project.threads.some((t) => t.id === w.current);
   return (
     <section className="mt-3" aria-label={project.name}>
       <div className="group flex items-center gap-1 py-1 pl-2">
         <FolderOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{project.name}</h2>
+        {asks && <NeedsYou className="shrink-0" />}
         <Button
           variant="ghost"
           size="icon-sm"
