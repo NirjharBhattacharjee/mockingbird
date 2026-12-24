@@ -118,6 +118,7 @@ export function checks(deps: SetupDeps = {}): Check[] {
       ? ffmpegTooOld(
           run(["ffmpeg", "-hide_banner", "-version"], 10_000).out,
           (deps.platform ?? process.platform) as NodeJS.Platform,
+          ffmpeg,
         )
       : null;
   if (old) {
@@ -126,8 +127,8 @@ export function checks(deps: SetupDeps = {}): Check[] {
       name: "ffmpeg version",
       needed: false,
       ok: false,
+      // The remedy is in it, the same one `status` gives.
       detail: old,
-      fix: hidden ? fix : undefined,
     });
   }
   if (ffmpeg && !broken && filters.length) {

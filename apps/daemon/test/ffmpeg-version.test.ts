@@ -28,9 +28,28 @@ test("only a plain version below 7.0 is too old (#1047)", () => {
   }
   expect(ffmpegTooOld("something else")).toBeNull();
   expect(ffmpegTooOld(says("5.1.8"), "darwin")).toContain("ffmpeg 5.1.8 ");
-  expect(ffmpegTooOld(says("5.1"), "darwin")).toContain("brew upgrade ffmpeg");
   expect(ffmpegTooOld(says("5.1"), "linux")).toContain("ffmpeg.org/download");
   expect(ffmpegTooOld(says("5.1"), "win32")).toContain("winget upgrade");
+});
+
+test("the Mac's remedy fits the ffmpeg that was found", () => {
+  const brew = "/opt/homebrew/bin/ffmpeg";
+  const advice = (found: string, ...fromBrew: string[]) =>
+    ffmpegTooOld(says("5.1"), "darwin", found, (p) => fromBrew.includes(p))?.split(
+      "For a newer one: ",
+    )[1];
+  for (const path of [brew, "/usr/local/bin/ffmpeg"]) {
+    expect(advice(path, path)).toBe("`brew upgrade ffmpeg`");
+  }
+  // Another copy ahead of Homebrew's, an older keg of its own among them.
+  for (const path of ["/opt/local/bin/ffmpeg", "/opt/homebrew/opt/ffmpeg@6/bin/ffmpeg"]) {
+    expect(advice(path, brew, path)).toStartWith("put /opt/homebrew/bin before ");
+    expect(advice(path, brew, path)).not.toContain("brew upgrade");
+  }
+  // One that isn't Homebrew's, with none of Homebrew's there, at its place or elsewhere.
+  for (const path of ["/opt/local/bin/ffmpeg", "/usr/local/bin/ffmpeg"]) {
+    expect(advice(path)).toStartWith("`brew install ffmpeg`, or a build from ");
+  }
 });
 
 // The stand-ins are `#!/bin/sh` scripts, which Windows can't run.
@@ -59,9 +78,12 @@ test.skipIf(process.platform === "win32")(
         const lines: string[] = [];
         doctor([], { ...deps, log: (l) => lines.push(l) });
         expect(lines.some((l) => l.startsWith("! ffmpeg version"))).toBe(old);
+        // One remedy, in the detail: a `fix` would be a second one.
+        expect(found?.fix).toBeUndefined();
 
         const s = await engineStatus(dir, which, {}, () => []);
         expect(s.ffmpegTooOld === null).toBe(!old);
+        expect(s.ffmpegTooOld).toBe(found?.detail ?? null);
         const log = spyOn(console, "log").mockImplementation(() => {});
         printStatus(s);
         const printed = log.mock.calls.flat().join("\n");

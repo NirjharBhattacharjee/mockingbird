@@ -39,6 +39,7 @@ runs commands in Git Bash on Windows), save each block as a `.ps1` file in
 uname -sm
 command -v brew || ls /opt/homebrew/bin/brew /usr/local/bin/brew 2>/dev/null
 for t in git curl ffmpeg unzip; do command -v "$t" >/dev/null || echo "missing: $t"; done
+ffmpeg -version 2>/dev/null | head -n 1
 df -h "$HOME" | awk 'NR==2 {print "free:", $4}'
 ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
 ```
@@ -59,7 +60,13 @@ ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
 - **On Linux**, the `brew` line doesn't matter, but there must be no
   `missing:` lines. If there are, **(person)** ask them to install those with
   their package manager (for example `sudo apt install git curl ffmpeg unzip`,
-  which needs their password), then check again. ffmpeg must be 7.0 or newer.
+  which needs their password), then check again.
+- **On Linux**, the `ffmpeg version` line should say 7.0 or newer. An older one
+  (Ubuntu 24.04's is 6.1) still installs and runs, with a warning, but some
+  renders can hang or come out wrong. Tell the person, and that a newer release
+  of their distribution (Ubuntu 26.04 LTS has 8.0 and Debian 13 has 7.1) or a
+  build from <https://ffmpeg.org/download.html> fixes it. Then carry on; don't
+  wait for them to upgrade.
 - `free:` must be at least 3G (or 3Gi; T or Ti is plenty). If it's less, tell
   the person how much is free and that mockingbird needs about 3 GB, and stop.
 - If the last command printed anything, mockingbird is already installed. See
