@@ -11,9 +11,9 @@ page in a headless Chrome for every frame of the cut and saves an MP4, and
 **the kit** (`kit.js`, beside this file) supplies drawing helpers, motion
 and sound. You choose the design. Its defaults
 come from studying twenty professional videos frame by frame
-([docs/STYLE-STUDY.md](../../docs/STYLE-STUDY.md)). They're meant to look
-useful as starting points. Choose a template when it fits the brief; use
-plain HTML, CSS, SVG or canvas when it does not. For a product demo, load
+([docs/STYLE-STUDY.md](../../docs/STYLE-STUDY.md)). They're starting points. A page needs neither a
+template nor the kit: plain HTML, CSS, SVG, canvas or WebGL all work, and
+[recipes](#recipes) has more. For a product demo, load
 **product-demo** first and follow its audience and style choices.
 
 ## The workflow
@@ -41,7 +41,6 @@ plain HTML, CSS, SVG or canvas when it does not. For a product demo, load
    - [templates/product-demo.html](./templates/product-demo.html) for measured
      screen targets. Its `STYLE` sets the box and label independently. Its
      `CALLOUTS` hold target rectangles, timing, camera zoom and label position.
-     It starts with a plain outline, no drift, no music and no decorative card.
      Supplied speech captions draw near the bottom throughout the cut. Adjust
      that `k.captions` call to suit the brief and keep controls readable.
    - [templates/styles.html](./templates/styles.html) for an explainer
@@ -54,8 +53,8 @@ plain HTML, CSS, SVG or canvas when it does not. For a product demo, load
      glitch, zoom blur or flash on each cut, stickers, marker scribbles and
      captions.
 4. **Fill in the settings from the transcript or shot ledger.** Times are seconds into the
-   cut. Pick the hook, the keywords, the callouts or the scenes. That's the
-   creative work; the template does the rest.
+   cut. Pick the hook, the keywords, the callouts or the scenes, and change
+   whatever in the template doesn't suit.
 5. **Check stills before the whole thing.** `motion` with `duration` set to
    a few seconds renders the start; for a moment in the middle, render
    that stretch. A 25 s 1080x1920 short at 60 fps takes about a minute on an M3.
@@ -137,7 +136,7 @@ takes `at` and usually `out` (seconds) and animates itself in and out.
 | Editor reel | `tornFrame({ x, y, w, h, at })` paper with a torn window · `tape(x, y)` · `sticker({ text \| path, x, y, at })` · `scribble({ points, at, loop })` marker line or circle · `kinetic({ text, mode: "scatter" \| "type" \| "glitch", at })` · `glitch(at)` and `zoomBlur(at)` over everything drawn so far, for a cut · `paper()` the texture |
 | Type | `title({ lines, style: "rise" \| "slam" \| "blur", glow, gradient })` · `kicker()` · `counter()` · `typewriter()` · `captions({ y, size })` · `quote()` |
 | Marks | `ring()` · `arrow()` · `highlight()` · `stroke(path, length, p)` · `reticle()` · `spotlight()` |
-| Cards and structure | `glass({ inner })` · `lowerThird()` · `chapter({ …, alone })` (`alone: true` only for a card `motion` renders to an opaque video, never an `.html` insert or transparent overlay; the video ends by `out` + 0.5 s) · `checklist()` · `progress()` · `photo()` · `bars()` · `wipe(at)` |
+| Cards and structure | `glass({ inner })` · `lowerThird()` · `chapter({ …, alone })` (`alone`: see the workflow) · `checklist()` · `progress()` · `photo()` · `bars()` · `wipe(at)` |
 | Helpers | `words(cues)` · `cutPoints(cues, every)` · `presence(t, at, out)` · `expo` · `hash(n)` · `sfx(name)` |
 
 **The camera** (`view`, and `camera`'s `presets` over footage) moves on
@@ -145,9 +144,8 @@ named presets, each `{ preset, at, dur, strength }`: `push-in` (a slow
 dolly in), `dolly` (a sideways track), `crash-zoom` (fast, lands with a
 bounce), `whip-pan`, `orbit`, `handheld` (drift for as long as `dur`, all
 of it if not given) and `dolly-zoom` (the subject holds its size while the
-background stretches away). Pick one or two a scene; don't write moves by
-hand. Layers have a depth: 0 is the subject, 1 is far behind and moves half
-as much, -0.3 is in front. That difference is the parallax. Draw the
+background stretches away). Pick one or two a scene, or write your
+own. Layers have a depth: 0 is the subject, 1 is far behind and moves half as much, -0.3 is in front. That difference is the parallax. Draw the
 backdrop at 1 or more, the subject at 0, a title or particles in front.
 `aperture: 4` to 8 softens layers away from `focus`. `shakes: [{ at,
 amount }]` are noise that dies away, for a hit. All of it is a function of
@@ -163,8 +161,7 @@ cam.layer(-0.25, () => k.title({ lines, at: 0.1 }));
 **Motion blur**: `page(draw, { blur: true })` draws each frame four times
 over half a frame and averages them, so moves, shakes and whip pans smear
 as a camera's would. It costs about 4x the drawing: a 4 s explainer at 720p
-went from 6 s to 30 s, a 6 s 9:16 short from 6 s to 30 s. Turn it on for
-the final render, off while iterating.
+went from 6 s to 30 s. Turn it on for the final render.
 
 A title's `lines` are runs, so one line can mix faces:
 `[[{ text: "Read the " }, { text: "docs", italic: true, family: T.serif, color: T.accent }]]`.
@@ -243,13 +240,12 @@ When `camera` reframes the footage, project both corners through its
 Keep label placement separate so a larger label cannot shift the target.
 In the product-demo template, `target` uses fractions of the motion input;
 `labelAt` uses fractions of the output frame and stays fixed on screen.
-Override `style` on a callout to change its appearance without changing either.
-Padding and stroke width are design choices in output pixels.
+Override `style` on a callout to change only its appearance.
 
 Projection follows the camera, not interface changes inside the footage.
 Split callouts at cuts, scrolls and moving controls; remeasure each interval
 or supply measured positions over time. Hide a target when it leaves the
-frame. Do not imply that a static rectangle is automatic tracking.
+frame.
 
 Render entry, midpoint, exit and every movement boundary at the final size.
 Check the box against the control itself, including its edges, and watch the
@@ -258,20 +254,20 @@ or zoom. A box that looks right on one still can drift on the next.
 
 ### Custom drawing
 
-- One page: a `<script type="module">` that imports kit.js by absolute path
+- With the kit, a page is a `<script type="module">` that imports `from "KIT"`
   and ends with `page(draw, { audio })`. `page()` makes the canvas, draws the
-  video's frame under each frame and calls `draw`. The page is loaded fresh
-  for each `motion` call.
+  video's frame under each frame and calls `draw`.
 - Call `picture(path)` for every image at the top of the script, so the page
   waits for it to load; `photo({ path })` and the grain use it too.
 - A page reads files only in its own folder and the folders below it, besides
   the kit and the fonts (#312). Keep its images, sounds and the built
   `look.look.js` there; a page that loads one from anywhere else fails and
   says which file and which folders.
-- Everything is a function of `t`: no state between frames, no `Date`, no
-  `Math.random()` (`hash(n)` is a fixed random). Work things out once from
-  `m.cues` and cache them at module level, as the templates do with
-  `plan`.
+- Time comes from `t`, and `performance.now()` and `requestAnimationFrame` follow
+  it. Frames can build on the ones before them, and `Math.random()` is seeded, so
+  each render is the same. `setTimeout`, `Date` and
+  `crypto.getRandomValues()` differ from run to run. Work things out once from
+  `m.cues` and cache them at module level, as the templates do with `plan`.
 - Wrap each element in `k.layer(() => …)` so transforms and shadows don't
   leak. `k.ctx` and `k.m` are there for pieces you draw yourself, so a
   helper function only needs `k`; a `glass` card's `inner` draws in the
@@ -280,8 +276,7 @@ or zoom. A box that looks right on one still can drift on the next.
   blur, about 10x the whole render); for soft text the kit draws a shadow
   instead, and `view`'s `aperture` shrinks and enlarges the layer.
 - No Tailwind or any other CSS framework in a motion page: canvas and
-  hand-written CSS only. A framework from a CDN can't load anyway, since
-  motion's Chrome has no network.
+  hand-written CSS only.
 - The video is drawn under each frame. To zoom or pan, `camera` redraws it;
   for anything custom, `ctx.drawImage(m.video, sx, sy, sw, sh, dx, dy, dw, dh)`.
 
@@ -295,9 +290,8 @@ in `vendor/` (0.187.0), since pages have no network. Start from
 shaders work too. On a Mac all of it is drawn on the GPU, in `motion`, a look
 board or a project's insert.
 
-- **Draw in `mockingbird.draw(t)` and work everything out from `t`.** Don't
-  use three's `Clock`, `requestAnimationFrame` loops or `setTimeout`.
-  Create the renderer with `preserveDrawingBuffer: true`.
+- **Draw in `mockingbird.draw(t)`**, and create the renderer with
+  `preserveDrawingBuffer: true`.
 - **Setup that waits for something** (a WebGPU device, a model) goes in
   `mockingbird.ready = (async () => { const device = await …; mockingbird.draw =
   (t) => { … }; })()`. The first frame waits for it, up to 35 s.
@@ -313,8 +307,8 @@ board or a project's insert.
   `OutputPass`. Use AgX tone mapping, one key light, and bloom on HDR values
   before `OutputPass` tone-maps them. Only something brighter than white
   should glow; footage on a screen goes on as an emissive map just under
-  white. Other add-ons (text geometry, loaders) aren't shipped: build shapes
-  from core geometry, or draw text on a canvas and use it as a texture.
+  white. Other add-ons, such as loaders, work from a copy beside the page:
+  [model.html](./recipes/model.html).
 - **Move the camera with the kit's presets**: `import { cameraAt } from
   "KIT"` and turn `cameraAt(t, { moves, shakes })` into a position, a field
   of view and a roll, as the template's `place(t)` does.
@@ -332,9 +326,25 @@ board or a project's insert.
   use fewer passes or samples, or smaller textures. Don't draw in a worker; its
   picture comes too late.
 - **Speed:** on an M3, 10 s of a lit, shadowed 1080p scene with footage took
-  33.4 s. The template's environment, bloom and depth of field took 4 s of
-  720p from 5.9 s to 10.0 s. 3D costs about five times what a 2D page does, so use it for the
-  moments that need depth.
+  33.4 s. 3D costs about five times what a 2D page does, so use it for the
+  moments that need it.
+
+## Recipes
+
+Whole pages to copy from.
+
+| | |
+|---|---|
+| [plain.html](./recipes/plain.html) | HTML, SVG and CSS, no script |
+| [particles.html](./recipes/particles.html) | sparks that remember where they were, with a trail |
+| [sound.html](./recipes/sound.html) | bars that follow a WAV or an MP4's sound |
+| [second-video.html](./recipes/second-video.html) | a second video, 60 to 170 ms a frame |
+| [gsap.html](./recipes/gsap.html), [p5.html](./recipes/p5.html), [lottie.html](./recipes/lottie.html) | a library's file, or JSON, beside the page |
+| [model.html](./recipes/model.html) | a glTF model, three.js's loader, an import map |
+| [samples.html](./recipes/samples.html) | many renders averaged: soft shadows, motion blur, depth of field |
+
+GSAP has its own licence, not MIT, so mockingbird doesn't ship it. You or the
+user can put it beside a page.
 
 ## When it fails
 
