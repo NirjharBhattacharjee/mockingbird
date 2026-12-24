@@ -13,8 +13,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("kit pixels (integration)"
   const dir = mkdtempSync(join(tmpdir(), "kit-pixels-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  /** Renders `draws`, one a frame at 10 fps over a black page, and returns each frame's green, row by row. */
-  async function frames(name: string, draws: string[], options = "{}") {
+  /** Renders `draws`, one a frame at 10 fps over a black page, and returns each frame's green, row by row. `after` runs last in the page's script. */
+  async function frames(name: string, draws: string[], options = "{}", after = "") {
     const page = join(dir, `${name}.html`);
     const out = join(dir, `${name}.mp4`);
     writeFileSync(
@@ -23,6 +23,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("kit pixels (integration)"
 import { kit, page, THEMES } from ${JSON.stringify(KIT_URL)};
 const draws = [${draws.map((d) => `(k, ctx, t) => { ${d} }`).join(",\n")}];
 page((ctx, t, m) => draws[m.frame](kit(ctx, t, m, THEMES.night), ctx, t), ${options});
+${after}
 </script></body>`,
     );
     await renderHtml(page, {
@@ -79,6 +80,54 @@ page((ctx, t, m) => draws[m.frame](kit(ctx, t, m, THEMES.night), ctx, t), ${opti
         ok: true,
       });
     }
+  }, 60_000);
+
+  test("motion blur keeps a dark gradient's shades", async () => {
+    const draw = `const g = ctx.createLinearGradient(0, 0, k.W, 0);
+      g.addColorStop(0, "#000"); g.addColorStop(1, "rgb(0,0,30)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, k.W, k.H);`;
+    // Counted on the page's canvas, since the encoder rounds shades too: the frame is painted
+    // that bright, 8 a shade.
+    const count = `const { draw } = mockingbird;
+mockingbird.draw = async (t) => {
+  await draw(t);
+  const c = [...document.querySelectorAll("canvas")].at(-1).getContext("2d");
+  const { data } = c.getImageData(0, 180, ${W}, 1);
+  const shades = new Set(data.filter((_, i) => i % 4 === 2)).size;
+  c.fillStyle = "rgb(0," + shades * 8 + ",0)";
+  c.fillRect(0, 0, ${W}, ${H});
+};`;
+    const shades = async (name: string, options: string) =>
+      Math.round(((await frames(name, [draw], options, count))[0]?.[180 * W + 320] ?? 0) / 8);
+    expect(await shades("shades", "{}")).toBe(31);
+    expect(await shades("shades-blurred", "{ blur: true }")).toBe(31);
+  }, 60_000);
+
+  test("a turned, stretched or half-hidden counter isn't cut off", async () => {
+    // Laid down whole, as it was before only the number's part was, it's the same picture. The two
+    // are compared on the page: the frame comes out white where they match and has ink, or black.
+    const draws = [
+      "ctx.translate(320, 180); ctx.rotate(0.6); ctx.translate(-320, -180);",
+      "ctx.translate(320, 180); ctx.rotate(Math.PI / 2); ctx.scale(1.2, 0.7); ctx.translate(-320, -180);",
+      "ctx.translate(-150, 120);",
+      "",
+    ].map(
+      (turn) => `const shot = () => {
+        ctx.clearRect(0, 0, k.W, k.H);
+        k.layer(() => { ${turn} k.counter({ at: -9, to: 8642, prefix: "Åj", suffix: "g%", size: 330 }); });
+        return ctx.getImageData(0, 0, k.W, k.H).data;
+      };
+      const part = shot();
+      const lay = ctx.drawImage;
+      ctx.drawImage = (c) => lay.call(ctx, c, 0, 0);
+      const whole = shot();
+      delete ctx.drawImage;
+      const same = whole.every((v, i) => Math.abs(v - part[i]) <= 2);
+      ctx.fillStyle = same && whole.filter((v) => v > 200).length > 2000 ? "#fff" : "#000";
+      ctx.fillRect(0, 0, k.W, k.H);`,
+    );
+    const all = await frames("counter", draws);
+    expect(all.map((f) => (f[0] ?? 0) > 200)).toEqual([true, true, true, true]);
   }, 60_000);
 
   test("kinetic type draws Bangla, Hindi and joined emoji as the browser does", async () => {

@@ -322,7 +322,7 @@ function page(draw, {
     return;
   }
   const sum = new OffscreenCanvas(m.width, m.height);
-  const sctx = sum.getContext("2d");
+  const sctx = sum.getContext("2d", { colorType: "float16" });
   m.draw = async (t) => {
     sctx.reset();
     for (let i = 0;i < samples; i++) {
@@ -1357,14 +1357,15 @@ function panels({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop, rim }) {
     if (p < 0 || p > 1)
       return false;
     const span = W + H;
+    const reach = (W * Math.cos(0.35) + H * Math.sin(0.35)) / 2 * 1.05;
     layer(() => {
       ctx.translate(W / 2, H / 2);
       ctx.rotate(-0.35 * dir);
       [T.accent, T.bg[0]].forEach((c, i) => {
         const lead = expo(clamp(p * 2 - i * 0.18));
-        const tail = easeIn(clamp(p * 2 - 1 - i * 0.05));
-        const x0 = lerp(-span, span, tail) * dir;
-        const x1 = lerp(-span, span, lead) * dir;
+        const tail = easeIn(clamp((p * 2 - 1 - i * 0.05) / 0.95));
+        const x0 = lerp(-reach, reach, tail) * dir;
+        const x1 = lerp(-reach, reach, lead) * dir;
         ctx.fillStyle = c;
         ctx.fillRect(Math.min(x0, x1), -span, Math.abs(x1 - x0), span * 2);
       });
@@ -1768,10 +1769,21 @@ function counting({ ctx, t, W, H, u, T, font, layer, fade }) {
       for (const { s, x } of pieces)
         if (s)
           c2.fillText(s, x - width / 2, 0);
+      const { a: ma, b: mb, c: mc, d: md, e, f } = ctx.getTransform();
+      const [hw, hh] = [width / 2 + size * u * 0.25, size * u];
+      const [ex, ey] = [
+        Math.abs(ma) * hw + Math.abs(mc) * hh,
+        Math.abs(mb) * hw + Math.abs(md) * hh
+      ];
+      const [left, top] = [Math.max(0, Math.floor(e - ex)), Math.max(0, Math.floor(f - ey))];
+      const w = Math.min(W, Math.ceil(e + ex)) - left;
+      const h = Math.min(H, Math.ceil(f + ey)) - top;
+      if (w <= 0 || h <= 0)
+        return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.shadowColor = alpha(T.accent, 0.55);
       ctx.shadowBlur = 50 * u;
-      ctx.drawImage(c, 0, 0);
+      ctx.drawImage(c, left, top, w, h, left, top, w, h);
     });
   }
   return { counter };
