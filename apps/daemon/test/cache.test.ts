@@ -117,7 +117,7 @@ test.skipIf(process.platform === "win32")(
     for (const f of folders) {
       for (const n of ["new", "old"]) {
         const file = put(join(cache, f), `${n}.bin`, 0, 0, now);
-        truncateSync(file, 3 * 1024 ** 3);
+        truncateSync(file, 5 * 1024 ** 3);
         const at = new Date(now - (n === "new" ? 2 : 3) * HOUR);
         utimesSync(file, at, at);
       }
@@ -147,11 +147,11 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("the frame-time checks are held to 1,000, a byte each, the oldest going first (#626)", () => {
+test("the frame-time checks are held to 1,000, four bytes each, the oldest going first (#626)", () => {
   dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
   const grids = join(dir, "cache", "grids");
   // A second apart: Windows doesn't keep a file's time to the millisecond.
-  for (let i = 0; i < 1002; i++) put(grids, `${i}`, 1, 2 * HOUR + i * 1000);
+  for (let i = 0; i < 1002; i++) put(grids, `${i}`, 4, 2 * HOUR + i * 1000);
   trimCache(dir);
   const left = readdirSync(grids);
   expect(left).toHaveLength(1000);

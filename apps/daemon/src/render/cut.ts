@@ -184,7 +184,8 @@ async function renderCut(
     }
     // A clip past the end would come out short, and captions timed to it would drift. A hair
     // past is a rounded time (`pauses`, a project's milliseconds): clamped below (#904).
-    if (tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
+    // A draft's proxy was checked when it was made: `held` is there, if only as undefined.
+    if (!("held" in c) && tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);

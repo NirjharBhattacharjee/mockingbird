@@ -7,6 +7,7 @@ import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { inBatches } from "./batch.ts";
 import { num, opened } from "./camera.ts";
+import { pastEnd, tooFar } from "./past-end.ts";
 import { ffmpeg } from "./run.ts";
 import type { Clip } from "./types.ts";
 
@@ -40,6 +41,8 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       out[i] = c;
       return;
     }
+    // Render can't tell from the proxy.
+    if (tooFar(c, p.seconds)) throw pastEnd(c, path, p.seconds);
     // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
     const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
     const { from, to } = opened({ ...c, held, past: c.sound ? PAST_SOUND * (c.speed ?? 1) : 0 });
@@ -53,8 +56,9 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
     if (!made.has(file)) made.set(file, makeProxy(path, from, to, file, !p.grid));
     await made.get(file);
-    // The proxy starts where the clip's input opened, and can end a frame short of it.
-    const length = (await probe(file)).seconds;
+    // The proxy starts where the clip's input opened, and can end a frame short of it. Off a grid
+    // it ends with its last frame, seconds short on a still screen: render holds that one (#899).
+    const length = p.grid ? (await probe(file)).seconds : Number.POSITIVE_INFINITY;
     const moved = (r: { from: number; to: number }) => ({
       from: r.from - from,
       to: Math.min(r.to - from, length),

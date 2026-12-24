@@ -155,6 +155,17 @@ sound isn't stretched, and a caption is placed from the clip its word is heard i
 speed a word is within half a frame of its caption. In a transition the word can be either
 clip's, and it's within about a frame.
 
+**The rate of a source off a grid (#899).** With no `fps` set, an edit runs at
+its first source's rate. A screen recorder writes a frame only when something
+changes, and a webcam drops some, so frames over length says 11 a second for a
+recording that scrolls at 30. `runningAt` (`inspect/rate.ts`) reads the rate
+from the times of all the frames instead: how long one lasts in the fastest
+stretch, then measured over every gap that's a few whole frames long. Within 1%
+of a usual rate (23.976 to 240) it's that one. A picture that runs above 60 but
+has most of its frames missing gets 60 or less. ffprobe's `r_frame_rate` isn't
+used: it said 60 for a 240 fps clip, and 8609/1316 for a recording in Matroska.
+A draft, its render and its cached render have the same rate and frames.
+
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
 can go a while between two frames. `-ss` starts at the first frame at or

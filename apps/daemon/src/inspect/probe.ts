@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { spawn } from "@mockingbird/motion/children";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
+import { runningAt } from "./rate.ts";
 
 /** Rounds down to an even number, as most codecs need. */
 export const even = (n: number) => Math.trunc(n / 2) * 2;
@@ -108,22 +109,21 @@ export async function probe(
   // One rate throughout when every frame is on the places of the rate ffprobe says, read once
   // per file. A phone's two rates often differ by a hair (30/1 against 29.998) with every
   // frame on the 30 a second it says: that's its rate (#622). Agreeing rates aren't trusted:
-  // a phone can say 30/1 twice with its frames a few ms off (#851). A file the engine just
-  // wrote, probed for its length (`grid: false`), isn't read (#626).
+  // a phone can say 30/1 twice with its frames a few ms off (#851). With no such rate, it's the
+  // one it runs at while it moves (#899). A file the engine just wrote, probed for its length
+  // (`grid: false`), isn't read (#626).
   const [rn, rd] = (picture?.r_frame_rate ?? "0/0").split("/").map(Number);
   const said = rn && rd ? rn / rd : 0;
-  const rate = !(fn && fd)
-    ? 0
+  const agree = picture?.r_frame_rate === picture?.avg_frame_rate;
+  const own = !(fn && fd)
+    ? {}
     : !grid
-      ? picture?.r_frame_rate === picture?.avg_frame_rate
-        ? fn / fd
-        : 0
-      : Math.abs(fn / fd / said - 1) < 0.01 && (await everyFrameOn(path, said))
-        ? said
-        : 0;
+      ? { grid: agree ? fn / fd : undefined }
+      : await timing(path, Math.abs(fn / fd / said - 1) < 0.01 ? said : 0);
+  const rate = own.grid ?? 0;
   const start = Number(picture?.start_time ?? 0) - Number(format?.start_time ?? 0);
   return {
-    fps: rate ? Number(rate.toFixed(3)) : fps,
+    fps: Number((rate || own.running || fps).toFixed(3)),
     ...(rate && { grid: { rate, start: Number.isFinite(start) ? start : 0 } }),
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
@@ -171,17 +171,22 @@ export function onRate(times: number[], rate: number): boolean {
 }
 
 /**
- * onRate for `path`'s picture, kept under cache/grids by the file's size and
- * time: a long phone video takes a second or two to read.
+ * Whether every frame of `path`'s picture is on `rate` (0 when it can't be), and if not, the rate
+ * it runs at. Kept under cache/grids by the file's size and time: a long phone video takes a
+ * second or two to read.
  */
-async function everyFrameOn(path: string, rate: number): Promise<boolean> {
-  const { size, mtimeMs } = statSync(path);
-  const key = createHash("sha256").update(JSON.stringify([2, path, size, mtimeMs, rate]));
+async function timing(path: string, rate: number): Promise<{ grid?: number; running?: number }> {
+  const { size, mtimeMs: at } = statSync(path);
+  // A cached file is named by what it was made from, and `hit` sets its time.
+  const mtimeMs = path.startsWith(join(mockingbirdHome(), "cache") + sep) ? 0 : at;
+  const key = createHash("sha256").update(JSON.stringify([3, path, size, mtimeMs, rate]));
   const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
+  const said = (kept: string) =>
+    kept === "grid" ? { grid: rate } : { running: Number(kept) || undefined };
   try {
-    const kept = readFileSync(file, "utf8") === "1";
+    const kept = readFileSync(file, "utf8");
     hit(file); // used, so a trim takes others first
-    return kept;
+    return said(kept);
   } catch {
     // Not read yet.
   }
@@ -192,15 +197,18 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
     ],
     { stderr: "ignore" },
   );
-  const times = (await new Response(proc.stdout).text()).split("\n").filter(Boolean).map(Number);
-  const on = (await proc.exited) === 0 && onRate(times, rate);
+  const out = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return {};
+  // An MPEG-TS's lines end in a comma, for what else its packets have.
+  const times = out.split("\n").map(Number.parseFloat).filter(Number.isFinite);
+  const kept = rate && onRate(times, rate) ? "grid" : (runningAt(times) ?? 0).toFixed(3);
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, on ? "1" : "0");
+    writeFileSync(file, kept);
   } catch {
     // Read again next time.
   }
-  return on;
+  return said(kept);
 }
 
 /**
