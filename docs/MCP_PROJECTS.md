@@ -204,7 +204,11 @@ shows the video. Its `mockingbird.audio` joins the project's sound, timed
 from the overlay's start. Each rendered overlay is kept in
 `~/.mockingbird/cache/overlays/`, by the page's folder (each file's name,
 size and time) and the size, rate and length, so a render after an edit
-draws only the overlays that changed. On an M3, a 9 s project with a kit
+draws only the overlays that changed. Project files in that folder and the
+renders, drafts and sound files named after them don't count, unless the page,
+or a `.js`, `.mjs` or `.css` file in that folder or below, names one, as it is
+or escaped (`my%20film`, `a&amp;b`). A name a script puts together isn't seen.
+On an M3, a 9 s project with a kit
 title card and lower third rendered in 4.3 s, and again after a `split`
 and a `remove` in 1.7 s.
 

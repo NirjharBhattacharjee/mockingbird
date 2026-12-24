@@ -222,6 +222,7 @@ More: [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)
 | `bun run lint` / `bun run format` | Check / fix style |
 | `bun run bench:models` | Compare Whisper models |
 | `bun run bench:colour` | Score auto-balance and the reference match ([COLOUR_BENCH.md](./COLOUR_BENCH.md)) |
+| `bun run bench:grade` | Score the film grade, and bad grades, against a real film's colourist ([COLOUR_FILM.md](./COLOUR_FILM.md)) |
 | `bun apps/daemon/src/cli.ts <cmd>` | The `mockingbird` command, from a clone |
 
 Code lives in `apps/daemon` (the engine: commands and the MCP server) and

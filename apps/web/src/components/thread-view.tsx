@@ -70,7 +70,7 @@ export function ThreadView(props: {
     // at full height, and the dock under all of it.
     <div
       ref={area}
-      className="flex h-full min-w-0 flex-col lg:grid lg:[container-type:size]"
+      className="flex h-full min-h-0 min-w-0 flex-col lg:grid lg:[container-type:size]"
       style={
         {
           gridTemplateColumns:

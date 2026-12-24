@@ -75,7 +75,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     expect(r.after.sw).toBeLessThan(r.before.sw);
   }, 120_000);
 
-  test("without a reference it balances: a tungsten cast on the clip comes out as a cooler temperature (#575)", async () => {
+  test("without a reference it grades like film; with film off it only balances, a tungsten cast coming out as a cooler temperature (#575)", async () => {
     const warm = join(dir, "warm.mp4");
     ffmpeg(
       "-i",
@@ -90,10 +90,17 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
       warm,
     );
     const tool = colourTools.find((t) => t.name === "color_match") as (typeof colourTools)[number];
-    const out = JSON.parse(
-      String(await tool.run({ clip: { path: warm }, base: { exposure: 0.1 } })),
-    );
-    expect(out.effect.name).toBe("grade");
+    const run = async (args: Record<string, unknown>) =>
+      JSON.parse(
+        String(await tool.run({ clip: { path: warm }, base: { exposure: 0.1 }, ...args })),
+      );
+    const film = await run({});
+    expect(film).toMatchObject({ film: "natural", effect: { name: "grade", exposure: 0.1 } });
+    expect(film.effect.curve).toStartWith("0/0 ");
+    expect(film.effect.look).toBeUndefined();
+    expect(film.after.length).toBeGreaterThan(3);
+    const out = await run({ film: "off" });
+    expect(out).toMatchObject({ film: "off", effect: { name: "grade" } });
     expect(out.effect.temperature).toBeLessThan(0);
     expect(out.footage).toStartWith("footage: Rec.709");
     const total = (words: string[]) => Number(words.at(-1)?.split(" ").at(-1));

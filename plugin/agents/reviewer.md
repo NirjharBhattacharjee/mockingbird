@@ -57,11 +57,13 @@ does not make a landscape demo a vertical social short.
    one cut to the next: the cuts `scenes` finds, plus the edit's own clip
    boundaries, since `scenes` misses a jump cut within one camera shot.
    Fails, per shot:
-   - saturation under 0.08 (washed out), unless the brief asked for it:
-     black and white, night, or the `faded` look;
+   - saturation under 0.06 or over 0.25, outside what finished films show,
+     unless the video means it or the scene is that colour: black and white,
+     night, a neon sign;
    - crushed blacks or clipped whites over 1%;
-   - skin more than 5° off the skin-tone line, in a shot whose stills show
-     a face (without one, `skin` is reading something else brown). `skin`
+   - skin more than 5° toward red or 9° toward yellow of the skin-tone line,
+     in a shot whose stills show a face (finished films leave it 1° to 9°
+     toward yellow; without a face, `skin` is reading something else brown). `skin`
      averages every skin-coloured pixel, so with a face and a lot of wood,
      sand or brown behind it the number mixes them: report it as
      inconclusive rather than a fail;
@@ -80,9 +82,9 @@ does not make a landscape demo a vertical social short.
      purpose: skip saturation and clipping for those shots.
 
    Report the numbers. The fix is in **color-grade**: a clip's `grade`
-   (`temperature` 10 on clip 2, `vibrance` 30 or `saturation` 1.3 on every
-   clip, `color_match` to bring a clip to its neighbour or to a reference),
-   or a different look.
+   (`color_match` to fit it again, or to bring a clip to its neighbour or
+   to a reference; then one setting by hand, such as `temperature` 10 on
+   clip 2). A look or more saturation over a wrong grade moves the right shots too.
 6. **Ending.** The last still: a finished sentence, not cut mid-word or on a
    frozen face.
 7. **Look.** For a render of an `edit` project with titles or graphics, read

@@ -35,6 +35,11 @@ way to turn off a tool server the user set up, so there the instructions
 are all, and an up to date engine still finds the thread from the folder
 it was started in.
 
+Claude Code cleans up its old conversations. When the one a thread carries
+on is gone, the Claude driver sends the message once more, to a new
+conversation, and a line in the thread says the earlier one couldn't be
+picked up (#919). It does so only when nothing has come of the message yet.
+
 The ACP driver (`packages/agents/src/acp.ts`) starts the user's own
 program, `gemini --acp` or `opencode acp`, in the thread's folder and
 exchanges JSON-RPC messages with it, one a line. Another agent that speaks
@@ -57,10 +62,21 @@ the protocol is one more line there. This is what the driver does:
   tool the agent asks about is a question, mockingbird's own included.
 - **Stop.** The driver sends the protocol's cancel. An agent that hasn't
   ended the turn two seconds later is closed, which ends it.
+- **Ending the program.** Its input closes, and it's killed if it's still
+  there two seconds later. On macOS and Linux it has a process group of its
+  own, so what it started is ended too, unless it runs in a group of its
+  own: SIGTERM after those two seconds, SIGKILL four seconds on. Gemini CLI
+  and OpenCode are closed after every turn, so for them this happens at the
+  end of each turn. A small shell does that, and it still does when
+  the engine quits or is killed (#959). On Windows the whole tree is
+  killed. Codex is ended the same way.
 - **Carrying a conversation on.** An agent that can load a session (Gemini
   CLI and OpenCode both say they can) runs for one turn at a time: each
   turn starts the program, loads the conversation and ends the program, so
-  nothing is left running between turns. An agent that can't load keeps
+  nothing is left running between turns. Gemini CLI's code answers a load
+  before it has played the old conversation back, so the message waits
+  until the agent has sent nothing of it for 100 ms, and for 10 seconds at
+  most (#920). An agent that can't load keeps
   its program between turns, because the conversation lives nowhere else,
   until the thread changes agent or the workspace closes. If the agent no
   longer has the conversation, the turn starts a new one. OpenCode says

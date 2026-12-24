@@ -96,10 +96,9 @@ The row below sets what they leave open. Pace numbers come from
 | News or commentary | face plus screenshots of the source as `inserts`; highlight the number that matters | 1.2 to 2.5 | title pairing a heavy face with an italic serif; quotes on a card | `electronic.js` low, or none |
 | Listicle (any format) | as its format | as its format | a numbered header that ticks over and stays on screen | as its format |
 
-Every format also gets a grade: **color-grade** measures and corrects the
-picture, then adds the look its table gives for the format (a vlog warm or
-punchy, a talking head clean, a product film neutral, or teal and orange
-for a cinematic launch film).
+Every format also gets a grade: **color-grade** fits one to each scene from
+its own picture, as a film's colourist would. A format has no colour of its
+own: the footage, the story and the user decide it.
 
 Keep the intent in view while editing: teaching keeps every step even if it's
 slow; selling ends on the call to action; entertainment can drop context to

@@ -18,6 +18,7 @@
     "fixtures": "sh scripts/make-fixtures.sh",
     "bench:models": "bun bench/models.ts",
     "bench:colour": "bun bench/colour.ts",
+    "bench:grade": "bun bench/grade.ts",
     "eval:output": "bun evals/output.ts",
     "kit": "bun build plugin/skills/motion-graphics/kit.ts --target=browser --outfile plugin/skills/motion-graphics/kit.js && bun build plugin/skills/motion-graphics/styles/index.ts --target=browser --outfile plugin/skills/motion-graphics/styles.js",
     "styles": "bun scripts/styles-index.ts && bun run kit",

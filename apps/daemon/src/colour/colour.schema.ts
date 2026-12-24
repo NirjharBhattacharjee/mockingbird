@@ -1,5 +1,6 @@
 // The input schemas of the colour tools, kept out of tools.ts for its size.
 import { MATCH_MODES, MATCH_RANGES } from "@mockingbird/grade";
+import { FILM_MOODS } from "@mockingbird/grade/film";
 
 const path = { type: "string", description: "Absolute path to the file" };
 const from = { type: "number", description: "Start, in seconds of the file" };
@@ -22,13 +23,19 @@ export const INPUT = {
     type: "object",
     properties: {
       reference: source(
-        "The look to match: a video (its shots are read) or a still. Leave it out to balance the clip",
+        "The look to match: a video (its shots are read) or a still. Leave it out for a film grade of the clip's own",
       ),
       clip: source("The footage to give that look: a video stretch or a still"),
       base: {
         type: "object",
         description:
           "The clip's `grade` now (its settings, no `name`). Its input, exposure, temperature, tint and finishing are kept. Default: the identity",
+      },
+      film: {
+        type: "string",
+        enum: [...FILM_MOODS, "off"],
+        description:
+          "Without a `reference`: `natural` (default), `moody`, `crisp`, or `off` to only balance",
       },
       mode: {
         type: "string",

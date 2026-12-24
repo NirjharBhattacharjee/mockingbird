@@ -819,7 +819,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "scopes",
   },
   {
-    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: first a few global numbers (white balance, black point, median, colourfulness, skin's hue), then the reference's colour distribution only as far as it brings the clip closer without banding its dark gradients or greying its vivid colours; as settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also \`residual\` (ΔE2000 between the settings alone and the full match: small means the settings are the match), \`confidence\` of each estimate (low where the reference's shots disagree, so check those by eye), \`checks\` of the LUT, and \`before\` and \`after\` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. \`notes\` says what was left out and why. Measure the result with \`scopes\` (its \`grade\`, and \`reference\`) and look at a frame of it beside the reference before you save it. \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds. Leave out \`reference\` to balance the clip instead: white balance (\`temperature\`, \`tint\`, past their range \`gainR\`/\`gainB\`), the black point (\`liftM\`), exposure, skin's hue (a \`hueHue\` bump) and saturation, each fitted by grading the clip and measuring it again, kept only where it helps; \`footage\` says whether it reads as log, and on log or can't-tell footage exposure, black point and saturation are held back. The clip is read through \`base\` and the settings add to it; its \`effect\` is \`base\` with them over it, and \`strength\` takes some back.",
+    "description": "Give a clip the look of a reference: a film frame, a still or a video you like. Reads the reference's shots and the clip, and fits a grade: first a few global numbers (white balance, black point, median, colourfulness, skin's hue), then the reference's colour distribution only as far as it brings the clip closer without banding its dark gradients or greying its vivid colours; as settings you can change (tone, colour wheels, curves, saturation) and, for what those can't say, a LUT saved to the library. Tone isn't matched between log and Rec.709 footage. Nothing is saved to the project: the reply's \`effect\` is the clip's new \`grade\`, to send with edit's {op:'set', id, effects:[...the clip's other effects, effect]}. Also \`residual\` (ΔE2000 between the settings alone and the full match: small means the settings are the match), \`confidence\` of each estimate (low where the reference's shots disagree, so check those by eye), \`checks\` of the LUT, and \`before\` and \`after\` in words, the clip against the reference: distance in JNDs (under 1 isn't noticeable), then each zone's colour and lightness, skin and palette. \`notes\` says what was left out and why. Measure the result with \`scopes\` (its \`grade\`, and \`reference\`) and look at a frame of it beside the reference before you save it. \`strength\` below 1 takes some of it back; \`contentTolerance\` up ignores what only some of the reference's shots show, such as a green field. Takes a few seconds. Leave out \`reference\` and the clip is graded on its own, as a film's colourist would: a tone curve, white balance, split tone and saturation fitted to this picture (two clips get two different grades), aimed at where finished films put blacks, skin, lamplight and leaves. The scene's light stays: night stays dark, a lamp stays amber. \`film\` picks the film: \`natural\` (default), \`moody\` (low key, thin colour), \`crisp\` (deep black, clean neutrals), or \`off\` for a plain balance (white balance, black point, exposure, saturation, skin's hue) added to \`base\` and no film. A film grade keeps \`base\`'s input, exposure, temperature, tint and finishing and replaces the rest, any look or LUT with it; \`strength\` takes some back, toward what it keeps; \`footage\` says whether the clip reads as log, which needs its \`input\` set first. Use it on footage, not on slides, screens or graphics.",
     "inputSchema": {
       "properties": {
         "base": {
@@ -853,6 +853,16 @@ exports[`every tool's name, description and input schema 1`] = `
           "minimum": 0,
           "type": "number",
         },
+        "film": {
+          "description": "Without a \`reference\`: \`natural\` (default), \`moody\`, \`crisp\`, or \`off\` to only balance",
+          "enum": [
+            "natural",
+            "moody",
+            "crisp",
+            "off",
+          ],
+          "type": "string",
+        },
         "mode": {
           "description": "\`editable\` (default): grade settings you can change, with what they can't say kept in a LUT. \`exact\`: the whole match as one LUT, no settings",
           "enum": [
@@ -862,7 +872,7 @@ exports[`every tool's name, description and input schema 1`] = `
           "type": "string",
         },
         "reference": {
-          "description": "The look to match: a video (its shots are read) or a still. Leave it out to balance the clip",
+          "description": "The look to match: a video (its shots are read) or a still. Leave it out for a film grade of the clip's own",
           "properties": {
             "from": {
               "description": "Start, in seconds of the file",

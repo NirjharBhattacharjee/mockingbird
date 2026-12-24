@@ -5,6 +5,7 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { NOTE, orAgain } from "./claude-lost.ts";
 import {
   type Agent,
   type AgentEvent,
@@ -200,14 +201,14 @@ export function claude(
             over = r;
           });
           // The SDK takes questions back only while its input is open, so it stays open for the whole turn.
-          const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
+          const prompt = async function* (): AsyncGenerator<SDKUserMessage> {
             yield {
               type: "user",
               message: { role: "user", content: promptOf(turn) },
               parent_tool_use_id: null,
             };
             await turnOver;
-          })();
+          };
           /** Puts a question to the user and waits for the answer. */
           const ask = (
             signal: AbortSignal,
@@ -256,8 +257,8 @@ export function claude(
             return a.allow ? { action: "accept", content: {} } : { action: "decline" };
           };
 
-          const query = startQuery({
-            prompt,
+          const request: Parameters<StartQuery>[0] = {
+            prompt: prompt(),
             options: {
               cwd: start.dir,
               resume: session,
@@ -281,14 +282,23 @@ export function claude(
                 },
               }),
             },
-          });
+          };
+          let query = startQuery(request);
           running = { query, seen: state };
           if (stopAsked) s.stop();
 
+          const again = () => {
+            if (state.stopped) return;
+            out.push(NOTE);
+            request.options = { ...request.options, resume: undefined };
+            query = startQuery({ ...request, prompt: prompt() });
+            running = { query, seen: state };
+            return query;
+          };
           (async () => {
             let error: string | undefined;
             try {
-              for await (const m of query) {
+              for await (const m of orAgain(query, again)) {
                 o.tap?.(m);
                 for (const e of claudeEvents(m, state)) out.push(e);
                 if (state.done) break;
