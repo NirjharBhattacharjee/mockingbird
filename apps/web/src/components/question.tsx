@@ -22,6 +22,8 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
   const w = useWorkspace();
   const [sending, setSending] = useState(false);
   const choices = choicesOf(item.tool, item.input);
+  // Stopped or put aside: nobody answered. Not allowing a tool is an answer.
+  const unanswered = choices && item.answer?.allow === false;
   const reply = async (answer: Answer) => {
     setSending(true);
     await w.run(() => w.t.answer(thread, { question: item.id, answer }));
@@ -38,7 +40,7 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
     >
       <div className="mb-3 flex items-center gap-2 text-sm font-medium">
         <CircleHelp className="size-4 text-warning" aria-hidden />
-        {item.answer ? "You answered" : "The agent needs you"}
+        {unanswered ? "Not answered" : item.answer ? "You answered" : "The agent needs you"}
       </div>
       {board && (
         <figure className="mb-3 grid gap-1.5">
@@ -106,11 +108,13 @@ function Choices(props: {
         <fieldset key={c.question} className="grid gap-2">
           <legend className="mb-2 text-[15px] font-medium">{c.question}</legend>
           {props.answer ? (
-            <p className="text-sm">
-              <span className="rounded-md bg-secondary px-2 py-1">
-                {answeredText(props.answer, c.question)}
-              </span>
-            </p>
+            props.answer.allow && (
+              <p className="text-sm">
+                <span className="rounded-md bg-secondary px-2 py-1">
+                  {answeredText(props.answer, c.question)}
+                </span>
+              </p>
+            )
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {c.options.map((o) => {
