@@ -1,7 +1,16 @@
 // What the workflows promise, checked from their YAML: how many macOS machines
 // a run needs, that a failed job fails its run, and what may be published.
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -176,7 +185,10 @@ exec jq -r "$jq" "${dir}/$file"
   return { publish, code: ran.exitCode, said: `${ran.stdout}${ran.stderr}`.trim() };
 }
 
-const sh = process.platform === "win32" ? test.skip : test;
+const noShell = process.platform === "win32";
+const bash = noShell ? test.skip : test;
+// The stand-in `gh` answers with jq, which macOS has only since 15. CI always runs these.
+const sh = noShell || (!process.env.CI && !Bun.which("jq")) ? test.skip : test;
 
 sh(
   "the lookup lets a commit out only with a passing check (#1052)",
@@ -228,6 +240,139 @@ sh(
   },
   60_000,
 );
+
+/** Runs release.yml's publishing step for staging's commit abc, and lists the `gh` calls that change something. */
+function publish(attempt: number, head: string) {
+  const dir = mkdtempSync(join(tmpdir(), "publish-"));
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/bin/bash
+case "$1 $2" in
+  "api repos/o/r/commits/staging") echo ${head} ;;
+  "release list") printf 'v1.1.0\\nstaging-abc\\nstaging-old\\n' ;;
+  "release create" | "release delete") echo "$2 $3" >> "${dir}/calls" ;;
+  *) echo "unexpected: $*" >&2; exit 9 ;;
+esac
+`,
+  );
+  chmodSync(join(dir, "gh"), 0o755);
+  writeFileSync(join(dir, "calls"), "");
+  const step = workflow("release").jobs.publish?.steps.find((s) => s.run?.includes("gh release"));
+  // As Actions runs a step with no `shell`.
+  const ran = Bun.spawnSync(["bash", "-e", "-c", step?.run ?? ""], {
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      GH_REPO: "o/r",
+      GITHUB_SHA: "abc",
+      GITHUB_REF_TYPE: "branch",
+      GITHUB_RUN_ATTEMPT: String(attempt),
+      TAG: "staging-abc",
+      VERSION: "staging-abc",
+    },
+  });
+  const calls = readFileSync(join(dir, "calls"), "utf8").trim();
+  rmSync(dir, { recursive: true });
+  return { calls, code: ran.exitCode, said: `${ran.stdout}${ran.stderr}`.trim() };
+}
+
+bash("re-running publish alone can't put an old staging build over a newer one (#1065)", () => {
+  const out = { calls: "create staging-abc\ndelete staging-old", code: 0, said: "" };
+  expect(publish(1, "abc")).toEqual(out);
+  expect(publish(2, "abc")).toEqual(out);
+  const late = publish(2, "def");
+  expect(late).toMatchObject({ calls: "", code: 0 });
+  expect(late.said).toStartWith("::notice::Not published: staging has moved on to def");
+});
+
+/** Runs the apt action's script with a `sudo` that records each command. Its downloads take `codes`. */
+function apt({ cached = false, broken = false, codes = [0] } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "apt-"));
+  const [debs, archives] = [join(dir, "debs"), join(dir, "archives")];
+  mkdirSync(debs);
+  mkdirSync(archives);
+  if (cached) writeFileSync(join(debs, "old.deb"), "");
+  writeFileSync(join(dir, "codes"), `${codes.join("\n")}\n`);
+  writeFileSync(
+    join(dir, "sudo"),
+    `#!/bin/bash
+case "$*" in
+  timeout*) echo download >> "${dir}/calls"; touch "${archives}/new.deb"
+    code=$(head -1 "${dir}/codes"); tail -n +2 "${dir}/codes" > "${dir}/rest"; mv "${dir}/rest" "${dir}/codes"; exit "$code" ;;
+  sed*) grep -q swapped "${dir}/calls" || echo swapped >> "${dir}/calls" ;;
+  cp*old.deb*) ;;
+  *old.deb) echo "install cached" >> "${dir}/calls"; exit ${broken ? 100 : 0} ;;
+  "apt-get install -yq --no-download ffmpeg") echo install >> "${dir}/calls" ;;
+  "apt-get clean") ;;
+  *) echo "unexpected: $*" >&2; exit 9 ;;
+esac
+`,
+  );
+  chmodSync(join(dir, "sudo"), 0o755);
+  const script = join(import.meta.dir, "../.github/actions/apt/install.sh");
+  const ran = Bun.spawnSync(["bash", script, debs, "ffmpeg"], {
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      APT_ARCHIVES: archives,
+      GITHUB_OUTPUT: join(dir, "output"),
+    },
+  });
+  const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+  const kept = readdirSync(debs);
+  const saves = existsSync(join(dir, "output"));
+  rmSync(dir, { recursive: true });
+  // The lists to swap mirrors in are there only on Linux.
+  return {
+    calls: calls.filter((c) => c !== "swapped"),
+    kept,
+    saves,
+    code: ran.exitCode,
+    said: `${ran.stdout}${ran.stderr}`,
+  };
+}
+
+bash(
+  "a Linux job installs ffmpeg from the cache, or gives up on a slow mirror and retries (#1065)",
+  () => {
+    expect(apt({ cached: true })).toMatchObject({
+      calls: ["install cached"],
+      kept: ["old.deb"],
+      saves: false,
+      code: 0,
+    });
+    expect(apt()).toEqual({
+      calls: ["download", "install"],
+      kept: ["new.deb"],
+      saves: true,
+      code: 0,
+      said: "",
+    });
+    const slow = apt({ codes: [124, 100, 0] });
+    expect(slow).toMatchObject({
+      calls: ["download", "download", "download", "install"],
+      kept: ["new.deb"],
+      code: 0,
+    });
+    expect(slow.said).toContain(
+      "::warning::Try 1 of 3: the Ubuntu mirror was too slow: not done after 120 s.",
+    );
+    expect(slow.said).toContain("::warning::Try 2 of 3: the Ubuntu mirror failed (exit 100).");
+    // Never half of the packages in the cache.
+    expect(apt({ codes: [124, 124, 124] })).toMatchObject({ kept: [], saves: false, code: 1 });
+    const broken = apt({ cached: true, broken: true });
+    expect(broken).toMatchObject({
+      calls: ["install cached", "download", "install"],
+      kept: ["new.deb"],
+      saves: true,
+      code: 0,
+    });
+  },
+);
+
+test("no Linux job installs ffmpeg past the shared step (#1065)", () => {
+  for (const name of ["ci", "install", "release"])
+    for (const { steps } of Object.values(workflow(name).jobs))
+      for (const { run } of steps) expect(run ?? "").not.toContain("apt-get");
+});
 
 test("a failed job fails its run (#928)", () => {
   const hidden = Object.entries(workflow("ci").jobs).filter(([, job]) => job["continue-on-error"]);

@@ -10,21 +10,10 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { mustSteps, projectAt, projectOfSteps } from "./git.ts";
+import { EXCLUDE } from "./holds.ts";
 import { runSync, type Steps } from "./steps.ts";
 
-/** Making a folder a project: what git keeps out of it, and the folders that can't be one. */
-
-const EXCLUDE = `# Written by mockingbird: version the edit (project files, pages, styles), never footage, assets or renders.
-*
-!*/
-!*.json
-!*.html
-!*.css
-!*.js
-/footage/
-/assets/
-/renders/
-`;
+/** Making a folder a project, and the folders that can't be one. */
 
 /** Folders that hold more than one project: never made into one. */
 const SHARED = ["", "Desktop", "Documents", "Downloads"];

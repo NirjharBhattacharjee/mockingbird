@@ -41,7 +41,7 @@ test("a save is six git runs however many files changed, the first one too (#619
   for (const n of ["a", "b", "c"]) writeFileSync(join(top, `${n}.css`), n);
   const runs = spyOn(Bun, "spawnSync");
   try {
-    // Finding the project (2), add, diff, cat-file and commit.
+    // Finding the project (2), ls-files, add, diff and commit: a style's text is never read.
     expect(saveNow(top, "first")).toBe("first");
     expect(runs).toHaveBeenCalledTimes(6);
     runs.mockClear();
@@ -51,8 +51,8 @@ test("a save is six git runs however many files changed, the first one too (#619
     expect(saveNow(top, "second")).toBe("second");
     expect(runs).toHaveBeenCalledTimes(6);
     runs.mockClear();
-    expect(saveNow(top)).toBeUndefined(); // nothing changed: no cat-file, no commit
-    expect(runs).toHaveBeenCalledTimes(4);
+    expect(saveNow(top)).toBeUndefined(); // nothing changed: no commit
+    expect(runs).toHaveBeenCalledTimes(5);
   } finally {
     runs.mockRestore();
   }

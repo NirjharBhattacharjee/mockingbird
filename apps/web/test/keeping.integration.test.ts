@@ -1,5 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Running } from "../../daemon/src/workspace/server.ts";
@@ -87,14 +94,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const db = workspaceDb(home);
       const dirs = ids.map((id) => db.thread(id)?.dir ?? "");
       db.close();
-      return { s, call, ids, dirs };
+      return { s, call, ids, dirs, home };
     }
 
-    /** Saves a version in the thread at `dir`, as the agent's edit would. */
-    async function edited(dir: string, text: string) {
+    /** Saves a version of `video` in the thread at `dir`, as the agent's edit would. */
+    async function edited(dir: string, text: string, video = "Film") {
       const { edit } = await import("../../../packages/timeline/src/index.ts");
       const { saveVersion } = await import("../../../packages/versions/src/index.ts");
-      edit(join(dir, "videos", "Film", "project.json"), [
+      edit(join(dir, "videos", video, "project.json"), [
         { op: "add", type: "text", text, from: 0, to: 1 },
       ]);
       saveVersion(dir);
@@ -119,6 +126,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.until(item);
       await page.eval(`${item}.click()`);
     };
+
+    test("an edit that can't be kept says why in Review, with no way to keep it", async () => {
+      const { s, ids, dirs, home } = await setup(1);
+      await edited(dirs[0] ?? "", "Hello");
+      const main = join(realpathSync.native(join(home, "Film")), "videos", "Film");
+      renameSync(main, join(home, "away"));
+      symlinkSync(join(home, "away"), main, "junction");
+      const page = await opened(s, ids[0] ?? "");
+      await page.click("Review", '#review-panel [role="tab"]');
+      await page.until(`${PANEL}.innerText.includes("can't be kept")`);
+      const said = await page.eval<string>(`${PANEL}.innerText`);
+      expect(said).toContain('the folder "videos/Film" in the project is a link to another folder');
+      expect(said).not.toContain("Keep this version");
+      expect(said).not.toContain("nothing to compare");
+      expect(said).not.toMatch(GIT_WORDS);
+      await settle(page, "Thread 1");
+      await page.until(`document.querySelector('[role="dialog"]')`);
+    }, 60_000);
 
     test("settling a thread whose edit was never kept asks first, and one with nothing of its own doesn't", async () => {
       const { s, ids, dirs } = await setup(2);
@@ -169,6 +194,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         "Added to mockingbird",
       ]);
       expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
+    }, 60_000);
+
+    test("a second thread's keep dialog doesn't list the video another thread made as removed (#987)", async () => {
+      const { s, call, ids, dirs } = await setup(2);
+      for (const [i, name] of ["One", "Two"].entries()) await edited(dirs[i] ?? "", "Hi", name);
+      await call(`/api/threads/${ids[0]}/keep`, {});
+      const page = await opened(s, ids[1] ?? "");
+      await page.click("What changed", "#review-panel button");
+      const said = await page.eval<string>(allText(PANEL));
+      expect(said).toContain('In Two: Text "Hi" added');
+      expect(said).not.toMatch(/removed|In One|replaces it/);
+      await page.click("Keep this version", "#review-panel button");
+      await page.until(`document.querySelector('[role="dialog"]')`);
+      const asked = await page.eval<string>(`document.querySelector('[role="dialog"]').innerText`);
+      expect(asked).toContain("Videos this thread didn't change stay as they are.");
+      expect(asked).not.toMatch(/removed/);
+      expect(asked).not.toMatch(GIT_WORDS);
+      await page.click("Keep it", '[role="dialog"] button');
+      await page.until(
+        `${allText(PANEL)}.includes("This thread's edit is the video's current one.")`,
+      );
     }, 60_000);
 
     test("going back shows the new version as soon as the server has it, not a second later", async () => {

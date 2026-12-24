@@ -2,16 +2,16 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
+import { hidden, hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { exec, runSync, type Steps } from "./steps.ts";
 
 export { gitRunning };
 
 /**
- * A project folder's versions, kept in git (#370). Only the edit is
- * versioned: project files, pages and styles. Footage, assets and renders
- * are referenced by path and stay out, through `.git/info/exclude`, so
- * nothing new appears in the user's folder but `.git`. Nothing outside this
+ * A project folder's versions, kept in git (#370). Only the edit and the
+ * source of what's made for it are versioned (`holds.ts`). Footage, assets
+ * and renders are referenced by path and stay out, so nothing new appears in the user's folder but `.git`. Nothing outside this
  * package needs to know it's git.
  */
 
@@ -28,8 +28,8 @@ export const git = (dir: string, args: string[]) => exec({ dir, args });
 /** `git`, throwing when it fails. What git said can hold a path: it goes to the log, never the user (#459). */
 export const must = (dir: string, args: string[]) => runSync(mustSteps(dir, args));
 
-export function* mustSteps(dir: string, args: string[]): Steps<string> {
-  const r = yield { dir, args };
+export function* mustSteps(dir: string, args: string[], stdin?: string): Steps<string> {
+  const r = yield { dir, args, stdin };
   if (r.ok) return r.out;
   console.error(`mockingbird: git ${args.join(" ")} in ${dir}: ${r.err}`);
   // git's own words ride along as `cause`, for the code that must tell failures apart.
@@ -99,10 +99,15 @@ function called(name: string, isProject: boolean): string {
   return folder ? `${what} of video ${folder}` : what;
 }
 
+/** Whether a file's text says what changed in it. Any other is said by name, so it's never read. */
+export const isText = (name: string) => name.endsWith(".json");
+
 /**
  * What changed in one file, given its text before and after (undefined where it isn't there):
- * a project file's changes in words, any other file by name. Always at least one line. A
+ * a project file's changes in words, any other file by name. At least one line, but for a hidden file. A
  * change's frames name their source from the project folder, wherever under it the file is.
+ * A hidden file says nothing: versions from before it was left out can hold one, and it
+ * leaving them isn't the user's change. Only a .json's text is read, so only it needs giving.
  * `changes` and `changesMany` both say it this way, so the two can't drift apart.
  */
 export function fileChanges(
@@ -111,6 +116,7 @@ export function fileChanges(
   before?: string,
   after?: string,
 ): Change[] {
+  if (hidden(name)) return [];
   const was = read(before);
   const now = read(after);
   const isProject = (was || before === undefined) && (now || after === undefined) && (was || now);
@@ -137,21 +143,28 @@ export function fileChanges(
 
 /**
  * What changed in the project from version `from` to `to` ("root" is before
- * the first, "" is what's about to be saved), in `fileChanges`' words.
+ * the first, "" is what's about to be saved), in `fileChanges`' words. `only` says which
+ * files to tell of; all of them unless given.
  */
-export function changes(dir: string, from: string, to: string): Change[] {
+export function changes(
+  dir: string,
+  from: string,
+  to: string,
+  only: (name: string, status: string) => boolean = () => true,
+): Change[] {
   const a = from === "root" ? EMPTY_TREE : checkId(from);
-  const args = to
-    ? ["diff", "--name-status", "--no-renames", a, checkId(to)]
-    : ["diff", "--cached", "--name-status", "--no-renames", a];
-  return must(dir, args)
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .flatMap((line) => {
-      const [status = "", name = ""] = line.split("\t");
-      return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
-    });
+  const args = ["diff", ...(to ? [] : ["--cached"]), "--name-status", "-z", "--no-renames", a];
+  return statuses(must(dir, to ? [...args, checkId(to)] : args)).flatMap(({ status, name }) => {
+    if (!only(name, status)) return [];
+    if (!isText(name)) return fileChanges(status, name);
+    return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
+  });
+}
+
+/** Each file `--name-status -z` lists, a status and then a name, which git gives unquoted only so. */
+export function statuses(out: string): { status: string; name: string }[] {
+  const said = out.split("\0").filter(Boolean);
+  return said.flatMap((status, i) => (i % 2 ? [] : { status, name: said[i + 1] ?? "" }));
 }
 
 /** Saves a version of whatever changed, and returns its title; undefined when nothing did. Throws if it can't. */
@@ -172,9 +185,9 @@ export function* saveSteps(dir: string, note?: string, ps?: Ps): Steps<string | 
 
 /**
  * What's about to be saved, in `fileChanges`' words: one `diff` for the files and their blobs,
- * one `cat-file` for the blobs' text (#619). Empty when nothing is.
+ * one `cat-file` for the project files' text (#619). Undefined when nothing is.
  */
-function* staged(dir: string): Steps<Change[]> {
+function* staged(dir: string): Steps<Change[] | undefined> {
   // Against the latest version, or against nothing before the first.
   const tokens = (yield* mustSteps(dir, [
     "diff",
@@ -189,18 +202,61 @@ function* staged(dir: string): Steps<Change[]> {
     const t = tokens[i] ?? "";
     if (t.startsWith(":")) files.push(rawFile(t, tokens[++i] ?? ""));
   }
-  const text = yield* blobSteps(dir, [
-    ...new Set(files.flatMap((f) => [f.was, f.now]).filter(Boolean)),
-  ]);
+  if (!files.length) return;
+  const read = files.filter((f) => isText(f.name)).flatMap((f) => [f.was, f.now]);
+  const text = yield* blobSteps(dir, [...new Set(read.filter(Boolean))]);
   return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
 }
 
-function* save(top: string, note?: string): Steps<string | undefined> {
+/** Takes `names` out of the next version, and leaves them on disk. */
+function* takeOut(top: string, names: string[]): Steps<void> {
+  if (!names.length) return;
+  yield* mustSteps(top, ["update-index", "-z", "--force-remove", "--stdin"], names.join("\0"));
+}
+
+/** Puts what a version holds, and nothing else, in the next one (`holds.ts`). */
+function* stage(top: string): Steps<void> {
+  hideHidden(top);
+  // What the latest version holds, and what `add` would take.
+  const list = yield* mustSteps(top, ["ls-files", "-z", "-c", "-o", "--exclude-standard"]);
+  const names = list.split("\0").filter(Boolean);
+  const over = linked(top);
+  const away = names.filter(over).map((n) => n.replace(/\/$/, ""));
+  yield* takeOut(top, [...leaving(top, names), ...away]);
   yield* mustSteps(top, ["add", "-A"]);
+  yield* takeOut(top, away); // git took them again where it walks into a linked folder
+  const found = sources(top);
+  if (!found.length) return;
+  if (yield* addSources(top, found)) return;
+  // One source git refuses keeps them all out, so each on its own: only that one is left out.
+  if (found.length > 1) for (const name of found) yield* addSources(top, [name]);
+}
+
+/**
+ * Adds `names`, which git's exclude file keeps out of `add -A`, and says whether git took them.
+ * `add`, not `update-index`: where the disk takes two letter cases for one name, only `add`
+ * does too, and a renamed source would be held under both and lost with one (#988). A source
+ * that can't be added mustn't stop the edit being saved; a lock is `saveSteps`' to clear.
+ */
+function* addSources(top: string, names: string[]): Steps<boolean> {
+  const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+  const args = ["--literal-pathspecs", "add", "-f", ...from];
+  try {
+    yield* mustSteps(top, args, names.join("\0"));
+    return true;
+  } catch (error) {
+    if (String((error as Error).cause).includes("index.lock")) throw error;
+    return false;
+  }
+}
+
+function* save(top: string, note?: string): Steps<string | undefined> {
+  yield* stage(top);
   const list = yield* staged(top);
-  if (!list.length) return; // nothing to save
+  if (!list) return; // nothing to save
   // A title's words can hold a control character, and a version's note can't (#428).
-  const title = plainText(note ?? titleOf(list));
+  const said = list.length ? titleOf(list) : "Hidden files left out of the versions";
+  const title = plainText(note ?? said);
   const body = plainText(list.map((c) => `- ${c.text}`).join("\n"));
   yield* mustSteps(top, ["commit", "-q", "--no-verify", "-m", title, "-m", body]);
   return title;
@@ -220,12 +276,45 @@ export function saveVersion(dir: string, note?: string): string | undefined {
   }
 }
 
-/** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
-export function unsaved(dir: string): boolean {
+/** A file with changes no version has, and git's two letters for how. */
+export type Unsaved = { status: string; name: string };
+
+/**
+ * The files in the project or thread at `dir` whose changes no version has, each with git's two
+ * letters for how (`asSaved`); undefined when git can't say.
+ */
+export function unsavedFiles(dir: string): Unsaved[] | undefined {
   // No index refresh written back, so no `index.lock` taken under a version being saved (#585).
-  const r = git(dir, ["--no-optional-locks", "status", "--porcelain"]);
-  return r.ok && r.out.trim() !== "";
+  const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
+  const r = git(dir, args);
+  if (!r.ok) return;
+  // Each entry is two letters and a space before its path.
+  const all = r.out.split("\0").filter(Boolean);
+  return asSaved(
+    dir,
+    all.map((l) => ({ status: l.slice(0, 2), name: l.slice(3) })),
+  );
 }
+
+/**
+ * `said`, git's word on what's unsaved in `dir`, put right for what's reached through a linked
+ * folder: git on Windows walks into one, and takes its files for the project's own. A new file
+ * there isn't unsaved: no save would take it, so it would be for ever. One a version has is gone,
+ * whatever git says of it: the next save takes it out. One more git run, but only with such a
+ * folder on disk (#619).
+ */
+export function asSaved(dir: string, said: Unsaved[]): Unsaved[] {
+  const over = linked(dir);
+  const kept = said.filter((f) => f.status !== "??" || !over(f.name));
+  if (!linkedFolders(dir).length) return kept;
+  const tracked = git(dir, ["ls-files", "-z"]).out.split("\0");
+  const gone = new Set(tracked.filter((name) => name && over(name)));
+  const rest = kept.filter((f) => !gone.has(f.name));
+  return [...rest, ...[...gone].map((name) => ({ status: " D", name }))];
+}
+
+/** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
+export const unsaved = (dir: string): boolean => !!unsavedFiles(dir)?.length;
 
 export type Version = { id: string; time: number; title: string };
 
@@ -250,43 +339,3 @@ export function walk(dir: string, limit?: number): Walked[] {
 /** The versions of the project or thread at `dir`, newest first. */
 export const versions = (dir: string, limit = 200): Version[] =>
   walk(dir, limit).map(({ id, time, title }) => ({ id, time, title }));
-
-/**
- * Puts the project back as it was at version `id`, as a new version, so
- * nothing in between is lost. What's unsaved is saved first; if that fails,
- * nothing is changed. Throws only sentences for the user.
- */
-export function goBack(dir: string, id: string): string {
-  checkId(id);
-  const top = projectOf(dir);
-  if (!top) throw new Error("This folder isn't a project.");
-  // The full reason can name a path or be git's own words: it goes to the log, not the user.
-  const log = (error: unknown) =>
-    console.error(`mockingbird: going back: ${(error as Error).message}`);
-  try {
-    saveNow(top);
-  } catch (error) {
-    log(error);
-    throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
-  }
-  try {
-    // Going back to a version that was itself a going back names what it went back to once.
-    const title = must(top, ["log", "-1", "--format=%s", id])
-      .trim()
-      .replace(/^(Went back to: )+/, "");
-    must(top, ["restore", `--source=${id}`, "--staged", "--worktree", "--", "."]);
-    return saveNow(top, `Went back to: ${title}`) ?? "Already at that version.";
-  } catch (error) {
-    log(error);
-    // Everything was saved just above, so putting the latest version back loses nothing.
-    try {
-      must(top, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
-    } catch (undo) {
-      log(undo);
-      throw new Error(
-        "That version couldn't be brought back, and the project couldn't be put back as it was. Its latest version is still there to go back to.",
-      );
-    }
-    throw new Error("That version couldn't be brought back, so nothing was changed.");
-  }
-}

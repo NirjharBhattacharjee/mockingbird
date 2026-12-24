@@ -5,7 +5,7 @@ import type { Tool } from "../mcp/types.ts";
 import { editProject } from "./edit.ts";
 import { exportProject } from "./export.ts";
 import { confirmLook } from "./look.ts";
-import { editInThread, portableOps } from "./thread.ts";
+import { editInThread, lookInThread, portableOps } from "./thread.ts";
 
 export { projectTranscript } from "./edit.ts";
 
@@ -45,11 +45,12 @@ export function projectTools(log: (m: string) => void): [edit: Tool, exportProje
         const file = resolve(a.project);
         // Before anything else: even reading makes a missing file.
         editInThread(file);
+        lookInThread(file, (a.ops ?? []) as unknown[]);
         const asked = await confirmLook(file, (a.ops ?? []) as unknown[], call?.ask);
         // In a thread, footage is named from the project file, never through the thread's folder (#559).
-        const { clips, inserts, audio, words = [] } = load(file).project;
+        const { clips, inserts, audio, words = [], look } = load(file).project;
         const paths = [...clips, ...inserts, ...audio, ...words].flatMap((x) => x.path ?? []);
-        const ops = portableOps(file, asked, paths);
+        const ops = portableOps(file, asked, paths, look);
         const out = await editProject(file, ops, log);
         // In a versioned project folder, every saved edit is a version (#370).
         if (ops.length) saveVersion(dirname(file));
