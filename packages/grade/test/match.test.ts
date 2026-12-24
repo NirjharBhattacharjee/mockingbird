@@ -7,8 +7,9 @@ import { matchSamples } from "../src/match.ts";
 import { compare } from "../src/metrics.ts";
 import { frame, gradeSamples, look, rendered, samplesOf, W } from "./match-frames.ts";
 
-// A match reads 10k to 40k pixels and fits two LUTs: seconds, not milliseconds.
-const SLOW = 60_000;
+// A match reads 10k to 40k pixels and fits two LUTs: seconds, and over a minute
+// for some at a load over 100 (#1136).
+const SLOW = 120_000;
 const WHEEL_KEYS = ["shadowA", "shadowB", "midA", "midB", "highA", "highB"] as const;
 
 const clip = samplesOf([frame(1)]);
