@@ -5,9 +5,10 @@ name: release
 # A tag with a "-" (v0.2.0-rc.1) is a prerelease: published as one, installed
 # only with MOCKINGBIRD_CHANNEL=beta, and left out of the Homebrew tap.
 #
-# Two deployments (#205): a tag deploys to `production`, and every push to
-# the `staging` branch deploys to `staging`: the same checks and builds,
-# published as a prerelease tagged staging-<sha> that MOCKINGBIRD_CHANNEL=
+# Two deployments (#205): a tag deploys to `production`, and the head of the
+# `staging` branch to `staging`, started by ci.yml once the commit's `check`
+# has passed on macOS (#1052): the same checks and builds, published as a
+# prerelease tagged staging-<sha> that MOCKINGBIRD_CHANNEL=
 # staging installs. Each staging build gets its own tag, since moving one
 # tag would make `git fetch --tags` fail in every clone that has it; older
 # staging prereleases and their tags are deleted.
@@ -18,7 +19,7 @@ name: release
 on:
   push:
     tags: ["v*.*.*"]
-    branches: [staging]
+  workflow_dispatch:
   pull_request:
     paths: [.github/workflows/release.yml]
 
@@ -111,10 +112,64 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # Whether this commit may be published: ci.yml's `check` passed on it, on
+  # macOS (#1052). ci.yml doesn't run on tags, so the result is looked up. Only
+  # a push to main or staging counts: a pull request tests another commit, and
+  # may come from a fork with a `check` of its own. A tag without one fails
+  # here, saying why. Staging just isn't published, and a newer commit will be.
+  checked:
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      publish: ${{ steps.look.outputs.publish }}
+    steps:
+      - name: Look up the commit's `check`
+        id: look
+        shell: bash # With pipefail, so a failed lookup isn't taken for an answer.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            head="$(gh api "repos/$GH_REPO/commits/staging" --jq .sha)"
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::Not published: staging has moved on to $head, which gets its own build."
+              exit 0
+            fi
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "::notice::Not published again: $TAG is already out."
+              exit 0
+            fi
+          fi
+          runs="$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=push&head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_branch == "main" or .head_branch == "staging") | .id')"
+          found="no run of ci.yml for a push of it to main or staging"
+          for run in $runs; do
+            # Every attempt, since the newest lists no jobs for a moment as a re-run starts.
+            results="$(gh api --paginate "repos/$GH_REPO/actions/runs/$run/jobs?filter=all&per_page=100" \
+              --jq '.jobs[] | select(.name == "check") | "\(.run_attempt) \(.conclusion // .status)"' | sort -n)"
+            if grep -q ' success$' <<< "$results"; then
+              echo "publish=yes" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            last="${results##* }"
+            found="\`check\` is ${last:-missing} in https://github.com/$GH_REPO/actions/runs/$run"
+          done
+          why="$GITHUB_SHA has no passing \`check\` on macOS: $found."
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::$GITHUB_REF_NAME isn't published. $why Once it passes, re-run this job."
+            exit 1
+          fi
+          echo "::warning::Not published. $why"
+
   # The only job that can write to the repo, and never for a pull request.
   publish:
-    needs: build
-    if: github.event_name == 'push'
+    needs: [build, checked]
+    if: github.event_name != 'pull_request' && needs.checked.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Each environment only deploys from its own refs (repo settings): v* tags, and the staging branch.

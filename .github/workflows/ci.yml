@@ -7,16 +7,18 @@ on:
     branches: [main, staging]
   pull_request:
 
-# A newer push to a PR cancels the run it replaces, queued macOS jobs
-# included. Each push to main or staging has its own group and finishes.
+# A newer push to a PR or to staging cancels the run it replaces, queued macOS
+# jobs included (#1052). Each push to main has its own group and finishes. A
+# re-run counts as new, so re-run only staging's newest: an older one would
+# cancel it.
 #
 # About one macOS job in twenty never gets a machine, and the run is red for
 # it (#870). So a PR run has one macOS job (`check`), and a push to staging or
 # main two: `check`, and `web`, whose macOS leg also runs the desktop, bundle
 # and Go tests.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.ref == 'refs/heads/staging' && github.ref) || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/staging' }}
 
 permissions:
   contents: read
@@ -37,6 +39,23 @@ jobs:
       # Integration tests (MOCKINGBIRD_INTEGRATION=1) need whisper-server and
       # downloaded models; they run locally via `bun run test:integration` for now.
       - run: bun test
+
+  # Starts release.yml for staging once `check` has passed, so a break that
+  # shows only on a Mac publishes nothing (#1052). When `check` failed or never
+  # got a machine, re-running it runs this again: `gh run rerun <run> --failed`.
+  # release.yml runs by itself, so a newer push can't cancel it halfway.
+  publish-staging:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run release.yml --ref staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
   # Linux and Windows (#151): macOS-only parts (Core Text, sandbox-exec,
   # launchctl) skip there until they're ported. A failure fails the run (#466).
