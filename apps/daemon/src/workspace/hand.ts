@@ -18,7 +18,7 @@ import {
 } from "./hand-check.ts";
 import { editKeepingLuts } from "./hand-grade.ts";
 import { library } from "./library.ts";
-import { type Video, videos } from "./projects.ts";
+import { noVideo, type Video, videos } from "./projects.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
 import type { WordFixes } from "./words.ts";
@@ -36,7 +36,6 @@ export type { Probe };
 /** The most operations one change may carry, or one a clip in a video with more clips (#861). */
 export const MAX_OPS = 50;
 
-const NO_VIDEO = "That video isn't in this thread. Reload the page.";
 const NOT_IN_LIBRARY = "That footage isn't in the project's library any more. Reload the page.";
 const UNMEASURED = "That footage couldn't be read, so it wasn't added. Check it plays.";
 const ALONE = "Fix one word at a time.";
@@ -74,7 +73,7 @@ export function hand(
     if (fresh && listed.length === 0 && folderName(name)) {
       return { name, file: join(t.dir, "videos", name, "project.json") };
     }
-    throw new Refuse(400, NO_VIDEO);
+    throw new Refuse(400, noVideo(t.dir, name));
   };
 
   /**

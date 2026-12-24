@@ -1,3 +1,4 @@
+import { UnknownField } from "@mockingbird/timeline";
 import { gradedAs, TO_709 } from "../inspect/matrix.ts";
 import { type Ctx, DEFAULT_CTX, EFFECTS, type Effect } from "./catalog.ts";
 import { clearSteps, FROM_RGB, FROM_SOLID_RGB, laidIn } from "./clear.ts";
@@ -51,7 +52,7 @@ export function checkEffects(effects: unknown, what: string): Effect[] {
           ...Object.keys(entry.colors ?? {}),
           ...(entry.kind === "video" && name !== "interpolate" ? ["mask"] : []),
         ].join(", ");
-        throw new Error(`${at}: ${name} has no ${key}; it takes ${known}`);
+        throw new UnknownField(`${at}: ${name} has no ${key}; it takes ${known}`);
       }
       const n = Number(value);
       if (typeof value !== "number" || !Number.isFinite(n) || n < p.min || n > p.max) {

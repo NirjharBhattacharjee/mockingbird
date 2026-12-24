@@ -10,7 +10,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { openWorkspace, type Workspace, type WorkspaceProject } from "@mockingbird/store";
-import { edit, type Project } from "@mockingbird/timeline";
+import { edit, load, NEWER, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import {
   initSteps,
@@ -162,6 +162,25 @@ export function damagedVideos(dir: string): string[] {
         return true; // a file that can't be read is as damaged as one that isn't a project file
       }
     });
+}
+
+export const NEWER_SAID =
+  "A newer mockingbird may have made this video. Update this one, then try again. Nothing was changed.";
+
+/** What a change by hand hears of a video `videos` doesn't list. */
+export const noVideo = (dir: string, name: unknown) =>
+  typeof name === "string" && damagedVideos(dir).includes(name) && fromNewer(dir, name)
+    ? NEWER_SAID
+    : "That video isn't in this thread. Reload the page.";
+
+/** Whether a damaged video may only be a newer mockingbird's: a field this one doesn't know (#1160). */
+export function fromNewer(dir: string, name: string): boolean {
+  try {
+    load(join(dir, "videos", name, "project.json"));
+    return false;
+  } catch (error) {
+    return (error as Error).message.includes(NEWER);
+  }
 }
 
 /** A new, empty video in the project, saved as a version. Returns its project file. */

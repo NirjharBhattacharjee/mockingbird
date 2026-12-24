@@ -6,11 +6,20 @@ export const fail = (message: string): never => {
   throw new Error(message);
 };
 
+/** A field nothing here knows: a typo, or one a newer mockingbird writes. */
+export class UnknownField extends Error {}
+
+/** What follows an unknown field's refusal in a project (#1160). */
+export const NEWER =
+  "If a newer mockingbird made this project, update this one: `brew upgrade mockingbird`, or run the install command again.";
+
 /** `v` as an object with only `keys`, so a misspelt field is an error, not ignored. */
 export function obj(v: unknown, what: string, keys: string[]): Obj {
   if (typeof v !== "object" || v === null || Array.isArray(v)) fail(`${what} must be an object`);
   const extra = Object.keys(v as Obj).filter((k) => !keys.includes(k));
-  if (extra.length) fail(`${what} has no ${extra.join(", ")}; it takes ${keys.join(", ")}`);
+  if (extra.length) {
+    throw new UnknownField(`${what} has no ${extra.join(", ")}; it takes ${keys.join(", ")}`);
+  }
   return v as Obj;
 }
 
