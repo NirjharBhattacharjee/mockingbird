@@ -4,6 +4,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  type Stats,
   statSync,
   utimesSync,
   writeFileSync,
@@ -50,13 +51,19 @@ const why = (error: unknown): string => {
 
 /**
  * Writes `p` to `file` whole or not at all: a crash halfway leaves the old
- * file. Makes the file's folders if they aren't there.
+ * file. Makes the file's folders if they aren't there. With `was`, the file
+ * keeps the time it had then, unless something has changed it since.
  */
-export function save(file: string, p: Project): void {
+export function save(file: string, p: Project, was?: Stats): void {
   const temp = `${file}.${process.pid}.tmp`;
   try {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(temp, `${JSON.stringify(p, null, 2)}\n`);
+    if (was && statSync(file, { throwIfNoEntry: false })?.mtimeMs === was.mtimeMs) {
+      try {
+        utimesSync(temp, was.atimeMs / 1000, was.mtimeMs / 1000);
+      } catch {} // it can't be set: older renders say they're from before the last change
+    }
     renameSync(temp, file);
   } catch (error) {
     try {
@@ -96,9 +103,6 @@ export function saveYes(file: string): boolean {
   }
   const ops = sayYes(project);
   if (!ops.length) return false;
-  save(file, apply(project, ops).project);
-  try {
-    utimesSync(file, was.atimeMs / 1000, was.mtimeMs / 1000);
-  } catch {} // its time can't be set: older renders say they're from before the last change
+  save(file, apply(project, ops).project, was);
   return true;
 }
