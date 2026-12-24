@@ -17,6 +17,7 @@ function presence(t, a, b = Infinity, fadeIn = 0.45, fadeOut = 0.35) {
 }
 var graphemes = (text) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
+var SHIFT = { left: 0, center: 0.5, right: 1 };
 var RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 var direction = (text) => RTL.test(/\p{L}/u.exec(text)?.[0] ?? "") ? "rtl" : "ltr";
 function alpha(hex, a) {
@@ -568,6 +569,8 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
     const lines = wrap(text, size, W * 0.72);
     const lineH = size * u * 1.25;
     const top = H / 2 - lineH * (lines.length - 1) / 2;
+    const rtl = direction(text) === "rtl";
+    const [x, align] = rtl ? [W * 0.86, "right"] : [W * 0.14, "left"];
     layer(() => {
       backdrop({ opacity: 0.94 * a });
       fade(a);
@@ -576,15 +579,19 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
       ctx.textBaseline = "alphabetic";
       ctx.shadowColor = alpha(T.accent, 0.6);
       ctx.shadowBlur = 50 * u;
+      if (rtl) {
+        ctx.translate(W, -size * u * 0.6);
+        ctx.scale(-1, 1);
+      }
       ctx.fillText("“", W * 0.14 - 20 * u, top + size * u * 1.3 - (1 - a) * 40 * u);
     });
     title({
       lines: lines.map((l) => [{ text: l, italic: true, weight: 500, family: T.serif }]),
       at: at + 0.15,
       out,
-      x: W * 0.14,
+      x,
       y: top + (lines.length - 1) * lineH / 2,
-      align: "left",
+      align,
       size,
       leading: 1.25,
       stagger: 0.035,
@@ -596,9 +603,9 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
         text: `— ${by}`,
         at: at + 0.6,
         out,
-        x: W * 0.14,
+        x,
         y: top + lines.length * lineH + 20 * u,
-        align: "left"
+        align
       });
     vignette(0.4 * a);
   }
@@ -622,6 +629,7 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
       const fit = Math.min(1, W * 0.92 / total);
       ctx.translate(x, y);
       ctx.scale(fit, fit);
+      const back = direction(items[0]?.label ?? "") === "rtl";
       let cx = -total / 2;
       const h = size * u * 1.9;
       items.forEach((it, i) => {
@@ -630,8 +638,9 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
         const done = it.done !== undefined && t >= it.done;
         const dp = done ? expo((t - it.done) / 0.35) : 0;
         const pulse = done ? Math.max(0, 1 - (t - it.done) / 0.6) : 0;
+        const rtl = direction(it.label) === "rtl";
         layer(() => {
-          ctx.translate(cx + w / 2, 0);
+          ctx.translate(back ? -cx - w / 2 : cx + w / 2, 0);
           ctx.scale(pin * (1 + 0.12 * pulse), pin * (1 + 0.12 * pulse));
           fade(clamp(pin));
           ctx.shadowColor = done ? alpha(T.accent, 0.9) : "rgba(0,0,0,0.4)";
@@ -644,8 +653,8 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
           ctx.strokeStyle = done ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.18)";
           ctx.lineWidth = 2 * u;
           ctx.stroke();
-          const bx = -w / 2 + pad;
           const bs = size * u * 0.8;
+          const bx = rtl ? w / 2 - pad - bs : -w / 2 + pad;
           ctx.strokeStyle = done ? T.onAccent : "rgba(255,255,255,0.7)";
           ctx.lineWidth = 3.5 * u;
           ctx.beginPath();
@@ -667,7 +676,11 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
           ctx.fillStyle = done ? T.onAccent : T.ink;
           ctx.textBaseline = "middle";
           ctx.font = font(size, 700);
-          ctx.fillText(it.label, bx + bs + pad * 0.6, 2 * u);
+          if (rtl) {
+            ctx.direction = "rtl";
+            ctx.textAlign = "right";
+          }
+          ctx.fillText(it.label, rtl ? bx - pad * 0.6 : bx + bs + pad * 0.6, 2 * u);
         });
         cx += w + gap;
       });
@@ -2011,7 +2024,7 @@ function type(core, { drop }) {
       ctx.textAlign = "left";
       laid.forEach((l, li) => {
         const edge = l.rtl ? x + (widest - l.width) * fit : x;
-        const left = align === "center" ? x - l.width * fit / 2 : edge;
+        const left = align === "left" ? edge : x - l.width * fit * SHIFT[align];
         for (const p of l.pieces) {
           const i = n++;
           const pin = expo((t - at - i * stagger) / 0.55);
@@ -2067,11 +2080,11 @@ function type(core, { drop }) {
       return;
     layer(() => {
       ctx.font = font(size, 600, T.mono);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = color;
       if (RTL.test(text)) {
         const { width, words } = rtlWords(ctx, text.toUpperCase());
-        const left = align === "center" ? x - width / 2 : x;
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = color;
+        const left = x - width * SHIFT[align];
         fade(a);
         const shown = Math.ceil(words.length * clamp((t - at) / 0.35));
         for (const w of words.slice(0, shown))
@@ -2081,9 +2094,7 @@ function type(core, { drop }) {
       const track = size * u * 0.28;
       const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
-      let cx = align === "center" ? x - width / 2 : x;
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = color;
+      let cx = x - width * SHIFT[align];
       const shown = Math.ceil(chars.length * clamp((t - at) / 0.35));
       chars.slice(0, shown).forEach((c) => {
         fade(a);
