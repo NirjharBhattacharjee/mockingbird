@@ -141,9 +141,10 @@ export function keeping(
  * version titled `Kept: <title>`, so the project's own edit before it can be gone
  * back to. Every other video there stays as it is (#987), and so does a source the thread
  * hasn't got (#988), or a picture the user put a newer one of in the project while the thread
- * left its own as it was (#867): the new version's title names that one. A thread with nothing of its own is refused, and so is one with a change
- * or a clip that can't be carried (`inTheWay`, `strayClip`). Both folders' unsaved work is saved first; if that
- * fails, nothing is changed.
+ * left its own as it was (#867): the new version's title names that one. A thread with nothing
+ * of its own is refused, and so is one with a change or a clip that can't be carried
+ * (`inTheWay`, `strayClip`). Both folders' unsaved work is saved first; if that fails, nothing
+ * is changed.
  */
 export function keep(dir: string, title: string): string {
   const main = threadDir(dir, "");

@@ -20,14 +20,16 @@ import { read } from "@mockingbird/timeline/changes";
 /**
  * What a version holds (#865, #988), in one place:
  * - the edit: every .json, .html, .css and .js outside `footage/`, `assets/` and `renders/`;
+ * - the pictures and other files its pages show, and its LUTs, which `plays.ts` finds (#867);
  * - the source of what an agent made: any other file directly beside a video's project file, up
  *   to 5 MB, that isn't a link, media, a picture, a sound, a font or an export. The look's
  *   `.ts` is one, anywhere in the video's folder;
  * - never a hidden file, or anything in a hidden folder, however deep and whatever its type;
  * - never what's reached through a linked folder, whatever its type: it's kept somewhere else.
  *
- * git's exclude file says the first and the third. It can't say the second (a size, a neighbour),
- * so `sources` finds those and a save adds them by name. Nor the last: Git for Windows takes a
+ * git's exclude file says the first and the fourth. It can't say the second and the third (a
+ * size, a neighbour, what a page names), so `pictures` and `sources` find those and a save adds
+ * them by name. Nor the last: Git for Windows takes a
  * junction for a plain folder and walks in, so `linked` finds those.
  *
  * A source leaves the versions, never the disk: neither going back nor keeping takes one away,

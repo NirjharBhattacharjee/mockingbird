@@ -9,9 +9,6 @@ import { threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
 
 /**
- * Which videos a thread changed (#987), by folder (`videoOf`). Keeping replaces those and leaves
- * every other video in the project as it is.
- *
  * Whether keeping carries a file's change, given its status, to the project at `main`. Not a
  * hidden file's, and not a source's going: the project's stays, whether the thread deleted its
  * own, it grew too big, or it never had one (#988). Nor a source over one of the project's that

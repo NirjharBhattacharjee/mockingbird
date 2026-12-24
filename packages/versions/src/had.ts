@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitFolder, isEdit, on } from "./holds.ts";
 import { runSync, type Steps } from "./steps.ts";
@@ -81,5 +81,3 @@ export function noteAlike(dir: string, main: string, from: Had = {}): void {
   }
   noteHad(dir, more);
 }
-
-export const isThread = (top: string) => existsSync(join(gitFolder(top), "commondir"));
