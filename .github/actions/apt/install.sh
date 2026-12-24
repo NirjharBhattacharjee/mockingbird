@@ -46,3 +46,4 @@ for try in 1 2 3; do
 done
 sudo apt-get install -yq --no-download "$@"
 cp "$archives"/*.deb "$debs"
+echo "downloaded=yes" >> "${GITHUB_OUTPUT:-/dev/null}" # so the cache gets them

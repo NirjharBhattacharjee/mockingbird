@@ -56,12 +56,13 @@ export async function smoke(
       }
       console.log("SHOW IN FOLDER REFUSED");
       // Full screen is answered with a frame, and on a cold machine the process that draws can start
-      // seconds after the page is ready (#1069). So the first frame comes first, on this start's own time.
+      // seconds after the page is ready (#1069). So the first frame comes first, on this start's own
+      // time, or 10 s if the page took nearly all of it.
       const step = `const step = (what, ms, done) => Promise.race([
           done,
           new Promise((_, no) => setTimeout(no, ms, new Error("no answer in " + ms / 1000 + " s"))),
         ]).catch((e) => { throw new Error(what + ": " + e.message); });`;
-      const left = Math.max(deadline - Date.now(), 1000);
+      const left = Math.max(deadline - Date.now(), 10_000);
       let full = await peek(`(async () => { ${step}
         await step("the window's first frame", ${left}, new Promise(requestAnimationFrame));
         return "ok";

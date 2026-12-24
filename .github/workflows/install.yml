@@ -12,6 +12,7 @@ on:
       - apps/daemon/src/install/**
       - apps/cli/**
       - .github/workflows/install.yml
+      - .github/actions/apt/**
   workflow_dispatch:
 
 permissions:

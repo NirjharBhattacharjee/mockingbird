@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -309,15 +310,21 @@ esac
   chmodSync(join(dir, "sudo"), 0o755);
   const script = join(import.meta.dir, "../.github/actions/apt/install.sh");
   const ran = Bun.spawnSync(["bash", script, debs, "ffmpeg"], {
-    env: { PATH: `${dir}:${process.env.PATH}`, APT_ARCHIVES: archives },
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      APT_ARCHIVES: archives,
+      GITHUB_OUTPUT: join(dir, "output"),
+    },
   });
   const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
   const kept = readdirSync(debs);
+  const saves = existsSync(join(dir, "output"));
   rmSync(dir, { recursive: true });
   // The lists to swap mirrors in are there only on Linux.
   return {
     calls: calls.filter((c) => c !== "swapped"),
     kept,
+    saves,
     code: ran.exitCode,
     said: `${ran.stdout}${ran.stderr}`,
   };
@@ -329,9 +336,16 @@ bash(
     expect(apt({ cached: true })).toMatchObject({
       calls: ["install cached"],
       kept: ["old.deb"],
+      saves: false,
       code: 0,
     });
-    expect(apt()).toEqual({ calls: ["download", "install"], kept: ["new.deb"], code: 0, said: "" });
+    expect(apt()).toEqual({
+      calls: ["download", "install"],
+      kept: ["new.deb"],
+      saves: true,
+      code: 0,
+      said: "",
+    });
     const slow = apt({ codes: [124, 100, 0] });
     expect(slow).toMatchObject({
       calls: ["download", "download", "download", "install"],
@@ -343,11 +357,12 @@ bash(
     );
     expect(slow.said).toContain("::warning::Try 2 of 3: the Ubuntu mirror failed (exit 100).");
     // Never half of the packages in the cache.
-    expect(apt({ codes: [124, 124, 124] })).toMatchObject({ kept: [], code: 1 });
+    expect(apt({ codes: [124, 124, 124] })).toMatchObject({ kept: [], saves: false, code: 1 });
     const broken = apt({ cached: true, broken: true });
     expect(broken).toMatchObject({
       calls: ["install cached", "download", "install"],
       kept: ["new.deb"],
+      saves: true,
       code: 0,
     });
   },
