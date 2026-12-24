@@ -1,12 +1,10 @@
 # Contributing to mockingbird
 
-> **Status:** v1 design, pre-code — the project is still in the docs-only
-> phase described in [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md). Where a
-> section below describes a workflow that needs code or CI infrastructure
-> that doesn't exist yet, it says so — this document is written to be
-> correct on day one of real code, not rewritten from scratch then.
+> **Status:** v1.0.0 came out on 2026-11-21. Work goes into the `staging`
+> branch, and releases are made from `main`. Where a check or a process
+> below doesn't exist yet, it says so.
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-09-16
+> **Last updated:** 2026-12-24
 
 Thank you for considering contributing. mockingbird is built on the belief
 that useful software should be free and open to everyone — see
@@ -25,7 +23,7 @@ front saves everyone a declined PR.
 4. [Before you start — talk first for anything non-trivial](#4-before-you-start--talk-first-for-anything-non-trivial)
 5. [Development workflow](#5-development-workflow)
 6. [Coding standards](#6-coding-standards)
-7. [Commit messages & changesets](#7-commit-messages--changesets)
+7. [Commit messages](#7-commit-messages)
 8. [Tests & CI gate](#8-tests--ci-gate)
 9. [Docs move in the same PR as the change](#9-docs-move-in-the-same-pr-as-the-change)
 10. [Pull request process](#10-pull-request-process)
@@ -89,7 +87,9 @@ Code isn't the only contribution that matters here:
 - **Bug reports** — clear repro steps matter more than a fix.
 - **Design review / pushback** — disagreeing with an architectural choice,
   with reasoning, is a valid and welcome contribution on its own.
-- **Triage** — helping label and reproduce issues once the tracker exists.
+- **Triage** — reproducing open
+  [issues](https://github.com/NirjharBhattacharjee/mockingbird/issues) and
+  saying what you found.
 
 ## 4. Before you start — talk first for anything non-trivial
 
@@ -114,16 +114,16 @@ engine in `apps/daemon`, the Go command in `apps/cli`, and reusable pieces
 in `packages/*`.
 
 1. Fork the repository, clone your fork.
-2. Create a branch off `main`, named for what it does
+2. Create a branch off `staging`, the default branch, named for what it does
    (`fix/captions-off-by-one`, `docs/models-licensing-table`).
 3. `bun install` at the workspace root (Bun 1.4.2, the version CI pins).
 4. Make your change inside the correct package/app — see
    [§6](#6-coding-standards) for the boundary rules.
 5. Run the checks in [§8](#8-tests--ci-gate) locally before opening a PR.
-6. Push to your fork and open a PR against `main`.
+6. Push to your fork and open a PR against `staging`.
 
-`main` is expected to require `ci.yml` green before merge
-([ARCHITECTURE.md §14](./docs/ARCHITECTURE.md#14-cicd-pipeline)) — don't
+A PR is merged once `ci.yml` is green
+([ARCHITECTURE.md §14](./docs/ARCHITECTURE.md#14-cicd-pipeline)). Don't
 rely on a maintainer catching what CI would have caught.
 
 ## 6. Coding standards
@@ -164,17 +164,10 @@ These are enforced, not stylistic suggestions:
   telemetry by default, no required account, no cloud call, no usage
   metering, no feature behind a payment.
 
-## 7. Commit messages & changesets
+## 7. Commit messages
 
 - Write commit messages that explain *why*, not just *what* — the diff
   already shows what changed.
-- Every user-facing or package-level change needs a
-  [Changesets](https://github.com/changesets/changesets) entry once the
-  tooling is in place (`bunx changeset`), per
-  [ARCHITECTURE.md §14](./docs/ARCHITECTURE.md#14-cicd-pipeline) — this is
-  what drives version bumps and the generated changelog, so a PR without one
-  will be asked to add it rather than have a maintainer reconstruct the
-  changelog entry later.
 - Squash noisy "fix typo" / "wip" commit chains before requesting review, or
   expect them to be squashed on merge.
 
@@ -182,10 +175,10 @@ These are enforced, not stylistic suggestions:
 
 These are the checks a PR must pass
 (see [ARCHITECTURE.md §14](./docs/ARCHITECTURE.md#14-cicd-pipeline)).
-`ci.yml` currently runs the first four, and the Go checks, on every push and
-PR, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
+`ci.yml` runs on every PR and on every push to `staging` and `main`, on
+macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 `main` only takes changes through a pull request, squash-merged, once the
-`check` and `cli` jobs pass and every review thread is resolved.
+`check`, `cli` and `dco` jobs pass and every review thread is resolved.
 
 | Check | Command | In CI |
 |---|---|---|
@@ -193,10 +186,10 @@ PR, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 | Typecheck, all workspaces | `bun run typecheck` | yes |
 | Lint + format check (Biome), file size | `bun run lint` (`bun run format` fixes) | yes |
 | Unit tests, all packages | `bun test` | yes |
-| Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | not yet — needs local models |
-| Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, macOS and Linux (`web`), not yet required |
+| Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | in part, see [below](#on-linux-and-windows) |
+| Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, Linux and Windows and, after the merge, macOS (`web`), not yet required |
 | Claude Desktop bundle: `status` and a render through the `.mcpb`, with ffmpeg | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, Linux and Windows (`bundle`) and, after the merge, macOS (`web`), not yet required |
-| Build smoke test (macOS runner) | `bun build --compile` | not yet — no entry point to compile |
+| Build smoke test | `bun build --compile` | not yet: onnxruntime's library isn't embedded |
 | Go command: format, vet, tests | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
 
 The page tests need only `ffmpeg` and the pinned Chrome (`mockingbird models
@@ -221,27 +214,28 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 
 ### On Linux and Windows
 
-`ci.yml` runs typecheck, lint and `bun test` on macOS (`check`) and the Go
-checks on Linux (`cli`), and both on Linux and Windows (`check-other`,
-`cli-other`, #151).
-`web` runs the page's Chrome tests on all three. A failure in any job fails
-the run (#928).
+`ci.yml` runs typecheck, lint and `bun test` on macOS (`check`), and on Linux
+and Windows (`check-other`). The Go checks run on Linux (`cli`) and Windows
+(`cli-other`). `web` runs the page's Chrome tests on Linux and Windows, and on
+macOS after the merge. A failure in any job fails the run (#928).
 `transcribe-other` also pulls whisper-server on Linux x64, Linux arm64 and
 Windows and runs the whisper-server and transcribe integration tests there
 with `base.en`, and `install.yml` runs both installers on clean runners when
-they change. Tests that need a part
-only macOS has skip elsewhere, until the issue that ports that part lands:
+they change. Tests that rely on shell scripts, links, file permissions or
+signals skip on Windows, such as:
 
-| Skipped | Linux | Windows | Why | Ported by |
-|---|---|---|---|---|
-| `drawCaptions` (5) | yes | yes | captions are drawn with Core Text | #155 |
-| `startWhisperServer flags` (7) | no | yes | they fake whisper-server with a shell script | #153 |
+| Skipped | Linux | Windows | Why |
+|---|---|---|---|
+| `startWhisperServer flags` (11) | no | yes | they fake whisper-server with a shell script |
+
+A test that needs ffmpeg skips where ffmpeg isn't on the `PATH`.
 
 The integration tests (`MOCKINGBIRD_INTEGRATION=1`: VAD, whisper-server,
 ffmpeg renders, the transcribe CLI) skip in the `bun test` jobs, since they
 need local models. `transcribe-other` runs the whisper-server and transcribe
-CLI ones on Linux and Windows, with base.en. With every check green, macOS runs 213 tests, Linux 188 and
-Windows 182 (229 in all).
+CLI ones on Linux and Windows, with base.en, and `edit-windows` runs the
+render, motion and music ones on Windows. `web` and `bundle` run a few more.
+The rest run only on your computer.
 
 The repo keeps LF line endings on every OS (`.gitattributes`): Biome and
 gofmt check for them, and `install.sh` and the plugin's `launch` won't run
@@ -284,8 +278,7 @@ This project treats documentation as load-bearing, not optional:
    Disagreements are resolved by checking against `PHILOSOPHY.md` and
    `ARCHITECTURE.md` first — those documents are the tie-breaker, not
    seniority or who argues longer.
-6. **Merge:** squash-merge by default to keep `main` history readable,
-   unless the PR's individual commits are independently meaningful.
+6. **Merge:** every PR is squash-merged into one commit on `staging`.
 
 GitHub auto-populates every new PR's description from
 [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) —
@@ -312,7 +305,7 @@ project's open-source license. No copyright transfer, no extra rights
 granted beyond what that license already gives everyone. The `dco` job in
 `ci.yml` checks that every commit in a pull request has a `Signed-off-by`
 line matching its author. Forgot one? `git commit --amend -s`, or
-`git rebase --signoff origin/main` for several commits, then push again.
+`git rebase --signoff origin/staging` for several commits, then push again.
 
 The project is licensed under the [MIT License](./LICENSE). By contributing,
 you agree that your contribution is released under it too.
@@ -322,8 +315,8 @@ you agree that your contribution is released under it too.
 **Do not open a public issue for a security vulnerability.** Report
 privately per [SECURITY.md](./SECURITY.md) and
 [SECURITY_PRIVACY.md §10](./docs/SECURITY_PRIVACY.md#10-reporting-a-vulnerability) —
-email bhattacharjeenirjhar26@gmail.com, or use GitHub's private
-vulnerability reporting once it's enabled on the repo.
+email bhattacharjeenirjhar26@gmail.com, or use "Report a vulnerability" on the
+repo's [Security tab](https://github.com/NirjharBhattacharjee/mockingbird/security).
 
 ## 13. For AI agents contributing
 
@@ -343,7 +336,7 @@ weight as everything above — you are not exempt from any of it:
   get commit or merge rights. Every AI-authored PR needs a human who
   reviewed it, understands it, and takes responsibility for it — "the agent
   wrote it" is never a substitute for that review.
-- **No exemption from tests, changesets, or docs updates.** Run the checks
+- **No exemption from tests or docs updates.** Run the checks
   in [§8](#8-tests--ci-gate) for real and report actual results — don't
   claim a test suite passes without having run it.
 - **Flag, don't silently resolve, conflicts with `PHILOSOPHY.md §3`.** If a
@@ -358,12 +351,10 @@ weight as everything above — you are not exempt from any of it:
 ## 14. Recognition
 
 Every contributor matters, regardless of contribution size — a one-line doc
-fix from a first-time contributor is as welcome as a large feature. Once the
-project has a real release history, contributors will be credited in
-release notes (via the Changesets-generated changelog,
-[ARCHITECTURE.md §14](./docs/ARCHITECTURE.md#14-cicd-pipeline)) and
-[`CONTRIBUTORS.md`](CONTRIBUTORS.md) lists them, each with the merged pull
-requests that earned the entry.
+fix from a first-time contributor is as welcome as a large feature. Each
+release's notes on GitHub list the pull requests in it and who wrote them, and
+[`CONTRIBUTORS.md`](CONTRIBUTORS.md) lists contributors, each with the merged
+pull requests that earned the entry.
 
 ## 15. Open gaps in this process
 
@@ -372,8 +363,7 @@ Named explicitly rather than silently deferred, matching the style of
 
 - **`CODE_OF_CONDUCT.md`** — not yet adopted; [§2](#2-code-of-conduct) states
   the standard inline in the meantime.
-- **Issue labels** (`good first issue`, `help wanted`) — the repo
-  ([github.com/NirjharBhattacharjee/mockingbird](https://github.com/NirjharBhattacharjee/mockingbird))
-  is live, but labels haven't been set up yet.
-- **Integration tests in CI** — they need whisper-server, ffmpeg and the
-  models, so they only run locally for now.
+- **Starter issues** — the `good first issue` and `help wanted` labels exist,
+  but no issue has either yet.
+- **Integration tests in CI** — CI runs part of them
+  ([§8](#on-linux-and-windows)). The rest run only on your computer.

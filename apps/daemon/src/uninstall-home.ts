@@ -69,6 +69,8 @@ export type Kept = {
   paths: [string, ...string[]];
   /** The user may not look in it, so its size isn't known. */
   unread?: true;
+  /** A speech model: large, and the user's to delete once it's kept. */
+  model?: true;
 };
 
 export type Home = {
@@ -200,7 +202,7 @@ export function sortHome(mb: string, fetched: (path: string) => boolean = isPinn
         else if (known(child) || (name === "models" && fetched(at))) home.ours.push(at);
         else if (`${name}/${child}` === "fonts/user") mine(at, "fonts/user");
         else if (name === "models" && /^ggml-.*\.bin$/.test(child))
-          home.theirs.push({ what: "a speech model you added", paths: [at] });
+          home.theirs.push({ what: "a speech model you added", paths: [at], model: true });
         else home.other.push({ what: "not mockingbird's", paths: [at] });
       }
     } else if (Object.hasOwn(THEIRS, name)) mine(path, name);

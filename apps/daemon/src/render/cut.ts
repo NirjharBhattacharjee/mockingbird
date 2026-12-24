@@ -11,7 +11,7 @@ import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
-import { heldFrom, probe, SQUARE } from "../inspect/probe.ts";
+import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
@@ -213,8 +213,9 @@ async function renderCut(
   // opened at the frame on screen at its start (#846, #851). A draft's proxy was checked
   // already: `held` is there, if only as undefined.
   await inBatches(shaped, 8, async (c) => {
-    if (of(c).grid || "held" in c) return;
-    const held = await heldFrom(c.path ?? path, c.from, of(c).zero);
+    if ("held" in c) return;
+    const { grid, zero } = of(c);
+    const held = grid ? firstAfter(grid, c.from) : await heldFrom(c.path ?? path, c.from, zero);
     if (held !== undefined) c.held = held;
   });
   await inBatches(shaped, 8, (c) => checkLeft(c, c.path ?? path, of(c)));

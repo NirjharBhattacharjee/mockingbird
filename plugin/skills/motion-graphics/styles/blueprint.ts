@@ -1,7 +1,6 @@
-// A drafted cyanotype: white line-work on mottled Prussian blue, a faint
-// grid, fold creases, a ruled border and a title block. Each line is preceded
-// by a faint construction line run edge to edge, then a glowing plotter head
-// inks it; lettering is stencilled capitals in a monospace.
+// A drafted cyanotype: white line-work on mottled Prussian blue, a faint grid, fold creases, a
+// ruled border and a title block. Each line is preceded by a faint construction line run edge to
+// edge, then a glowing plotter head inks it; lettering is stencilled capitals in a monospace.
 import {
   along,
   type Cue,
@@ -11,6 +10,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   type Style,
@@ -146,7 +146,7 @@ function make(ctx: any, t: number, m: any): Look {
   ) {
     const { at = 0, size = 30, tone = "ink", align = "left", weight = 700 } = o;
     if (t < at) return 0;
-    const dur = o.dur ?? 0.04 * s.length + 0.1;
+    const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const text = s.toUpperCase();
     ctx.save();
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO}`;
@@ -206,7 +206,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.06, y = 0.13, size = 52, at = 0 } = o;
       const w = letter(s, x, y, { ...o, size, at, align: o.align ?? "left", weight: 700 });
       if (!w) return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       const yy = Y(y) + size * 0.7 * u;
       draft(
         [

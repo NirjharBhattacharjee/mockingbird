@@ -254,7 +254,9 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   }
   if (usual) for (const folder of homeFolders(mb)) removeEmpty(folder);
 
-  const left = [...theirs.filter((k) => !deleted.includes(k)), ...other].map(line);
+  const left = [...theirs.filter((k) => !deleted.includes(k)), ...other].map((k) =>
+    k.model || k.unread ? `${line(k)}\n    Delete it by hand if you don't want it.` : line(k),
+  );
   if (left.length) left.push("Installing mockingbird again finds all of that where it was.");
   if (!usual && existsSync(mb)) {
     const at = realpathSync(mb);

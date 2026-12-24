@@ -1,7 +1,6 @@
-// Vector scope: one green phosphor beam draws everything on a dark CRT behind
-// a graticule. Strokes are written on by the beam, bright at its head and
-// leaving a glowing trace, with bloom round every line. Text is beam-drawn
-// capitals; the correction shudders in amber. A moulded bezel frames it.
+// Vector scope: one green phosphor beam writes everything on a dark CRT behind a graticule, bright
+// at its head, with bloom round every line. Text is beam-drawn capitals; the correction shudders in
+// amber. A moulded bezel frames it.
 import {
   along,
   counting,
@@ -10,6 +9,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   type Style,
@@ -181,11 +181,11 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.035, y = 0.08, size = 44, at = 0, dur, align = "left" } = o;
-      write(s.toUpperCase(), X(x), Y(y), size, "ink", at, dur ?? 0.05 * s.length + 0.2, align);
+      write(s.toUpperCase(), X(x), Y(y), size, "ink", at, dur ?? 0.05 * len(s) + 0.2, align);
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, tone = "ink", align = "center" } = o;
-      write(s.toUpperCase(), X(x), Y(y), size, tone, at, o.dur ?? 0.03 * s.length + 0.15, align);
+      write(s.toUpperCase(), X(x), Y(y), size, tone, at, o.dur ?? 0.03 * len(s) + 0.15, align);
     },
     node(x, y, r, o = {}) {
       // A small Lissajous-style loop: a circle traced by the beam with a bright centre dot.

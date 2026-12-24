@@ -199,7 +199,7 @@ function make(ctx: any, t: number, m: any): Look {
         `italic 400 ${Math.round(size * u)}px ${SERIF}`,
         COLOR[tone],
         align,
-        progress(t, at, o.dur ?? 0.035 * s.length + 0.1),
+        progress(t, at, o.dur ?? 0.035 * graphemes(s).length + 0.1),
       );
     },
     node(x, y, r, o = {}) {

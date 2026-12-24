@@ -10,6 +10,7 @@ import {
   ellipse,
   frame,
   type Look,
+  len,
   type Pt,
   progress,
   type Style,
@@ -119,7 +120,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      write(s, X(x), Y(y), size, COL[tone], at, o.dur ?? 0.04 * s.length + 0.3, align);
+      write(s, X(x), Y(y), size, COL[tone], at, o.dur ?? 0.04 * len(s) + 0.3, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5, tone = "ink" } = o;
