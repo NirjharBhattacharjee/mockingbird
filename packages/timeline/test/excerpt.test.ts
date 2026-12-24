@@ -195,3 +195,15 @@ test("a reversed clip whose zoom is still moving has the framing of the frame it
   expect(at([freeze, reverse])).toBe(1);
   expect(at([reverse, reverse])).toBeCloseTo(1.5, 5);
 });
+
+test("a freeze or reverse in a mask leaves the rest of the picture at its moment (#949)", () => {
+  const mask = { shape: "rect", x: 0, y: 0, w: 0.5, h: 1 };
+  const plain = effected([]);
+  for (const name of ["freeze", "reverse"]) {
+    const c = effected([{ name, mask }]);
+    expect([c?.from, c?.to]).toEqual([plain?.from, plain?.to]);
+  }
+  // One on the whole picture still counts.
+  const both = effected([{ name: "reverse" }, { name: "freeze", mask }]);
+  expect(both?.from).toBe(effected([{ name: "reverse" }])?.from);
+});

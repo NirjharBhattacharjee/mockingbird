@@ -22,6 +22,13 @@ const RETIMED: Record<string, (c: Clip, at: Stretch) => Stretch> = {
 };
 
 /**
+ * Whether `e` plays the clip's whole picture at another time.
+ * ponytail: one with a mask isn't counted, so what's inside its mask is of the wrong moment. An
+ * excerpt has one stretch of the source, and it goes to the part the effect leaves alone.
+ */
+const retimes = (e: Effect) => e.name in RETIMED && !e.mask;
+
+/**
  * The stretch of the source that `c` shows at `at`, and the one each of its effects is on then:
  * they run in order, so one before a `reverse` is on the mirrored stretch and one after it isn't.
  * `last` when what's seen first is the source stretch's last frame, as a reversed clip's is.
@@ -31,6 +38,7 @@ function played(c: Clip, at: Stretch): { source: Stretch; each: Stretch[]; last:
   let last = false;
   const each = (c.effects ?? []).toReversed().map((e) => {
     const on = source;
+    if (!retimes(e)) return on;
     source = RETIMED[e.name]?.(c, on) ?? on;
     last = e.name === "reverse" ? !last : last && e.name !== "freeze";
     return on;
@@ -105,7 +113,7 @@ export function excerpt(
     apply(q, [...others, { op: "trim", id: c.id, from, to }]).project;
   // Trimmed to the moment for what's tied to it, which stays on the video's clock.
   const cut = kept([from, to]);
-  if (c.effects?.some((e) => e.name in RETIMED)) {
+  if (c.effects?.some(retimes)) {
     // Its picture comes from elsewhere in the source (#949), its moves with it.
     const { source, each, last } = played(c, [from, to]);
     const shown = kept(source).clips[0] as Clip;
