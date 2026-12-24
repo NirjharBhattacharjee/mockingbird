@@ -474,13 +474,13 @@ and both write the same flat `grade`.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
 - **Live.** While the video plays, the clip under the playhead plays from its
-  file, muted, through the grade's LUT in a WebGL2 shader
-  (`components/colour/live.ts`) over the player; paused, the engine's still is
-  the reference. Both are framed as the render frames the clip (#620, #633):
-  focus, zoom and moves, or a split's two areas. LUT only: finishing, masks and
-  texts show in the still. None shows over a stale render, an insert that fills
-  the frame, or without WebGL2 or a playable file. A new still, its framing and
-  badge replace the last together once loaded (#811).
+  file, muted, through the grade's LUT in a WebGL2 shader over the player
+  (`components/colour/live.ts`); paused, the engine's still is the reference.
+  Both are framed as the render is (#620, #633). LUT only: finishing, masks and
+  texts show in the still. After a cut the file seeks a little ahead and waits;
+  until its frame is within 0.3 s the player's own picture shows, not marked Live
+  (#916). None shows over a stale render, a full-frame insert, or without WebGL2 or
+  a playable file. A new still replaces the last once loaded (#811).
 - **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
   full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
   `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips

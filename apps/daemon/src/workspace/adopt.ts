@@ -1,9 +1,19 @@
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Workspace, WorkspaceProject } from "@mockingbird/store";
 import { load, save } from "@mockingbird/timeline";
 import {
+  holdsMore,
   initSteps,
   kept,
   ownCopySteps,
@@ -15,8 +25,10 @@ import {
   runSync,
   type Steps,
   saveSteps,
+  shared,
 } from "@mockingbird/versions";
 import { isA, undo, videos } from "./projects.ts";
+import { denied, UNREADABLE_FOLDER } from "./refuse.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -73,15 +85,42 @@ async function inQueue(ws: Workspace, folder: string): Promise<WorkspaceProject>
   throw new Refuse(409, `${folder} is being opened another way. Try again once that's done.`);
 }
 
-/** The folder the user picked, with `~` read as the home folder. Throws when it isn't one. */
+/** The folder the user picked, with `~` read as the home folder. Throws when it isn't one that can be read. */
 function place(typed: string): string {
   // The page's dialog takes a path as it's typed, and no shell has read its `~` as the home folder.
   // Joined, so on Windows the rest takes the home folder's separators.
   const folder = /^~(?=$|[/\\])/.test(typed) ? join(homedir(), typed.slice(1)) : typed;
-  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
-    throw new Refuse(400, `${folder} isn't a folder.`);
+  let refused = false;
+  try {
+    if (statSync(folder).isDirectory()) {
+      // Before the listing: on a Mac, listing Desktop or Documents asks the user for access.
+      refused = shared(folder);
+      if (refused) throw new Refuse(400, holdsMore(folder));
+      // Listed as well as asked: Windows and a Mac's privacy settings refuse only the listing.
+      accessSync(folder, constants.R_OK | constants.X_OK);
+      readdirSync(folder);
+      return folder;
+    }
+  } catch (error) {
+    if (refused) throw error;
+    if (denied((error as NodeJS.ErrnoException).code)) throw new Refuse(400, UNREADABLE_FOLDER);
   }
-  return folder;
+  throw new Refuse(400, `${folder} isn't a folder.`);
+}
+
+/** `videos`, a folder inside `top` that can't be read named: the user picked `top`, not it. */
+function listed(top: string) {
+  try {
+    return videos(top);
+  } catch (error) {
+    const { code, path } = error as NodeJS.ErrnoException;
+    if (!denied(code) || !path || path === top) throw error;
+    const inner = relative(top, path);
+    throw new Refuse(
+      400,
+      `The ${inner} folder inside it can't be read. Allow mockingbird to open it, or pick another folder.`,
+    );
+  }
 }
 
 /** Opening an archived project's folder again is how the user gets it back. */
@@ -208,7 +247,7 @@ function* adoptSteps(
     }
     if (!fresh) was = kept(top);
     if (twin) id = yield* ownCopySteps(top);
-    for (const { file } of videos(top)) anchor(file, top, anchored);
+    for (const { file } of listed(top)) anchor(file, top, anchored);
     yield* saveSteps(top, "Added to mockingbird");
     saved = true; // What's staged is now the version just saved: putting it back unstages it.
     const added = ws.addProject({ id, name: basename(top), dir: top });

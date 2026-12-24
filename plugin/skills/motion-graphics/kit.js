@@ -588,7 +588,8 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
       size,
       leading: 1.25,
       stagger: 0.035,
-      style: "blur"
+      style: "blur",
+      way: direction(text)
     });
     if (by)
       kicker({
@@ -882,68 +883,140 @@ function project(x, y, depth, cam, W, H, u = 1) {
 }
 
 // plugin/skills/motion-graphics/kit/rtl.ts
-function boxes(font, line, words) {
-  const span = document.createElement("span");
-  span.style.cssText = "all:initial;position:absolute;left:0;top:0;white-space:pre;visibility:hidden";
-  span.style.font = font;
-  span.style.direction = direction(line);
-  span.textContent = line;
-  document.body.append(span);
+function boxes(line, way, gap, words) {
+  const host = document.createElement("div");
+  host.style.cssText = "all:initial;position:absolute;left:0;top:0;visibility:hidden";
+  const put = (into, css, text = "") => {
+    const el = document.createElement("span");
+    el.style.cssText = `all:initial;white-space:pre;${css}`;
+    el.textContent = text;
+    into.appendChild(el);
+    return el;
+  };
+  const root = host.attachShadow({ mode: "closed" });
+  const ruler = put(root, "position:absolute;width:1000px;height:1px");
+  const row = put(root, `position:absolute;direction:${way}`);
+  const parts = line.map(({ text, font }) => {
+    const el = put(row, `word-spacing:${gap}px`, text);
+    el.style.font = font;
+    return el.firstChild;
+  });
+  document.body.append(host);
   try {
-    const { left } = span.getBoundingClientRect();
+    const scale = ruler.getBoundingClientRect().width / 1000 || 1;
+    const { left, width } = row.getBoundingClientRect();
     const range = document.createRange();
-    return words.map(([start, end]) => {
-      range.setStart(span.firstChild, start);
-      range.setEnd(span.firstChild, end);
+    const at = words.map(([i, start, end]) => {
+      range.setStart(parts[i], start);
+      range.setEnd(parts[i], end);
       return [...range.getClientRects()].map((r) => ({
-        left: r.left - left,
-        right: r.right - left
+        left: (r.left - left) / scale,
+        right: (r.right - left) / scale
       }));
     });
+    return { width: width / scale, at };
   } finally {
-    span.remove();
+    host.remove();
   }
 }
-function rtlWords(ctx, text) {
-  const line = text.replace(/\s/g, " ");
-  const spans = [...line.matchAll(/\S+/g)].map((w) => [
-    w.index,
-    w.index + w[0].length
-  ]);
-  const at = boxes(ctx.font, line, spans);
+function rooms(at) {
   const all = at.flat().sort((a, b) => a.left - b.left);
-  const room = (box) => {
+  return at.map((own) => own.map((box) => {
     const i = all.indexOf(box);
     const [before, after] = [all[i - 1], all[i + 1]];
     return {
-      left: before ? (before.right + box.left) / 2 : box.left - 1e4,
-      right: after ? (box.right + after.left) / 2 : box.right + 1e4
+      left: before ? (before.right + box.left) / 2 : -Infinity,
+      right: after ? (box.right + after.left) / 2 : Infinity
     };
-  };
-  const put = () => {
-    ctx.direction = direction(line);
-    ctx.textAlign = "left";
-  };
-  ctx.save();
-  put();
-  const width = ctx.measureText(line).width;
-  ctx.restore();
-  const words = at.map((own) => {
-    const x = Math.min(...own.map((b) => b.left));
-    const w = Math.max(...own.map((b) => b.right)) - x;
-    const draw = (left, y) => {
+  }));
+}
+function rtlWords(ctx, text, { gap = 0, way } = {}) {
+  const line = (typeof text === "string" ? [{ text, font: ctx.font }] : text).map((s) => ({ ...s, text: s.text.replace(/\s/g, " ") }));
+  const full = line.map((s) => s.text).join("");
+  const dir = way ?? direction(full);
+  const spans = line.flatMap((s, i) => [...s.text.matchAll(/\S+/g)].map((w) => [
+    i,
+    w.index,
+    w.index + w[0].length
+  ]));
+  const { width, at } = boxes(line, dir, gap, spans);
+  const fonts = [...new Set(line.map((s) => s.font))];
+  const whole = new Map(fonts.map((font) => {
+    const same = line.map((s) => ({ ...s, font }));
+    const own = fonts.length > 1 ? boxes(same, dir, gap, spans).at : at;
+    return [font, { own, room: rooms(own) }];
+  }));
+  const words = spans.map(([i, start, end], n) => {
+    const { text, font } = line[i];
+    const word = text.slice(start, end);
+    const to = at[n];
+    const { own, room } = whole.get(font);
+    const x = Math.min(...to.map((b) => b.left));
+    const w = Math.max(...to.map((b) => b.right)) - x;
+    const drawn = (part) => (px, y) => part.forEach((b) => {
+      const k = to.indexOf(b);
+      const from = own[n]?.[k];
+      const cut = room[n]?.[k];
+      if (from && cut)
+        stamp(px - x + b.left - from.left, y, cut);
+    });
+    const stamp = (ox, y, cut) => {
+      const set = (c) => {
+        c.font = font;
+        c.direction = dir;
+        c.textAlign = "left";
+        c.wordSpacing = `${gap}px`;
+      };
       ctx.save();
-      put();
-      ctx.beginPath();
-      for (const b of own.map(room))
-        ctx.rect(left - x + b.left, y - 1e4, b.right - b.left, 20000);
-      ctx.clip();
-      ctx.fillText(line, left - x, y);
+      set(ctx);
+      const ink = ctx.measureText(full);
       ctx.restore();
+      const m = ctx.getTransform();
+      const [sx, sy] = [Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)];
+      if (!sx || !sy)
+        return;
+      const flat = !m.b && !m.c && m.a > 0 && m.d > 0;
+      const snap = (v, s, e) => flat ? (Math.floor(v * s + e) - e) / s : v;
+      const x0 = snap(ox + Math.max(cut.left, -ink.actualBoundingBoxLeft) - 2 / sx, sx, m.e);
+      const y0 = snap(y - ink.actualBoundingBoxAscent - 2 / sy, sy, m.f);
+      const x1 = ox + Math.min(cut.right, ink.actualBoundingBoxRight) + 2 / sx;
+      const y1 = y + ink.actualBoundingBoxDescent + 2 / sy;
+      const [cw, ch] = [Math.ceil((x1 - x0) * sx), Math.ceil((y1 - y0) * sy)];
+      if (!(cw > 0 && ch > 0))
+        return;
+      const c = canvasLike(cw, ch, 12);
+      const c2 = c.getContext("2d");
+      c2.reset();
+      c2.setTransform(sx, 0, 0, sy, -x0 * sx, -y0 * sy);
+      c2.beginPath();
+      const [l, r] = [Math.max(cut.left + ox, x0 - 9), Math.min(cut.right + ox, x1 + 9)];
+      c2.rect(l, y0 - 9, r - l, y1 - y0 + 18);
+      c2.clip();
+      set(c2);
+      c2.textBaseline = ctx.textBaseline;
+      c2.fillStyle = ctx.fillStyle;
+      c2.fillText(full, ox, y);
+      ctx.drawImage(c, x0, y0, cw / sx, ch / sy);
     };
-    return { x, w, draw };
+    const main = to.reduce((a, b) => b.right - b.left > a.right - a.left ? b : a);
+    const all = [...to].sort((a, b) => a.left - b.left);
+    const apart = (k) => (all[k + 1]?.left ?? Infinity) - (all[k]?.right ?? -Infinity) > 1;
+    let [from, till] = [all.indexOf(main), all.indexOf(main)];
+    while (!apart(from - 1))
+      from--;
+    while (!apart(till))
+      till++;
+    const together = all.slice(from, till + 1);
+    const left = Math.min(...together.map((b) => b.left));
+    const core = {
+      x: left,
+      w: Math.max(...together.map((b) => b.right)) - left,
+      draw: drawn(together)
+    };
+    const loose = drawn(to.filter((b) => !together.includes(b)));
+    return { text: word, run: i, x, w, core, loose, draw: drawn(to) };
   });
-  return { width, words };
+  return { width, words, rtl: dir === "rtl" };
 }
 
 // plugin/skills/motion-graphics/kit/effects.ts
@@ -1078,7 +1151,7 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       const { width, parts } = split(text);
-      const before = direction(text) === "rtl";
+      const rtl = direction(text) === "rtl";
       parts.forEach(({ x: px, w: w0, draw }, i) => {
         const start = at + i * stagger;
         const lx = x - width / 2 + px;
@@ -1090,8 +1163,10 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
           if (mode === "type") {
             draw(lx, y);
             const last = Math.floor((t - at) / stagger) === i;
+            const next = parts[i + 1];
+            const left = next ? next.x < px : rtl;
             if (last && Math.floor(t * 4) % 2 === 0)
-              ctx.fillRect(before ? lx - 10 * u : lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
+              ctx.fillRect(left ? lx - 10 * u : lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
             return;
           }
           if (mode === "glitch") {
@@ -1870,12 +1945,23 @@ function counting({ ctx, t, W, H, u, T, font, layer, fade }) {
 function type(core, { drop }) {
   const { ctx, t, m, W, H, u, T, font, layer, fade, soften } = core;
   const { counter } = counting(core);
-  function layout(line, size, color = T.ink, gap = 0) {
+  function layout(line, size, color = T.ink, gap = 0, way) {
     const runs = typeof line === "string" ? [{ text: line }] : line;
+    const face = (r) => font(r.size ?? size, r.weight ?? 800, r.family ?? T.display, r.italic);
+    if (way === "rtl" || runs.some((r) => RTL.test(r.text))) {
+      const set = runs.map((r) => ({ text: r.text.replace(/\s+/g, " "), font: face(r) }));
+      const { words, ...of } = rtlWords(ctx, set, { gap, way });
+      const pieces = words.map(({ run, ...w }) => ({
+        ...w,
+        font: face(runs[run]),
+        color: runs[run]?.color ?? color
+      }));
+      return { pieces, ...of };
+    }
     const pieces = [];
     let x = 0;
     for (const r of runs) {
-      const f = font(r.size ?? size, r.weight ?? 800, r.family ?? T.display, r.italic);
+      const f = face(r);
       ctx.font = f;
       const space = ctx.measureText(" ").width + gap;
       for (const word of r.text.split(/(\s+)/)) {
@@ -1886,7 +1972,8 @@ function type(core, { drop }) {
           continue;
         }
         const w = ctx.measureText(word).width;
-        pieces.push({ text: word, font: f, color: r.color ?? color, x, w });
+        const draw = (px, y) => ctx.fillText(word, px, y);
+        pieces.push({ text: word, font: f, color: r.color ?? color, x, w, draw });
         x += w;
       }
     }
@@ -1905,11 +1992,12 @@ function type(core, { drop }) {
     style = "rise",
     glow = false,
     gradient = false,
-    maxWidth = W * 0.88
+    maxWidth = W * 0.88,
+    way
   }) {
     if (t < at)
       return;
-    const laid = lines.map((l) => layout(l, size));
+    const laid = lines.map((l) => layout(l, size, T.ink, 0, way));
     const total = laid.reduce((a, l) => a + l.pieces.length, 0);
     if (t > out + (total - 1) * stagger * 0.5 + 0.45)
       return;
@@ -1922,7 +2010,8 @@ function type(core, { drop }) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       laid.forEach((l, li) => {
-        const left = align === "center" ? x - l.width * fit / 2 : x;
+        const edge = l.rtl ? x + (widest - l.width) * fit : x;
+        const left = align === "center" ? x - l.width * fit / 2 : edge;
         for (const p of l.pieces) {
           const i = n++;
           const pin = expo((t - at - i * stagger) / 0.55);
@@ -1941,7 +2030,7 @@ function type(core, { drop }) {
             ctx.font = p.font;
             const soft = clamp(blur / (6 * u));
             if (soft > 0) {
-              soften(() => ctx.fillText(p.text, -p.w / 2, 0), p.color, blur, soft);
+              soften(() => p.draw(-p.w / 2, 0), p.color, blur, soft);
               fade(clamp(vis) * (1 - soft));
             }
             if (glow) {
@@ -1957,7 +2046,7 @@ function type(core, { drop }) {
               ctx.fillStyle = g;
             } else
               ctx.fillStyle = p.color;
-            ctx.fillText(p.text, -p.w / 2, 0);
+            p.draw(-p.w / 2, 0);
           });
         }
       });
@@ -2056,12 +2145,9 @@ function type(core, { drop }) {
     const now = lit(cue);
     const prev = i > g ? lit(cues[i - 1]) : now;
     const slide = expo((t - cue.start) / 0.14);
-    const box = (k) => {
-      const p = l.pieces[k] ?? l.pieces[0];
-      return p ? { x: p.x, w: p.w } : { x: 0, w: 0 };
-    };
-    const a = box(prev);
-    const b = box(now);
+    const piece = (k) => l.pieces[k] ?? l.pieces[0];
+    const box = (k) => piece(k)?.core ?? piece(k) ?? { x: 0, w: 0 };
+    const [a, b] = [box(prev), box(now)];
     const pill = { x: lerp(a.x, b.x, slide), w: lerp(a.w, b.w, slide) };
     const enter = expo((t - groupStart) / 0.22);
     layer(() => {
@@ -2082,13 +2168,14 @@ function type(core, { drop }) {
       ctx.textBaseline = "middle";
       l.pieces.forEach((p, k) => {
         ctx.font = p.font;
-        const on = k === now;
-        if (on)
-          ctx.shadowColor = "transparent";
-        else
-          ctx.shadowColor = "rgba(0,0,0,0.55)";
-        ctx.fillStyle = on ? T.onAccent : T.ink;
-        ctx.fillText(p.text, p.x, 2 * u);
+        const ink = (on, draw) => {
+          ctx.shadowColor = on ? "transparent" : "rgba(0,0,0,0.55)";
+          ctx.fillStyle = on ? T.onAccent : T.ink;
+          draw?.(p.x, 2 * u);
+        };
+        if (k === now)
+          ink(false, p.loose);
+        ink(k === now, k === now && p.core?.draw || p.draw);
       });
     });
   }

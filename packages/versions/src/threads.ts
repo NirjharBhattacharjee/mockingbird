@@ -1,9 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  utimesSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { git, must, projectId, projectOf } from "./git.ts";
-import { hidden } from "./holds.ts";
+import { copied, type Had, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
+import { hidden, isLibrary, on } from "./holds.ts";
 import { link, unlinkLibrary } from "./links.ts";
+import { copyWhole, linkTo, openOwn } from "./own.ts";
+import { nameIn, plays, slashed } from "./plays.ts";
 import { removeDir } from "./remove.ts";
 
 /**
@@ -97,6 +108,42 @@ export function linkLibrary(dir: string, thread: string): void {
   }
 }
 
+/**
+ * Copies into `thread` each file of the folder `from` that its video needs and it hasn't got, and
+ * that no version holds, being from before they did or too big for one (#867): what its pages
+ * show, and a LUT. Not a link: a page can't read through one out of its own folder (#312), and
+ * the thread's is its own to change. Hidden files stay out, as they do of a version. A page may
+ * read the project's own library, which is linked whole. `isProject` unless `from` is another
+ * thread, whose own files are this one's own too.
+ */
+export function bringShown(from: string, thread: string, isProject: boolean): void {
+  const had: Had = {};
+  const its = hadIn(from);
+  const names = must(thread, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean);
+  for (const { inside, what } of plays(thread, names, from)) {
+    const name = slashed(inside);
+    if (what === "clip" || hidden(name)) continue;
+    if (isLibrary(name) && !OWN.has(name.split("/")[0] ?? "")) continue;
+    if (on(join(thread, inside)) || !on(join(from, inside)) || linkTo(thread, inside)) continue;
+    try {
+      const fd = openOwn(from, inside);
+      try {
+        copyWhole(fd, join(thread, inside));
+        const { atime, mtime } = fstatSync(fd);
+        utimesSync(join(thread, inside), atime, mtime); // as old as it is: `goBack` asks
+        const as = nameIn(thread, inside);
+        if (isProject || isCopy(from, its, as)) had[as] = copied(thread, inside);
+      } finally {
+        closeSync(fd);
+      }
+    } catch (error) {
+      // The thread still opens; the graphic that needs this file says it's missing.
+      console.error(`mockingbird: a graphic's file for a thread: ${(error as Error).message}`);
+    }
+  }
+  noteHad(thread, had);
+}
+
 /** After a project folder was moved or renamed: points its threads, and their links, at where it is now. */
 export function relinkThreads(dir: string): void {
   must(dir, ["worktree", "repair"]);
@@ -145,6 +192,10 @@ export function newThread(dir: string, name: string, home: string, from?: string
   }
   mkdirSync(dirname(path), { recursive: true });
   must(from ?? main, ["worktree", "add", "-q", "-b", name, path]);
+  noteAlike(path, main, from ? hadIn(from) : {});
+  // A thread's own files too big for a version come from that thread, before the project's.
+  if (from && resolve(from) !== resolve(main)) bringShown(from, path, false);
+  bringShown(main, path, true); // before the links, so a folder with a page's files in it is a real one
   linkLibrary(main, path);
   return path;
 }

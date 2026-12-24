@@ -1,6 +1,14 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent, type Script, scripted } from "@mockingbird/agents";
@@ -145,6 +153,29 @@ test("a version older than the latest 200 can be gone back to, and one of anothe
   expect((await call(`/api/threads/${thread}/back`, { version: walk(other)[0]?.id })).status).toBe(
     400,
   );
+});
+
+test("going back to where the project is, but for a file too big for a version, says so (#867)", async () => {
+  const { call, thread, dir, video } = await setup();
+  const at = (name: string) => join(dir, "videos", "Film", name);
+  writeFileSync(at("title.html"), '<img src="logo.png">');
+  writeFileSync(at("logo.png"), "1");
+  edit(at("project.json"), [{ op: "add", type: "insert", path: "title.html", from: 0, to: 1 }]);
+  saveVersion(dir);
+  const old = walk(dir)[0]?.id;
+  const six = Buffer.alloc(6 << 20, 1);
+  writeFileSync(at("logo.png"), six);
+  const back = await call(`/api/threads/${thread}/back`, { version: old });
+  expect(back).toEqual({
+    status: 400,
+    json: { error: 'Already at that version, with "logo.png" as it is now.' },
+  });
+  expect(readFileSync(at("logo.png")).equals(six)).toBe(true);
+  const [newest] = (await video()).versions;
+  expect(newest?.title).toBe("A picture of video Film grew too big for a version");
+  expect(newest?.changes.map((c) => [c.text, c.kind])).toEqual([
+    ["A picture of video Film grew too big for a version", "changed"],
+  ]);
 });
 
 test("a message that can't be saved leaves the thread free, and the next one is sent (#923)", async () => {

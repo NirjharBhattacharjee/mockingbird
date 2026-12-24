@@ -19,6 +19,7 @@ import {
 import { editKeepingLuts } from "./hand-grade.ts";
 import { library } from "./library.ts";
 import { type Video, videos } from "./projects.ts";
+import { NO_FFMPEG } from "./refuse.ts";
 import { type Context, plainText, Refuse, type Runs } from "./runs.ts";
 import type { WordFixes } from "./words.ts";
 
@@ -93,7 +94,9 @@ export function hand(
       const timing = (await probe(join(dir, item.path), Date.now() + PROBE_MS)).formatTiming;
       length = Number(timing.duration);
     } catch {
-      // Said below.
+      // The probe's error doesn't say when it's the program that's missing.
+      if (!Bun.which("ffprobe", { PATH: process.env.PATH })) throw new Refuse(400, NO_FFMPEG);
+      // Anything else is said below.
     }
     if (!(length > 0)) throw new Refuse(400, UNMEASURED);
     const check = () => {
