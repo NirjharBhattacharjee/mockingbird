@@ -115,10 +115,12 @@ export async function renderHtml(
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
     if (drawsVideo && video) {
+      // Chrome reads a JPEG as full-range BT.601, whatever the video's matrix (#869).
+      const jpeg = "out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p";
       decoder = Bun.spawn(
         [
           ...["ffmpeg", "-nostdin", "-loglevel", "error", "-i", video, "-an"],
-          ...["-vf", `${pre}fps=${fps},scale=${width}:${height},setsar=1`],
+          ...["-vf", `${pre}fps=${fps},scale=${width}:${height}:${jpeg}`],
           ...["-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "2", "-"],
         ],
         { stdout: "pipe", stderr: "pipe" },
