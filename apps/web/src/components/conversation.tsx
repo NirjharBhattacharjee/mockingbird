@@ -40,6 +40,18 @@ export function Conversation(props: {
     sent.current = mine;
     if (el && following.current) el.scrollTop = el.scrollHeight;
   });
+  // A smaller window keeps them in view too, or the question the agent waits on slides out (#951).
+  const size = useRef("");
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const sized = new ResizeObserver(() => {
+      size.current = sizeOf(el);
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    sized.observe(el);
+    return () => sized.disconnect();
+  }, []);
 
   return (
     <div
@@ -47,6 +59,8 @@ export function Conversation(props: {
       className="min-h-0 flex-1 overflow-y-auto"
       onScroll={(e) => {
         const el = e.currentTarget;
+        // Told of the last scroll after the window changed size: not the user scrolling away.
+        if (size.current !== sizeOf(el)) return;
         following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
       }}
     >
@@ -71,7 +85,8 @@ export function Conversation(props: {
         ))}
         {ticking && (
           // Until the turn ends: a model thinking or a render running can be quiet for minutes.
-          // The log around it already reads changes aloud, so no role="status" of its own.
+          // The log around it already reads changes aloud, so no role="status" of its own, and
+          // the seconds are hidden from it: they'd be read out one after another (#914).
           <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
             <span>
@@ -85,6 +100,8 @@ export function Conversation(props: {
   );
 }
 
+const sizeOf = (el: Element) => `${el.clientWidth}x${el.clientHeight}`;
+
 /** The turn's time so far. It ticks here, so the conversation doesn't re-render every second (#422). */
 function Elapsed(props: { items: Item[] }) {
   const [now, setNow] = useState(Date.now);
@@ -92,7 +109,11 @@ function Elapsed(props: { items: Item[] }) {
     const every = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(every);
   }, []);
-  return <span className="tabular-nums">{elapsed(props.items, now)}</span>;
+  return (
+    <span aria-hidden className="tabular-nums">
+      {elapsed(props.items, now)}
+    </span>
+  );
 }
 
 export function Empty(props: {

@@ -1,13 +1,22 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildPage, launch } from "./browser.ts";
+import { buildPage, launch, type Page } from "./browser.ts";
 
 /**
- * The conversation's redraws and what a screen reader hears of it (#893, #914)
- * in the pinned headless Chrome. `/long` is
- * conversation-page.tsx.
+ * The conversation's redraws, what a screen reader hears of it, and how it and
+ * the page around it fit a small window (#893, #914, #951), in the pinned
+ * headless Chrome. `/long` is conversation-page.tsx, anything else the built
+ * page on the in-page fake server (`?fake`). With MOCKINGBIRD_SHOTS set to a
+ * folder, it saves screenshots there.
  */
+
+const shot = async (page: Page, name: string) => {
+  const shots = process.env.MOCKINGBIRD_SHOTS;
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  await page.shot(join(shots, `${name}.png`));
+};
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -45,6 +54,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
       server?.stop(true);
     }
   });
+
+  const open = async (o: { width: number; height: number }, hash = "") => {
+    const page = await chrome.open("about:blank");
+    await page.view(o);
+    await page.goto(`http://127.0.0.1:${server.port}/?fake${hash}`);
+    await page.until(`document.documentElement.dataset.ready === "true"`);
+    return page;
+  };
 
   test("a piece of a reply or a key typed draws none of the 2,000 items before it again (#893)", async () => {
     const page = await chrome.open(`http://127.0.0.1:${server.port}/long`);
@@ -86,5 +103,72 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     })()`);
     expect(heard).toEqual([]);
     expect(await page.eval<string>(line)).toMatch(/^Working… \d+ s$/);
+  }, 60_000);
+
+  test("a smaller window keeps the newest words in view, unless the user scrolled up (#951)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t1");
+    await page.until(`document.body.innerText.includes("Which look should the short have?")`);
+    const BOX = `document.querySelector('[role="log"]').parentElement`;
+    const left = `(${BOX}.scrollHeight - ${BOX}.scrollTop - ${BOX}.clientHeight)`;
+    await page.until(`${left} < 2`);
+    // Several sizes one after another, as a window's edge being dragged gives.
+    for (const height of [800, 700, 600]) await page.view({ width: 1440, height });
+    for (const [width, height] of [
+      [1440, 500],
+      [1100, 500],
+    ] as const) {
+      await page.view({ width, height });
+      await page.until(`innerWidth === ${width} && innerHeight === ${height} && ${left} < 2`, 3000);
+    }
+    await shot(page, "2-smaller-window");
+
+    await page.eval(`${BOX}.scrollTop = 0`);
+    await Bun.sleep(200);
+    await page.view({ width: 1100, height: 400 });
+    await page.until("innerHeight === 400");
+    await Bun.sleep(200);
+    expect(await page.eval<number>(`${BOX}.scrollTop`)).toBe(0);
+  }, 60_000);
+
+  test("in a narrow window a notice leaves the tab row in sight (#951)", async () => {
+    const page = await open({ width: 800, height: 600 }, "#t2");
+    await page.click("Tabs", "header button");
+    const clear = async (role: string) => {
+      const notice = `document.querySelector('main > [role="${role}"]')`;
+      await page.until(notice);
+      return page.eval<boolean>(
+        `${notice}.getBoundingClientRect().top >= document.querySelector("#side-tabs").parentElement.getBoundingClientRect().bottom`,
+      );
+    };
+    // The fake server's own state can't be copied, so what's asked of it fails.
+    await page.eval(`(() => {
+      const copy = window.structuredClone;
+      window.structuredClone = () => {
+        window.structuredClone = copy;
+        throw new Error("That couldn't be saved.");
+      };
+    })()`);
+    await page.click("", 'button[aria-label="New thread in Podcast episode 12"]');
+    expect(await clear("alert")).toBe(true);
+    await shot(page, "3-notice");
+    await page.click("", '[role="alert"] button[aria-label="Dismiss"]');
+
+    // A folder that's open already gets a note, not an error, in the same place.
+    await page.click("Open a folder");
+    await page.type('[role="dialog"] input', "/Users/me/Movies/Podcast 12");
+    await page.click("Open", '[role="dialog"] button');
+    expect(await clear("status")).toBe(true);
+  }, 60_000);
+
+  test("the System theme's card holds its picture and its words (#951)", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await page.click("", 'button[aria-label="Settings"]');
+    await page.until(`document.querySelector('input[name="theme"]')`);
+    await shot(page, "4-settings");
+    // A card spills when what's in it is wider than the card.
+    const spilled = await page.eval<string[]>(
+      `[...document.querySelectorAll('label:has(input[name="theme"])')].filter((l) => [...l.children].some((c) => !c.matches("input") && c.getBoundingClientRect().right > l.getBoundingClientRect().right)).map((l) => l.innerText)`,
+    );
+    expect(spilled).toEqual([]);
   }, 60_000);
 });
