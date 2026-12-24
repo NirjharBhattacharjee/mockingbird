@@ -2,6 +2,7 @@ import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
 import { correctionsFor, namesFor } from "@mockingbird/store";
+import { SPACELESS } from "@mockingbird/timeline";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
@@ -83,18 +84,47 @@ export function timedLines(words: AsrWord[], offsetMs: number): { atMs: number; 
   return lines.map((l) => ({ atMs: l.atMs, text: stripNonSpeech(l.words.join("")) }));
 }
 
+const breaker = new Intl.Segmenter(undefined, { granularity: "word" });
+
+/**
+ * Which of `tokens` start a word with no space before it (#868): in a script
+ * without spaces, those where the platform's word breaker starts one, and an
+ * opening bracket or quote. Letters and digits of other scripts stay on the
+ * word they touch ("2024年"), so a caption shows them as they were written.
+ */
+function unspacedStarts(tokens: string[]): Set<number> {
+  const out = new Set<number>();
+  if (!tokens.some((t) => SPACELESS.test(t))) return out;
+  const breaks = new Set([...breaker.segment(tokens.join(""))].map((s) => s.index));
+  let at = 0;
+  tokens.forEach((t, i) => {
+    const [first = ""] = t;
+    const before = [...(tokens[i - 1] ?? "")].at(-1) ?? "";
+    const starts = /\p{L}/u.test(first)
+      ? SPACELESS.test(first) &&
+        !/[\p{Ps}\p{Pi}]/u.test(before) &&
+        (SPACELESS.test(before) || !/[\p{L}\p{N}]/u.test(before))
+      : /[\p{Ps}\p{Pi}]/u.test(first) && SPACELESS.test(tokens[i - 1] ?? "");
+    if (starts && breaks.has(at)) out.add(i);
+    at += t.length;
+  });
+  return out;
+}
+
 /**
  * Whisper's tokens as whole words, each with its start and end in the file.
  * A token that doesn't start with a space carries on the word before it
- * ("dict" + "ation", or a full stop). A word's DTW point is its first
+ * ("dict" + "ation", or a full stop), unless it starts a word in a script
+ * without spaces. A word's DTW point is its first
  * token's, and `atEndMs` its last's.
  */
 export function timedWords(words: AsrWord[], offsetMs: number): AsrWord[] {
   const out: AsrWord[] = [];
-  for (const w of words) {
+  const starts = unspacedStarts(words.map((w) => w.word));
+  for (const [i, w] of words.entries()) {
     const last = out.at(-1);
     const at = w.atMs === undefined ? undefined : offsetMs + w.atMs;
-    if (last && !/^\s/.test(w.word)) {
+    if (last && !/^\s/.test(w.word) && !starts.has(i)) {
       last.word += w.word;
       last.endMs = offsetMs + w.endMs;
       // A full stop has a point of its own, after the word: the word's last is its own last letter's.

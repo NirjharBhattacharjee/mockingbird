@@ -48,7 +48,21 @@ const plain = (w: string) =>
     .toLocaleLowerCase()
     .replace(/’/g, "'")
     .replace(/[^\p{L}\p{N}']/gu, "");
-export const plainWords = (text: string) => text.split(/\s+/).map(plain).filter(Boolean);
+
+/** Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer, Burmese) and Chinese and Japanese punctuation. */
+export const SPACELESS =
+  /[\u3000-\u30ff\uff00-\uffef\p{sc=Han}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+const EACH_SPACELESS = new RegExp(SPACELESS, "gu");
+
+/**
+ * `text` as words to match. A script without spaces is matched a character at
+ * a time, so a quote finds its words however the transcript split them.
+ */
+export const plainWords = (text: string) =>
+  text
+    .split(/\s+/)
+    .flatMap((w) => plain(w).replace(EACH_SPACELESS, " $& ").split(" "))
+    .filter(Boolean);
 
 /** Every word said in the cut, in order, with its clip. */
 export function spoken(p: Project, words: Words) {

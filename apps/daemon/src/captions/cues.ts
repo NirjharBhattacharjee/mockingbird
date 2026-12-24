@@ -1,6 +1,6 @@
 import type { AsrWord } from "@mockingbird/asr";
 import { srtClock, toSrt } from "@mockingbird/captions";
-import { CUE_BREAKS, clipStarts, type compile, fixed } from "@mockingbird/timeline";
+import { CUE_BREAKS, clipStarts, type compile, fixed, SPACELESS } from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
 import { sourceWords } from "../transcript/words.ts";
@@ -14,15 +14,16 @@ export type CueClip = {
   sound?: { from: number; to: number };
 };
 
-/** Chinese and Japanese script and its punctuation (。、「」！？), written without spaces. */
-const CJK = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
-
-/** Words as a line: a space between them, except between two Chinese or Japanese ones. */
+/** Words as a line: a space between them, except between two in a script without spaces. */
 const joined = (words: string[]) =>
   words.reduce(
     (line, w, i) =>
       line +
-      (i && CJK.test(w.replace(/\*/g, "")) && CJK.test(words[i - 1] ?? "") ? "" : i ? " " : "") +
+      (i && SPACELESS.test(w.replace(/\*/g, "")) && SPACELESS.test(words[i - 1] ?? "")
+        ? ""
+        : i
+          ? " "
+          : "") +
       w,
     "",
   );
@@ -38,8 +39,8 @@ const joined = (words: string[]) =>
  * second), once its words span `maxSeconds` (default 1.2 s, how often
  * Remotion's TikTok template turns the page), or
  * before it would show more than 20 characters a second (Netflix's limit).
- * Chinese and Japanese have no spaces: their words are joined without one,
- * and a cue holds about four characters for each of `perCue` (#276).
+ * Chinese, Japanese and Thai have no spaces: their words are joined without
+ * one, and a cue holds about four characters for each of `perCue` (#276).
  */
 export function wordCaptions(
   clips: CueClip[],
@@ -81,9 +82,10 @@ export function wordCaptions(
       };
       const last = page.at(-1);
       const chars = page.reduce((n, w) => n + w.text.length, 0);
-      const cjk = page.length > 0 && page.every((w) => CJK.test(w.text)) && CJK.test(said.text);
+      const spaceless =
+        page.length > 0 && page.every((w) => SPACELESS.test(w.text)) && SPACELESS.test(said.text);
       const full =
-        (cjk ? chars + said.text.length > perCue * 4 : page.length >= perCue) ||
+        (spaceless ? chars + said.text.length > perCue * 4 : page.length >= perCue) ||
         (page[0] && (chars + said.text.length) / Math.max(0.3, said.end - page[0].start) > 20) ||
         (last && (last.ends || said.start - last.end >= pauseSeconds)) ||
         (page[0] && said.start - page[0].start >= maxSeconds);

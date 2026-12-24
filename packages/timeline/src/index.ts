@@ -4,6 +4,7 @@ export {
   type Gaps,
   places,
   plainWords,
+  SPACELESS,
   spoken,
   type Word,
   type Words,
