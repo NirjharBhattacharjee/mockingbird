@@ -20,8 +20,14 @@ export function gradedAs(...stacks: Effects[]): "tag" | "log" | undefined {
   return first && ((first.input ?? "rec709") === "rec709" ? "tag" : "log");
 }
 
-/** A BT.601 picture made BT.709, its range as it was. */
-export const TO_709 = "scale=out_color_matrix=bt709";
+/**
+ * A BT.601 picture made BT.709, its range as it was. With ffmpeg's usual rounding a grey came out
+ * 1 to 2 levels darker each time, and more on an Intel processor than on a Mac's. No size changes
+ * here, so `neighbor` only has each colour sample shared by its pixels as it was: as exact as
+ * bicubic, and nearly three times as fast.
+ */
+export const TO_709 =
+  "scale=out_color_matrix=bt709:flags=neighbor+accurate_rnd+full_chroma_int+full_chroma_inp";
 /** An untagged one labelled as what it's read as, its pixels left alone. */
 const LABEL = "setparams=colorspace=bt709";
 

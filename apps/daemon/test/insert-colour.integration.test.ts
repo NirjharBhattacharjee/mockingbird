@@ -207,7 +207,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
     near(await cutOf([clip(log)], { adjust: [layer(flatGrade)] }), want);
     const under = await cutOf([clip()], { adjust: [layer(log)] });
     near(under, want);
-    near(await cutOf([clip()], { adjust: [layer(log), layer(flatGrade)] }), under, 8); // 8-bit rounding, 3 a layer
+    // Converted again under each layer, and no darker for it.
+    near(await cutOf([clip()], { adjust: [layer(log), layer(flatGrade)] }), under, 3);
     // The Rec.709 layer is over another clip.
     const two = [
       { path, ...half },
