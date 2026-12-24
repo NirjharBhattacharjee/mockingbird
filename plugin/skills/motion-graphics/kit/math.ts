@@ -32,10 +32,19 @@ export function presence(t: number, a: number, b = Infinity, fadeIn = 0.45, fade
   return Math.min(expo((t - a) / fadeIn), 1 - easeIn(1 - (b - t) / fadeOut));
 }
 
-/** "#RRGGBB" with an alpha, as rgba(). */
+/**
+ * `text` as the letters a reader sees, for type that's drawn one at a time: an
+ * emoji with its skin tone or its whole family, and a Bangla or Hindi letter
+ * with its vowel sign, stay in one piece.
+ */
+export const graphemes = (text: string) => [...SEGMENTER.segment(text)].map((s) => s.segment);
+const SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/** "#RRGGBB" or "#RGB" with an alpha, as rgba(). */
 export function alpha(hex: string, a: number) {
   if (!hex.startsWith("#")) return hex;
-  const n = Number.parseInt(hex.slice(1, 7), 16);
+  const long = hex.length < 7 ? hex.replace(/[^#]/g, "$&$&") : hex;
+  const n = Number.parseInt(long.slice(1, 7), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 

@@ -14,6 +14,7 @@ import { paperPieces } from "./kit/paper.ts";
 import { scene } from "./kit/scene.ts";
 import { type } from "./kit/type.ts";
 import {
+  alpha,
   type CameraMove,
   cameraAt,
   cutPoints,
@@ -239,4 +240,191 @@ test("a shake fades out inside its amount and is gone after it", () => {
   // Not a sine: the same shake at two seeds differs.
   expect(shake(2.1, 2, { seed: 1 }).x).not.toBe(shake(2.1, 2, { seed: 2 }).x);
   expect(cameraAt(2.1, { shakes: [{ at: 2 }] })).toEqual(cameraAt(2.1, { shakes: [{ at: 2 }] }));
+});
+
+// ---- what the pieces draw (#888, #939)
+
+type Call = { name: string; args: any[]; alpha: number; op: string; fill: unknown; shadow: number };
+
+/** A canvas context that only writes down what it's asked to draw. A "1" is 5 wide, anything else 10 a grapheme. */
+function recorder() {
+  const calls: Call[] = [];
+  let state: any = { globalAlpha: 1, globalCompositeOperation: "source-over", shadowBlur: 0 };
+  const saved: any[] = [];
+  const wide = (s: string) =>
+    [...new Intl.Segmenter("en").segment(s)].reduce((w, g) => w + (g.segment === "1" ? 5 : 10), 0);
+  const known: Record<string, (...a: any[]) => unknown> = {
+    save: () => saved.push({ ...state }),
+    restore: () => {
+      state = saved.pop();
+    },
+    measureText: (s: string) => ({ width: wide(s) }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+  };
+  const ctx: any = new Proxy(
+    {},
+    {
+      get: (_, k: string) =>
+        k in known
+          ? known[k]
+          : k in state
+            ? state[k]
+            : (...args: any[]) => {
+                const { globalAlpha: alpha, globalCompositeOperation: op } = state;
+                calls.push({
+                  name: k,
+                  args,
+                  alpha,
+                  op,
+                  fill: state.fillStyle,
+                  shadow: state.shadowBlur,
+                });
+              },
+      set: (_, k: string, v) => {
+        state[k] = v;
+        return true;
+      },
+    },
+  );
+  return { ctx, calls };
+}
+
+/** What `piece` draws at `t` on a 1920x1080 kit. */
+function drawn(t: number, piece: (k: any) => void, name = "fillText", m: any = {}) {
+  const { ctx, calls } = recorder();
+  piece(kit(ctx, t, { width: 1920, height: 1080, frame: 0, ...m }));
+  return calls.filter((c) => c.name === name);
+}
+
+test.each([1, -1])("wipe sweeps in from one side and out of the other (dir %i)", (dir) => {
+  // How far the frame reaches either way along the bands' path, which is tilted by 0.35.
+  const reach = (1920 * Math.cos(0.35) + 1080 * Math.sin(0.35)) / 2;
+  /** The bands as [from, to] in the direction of travel, those that touch the frame. */
+  const bands = (t: number) =>
+    drawn(t, (k) => k.wipe(1, 1, dir), "fillRect")
+      .map(({ args: [x, , w] }) => (dir > 0 ? [x, x + w] : [-x - w, -x]) as [number, number])
+      .filter(([a, b]) => b > a && b > -reach && a < reach);
+  expect(bands(0.501)).toEqual([]);
+  expect(bands(1.499)).toEqual([]);
+  // On the way in the front edge is inside the frame at some point, with nothing ahead of it.
+  const entering = Array.from({ length: 50 }, (_, i) => bands(0.5 + i * 0.01));
+  expect(entering.some((b) => b.length > 0 && b.every(([, to]) => to < 0))).toBe(true);
+  // On the way out the back edge is.
+  const leaving = Array.from({ length: 50 }, (_, i) => bands(1 + i * 0.01));
+  expect(leaving.some((b) => b.length > 0 && b.every(([from]) => from > 0))).toBe(true);
+  // Covered whenever it says it is.
+  for (let t = 0.955; t < 1.05; t += 0.01)
+    expect(bands(t).some(([a, b]) => a <= -reach && b >= reach)).toBe(true);
+});
+
+test.each([1, -1])("wipe is seen crossing at 24 frames a second (dir %i)", (dir) => {
+  const reach = (1920 * Math.cos(0.35) + 1080 * Math.sin(0.35)) / 2;
+  /** How much of the frame's length along the path is covered, 0 to 1. */
+  const covered = (t: number) => {
+    const bands = drawn(t, (k) => k.wipe(1, 0.7, dir), "fillRect").map(({ args: [x, , w] }) => [
+      Math.max(x, -reach),
+      Math.min(x + w, reach),
+    ]) as [number, number][];
+    let [sum, end] = [0, -reach];
+    for (const [a, b] of bands.filter(([a, b]) => b > a).sort(([a], [b]) => a - b)) {
+      sum += Math.max(0, b - Math.max(a, end));
+      end = Math.max(end, b);
+    }
+    return sum / (2 * reach);
+  };
+  const partly = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => covered((from + i) / 24)).filter(
+      (c) => c > 0.02 && c < 0.98,
+    ).length;
+  expect(partly(15, 24)).toBeGreaterThanOrEqual(2);
+  expect(partly(24, 33)).toBeGreaterThanOrEqual(2);
+  expect(covered(1)).toBe(1);
+});
+
+test("a counter's digits keep their places as it counts, under one glow", () => {
+  // The number is drawn on a scratch canvas, then laid down in one piece.
+  const scratch = recorder();
+  const real = globalThis.OffscreenCanvas;
+  (globalThis as any).OffscreenCanvas = class {
+    getContext = () => scratch.ctx;
+  };
+  try {
+    const at = (t: number) => {
+      scratch.calls.length = 0;
+      const laid = drawn(
+        t,
+        (k) => k.counter({ at: 0, dur: 1, from: 1000, to: 8888, prefix: "$" }),
+        "drawImage",
+      );
+      expect(laid.map((c) => c.shadow > 0)).toEqual([true]);
+      // Only the number's part of it, since all that's laid down is blurred for the glow.
+      const [, , , w, h] = laid[0]?.args ?? [];
+      expect(w * h).toBeLessThan((1920 * 1080) / 4);
+      return scratch.calls
+        .filter((c) => c.name === "fillText")
+        .map((c) => [c.args[0], c.args[1]] as [string, number]);
+    };
+    const frames = Array.from({ length: 40 }, (_, i) => at(0.02 + i * 0.026));
+    const read = frames.map((f) => f.map(([s]) => s).join(""));
+    expect(new Set(read).size).toBeGreaterThan(20);
+    expect(read.at(-1)).toBe("$8,888");
+    // A "1" is half as wide as the rest, so it sits in the middle of its place.
+    const middles = frames.map((f) => f.map(([s, x]) => x + (s === "1" ? 2.5 : 5)));
+    for (const m of middles) expect(m).toEqual(middles[0] as number[]);
+  } finally {
+    globalThis.OffscreenCanvas = real;
+  }
+});
+
+test.each([
+  ["a skin tone", "👍🏽 ok", ["👍🏽", "o", "k"]],
+  ["a joined family", "👩‍👩‍👧 us", ["👩‍👩‍👧", "u", "s"]],
+  ["Bangla", "বাংলা", ["বাং", "লা"]],
+  ["Hindi", "हिन्दी", ["हि", "न्दी"]],
+  ["Latin", "day 1", ["d", "a", "y", "1"]],
+])("letter by letter, %s stays whole", (_, text, letters) => {
+  const seen = (t: number, piece: (k: any) => void) =>
+    drawn(t, piece).map((c) => (c.args[0] as string).trim());
+  const inked = (s: string[]) => s.filter(Boolean);
+  expect(inked(seen(5, (k) => k.kicker({ text, at: 0, y: 0 })))).toEqual(
+    letters.map((l) => l.toUpperCase()),
+  );
+  for (const mode of ["scatter", "type"])
+    expect(seen(5, (k) => k.kinetic({ text, at: 0, mode }))).toEqual(letters);
+  // Typed at 10 a second, each step adds one whole letter (or a space), and the cursor stays lit till the last.
+  const all = [...new Intl.Segmenter("en").segment(text)].map((s) => s.segment);
+  for (const n of all.keys()) {
+    const typed = (k: any) => k.typewriter({ text, at: 0, cps: 10, x: 0, y: 0 });
+    const t = (n + 0.5) / 10;
+    expect(drawn(t, typed).map((c) => c.args[0])).toEqual([all.slice(0, n).join("")]);
+    expect(drawn(t, typed, "fillRect")).toHaveLength(1);
+  }
+  // Every letter is there, so the cursor blinks: off at 2.7 s.
+  expect(drawn(2.7, (k) => k.typewriter({ text, at: 0, x: 0, y: 0 }), "fillRect")).toEqual([]);
+});
+
+test("a short hex colour is the same colour as its long form", () => {
+  expect(alpha("#fff", 0.7)).toBe(alpha("#FFFFFF", 0.7));
+  expect(alpha("#1a9", 1)).toBe("rgba(17,170,153,1)");
+  expect(alpha("#11AA99", 1)).toBe("rgba(17,170,153,1)");
+  expect(alpha("red", 0.5)).toBe("red");
+});
+
+test("glitch type fades out, and with the card it's on", () => {
+  const strongest = (t: number, card = 1) =>
+    Math.max(
+      ...drawn(t, (k) =>
+        k.layer(() => {
+          k.fade(card);
+          k.kinetic({ text: "STOP", at: 0, out: 1, mode: "glitch" });
+        }),
+      ).map((c) => c.alpha),
+    );
+  expect(strongest(1)).toBe(1);
+  expect(strongest(1.2)).toBeCloseTo(1 - (0.2 / 0.3) ** 3, 6);
+  expect(strongest(1.299)).toBeLessThan(0.02);
+  expect(strongest(0.9, 0.4)).toBeCloseTo(0.4, 6);
+  // The colour split on the way in as well.
+  expect(strongest(0.05, 0)).toBe(0);
 });

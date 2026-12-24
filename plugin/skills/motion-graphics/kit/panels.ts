@@ -146,21 +146,21 @@ export function panels(
     const p = (t - (at - dur / 2)) / dur;
     if (p < 0 || p > 1) return false;
     const span = W + H;
+    // How far the frame goes along the tilted path. Any further is time the bands spend out of
+    // sight: at 24 frames a second they were in and across between two frames.
+    const reach = ((W * Math.cos(0.35) + H * Math.sin(0.35)) / 2) * 1.05;
     layer(() => {
       ctx.translate(W / 2, H / 2);
       ctx.rotate(-0.35 * dir);
       [T.accent, T.bg[0]].forEach((c, i) => {
         const lead = expo(clamp(p * 2 - i * 0.18));
-        const tail = easeIn(clamp(p * 2 - 1 - i * 0.05));
-        const x0 = lerp(-span, span, tail * 0.5) * dir;
-        const x1 = lerp(-span, span, 0.5 + lead * 0.5) * dir;
+        // The dark band leaves a little later, and is out by the end.
+        const tail = easeIn(clamp((p * 2 - 1 - i * 0.05) / 0.95));
+        // Both edges cross the whole frame: the front to cover it, then the back to uncover it.
+        const x0 = lerp(-reach, reach, tail) * dir;
+        const x1 = lerp(-reach, reach, lead) * dir;
         ctx.fillStyle = c;
-        ctx.fillRect(
-          Math.min(x0, x1) - span * 0.5 * (1 - lead),
-          -span,
-          Math.abs(x1 - x0) + span * 0.5 * (1 - lead),
-          span * 2,
-        );
+        ctx.fillRect(Math.min(x0, x1), -span, Math.abs(x1 - x0), span * 2);
       });
     });
     return p > 0.45 && p < 0.55;

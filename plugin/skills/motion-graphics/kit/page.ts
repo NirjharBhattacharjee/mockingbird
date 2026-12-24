@@ -94,13 +94,20 @@ export function page(
   // Each sample is drawn on the page's own canvas and added to `sum`: a blur
   // filter drawn straight onto a canvas that isn't shown took 25x as long.
   const sum = new OffscreenCanvas(m.width, m.height);
-  const sctx: any = sum.getContext("2d");
+  // In 16 bits a channel, or adding up the shares rounds a dark gradient's shades together. A
+  // browser that doesn't know the option ignores it and gives 8.
+  const sctx: any = sum.getContext("2d", { colorType: "float16" } as any);
   m.draw = async (t: number) => {
-    // A running average: sample i goes over the ones before at 1/(i+1).
+    // A running average: the ones before keep i/(i+1), and sample i is added at 1/(i+1). Laid over
+    // them instead, a see-through sample would leave them as strong as they were.
     sctx.reset();
     for (let i = 0; i < samples; i++) {
       // Not before 0: there's nothing there, so a first frame would come out faint.
       await frame(ctx, Math.max(0, t - (shutter / m.fps) * (i / (samples - 1))));
+      sctx.globalCompositeOperation = "destination-in";
+      sctx.globalAlpha = i / (i + 1);
+      sctx.fillRect(0, 0, m.width, m.height);
+      sctx.globalCompositeOperation = "lighter";
       sctx.globalAlpha = 1 / (i + 1);
       sctx.drawImage(canvas, 0, 0);
     }
