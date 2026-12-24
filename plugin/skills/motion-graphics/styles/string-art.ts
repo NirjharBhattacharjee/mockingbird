@@ -1,7 +1,6 @@
-// String art on a walnut board: brass nails tapped in first, then cotton
-// thread wound chord by chord so curves appear as envelopes of straight
-// lines. Words are burned in with a travelling ember; labels are kraft tags
-// pinned with a nail; numbers are strung as seven-segment digits.
+// String art on a walnut board: brass nails tapped in first, then cotton thread wound chord by
+// chord so curves appear as envelopes of straight lines. Words are burned in with a travelling
+// ember; labels are kraft tags pinned with a nail; numbers are strung as seven-segment digits.
 import {
   alpha,
   clamp,
@@ -9,6 +8,7 @@ import {
   curve,
   expo,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -220,11 +220,11 @@ function make(ctx: any, t: number, m: any): Look {
         : ch === "." || ch === "," || ch === " "
           ? gap * 0.8
           : ctx.measureText(ch).width + gap;
-    const width = [...s].reduce((sum, ch) => sum + advance(ch), 0);
+    const width = graphemes(s).reduce((sum, ch) => sum + advance(ch), 0);
     ctx.restore();
     let x = cx - width / 2;
     const top = cy - dh / 2;
-    for (const [k, ch] of [...s].entries()) {
+    for (const [k, ch] of graphemes(s).entries()) {
       const when = at + k * 0.05;
       if (ch in SEGMENTS) {
         const P: Record<string, [Pt, Pt]> = {

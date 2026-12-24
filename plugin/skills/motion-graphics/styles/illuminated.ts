@@ -1,8 +1,6 @@
-// A manuscript leaf: mottled vellum with faint ruling, a vine border with
-// painted leaves and gold dots, iron-gall brown text with vermilion for
-// emphasis, a gilded initial on lapis and rose, gold roundels, and numbers
-// in burnished gold. The quill writes each line; pigment floods into the
-// pen outlines afterwards, and a glint travels across the gold.
+// A manuscript leaf: mottled ruled vellum, a vine border with painted leaves and gold dots, iron-gall
+// brown text with vermilion for emphasis, a gilded initial on lapis and rose, gold roundels and
+// numbers. The quill writes each line, pigment floods in afterwards, and a glint crosses the gold.
 import {
   along,
   type Cue,
@@ -10,6 +8,7 @@ import {
   curve,
   expo,
   frame,
+  graphemes,
   hash,
   type Look,
   leftOf,
@@ -205,9 +204,10 @@ function make(ctx: any, t: number, m: any): Look {
       const p = expo(progress(t, at, 0.5));
       if (p <= 0) return;
       // The initial: a gilded capital on a lapis and rose square.
+      const [cap = "", ...rest] = graphemes(s);
       const S = size * 1.7 * u;
       ctx.font = `700 ${Math.round(size * u)}px ${BOOK}`;
-      const bx = leftOf(X(x), S + 6 * u + ctx.measureText(s.slice(1)).width, o.align);
+      const bx = leftOf(X(x), S + 6 * u + ctx.measureText(rest.join("")).width, o.align);
       const by = Y(y) - S * 0.55;
       ctx.save();
       ctx.globalAlpha = p;
@@ -241,12 +241,12 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = gold(bx, by, bx + S, by + S);
-      ctx.fillText(s[0] ?? "", bx + S / 2, by + S * 0.55);
+      ctx.fillText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.strokeStyle = "#5A3A10";
       ctx.lineWidth = 1.2 * u;
-      ctx.strokeText(s[0] ?? "", bx + S / 2, by + S * 0.55);
+      ctx.strokeText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.restore();
-      write(s.slice(1), x, y, { ...o, at: at + 0.4, size, px: bx + S + 6 * u, align: "left" });
+      write(rest.join(""), x, y, { ...o, at: at + 0.4, size, px: bx + S + 6 * u, align: "left" });
     },
     label(s, x, y, o = {}) {
       write(s, x, y, { size: 36, align: "center", ...o });
