@@ -58,7 +58,9 @@ const why = async (args: object, answer?: Answer): Promise<string> =>
     (e: Error) => e.message,
   );
 const REFUSED = "its final render needs the user's own yes";
-const past = (message: string) => expect(message).toContain("couldn't read");
+// A computer with no ffmpeg stops at the same place, for want of ffprobe.
+const past = (message: string) =>
+  expect(message).toMatch(/couldn't read|not found in \$PATH: "ffprobe"/);
 const look = () => load(project).project.look;
 /** The project file written by hand, as an agent with a shell could. */
 const byHand = (l: ProjectLook) => save(project, { ...load(project).project, look: l });
