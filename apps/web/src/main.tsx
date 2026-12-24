@@ -13,6 +13,14 @@ watchSystem();
 const hold = () => "holdFake" in window;
 // And window.slowFake to a number of ms, for a change by hand that takes that long to save.
 const save = () => Number((window as { slowFake?: number }).slowFake ?? 0);
+// A file dropped where nothing takes it would be opened by the browser in place of the
+// workspace, so it's refused. The page's own drop targets run first and claim theirs.
+window.addEventListener("dragover", (e) => {
+  if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "none";
+});
+
 const transport = new URLSearchParams(location.search).has("fake") ? fake({ hold, save }) : http();
 const root = document.getElementById("root");
 // Then the engine's settings, which win: the layout is read once, as the page is first drawn.

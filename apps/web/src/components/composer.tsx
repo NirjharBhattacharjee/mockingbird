@@ -142,14 +142,17 @@ export function Composer(props: {
         e.preventDefault();
         send();
       }}
+      // Only files are taken: dragged text is left to the box, which puts it in itself.
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
-        e.preventDefault();
         setDragging(false);
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
         take(e.dataTransfer.files);
       }}
     >
