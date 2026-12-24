@@ -9,10 +9,12 @@ export { alpha, clamp, easeIn, expo, graphemes, hash, lerp, spring } from "../ki
 // Text is never cut with `slice` or spread into `[...text]`: that takes an emoji
 // or a Bangla or Hindi letter apart. `styles-letters.test.ts` checks.
 
+/** How many letters `s` has, as a reader counts them: for how long a text takes to arrive. */
+export const len = (s: string) => graphemes(s).length;
 /** The first `n` characters of `s` as a reader sees them. */
 export const first = (s: string, n: number) => graphemes(s).slice(0, n).join("");
 /** `s` typed as far as `p`, 0-1. */
-export const typed = (s: string, p: number) => first(s, Math.ceil(graphemes(s).length * p));
+export const typed = (s: string, p: number) => first(s, Math.ceil(len(s) * p));
 
 /** What an element is in the explanation; each style picks its colour for it. */
 export type Tone = "ink" | "accent" | "good" | "bad" | "muted";

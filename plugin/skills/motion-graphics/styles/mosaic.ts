@@ -1,7 +1,6 @@
-// A Byzantine wall mosaic: a ground of glinting gold tesserae set in grey
-// grout inside a patterned border, and every element laid tile by tile in
-// rows that follow its shape. Lines are tiled along their length; key
-// moments make the gold flash.
+// A Byzantine wall mosaic: a ground of glinting gold tesserae set in grey grout inside a patterned
+// border, and every element laid tile by tile in rows that follow its shape. Lines are tiled along
+// their length; key moments make the gold flash.
 import {
   clamp,
   curve,
@@ -9,6 +8,7 @@ import {
   hash,
   type Look,
   leftOf,
+  len,
   type Pt,
   progress,
   type Style,
@@ -202,7 +202,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
-      const p = progress(t, at, o.dur ?? 0.04 * s.length + 0.1);
+      const p = progress(t, at, o.dur ?? 0.04 * len(s) + 0.1);
       const fill =
         tone === "good"
           ? "#2C4C94"

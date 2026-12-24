@@ -1,8 +1,7 @@
-// Blue ballpoint doodles in a college-ruled notebook: pale blue rules, a red
-// margin, punched holes. Lines vary with pen pressure and blob where they
-// start, shapes get crosshatched shadows a beat after they're drawn,
-// headings and numbers are outlined bubble letters with a hatched drop
-// shadow, and a red pen marks what's wrong.
+// Blue ballpoint doodles in a college-ruled notebook: pale blue rules, a red margin, punched holes.
+// Lines vary with pen pressure and blob where they start, shapes get crosshatched shadows a beat
+// after they're drawn, headings and numbers are outlined bubble letters with a hatched drop shadow,
+// and a red pen marks what's wrong.
 import {
   along,
   type Cue,
@@ -12,6 +11,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -125,7 +125,7 @@ function make(ctx: any, t: number, m: any): Look {
   /** Handwriting revealed left to right. */
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
     const { at = 0, size = 32, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0) return;
     ctx.save();
@@ -150,7 +150,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: Cue & { size?: number; align?: string; reveal?: boolean } = {},
   ) {
     const { at = 0, size = 60, tone = "ink", align = "left", reveal = true } = o;
-    const dur = o.dur ?? 0.06 * s.length + 0.1;
+    const dur = o.dur ?? 0.06 * len(s) + 0.1;
     const p = reveal ? progress(t, at, dur) : t >= at ? 1 : 0;
     if (p <= 0) return 0;
     ctx.save();
@@ -200,7 +200,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.11, y = 0.12, size = 78, at = 0 } = o;
       const w = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w) return;
-      const done = at + (o.dur ?? 0.06 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.06 * len(s) + 0.1);
       pen(curve([X(x), Y(y) + size * 0.72 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.01, 16), {
         at: done,
         dur: 0.3,
