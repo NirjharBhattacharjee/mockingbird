@@ -114,6 +114,44 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a page's setup (#985)", (
     expect(frame).toBeLessThan(15_000);
   }, 60_000);
 
+  test.each([
+    [
+      "a comment",
+      `// no mockingbird.draw = needed\n/* or mockingbird.draw = (t) => {} */ await 0;`,
+    ],
+    ["a branch not taken", `if (mockingbird.width > 9999) mockingbird.draw = () => {};`],
+    [
+      "a branch not taken, with a frame loop",
+      `const loop = () => requestAnimationFrame(loop); loop(); if (mockingbird.width > 9999) mockingbird.draw = () => {};`,
+    ],
+  ])(
+    "a page that only names draw in %s starts at once",
+    async (name, script) => {
+      const css = `<style>div{height:32px;background:#fff;animation:a 1s}@keyframes a{to{transform:scale(.2)}}</style><div></div>`;
+      const waited: number[] = [];
+      // What the wait adds, against the same page with no script.
+      for (const html of [css, `${css}<script type="module">${script}</script>`]) {
+        const from = performance.now();
+        expect((await draw(page(name, html))).warnings).toEqual([]);
+        waited.push(performance.now() - from);
+      }
+      expect((waited[1] as number) - (waited[0] as number)).toBeLessThan(1500);
+    },
+    60_000,
+  );
+
+  test("a page that moves only in what a trim cut off isn't said to be still", async () => {
+    const css = `<style>div{height:32px;background:#fff;animation:a .3s both}@keyframes a{from{transform:scale(.2)}}</style><div></div><script>let n = 0;</script>`;
+    expect((await draw(page("trimmed", css), { start: 0.5 })).warnings).toEqual([]);
+  }, 60_000);
+
+  test("a missing picture that a script asked for is named", async () => {
+    const html = `<script>const i = new Image(); i.onerror = () => { ${paint()} }; i.src = "gone.png";</script>`;
+    const { shown, warnings } = await draw(page("picture", html));
+    expect(shown).toBe("wwwwwwww");
+    expect(warnings).toEqual([expect.stringMatching(/couldn't load file:.*gone\.png/)]);
+  }, 60_000);
+
   test("a ready that fails gives its reason", async () => {
     const html = `<script>mockingbird.ready = Promise.reject(new Error("no model here"));</script>`;
     await expect(draw(page("failed", html))).rejects.toThrow(

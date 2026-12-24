@@ -87,7 +87,7 @@ export const pageFonts = (fonts: PageFont[]) =>
  * `draw` its script says is coming, and for one an animation frame may set. The first two one after
  * the other are short of the 60 s a command gets.
  */
-const SETUP = { ready: 35_000, draw: 20_000, frame: 2_000 };
+const SETUP = { ready: 35_000, draw: 10_000, frame: 2_000 };
 
 /** The script itself. `webgpu` is whether Chrome was started so that a WebGPU canvas shows. */
 export function pageClock(
@@ -168,9 +168,15 @@ export function pageClock(
   const late = () => {
     if (!drew && draws()) throw new Error("the page set mockingbird.draw after frames were captured, so those are blank. Put its setup in a promise the first frame waits for: mockingbird.ready = (async () => { /* load, compile */ mockingbird.draw = (t) => { /* draw */ }; })()");
   };
-  /** Whether a script of the page's sets \`draw\`, by any name it gives mockingbird, or through the kit's \`page\`. */
+  /**
+   * Whether a script of the page's sets \`draw\`, by any name it gives mockingbird or through the kit's
+   * \`page\`, and has something to wait for: one that hasn't ran to its end before \`load\`. It reads the
+   * code, and when it can't tell it says no: a page that never sets \`draw\` would wait for nothing.
+   */
   const sets = async (s) => {
-    const code = s.src ? await fetch(s.src).then((r) => r.text(), () => "") : s.textContent;
+    const code = (s.src ? await fetch(s.src).then((r) => r.text(), () => "") : s.textContent)
+      .replace(/\\/\\*[^]*?\\*\\/|(^|[^:\\\\])\\/\\/.*/g, "$1");
+    if (!/\\bawait\\b|\\.then\\s*\\(|\\bset(Timeout|Interval)\\b|\\bon[a-z]+\\s*=|\\baddEventListener\\b|\\bimport\\s*\\(/.test(code)) return false;
     const names = [...code.matchAll(/([\\w$]+)\\s*=\\s*(?:(?:window|globalThis)\\.)?mockingbird\\b(?!\\s*\\.)/g)].map((n) => n[1]);
     return [...code.matchAll(/([\\w$]+)\\s*\\.draw\\s*=[^=]/g)].some((d) => d[1] === "mockingbird" || names.includes(d[1])) ||
       (code.includes("kit.js") && /\\bpage\\(/.test(code));

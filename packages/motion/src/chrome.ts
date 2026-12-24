@@ -29,7 +29,8 @@ export type Chrome = {
   refused: readonly string[];
   /**
    * Each error the pages wrote to their console, and each thing WebGL or WebGPU couldn't do for them,
-   * once (#985): a page goes on without what failed, so nothing else says so.
+   * once (#985), and each file they asked for in a script and didn't get: a page goes on without what
+   * failed, so nothing else says so.
    */
   problems: readonly string[];
 };
@@ -217,8 +218,10 @@ export async function launchChrome(
         continue;
       }
       if (message.method === "Log.entryAdded") {
-        const { source, text } = message.params.entry;
+        const { source, level, text, url } = message.params.entry;
         if (source === "rendering" && GPU_ERROR.test(text)) problem(text);
+        // A picture made in a script, or a fetch: an element's own fails the page.
+        if (source === "network" && level === "error") problem(`couldn't load ${url}`);
         continue;
       }
       const w = waiting.get(message.id);

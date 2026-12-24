@@ -276,7 +276,7 @@ async function render(
       } | null;
       for (const f of said?.fonts ?? []) used.add(String(f));
       for (const w of said?.warnings ?? []) warned.add(String(w));
-      if (said?.undrawn && !moved && count > 1) warned.add(STILL);
+      if (said?.undrawn && !moved && count > 1 && !start) warned.add(STILL);
     }
     for (const p of browser.problems.slice(0, 3)) warned.add(`the page's console says: ${p}`);
     const more = browser.problems.length - 3;
