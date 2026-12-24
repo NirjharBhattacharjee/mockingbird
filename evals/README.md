@@ -50,8 +50,21 @@ model and anything transcribe warned about.
 - Any black frame fails, even a deliberate one: an ink flash at a chapter
   card fails the same as a dropped frame.
 
+## Is a grade right, and is it good?
+
+`grade-checks.ts` scores one graded picture against the same picture
+before the grade, twice: *correct* (nothing newly clipped or crushed,
+exposure, skin, no tint in the blacks or whites, the scene's light and
+colour kept) and *good* (contrast, blacks, highlights, density, skin that
+stands apart). `bun run bench:grade` runs it on 42 shots of a real film, and
+fails unless the film's colourist passes and every planted bad grade
+doesn't. The bars, the numbers and what the checks can't see are in
+[COLOUR_FILM.md](../docs/COLOUR_FILM.md).
+
 ## Tests
 
+- `grade-checks.test.ts`: planted bad grades on a made-up picture, one for
+  each check. Runs in CI.
 - `checks.test.ts`: the parsers and verdicts, no ffmpeg. Runs in CI.
 - `output.integration.test.ts`: plants faults in a synthetic short made with
   ffmpeg from `bench/fixtures/hello.wav` (a black second, 5 s of the sound
