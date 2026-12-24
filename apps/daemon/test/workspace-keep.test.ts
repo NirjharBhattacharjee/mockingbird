@@ -6,6 +6,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import { join } from "node:path";
 import { scripted } from "@mockingbird/agents";
 import { edit, load } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
-import type { ThreadVideo } from "@mockingbird/wire";
+import type { Stays, ThreadVideo } from "@mockingbird/wire";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { type Running, startServer } from "../src/workspace/server.ts";
 
@@ -40,7 +41,7 @@ test("the second thread's keep lists its own video alone, and the project gets b
   const at = (path: string) => `http://127.0.0.1:${r.port}${path}`;
   const post = async (path: string, body: object) => {
     const res = await fetch(at(path), { method: "POST", headers, body: JSON.stringify(body) });
-    expect(res.status).toBe(200);
+    expect([res.status, res.ok ? "" : await res.text()]).toEqual([200, ""]);
     return (await res.json()) as Record<string, string>;
   };
   const folder = join(temp(), "Shots");
@@ -77,6 +78,34 @@ test("the second thread's keep lists its own video alone, and the project gets b
   }
   expect((await video(one.id)).current).toBe(true);
   expect((await video(two.id)).current).toBe(true);
+
+  // A big file made in a thread is named before a keep and a delete, a few of them at most (#1070).
+  const stays = async (what: string) =>
+    (await (
+      await fetch(at(`/api/threads/${one.id}/stays?for=${what}`), { headers })
+    ).json()) as Stays;
+  expect(await stays("keep")).toEqual({ files: [] });
+  const big = (n: number) => join(one.dir, "videos", "One", `scene ${n}.blend`);
+  for (let n = 1; n <= 40; n++) {
+    writeFileSync(big(n), "");
+    truncateSync(big(n), (5 << 20) + n);
+  }
+  for (const what of ["keep", "delete"]) {
+    const { files, more } = await stays(what);
+    expect(files.length).toBe(5);
+    expect(files[0]).toEqual({ name: "videos/One/scene 40.blend", bytes: (5 << 20) + 40 });
+    expect(more).toBe(35);
+  }
+
+  // The second thread's video, changed by a third, stays when the second keeps another (#1048).
+  edit(film(one.dir, "Two"), [clip, clip]);
+  saveVersion(one.dir);
+  await post(`/api/threads/${one.id}/keep`, {});
+  edit(film(two.dir, "Film"), [clip]);
+  saveVersion(two.dir);
+  const left = await video(two.id);
+  expect([left.canKeep, left.left, left.replaces]).toEqual([true, ["Two"], undefined]);
+  expect(left.against?.map((c) => c.text).join()).not.toContain("In Two");
 
   // The project's folder of a video becomes a link: both refusals say why, in the same words.
   edit(film(one.dir, "One"), [clip]);

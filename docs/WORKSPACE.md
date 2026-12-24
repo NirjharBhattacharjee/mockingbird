@@ -316,10 +316,16 @@ the video it restored, as a change by hand does, when that video has
 clips. Keeping saves the project folder's own work, then
 makes the thread's edit the project's as a version titled `Kept: <thread>`,
 so the project's edit before it can be gone back to. It replaces only the
-videos the thread's own versions changed, each folder in `videos/` whole and
+videos the thread's own versions changed since its last keep, each folder in `videos/` whole and
 everything outside them as one more, and leaves every other video as the
 project has it, so two threads can each make a video and both be kept, in
-either order (#987). `against`, `replaces`, `current` and `inVideo` go by those
+either order (#987). Each keep notes the thread's version and the videos the
+project then has from it in `mockingbird-kept.json`, in the thread's git folder (#1048). With
+nothing changed since, keeping again gives those videos; with no note, or one that
+isn't the thread's, it goes by everything the thread changed since it started. A video kept
+before that the project has another edit of now is in `left`, and Review says it stays. A page or
+picture of another video that a kept one plays comes with it; if the project
+has a different one by that name, keeping is refused. `against`, `replaces`, `current` and `inVideo` go by those
 videos too. A video both sides changed is still replaced whole, and
 `replaces` warns of it. A source the thread hasn't got stays in the project,
 and `against`, `current` and whether there's anything to keep don't count it
@@ -356,7 +362,12 @@ so: `Kept: Intro, with the project's newer "logo.png"`. When both changed it,
 the thread's is kept and the project's is in the version before. A file no
 version can hold, over 5 MB say, is copied when the project hasn't got it. If the
 project has a different one by that name, keeping is refused until the
-thread's has another name, also when that's all the thread changed. `refused` says which and what to do, in place of `canKeep`, and the
+thread's has another name, also when that's all the thread changed. A page the edit
+doesn't play, but may play a video drawn from, brings its files the same way: one with a clip
+named after it (`title-motion-1.mp4`), or one the thread added or changed (#1095). What can't come,
+and a source over 5 MB, never stops a keep: `GET /api/threads/:id/stays?for=keep` or `delete` lists
+it, the biggest five and how many more, and the Keep and Delete dialogs show that before the user
+says yes (#1070). `refused` says which and what to do, in place of `canKeep`, and the
 route's 409 says the same.
 The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its

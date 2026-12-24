@@ -73,6 +73,13 @@ export type Output = {
   final?: true;
 };
 
+/**
+ * What's in a thread and stays there when it's kept, or would be lost with it when it's deleted
+ * (#1070, #1095): the biggest few files by their path in the thread, and how many `more` there
+ * are. `page` is the graphic that needs the file to be drawn again.
+ */
+export type Stays = { files: { name: string; bytes: number; page?: string }[]; more?: number };
+
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */
 export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };
 

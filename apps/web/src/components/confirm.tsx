@@ -17,6 +17,8 @@ export function Confirm({
   onOpenChange,
   title,
   children,
+  more,
+  wait,
   action,
   danger,
   onConfirm,
@@ -25,6 +27,10 @@ export function Confirm({
   onOpenChange: (open: boolean) => void;
   title: string;
   children: ReactNode;
+  /** Under what it says: a list, say. */
+  more?: ReactNode;
+  /** Holds the action back until something it says is known. */
+  wait?: boolean;
   action: string;
   danger?: boolean;
   /** Does it, and returns why it couldn't, if it couldn't. */
@@ -48,6 +54,7 @@ export function Confirm({
           <DialogTitle className="break-words">{title}</DialogTitle>
           <DialogDescription>{children}</DialogDescription>
         </div>
+        {more}
         {why && (
           <p role="alert" className="text-sm text-destructive">
             {why}
@@ -61,7 +68,7 @@ export function Confirm({
           </DialogClose>
           <Button
             variant={danger ? "destructive" : "default"}
-            disabled={busy}
+            disabled={busy || wait}
             onClick={async () => {
               setBusy(true);
               const no = await onConfirm();

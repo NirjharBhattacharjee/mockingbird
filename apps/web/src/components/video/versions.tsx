@@ -5,6 +5,7 @@ import { useWorkspace } from "@/lib/context";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { ago, fold, UNSAVED } from "@/lib/video";
+import { useStaying } from "../staying";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BUSY, ChangeRow, HistoryRow, Large } from "./review-rows";
@@ -197,6 +198,7 @@ export const Versions = memo(function Versions(props: {
         </div>
       )}
       <Ask
+        thread={thread.id}
         asking={asking}
         replaces={replaces}
         onClose={() => setAsking(undefined)}
@@ -210,6 +212,7 @@ export type Asking = { kind: "back"; version: VersionInfo } | { kind: "keep" };
 
 /** Asks before keeping the thread's edit in the video, or going back to a version. */
 export function Ask(props: {
+  thread: string;
   asking?: Asking;
   replaces: ThreadVideo["replaces"];
   onClose: () => void;
@@ -217,6 +220,8 @@ export function Ask(props: {
 }) {
   const { asking, replaces } = props;
   const now = useNow();
+  const keeps = asking?.kind === "keep";
+  const staying = useStaying(keeps ? props.thread : undefined, "keep");
   return (
     <Dialog open={!!asking} onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent>
@@ -246,11 +251,12 @@ export function Ask(props: {
             </ul>
           </section>
         )}
+        {staying.list}
         <div className="flex justify-end gap-2">
           <DialogClose asChild>
             <Button variant="ghost">Cancel</Button>
           </DialogClose>
-          <Button onClick={props.onConfirm}>
+          <Button disabled={keeps && !staying.asked} onClick={props.onConfirm}>
             {asking?.kind === "keep" ? "Keep it" : "Go back"}
           </Button>
         </div>
