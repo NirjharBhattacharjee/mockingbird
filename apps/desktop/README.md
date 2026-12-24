@@ -140,7 +140,8 @@ so the page only gets paths a person picked (`test/picks.test.ts` checks it).
   a web link opens in the user's own browser.
 - Folder and file dialogs for the page, as `window.mockingbirdDesktop`
   (the `Desktop` type in `packages/wire`). Only the window's own page may ask.
-- Every permission request (camera, microphone, location) is refused.
+- Full screen is allowed, for the player. Every other permission request
+  (camera, microphone, location) is refused.
 - Quits when the window closes and stops the engine.
 - Keeps nothing of its own between runs: the page's storage is in memory.
 

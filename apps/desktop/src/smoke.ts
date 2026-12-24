@@ -55,6 +55,22 @@ export async function smoke(
         return finish(engine, 1);
       }
       console.log("SHOW IN FOLDER REFUSED");
+      // The player's full-screen button works (#873), and camera, microphone and location don't.
+      const full = await web.executeJavaScript(
+        `Promise.race([
+          document.documentElement.requestFullscreen().then(() => document.exitFullscreen()).then(() => "ok", (e) => e.message),
+          new Promise((done) => setTimeout(done, 10000, "no answer")),
+        ])`,
+        true, // as a click would
+      );
+      const asked = await peek(
+        `Promise.all(["camera", "microphone", "geolocation"].map((name) => navigator.permissions.query({ name }).then((p) => p.state))).then(String)`,
+      );
+      if (full !== "ok" || asked !== "denied,denied,denied") {
+        process.stderr.write(`permissions are wrong: full screen ${full}, the rest ${asked}\n`);
+        return finish(engine, 1);
+      }
+      console.log("FULL SCREEN ALLOWED");
       try {
         await checkFrame(web);
         // The stub engine has no projects to open; the test gives picks only with the real one.
