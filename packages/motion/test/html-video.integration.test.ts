@@ -20,6 +20,13 @@ const PAGES = {
     const ctx = document.getElementById("c").getContext("2d");
     mockingbird.draw = (t, m) => ctx.drawImage(m.video, 0, 0);
   </script>`,
+  /** The video's left half at twice its size, its pixels kept sharp. */
+  punched: `<canvas id="c" width="96" height="32"></canvas><script>
+    mockingbird.drawVideo = true;
+    const ctx = document.getElementById("c").getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    mockingbird.draw = (t, m) => ctx.drawImage(m.video, 0, 0, 192, 64);
+  </script>`,
   under: "",
 };
 function page(mode: keyof typeof PAGES): string {
@@ -67,6 +74,29 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       },
       60_000,
     );
+
+    test("a page that punches in on a 4:4:4 video keeps its colour detail (#869)", async () => {
+      const video = join(dir, "stripes.mp4");
+      const stripes = "geq=r='if(mod(X,2),30,202)':g='if(mod(X,2),30,21)':b='if(mod(X,2),214,31)'";
+      ffmpeg(
+        ...["-f", "lavfi", "-i", `color=black:s=96x32:r=10:d=0.3,format=gbrp,${stripes}`, "-vf"],
+        "scale=out_color_matrix=bt709:out_range=tv,format=yuv444p",
+        ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
+        ...["-crf", "4", video],
+      );
+      const out = join(dir, "stripes-out.mp4");
+      await renderHtml(page("punched"), { ...size, chrome: chrome(), out, duration: 0.3, video });
+      const raw = Bun.spawnSync([
+        ...["ffmpeg", "-v", "error", "-i", out, "-frames:v", "1"],
+        ...["-vf", "scale=in_color_matrix=bt709:flags=neighbor", "-f", "rawvideo"],
+        ...["-pix_fmt", "rgb24", "-"],
+      ]).stdout;
+      // Two pixels a stripe: red, then blue. Halved colour makes both purple.
+      const at = (x: number) => [...raw.subarray((16 * 96 + x) * 3, (16 * 96 + x) * 3 + 3)];
+      const [red, blue] = [at(48), at(50)] as [number[], number[]];
+      expect((red[0] ?? 0) - (red[2] ?? 0)).toBeGreaterThan(120);
+      expect((blue[2] ?? 0) - (blue[0] ?? 0)).toBeGreaterThan(120);
+    }, 60_000);
 
     // Picture and sound, in seconds: sound far shorter, a little shorter, and longer.
     const lengths = [
@@ -132,6 +162,37 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
           }),
         ).rejects.toThrow(/ffmpeg couldn't encode .*No such file or directory/s);
         expect(drawn).toBeLessThan(300);
+      },
+      60_000,
+    );
+
+    test.skipIf(process.platform === "win32")(
+      "when ffmpeg is killed partway, drawing stops (#886)",
+      async () => {
+        const out = join(dir, "killed.mp4");
+        let drawn = 0;
+        await expect(
+          renderHtml(page("under"), {
+            ...size,
+            chrome: chrome(),
+            out,
+            duration: 60,
+            onFrame: (done) => {
+              drawn = done;
+              if (done !== 20) return;
+              // Only this render's own encoder: a child of this process, writing this file.
+              const ps = Bun.spawnSync(["ps", "-axo", "pid=,ppid=,args="]).stdout.toString();
+              const mine = ps
+                .split("\n")
+                .map((l) => l.trim().split(/\s+/))
+                .filter((w) => Number(w[1]) === process.pid && w.at(-1) === out);
+              expect(mine).toHaveLength(1);
+              process.kill(Number(mine[0]?.[0]), "SIGKILL");
+            },
+          }),
+        ).rejects.toThrow(/ffmpeg couldn't encode/);
+        expect(drawn).toBeGreaterThanOrEqual(20);
+        expect(drawn).toBeLessThan(100);
       },
       60_000,
     );

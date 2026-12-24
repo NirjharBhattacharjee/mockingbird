@@ -115,8 +115,9 @@ export async function renderHtml(
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
     if (drawsVideo && video) {
-      // Chrome reads a JPEG as full-range BT.601, whatever the video's matrix (#869).
-      const jpeg = "out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p";
+      // Chrome reads a JPEG as full-range BT.601, whatever the video's matrix (#869). In the
+      // video's own colour resolution, so a 4:4:4 screen recording keeps its fine detail.
+      const jpeg = "out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p|yuvj422p|yuvj444p";
       decoder = Bun.spawn(
         [
           ...["ffmpeg", "-nostdin", "-loglevel", "error", "-i", video, "-an"],
@@ -210,8 +211,8 @@ export async function renderHtml(
       pending.push(shot);
     };
     while (next < Math.min(count, tabs.length * 2)) schedule();
-    // ffmpeg may end early, on a full disk say: stop drawing for it (#886).
-    while (drawn < count && encoder.exitCode === null) {
+    // ffmpeg may end early, on a full disk or killed: stop drawing for it (#886).
+    while (drawn < count && encoder.exitCode === null && encoder.signalCode === null) {
       const frame = await (pending.shift() as Promise<Buffer>);
       if (next < count) schedule();
       try {
