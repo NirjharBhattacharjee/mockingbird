@@ -1,0 +1,133 @@
+/**
+ * Grading footage as a film's colourist would (`color_grade`,
+ * docs/COLOUR_FILM.md): one file's stretch, or every clip of a project. The
+ * clips cut from one take share a tone curve and a balance, so a jump cut
+ * doesn't show, and each shot's faces and edges are fitted on their own. Two
+ * takes land in the same place because they're fitted to the same aims.
+ */
+import { checkGrade, correction, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
+import {
+  cameraGrade,
+  FILM_MOODS,
+  type Film,
+  type FilmResult,
+  filmGrade,
+  filmOf,
+  forPeople,
+} from "@mockingbird/grade/film";
+import { pool, sameLight } from "@mockingbird/grade/film-read";
+import { FaceFinder } from "@mockingbird/matte/faces";
+import { callSignal } from "@mockingbird/motion/children";
+import { inBatches } from "../render/batch.ts";
+import { patch, type Seen, type Shot, see } from "./see.ts";
+
+/** What `film` takes: a mood, or only the camera's faults put right. */
+export const FILMS = [...FILM_MOODS, "off"] as const;
+
+export type Ask = {
+  /** Left out, a shot keeps the film it has, and how much of it: `natural` when it has none. */
+  film?: Film;
+  strength?: number;
+  light?: "auto" | "white" | "keep";
+  /** A point of a shot's picture that's white or grey, 0 to 1 across and down. */
+  white?: { clip?: string; x: number; y: number; at?: number };
+};
+
+/** Told how many shots are read, `done` of `total`: what an MCP call's progress takes. */
+export type Progress = (done: number, total: number, message?: string) => void;
+export type Graded = Seen & { grade: Grade };
+/** Clips of one take, which share a grade, how much of it they got, and what it measured. */
+export type Scene = Omit<FilmResult, "grade"> & { film: Film; strength: number; shots: Graded[] };
+
+/** One for the process, loaded when it's first needed. It holds about 75 MB. */
+let finder: Promise<FaceFinder | undefined> | undefined;
+function faceFinder() {
+  finder ??= FaceFinder.load().catch(() => {
+    finder = undefined;
+    // Without it a face is only skin's colour: a worse grade, not a failed one.
+    return undefined;
+  });
+  return finder;
+}
+
+/** Reads `shots`, three at a time, telling `progress` as they come. One that can't be read is left out, and `lost` hears why. */
+export async function seeAll(
+  shots: Shot[],
+  lost: (id: string, why: string) => void,
+  progress?: Progress,
+): Promise<Seen[]> {
+  const faces = await faceFinder();
+  const seen: (Seen | undefined)[] = [];
+  let done = 0;
+  await inBatches(shots, 3, async (shot, i) => {
+    try {
+      seen[i] = await see(shot, faces);
+      if (!seen[i]) lost(shot.id, "it has no picture");
+    } catch (error) {
+      // A call that's been stopped stops here, and isn't a clip that can't be read.
+      callSignal()?.throwIfAborted();
+      lost(shot.id, (error as Error).message);
+    }
+    progress?.(++done, shots.length, `Read ${shot.id}`);
+  });
+  return seen.filter((s): s is Seen => !!s);
+}
+
+/** Grades `seen`, a take at a time, in the order the takes first appear. */
+export async function gradeAll(seen: Seen[], ask: Ask): Promise<Scene[]> {
+  /** What a shot is graded for and from: two that differ in it share nothing. */
+  const how = ({ base }: Seen) => {
+    const was = ask.film ? undefined : filmOf(base);
+    return {
+      film: ask.film ?? was?.film ?? "natural",
+      strength: ask.strength ?? was?.strength ?? 1,
+      from: correction(base),
+    };
+  };
+  const scenes: Seen[][] = [];
+  for (const x of seen) {
+    const own = JSON.stringify(how(x));
+    const scene = scenes.find(
+      ([a]) => a?.path === x.path && sameLight(a.read, x.read) && JSON.stringify(how(a)) === own,
+    );
+    if (scene) scene.push(x);
+    else scenes.push([x]);
+  }
+  const light = ask.white ? { white: await whiteAt(seen, ask.white) } : ask.light;
+  const out: Scene[] = [];
+  for (const shots of scenes) {
+    const px = pool(shots.map((x) => x.px));
+    const { base } = shots[0] as Seen;
+    const { film, strength } = how(shots[0] as Seen);
+    const { grade, ...r } =
+      film === "off"
+        ? cameraGrade(px, base, strength, light)
+        : filmGrade(px, base, film, strength, light);
+    out.push({
+      ...{ ...r, film, strength },
+      shots: shots.map((x) => ({
+        ...x,
+        grade: forPeople(x.px, grade, x.base, film, strength, !x.split),
+      })),
+    });
+    // A fit holds the thread for a third of a second: let the client's messages through.
+    await Bun.sleep(0);
+  }
+  return out;
+}
+
+async function whiteAt(seen: Seen[], { clip, x, y, at }: NonNullable<Ask["white"]>) {
+  const shot = clip === undefined ? seen[0] : seen.find((s) => s.id === clip);
+  if (!shot) throw new Error(`white.clip is ${clip}, which isn't one of the clips being graded.`);
+  return patch(shot, { x, y, at: at ?? shot.at });
+}
+
+/** `grade` as an effect: what isn't at its default. */
+export function effect(grade: Grade) {
+  const g = checkGrade(grade);
+  if (!g.ok) throw new Error(`The fit made a grade that doesn't check: ${g.error}`);
+  const set = Object.entries(g.grade).filter(
+    ([k, v]) => v !== GRADE_DEFAULTS[k as keyof typeof GRADE_DEFAULTS],
+  );
+  return { name: "grade", ...Object.fromEntries(set) };
+}

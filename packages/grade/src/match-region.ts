@@ -10,12 +10,12 @@
  * backdrop can enter it.
  */
 import { gradePixel } from "./bake.ts";
-import type { Fit } from "./balance.ts";
 import { type BalanceRead, SKIN_FULL } from "./balance-read.ts";
 import { displayToOklab, fromLch, isSkinRgb, skinWeight, toLch, zoneWeights } from "./colour.ts";
 import { GRADE_RANGES, type Grade } from "./index.ts";
 import type { V3 } from "./inputs.ts";
 import { VIVID } from "./metrics.ts";
+import type { Fit } from "./solve.ts";
 
 /** Each pixel's region: background, skin or a vivid object. */
 export const BACKGROUND = 0;

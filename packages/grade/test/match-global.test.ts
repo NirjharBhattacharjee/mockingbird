@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { gradePixel, parseCube } from "../src/bake.ts";
-import { gradeAll } from "../src/balance.ts";
 import { type BalanceRead, readBalance } from "../src/balance-read.ts";
 import {
   displayToOklab,
@@ -30,6 +29,7 @@ import {
   sparedAll,
 } from "../src/match-region.ts";
 import { chromaLost, read } from "../src/metrics.ts";
+import { gradeAll, skinBump } from "../src/solve.ts";
 import { random } from "../src/stats.ts";
 import { H, rendered, samplesOf, W } from "./match-frames.ts";
 import { asLog, pristine } from "./scenes.ts";
@@ -192,6 +192,18 @@ test("by region: the wheels move the backdrop and leave the face (#574)", () => 
   expect(skinGap(film, off)).toBeGreaterThan(skinGap(film, was));
   expect(regionDistance(film, off)).toBeGreaterThan(regionDistance(film, was));
 }, 60_000);
+
+test("a skin bump stays in a curve's range, however far off the skin is (#575)", () => {
+  const ys =
+    skinBump(
+      0,
+      180,
+    )?.(1.5)
+      .hueHue?.split(" ")
+      .map((p) => Number(p.split("/")[1])) ?? [];
+  expect(ys).toHaveLength(3);
+  for (const y of ys) expect(y >= 0 && y <= 1).toBe(true);
+});
 
 test("a region read follows each pixel's region as read, wherever the grade takes it (#574)", () => {
   const clip = samplesOf([interview(1)]);

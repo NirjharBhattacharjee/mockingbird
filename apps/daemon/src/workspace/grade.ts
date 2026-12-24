@@ -2,6 +2,7 @@ import { basename, join } from "node:path";
 import { checkGrade, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded, gradeLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
+import { mainGrade } from "@mockingbird/timeline/changes";
 import { lutsWith } from "../colour/library.ts";
 import { LOOKS } from "../guide.ts";
 import { CAPS, GRACE, trimSoon } from "../install/cache.ts";
@@ -18,7 +19,7 @@ type Clip = Project["clips"][number];
 
 /** `c`'s grade with every setting filled in, or undefined when it has none or it isn't one. */
 export function gradeOf(c: Clip): Grade | undefined {
-  const e = c.effects?.find((x) => x.name === "grade");
+  const e = mainGrade(c);
   if (!e) return;
   const { name: _, mask: __, ...settings } = e;
   const r = checkGrade(settings);

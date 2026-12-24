@@ -22,12 +22,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cdl, cdlOff } from "./cdl.ts";
 import { curveOf } from "./curve.ts";
+import { density, holdColour } from "./density.ts";
 import { finishFilter } from "./finish.ts";
 import { FINISH_KEYS, type Grade, LUT_NAME } from "./index.ts";
 import { apply, DECODE, TO_709, type V3 } from "./inputs.ts";
 import { type Lut, parseCube, sample } from "./lut.ts";
 import { oklabOff, oklabStages } from "./secondary.ts";
 import { tone, toneCurve, toneOff } from "./tone.ts";
+import { warpOf } from "./warp.ts";
 
 export { curveOf } from "./curve.ts";
 export { type Lut, parseCube, sample } from "./lut.ts";
@@ -50,6 +52,7 @@ type Stages = {
   master?: (x: number) => number;
   curves: (((x: number) => number) | undefined)[];
   oklab?: (c: V3) => V3;
+  warp?: (c: V3) => V3;
   /** The white balance gains, and 2 to the exposure. */
   gains: V3;
   norm: number;
@@ -72,6 +75,7 @@ function stagesOf(g: Grade): Stages {
       master: curveOf(g.curve),
       curves: [curveOf(g.curveR), curveOf(g.curveG), curveOf(g.curveB)],
       oklab: oklabOff(g) ? undefined : oklabStages(g),
+      warp: warpOf(g.warp),
       gains,
       norm: 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2],
       ev: 2 ** g.exposure,
@@ -89,9 +93,9 @@ function stagesOf(g: Grade): Stages {
  * One colour (0-1 RGB as lut3d sees it) through `g`, in the fixed order of
  * docs/COLOUR.md §2: input to scene light, exposure, temperature and tint,
  * the display transform (log inputs only), the CDL, lift, gamma, gain and
- * offset, contrast about the pivot, the tone sliders, curves, the colour
- * wheels, the hue and saturation curves, vibrance, saturation, the clip, the
- * library LUT (`lib`), the look. A setting at its default is skipped, so the
+ * offset, contrast about the pivot, the tone sliders, curves, film density,
+ * the colour wheels, the hue and saturation curves, vibrance, saturation, the
+ * clip, the library LUT (`lib`), the look, the colour warps. A setting at its default is skipped, so the
  * identity grade is exactly the identity. `g` is read once: don't change it
  * between calls.
  */
@@ -123,12 +127,16 @@ export function gradePixel(rgb: V3, g: Grade, look?: Lut, lib?: Lut): V3 {
   }
   if (st.tone) c = tone(c, st.tone);
   const { master, curves } = st;
-  if (master || curves[0] || curves[1] || curves[2])
-    for (const i of C) {
-      const v = master ? master(clamp(c[i])) : c[i];
-      const f = curves[i];
-      c[i] = f ? f(clamp(v)) : v;
-    }
+  if (master) {
+    const was: V3 = [clamp(c[0]), clamp(c[1]), clamp(c[2])];
+    for (const i of C) c[i] = master(was[i]);
+    if (g.density) holdColour(c, was, Math.min(1, g.density));
+  }
+  for (const i of C) {
+    const f = curves[i];
+    if (f) c[i] = f(clamp(c[i]));
+  }
+  if (g.density) c = density(c, g.density);
   if (st.oklab) c = st.oklab(c);
   if (g.saturation !== 1) {
     const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -137,7 +145,7 @@ export function gradePixel(rgb: V3, g: Grade, look?: Lut, lib?: Lut): V3 {
   for (const i of C) c[i] = clamp(c[i]);
   if (lib && g.lutMix) mix(c, sample(lib, c), g.lutMix);
   if (look && g.lookMix) mix(c, sample(look, c), g.lookMix);
-  return c;
+  return st.warp ? st.warp(c) : c;
 }
 
 /** `c` moved `amount` of the way to `to`. */
@@ -250,7 +258,7 @@ export const fine = (g: Grade) => Boolean(g.hueHue.trim() || g.hueSat.trim() || 
 export function gradeLut(g: Grade, looks?: string, dir = bakeDir, luts?: string): string {
   const lookFile = g.look && looks ? join(looks, `${g.look}.cube`) : undefined;
   const lib = libraryLut(g, luts);
-  const colour = Object.entries(g).filter(([k]) => !(FINISH_KEYS as string[]).includes(k));
+  const colour = Object.entries(g).filter(([k]) => ![...FINISH_KEYS, "fitted"].includes(k));
   const key = JSON.stringify([colour, lookFile, lib?.hash, dir]);
   const known = made.get(key);
   if (known && used(known)) return known;

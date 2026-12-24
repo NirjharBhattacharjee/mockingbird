@@ -1,7 +1,8 @@
 /** A match's metrics in words (docs/COLOUR.md §10): what to read to decide whether to adjust. */
 import { type Metrics, ZONES } from "@mockingbird/grade";
-import type { BalanceErrors } from "@mockingbird/grade/balance-read";
-import type { FilmRead } from "@mockingbird/grade/film-read";
+import type { Tones } from "@mockingbird/grade/film-read";
+import { footageWords } from "@mockingbird/grade/footage";
+import type { Ask, Scene } from "./grade.ts";
 
 /** A delta of Oklab a, b or L as "0.02 redder", or nothing when it's under 0.005. */
 const by = (v: number, plus: string, minus: string) =>
@@ -32,34 +33,89 @@ export function metricWords(m: Metrics): string[] {
   return lines;
 }
 
-/** A balance's errors in words, each 0 when balanced (docs/COLOUR_BALANCE.md). */
-export function balanceWords(e: BalanceErrors): string[] {
-  const f = (v: number) => v.toFixed(3);
-  return [
-    `white balance: ${f(e.whiteBalance)} off neutral (the largest red or blue gain off 1)`,
-    `exposure: median luma ${e.exposure >= 0 ? "+" : "−"}${f(Math.abs(e.exposure))} from 0.45`,
-    `black point: ${f(e.black)} above 0.02`,
-    `saturation: ${e.saturation ? `${f(Math.abs(e.saturation))} band widths ${e.saturation < 0 ? "under" : "over"} the plausible band` : "in the plausible band"}`,
-    `skin: ${e.skin ? `${e.skin.toFixed(1)}° off the skin-tone line` : "too little to read"}`,
-    `total error ${f(e.total)}`,
-  ];
+/** Stops off neutral in words, or nothing when it's too little to see. */
+const stops = (v: number, plus: string, minus: string) =>
+  Math.abs(v) < 0.05 ? undefined : `${Math.abs(v).toFixed(2)} stops ${v > 0 ? plus : minus}`;
+const tint = (l: { warm: number; green: number }) =>
+  [stops(l.warm, "warm", "cool"), stops(l.green, "green", "magenta")].filter(Boolean).join(" and ");
+
+/** How to read `sceneWords`' numbers, said once. */
+export const NUMBERS =
+  "before > after. light: read off what's bright and plain, and what was taken out. tone: luma's 5th, 50th and 95th percentiles. colour: chroma's 95th. faces: hue, chroma and luma (finished films: 41 to 58°, 0.03 to 0.09)";
+
+/** What a scene's grade measured and did (docs/COLOUR_FILM.md). */
+export function sceneWords(whole: Scene, ask: Ask & { relight?: number }) {
+  const { before, after, strength } = whole;
+  const took = { warm: strength * whole.took.warm, green: strength * whole.took.green };
+  const scene = { ...whole, took };
+  const both = (f: (r: Tones) => string) => `${f(before)} > ${f(after)}`;
+  const doubts = doubtsOf(scene, ask);
+  return {
+    ...(strength === 1 ? {} : { strength }),
+    light:
+      before.light.sure < 0.2
+        ? "nothing bright and plain enough to read it off, so it stays as it came: `white` if it's wrong"
+        : `${tint(before.light) || "neutral"}; took out ${tint(took) || "nothing"}`,
+    tone: both((r) => [1, 3, 5].map((i) => (r.q[i] as number).toFixed(2)).join(" ")),
+    colour: both((r) => r.chroma.toFixed(3)),
+    ...(before.skin?.face && after.skin
+      ? {
+          faces: both(({ skin }) =>
+            skin
+              ? `${skin.hue.toFixed(0)}° ${skin.chroma.toFixed(3)} ${skin.luma.toFixed(2)}`
+              : "none",
+          ),
+        }
+      : {}),
+    ...(doubts.length ? { doubts } : {}),
+  };
 }
 
-/** What a film grade reads off a picture, in words (docs/COLOUR_FILM.md). */
-export function filmWords(r: FilmRead): string[] {
-  const tint = (t?: [number, number]) =>
-    t
-      ? [by(t[0] / 100, "red", "green"), by(t[1] / 100, "yellow", "blue")]
-          .filter(Boolean)
-          .join(", ") || "neutral"
-      : "too coloured to read";
-  const [, q5, , q50, , q95] = r.q.map((v) => v.toFixed(2));
-  return [
-    `luma: blacks ${q5}, middle ${q50}, brights ${q95} (5th, 50th and 95th percentiles)`,
-    `tint: shadows ${tint(r.shadows)}; mids ${tint(r.mids)}; highlights ${tint(r.highs)}`,
-    `colour: ${r.chroma.toFixed(3)} at the 95th percentile of chroma`,
-    r.skin
-      ? `skin: hue ${r.skin.hue.toFixed(0)}° (films sit at 49 to 74), chroma ${r.skin.chroma.toFixed(3)} (0.03 to 0.09), ${(r.skin.share * 100).toFixed(0)}% of the picture; warm wood reads as skin too`
-      : "skin: too little to read",
-  ];
+/** What only somebody who sees the picture can settle, and what to do about it. */
+function doubtsOf(
+  { before, after, took, shots }: Scene,
+  { light = "auto", white, relight }: Parameters<typeof sceneWords>[1],
+): string[] {
+  const out: string[] = [];
+  const [was, is] = [before.q[6] as number, after.q[6] as number];
+  // All but black: there's nothing to doubt.
+  if (was < 0.05) return out;
+  const left = { warm: before.light.warm - took.warm, green: before.light.green - took.green };
+  const tinted =
+    before.light.sure > 0.2 && (Math.abs(left.warm) > 0.35 || Math.abs(left.green) > 0.15);
+  if (tinted && light === "auto" && !white)
+    out.push(
+      `The light reads ${tint(before.light)}, and ${tint(left)} is still there: more often than not that's the place (a lamp, a low sun, sand, a hazy sky, a wall of one colour). If the camera was set wrong and white things look tinted, grade these clips again with light "white", or better with \`white\` on something in the picture that should be white or grey.`,
+    );
+  if (tinted && light === "white" && !white)
+    out.push(
+      `The light reads ${tint(before.light)}, and ${tint(left)} is still there: light "white" goes only so far on what it reads by itself. \`white\` on something in the picture that should be white or grey takes out all of it.`,
+    );
+  for (const { id, cuts } of shots.filter((s) => s.cuts.length)) {
+    const at = cuts.slice(0, 5).map((c) => Number(c.toFixed(2)));
+    const more = cuts.length > at.length ? ` and ${cuts.length - at.length} more times` : "";
+    out.push(
+      `${id} cuts to another picture at ${at.join(", ")} s of its file${more}, and one grade can't suit them all. Split it there (\`edit\`'s {op:"split", id, at}) and grade again.`,
+    );
+  }
+  const odd = shots.find((s) => s.kind.kind !== "display" && s.base.input === "rec709");
+  if (odd) out.push(`${odd.id}: ${footageWords(odd.kind)}`);
+  if (is > 1.3 * was)
+    out.push(
+      `Nothing in it was bright, so it was brought up ${(2.4 * Math.log2(is / was)).toFixed(1)} stops. A night that's meant to be dark wants a lower \`strength\` or film "moody"; look for noise too.`,
+    );
+  const face = after.skin?.face ? after.skin : undefined;
+  if (face && before.skin && before.skin.luma > 0.78)
+    out.push(
+      `The faces came in burnt (luma ${before.skin.luma.toFixed(2)}): what's white in them has no colour left to bring back.`,
+    );
+  if (face && relight === undefined && face.luma < 0.3 && (after.q[5] as number) > 0.6)
+    out.push(
+      `The faces are dark (luma ${face.luma.toFixed(2)}) in a bright picture. If they're in shade, \`relight\` 1 to 1.5 on these clips puts a soft window of light on them. If it's dark skin in good light, it's right as it is.`,
+    );
+  if (face && (face.hue < 32 || face.hue > 66 || face.chroma > 0.1))
+    out.push(
+      `The faces are still ${face.hue < 32 ? "pink or red" : face.hue > 66 ? "yellow or green" : "strongly coloured"} (hue ${face.hue.toFixed(0)}°, chroma ${face.chroma.toFixed(3)}; finished films sit at 41 to 58 and 0.03 to 0.09). A coloured light on them is fine; anything else isn't: look at a full-size still.`,
+    );
+  return out;
 }
