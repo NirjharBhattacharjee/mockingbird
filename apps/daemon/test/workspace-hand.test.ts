@@ -519,3 +519,29 @@ test("taking out the last clip makes no draft, which could only fail (#569)", as
   const about = { type: "render", thread, video: "Film" } as const;
   expect(renders()).toEqual([about, { ...about, done: true }]);
 });
+
+test("one change can grade every clip of a video with more clips than the limit (#861)", async () => {
+  const n = MAX_OPS + 10;
+  const { hand, file, video } = await setup({
+    first: Array.from({ length: n }, () => ({
+      op: "add",
+      type: "clip",
+      path: CLIP,
+      from: 0,
+      to: 1,
+    })),
+  });
+  const versions = (await video()).versions.length;
+  const grades = load(file).project.clips.map((c) => ({
+    op: "grade",
+    id: c.id,
+    grade: { exposure: 0.5 },
+  }));
+  expect((await hand([...grades, grades[0]])).status).toBe(400);
+  expect(await hand(grades)).toEqual({ status: 200, json: {} });
+  const saved = load(file).project.clips.filter((c) =>
+    c.effects?.some((e) => e.name === "grade" && e.exposure === 0.5),
+  );
+  expect(saved.length).toBe(n);
+  expect((await video()).versions.length).toBe(versions + 1);
+});

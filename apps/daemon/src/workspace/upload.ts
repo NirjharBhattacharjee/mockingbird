@@ -19,7 +19,8 @@ export async function upload(home: string, req: Request, url: URL): Promise<{ pa
   const out = Bun.file(path).writer();
   try {
     // Streamed to disk: a video can be bigger than memory.
-    for await (const chunk of req.body ?? []) out.write(chunk);
+    // Each write is waited for: a full disk rejects it, and unheard that ends the engine (#858).
+    for await (const chunk of req.body ?? []) await out.write(chunk);
     await out.end();
   } catch (error) {
     // A send cut off part way leaves nothing behind (#426).

@@ -89,13 +89,18 @@ export async function copyRender(
     p.pix !== "yuv420p" ||
     p.transfer ||
     p.size !== size ||
+    // A copy keeps the picture as it's stored: on its side, or squashed (#863).
+    !p.asStored ||
     p.fps !== fps
   ) {
     return false;
   }
   const can = (c: Clip) => (c.path ?? path) === from && (c.zoom ?? 1) === 1 && !c.moves?.length;
-  const keys = await copyKeys(from, fps, clips.filter(can));
-  const plan = pieces(clips, fps, () => keys, can);
+  // The source's own rate, for every time in it: `fps` is rounded, 29.97 for 30000/1001. Minutes
+  // in, no frame was on its grid, and a piece's time was past its first frame (#905).
+  const rate = p.grid?.rate ?? fps;
+  const keys = await copyKeys(from, rate, clips.filter(can));
+  const plan = pieces(clips, rate, () => keys, can);
   if (!plan.some((q) => q.copy)) return false;
   // A copied stretch keeps its source's colour tags, and the file takes the first piece's:
   // with HDR in the edit, everything is encoded so the file is tagged BT.709.
@@ -115,7 +120,7 @@ export async function copyRender(
     const parts = batch.map(({ q }, k) => {
       const [at, frames] = [starts[k] as number, q.b - q.a];
       return {
-        ...{ ...q.clip, from: q.a / fps, to: Math.min(q.b, q.end) / fps },
+        ...{ ...q.clip, from: q.a / rate, to: Math.min(q.b, q.end) / rate },
         ...{ at, frames, heard: { from: at, to: at + frames } },
       };
     });
@@ -149,12 +154,13 @@ export async function copyRender(
   await inBatches(copied, 8, ({ q, i }) =>
     ffmpeg(
       [
-        // Half a frame in, so the seek lands on this keyframe, not the one before.
-        ...["-ss", ((q.a + 0.5) / fps).toFixed(6), "-i", from, "-map", "0:v:0"],
-        ...["-frames:v", String(q.b - q.a), "-c", "copy", "-f", "mpegts"],
+        // Half a frame early, and nothing from before that is kept: a seek can land on the
+        // keyframe before this one, and its whole group would be copied in its place (#862).
+        ...["-ss", (Math.max(0, q.a - 0.5) / rate).toFixed(6), "-i", from, "-map", "0:v:0"],
+        ...["-copypriorss", "0", "-frames:v", String(q.b - q.a), "-c", "copy", "-f", "mpegts"],
         join(dir, files[i] as string),
       ],
-      `copy ${from} from ${(q.a / fps).toFixed(2)}s`,
+      `copy ${from} from ${(q.a / rate).toFixed(2)}s`,
     ),
   );
   // Each piece has exactly its frames, or the picture would drift from the sound.
@@ -171,7 +177,7 @@ export async function copyRender(
   // The sound over the same whole frames, with the sounds mixed under it. The frames can
   // start before the clip or run on past it by half of one, and what's there was cut: silence.
   const cut = clips.map((c) => {
-    const [first, end] = [frameAt(c.from, fps) / fps, frameAt(c.to, fps) / fps];
+    const [first, end] = [frameAt(c.from, rate) / rate, frameAt(c.to, rate) / rate];
     const from = c.from - first > 1e-3 ? c.from : first;
     const to = end - c.to > 1e-3 ? c.to : end;
     return { ...c, from, to, hush: from - first, seconds: c.frames / fps };
