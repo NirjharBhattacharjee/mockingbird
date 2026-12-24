@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -202,6 +203,62 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         expect(readdirSync(join(dir, "tmp"))).toEqual([]);
       },
       60_000,
+    );
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a profile that can't be removed at once is removed by trying again",
+      async () => {
+        const chrome = await launchChrome(process.env.MOCKINGBIRD_CHROME as string);
+        const real = fs.rmSync;
+        let refused = 0;
+        const remove = spyOn(fs, "rmSync").mockImplementation((path, options) => {
+          if (String(path).includes("mockingbird-chrome-") && refused++ < 2) {
+            throw Object.assign(new Error("ENOTEMPTY"), { code: "ENOTEMPTY" });
+          }
+          real(path, options);
+        });
+        await chrome.close();
+        remove.mockRestore();
+        expect(refused).toBeGreaterThan(2);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      60_000,
+    );
+
+    // A look board and a music bed draw through the same runner as `motion` (#940).
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a look board and a music bed cancelled mid-way leave no temp folder",
+      async () => {
+        const look = join(dir, "home", "a.look.js");
+        mkdirSync(join(dir, "home"), { recursive: true });
+        // The shipped generator, where its imports are.
+        const bed = join(import.meta.dir, "../../../plugin/skills/music/generators/lofi.js");
+        writeFileSync(
+          look,
+          `export default { make: () => new Proxy({}, { get: () => () => {} }) };`,
+        );
+        for (const [name, args] of [
+          ["look", { file: look, duration: 60, size: "1920x1080" }],
+          ["music", { script: bed, duration: 7200, out: join(dir, "home", "bed.wav") }],
+        ] as const) {
+          let timer: Timer | undefined;
+          const { reply, asked } = await cancel(name, args, (stop) => {
+            let started = 0;
+            timer = setInterval(() => {
+              if (!started && left().some((p) => /chrome/i.test(p))) started = performance.now();
+              if (started && performance.now() - started > 500) stop();
+            }, 50);
+            return () => {};
+          });
+          clearInterval(timer);
+          // A call that ended before the cancel says why here.
+          expect(asked, JSON.stringify(reply)).toBeGreaterThan(0);
+          expect(reply).toBeUndefined();
+          expect(left()).toEqual([]);
+          expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+        }
+      },
+      120_000,
     );
 
     test("a workspace call stopped mid-render leaves no engine, ffmpeg, MP4 or temp folder", async () => {

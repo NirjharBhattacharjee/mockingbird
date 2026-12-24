@@ -3,7 +3,9 @@ import { rmSync } from "node:fs";
 /**
  * Deletes a folder and everything in it. On Windows a folder something still
  * holds (an engine call, Chrome, git, a process working in it) fails with EBUSY
- * or EPERM until that lets go, so it's tried again for about five seconds. If
+ * or EPERM until that lets go, and one that something is still writing into with
+ * ENOTEMPTY, so it's tried again for about five seconds (`rm`'s own
+ * `maxRetries` does nothing in Bun). If
  * it's still held, the error names the processes that may be holding it.
  * (`packages/motion`'s `removeFile` does this for one file, async and silent.)
  */
@@ -18,7 +20,7 @@ export async function removeDir(
       return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EBUSY" && code !== "EPERM") throw error;
+      if (code !== "EBUSY" && code !== "EPERM" && code !== "ENOTEMPTY") throw error;
       if (attempt >= tries) {
         throw new Error(`Couldn't delete ${dir}: ${(error as Error).message}\n${holders(dir)}`);
       }

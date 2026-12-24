@@ -1,9 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownGroup } from "@mockingbird/audio/children";
 import { parseSrt } from "@mockingbird/captions";
-import { spawn } from "@mockingbird/motion/children";
+import { callSignal, spawn } from "@mockingbird/motion/children";
 import { noNetwork } from "@mockingbird/motion/sandbox";
+import { removeDir } from "@mockingbird/versions";
 import { clock } from "../clock.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { probe } from "../inspect/probe.ts";
@@ -62,11 +64,23 @@ export async function sandboxed(
     // Still running only if reading it failed.
     proc?.kill("SIGKILL");
     await proc?.exited;
-    // On Windows, Chrome's processes hold the profile for a moment after they're killed.
+    if (proc && ownGroup(callSignal())) await emptyGroup(proc.pid);
+    // A temp folder left behind mustn't fail the draw.
+    await removeDir(temp).catch(() => {});
+  }
+}
+
+/**
+ * Ends what's left in the runner's process group and waits until it's empty: its Chrome can
+ * outlive a cancelled runner and still use the profile (#940). Gives up after five seconds, so
+ * a process that won't die never holds the call. On Windows `spawn` has already ended the tree.
+ */
+async function emptyGroup(pid: number): Promise<void> {
+  for (const end = Date.now() + 5000; Date.now() < end; await Bun.sleep(20)) {
     try {
-      rmSync(temp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      process.kill(-pid, "SIGKILL");
     } catch {
-      // A temp folder left behind mustn't fail the draw.
+      return;
     }
   }
 }
