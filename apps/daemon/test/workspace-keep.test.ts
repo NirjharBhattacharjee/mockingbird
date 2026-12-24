@@ -106,10 +106,9 @@ test("the second thread's keep lists its own video alone, and the project gets b
   expect((await video(one.id)).canKeep).toBe(true);
 }, 20_000);
 
-test("the page is told what stays in a thread, what a keep leaves and which clip was made again", async () => {
-  const { at, headers, post, video, one, two } = await shots();
+test("the page is told what stays in a thread", async () => {
+  const { at, headers, post, one } = await shots();
   await post(`/api/threads/${one.id}/keep`, {});
-  await post(`/api/threads/${two.id}/keep`, {});
 
   // A big file made in a thread is named before a keep and a delete, a few of them at most (#1070).
   const stays = async (what: string) =>
@@ -128,6 +127,11 @@ test("the page is told what stays in a thread, what a keep leaves and which clip
     expect(files[0]).toEqual({ name: "videos/One/scene 40.blend", bytes: (5 << 20) + 40 });
     expect(more).toBe(35);
   }
+}, 20_000);
+
+test("the page is told what a keep leaves, and which clip was made again", async () => {
+  const { post, video, one, two } = await shots();
+  await post(`/api/threads/${two.id}/keep`, {});
 
   // The second thread's video, changed by a third, stays when the second keeps another (#1048).
   edit(film(one.dir, "Two"), [clip, clip]);
