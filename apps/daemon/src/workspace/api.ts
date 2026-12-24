@@ -17,7 +17,7 @@ import { adoptProjectAsync } from "./adopt.ts";
 import { type AgentsView, describe } from "./agents.ts";
 import { choices } from "./choices.ts";
 import { frame } from "./composed.ts";
-import { deleter } from "./delete.ts";
+import { deleter, stopFirst } from "./delete.ts";
 import type { Drafts } from "./draft.ts";
 import type { AskEngine } from "./engine.ts";
 import { files } from "./files.ts";
@@ -137,6 +137,10 @@ export function api(
     if (projectPath) {
       const { id } = findProject(projectPath[1] as string);
       const c = b as ProjectChange;
+      // Its threads leave the list with it, side chats too, and nothing would show an agent in one (#913).
+      if (c.archived === true) {
+        for (const t of ws.threads(id)) stopFirst(turns, t.id, "archiving this project");
+      }
       if (c.name !== undefined) {
         if (!str(c.name)) throw new Refuse(400, "Give the project a name.");
         ws.renameProject(id, plainText(c.name).trim());
@@ -217,6 +221,7 @@ export function api(
         return {};
       }
       const c = b as ThreadChange;
+      if (c.archived === true) stopFirst(turns, t.id, "settling this thread");
       if (c.agent !== undefined || c.model !== undefined || c.effort !== undefined) {
         if (turns.running(t.id)) {
           throw new Refuse(409, "Wait for the agent to finish before changing how it works.");

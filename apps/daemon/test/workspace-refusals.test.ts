@@ -33,6 +33,55 @@ const git = (dir: string, args: string[], stdin?: string) => {
   return r.stdout.toString().trim();
 };
 
+const ASKS: Script = () => [{ type: "question", id: "q", title: "Go on?", tool: "x", input: {} }];
+const WORKS: Script = () =>
+  Array.from({ length: 1000 }, (_, i) => ({ type: "text" as const, id: "t", delta: `${i} ` }));
+
+/** The server's state, and a thread's row in it. */
+async function live(o: { agents: Agent[] }) {
+  const s = await setup(o);
+  const headers = { authorization: `Bearer ${s.r.token}` };
+  const state = async () =>
+    (await (await fetch(`${s.base}/api/state`, { headers })).json()) as State;
+  const row = async (id: string) =>
+    (await state()).projects.flatMap((p) => p.threads).find((t) => t.id === id);
+  const project = (await state()).projects[0]?.id ?? "";
+  return { ...s, state, row, project };
+}
+
+for (const [what, agent] of [
+  ["waits on a question", () => scripted(ASKS)],
+  ["is working", () => scripted(WORKS, { delay: 10 })],
+] as const) {
+  test(`a thread whose agent ${what} isn't settled, nor its project archived (#913)`, async () => {
+    const { call, thread, row, state, project } = await live({ agents: [agent()] });
+    // A side chat holds its project as a thread in the list does.
+    const chat = (await call(`/api/projects/${project}/threads`, { side: true })).json
+      .thread as string;
+    for (const id of [thread, chat]) {
+      await call(`/api/threads/${id}/send`, { text: "go" });
+      const busy = what === "is working" ? "running" : "waiting";
+      await until(async () => (await row(id))?.[busy] === true);
+      expect(await call(`/api/threads/${id}`, { title: "Other", archived: true })).toEqual({
+        status: 409,
+        json: { error: "Stop the agent before settling this thread." },
+      });
+      // Refused before anything changed, the title sent with it included.
+      expect(await row(id)).toMatchObject({ title: "go", archived: false });
+      expect(await call(`/api/projects/${project}`, { name: "Other", archived: true })).toEqual({
+        status: 409,
+        json: { error: "Stop the agent before archiving this project." },
+      });
+      expect((await state()).projects[0]).toMatchObject({ name: "Film", archived: false });
+      // Stopped, it's settled like any other.
+      await call(`/api/threads/${id}/stop`, {});
+      await until(async () => (await row(id))?.running === false);
+      expect((await call(`/api/threads/${id}`, { archived: true })).status).toBe(200);
+    }
+    expect((await call(`/api/projects/${project}`, { archived: true })).status).toBe(200);
+  });
+}
+
 test("a version older than the latest 200 can be gone back to, and one of another project can't (#922)", async () => {
   const { call, thread, dir, file } = await setup();
   edit(file, [{ op: "trim", id: "c1", to: 3 }]);
