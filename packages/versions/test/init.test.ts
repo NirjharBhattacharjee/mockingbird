@@ -1,9 +1,9 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../src/git.ts";
-import { initProject, projectId, projectOf, saveNow } from "../src/index.ts";
+import { initProject, projectId, projectOf, saveNow, shared } from "../src/index.ts";
 
 /** A new project's own git settings, written to its config in one go (#570). */
 
@@ -79,4 +79,16 @@ test("a folder with its own git beside an edit doesn't stop the save, and isn't 
   writeFileSync(join(top, "a.css"), "a, again");
   expect(saveNow(top)).toBe("A style changed, A file added");
   expect(git(top, ["status", "--porcelain"]).out.trim()).toBe("");
+});
+
+test("on a drive with no inodes, only the shared folders themselves are refused (#1143)", () => {
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "mb-init-")));
+  dirs.push(home);
+  const desktop = join(home, "Desktop");
+  const film = join(desktop, "Film");
+  mkdirSync(film, { recursive: true });
+  // What some network drives say: every folder is inode 0.
+  const zero = ((path: string) =>
+    Object.assign(statSync(path, { bigint: true }), { ino: 0n })) as unknown as typeof statSync;
+  expect([shared(desktop, zero, home), shared(film, zero, home)]).toEqual([true, false]);
 });
