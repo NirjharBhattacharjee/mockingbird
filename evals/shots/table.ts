@@ -95,10 +95,15 @@ export function sheet(s: Store, shots = Object.keys(SHOTS)): string {
   const cell = (row: string, shot: string) => {
     const judged = JUDGES.flatMap((_, n) => s.judged(shot, n) ?? []);
     const [picture, clip] = [s.picture(row, shot), s.clip(row, shot)];
-    const image = existsSync(picture)
-      ? `<img src="${relative(s.out, picture)}" alt="${shot}, ${row}">`
-      : text(s.drawn(row, shot)?.why ?? "not drawn");
-    const link = existsSync(clip) ? `<a href="${relative(s.out, clip)}">${image}</a>` : image;
+    // By the saved result: an earlier try can have left its files.
+    const d = s.drawn(row, shot);
+    const has = row === "test" || !!d?.clip;
+    const image =
+      has && existsSync(picture)
+        ? `<img src="${relative(s.out, picture)}" alt="${shot}, ${row}">`
+        : text(d?.why ?? "not drawn");
+    const link =
+      has && existsSync(clip) ? `<a href="${relative(s.out, clip)}">${image}</a>` : image;
     const said = judged.map((j) => j.why[row]).filter((why) => why !== undefined);
     const score = scoreOf(judged, row)?.toFixed(1) ?? "";
     return `<td>${link}<p><b>${score}</b> ${said.map((why) => text(String(why))).join("<br>")}</p></td>`;

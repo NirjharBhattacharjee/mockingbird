@@ -11,7 +11,7 @@ import { claudeJudge, parse, shuffled } from "./judge.ts";
 import { pick } from "./pictures.ts";
 import { agreed, price, todo } from "./run.ts";
 import { promptFor, SHOTS } from "./shots.ts";
-import { type Drawn, store } from "./store.ts";
+import { type Drawn, save, store } from "./store.ts";
 import { report, sheet } from "./table.ts";
 
 /** What `eval:shots` counts and prints; `run.test.ts` runs it (#1025). */
@@ -157,6 +157,21 @@ test("a shot drawn again is judged again, and a result that can't be read is nam
   const file = join(dir, "again/after/s04.json");
   writeFileSync(file, "{");
   expect(() => s.drawn("after", "s04")).toThrow(file);
+});
+
+test("the contact sheet shows no picture of an earlier try once a shot has no clip", () => {
+  const s = store(join(dir, "sheet"));
+  for (const row of ["test", "after"]) {
+    save(s.clip(row, "s01"), "a clip");
+    save(s.picture(row, "s01"), "a picture");
+  }
+  s.saveDrawn("after", "s01", drawn);
+  expect(sheet(s, ["s01"])).toContain("after/s01.mp4");
+  s.saveDrawn("after", "s01", { ...drawn, clip: false, why: "it ran out of time" });
+  const page = sheet(s, ["s01"]);
+  expect(page).toContain("it ran out of time");
+  expect(page).not.toMatch(/after\/s01\.mp4|s01-after\.jpg/);
+  expect(page).toContain("s01-test.jpg");
 });
 
 test("a test can't make a real judge", () => {

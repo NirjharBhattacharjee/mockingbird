@@ -11,9 +11,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { box, boxEnv, boxed, closeRoot, openRoot } from "./box.ts";
+import { checkBox, SEES } from "./check.ts";
 import { startScript } from "./judge.ts";
 
 /** What a program in the box can reach (#1025). No agent runs here, only small programs. */
@@ -135,23 +136,12 @@ describe.skipIf(!existsSync("/usr/bin/sandbox-exec"))("the box", () => {
     const other = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 60000)"], {
       env: { ...process.env, SOME_API_KEY: key },
     });
-    // `sysctl` for a program's arguments and environment, as `ps -E` asks for them.
-    const read = `
-      const { dlopen, FFIType: { i32, u32, u64, ptr } } = require("bun:ffi");
-      const { symbols } = dlopen("/usr/lib/libSystem.B.dylib", {
-        sysctl: { args: [ptr, u32, ptr, ptr, ptr, u64], returns: i32 },
-      });
-      for (const what of [38, 49]) {
-        const bytes = Buffer.alloc(1 << 20);
-        const size = new BigUint64Array([BigInt(bytes.length)]);
-        symbols.sysctl(new Int32Array([1, what, Number(process.argv[1])]), 3, bytes, size, null, 0);
-        console.log(bytes.includes(process.argv[2]));
-      }`;
+    const read = `${SEES} console.log(sees(process.argv[1], process.argv[2]));`;
     try {
       const ask = [process.execPath, "-e", read, String(other.pid), key];
       const seen = () => Bun.spawnSync(ask).stdout.toString().trim();
-      await until(() => seen() === "true\ntrue");
-      await inBox(async () => expect(does(ask)).toBe("false\nfalse"));
+      await until(() => seen() === "true");
+      await inBox(async () => expect(does(ask)).toBe("false"));
     } finally {
       other.kill();
     }
@@ -202,4 +192,30 @@ describe.skipIf(!existsSync("/usr/bin/sandbox-exec"))("the box", () => {
       expect(text).not.toContain("made-up-token");
     });
   }, 30_000);
+
+  test("a run's own check of the box finds each rule that's missing, and leaves nothing", () => {
+    const rules = readFileSync(join(import.meta.dir, "box.sb"), "utf8");
+    const left = () => readdirSync(homedir()).filter((n) => n.startsWith(".mb-shots-check-"));
+    const before = left();
+    expect(() => checkBox()).not.toThrow();
+    for (const [rule, why] of [
+      ["(deny file-write*)\n", "can write beside its folder"],
+      ['(subpath "/Users")', "can read the home folder"],
+      ["(deny process-info*)", "can read another program's environment"],
+      ['(deny file-read-data file-write* file-ioctl (subpath "/dev"))', "can ask for a terminal"],
+      ['(allow file-read-data (literal (param "OURS")))', "can't tell which programs run in it"],
+      ["(version 1)", "a small program doesn't run in it"],
+    ] as const) {
+      expect(rules.split(rule).length).toBe(2);
+      let said = "nothing";
+      try {
+        checkBox(rules.replace(rule, ""));
+      } catch (e) {
+        said = (e as Error).message;
+      }
+      expect(said).toContain(why);
+      expect(said).not.toContain("mb-check-");
+    }
+    expect(left()).toEqual(before);
+  }, 60_000);
 });

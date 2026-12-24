@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { workspaceCommand } from "../conversation.ts";
 import { box, boxEnv, clearOnStop, closeRoot, ENGINE, engineIn, openRoot } from "./box.ts";
+import { checkBox } from "./check.ts";
 import { pinned } from "./draw.ts";
 import { claudeJudge } from "./judge.ts";
 import { frames } from "./pictures.ts";
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
     "Every permission question gets a yes. The agent keeps to a temporary folder; the network is open.",
   );
   if (!process.stdin.isTTY) throw new Error("It asks before it starts, so it needs a terminal.");
+  checkBox();
   forgetTyped();
   if (!agreed(prompt("Start? Type yes:"))) {
     console.log("Nothing was started.");

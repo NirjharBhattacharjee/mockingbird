@@ -63,15 +63,18 @@ const ALONE = `use POSIX (); POSIX::setsid(); die "It still has a terminal.\\n" 
 /**
  * What goes in front of a command to run it in the box. `root`, from `openRoot`, is the one
  * folder it may write to. `reads` are the places it needs that it otherwise
- * can't read, such as those in the home folder.
+ * can't read, such as those in the home folder. `rules` are `box.sb`'s.
  */
-export function box(root: string, reads: string[] = []): string[] {
+export function box(
+  root: string,
+  reads: string[] = [],
+  rules = readFileSync(join(import.meta.dir, "box.sb"), "utf8"),
+): string[] {
   if (process.platform !== "darwin") throw new Error("eval:shots runs on a Mac only.");
   const found = reads
     .filter((path) => existsSync(path))
     .flatMap((path) => [path, realpathSync(path)]);
   const lets = [...new Set(found)].map((path) => `(subpath ${JSON.stringify(path)})`);
-  const rules = readFileSync(join(import.meta.dir, "box.sb"), "utf8");
   const files = kept(root);
   const allow = lets.length ? `(allow file-read-data\n  ${lets.join("\n  ")})` : "";
   writeFileSync(
@@ -157,7 +160,9 @@ export function endBox(root: string): void {
     }
     Bun.sleepSync(5);
   }
-  throw new Error(`These programs of the run wouldn't end: ${boxed(root).join(", ")}`);
+  throw new Error(
+    `These programs of the run wouldn't end: ${boxed(root).join(", ")}. Its folder is still there: ${dirname(root)}`,
+  );
 }
 
 /** The folders in use now, so Ctrl+C can clear them. */

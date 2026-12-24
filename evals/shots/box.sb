@@ -16,6 +16,7 @@
   (subpath "/Users")
   (subpath "/Volumes")
   (subpath "/private/tmp")
+  (subpath "/private/var/tmp")
   (subpath "/private/var/folders")
   (subpath "/Library/Keychains"))
 (allow file-read-data
@@ -38,6 +39,12 @@
   (literal "/dev/urandom")
   (literal "/dev/dtracehelper")
   (subpath "/dev/fd"))
+
+; Nor a keyboard, mouse or other input device. The GPU's stay.
+(deny iokit-open
+  (iokit-user-client-class "IOHIDLibUserClient")
+  (iokit-user-client-class "IOHIDEventServiceUserClient")
+  (iokit-user-client-class "IOHIDParamUserClient"))
 
 ; Other programs: their arguments, environment and memory are their own. macOS wants both of the
 ; first two for that, and the second with no target.

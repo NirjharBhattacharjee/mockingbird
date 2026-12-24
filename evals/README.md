@@ -183,7 +183,8 @@ finished video it gets "You choose" too, up to five times, counted as a
 question. If all it ever makes is a draft, the draft is judged.
 
 The agent, and each judge, works in a macOS sandbox (`shots/box.sb`), so this
-is Mac only:
+is Mac only. Before it asks for a yes, the command checks that the sandbox
+holds on this version of macOS, and stops if it doesn't. In it:
 
 - It writes to the run's own temporary folder and to what the Metal and clang
   compilers keep, nowhere else.
