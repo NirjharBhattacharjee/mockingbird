@@ -71,7 +71,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
   async function threadVideo(t: WorkspaceThread, shownMost = SHOWN): Promise<ThreadVideo> {
     const enc = encodeURIComponent;
     const project = ctx.ws.project(t.projectId)?.dir;
-    // Everything git is asked, in one go with one time limit (#1092). What it said is kept once
+    // Everything git is asked, in one go, each run with a time limit (#1092). What it said is kept once
     // it's all in: given up on halfway, a version's changes would be kept as none.
     const { past, words } = reading(t.dir, () => {
       const past = history(t.id, t.dir, project, shownMost + 1);

@@ -71,7 +71,7 @@ test("a hanging git: the video says so in time, the rest works, and it's read ag
   const { id, dir, video } = await thread();
   // Real git, stuck in a program it runs and waits for.
   const hook = join(root, "hook.sh");
-  writeFileSync(hook, "#!/bin/sh\nsleep 12\n");
+  writeFileSync(hook, "#!/bin/sh\nsleep 16\n");
   chmodSync(hook, 0o755);
   git(dir, ["config", "core.fsmonitor", hook.replaceAll("\\", "/")]);
   const first = await video();
@@ -92,26 +92,41 @@ test("a hanging git: the video says so in time, the rest works, and it's read ag
   ).toHaveLength(1);
   git(dir, ["config", "--unset", "core.fsmonitor"]);
   await recovers(video);
-}, 40_000);
+}, 60_000);
 
 // A git of its own on the PATH, which Windows would need a program for.
-describe.skipIf(process.platform === "win32")("git that hangs partway", () => {
-  test("a version's changes aren't kept as none", async () => {
-    const { video } = await thread();
-    const bin = join(root, "bin");
+describe.skipIf(process.platform === "win32")("a stand-in git", () => {
+  /** `git` runs this line before the real one, for as long as it's in use. */
+  function standIn(name: string, first: string) {
+    const bin = join(root, name);
     mkdirSync(bin);
-    writeFileSync(
-      join(bin, "git"),
-      `#!/bin/sh\ncase "$*" in *cat-file*) sleep 8;; *) exec "${Bun.which("git")}" "$@";; esac\n`,
-      { mode: 0o755 },
-    );
+    writeFileSync(join(bin, "git"), `#!/bin/sh\n${first}\nexec "${Bun.which("git")}" "$@"\n`, {
+      mode: 0o755,
+    });
     const path = process.env.PATH;
     process.env.PATH = `${bin}:${path}`;
-    try {
+    return {
+      [Symbol.dispose]() {
+        process.env.PATH = path;
+      },
+    };
+  }
+
+  test("one that hangs partway: a version's changes aren't kept as none", async () => {
+    const { video } = await thread();
+    {
+      using _ = standIn("hangs", 'case "$*" in *cat-file*) sleep 14; exit 1;; esac');
       expect((await video()).status).toBe(503);
-    } finally {
-      process.env.PATH = path;
     }
     await recovers(video);
-  }, 40_000);
+  }, 60_000);
+
+  test("one that's slow and finishes is waited for, longer than one run may take", async () => {
+    const { video } = await thread();
+    using _ = standIn("slow", "sleep 1");
+    const { status, ms, body } = await video();
+    expect(status).toBe(200);
+    expect(ms).toBeGreaterThan(LIMIT_MS);
+    expect(body.versions[0]?.changes[0]?.text).toStartWith("Clip 1 added");
+  }, 60_000);
 });

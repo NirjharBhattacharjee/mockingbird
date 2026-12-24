@@ -50,8 +50,11 @@ export function state(dir: string): string | undefined {
   return r.ok && r.out.includes("# branch.oid ") ? r.out : undefined;
 }
 
-/** How long one answer's git runs may take together: the server answers nobody else meanwhile. */
-export const LIMIT_MS = 5000;
+/**
+ * How long one git run may take when a page asks: the server answers nobody else meanwhile. It's
+ * for each run, not the whole answer, so a git that's slow but keeps finishing still gets there.
+ */
+export const LIMIT_MS = 10_000;
 /** How long a thread's versions are left alone after that, so a git that hangs can't take every turn. */
 export const REST_MS = 30_000;
 const SLOW =
@@ -61,9 +64,9 @@ const SLOW =
 const resting = new Map<string, number>();
 
 /**
- * Reads the versions of the thread at `dir` for a page, within `LIMIT_MS`. When git takes longer,
- * the page is told so, and so is each ask in the next `REST_MS`, at once and without git (#1092).
- * The one after that reads afresh.
+ * Reads the versions of the thread at `dir` for a page, with `LIMIT_MS` for each git run. When one
+ * takes longer, the page is told so, and so is each ask in the next `REST_MS`, at once and without
+ * git (#1092). The one after that reads afresh.
  */
 export function reading<T>(dir: string, read: () => T): T {
   if (Date.now() < (resting.get(dir) ?? 0)) throw new Refuse(503, SLOW);

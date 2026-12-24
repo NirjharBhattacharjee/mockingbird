@@ -17,6 +17,15 @@ beforeAll(() => {
   saveVersion(project);
 });
 
+test("runs that each finish in time get to an answer, however long they take together", () => {
+  using _ = stuck(0.7);
+  const from = performance.now();
+  expect(within(2500, () => [status(), status(), status(), status()].every((r) => r.ok))).toBe(
+    true,
+  );
+  expect(performance.now() - from).toBeGreaterThan(2500);
+}, 20_000);
+
 /** Real git, stuck: `status` runs this hook and waits for it. */
 function stuck(seconds: number) {
   const hook = join(root, "hook.sh");
@@ -64,7 +73,7 @@ test("a save has no limit, and a slow run is logged without a path or a note", (
   const log = spyOn(console, "error").mockImplementation(() => {});
   try {
     edit(file, [{ op: "trim", id: "c1", to: 1 }]);
-    expect(saveVersion(project, "My secret note")).toBe("My secret note");
+    expect(saveVersion(project, "--my-secret-note")).toBe("--my-secret-note");
     const said = log.mock.calls.map((c) => String(c[0])).join("\n");
     expect(said).toMatch(/git commit -q --no-verify -m … -m … took \d+\.\d s/);
     // The note's lines start with a dash, as an option does.
@@ -72,7 +81,7 @@ test("a save has no limit, and a slow run is logged without a path or a note", (
   } finally {
     log.mockRestore();
   }
-  expect(walk(project)[0]?.title).toBe("My secret note");
+  expect(walk(project)[0]?.title).toBe("--my-secret-note");
 }, 60_000);
 
 // A git of its own on the PATH, which Windows would need a program for.
