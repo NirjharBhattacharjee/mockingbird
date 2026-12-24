@@ -1,8 +1,8 @@
 import type { Changed, VersionInfo } from "@mockingbird/wire";
 import { ChevronRight, History } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { ago, echoes, markOf } from "@/lib/video";
+import { AGAIN_MS, ago, echoes, markOf } from "@/lib/video";
 import { Button } from "../ui/button";
 import { Badge } from "./badge";
 import { Wipe } from "./compare";
@@ -80,7 +80,14 @@ export function Large(props: { change: Changed; words?: boolean }) {
   const { before, after, text } = props.change;
   const [failed, setFailed] = useState<string[]>([]);
   const ok = (s?: string) => (s && !failed.includes(s) ? s : undefined);
-  const fail = (s: string) => setFailed((f) => [...f, s]);
+  // Asked for once more, since git may only have been slow (#1092).
+  const tried = useRef(new Set<string>());
+  const fail = (s: string) => {
+    setFailed((f) => [...f, s]);
+    if (tried.current.has(s)) return;
+    tried.current.add(s);
+    setTimeout(() => setFailed((f) => f.filter((o) => o !== s)), AGAIN_MS);
+  };
   const one = ok(after) ?? ok(before);
   return (
     <div className="grid gap-1.5">

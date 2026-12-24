@@ -3,6 +3,7 @@ export { kept, ownCopySteps, putThreadsBack } from "./copy.ts";
 export {
   asSaved,
   changes,
+  git,
   plainText,
   projectId,
   projectIdSteps,
@@ -25,7 +26,7 @@ export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
 export { removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";
-export { repoKey, runAsync, runInRepo, runSync, type Steps } from "./steps.ts";
+export { repoKey, runAsync, runInRepo, runSync, type Steps, TooSlow, within } from "./steps.ts";
 export {
   libraryFolders,
   linkLibrary,

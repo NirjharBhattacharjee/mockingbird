@@ -41,7 +41,9 @@ export function VideoPanel(props: { state: VideoState; className?: string }) {
             className="col-span-full flex items-center gap-2 text-sm text-muted-foreground"
           >
             <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
-            <p className="min-w-0 flex-1">{video ? "Couldn't update the video." : error}</p>
+            <p className="min-w-0 flex-1">
+              {video ? `Couldn't update the video. ${error}` : error}
+            </p>
             <Button variant="outline" size="sm" onClick={props.state.reload}>
               <RotateCw /> Try again
             </Button>

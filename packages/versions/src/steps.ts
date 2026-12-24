@@ -46,11 +46,83 @@ const result = (code: number | null, out: Buffer, err: string): Run => ({
  */
 const retry = (run: Run, tries: number) => !run.ok && run.err.includes("index.lock") && tries < 20;
 
+/** A git run took longer than `within` gives it, or wasn't started after one that did. It says nothing about the folder. */
+export class TooSlow extends Error {
+  constructor() {
+    super("mockingbird took too long to read the versions there.");
+  }
+}
+
+/** How long `within` gives each run, and whether one was given up on. One thread, so one is enough. */
+let limit: { ms: number; late: boolean } | undefined;
+
+/**
+ * Runs `read` with `ms` for each of its synchronous git runs (#1092): one still going then is
+ * ended, and none after it is started. There's no limit on them together, so a slow git that
+ * keeps finishing gets to an answer. Throws `TooSlow` if one was ended, even when something in
+ * `read` caught it, so half an answer never gets out. Only for reading, since a save ended
+ * halfway can leave a lock behind, and only for what's done when it returns, not a promise.
+ */
+export function within<T>(ms: number, read: () => T): T {
+  if (limit) return read(); // the outer one's limit holds
+  const mine = { ms, late: false };
+  limit = mine;
+  try {
+    const got = read();
+    if (!mine.late) return got;
+  } catch (error) {
+    if (!mine.late) throw error;
+  } finally {
+    limit = undefined;
+  }
+  throw new TooSlow();
+}
+
+/** A run this long is logged: nobody is answered while it goes. */
+const SLOW_MS = 2000;
+
+/** A command for the log: its options, what it does and versions' ids, but no path, name or note. */
+const loggable = (args: string[]) => {
+  const verb = args.findIndex((a) => !a.startsWith("-"));
+  return args
+    .map((a, i) => {
+      const plain = i === verb || /^(--?[\w-]+(=[\w%-]*)?|[0-9a-f]{40})$/.test(a);
+      // What follows `-m` is a note, though it may look like an option.
+      return plain && args[i - 1] !== "-m" ? a : "…";
+    })
+    .join(" ");
+};
+
+/** One run of `cmd`, ended when it takes longer than `within` gives it. */
+function once(cmd: Cmd): Run {
+  const stdin = cmd.stdin === undefined ? "ignore" : Buffer.from(cmd.stdin);
+  const from = performance.now();
+  const late = (): never => {
+    if (limit) limit.late = true;
+    throw new TooSlow();
+  };
+  if (limit?.late) return late();
+  const r = Bun.spawnSync(argv(cmd), {
+    stdin,
+    // No lock is taken just to save git time later, so ending the run leaves none.
+    ...(limit && {
+      timeout: limit.ms,
+      killSignal: "SIGKILL",
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+    }),
+  });
+  const ended = !!limit && !!r.exitedDueToTimeout;
+  const took = performance.now() - from;
+  if (ended || took > SLOW_MS) {
+    const how = ended ? "was given up on after" : "took";
+    console.error(`mockingbird: git ${loggable(cmd.args)} ${how} ${(took / 1000).toFixed(1)} s`);
+  }
+  return ended ? late() : result(r.exitCode, r.stdout, r.stderr.toString());
+}
+
 export function exec(cmd: Cmd): Run {
   for (let tries = 0; ; tries++) {
-    const stdin = cmd.stdin === undefined ? "ignore" : Buffer.from(cmd.stdin);
-    const r = Bun.spawnSync(argv(cmd), { stdin });
-    const run = result(r.exitCode, r.stdout, r.stderr.toString());
+    const run = once(cmd);
     if (!retry(run, tries)) return run;
     Bun.sleepSync(100);
   }
