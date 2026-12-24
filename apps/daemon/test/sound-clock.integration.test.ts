@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadAudio, ON_CLOCK } from "@mockingbird/audio";
+import { loadAudio, onClock } from "@mockingbird/audio";
 import { normalizeScreen } from "@mockingbird/video";
 import { measureAudio } from "../src/inspect/measure-audio.ts";
 import { findPauses } from "../src/inspect/pauses.ts";
@@ -219,7 +219,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const raw = (filter: string) =>
         ffmpeg("-i", at("wobble.mkv"), "-af", filter, "-f", "s16le", "-").toString("latin1");
       // Only silence at the very start, for a first frame that's off.
-      const [plain, clocked] = [raw("anull"), raw(ON_CLOCK)];
+      const [plain, clocked] = [raw("anull"), raw(onClock())];
       expect(clocked.length - plain.length).toBeLessThan(0.02 * 48000 * 2);
       expect(clocked.endsWith(plain.slice(2048))).toBe(true);
     });

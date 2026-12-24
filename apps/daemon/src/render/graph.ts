@@ -1,4 +1,4 @@
-import { ON_CLOCK, TRACK, tempo } from "@mockingbird/audio";
+import { onClock, TRACK, tempo } from "@mockingbird/audio";
 import type { Cue } from "@mockingbird/captions";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import type { Ctx, Effect } from "../effects/catalog.ts";
@@ -27,7 +27,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
       : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
-  return `[${i}:${TRACK}]${ON_CLOCK},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
+  return `[${i}:${TRACK}]${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
 }
 
 /** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */

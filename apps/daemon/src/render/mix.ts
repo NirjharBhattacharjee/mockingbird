@@ -1,4 +1,4 @@
-import { ON_CLOCK, TRACK } from "@mockingbird/audio";
+import { onClock, TRACK } from "@mockingbird/audio";
 import { num } from "./camera.ts";
 // The sound mixed under a cut's speech.
 import { type Duck, duckFilter } from "./duck.ts";
@@ -47,7 +47,7 @@ export function mixGraph(
     const from = `[${first + i}:${TRACK}]`;
     const read = loop
       ? from
-      : `${from}asplit[o${i}][f${i}];[o${i}]atrim=end=0[n${i}];[f${i}]${ON_CLOCK}[t${i}];[n${i}][t${i}]concat=n=2:v=0:a=1,`;
+      : `${from}asplit[o${i}][f${i}];[o${i}]atrim=end=0[n${i}];[f${i}]${onClock(`m${i}`)}[t${i}];[n${i}][t${i}]concat=n=2:v=0:a=1,`;
     // A looped sound plays to the end of the video; any other plays once.
     const trim = loop ? `atrim=duration=${num(Math.max(0, length - at))},` : "";
     const placed = `${read}${seek}${trim}adelay=${Math.round(at * 1000)}:all=1,volume=${volume}`;

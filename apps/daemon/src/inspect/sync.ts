@@ -5,7 +5,7 @@
  * exact one, well inside a frame.
  */
 
-import { ON_CLOCK, TRACK } from "@mockingbird/audio";
+import { onClock, soundInput, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** Envelope hop, in seconds: 10 ms. */
@@ -20,25 +20,15 @@ async function samples(
   from: number,
   seconds: number,
 ): Promise<Float32Array> {
+  const { input, cut, after } = await soundInput(path, { from, to: from + seconds });
   const proc = spawn(
     [
-      ...[
-        "ffmpeg",
-        "-nostdin",
-        "-v",
-        "error",
-        "-ss",
-        String(from),
-        "-t",
-        String(seconds),
-        "-i",
-        path,
-      ],
+      ...["ffmpeg", "-nostdin", "-v", "error", ...input],
       ...[
         "-map",
         `0:${TRACK}`,
         "-af",
-        ON_CLOCK,
+        `${cut}aresample=${rate},aformat=channel_layouts=mono,${onClock()}`,
         "-ac",
         "1",
         "-ar",
@@ -47,6 +37,7 @@ async function samples(
         "f32le",
         "-",
       ],
+      ...after,
     ],
     { stderr: "pipe" },
   );

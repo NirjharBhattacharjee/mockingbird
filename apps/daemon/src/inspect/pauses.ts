@@ -7,7 +7,7 @@
  * video's cuts come from the `scenes` tool.
  */
 
-import { ON_CLOCK, TRACK } from "@mockingbird/audio";
+import { onClock, soundInput, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** A pause, in seconds of the source, rounded to hundredths as the scripts printed. */
@@ -119,21 +119,20 @@ export async function findPauses(
     shortest = 0.25,
   }: { from?: number; to?: number; noise?: number; shortest?: number } = {},
 ): Promise<Pause[]> {
+  const { input, cut, after } = await soundInput(path, { from, to });
   const { err } = await run(
     [
-      ...["ffmpeg", "-hide_banner", "-nostats", "-nostdin", "-ss", String(from)],
-      ...(to === undefined ? [] : ["-to", String(to)]),
+      ...["ffmpeg", "-hide_banner", "-nostats", "-nostdin", ...input],
       ...[
-        "-i",
-        path,
         "-map",
         `0:${TRACK}`,
         "-af",
-        `${ON_CLOCK},silencedetect=noise=${noise}dB:d=${shortest}`,
+        `${cut}${onClock()},silencedetect=noise=${noise}dB:d=${shortest}`,
         "-f",
         "null",
         "-",
       ],
+      ...after,
     ],
     `ffmpeg couldn't read the sound in ${path}`,
   );

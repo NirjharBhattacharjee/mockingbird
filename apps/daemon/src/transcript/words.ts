@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { loadAudio, ON_CLOCK, type PcmAudio, TRACK } from "@mockingbird/audio";
+import { loadAudio, onClock, type PcmAudio, soundInput, TRACK } from "@mockingbird/audio";
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
@@ -119,20 +119,20 @@ export async function silences(
   { from, to }: Span,
   noise = DEFAULT_SILENCE_DB,
 ): Promise<Span[]> {
+  const { input, cut, after } = await soundInput(source, { from, to });
   const proc = spawn(
     [
-      ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(to - from)],
+      ...["ffmpeg", "-nostdin", "-nostats", ...input],
       ...[
-        "-i",
-        source,
         "-map",
         `0:${TRACK}`,
         "-af",
-        `${ON_CLOCK},silencedetect=n=${noise}dB:d=0.08`,
+        `${cut}${onClock()},silencedetect=n=${noise}dB:d=0.08`,
         "-f",
         "null",
         "-",
       ],
+      ...after,
     ],
     { stderr: "pipe" },
   );

@@ -9,14 +9,97 @@ export const TRACK = "a:0";
 /**
  * The filters that put a track's sound at its own times, from 0: silence
  * before sound that starts late, and in a gap of more than 20 ms, where ffmpeg
- * would close it up and move what follows early (#879).
+ * would close it up and move what follows early (#879). `label` tells one use
+ * from another in the same graph.
  *
  * aresample's async mode alone also drops sound where timestamps overlap: ones
  * that wobbled by 12 ms lost 500 pieces in five minutes. So asetpts first runs
  * each frame on from where the last one ended, kept in ld(0), unless there's a
  * gap, and aresample only ever fills.
+ *
+ * It holds the silence it adds in memory, 4.3 GB for an hour. So a silent
+ * sample is put into a gap every second, and it fills a second at a time:
+ * the sound's own first sample, silenced and repeated, dropped by aselect
+ * wherever there's sound.
  */
-// ponytail: the silence is held in memory while it's added, 70 MB a minute of gap in 48 kHz stereo. Cut the stretch at its gaps if hour-long ones turn up.
-export const ON_CLOCK =
-  "asetpts='st(0,if(N,if(gt(PTS-ld(0),0.02/TB),PTS,ld(0)),PTS)+S/SR/TB)-S/SR/TB'," +
-  "aresample=async=1:min_hard_comp=0.01:first_pts=0";
+export const onClock = (label: number | string = "") => {
+  const [s, m] = [`[sound${label}]`, `[mark${label}]`];
+  return [
+    `asetpts='st(0,if(N,if(gt(PTS-ld(0),0.02/TB),PTS,ld(0)),PTS)+S/SR/TB)-S/SR/TB',asplit${s}${m}`,
+    `${m}atrim=end_sample=1,volume=0,aloop=loop=-1:size=1,asetpts=N/TB[every${label}]`,
+    // ainterleave gives microseconds, whatever time base it says it has.
+    `${s}[every${label}]ainterleave=duration=first,asetpts=round(PTS/1000000/TB),` +
+      "aselect='if(gt(samples_n,1),1+0*st(0,pts+samples_n),gt(pts,ld(0)+0.02/TB))'," +
+      "aresample=async=1:min_hard_comp=0.01:first_pts=0",
+  ].join(";");
+};
+
+type Probed = {
+  format?: { format_name?: string; start_time?: string };
+  streams?: {
+    codec_type?: string;
+    start_time?: string;
+    disposition?: { attached_pic?: number };
+  }[];
+};
+
+/** When a file's picture starts, in seconds of the file, and whether ffmpeg would lose when its sound does. */
+async function starts(path: string): Promise<{ picture: number; late: boolean }> {
+  try {
+    const proc = Bun.spawn(
+      [
+        ...["ffprobe", "-v", "error", "-show_entries"],
+        "format=format_name,start_time:stream=codec_type,start_time:stream_disposition=attached_pic",
+        ...["-of", "json", path],
+      ],
+      { stdin: "ignore", stderr: "ignore" },
+    );
+    const { format, streams = [] } = (await new Response(proc.stdout).json()) as Probed;
+    const zero = Number(format?.start_time) || 0;
+    const start = (type: string) => {
+      const found = streams.find((s) => s.codec_type === type && !s.disposition?.attached_pic);
+      return Number(found?.start_time) - zero || 0;
+    };
+    return {
+      picture: start("video"),
+      late: start("audio") > 0 && !/mov|matroska/.test(format?.format_name ?? ""),
+    };
+  } catch {
+    // Without ffprobe, or for a file it can't read, ffmpeg says what's wrong.
+    return { picture: 0, late: false };
+  }
+}
+
+/**
+ * ffmpeg's arguments to read `path`'s sound from `from` to `to` seconds: the
+ * `input`, the filters that `cut` it to start there, before `onClock`, and an
+ * output to put `after` the others.
+ *
+ * A seek to before the picture starts goes to its first frame, past the sound
+ * ahead of it, so that's read from the start and cut. And in an MPEG-TS,
+ * ffmpeg counts from the first stream it was asked for, so sound that starts
+ * after the picture would be early: the other streams are asked for too, and
+ * thrown away undecoded.
+ */
+export async function soundInput(
+  path: string,
+  { from = 0, to }: { from?: number; to?: number } = {},
+): Promise<{ input: string[]; cut: string; after: string[] }> {
+  const { picture, late } = await starts(path);
+  const seek = from > 0 && picture <= from;
+  const start = seek ? 0 : from;
+  // -to counts from where sound that starts late does, so its end is cut here.
+  const trim = [
+    ...(start ? [`start=${start}`] : []),
+    ...(to === undefined ? [] : [`end=${to - from + start}`]),
+  ].join(":");
+  return {
+    input: [
+      ...(seek ? ["-ss", String(from)] : []),
+      ...(to === undefined ? [] : ["-to", String(to)]),
+      ...["-i", path],
+    ],
+    cut: `${trim && `atrim=${trim},`}${start ? `asetpts=PTS-${start}/TB,` : ""}`,
+    after: late ? ["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "null", "-"] : [],
+  };
+}

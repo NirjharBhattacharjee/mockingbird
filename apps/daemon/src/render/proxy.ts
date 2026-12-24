@@ -38,10 +38,10 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
     const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
     const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(path);
+    // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
+    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0);
     const key = createHash("sha256")
-      .update(
-        JSON.stringify([p.grid ? (held === undefined ? 1 : 3) : 2, path, size, mtimeMs, from, to]),
-      )
+      .update(JSON.stringify([kind, path, size, mtimeMs, from, to]))
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);

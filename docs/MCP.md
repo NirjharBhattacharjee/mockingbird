@@ -366,6 +366,8 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
   played once, so a word's time is where the picture has it. Gaps of 20 ms or
   less are closed up. Nothing is ever cut to make timestamps fit. Where the
   sound starts first, a clip from before the picture holds its first frame.
+  `audio_stats` leaves a second or more with no sound at all out of the noise
+  floor and the level between phrases.
 
 ## Motion graphics
 

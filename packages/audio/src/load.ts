@@ -1,5 +1,5 @@
 import { killOnAbort, ownGroup } from "./children.ts";
-import { ON_CLOCK, TRACK } from "./track.ts";
+import { onClock, soundInput, TRACK } from "./track.ts";
 import { type PcmAudio, readWavFile, WavFormatError } from "./wav.ts";
 
 export class AudioDecodeError extends Error {
@@ -21,16 +21,21 @@ export async function decodeWithFfmpeg(
   { ffmpeg = "ffmpeg", sampleRate = 16000, from, to, signal }: DecodeOptions = {},
 ): Promise<PcmAudio> {
   signal?.throwIfAborted();
+  const { input, cut, after } = await soundInput(path, { from, to });
+  signal?.throwIfAborted();
   let proc: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>;
   try {
     proc = Bun.spawn(
       [
         ffmpeg,
         ...["-nostdin", "-hide_banner", "-loglevel", "error"],
-        ...(from ? ["-ss", String(from)] : []),
-        ...(to !== undefined ? ["-to", String(to)] : []),
-        ...["-i", path, "-map", `0:${TRACK}`, "-af", ON_CLOCK],
+        ...[...input, "-map", `0:${TRACK}`],
+        // In mono at its own rate before the silence is added, which then costs less.
+        // In 16-bit: ffmpeg mixes stereo down 3 dB louder in floating point.
+        "-af",
+        `${cut}aresample=${sampleRate},aformat=sample_fmts=s16:channel_layouts=mono,${onClock()}`,
         ...["-f", "s16le", "-acodec", "pcm_s16le", "-ac", "1", "-ar", String(sampleRate), "-"],
+        ...after,
       ],
       { stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: ownGroup(signal) },
     );

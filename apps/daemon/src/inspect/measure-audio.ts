@@ -1,4 +1,4 @@
-import { ON_CLOCK, type PcmAudio, TRACK } from "@mockingbird/audio";
+import { onClock, type PcmAudio, soundInput, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 const SAMPLE_RATE = 16000;
@@ -17,17 +17,17 @@ export async function measureAudio(
   from?: number,
   to?: number,
 ): Promise<{ levels: Levels; audio: PcmAudio }> {
+  const { input, cut, after } = await soundInput(path, { from, to });
   const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats"],
-      ...(from ? ["-ss", String(from)] : []),
-      ...(to !== undefined ? ["-to", String(to)] : []),
-      ...["-i", path],
+      ...input,
       "-filter_complex",
       // aresample before aformat: aformat alone (no aresample in front) downmixes to mono 3 dB louder than -ac 1 after -ss.
-      `[0:${TRACK}]asplit[m][d];[m]ebur128=peak=sample+true:framelog=quiet[o];[d]${ON_CLOCK},aresample=${SAMPLE_RATE},aformat=sample_fmts=s16:channel_layouts=mono[p]`,
+      `[0:${TRACK}]${cut}asplit[m][d];[m]ebur128=peak=sample+true:framelog=quiet[o];[d]aresample=${SAMPLE_RATE},aformat=sample_fmts=s16:channel_layouts=mono,${onClock()}[p]`,
       ...["-map", "[o]", "-f", "null", "-"],
       ...["-map", "[p]", "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"],
+      ...after,
     ],
     { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
   );
