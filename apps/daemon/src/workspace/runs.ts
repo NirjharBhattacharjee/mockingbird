@@ -238,9 +238,6 @@ export function runs(ctx: Context) {
       // Saved before the thread is busy: a save that fails leaves it free (#923), and the message
       // last, so what's left of one isn't a message no agent got. Nothing here waits, so of two
       // sends at once only one gets past the check above.
-      if (n === 1 && UNNAMED.test(row.title)) {
-        ws.changeThread(row.id, { title: titleOf(turn.text) || row.title });
-      }
       ws.touchThread(row.id);
       put(row.id, {
         id: `${n}/user`,
@@ -250,6 +247,14 @@ export function runs(ctx: Context) {
         ...(turn.files?.length && { files: turn.files }),
       });
       l.turn = t;
+      if (n === 1 && UNNAMED.test(row.title)) {
+        try {
+          ws.changeThread(row.id, { title: titleOf(turn.text) || row.title });
+        } catch (error) {
+          // The message is in, so its agent still starts; only the name is missing.
+          console.error(`mockingbird: a thread wasn't named: ${(error as Error).message}`);
+        }
+      }
       ctx.changed();
       play(row, l, t, turn)
         .catch((error) => console.error(`mockingbird: a turn's end wasn't saved: ${error}`))
