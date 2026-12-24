@@ -387,3 +387,36 @@ test("a video that's gone from the project is told apart from one it has another
     ...{ canKeep: true, current: false, left: ["videos/A"], gone: ["videos/New"] },
   });
 });
+
+test("two threads' own renders under one name, in the same words, are told apart", () => {
+  const { dir, one, two } = project();
+  const start = versions(dir)[0]?.id ?? "";
+  for (const [t, text] of [
+    [one, "one's"],
+    [two, "two's"],
+  ] as const) {
+    render(t, "A", text);
+    edit(fileOf(t, "A"), [insert("title.mp4")]);
+    saveVersion(t);
+  }
+  expect(keeping(two).keeping.replaces).toBeUndefined();
+  keep(two, "Two");
+  expect(keeping(one).keeping.replaces?.title).toBe("Kept: Two");
+  keep(one, "One");
+  expect(drawn(dir, "A")).toEqual(["one's"]);
+  // Its own earlier render there is nobody else's: no warning, kept again and gone back to.
+  render(
+    one,
+    "A",
+    "one's second",
+    (load(fileOf(one, "A")).project.inserts[0] as { path: string }).path,
+  );
+  expect(keeping(one).keeping.replaces).toBeUndefined();
+  const first = versions(dir)[0]?.id ?? "";
+  keep(one, "Second");
+  goBack(dir, first);
+  expect(keeping(one).keeping).toMatchObject({ canKeep: true });
+  expect(keeping(one).keeping.replaces).toBeUndefined();
+  goBack(dir, start);
+  expect(keeping(one).keeping.replaces).toBeUndefined();
+});

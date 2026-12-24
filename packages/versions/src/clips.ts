@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { same } from "./bytes.ts";
 import { must } from "./git.ts";
-import { copied, type Had, hadIn, isCopy } from "./had.ts";
+import { copied, hadIn, isCopy } from "./had.ts";
 import { isEdit, isLibrary, on, projectIn, starts, videoOf } from "./holds.ts";
-import type { Kept } from "./kept.ts";
+import { type Clips, type Kept, keptIn } from "./kept.ts";
 import { linkTo } from "./own.ts";
 import { insideOf, namedIn, nameIn, pictures } from "./plays.ts";
 
@@ -45,9 +45,37 @@ export function clipsIn(dir: string): Clip[] {
   return own.filter(({ name }) => !held.has(name));
 }
 
-/** What to note of `clips`, so that `remade` can tell the ones made again later. */
-export const noteOf = (dir: string, clips: Clip[]): Had =>
-  Object.fromEntries(clips.map(({ inside, name }) => [name, copied(dir, inside)]));
+/** Whether the thread at `dir` and the project at `main` have the same file `inside` them. */
+function alike(dir: string, main: string, inside: string): boolean {
+  try {
+    return same(join(dir, inside), join(main, inside));
+  } catch {
+    return false; // one can't be read, so nobody can say they're alike
+  }
+}
+
+/** What to note of the thread's clips at a keep, so that `remade` can tell the ones made again later. Earlier keeps' stay, for `isAnothers`. */
+export const noteOf = (dir: string, main: string): Clips => ({
+  ...keptIn(dir)?.clips,
+  ...Object.fromEntries(
+    clipsIn(dir).map(({ inside, name }) => [
+      name,
+      { ...copied(dir, inside), shared: alike(dir, main, inside) },
+    ]),
+  ),
+});
+
+/**
+ * Whether the project at `main` plays, in a video of `own`, a clip the thread at `dir` never had:
+ * another thread's by the same name, under the very same edit, which no version tells apart.
+ */
+export function isAnothers(dir: string, main: string, own: Set<string>): boolean {
+  const kept = keptIn(dir)?.clips ?? {};
+  return clipsIn(main).some(
+    ({ inside, name, videos }) =>
+      [...videos].some((v) => own.has(v)) && !kept[name]?.shared && !alike(dir, main, inside),
+  );
+}
 
 /**
  * Those of `clips` the thread at `dir` made since its last keep, `kept`, and the project at `main`
@@ -55,12 +83,7 @@ export const noteOf = (dir: string, clips: Clip[]): Had =>
  */
 export function remade(dir: string, main: string, clips: Clip[], kept?: Kept): Clip[] {
   return clips.filter(({ inside, name }) => {
-    if (kept && isCopy(dir, kept.clips, name)) return false;
-    try {
-      return !same(join(dir, inside), join(main, inside));
-    } catch {
-      return true; // one can't be read, so nobody can say they're alike
-    }
+    return !(kept && isCopy(dir, kept.clips, name)) && !alike(dir, main, inside);
   });
 }
 

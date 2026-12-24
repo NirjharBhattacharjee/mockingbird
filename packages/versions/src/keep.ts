@@ -2,7 +2,7 @@ import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:f
 import { basename, join } from "node:path";
 import { inPlace, type Made, putBack, putFiles } from "./back.ts";
 import { same } from "./bytes.ts";
-import { clipsIn, noteOf } from "./clips.ts";
+import { isAnothers, noteOf } from "./clips.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { on, starts, videoOf } from "./holds.ts";
@@ -190,7 +190,12 @@ export function keeping(
   if (!dirty && !take().made && top && !projectDirty() && holds(log()[0])) {
     return answer({ canKeep: false, current: true });
   }
-  const last = top && !log().some((v) => holds(v)) ? project[0] : undefined;
+  // One of the thread's own that only reads the same can play another clip by that name.
+  const reads = top ? log().filter((v) => holds(v)) : [];
+  const had =
+    reads.some((v) => project.some((p) => p.id === v.id)) ||
+    (reads.length > 0 && !isAnothers(dir, main, changed()));
+  const last = top && !had ? project[0] : undefined;
   const replaces = last && { id: last.id, time: last.time, title: last.title };
   return answer({ canKeep: true, current: false, ...(replaces && { replaces }) });
 }
@@ -312,7 +317,7 @@ function note(dir: string, main: string): void {
     noteKept(dir, {
       id,
       videos: [...all].filter((video) => !others?.has(video)),
-      clips: noteOf(dir, clipsIn(dir)),
+      clips: noteOf(dir, main),
     });
   } catch (error) {
     // It's kept. Not noted, a picture counts as the thread's own.

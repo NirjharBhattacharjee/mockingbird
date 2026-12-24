@@ -1,7 +1,6 @@
 import { copyFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "./git.ts";
-import type { Had } from "./had.ts";
 import { gitFolder } from "./holds.ts";
 
 /**
@@ -11,7 +10,9 @@ import { gitFolder } from "./holds.ts";
  * videos changed after that, so it never puts back an older copy of one another thread has
  * changed since. A thread with no note, from before this, goes by all it changed since it started.
  */
-export type Kept = { id: string; videos: string[]; clips: Had };
+export type Kept = { id: string; videos: string[]; clips: Clips };
+/** Clips by name: size and time, and `shared` when the project had the same one by that name. */
+export type Clips = Record<string, { size?: number; at?: number; shared?: boolean }>;
 
 const file = (top: string) => join(gitFolder(top), "mockingbird-kept.json");
 
