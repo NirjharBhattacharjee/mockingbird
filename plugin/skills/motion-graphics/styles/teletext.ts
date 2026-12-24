@@ -90,7 +90,12 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.textAlign = "left";
       // Spread to the grid: one character per cell.
       for (const [i, ch] of chars.entries())
-        ctx.fillText(ch, (i * cw * k * adv) / (cw * k * 0.96), rh * 0.04);
+        ctx.fillText(
+          ch,
+          (i * adv) / 0.96,
+          rh * 0.04,
+          ch > "\u0900" && ch < "\u0e00" ? adv / 0.96 : undefined,
+        );
       ctx.restore();
     });
     return graphemes(s).length * cw * k;

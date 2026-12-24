@@ -390,7 +390,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fillStyle = INK;
         const last = i === digits.length - 1;
         const off = last ? frac * ch : 0;
-        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off);
+        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off, cw * 0.9);
         if (last && frac)
           ctx.fillText(String((Number(d) + 1) % 10), left + cw * 0.45, top + ch * 1.5 - off);
         // Drum shading top and bottom.

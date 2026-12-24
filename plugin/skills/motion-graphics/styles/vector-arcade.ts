@@ -152,7 +152,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.shadowColor = color;
       ctx.shadowBlur = 8 * u;
       ctx.textBaseline = "middle";
-      for (const [ch, cx] of plain) ctx.fillText(ch, cx, y);
+      for (const [ch, cx] of plain) ctx.fillText(ch, cx, y, ch < "\u0e00" ? adv : undefined);
       ctx.restore();
     }
     return tw;

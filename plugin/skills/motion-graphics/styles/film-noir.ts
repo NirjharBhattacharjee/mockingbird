@@ -1,6 +1,5 @@
-// A forties crime picture as a newsreel: black-and-white only, blind-slat light across a dark wall,
-// a spotlight that warms up, a headline that spins in, dial gauges, white newsreel arrows, rolling
-// odometer numbers and a rubber stamp slammed down, all under grain, flicker and gate weave.
+// A forties crime newsreel in black and white: blind-slat light, a warming spotlight, a spinning
+// headline, dial gauges, white arrows, odometer numbers and a slammed stamp, under grain and weave.
 import {
   arrowhead,
   clamp,
@@ -289,7 +288,8 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fillRect(left - 2 * u, top - 2 * u, cw * 0.92 + 4 * u, ch + 4 * u);
         ctx.fillStyle = wg;
         ctx.fillRect(left, top, cw * 0.92, ch);
-        caps(d, left + cw * 0.46, top + ch / 2, size * 0.82, "#F2F2F2");
+        caps("", 0, 0, size * 0.82, "#F2F2F2"); // the type
+        ctx.fillText(d.toUpperCase(), left + cw * 0.46, top + ch / 2, cw * 0.9);
         left += cw;
       }
       if (unit) caps(unit, left + size * 0.3 * u, top + ch / 2, size * 0.75, "#F2F2F2");

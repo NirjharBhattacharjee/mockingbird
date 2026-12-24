@@ -241,10 +241,10 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = gold(bx, by, bx + S, by + S);
-      ctx.fillText(cap, bx + S / 2, by + S * 0.55);
+      ctx.fillText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.strokeStyle = "#5A3A10";
       ctx.lineWidth = 1.2 * u;
-      ctx.strokeText(cap, bx + S / 2, by + S * 0.55);
+      ctx.strokeText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.restore();
       write(rest.join(""), x, y, { ...o, at: at + 0.4, size, px: bx + S + 6 * u, align: "left" });
     },

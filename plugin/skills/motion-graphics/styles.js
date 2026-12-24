@@ -6906,7 +6906,8 @@ function make21(ctx, t, m) {
         ctx.fillRect(left - 2 * u, top - 2 * u, cw * 0.92 + 4 * u, ch + 4 * u);
         ctx.fillStyle = wg;
         ctx.fillRect(left, top, cw * 0.92, ch);
-        caps(d, left + cw * 0.46, top + ch / 2, size * 0.82, "#F2F2F2");
+        caps("", 0, 0, size * 0.82, "#F2F2F2");
+        ctx.fillText(d.toUpperCase(), left + cw * 0.46, top + ch / 2, cw * 0.9);
         left += cw;
       }
       if (unit)
@@ -9100,10 +9101,10 @@ function make28(ctx, t, m) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = gold(bx, by, bx + S, by + S);
-      ctx.fillText(cap, bx + S / 2, by + S * 0.55);
+      ctx.fillText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.strokeStyle = "#5A3A10";
       ctx.lineWidth = 1.2 * u;
-      ctx.strokeText(cap, bx + S / 2, by + S * 0.55);
+      ctx.strokeText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.restore();
       write(rest.join(""), x, y, { ...o, at: at + 0.4, size, px: bx + S + 6 * u, align: "left" });
     },
@@ -16773,7 +16774,7 @@ function make52(ctx, t, m) {
         ctx.fillStyle = INK15;
         const last = i === digits.length - 1;
         const off = last ? frac * ch : 0;
-        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off);
+        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off, cw * 0.9);
         if (last && frac)
           ctx.fillText(String((Number(d) + 1) % 10), left + cw * 0.45, top + ch * 1.5 - off);
         for (let k = 0;k < 4; k++) {
@@ -23176,7 +23177,7 @@ function make72(ctx, t, m) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       for (const [i, ch] of chars.entries())
-        ctx.fillText(ch, i * cw * k * adv / (cw * k * 0.96), rh * 0.04);
+        ctx.fillText(ch, i * adv / 0.96, rh * 0.04, ch > "ऀ" && ch < "฀" ? adv / 0.96 : undefined);
       ctx.restore();
     });
     return graphemes(s).length * cw * k;
@@ -25425,7 +25426,7 @@ function make79(ctx, t, m) {
       ctx.shadowBlur = 8 * u;
       ctx.textBaseline = "middle";
       for (const [ch, cx] of plain)
-        ctx.fillText(ch, cx, y);
+        ctx.fillText(ch, cx, y, ch < "฀" ? adv : undefined);
       ctx.restore();
     }
     return tw;
