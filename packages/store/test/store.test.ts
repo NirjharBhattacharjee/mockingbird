@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { fstatSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore } from "../src/index.ts";
+import { openStore, openWorkspace } from "../src/index.ts";
 
 const dbPath = () => join(mkdtempSync(join(tmpdir(), "mockingbird-store-")), "data.db");
 
@@ -100,4 +100,24 @@ describe("settings", () => {
     store.setSetting("asr_model", undefined);
     expect(store.setting("asr_model")).toBeUndefined();
   });
+});
+
+test("a damaged file isn't held open, so Windows can delete it (#855)", () => {
+  for (const open of [openStore, openWorkspace]) {
+    const path = dbPath();
+    writeFileSync(path, "not a database ".repeat(500));
+    expect(() => open(path)).toThrow();
+    if (process.platform !== "win32") {
+      const { ino } = statSync(path);
+      const held = readdirSync("/dev/fd").filter((fd) => {
+        try {
+          return fstatSync(Number(fd)).ino === ino;
+        } catch {
+          return false; // the listing's own
+        }
+      });
+      expect(held).toEqual([]);
+    }
+    rmSync(path);
+  }
 });

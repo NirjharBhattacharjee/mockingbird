@@ -470,7 +470,15 @@ test("a turn a crash left open is ended, and its question answered no", async ()
   await until(() => s.got.some((m) => m.type === "thread"));
   expect(s.items("t-1").map(({ at: _, ...i }) => i)).toEqual([
     { id: "1/user", kind: "user", text: "hi" },
-    { id: "1:q", kind: "question", title: "?", tool: "look", input: {}, answer: { allow: false } },
+    {
+      id: "1:q",
+      kind: "question",
+      title: "?",
+      tool: "look",
+      input: {},
+      answer: { allow: false },
+      unanswered: true,
+    },
     { id: "1:u", kind: "tool", name: "render", state: "failed" },
     { id: "1/end", kind: "end", reason: "stopped" },
   ]);

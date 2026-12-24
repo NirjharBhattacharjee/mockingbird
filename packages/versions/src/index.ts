@@ -1,7 +1,8 @@
+export { goBack } from "./back.ts";
 export { kept, ownCopySteps, putThreadsBack } from "./copy.ts";
 export {
+  asSaved,
   changes,
-  goBack,
   plainText,
   projectId,
   projectIdSteps,
@@ -10,12 +11,14 @@ export {
   saveNow,
   saveSteps,
   saveVersion,
+  type Unsaved,
   unsaved,
   type Version,
   versions,
   type Walked,
   walk,
 } from "./git.ts";
+export { linkedFolders, lookName } from "./holds.ts";
 export { initProject, initSteps } from "./init.ts";
 export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
@@ -33,3 +36,4 @@ export {
   threadDir,
   threads,
 } from "./threads.ts";
+export { keepChanges } from "./touched.ts";

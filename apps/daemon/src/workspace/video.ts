@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changes, changesMany, goBack, keep, keeping, versions } from "@mockingbird/versions";
+import { changesMany, goBack, keep, keepChanges, keeping, versions } from "@mockingbird/versions";
 import {
   type GoBack,
   GRADE_LOOKS,
@@ -147,7 +147,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       }),
     );
     const last = list[0];
-    // What keeping changes in the video, from its version now (#421, #666). Unsaved work is
+    // What keeping changes in the video, from its version now (#421, #666), and only in the
+    // videos this thread changed: keeping leaves the others as they are (#987). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
     const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
@@ -155,7 +156,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       let c = dirty ? [] : said.get(key);
       if (!c) {
         try {
-          c = changes(t.dir, v.id, last.id);
+          c = keepChanges(t.dir, v.id, last.id);
         } catch {
           c = []; // the words can't be read: the version is still named
         }
@@ -177,6 +178,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       fonts: fontsOf(t),
       looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
+      ...(k.refused && { refused: k.refused }),
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
       ...(count !== undefined && count > shown.length && { count }),
@@ -299,6 +301,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       there(t, "there's nothing to keep");
       // Refused in words before the package's own guard, which would be logged as a crash.
       const k = keeping(t.dir).keeping;
+      if (k.refused) throw new Refuse(409, k.refused);
       if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
       if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
       keep(t.dir, t.title);

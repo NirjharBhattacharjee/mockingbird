@@ -77,7 +77,7 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Subject masks: the shape of the person in a clip, as grey video | Medium | `~/.mockingbird/cache/masks/` | yes, held to 512 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | Baked grades: a grade's colour as a `.cube` LUT, no picture | Low | `~/.mockingbird/cache/grades/` | yes, held to 256 MB (least recently used goes first, never one used in the last hour), or until `~/.mockingbird` or the cache folder is deleted |
 | Stills (`frames`) | High | a new temp folder per call | yes, until the OS clears temp |
-| A versioned project's history: every saved state of its project files, pages and styles, never footage | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
+| A versioned project's history: every saved state of its project files, pages, styles and the small files beside a project file (a look, a graphic's source), never footage or a hidden file | Medium | `.git` in the project folder | yes, until the folder or its `.git` is deleted |
 | A project's threads: a copy of those files per thread, with links to the project's footage | Medium | `~/.mockingbird/threads/` | yes, until `~/.mockingbird` is deleted |
 | Renders | High | beside the source, or where `out` says | yes, they're the point |
 | Dictionary (names, jargon) | Medium | `data.db`, `dictionary` | yes, until removed |
@@ -90,8 +90,8 @@ grants, dictation history) is in git: `git show v0.3.2:docs/SECURITY_PRIVACY.md`
 | Install logs | Low | `~/.mockingbird/logs/` | yes |
 
 An upgraded Mac may still have dictation's `~/.mockingbird/recordings/` and
-`calibration/` folders. Nothing reads them now; `mockingbird uninstall` asks
-about recordings before deleting `~/.mockingbird`.
+`calibration/` folders. Nothing reads them now; `mockingbird uninstall` lists
+them and leaves them in place, unless you say to delete your own work.
 
 ## 3. Network policy
 
@@ -154,10 +154,11 @@ failing.
   workspace's stills stay in `~/.mockingbird/cache/stills/` and `cache/frames/` until
   they're removed.
 - Renders never overwrite an existing file.
-- `mockingbird uninstall` removes `~/.mockingbird`, the code and the
-  command, after offering to copy the dictionary out. A `MOCKINGBIRD_HOME` of
-  your own is left as it is, whole: only the code and the command go, and it says
-  where the folder is and how big.
+- `mockingbird uninstall` removes the code, the command and what it can fetch or make
+  again in `~/.mockingbird`, once the dictionary is copied out. Conversations, threads,
+  uploads, own fonts, LUTs and speech models are listed and stay, unless you say to
+  delete them. A model goes only when its contents match one the engine picks itself. A
+  `MOCKINGBIRD_HOME` of your own is left whole, and it says where that is and how big.
 
 ## 6. Process & trust boundaries
 

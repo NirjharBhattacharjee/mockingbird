@@ -1,4 +1,5 @@
 import type { Grid } from "../inspect/probe.ts";
+import type { Placed } from "./place.ts";
 
 /**
  * A long clip cut into pieces for the segment cache (#567). The cache keeps
@@ -122,5 +123,38 @@ export function inPieces<C extends Cuttable>(
     // A J cut after it can take all of a short last piece's sound: then it stays whole (#845).
     if (out.some((p) => p.heard && p.heard.to <= p.heard.from)) return [c];
     return out;
+  });
+}
+
+/**
+ * `whole`'s clips in the segments `cut` makes of them, each with the number (from 0) of the clip
+ * it starts at. The clips are `inPieces`, but a segment of more than `most` has each clip's pieces
+ * in it joined again: they'd never be segments of their own there, and each is an input more (#901).
+ */
+export function pieceRuns<C extends Cuttable & Placed>(
+  whole: C[],
+  fps: number,
+  gridOf: (c: C) => Grid | undefined,
+  cut: (clips: C[]) => [number, number][],
+  most: number,
+): { clips: C[]; first: number }[] {
+  const pieces = whole.flatMap((c, of) => inPieces([c], fps, gridOf).map((p) => ({ p, of })));
+  return cut(pieces.map(({ p }) => p)).map(([a, b]) => {
+    const run = pieces.slice(a, b);
+    const first = run[0]?.of ?? 0;
+    if (run.length <= most) return { clips: run.map(({ p }) => p), first };
+    const clips: C[] = [];
+    for (const [i, { p, of }] of run.entries()) {
+      const before = clips.at(-1);
+      if (!before || run[i - 1]?.of !== of) {
+        clips.push(p);
+        continue;
+      }
+      const c = whole[of] as C;
+      const heard = { from: before.heard.from, to: p.heard.to };
+      const joined = { ...before, to: p.to, frames: before.frames + p.frames, heard };
+      clips[clips.length - 1] = joined.from === c.from && joined.to === c.to ? c : joined;
+    }
+    return { clips, first };
   });
 }

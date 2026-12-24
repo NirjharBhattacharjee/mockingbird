@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
 import { git, must, projectId, projectOf } from "./git.ts";
+import { hidden } from "./holds.ts";
 import { link, unlinkLibrary } from "./links.ts";
 import { removeDir } from "./remove.ts";
 
@@ -55,7 +56,7 @@ export function threadDir(dir: string, name: string): string {
 }
 
 /** Each thread keeps its own renders; everything else that isn't versioned is the project's. */
-const OWN = new Set(["renders", ".DS_Store"]);
+const OWN = new Set(["renders"]);
 
 /**
  * Links what the project folder holds but doesn't version (footage, assets,
@@ -70,7 +71,10 @@ export function linkLibrary(dir: string, thread: string): void {
   for (const entry of kept.split("\0").filter(Boolean)) {
     const name = entry.replace(/\/$/, "");
     // Only the top of the folder here: deeper, a render sits beside its project file.
-    if (name.includes("/") || OWN.has(name) || existsSync(join(thread, name))) continue;
+    // A hidden one isn't a source either, and a thread must never write through a link to one.
+    if (name.includes("/") || hidden(name) || OWN.has(name) || existsSync(join(thread, name))) {
+      continue;
+    }
     link(join(main, name), join(thread, name));
   }
   // Deeper, link exactly what the thread's project files name: a source kept

@@ -4,13 +4,16 @@
 // shared, so it's made fresh in the throwaway home.
 //
 // Each shared folder is mirrored as real folders holding one link per finished
-// file, not linked whole. A file a test adds or renames over lands in the
+// file, not linked whole. Fonts are copied instead: a motion page may read only
+// what really is in the home, so Chrome refuses a linked font (#1038). A file a test adds or renames over lands in the
 // throwaway. The engine does write into a file in place, but only into a
 // half-finished one: a download resumes by appending to `<model>.<sha>.part`
 // (install/download.ts). So files still on their way in (`.part`, `.tmp`) are
 // not shared, and a resumed download starts afresh in the throwaway.
 import {
   chmodSync,
+  constants,
+  copyFileSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -41,8 +44,11 @@ function linkFile(target: string, link: string) {
 /** Half-written: `m.bin.<sha>.part`, `x.tmp`, `<key>.<pid>.part.jpg`, a folder `chrome.part`. */
 const unfinished = (name: string) => /\.(part|tmp)(\.|$)/.test(name);
 
+/** A clone where the disk can, so it takes no space or time; a plain copy elsewhere. */
+const copy = (from: string, to: string) => copyFileSync(from, to, constants.COPYFILE_FICLONE);
+
 /** `seen` holds the folders being walked, so a link back up the tree can't loop. */
-function mirror(from: string, to: string, seen = new Set<string>()) {
+function mirror(from: string, to: string, put = linkFile, seen = new Set<string>()) {
   const here = realpathSync(from);
   if (seen.has(here)) return;
   seen.add(here);
@@ -60,15 +66,18 @@ function mirror(from: string, to: string, seen = new Set<string>()) {
       }
     }
     const kind = statSync(source);
-    if (kind.isDirectory()) mirror(source, join(to, entry.name), seen);
-    else if (kind.isFile()) linkFile(source, join(to, entry.name));
+    if (kind.isDirectory()) mirror(source, join(to, entry.name), put, seen);
+    else if (kind.isFile()) put(source, join(to, entry.name));
   }
   seen.delete(here);
 }
 
 /** Mirrors the shared folders of `real` that exist into `home`. */
 export function shareInto(real: string, home: string, dirs = SHARED) {
-  for (const dir of dirs) if (existsSync(join(real, dir))) mirror(join(real, dir), join(home, dir));
+  for (const dir of dirs) {
+    if (!existsSync(join(real, dir))) continue;
+    mirror(join(real, dir), join(home, dir), dir === "fonts" ? copy : linkFile);
+  }
 }
 
 /** Removes every link under `dir` and never descends into one. */
