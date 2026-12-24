@@ -136,9 +136,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("footage in an MPEG-TS (in
     }, 60_000);
   }
 
-  test("as an insert, at another speed, with a J cut and through a mask, it's the picture an MP4 gives", async () => {
+  test("as an insert, at another speed, reversed, frozen, with a J cut and through a mask, it's the picture an MP4 gives", async () => {
     const ways: [object[], object][] = [
       [[{ from: 2.4, to: 4.4, speed: 2 }], {}],
+      [[{ from: 2.4, to: 4.4, effects: [{ name: "reverse" }] }], {}],
+      [[{ from: 5.9, to: 6.9, effects: [{ name: "freeze" }] }], {}],
       [
         [
           { from: 1, to: 2 },
