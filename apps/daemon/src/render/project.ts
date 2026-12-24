@@ -1,5 +1,5 @@
 import { basename, dirname } from "node:path";
-import { compile, load } from "@mockingbird/timeline";
+import { compile, load, NEWER, UnknownField } from "@mockingbird/timeline";
 import { projectFonts } from "../captions/burn.ts";
 import { cutCaptions } from "../captions/cues.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
@@ -102,6 +102,9 @@ export async function renderProject(
     // The project's language draws its Han captions; auto leaves it to the setting.
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
+  }).catch((error) => {
+    // An effect's or a mask's unknown field may be a newer version's, as the project file's may (#1160).
+    throw error instanceof UnknownField ? new Error(`${error.message}. ${NEWER}`) : error;
   });
   return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
 }

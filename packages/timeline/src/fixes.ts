@@ -87,7 +87,8 @@ function joined(words: Word[], first: number, last: number): Word {
 function put(words: Word[], fixes: Fix[] = []): Word[] {
   if (!fixes.length) return words;
   const out = [...apart(words, fixes)];
-  for (const f of fixes) {
+  // A phrase's fix last: a later one on a word of it shows only where a cut leaves that word alone.
+  for (const f of [...fixes].sort((a, b) => Number("to" in a) - Number("to" in b))) {
     const on = reach(out, f);
     if (!on) continue;
     const w = joined(out, ...on);
@@ -207,7 +208,8 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
       return a <= last && b >= first;
     };
     const was = p.words?.find((f) => on(f) && (f.to === undefined) === !w.parts);
-    const rest = (p.words ?? []).filter((f) => !on(f));
+    // A phrase's fix stays beside one on a word of it, for the clips that hear it whole (#1161).
+    const rest = (p.words ?? []).filter((f) => !on(f) || (!w.parts && f.to !== undefined));
     const same = dress(raw.word, word).trim() === raw.word.trim();
     // A fix made again keeps its path and times as first written, so versions see one fix.
     const kept = was && { at: was.at, ...(was.to !== undefined && { to: was.to }) };

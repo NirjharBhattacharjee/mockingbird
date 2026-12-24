@@ -406,7 +406,10 @@ words. A new thread refused this way sends every open page the state, so
 the list shows the project as missing without a reload.
 A thread whose own folder is gone says that too, and its video says `missing`, so the page says the thread's files can't be found rather than that it has no versions and nothing on its timeline (#568). `ThreadVideo` names the
 videos whose project file can't be read (`damaged`), and the timeline says
-the file is damaged and that a version from before can be gone back to.
+the file is damaged and that a version from before can be gone back to. For
+one with a field it doesn't know (`newer`), it says a newer mockingbird may
+have made the video and to update this one, and doesn't advise going back;
+a change by hand says the same (#1160).
 It says `unsaved` when the thread holds changes no version has, such as a
 version that couldn't be saved, and the newest version can then be gone
 back to as well. A git lock a stopped save left is removed by a later save,

@@ -16,7 +16,7 @@ export { type Fix, fixed, wordList } from "./fixes.ts";
 export { lookBy, lookGate } from "./look.ts";
 export { apply, drop, findClip, ms } from "./ops.ts";
 export { clipStarts, outline, stamp, starts } from "./outline.ts";
-export { clean, fail, maybe, num, type Obj, obj, str } from "./read.ts";
+export { clean, fail, maybe, NEWER, num, type Obj, obj, str, UnknownField } from "./read.ts";
 export { CAPTIONS_Y, TEXT_SIZE, type Text } from "./text.ts";
 export { transcript, wanted } from "./transcript.ts";
 export {

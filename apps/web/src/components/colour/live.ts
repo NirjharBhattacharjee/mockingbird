@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 import { fixFor, follows } from "./decode.ts";
-import { fileAt, keepUp, NEAR } from "./keep-up.ts";
+import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
 
 /**
@@ -52,6 +52,8 @@ export function useLive(
   playing: boolean,
   viewsAt?: (at: number, src: number) => View[] | undefined,
   shape?: number,
+  /** The player's speed menu. */
+  rate = 1,
 ) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const s = useRef<State>({ asked: 0, took: 0 });
@@ -74,9 +76,7 @@ export function useLive(
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
     const t = clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / speed;
-    const next = tl?.clips[tl.clips.indexOf(clip) + 1];
-    const end = Math.min(clip.start + clip.length, next?.start ?? Number.POSITIVE_INFINITY);
-    const moment = Math.min(Math.max(t, clip.start), end - 1e-3);
+    const moment = Math.min(Math.max(t, clip.start), endOf(tl?.clips ?? [], clip) - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
 
@@ -172,11 +172,12 @@ export function useLive(
       if (Math.abs(v.currentTime - at) > 0.01) seek(at);
       return;
     }
-    v.playbackRate = speed;
+    v.playbackRate = speed * rate;
     // A seek asked for in the middle of one starts it over, and none would ever land (#916).
     if (v.seeking) return;
     const next = keepUp({
-      ...{ time, now: v.currentTime, speed, took: st.took, aim: st.aim },
+      ...{ time, now: v.currentTime, speed, rate, took: st.took, aim: st.aim },
+      end: clip && endOf(tl?.clips ?? [], clip),
       file: (t) => {
         const f = fileAt(tl?.clips ?? [], t);
         return f.source === source ? f.at : undefined;
