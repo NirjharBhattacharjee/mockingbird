@@ -163,7 +163,7 @@ function Choice(props: {
   children: React.ReactNode;
 }) {
   return (
-    <label className="tile relative grid cursor-pointer gap-2 p-1.5">
+    <label className="tile relative grid cursor-pointer grid-cols-[minmax(0,1fr)] gap-2 p-1.5">
       <input
         type="radio"
         name={props.name}

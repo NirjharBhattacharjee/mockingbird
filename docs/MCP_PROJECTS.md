@@ -204,7 +204,11 @@ shows the video. Its `mockingbird.audio` joins the project's sound, timed
 from the overlay's start. Each rendered overlay is kept in
 `~/.mockingbird/cache/overlays/`, by the page's folder (each file's name,
 size and time) and the size, rate and length, so a render after an edit
-draws only the overlays that changed. On an M3, a 9 s project with a kit
+draws only the overlays that changed. Project files in that folder and the
+renders, drafts and sound files named after them don't count, unless the page,
+or a `.js`, `.mjs` or `.css` file in that folder or below, names one, as it is
+or escaped (`my%20film`, `a&amp;b`). A name a script puts together isn't seen.
+On an M3, a 9 s project with a kit
 title card and lower third rendered in 4.3 s, and again after a `split`
 and a `remove` in 1.7 s.
 
@@ -248,7 +252,11 @@ and `cut_words` cuts by quoting it, the way an editor edits a document:
   said more often, quote more of the sentence, give the `clip`, or add
   `all: true` to cut every time they're said (`{text: "like", all: true}`).
   A word the dictionary made two (`geminipro` → `Gemini Pro`) is quoted as
-  it's shown.
+  it's shown. Chinese, Japanese, Thai, Lao, Khmer and Burmese have no spaces,
+  so Whisper's tokens are split into words by the platform's word breaker
+  (`Intl.Segmenter`), and a quote can be written with or without spaces.
+  Letters and digits of another script stay on the word they touch, so
+  `iPhone` in `用iPhone拍` can't be cut or fixed on its own: quote `用iPhone拍`.
 - `{op: "cut_words", from: "This is actually how most", to: "from AI models"}`
   cuts from the first words through the last, a sentence or a whole tangent,
   across as many clips as it spans.

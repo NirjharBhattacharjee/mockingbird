@@ -13,6 +13,8 @@ export function scene({ ctx, t, W, H, u, layer }: Core) {
    * gaussian pass if a look needs creamy bokeh.
    */
   function defocus(paint: () => void, blur: number) {
+    // A fade the page has on is the blurred layer's alone, so it goes on last, as that's laid down.
+    const faded = ctx.globalAlpha;
     const under = canvasLike(W, H, 0);
     const u0 = under.getContext("2d");
     u0.clearRect(0, 0, W, H);
@@ -21,7 +23,10 @@ export function scene({ ctx, t, W, H, u, layer }: Core) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
     });
-    paint();
+    layer(() => {
+      ctx.globalAlpha = 1;
+      paint();
+    });
     // Halve until a pixel is about the blur's size, then draw it back up smoothed.
     let src: any = ctx.canvas;
     let [w, h] = [W, H];
@@ -39,7 +44,9 @@ export function scene({ ctx, t, W, H, u, layer }: Core) {
     layer(() => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
       ctx.drawImage(under, 0, 0);
+      ctx.globalAlpha = faded;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
     });

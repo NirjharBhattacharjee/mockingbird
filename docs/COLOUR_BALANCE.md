@@ -1,8 +1,10 @@
 # Auto-balance
 
-`color_match` with no `reference` balances a clip (#575): it fits grade
-settings that correct the clip's white balance, black point, exposure,
-skin and saturation, with nothing to match against. The maths is
+`color_match` with no `reference` and `film: "off"` balances a clip (#575);
+without `film` it fits a film grade ([COLOUR_FILM.md](./COLOUR_FILM.md)),
+which does better on real footage. The balance fits grade settings that
+correct the clip's white balance, black point, exposure, skin and
+saturation, with nothing to match against. The maths is
 `packages/grade/src/balance.ts` and `balance-read.ts`, ported to TypeScript
 from color-grade-ai's `solve_grade.py` and `grade_metrics.py` (MIT, see
 [NOTICE.md](../NOTICE.md)). The answer is settings a person can change in

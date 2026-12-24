@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { captionLines, fixOf } from "../src/lib/caption-words";
+import { SENTENCE_END as ENGINES } from "../../../packages/timeline/src/cut-words";
+import { captionLines, fixOf, SENTENCE_END } from "../src/lib/caption-words";
 
 const said = (clip: string, text: string) =>
   text.split(" ").map((word, i) => ({ clip, at: i, t: i, word }));
@@ -13,6 +14,12 @@ test("caption words make a line a sentence, a new one at each clip and every 20 
   ]);
   const long = said("c1", Array.from({ length: 25 }, (_, i) => `w${i}`).join(" "));
   expect(captionLines(long).map((l) => l.length)).toEqual([20, 5]);
+});
+
+test("a line ends at a sentence mark in any script, by the engine's own pattern (#937)", () => {
+  expect(captionLines(said("c1", "ভালো। আমি")).length).toBe(2);
+  expect(captionLines(said("c1", "你好。 再见")).length).toBe(2);
+  expect(SENTENCE_END.source).toBe(ENGINES.source);
 });
 
 test("a fix is made only of a word typed that captions can show", () => {

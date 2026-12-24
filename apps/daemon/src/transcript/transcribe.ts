@@ -2,6 +2,7 @@ import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
 import { correctionsFor, namesFor } from "@mockingbird/store";
+import { SENTENCE_END } from "@mockingbird/timeline";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
@@ -10,6 +11,7 @@ import { languageCode, type ModelChoice, requireFile, WHISPER_LANGUAGES } from "
 import { readDictionary } from "./dictionary.ts";
 import { enginesFor } from "./engines.ts";
 import { languageNotes } from "./languages.ts";
+import { dropTags, unspacedStarts } from "./tokens.ts";
 
 /**
  * Groups VAD's speech segments into chunks of at most `maxSamples`, so a long
@@ -73,7 +75,7 @@ export function timedLines(words: AsrWord[], offsetMs: number): { atMs: number; 
     const at = offsetMs + w.startMs;
     const line = lines.at(-1);
     const age = line ? at - line.atMs : Number.POSITIVE_INFINITY;
-    const sentenceEnded = /[.?!]["')\]]?$/.test(line?.words.at(-1) ?? "");
+    const sentenceEnded = SENTENCE_END.test(line?.words.at(-1) ?? "");
     if (!line || age >= 60_000 || (age >= 20_000 && sentenceEnded)) {
       lines.push({ atMs: at, words: [w.word] });
     } else {
@@ -86,15 +88,17 @@ export function timedLines(words: AsrWord[], offsetMs: number): { atMs: number; 
 /**
  * Whisper's tokens as whole words, each with its start and end in the file.
  * A token that doesn't start with a space carries on the word before it
- * ("dict" + "ation", or a full stop). A word's DTW point is its first
+ * ("dict" + "ation", or a full stop), unless it starts a word in a script
+ * without spaces. A word's DTW point is its first
  * token's, and `atEndMs` its last's.
  */
 export function timedWords(words: AsrWord[], offsetMs: number): AsrWord[] {
   const out: AsrWord[] = [];
-  for (const w of words) {
+  const starts = unspacedStarts(words.map((w) => w.word));
+  for (const [i, w] of words.entries()) {
     const last = out.at(-1);
     const at = w.atMs === undefined ? undefined : offsetMs + w.atMs;
-    if (last && !/^\s/.test(w.word)) {
+    if (last && !/^\s/.test(w.word) && !starts.has(i)) {
       last.word += w.word;
       last.endMs = offsetMs + w.endMs;
       // A full stop has a point of its own, after the word: the word's last is its own last letter's.
@@ -108,6 +112,7 @@ export function timedWords(words: AsrWord[], offsetMs: number): AsrWord[] {
       });
     }
   }
+  dropTags(out);
   return out
     .map((w) => ({ ...w, word: stripNonSpeech(w.word) }))
     .filter((w) => /[\p{L}\p{N}]/u.test(w.word));

@@ -41,9 +41,13 @@ test("scopes gives measurements with units, and a talking head's targets only wh
     ].join("\n"),
   );
   const aimed = report(night, "night.mp4", true);
-  expect(aimed).toContain("(aim: mean 0.40 to 0.60 for a talking head, 95th above 0.75)");
+  expect(aimed).toContain(
+    "(aim: mean 0.40 to 0.60 for a talking head, a film scene 0.26 to 0.47; 95th above 0.55)",
+  );
   expect(aimed).toContain("of pixels (aim: each under 1%)");
-  expect(aimed).toContain("line (aim: within 5°)");
+  expect(aimed).toContain(
+    "line (aim: from 5° toward red to 9° toward yellow, where finished films leave it)",
+  );
 });
 
 /** `w`x`h`, one frame, each pixel `at(x, y)` in 0-1 display RGB. */

@@ -98,7 +98,7 @@ export function listModels(deps: ModelsDeps = {}): SpeechModel[] {
     .sort((a, b) => b.size - a.size);
 }
 
-const USAGE =
+export const MODELS_USAGE =
   "usage: mockingbird models | models use <file> [--language <code>] | models use --default [--language <code>]\n" +
   "       models pull [<name or URL> [--sha256 <hex>] [--as <ggml-name.bin>]] | models pull chrome | models pull modnet";
 
@@ -211,7 +211,7 @@ export function modelsCommand(
     : args;
   const [verb, choice, ...extra] = rest;
   if (verb !== "use" || !choice || extra.length > 0 || (args.includes("--language") && !language)) {
-    log(USAGE);
+    log(MODELS_USAGE);
     return 2;
   }
   if (language && !WHISPER_LANGUAGES.has(language)) {

@@ -101,4 +101,61 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("overlay pages (integratio
     },
     120_000,
   );
+
+  test.skipIf(!findChrome())(
+    "a split with no size has its page drawn tall, not landscape and cropped (#896)",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mb-overlay-split-"));
+      const home = process.env.MOCKINGBIRD_HOME;
+      const chrome = process.env.MOCKINGBIRD_CHROME;
+      try {
+        process.env.MOCKINGBIRD_CHROME = findChrome();
+        process.env.MOCKINGBIRD_HOME = join(dir, "home");
+        const talk = join(dir, "talk.mp4");
+        Bun.spawnSync([
+          ...["ffmpeg", "-loglevel", "error", "-f", "lavfi"],
+          ...["-i", "color=c=blue:s=1920x1080:r=30:d=1", "-pix_fmt", "yuv420p", talk],
+        ]);
+        // A red strip down the left edge, which a crop to the middle would lose.
+        const page = join(dir, "card.html");
+        writeFileSync(
+          page,
+          '<body style="margin:0"><div style="position:fixed;left:0;top:0;width:10%;height:100%;background:red"></div></body>',
+        );
+        const project = join(dir, "edit.json");
+        const half = { x: 0, y: 0, w: 1, h: 0.5 };
+        await mcpTools(
+          async () => ({}),
+          () => {},
+        )
+          .find((t) => t.name === "edit")
+          ?.run({
+            project,
+            ops: [
+              { op: "add", type: "clip", path: talk, from: 0, to: 1 },
+              { op: "add", type: "overlay", page, clip: "c1", from: 0, to: 1 },
+              { op: "set", split: { top: half, bottom: { ...half, y: 0.5 } } },
+              { op: "set", look: { skipped: true } },
+            ],
+          });
+        await run({ project });
+        const rgb = [
+          ...Bun.spawnSync([
+            ...["ffmpeg", "-loglevel", "error", "-ss", "0.5"],
+            ...["-i", join(dir, "edit-render-1.mp4"), "-frames:v", "1"],
+            ...["-vf", "format=rgb24,crop=1:1:40:960", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+          ]).stdout,
+        ];
+        expect(rgb[0]).toBeGreaterThan(200);
+        expect(rgb[2]).toBeLessThan(60);
+      } finally {
+        if (home === undefined) delete process.env.MOCKINGBIRD_HOME;
+        else process.env.MOCKINGBIRD_HOME = home;
+        if (chrome === undefined) delete process.env.MOCKINGBIRD_CHROME;
+        else process.env.MOCKINGBIRD_CHROME = chrome;
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    120_000,
+  );
 });

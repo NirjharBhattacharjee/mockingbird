@@ -30,7 +30,7 @@ test("the default silence level keeps the word cache's old file names (#351)", (
   writeFileSync(source, "x");
   const { size, mtimeMs } = statSync(source);
   const old = createHash("sha256")
-    .update(JSON.stringify([3, source, size, mtimeMs, resolve("m.bin"), "en"]))
+    .update(JSON.stringify([4, source, size, mtimeMs, resolve("m.bin"), "en"]))
     .digest("hex")
     .slice(0, 32);
   expect(heardFile(source, "m.bin", "en")).toEndWith(`${old}.json`);

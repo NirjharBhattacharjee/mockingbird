@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { load } from "@mockingbird/timeline";
 import { PLUGIN } from "../guide.ts";
 import { hit } from "../install/cache.ts";
 import { fontFaces } from "../install/fonts.ts";
@@ -12,6 +13,82 @@ import type { Sound } from "./mix.ts";
 import type { Fraction } from "./progress.ts";
 import { fontStamps, stamp, stampFolder } from "./stamp.ts";
 import type { Insert } from "./types.ts";
+
+/** What `render` names its outputs, after the project: `<project>-render-N.mp4`. */
+const OUTPUT = /-(?:render|draft|sound)-\d+\.(?:mp4|m4a|srt)$/i;
+
+/** A project file, by what's in it: a page's own data is JSON too. One that doesn't read counts. */
+const isProject = (path: string) => {
+  if (!path.endsWith(".json")) return false;
+  try {
+    return !load(path).created;
+  } catch {
+    return false;
+  }
+};
+
+/** `%xx` runs read as the UTF-8 they spell; one that isn't is left as it is. */
+const unUrl = (s: string) =>
+  s.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+  });
+
+const char = (code: number, or: string) => (code <= 0x10ffff ? String.fromCodePoint(code) : or);
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+const unHtml = (s: string) =>
+  s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (all, hex, dec, named) =>
+    named ? (ENTITIES[named.toLowerCase()] as string) : char(Number(hex ? `0x${hex}` : dec), all),
+  );
+
+/** A script's and a style sheet's backslash escapes: `\u0020`, `\x20`, `\20 `, `\'`. */
+const unSlash = (s: string) =>
+  s.replace(
+    /\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2})|([0-9a-f]{1,6}) ?|([\s\S]))/gi,
+    (all, u, u4, x, css, other) => other ?? char(Number(`0x${u ?? u4 ?? x ?? css}`), all),
+  );
+
+const bare = (s: string) => s.replace(/[^a-z0-9]/g, "");
+
+/** Whether `text` names a file, however it's escaped there. When unsure, it does. */
+function naming(text: string) {
+  const html = unHtml(text);
+  const all = [text, html, unSlash(html)]
+    .flatMap((t) => [t, unUrl(t)])
+    .join("\n")
+    .normalize("NFC")
+    .toLowerCase();
+  // An entity not read here (`&eacute;`) could be any character: then letters and digits decide.
+  const other = /&(?!(?:amp|lt|gt|quot|apos);)[a-z][a-z0-9]*;/.test(all);
+  const loose = other ? bare(all.replace(/&[a-z][a-z0-9]*;/g, "")) : undefined;
+  return (name: string) => {
+    const n = name.normalize("NFC").toLowerCase();
+    return all.includes(n) || !!loose?.includes(bare(n));
+  };
+}
+
+/**
+ * Whether a file beside a page is part of what it looks like. Every project there, and every
+ * output named after one, changes with each edit and render, so it isn't (#897), unless the
+ * page, or a script or style sheet in its folder, names it. `files` are all of that folder's.
+ */
+const drawnFrom = (html: string) => (files: string[]) => {
+  let named: ((name: string) => boolean)[] | undefined;
+  return (name: string, path: string) => {
+    if (!isProject(join(dirname(path), name.replace(OUTPUT, ".json")))) return true;
+    // Read once, and only if there's a project or render to leave out.
+    named ??= [
+      html,
+      ...files.filter((f) => /\.(?:m?js|css)$/i.test(f)).map((f) => readFileSync(f, "utf8")),
+    ].map(naming);
+    return named.some((names) => names(name));
+  };
+};
 
 /**
  * A project's overlays (#163), inserts whose picture is an HTML page: each
@@ -67,10 +144,10 @@ export async function overlays(
         ...(hidden ? [hidden] : []),
       ]),
     );
-    stampFolder(hash, dirname(page));
+    const html = readFileSync(page, "utf8");
+    stampFolder(hash, dirname(page), undefined, drawnFrom(html));
     // The kit and the styles live in the plugin, not beside the page: a rebuilt
     // kit.js or styles.js has to change the key of every page that imports it.
-    const html = readFileSync(page, "utf8");
     const motionDir = join(PLUGIN, "skills", "motion-graphics");
     hash.update(
       JSON.stringify(

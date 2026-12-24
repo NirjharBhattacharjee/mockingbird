@@ -8,12 +8,12 @@ import { getPref, setPref } from "./prefs";
  */
 
 export const THEMES = [
-  { id: "system", name: "System", note: "Follows the computer" },
+  { id: "system", name: "System", note: "Light or dark" },
   { id: "latte", name: "Latte", note: "Light" },
   { id: "frappe", name: "Frappé", note: "Soft dark" },
   { id: "macchiato", name: "Macchiato", note: "Dark" },
   { id: "mocha", name: "Mocha", note: "Deepest dark" },
-  { id: "classic", name: "Classic", note: "The first palette" },
+  { id: "classic", name: "Classic", note: "First palette" },
 ] as const;
 export type Theme = (typeof THEMES)[number]["id"];
 

@@ -93,7 +93,7 @@ so Claude doesn't see every tool twice.
 | `motion-graphics` | Animation as code for mockingbird's `motion` tool: a design kit, templates for shorts and explainers, and sound effects, set from a frame-by-frame study of twenty professional edits |
 | `look` | A look made for each video: read the transcript, settle the mood, write a style for this video using the 86 explainer styles as references, show it as a look board, and edit only once the user approves |
 | `music` | Background music written as code: five generators, an energy curve drawn from the edit, mixed and ducked under the speech |
-| `color-grade` | Grading by numbers with `scopes`: correct, match the shots, then one of five free LUT looks (clean, punchy, warm-film, teal-orange, faded) |
+| `color-grade` | Grading each scene from its own picture, as a film's colourist would: fix the camera's fault, fit a film grade with `color_match`, match the shots, check with `scopes` and full-size stills |
 | `style-match` | Measure a video that worked and match its pace and colour |
 | `reviewer` agent | Checks every render: size, loudness, black frames, colour, opening, captions, framing |
 
