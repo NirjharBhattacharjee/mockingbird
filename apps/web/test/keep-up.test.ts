@@ -11,25 +11,26 @@ const bar = (id: string, start: number, from: number, still = "a") => ({
  * Plays `clips` at 60 frames a second with a video whose seeks take `takes` seconds, as `live.ts`
  * drives it, and says how much of the time its frame was the player's, and how often it sought.
  */
-function played(clips: ReturnType<typeof bar>[], takes: (n: number) => number) {
+function played(clips: ReturnType<typeof bar>[], takes: (n: number) => number, rate = 1) {
   const end = clips.length * 4;
   let [now, paused, drawn, took, seeks, live] = [clips[0]?.from ?? 0, false, 0, 0.1, 0, 0];
   let aim: number | undefined;
   let busy: { to: number; until: number; from: number } | undefined;
   let frames = 0;
-  for (let time = 0; time < end; time += 1 / 60) {
-    if (busy && time >= busy.until) {
-      took = Math.max(time - busy.from, took * 0.7);
+  // `wall` is the clock's seconds, which a seek takes; the player covers `rate` of the timeline's in each.
+  for (let wall = 0, time = 0; time < end; wall += 1 / 60, time = wall * rate) {
+    if (busy && wall >= busy.until) {
+      took = Math.max(wall - busy.from, took * 0.7);
       now = busy.to;
       busy = undefined;
-    } else if (!busy && !paused) now += 1 / 60;
+    } else if (!busy && !paused) now += rate / 60;
     if (!busy) drawn = now;
     const { at, source } = fileAt(clips, time);
     frames++;
     if (Math.abs(drawn - at) <= NEAR) live++;
     if (busy) continue;
     const next = keepUp({
-      ...{ time, now, speed: 1, took, aim },
+      ...{ time, now, speed: 1, rate, took, aim },
       file: (t) => {
         const f = fileAt(clips, t);
         return f.source === source ? f.at : undefined;
@@ -38,7 +39,7 @@ function played(clips: ReturnType<typeof bar>[], takes: (n: number) => number) {
     aim = next.aim;
     paused = !next.play;
     if (next.seek !== undefined) {
-      busy = { to: next.seek, from: time, until: time + takes(seeks++) };
+      busy = { to: next.seek, from: wall, until: wall + takes(seeks++) };
     }
   }
   return { live: live / frames, seeks };
@@ -56,6 +57,12 @@ test("slow seeks land ahead of the player, so each cut costs about one (#916)", 
   // Uneven seeks too, long and short in turn.
   expect(played(cuts, (n) => (n % 2 ? 0.3 : 1.2)).live).toBeGreaterThan(0.6);
   expect(played(cuts, () => 0.05).live).toBeGreaterThan(0.95);
+});
+
+test.each([0.5, 1.5, 2])("at %px on the speed menu a seek still lands ahead (#1132)", (rate) => {
+  const r = played(cuts, () => 0.5, rate);
+  expect(r.seeks).toBeLessThanOrEqual(4);
+  expect(r.live).toBeGreaterThan(0.6);
 });
 
 const at = (o: Partial<Parameters<typeof keepUp>[0]>) =>
@@ -85,6 +92,10 @@ test("near a clip's end it seeks into the next one, unless that's another file's
   expect(at({ time: 7.5, now: 2, file: (t) => (t < 8 ? 7 + t - 4 : undefined) })).toEqual({
     play: false,
   });
+  // With the clip's end given, it seeks no further than that, so a seek is still timed.
+  const last = at({ time: 7.5, now: 2, end: 8, file: (t) => (t < 8 ? 7 + t - 4 : undefined) });
+  expect(last.seek).toBeCloseTo(11);
+  expect(last.aim).toBeCloseTo(8);
 });
 
 test("the badge's tenths carry into the seconds (#955)", () => {
