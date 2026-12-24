@@ -138,7 +138,13 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
     });
   }
 
-  type Part = { x: number; w: number; draw?: (x: number, y: number) => void };
+  type Part = {
+    x: number;
+    w: number;
+    /** The next one goes to its left. */
+    left?: boolean;
+    draw?: (x: number, y: number) => void;
+  };
   /** `text` as what kinetic() moves: its letters, or its words in a script whose letters join or run right to left. */
   function split(text: string): { width: number; parts: Part[] } {
     if (RTL.test(text)) {
@@ -196,8 +202,8 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       const { width, parts } = split(text);
-      const before = direction(text) === "rtl";
-      parts.forEach(({ x: px, w: w0, draw }, i) => {
+      const rtl = direction(text) === "rtl";
+      parts.forEach(({ x: px, w: w0, left, draw }, i) => {
         const start = at + i * stagger;
         const lx = x - width / 2 + px;
         if (t < start || !draw) return;
@@ -209,7 +215,7 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
             const last = Math.floor((t - at) / stagger) === i;
             if (last && Math.floor(t * 4) % 2 === 0)
               ctx.fillRect(
-                before ? lx - 10 * u : lx + w0 + 4 * u,
+                rtl || left ? lx - 10 * u : lx + w0 + 4 * u,
                 y - size * 0.4 * u,
                 6 * u,
                 size * 0.8 * u,
