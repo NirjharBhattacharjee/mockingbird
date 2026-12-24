@@ -137,4 +137,74 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
       near(name, [onset / 48000, samples.length / 48000], [back, 6], 0.005);
     }
   });
+
+  test.each([
+    [50, 450],
+    [500, 60],
+    [-500, 60],
+  ])(
+    "a clock %d parts in a million off leaves no hole, and real gaps stay (#1140)",
+    (ppm, length) => {
+      const off = 1 + ppm / 1e6;
+      const read = (hole: number) => {
+        const file = at(`off${ppm}.nut`);
+        const [from, to] = [length - 20, length - 20 + hole];
+        const cut = `asetnsamples=n=32,aselect='not(gte(t,${from})*lt(t,${to}))',asetpts='PTS*${off}'`;
+        const tone = `sine=f=1000:r=8000:d=${length}`;
+        ffmpeg("-f", "lavfi", "-i", tone, "-af", cut, "-c:a", "pcm_s16le", file);
+        const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];
+        const raw = ffmpeg("-copyts", "-i", file, ...as);
+        const samples = new Float32Array(new Uint8Array(raw).buffer);
+        // Every silence of over 1 ms, and where each whole wave of the tone starts.
+        const silences: [number, number][] = [];
+        const waves: number[] = [];
+        let quiet = 0;
+        for (const [i, v] of samples.entries()) {
+          const before = samples[i - 1] ?? 0;
+          if (Math.abs(v) < 1e-3) quiet++;
+          else {
+            if (quiet > 8) silences.push([(i - quiet) / 8000, i / 8000]);
+            quiet = 0;
+          }
+          if (before <= 0 && v > 0) waves.push(i - v / (v - before));
+        }
+        near("its length", [samples.length / 8000], [length * off], 0.01);
+        return { silences, waves };
+      };
+      const { silences, waves } = read(0);
+      expect(silences).toEqual([]);
+      // 100 waves, 800 samples, last as long as they do to within 1%.
+      for (let i = 100; i < waves.length - 100; i += 100) {
+        const long = (waves[i] as number) - (waves[i - 100] as number);
+        expect(Math.abs(long / 800 - 1)).toBeLessThan(0.01);
+      }
+      for (const hole of [0.028, 1.004]) {
+        const found = read(hole).silences;
+        expect(found.length).toBe(1);
+        near("back after a gap", [found[0]?.[1] ?? 0], [(length - 20 + hole) * off], 0.005);
+      }
+    },
+  );
+
+  test("a clock too far off to stretch over keeps the sound within 40 ms of its time", () => {
+    const tone = ["-f", "lavfi", "-i", "sine=f=1000:r=8000:d=100"];
+    ffmpeg(...tone, "-af", "asetpts=PTS*1.004", "-c:a", "pcm_s16le", at("far.nut"));
+    const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];
+    const long = ffmpeg("-copyts", "-i", at("far.nut"), ...as).length / 4 / 8000;
+    near("its length", [long], [100.4], 0.042);
+  });
+
+  test("an ordinary file's samples are left as they are", () => {
+    const noise = ["-f", "lavfi", "-i", "anoisesrc=d=30:r=44100:seed=1"];
+    for (const [name, codec] of [
+      ["plain.m4a", "aac"],
+      ["plain.mkv", "aac"],
+      ["plain.wav", "pcm_s16le"],
+    ] as const) {
+      ffmpeg(...noise, "-c:a", codec, at(name));
+      const raw = (filter: string) =>
+        ffmpeg("-i", at(name), "-af", filter, "-f", "f32le", "-").toString("latin1");
+      expect([name, raw(onClock()) === raw("anull")]).toEqual([name, true]);
+    }
+  });
 });
