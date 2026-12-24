@@ -22,8 +22,9 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
   const w = useWorkspace();
   const [sending, setSending] = useState(false);
   const choices = choicesOf(item.tool, item.input);
-  // Stopped or put aside: nobody answered. Not allowing a tool is an answer.
-  const unanswered = choices && item.answer?.allow === false;
+  // Stopped or put aside: nobody answered. Not allowing a tool is an answer. A
+  // no to a choice is only ever Stop or "Put aside", so old threads read right too.
+  const unanswered = item.unanswered || (choices && item.answer?.allow === false);
   const reply = async (answer: Answer) => {
     setSending(true);
     await w.run(() => w.t.answer(thread, { question: item.id, answer }));
@@ -195,7 +196,7 @@ function Permission(props: { item: Question; disabled: boolean; onAnswer: (a: An
           ))}
         </ul>
       )}
-      {item.answer ? (
+      {item.unanswered ? null : item.answer ? (
         <p className="text-sm">
           <span className="rounded-md bg-secondary px-2 py-1">
             {item.tool ? answeredText(item.answer) : item.answer.allow ? "Yes" : "No"}

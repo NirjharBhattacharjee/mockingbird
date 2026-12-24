@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path, { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { threadDir } from "@mockingbird/versions";
+import type { ProjectLook } from "@mockingbird/timeline";
+import { lookName, threadDir } from "@mockingbird/versions";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -223,7 +224,7 @@ export function portable(file: string, path: string): string {
     return between(file, thread, path);
   }
   // A network share is left as it came, and never looked at: that would be a call out.
-  if (process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(path)) return path;
+  if (isShare(path)) return path;
   const full = resolve(path);
   // The same file by another way in, or one that's gone and has its twin here. Another thread's
   // own file of that name (a render it made) is a different file, and keeps its path.
@@ -258,22 +259,70 @@ export function portable(file: string, path: string): string {
   return between(file, thread, join(...parts));
 }
 
+/** A network share, which is never looked at: that would be a call out. */
+const isShare = (path: string) =>
+  process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(path);
+
+/**
+ * How the thread's project file `file` names its look `look` when a version can hold it: from
+ * its own folder, where the look really is, whatever link or thread the path went through.
+ * Undefined for any other look, which would be lost with the thread (#865).
+ */
+function heldLook(file: string, look: string): string | undefined {
+  const thread = threadOf();
+  const path = portable(file, look);
+  if (!thread || isShare(path)) return;
+  const [top, folder] = [real(thread), real(dirname(file))];
+  const named = resolve(dirname(file), path);
+  const at = relative(folder, join(real(dirname(named)), basename(named)));
+  return lookName(top, relative(top, folder).split(sep).join("/"), at) && at.split(sep).join("/");
+}
+
+/** `look` with its file named as `heldLook` names it. One with no file, or that no version can hold, is as it came. */
+export const portableLook = (file: string, look: ProjectLook): ProjectLook =>
+  typeof look.file === "string" ? { ...look, file: heldLook(file, look.file) ?? look.file } : look;
+
+/**
+ * Refuses, in a thread, setting a look that no version would hold, so the next conversation
+ * wouldn't have it (#865). A look the file already has stays, and the file takes other edits.
+ */
+export function lookInThread(file: string, ops: unknown[]): void {
+  if (!threadOf()) return;
+  for (const op of ops as ({ look?: ProjectLook } | null)[]) {
+    const look = op?.look?.file;
+    if (typeof look !== "string" || heldLook(file, look)) continue;
+    throw new Error(
+      `The look ${look} isn't in its video's own folder, so it would be lost with this conversation. Move it, with what it imports, into ${dirname(file)} or a folder in there that isn't hidden or a link, and set \`look\` again with the new path.`,
+    );
+  }
+}
+
 /**
  * `ops` for the thread's project file `file`, with every source named as
  * `portable` names it, and a `relink` first for each source the file already
  * names another way, so one edit mends an older project. `paths` are the
  * sources the file names, fixed words' too: a relink moves a source's fixes
- * with it (#608).
+ * with it (#608). The look's file is named the same way, whether an op sets it or the file
+ * already has it as `look` (#865): kept by its whole path, it was lost with the thread. One no
+ * version can hold is left as it was saved: where it is, it's still found.
  */
-export function portableOps(file: string, ops: unknown[], paths: string[]): unknown[] {
+export function portableOps(
+  file: string,
+  ops: unknown[],
+  paths: string[],
+  look?: ProjectLook,
+): unknown[] {
   if (!threadOf() || ops.length === 0) return ops;
-  const mended = [...new Set(paths)].flatMap((from) => {
+  const mended: object[] = [...new Set(paths)].flatMap((from) => {
     const to = portable(file, from);
     return to === from ? [] : [{ op: "relink", from, to }];
   });
+  const drawn = look && portableLook(file, look);
+  if (drawn?.file !== look?.file) mended.unshift({ op: "set", look: drawn });
   const named = ops.map((o) => {
-    const path = (o as { path?: unknown } | null)?.path;
-    return typeof path === "string" ? { ...(o as object), path: portable(file, path) } : o;
+    const op = o as { path?: unknown; look?: ProjectLook | null } | null;
+    if (typeof op?.path === "string") return { ...op, path: portable(file, op.path) };
+    return op?.look ? { ...op, look: portableLook(file, op.look) } : o;
   });
   return [...mended, ...named];
 }

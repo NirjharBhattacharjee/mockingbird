@@ -1,9 +1,19 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
 import { initProject, keep, newThread, saveVersion } from "@mockingbird/versions";
+import { walkedInto } from "../../../packages/versions/test/walks-in.ts";
 import { histories, state } from "../src/workspace/history.ts";
 
 /** A thread's versions are read from git once for each state of it, not at every fetch (#559). */
@@ -93,7 +103,7 @@ test("an answer read while the files changed isn't kept under the state from bef
   expect(history("one", thread, project).dirty).toBe(false);
 });
 
-test("a fresh answer is six git runs, the same with unsaved work in both folders (#619)", () => {
+test("a fresh answer is seven git runs at most, with unsaved work in both folders too (#619)", () => {
   const project = join(temp(), "Film");
   const file = join(project, "videos", "Film", "project.json");
   edit(file, [{ op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 }]);
@@ -106,10 +116,11 @@ test("a fresh answer is six git runs, the same with unsaved work in both folders
   const history = histories(31);
   const runs = spyOn(Bun, "spawnSync");
   try {
-    // Each folder's state before and after, and one walk of each folder's history.
+    // Each folder's state before and after, one walk of each folder's history, and the videos
+    // the thread's versions changed (#987), which unsaved work makes no matter.
     const clean = history("one", thread, project);
     expect(clean.keeping).toEqual({ canKeep: true, current: false });
-    expect(runs).toHaveBeenCalledTimes(6);
+    expect(runs).toHaveBeenCalledTimes(7);
     runs.mockClear();
     edit(mine, [{ op: "trim", id: "c1", to: 0.5 }]);
     edit(file, [{ op: "trim", id: "c1", to: 1.5 }]);
@@ -117,8 +128,53 @@ test("a fresh answer is six git runs, the same with unsaved work in both folders
     expect(dirty.dirty).toBe(true);
     expect(dirty.keeping.canKeep).toBe(true);
     expect(dirty.inVideo).toBeUndefined();
-    expect(runs).toHaveBeenCalledTimes(6);
+    expect(runs).toHaveBeenCalledTimes(7);
   } finally {
     runs.mockRestore();
   }
+});
+
+test("a file in a linked folder isn't unsaved work, as git on Windows says it is (#865)", () => {
+  const project = join(temp(), "Film");
+  const file = join(project, "videos", "Film", "project.json");
+  edit(file, [{ op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 }]);
+  initProject(project);
+  saveVersion(project);
+  symlinkSync(temp(), join(project, "videos", "Away"), "junction");
+  const said = (entry: string) => (dir: string) => `${state(dir)}${entry}\0`;
+  const dirty = (entry: string) => histories(31, said(entry))("main", project).dirty;
+  const ids = `${"0".repeat(40)} ${"0".repeat(40)}`;
+  expect(dirty("? videos/Away/project.json")).toBe(false);
+  expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Away/my page.html`)).toBe(true); // the next save takes it out
+  expect(dirty("? videos/Film/my page.html")).toBe(true);
+  expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Film/my page.html`)).toBe(true);
+});
+
+test("a folder that became a link is seen, though git on Windows says nothing changed (#865)", () => {
+  const project = join(temp(), "Film");
+  const pages = join("videos", "Film", "pages");
+  edit(join(project, "videos", "Film", "project.json"), [
+    { op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 },
+  ]);
+  mkdirSync(join(project, pages));
+  writeFileSync(join(project, pages, "a.html"), "v1");
+  initProject(project);
+  saveVersion(project);
+  const thread = newThread(project, "one", join(temp(), "threads"));
+  walkedInto(() => {
+    const history = histories(31);
+    const ask = () => history("one", thread, project);
+    const was = ask();
+    expect(was).toMatchObject({ dirty: false, keeping: { canKeep: false } });
+    expect(ask()).toBe(was);
+    const away = join(temp(), "away");
+    renameSync(join(thread, pages), away);
+    symlinkSync(away, join(thread, pages), "junction");
+    const why = expect.stringContaining('"videos/Film/pages" in this thread is a link');
+    expect(ask()).toMatchObject({ dirty: true, keeping: { canKeep: false, refused: why } });
+    rmSync(join(thread, pages));
+    renameSync(away, join(thread, pages));
+    expect(ask()).toMatchObject({ dirty: false, keeping: { canKeep: false } });
+    expect(ask().keeping.refused).toBeUndefined();
+  });
 });
