@@ -3,7 +3,7 @@
 // and any of them would come out back to front.
 
 import { canvasLike } from "./core.ts";
-import { direction, RTL } from "./math.ts";
+import { direction } from "./math.ts";
 
 type Box = { left: number; right: number };
 /** A stretch of a line in one font, as `ctx.font` has it. */
@@ -102,19 +102,16 @@ export function rtlWords(
       return [font, { own, room: rooms(own) }];
     }),
   );
-  /** The last letter by the end of each word says whether the next one goes to its left. */
-  let left = dir === "rtl";
   const words = spans.map(([i, start, end], n) => {
     const { text, font } = line[i] as Stretch;
     const word = text.slice(start, end);
-    const letter = word.match(/\p{L}/gu)?.at(-1);
-    if (letter) left = RTL.test(letter);
     const to = at[n] as Box[];
     const { own, room } = whole.get(font) as { own: Box[][]; room: Box[][] };
     const x = Math.min(...to.map((b) => b.left));
     const w = Math.max(...to.map((b) => b.right)) - x;
-    const draw = (px: number, y: number) =>
-      to.forEach((b, k) => {
+    const drawn = (part: Box[]) => (px: number, y: number) =>
+      part.forEach((b) => {
+        const k = to.indexOf(b);
         const from = own[n]?.[k];
         const cut = room[n]?.[k];
         if (from && cut) stamp(px - x + b.left - from.left, y, cut);
@@ -158,10 +155,23 @@ export function rtlWords(
       c2.fillText(full, ox, y);
       ctx.drawImage(c, x0, y0, cw / sx, ch / sy);
     };
-    // Its comma can stand apart from it, past other words: this is the word without it.
+    // The browser gives `50%` or a word with a joiner in it as several boxes side by side. Its comma
+    // or bracket can stand apart, past other words: `core` is the word without that, and `loose` is that.
     const main = to.reduce((a, b) => (b.right - b.left > a.right - a.left ? b : a));
-    const core = { x: main.left, w: main.right - main.left };
-    return { text: word, run: i, x, w, core, left, draw };
+    const all = [...to].sort((a, b) => a.left - b.left);
+    const apart = (k: number) => (all[k + 1]?.left ?? Infinity) - (all[k]?.right ?? -Infinity) > 1;
+    let [from, till] = [all.indexOf(main), all.indexOf(main)];
+    while (!apart(from - 1)) from--;
+    while (!apart(till)) till++;
+    const together = all.slice(from, till + 1);
+    const left = Math.min(...together.map((b) => b.left));
+    const core = {
+      x: left,
+      w: Math.max(...together.map((b) => b.right)) - left,
+      draw: drawn(together),
+    };
+    const loose = drawn(to.filter((b) => !together.includes(b)));
+    return { text: word, run: i, x, w, core, loose, draw: drawn(to) };
   });
   return { width, words, rtl: dir === "rtl" };
 }

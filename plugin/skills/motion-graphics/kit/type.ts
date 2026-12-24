@@ -30,8 +30,9 @@ export function type(core: Core, { drop }: Light) {
     color: string;
     x: number;
     w: number;
-    /** Where the word is without punctuation that stands apart from it. */
-    core?: { x: number; w: number };
+    /** The word without punctuation that stands apart from it, and that punctuation; each draws from the piece's `x`. */
+    core?: { x: number; w: number; draw: Piece["draw"] };
+    loose?: Piece["draw"];
     draw: (x: number, y: number) => void;
   };
 
@@ -311,12 +312,9 @@ export function type(core: Core, { drop }: Light) {
     const now = lit(cue);
     const prev = i > g ? lit(cues[i - 1] as { text: string }) : now;
     const slide = expo((t - cue.start) / 0.14);
-    const box = (k: number) => {
-      const p = l.pieces[k] ?? l.pieces[0];
-      return p ? (p.core ?? { x: p.x, w: p.w }) : { x: 0, w: 0 };
-    };
-    const a = box(prev);
-    const b = box(now);
+    const piece = (k: number) => l.pieces[k] ?? l.pieces[0];
+    const box = (k: number) => piece(k)?.core ?? piece(k) ?? { x: 0, w: 0 };
+    const [a, b] = [box(prev), box(now)];
     const pill = { x: lerp(a.x, b.x, slide), w: lerp(a.w, b.w, slide) };
     const enter = expo((t - groupStart) / 0.22);
     layer(() => {
@@ -337,11 +335,13 @@ export function type(core: Core, { drop }: Light) {
       ctx.textBaseline = "middle";
       l.pieces.forEach((p, k) => {
         ctx.font = p.font;
-        const on = k === now;
-        if (on) ctx.shadowColor = "transparent";
-        else ctx.shadowColor = "rgba(0,0,0,0.55)";
-        ctx.fillStyle = on ? T.onAccent : T.ink;
-        p.draw(p.x, 2 * u);
+        const ink = (on: boolean, draw?: Piece["draw"]) => {
+          ctx.shadowColor = on ? "transparent" : "rgba(0,0,0,0.55)";
+          ctx.fillStyle = on ? T.onAccent : T.ink;
+          draw?.(p.x, 2 * u);
+        };
+        if (k === now) ink(false, p.loose);
+        ink(k === now, (k === now && p.core?.draw) || p.draw);
       });
     });
   }

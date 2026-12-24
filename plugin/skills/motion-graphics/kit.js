@@ -946,18 +946,15 @@ function rtlWords(ctx, text, { gap = 0, way } = {}) {
     const own = fonts.length > 1 ? boxes(same, dir, gap, spans).at : at;
     return [font, { own, room: rooms(own) }];
   }));
-  let left = dir === "rtl";
   const words = spans.map(([i, start, end], n) => {
     const { text, font } = line[i];
     const word = text.slice(start, end);
-    const letter = word.match(/\p{L}/gu)?.at(-1);
-    if (letter)
-      left = RTL.test(letter);
     const to = at[n];
     const { own, room } = whole.get(font);
     const x = Math.min(...to.map((b) => b.left));
     const w = Math.max(...to.map((b) => b.right)) - x;
-    const draw = (px, y) => to.forEach((b, k) => {
+    const drawn = (part) => (px, y) => part.forEach((b) => {
+      const k = to.indexOf(b);
       const from = own[n]?.[k];
       const cut = room[n]?.[k];
       if (from && cut)
@@ -1002,8 +999,22 @@ function rtlWords(ctx, text, { gap = 0, way } = {}) {
       ctx.drawImage(c, x0, y0, cw / sx, ch / sy);
     };
     const main = to.reduce((a, b) => b.right - b.left > a.right - a.left ? b : a);
-    const core = { x: main.left, w: main.right - main.left };
-    return { text: word, run: i, x, w, core, left, draw };
+    const all = [...to].sort((a, b) => a.left - b.left);
+    const apart = (k) => (all[k + 1]?.left ?? Infinity) - (all[k]?.right ?? -Infinity) > 1;
+    let [from, till] = [all.indexOf(main), all.indexOf(main)];
+    while (!apart(from - 1))
+      from--;
+    while (!apart(till))
+      till++;
+    const together = all.slice(from, till + 1);
+    const left = Math.min(...together.map((b) => b.left));
+    const core = {
+      x: left,
+      w: Math.max(...together.map((b) => b.right)) - left,
+      draw: drawn(together)
+    };
+    const loose = drawn(to.filter((b) => !together.includes(b)));
+    return { text: word, run: i, x, w, core, loose, draw: drawn(to) };
   });
   return { width, words, rtl: dir === "rtl" };
 }
@@ -1141,7 +1152,7 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
       ctx.textAlign = "left";
       const { width, parts } = split(text);
       const rtl = direction(text) === "rtl";
-      parts.forEach(({ x: px, w: w0, left, draw }, i) => {
+      parts.forEach(({ x: px, w: w0, draw }, i) => {
         const start = at + i * stagger;
         const lx = x - width / 2 + px;
         if (t < start || !draw)
@@ -1152,8 +1163,10 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
           if (mode === "type") {
             draw(lx, y);
             const last = Math.floor((t - at) / stagger) === i;
+            const next = parts[i + 1];
+            const left = next ? next.x < px : rtl;
             if (last && Math.floor(t * 4) % 2 === 0)
-              ctx.fillRect(rtl || left ? lx - 10 * u : lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
+              ctx.fillRect(left ? lx - 10 * u : lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
             return;
           }
           if (mode === "glitch") {
@@ -2132,12 +2145,9 @@ function type(core, { drop }) {
     const now = lit(cue);
     const prev = i > g ? lit(cues[i - 1]) : now;
     const slide = expo((t - cue.start) / 0.14);
-    const box = (k) => {
-      const p = l.pieces[k] ?? l.pieces[0];
-      return p ? p.core ?? { x: p.x, w: p.w } : { x: 0, w: 0 };
-    };
-    const a = box(prev);
-    const b = box(now);
+    const piece = (k) => l.pieces[k] ?? l.pieces[0];
+    const box = (k) => piece(k)?.core ?? piece(k) ?? { x: 0, w: 0 };
+    const [a, b] = [box(prev), box(now)];
     const pill = { x: lerp(a.x, b.x, slide), w: lerp(a.w, b.w, slide) };
     const enter = expo((t - groupStart) / 0.22);
     layer(() => {
@@ -2158,13 +2168,14 @@ function type(core, { drop }) {
       ctx.textBaseline = "middle";
       l.pieces.forEach((p, k) => {
         ctx.font = p.font;
-        const on = k === now;
-        if (on)
-          ctx.shadowColor = "transparent";
-        else
-          ctx.shadowColor = "rgba(0,0,0,0.55)";
-        ctx.fillStyle = on ? T.onAccent : T.ink;
-        p.draw(p.x, 2 * u);
+        const ink = (on, draw) => {
+          ctx.shadowColor = on ? "transparent" : "rgba(0,0,0,0.55)";
+          ctx.fillStyle = on ? T.onAccent : T.ink;
+          draw?.(p.x, 2 * u);
+        };
+        if (k === now)
+          ink(false, p.loose);
+        ink(k === now, k === now && p.core?.draw || p.draw);
       });
     });
   }

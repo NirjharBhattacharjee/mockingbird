@@ -317,33 +317,170 @@ mockingbird.draw = async (t) => {
     60_000,
   );
 
-  test("kinetic's cursor goes on the side the next word comes to", async () => {
-    // Latin first, so the line runs from the left, but 2026 stands to the left of the word before it.
-    const at = (n: number, t: number) =>
-      `kit(ctx, ${t}, k.m, { ...THEMES.night, ink: "#000" }).kinetic({ text: "Luna قمر 2026", at: ${t} - ${n} * 0.035 - 0.01, size: 110, color: "#fff", mode: "type" });`;
-    // The cursor is on in the first quarter second and off in the next.
-    const seen = (await frames("cursor", [
-      at(1, 1.1),
-      at(1, 1.35),
-      at(0, 1.1),
-      at(0, 1.35),
-    ])) as Uint8Array[];
-    const span = (f: Uint8Array) => {
-      const xs = [...f.keys()].filter((i) => (f[i] as number) > 128).map((i) => i % W);
-      return [Math.min(...xs), Math.max(...xs)];
+  /**
+   * A caption's spoken word against the same word drawn alone, so a cut in the wrong place between two
+   * words shows, which the whole line can't: the pieces add up to it. `seen` is the line's pieces from
+   * left to right, each with the word it's from (\u061C, unseen, says it follows an Arabic letter, which
+   * puts a sign on the other side of its number); `css` is the page's own.
+   */
+  async function spoken(text: string, way: string, seen: [string, number][], css = "") {
+    const size = 100;
+    const words = text.split(" ");
+    const sheet = `const s = document.createElement("style"); s.textContent = ${JSON.stringify(css)}; document.head.append(s);`;
+    const caption = (n: number, look: string) => {
+      const cue = words.map((w, i) => (i === n ? `*${w}*` : w)).join(" ");
+      return `${sheet} try { k.m.cues = [{ start: 0, end: 9, text: ${JSON.stringify(cue)} }]; kit(ctx, 5, k.m, { ...THEMES.night, ${look} }).captions({ y: k.H / 2, size: ${size}, upper: false, maxWidth: 9e9 }); } finally { s.remove(); }`;
     };
-    const added = (on: Uint8Array, off: Uint8Array) =>
-      span(on.map((v, i) => Math.max(0, v - (off[i] as number))) as Uint8Array);
-    const word = span(
-      (seen[1] as Uint8Array).map((v, i) =>
-        Math.max(0, v - ((seen[3] as Uint8Array)[i] as number)),
-      ) as Uint8Array,
+    /** The pieces `keep` says, each where it stands in the line. A piece joined to the one before has no space. */
+    const alone = (keep: (n: number, piece: string) => boolean) =>
+      `ctx.save(); ctx.font = k.font(${size}, 800); ctx.direction = "${way}"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+       const parts = ${JSON.stringify(seen.map(([p, n]) => [p, keep(n, p.trim())]))};
+       const wide = (p) => ctx.measureText(p.trim()).width + (p.endsWith(" ") ? ctx.measureText(" ").width + ${size * 0.3} * k.u : 0);
+       let x = (k.W - parts.reduce((sum, [p]) => sum + wide(p), 0)) / 2;
+       for (const [p, on] of parts) { if (on) ctx.fillText(p.trim(), x, k.H / 2 + 2 * k.u); x += wide(p); } ctx.restore();`;
+    const mark = (p: string) => /^[()]$/.test(p);
+    const all = await frames(
+      "spoken",
+      words.flatMap((_, n) => [
+        alone((i, p) => i === n && !mark(p)),
+        caption(n, 'ink: "#000", accent: "#000", onAccent: "#fff"'),
+        alone((i, p) => i !== n || mark(p)),
+        caption(n, 'ink: "#fff", accent: "#000", onAccent: "#000"'),
+        caption(n, 'ink: "#000", accent: "#fff", onAccent: "#fff"'),
+      ]),
     );
-    const [, right] = added(seen[0] as Uint8Array, seen[1] as Uint8Array);
-    expect(right).toBeLessThan((word[0] as number) + 2);
-    const [left] = added(seen[2] as Uint8Array, seen[3] as Uint8Array);
-    expect(left).toBeGreaterThan(span(seen[3] as Uint8Array)[1] as number);
+    const span = (f: Uint8Array, over: number) => {
+      const xs = [...f.keys()].filter((i) => (f[i] as number) > over).map((i) => i % W);
+      return [Math.min(...xs), Math.max(...xs)] as [number, number];
+    };
+    return words.map((word, n) => {
+      const [want, lit, others, rest, pill] = all.slice(n * 5, n * 5 + 5) as Uint8Array[];
+      const [ink, under] = [span(want as Uint8Array, 128), span(pill as Uint8Array, 250)];
+      const off = (a: Uint8Array, b: Uint8Array) => {
+        const inked = a.filter((v) => v > 128).length;
+        return a.filter((v, i) => Math.abs(v - (b[i] as number)) > 128).length / inked;
+      };
+      return {
+        word,
+        lit: off(want as Uint8Array, lit as Uint8Array) < 0.02,
+        others: off(others as Uint8Array, rest as Uint8Array) < 0.02,
+        // The pill covers it, and little more than its padding of 0.22 of the size.
+        pill: under[0] < ink[0] && under[1] > ink[1] && under[1] - under[0] < ink[1] - ink[0] + 24,
+      };
+    });
+  }
+  const right = (text: string) =>
+    text.split(" ").map((word) => ({ word, lit: true, others: true, pill: true }));
+
+  // The browser gives one word in several boxes where a sign, a digit or a joiner is in it.
+  test.each([
+    [
+      "خصم 50% اليوم",
+      "rtl",
+      [
+        ["اليوم ", 2],
+        ["\u061C50% ", 1],
+        ["خصم", 0],
+      ],
+    ],
+    [
+      "اتصل 1712-345678 الآن",
+      "rtl",
+      [
+        ["الآن ", 2],
+        ["\u061C1712-345678 ", 1],
+        ["اتصل", 0],
+      ],
+    ],
+    [
+      "ירח ב-2026 מים",
+      "rtl",
+      [
+        ["מים ", 2],
+        ["ב-2026 ", 1],
+        ["ירח", 0],
+      ],
+    ],
+    [
+      "قمر و2026 الـAPI",
+      "rtl",
+      [
+        ["الـAPI ", 2],
+        ["و2026 ", 1],
+        ["قمر", 0],
+      ],
+    ],
+    [
+      "پرنده‌ای کنار گل،",
+      "rtl",
+      [
+        ["گل، ", 2],
+        ["کنار ", 1],
+        ["پرنده‌ای", 0],
+      ],
+    ],
+    // Luna's bracket is past Nova, and Nova's past Luna: each stays as the words around it.
+    [
+      "قمر (Luna Nova) جميل",
+      "rtl",
+      [
+        ["جميل ", 3],
+        [")", 2],
+        ["Luna ", 1],
+        ["Nova", 2],
+        ["( ", 1],
+        ["قمر", 0],
+      ],
+    ],
+  ] as [string, string, [string, number][]][])(
+    "the pill covers the whole spoken word, and only that is in its colour: %s",
+    async (text, way, seen) => {
+      expect(await spoken(text, way, seen)).toEqual(right(text));
+    },
+    60_000,
+  );
+
+  test("the page's own CSS doesn't move where the spoken word is cut out", async () => {
+    const css =
+      "html{zoom:2} body{transform:scale(.5)} span,div,*{letter-spacing:20px!important;word-spacing:9px!important}";
+    const text = "قمر Luna جميل 50%";
+    const seen: [string, number][] = [
+      ["\u061C50% ", 3],
+      ["جميل ", 2],
+      ["Luna ", 1],
+      ["قمر", 0],
+    ];
+    expect(await spoken(text, "rtl", seen, css)).toEqual(right(text));
   }, 60_000);
+
+  test.each([
+    // Which side of its word the cursor is on after each word: the next one's, then the line's end.
+    ["Luna قمر 2026", ["right", "left", "right"]],
+    ["Luna قمر ok", ["right", "right", "right"]],
+    ["قمر Luna Nova جميل", ["left", "right", "left", "left"]],
+    ["قمر Luna 2026", ["left", "right", "left"]],
+  ])(
+    "kinetic's cursor goes on the side the next word comes to: %s",
+    async (text, want) => {
+      // The cursor is on in the first quarter second and off in the next.
+      const at = (n: number, t: number) =>
+        `kit(ctx, ${t}, k.m, { ...THEMES.night, ink: "#000" }).kinetic({ text: ${JSON.stringify(text)}, at: ${t} - ${n} * 0.035 - 0.01, size: 80, color: "#fff", mode: "type" });`;
+      const seen = await frames(
+        "cursor",
+        want.flatMap((_, n) => [at(n, 1.1), at(n, 1.35)]),
+      );
+      const middle = (on: Uint8Array, off?: Uint8Array) => {
+        const xs = [...on.keys()].filter((i) => (on[i] as number) - (off?.[i] ?? 0) > 128);
+        return xs.reduce((sum, i) => sum + (i % W), 0) / xs.length;
+      };
+      const sides = want.map((_, n) => {
+        const [on, off] = [seen[n * 2] as Uint8Array, seen[n * 2 + 1] as Uint8Array];
+        return middle(on, off) < middle(off, n ? seen[n * 2 - 1] : undefined) ? "left" : "right";
+      });
+      expect<string[]>(sides).toEqual(want);
+    },
+    60_000,
+  );
 
   test("Arabic comes on a word at a time, from the right", async () => {
     const at = (t: number) =>
