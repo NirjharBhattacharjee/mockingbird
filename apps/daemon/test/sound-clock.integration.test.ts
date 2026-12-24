@@ -171,6 +171,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     }, 30_000);
 
     test.each([
+      ["steady", "null"],
+      ["a phone's", "setpts='PTS+(mod(N*7,11)-5)*0.001/TB'"],
+    ])(
+      "a hole in the sound across a cut between cached pieces: %s frames",
+      async (_, times) => {
+        const [file, out] = [at("hole.mp4"), at("pieces.mp4")];
+        rmSync(out, { force: true });
+        const graph = `[0:a]aselect='not(between(t,8.3,12.7))'[a];[1:v]${times}[v]`;
+        const maps = ["-map", "[v]", "-map", "[a]", "-fps_mode", "passthrough", ...X264];
+        ffmpeg(...signal, "-filter_complex", graph, ...maps, "-c:a", "aac", file);
+        await render(file, [{ from: 0.35, to: 15.5, ...fx }], { cache: true, fps: 30, out });
+        const want = seconds(1, 15.5, [9, 10, 11, 12]).map((s) => s - 0.35);
+        near("sound", beeps(out), want, 0.02);
+      },
+      30_000,
+    );
+
+    test.each([
       ["late", 0.6],
       ["gap", 3.6],
       ["early", 0.35],
