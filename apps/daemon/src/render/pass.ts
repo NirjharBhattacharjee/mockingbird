@@ -18,6 +18,7 @@ import { probe } from "../inspect/probe.ts";
 import { findChrome } from "../install/chrome.ts";
 import { spokenLanguage } from "../runtime.ts";
 import { seekClips } from "./camera.ts";
+import { captionTracks, trackInputs } from "./caption-track.ts";
 import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph, soundOf } from "./graph.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
@@ -139,6 +140,12 @@ export async function onePass(
             }),
           )
         : 0;
+    const tracks = images
+      ? captionTracks(
+          cues.map((c, i) => ({ ...c, image: images[i] as string })),
+          { dir, fps, height: Number((split ? "1080x1920" : size).split("x")[1]), y: captionsY },
+        )
+      : [];
     const graph = renderGraph(clips, {
       audio,
       size,
@@ -147,7 +154,7 @@ export async function onePass(
       burn,
       captionsY,
       overlays: images && [
-        ...cues.map(({ start, end }) => ({ start, end, y: captionsY })),
+        ...tracks,
         ...texts.map(({ from, to, y }) => ({ start: from, end: to, y, held: true })),
       ],
       inserts: inserts.map(({ from, to, path: _, ...look }) => ({ start: from, end: to, ...look })),
@@ -156,7 +163,8 @@ export async function onePass(
       gain,
     });
     const extras = [
-      ...(images ?? []).flatMap((image) => ["-i", image]),
+      ...trackInputs(tracks),
+      ...(images ?? []).slice(cues.length).flatMap((image) => ["-i", image]),
       ...inserts.flatMap((i) => [...(STILL.test(i.path) ? ["-loop", "1"] : []), "-i", i.path]),
       ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
     ];
