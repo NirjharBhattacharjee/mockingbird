@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { load } from "@mockingbird/timeline";
 import { PLUGIN } from "../guide.ts";
 import { hit } from "../install/cache.ts";
 import { fontFaces } from "../install/fonts.ts";
@@ -12,6 +13,27 @@ import type { Sound } from "./mix.ts";
 import type { Fraction } from "./progress.ts";
 import { fontStamps, stamp, stampFolder } from "./stamp.ts";
 import type { Insert } from "./types.ts";
+
+/** What `render` names its outputs, after the project: `<project>-render-N.mp4`. */
+const OUTPUT = /-(?:render|draft|sound)-\d+\.(?:mp4|m4a|srt)$/i;
+
+/** A project file, by what's in it: a page's own data is JSON too. One that doesn't read counts. */
+const isProject = (path: string) => {
+  if (!path.endsWith(".json")) return false;
+  try {
+    return !load(path).created;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether a file beside a page is part of what it looks like. Every project there, and every
+ * output named after one, changes with each edit and render, so it isn't (#897), unless the
+ * page names it.
+ */
+const drawnFrom = (html: string) => (name: string, path: string) =>
+  html.includes(name) || !isProject(join(dirname(path), name.replace(OUTPUT, ".json")));
 
 /**
  * A project's overlays (#163), inserts whose picture is an HTML page: each
@@ -67,10 +89,10 @@ export async function overlays(
         ...(hidden ? [hidden] : []),
       ]),
     );
-    stampFolder(hash, dirname(page));
+    const html = readFileSync(page, "utf8");
+    stampFolder(hash, dirname(page), drawnFrom(html));
     // The kit and the styles live in the plugin, not beside the page: a rebuilt
     // kit.js or styles.js has to change the key of every page that imports it.
-    const html = readFileSync(page, "utf8");
     const motionDir = join(PLUGIN, "skills", "motion-graphics");
     hash.update(
       JSON.stringify(

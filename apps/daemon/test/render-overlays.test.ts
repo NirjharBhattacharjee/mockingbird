@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { overlays } from "../src/render/overlays.ts";
@@ -150,4 +150,50 @@ test("pages report each frame, in order, across several, and a cached one still 
       draw,
     );
     expect(again).toEqual([0, 1 / 3, 2 / 3, 1]);
+  }));
+
+test("saving a project or a render beside a page doesn't draw it again (#897)", () =>
+  withPage(async (_page, dir) => {
+    let drawn = 0;
+    const draw = async (options: object) => {
+      drawn++;
+      writeFileSync(String((options as { out: string }).out), "");
+      return "{}\n";
+    };
+    // In a folder of its own: the test's home, with the cache, is inside `dir`.
+    const folder = join(dir, "video");
+    mkdirSync(folder);
+    const card = join(folder, "card.html");
+    writeFileSync(card, "<body></body>");
+    const inserts = [{ path: card, from: 0, to: 1 }];
+    const render = () => overlays(inserts, { size: "320x180", fps: 30 }, () => {}, undefined, draw);
+    const put = (name: string, text: string) => writeFileSync(join(folder, name), text);
+    const project = (size: string) => JSON.stringify({ version: 1, size });
+    put("project.json", project("320x180"));
+    put("data.json", '{"title":"one"}');
+    symlinkSync(join(folder, "gone"), join(folder, "dangling"));
+    await render();
+
+    put("project.json", project("640x360"));
+    put("b.json", project("1280x720"));
+    put("project-render-1.mp4", "a");
+    put("project-draft-2.mp4", "b");
+    put("project-render-1.srt", "c");
+    put("b-sound-1.m4a", "d");
+    await render();
+    expect(drawn).toBe(1);
+
+    // What the page may use is drawn from: its data, its own file, and a render it names.
+    put("data.json", '{"title":"another"}');
+    await render();
+    expect(drawn).toBe(2);
+    put("hero-render-1.mp4", "from another program");
+    await render();
+    expect(drawn).toBe(3);
+    put("card.html", '<video src="project-render-1.mp4"></video>');
+    await render();
+    expect(drawn).toBe(4);
+    put("project-render-1.mp4", "changed");
+    await render();
+    expect(drawn).toBe(5);
   }));

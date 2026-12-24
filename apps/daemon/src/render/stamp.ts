@@ -41,15 +41,20 @@ export const stamp = (file: string) => {
  * rendered, a temp file) and node_modules are left out.
  */
 // ponytail: at most 5,000 files, so a page kept in a big folder can't stall a render; past that the rest go unnoticed.
-export function stampFolder(hash: Hash, dir: string, keep: (name: string) => boolean = () => true) {
+export function stampFolder(
+  hash: Hash,
+  dir: string,
+  keep: (name: string, path: string) => boolean = () => true,
+) {
   let left = 5000;
   const walk = (at: string) => {
     for (const f of readdirSync(at).sort()) {
       if (left <= 0 || f.startsWith(".") || f === "node_modules") continue;
       const full = join(at, f);
-      const s = statSync(full);
-      if (s.isDirectory()) walk(full);
-      else if (s.isFile() && keep(f)) {
+      // A link to nothing has no size or time to go by.
+      const s = statSync(full, { throwIfNoEntry: false });
+      if (s?.isDirectory()) walk(full);
+      else if (s?.isFile() && keep(f, full)) {
         left--;
         hash.update(`${relative(dir, full)}:${s.size}:${s.mtimeMs}\n`);
       }
