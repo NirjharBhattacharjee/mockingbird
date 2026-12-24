@@ -17,6 +17,11 @@ export const gpuWatch = (webgpu: boolean) => `
   const watched = new WeakSet();
   let made = 0;
   let gpuFailed = "";
+  // A page in an iframe has a watch of its own, which nobody asks: it tells the top page's.
+  const gpuGone = (why) => {
+    gpuFailed ||= why;
+    if (window !== top) try { top.__mockingbird.gpuGone(why); } catch {}
+  };
   const transfer = HTMLCanvasElement.prototype.transferControlToOffscreen;
   HTMLCanvasElement.prototype.transferControlToOffscreen = function () {
     warnings.add("the page handed a canvas to a worker. What a worker draws reaches the page late, so frames can come out wrong or blank: draw on the page instead.");
@@ -26,7 +31,7 @@ export const gpuWatch = (webgpu: boolean) => `
     const get = C.prototype.getContext;
     C.prototype.getContext = function (type, ...rest) {
       const c = get.call(this, type, ...rest);
-      if (c && type === "webgpu" && !${webgpu}) gpuFailed ||= ${JSON.stringify(FOR_WEBGPU)};
+      if (c && type === "webgpu" && !${webgpu}) gpuGone(${JSON.stringify(FOR_WEBGPU)});
       if (c && /webgl/.test(type) && !watched.has(c)) {
         watched.add(c);
         contexts.set(++made, new WeakRef(c));
@@ -54,7 +59,7 @@ export const gpuWatch = (webgpu: boolean) => `
     GPUAdapter.prototype.requestDevice = async function (...a) {
       const device = await ask.apply(this, a);
       device.lost.then(({ reason, message }) => {
-        if (reason !== "destroyed") gpuFailed ||= LOST + (message ? " (" + message + ")" : "");
+        if (reason !== "destroyed") gpuGone(LOST + (message ? " (" + message + ")" : ""));
       });
       return device;
     };
@@ -63,8 +68,9 @@ export const gpuWatch = (webgpu: boolean) => `
     for (const [n, weak] of contexts) {
       const c = weak.deref();
       if (!c) contexts.delete(n);
-      // Past 16, Chrome drops the oldest, which a page making one a frame is done with: only one on show counts.
-      else if (c.isContextLost() && (made <= 16 || c.canvas.isConnected)) gpuFailed ||= LOST;
+      // Past 16, Chrome drops the one used longest ago, which a page making one a frame is done with. It
+      // never drops the newest, so that one lost, or one on show, is the GPU's doing.
+      else if (c.isContextLost() && (made <= 16 || n === made || c.canvas.isConnected)) gpuFailed ||= LOST;
     }
     if (gpuFailed) throw new Error(gpuFailed);
   };

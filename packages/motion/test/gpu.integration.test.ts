@@ -157,6 +157,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform !== "da
       60_000,
     );
 
+    test("a page with more canvases than Chrome keeps fails too when the GPU dies (#984)", async () => {
+      const path = page(
+        "seventeen",
+        `${CANVAS}<script>
+          const x = c.getContext("2d");
+          const all = Array.from({ length: 20 }, () => { const o = document.createElement("canvas"); return o.getContext("webgl2", { preserveDrawingBuffer: true }); });
+          mockingbird.draw = (t) => { const gl = all.at(-1); gl.clearColor(0, 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); x.reset(); x.drawImage(gl.canvas, 0, 0, 40, 32); };
+        </script>`,
+      );
+      const options = { ...size, chrome: chrome(), out: join(dir, "seventeen.mov"), alpha: true };
+      await renderHtml(path, options);
+      expect(at(frames(options.out).at(-1), 10)).toEqual([0, 1, 0, 1]);
+      const draw = renderHtml(path, { ...options, duration: 6, onFrame: killGpu() });
+      await expect(draw).rejects.toThrow("the GPU gave up on this page while it drew");
+    }, 60_000);
+
+    test("a WebGPU canvas in an iframe draws (#984)", async () => {
+      page("inner", `${CANVAS}<script type="module">await (await (${SETUP})(c))();</script>`);
+      const path = page(
+        "outer",
+        `<iframe src="inner.html" style="border:0;width:64px;height:32px"></iframe>`,
+      );
+      const out = join(dir, "outer.mov");
+      await renderHtml(path, { ...size, chrome: chrome(), out, alpha: true });
+      expect(at(frames(out).at(-1), 10)).toEqual([0, 1, 0, 1]);
+    }, 60_000);
+
     test("a page without 3D goes on when the GPU dies", async () => {
       const draws = page("flat dead", `<div style="height:32px;background:#0f0"></div>`);
       const out = join(dir, "flat-dead.mov");

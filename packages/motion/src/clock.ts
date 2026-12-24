@@ -212,6 +212,8 @@ export function pageClock(
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
       return { fonts: [...fontsSeen].sort(), warnings: [...warnings] };
     },
+    // For a page in an iframe, which nothing here calls.
+    gpuGone,
   } });
 })();`;
 }
