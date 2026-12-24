@@ -192,7 +192,9 @@ describe("cut_words", () => {
       ["c2", 2.8, 10],
     ]);
     // Half of it isn't a word of the cut.
-    expect(() => apply(p, [{ op: "cut_words", text: "gemini" }], fixed)).toThrow("isn't said");
+    expect(() => apply(p, [{ op: "cut_words", text: "gemini" }], fixed)).toThrow(
+      '"gemini" is part of "Gemini Pro" in c1, which is cut or fixed whole',
+    );
   });
 
   test("two edges in one long silence keep Whisper's times, not a stretch of the silence (#235)", () => {

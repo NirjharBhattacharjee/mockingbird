@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { align } from "../src/transcript/align.ts";
 import {
   chunks,
   MAX_WORDS,
@@ -10,7 +11,7 @@ import {
   transcribe,
   wordPage,
 } from "../src/transcript/transcribe.ts";
-import { align, uncovered, union } from "../src/transcript/words.ts";
+import { uncovered, union } from "../src/transcript/words.ts";
 
 /** `n` words, one every half second, each 400 ms long. */
 const spoken = (n: number) =>

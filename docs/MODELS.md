@@ -84,7 +84,8 @@ long silences keeps it from dropping or inventing passages.
   detects it per chunk, slower, and the transcript names every language
   heard, with minutes; with more than one it opens with a caution not to
   cut on it (#320). The `.en` models only know English, so
-  `mockingbird models` hides them in another language. §5 covers picking a
+  `mockingbird models` hides them in another language, and a tool that hears words
+  with one opens its result with a note, once for each file (#884). §5 covers picking a
   model per language.
 - **Padding matters.** Cutting silences out of the middle, or trimming tight
   to the speech, produced wrong words; keeping a second either side
@@ -128,8 +129,11 @@ folded together (`bh`→`b`, `c`/`k`/`q`, `sh`/`ch`/`j`/`z`/`x`, `v`/`w`), and
 spans of one word fewer to two words more than the term are compared by edit
 distance, at 0.7 similarity or better. Both manglings above resolve to the
 right name, while "llama", "Richard" and "Sid and Ash" are left alone. With
-`words: true`, names are fixed one word at a time, so a name misheard as two
-words stays as heard there.
+`words: true`, in captions and in word cuts, a run of words is fixed the same way as a
+line (`spellRun`): a name misheard as two words becomes one, from the first
+one's start to the last one's end (#885). A phrase isn't matched across a
+pause of more than a second. The word cache keeps the words as heard, so a
+changed dictionary shows at once.
 
 The dictionary is never given to Whisper as a prompt: measured, the hint
 fixed one name and bent two others the model had right ("Bhattacharjee" →
