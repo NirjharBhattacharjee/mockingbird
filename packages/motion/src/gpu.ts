@@ -53,6 +53,19 @@ export const gpuWatch = (webgpu: boolean) => `
       }
       return got;
     };
+    // Chrome says only that the program isn't valid; the shader's own message has the line. It goes to
+    // the console, with what three.js says there itself.
+    const use = P.useProgram;
+    P.useProgram = function (program) {
+      if (program && !watched.has(program)) {
+        watched.add(program);
+        if (!this.getProgramParameter(program, this.LINK_STATUS) && !this.isContextLost()) {
+          const said = (this.getAttachedShaders(program) ?? []).map((s) => this.getShaderInfoLog(s)).join("");
+          console.error((said || this.getProgramInfoLog(program) || "").replaceAll("\\0", "").trim());
+        }
+      }
+      return use.call(this, program);
+    };
   }
   if (globalThis.GPUAdapter) {
     const ask = GPUAdapter.prototype.requestDevice;

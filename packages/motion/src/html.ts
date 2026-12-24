@@ -15,6 +15,9 @@ import { capture, onClock, openTab, type Tab } from "./tab.ts";
  */
 const TABS = Math.min(8, availableParallelism());
 
+const STILL =
+  "the page never moved: every frame is the same, and its script never set mockingbird.draw. If it's meant to move, set draw as the page loads, or before mockingbird.ready is done.";
+
 type RenderOptions = {
   chrome: string;
   out: string;
@@ -36,7 +39,10 @@ type RenderOptions = {
   fonts?: PageFont[];
   tabs?: number;
   onLoad?: (page: { audio: unknown }) => void;
-  /** Each warning the page left, after the last frame: a font it asked for and didn't have (#276). */
+  /**
+   * Each warning the page left, after the last frame: a font it asked for and didn't have (#276), an
+   * error in its console or its shaders, or that it never moved (#985).
+   */
   onWarning?: (message: string) => void;
   /** The font families the page's text was drawn in, once the last frame is done. */
   onFonts?: (families: string[]) => void;
@@ -191,6 +197,8 @@ async function render(
     const stepped = tabs.map(() => -1);
     const pending: Promise<Buffer>[] = [];
     let next = 0;
+    let opening: Buffer | undefined;
+    let moved = false;
     let picture: Promise<string | undefined> = Promise.resolve(undefined);
     const schedule = () => {
       const n = next++;
@@ -236,6 +244,8 @@ async function render(
     while (drawn < count && encoder.exitCode === null && encoder.signalCode === null) {
       const frame = await (pending.shift() as Promise<Buffer>);
       if (next < count) schedule();
+      opening ??= frame;
+      moved ||= !frame.equals(opening);
       try {
         encoder.stdin.write(frame);
         await encoder.stdin.flush();
@@ -262,10 +272,15 @@ async function render(
       const said = (await onClock(browser, tab, "done()", total - 1, fps)) as {
         fonts?: unknown[];
         warnings?: unknown[];
+        undrawn?: boolean;
       } | null;
       for (const f of said?.fonts ?? []) used.add(String(f));
       for (const w of said?.warnings ?? []) warned.add(String(w));
+      if (said?.undrawn && !moved && count > 1) warned.add(STILL);
     }
+    for (const p of browser.problems.slice(0, 3)) warned.add(`the page's console says: ${p}`);
+    const more = browser.problems.length - 3;
+    if (more > 0) warned.add(`Its console has ${more} more like these.`);
     onFonts([...used].sort());
     for (const w of warned) onWarning(w);
     return drawn;

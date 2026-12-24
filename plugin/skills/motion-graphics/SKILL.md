@@ -296,6 +296,11 @@ board or a project's insert.
 - **Draw in `mockingbird.draw(t)` and work everything out from `t`.** Don't
   use three's `Clock`, `requestAnimationFrame` loops or `setTimeout`.
   Create the renderer with `preserveDrawingBuffer: true`.
+- **Setup that waits for something** (a WebGPU device, a model) goes in
+  `mockingbird.ready = (async () => { const device = await …; mockingbird.draw =
+  (t) => { … }; })()`. The first frame waits for it, up to 35 s.
+- **Read the warnings in the result.** A shader that doesn't compile leaves a
+  blank picture, and the warning has its message and line.
 - **Footage as a texture:** set `mockingbird.drawVideo = true`, then each
   frame put `m.video` on a `THREE.Texture` with `needsUpdate = true`. An
   ImageBitmap ignores `flipY`, so flip it with `repeat.set(1, -1)` and

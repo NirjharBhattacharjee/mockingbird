@@ -82,6 +82,13 @@ export const fontCheck = `
 export const pageFonts = (fonts: PageFont[]) =>
   `for (const f of ${JSON.stringify(fonts)}) document.fonts.add(new FontFace(f.family, "url(" + JSON.stringify(f.url) + ")", { weight: f.weight, style: f.style }));`;
 
+/**
+ * How long the first frame waits for a page to set itself up, in ms: for `mockingbird.ready`, for a
+ * `draw` its script says is coming, and for one an animation frame may set. The first two one after
+ * the other are short of the 60 s a command gets.
+ */
+const SETUP = { ready: 35_000, draw: 20_000, frame: 2_000 };
+
 /** The script itself. `webgpu` is whether Chrome was started so that a WebGPU canvas shows. */
 export function pageClock(
   scene: PageScene,
@@ -146,6 +153,51 @@ export function pageClock(
       await Promise.allSettled([...started, ...added].map((f) => f.loaded));
     }
   };
+  const turn = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  const draws = () => typeof m.draw === "function";
+  /** Whether \`done\` came within \`ms\`, or the GPU gave a reason to stop waiting. */
+  const until = async (done, ms) => {
+    let out = false;
+    setTimeout(() => (out = true), ms);
+    while (!done() && !gpuFailed && !out) await turn(5);
+    return !out;
+  };
+  /** Whether \`draw\` was there in time: by the end of a frame's own callbacks. */
+  let drew = false;
+  // Set by work that takes as long as it takes, which every tab is a different time into (#985).
+  const late = () => {
+    if (!drew && draws()) throw new Error("the page set mockingbird.draw after frames were captured, so those are blank. Put its setup in a promise the first frame waits for: mockingbird.ready = (async () => { /* load, compile */ mockingbird.draw = (t) => { /* draw */ }; })()");
+  };
+  /** Whether a script of the page's sets \`draw\`, by any name it gives mockingbird, or through the kit's \`page\`. */
+  const sets = async (s) => {
+    const code = s.src ? await fetch(s.src).then((r) => r.text(), () => "") : s.textContent;
+    const names = [...code.matchAll(/([\\w$]+)\\s*=\\s*(?:(?:window|globalThis)\\.)?mockingbird\\b(?!\\s*\\.)/g)].map((n) => n[1]);
+    return [...code.matchAll(/([\\w$]+)\\s*\\.draw\\s*=[^=]/g)].some((d) => d[1] === "mockingbird" || names.includes(d[1])) ||
+      (code.includes("kit.js") && /\\bpage\\(/.test(code));
+  };
+  /**
+   * The page's setup, done: \`load\` doesn't wait for a module's own \`await\`. Nothing says when that's
+   * over, so a page without \`ready\` is waited for if its script sets \`draw\` and hasn't yet. Not for
+   * long if it asked for an animation frame, which may be what sets it and only comes after.
+   */
+  const setUp = async () => {
+    if (!draws() && m.ready === undefined && (await Promise.all([...document.scripts].map(sets))).includes(true))
+      await until(() => draws() || m.ready !== undefined || errors.length, callbacks.size ? ${SETUP.frame} : ${SETUP.draw});
+    if (m.ready !== undefined) {
+      let done = false;
+      let failed;
+      Promise.resolve(typeof m.ready === "function" ? m.ready() : m.ready)
+        .catch((e) => (failed = new Error("mockingbird.ready failed: " + (e?.message ?? e))))
+        .finally(() => (done = true));
+      if (!(await until(() => done, ${SETUP.ready})))
+        throw new Error("mockingbird.ready wasn't done in ${SETUP.ready / 1000} s. No animation frame runs until it is, so it can't wait for one");
+      if (failed) throw failed;
+    }
+    await turn(); // for what the page does right after
+  };
+  /** What's read once, before the first frame. */
+  const asked = () => ({ audio: JSON.stringify(m.audio ?? null), drawVideo: m.drawVideo === true, everyFrame: m.everyFrame });
+  let read;
   /** False for a page that set \`everyFrame = false\`: draw runs only for a frame that's captured. */
   let each = true;
   const m = ${JSON.stringify(scene)};
@@ -153,14 +205,16 @@ export function pageClock(
   Object.defineProperty(window, "__mockingbird", { value: {
     async ready() {
       if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
+      await setUp();
       await document.fonts.ready;
       checkFonts(true);
       for (const a of document.getAnimations()) born.set(a, 0);
-      const audio = m.audio === undefined ? null : JSON.parse(JSON.stringify(m.audio));
       gpuCheck();
+      read = asked();
       each = m.everyFrame !== false;
-      const { everyFrame } = m;
-      return { errors, audio, drawVideo: m.drawVideo === true, everyFrame };
+      if (m.everyFrame !== undefined && typeof m.everyFrame !== "boolean")
+        warnings.add("mockingbird.everyFrame has to be true or false, so " + JSON.stringify(m.everyFrame) + " was ignored.");
+      return { ...read, errors, audio: JSON.parse(read.audio) };
     },
     // \`picture\`, a JPEG as base64, is the video's frame \`to\`. It's m.video for that
     // frame only: the frames before it, stepped through so the page sees each time, get
@@ -173,6 +227,7 @@ export function pageClock(
         bitmap = await createImageBitmap(await (await fetch("data:image/jpeg;base64," + picture)).blob());
       }
       for (let f = from; f <= to; f++) {
+        if (f) late();
         now = (f * 1000) / m.fps;
         m.frame = f;
         if (bitmap) m.video = f === to ? bitmap : blank;
@@ -180,10 +235,11 @@ export function pageClock(
         const due = [...callbacks.values()];
         callbacks.clear();
         for (const cb of due) cb(now);
-        if (typeof m.draw === "function" && (each || (shown && f === to))) {
+        drew ||= draws();
+        if (draws() && (each || (shown && f === to))) {
           await drawn().catch(async (e) => {
             // A lost GPU makes WebGPU calls throw before it says it's lost: that's the reason to give.
-            await new Promise((r) => setTimeout(r, 0));
+            await turn();
             gpuCheck();
             throw e;
           });
@@ -206,11 +262,15 @@ export function pageClock(
     },
     // After the last frame: anything still running gets a turn to fail.
     async done() {
-      await new Promise((r) => setTimeout(r, 0));
+      await turn();
       checkFonts(true);
       this.check();
+      late();
+      const last = asked();
+      for (const k of Object.keys(last))
+        if (last[k] !== read[k]) warnings.add("the page set mockingbird." + k + " after its first frame, when it's no longer read. Set it as the page loads, or before mockingbird.ready is done.");
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
-      return { fonts: [...fontsSeen].sort(), warnings: [...warnings] };
+      return { fonts: [...fontsSeen].sort(), warnings: [...warnings], undrawn: !drew && document.scripts.length > 0 };
     },
     // For a page in an iframe, which nothing here calls.
     gpuGone,

@@ -73,7 +73,7 @@ export async function renderProject(
   // On the frames the render will show them for, before any page is drawn for that many (#837).
   const inserts = cut.inserts.map(onCuts(place(clips, fps), fps));
   const laid = soundOnly
-    ? { inserts: [], sounds: [] }
+    ? { inserts: [], sounds: [], warnings: [] }
     : await overlays(
         inserts,
         // A split is always drawn tall, as `render` makes it (#896).
@@ -103,5 +103,6 @@ export async function renderProject(
     language:
       project.transcription?.language === "auto" ? undefined : project.transcription?.language,
   });
-  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
+  const wrong = laid.warnings.length ? `. Warning: ${laid.warnings.join(" ")}` : "";
+  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
 }

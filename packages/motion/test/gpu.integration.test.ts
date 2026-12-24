@@ -75,6 +75,7 @@ const SETUP = `async (canvas) => {
 }`;
 const WEBGPU = {
   "as it loads": `<script type="module">mockingbird.draw = await (${SETUP})(c);</script>`,
+  "after a module's own slow await": `<script type="module">await new Promise((r) => setTimeout(r, 500)); mockingbird.draw = await (${SETUP})(c);</script>`,
   "in a frame": `<script>let paint; mockingbird.draw = async (t) => { if (t < 0.2) return; paint ??= await (${SETUP})(c); await paint(); };</script>`,
 };
 
@@ -197,7 +198,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform !== "da
       const said: string[] = [];
       const options = { ...size, chrome: chrome(), out: join(dir, "worker.mp4") };
       await renderHtml(path, { ...options, onWarning: (w) => said.push(w) });
-      expect(said).toEqual([expect.stringContaining("handed a canvas to a worker")]);
+      expect(said).toContainEqual(expect.stringContaining("handed a canvas to a worker"));
     }, 60_000);
 
     test("a page may let its WebGL canvases go, one after another", async () => {

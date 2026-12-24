@@ -130,6 +130,30 @@ there. On Linux and Windows, WebGL is drawn in software.
   1080x1920 took 2.8 to 2.9 s this way against 2.0 s laid over the video.
   A `<video>` element seeking frame by frame took about 290 ms a frame, so
   the engine doesn't use one.
+- **Setup that takes time: `mockingbird.ready`** (#985). A page that awaits
+  something before it can draw (a GPU device, a model, a big texture) puts all of
+  it in a promise, and the first frame waits for it, up to 35 s:
+
+  ```js
+  mockingbird.ready = (async () => {
+    const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+    mockingbird.draw = (t) => { /* draw with device */ };
+  })();
+  ```
+
+  If it rejects, the render fails with its message. `mockingbird.audio`,
+  `drawVideo` and `everyFrame` are read once it's done. Don't wait for an
+  animation frame in it: none runs until the first frame. A module that awaits
+  at its top level and then sets `mockingbird.draw` works without `ready`:
+  mockingbird sees the assignment in its script and waits up to 20 s. If `draw`
+  still turns up after frame 0, the render fails, since the frames before it are
+  blank.
+- **What the result warns about.** A page is drawn all the same when it writes to
+  `console.error`, when a WebGL or WebGPU call fails, such as a shader that
+  doesn't compile, when one of the three settings above is changed after the
+  first frame or `everyFrame` isn't `true` or `false`, and when it has a script
+  but never moved. The result of `motion` says so, and `render`'s does for an
+  insert, also when the insert was drawn before.
 - **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
   as the page loads. Several tabs share a render: each draws every frame and
   keeps the ones it captures.

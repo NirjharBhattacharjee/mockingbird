@@ -27,6 +27,11 @@ export type Chrome = {
   explain: (error: unknown) => unknown;
   /** Each file URL the gate refused, in order: Chrome sometimes fires no `error` for a refused image (#289). */
   refused: readonly string[];
+  /**
+   * Each error the pages wrote to their console, and each thing WebGL or WebGPU couldn't do for them,
+   * once (#985): a page goes on without what failed, so nothing else says so.
+   */
+  problems: readonly string[];
 };
 
 /** How Chrome starts for a page. */
@@ -49,6 +54,11 @@ type Logged = { type: string; value?: unknown; unserializableValue?: string; des
 /** How much of a page's console an error carries: its last lines, each this long at most. */
 const CONSOLE_LINES = 20;
 const CONSOLE_CHARS = 300;
+
+/** How much of one of a page's problems is kept: a shader's message with its line. */
+const PROBLEM_CHARS = 700;
+/** What Chrome's log says of a WebGL or WebGPU call that failed, and not its hints on speed or on 2D canvases. */
+const GPU_ERROR = /^(\[\.)?WebGL(?!.*\bPerformance\b)|WGSL|\n - While /;
 
 /** Long enough for a heavy page to load, short of a page that never answers. */
 const COMMAND_TIMEOUT_MS = 60_000;
@@ -163,12 +173,22 @@ export async function launchChrome(
   // Each distinct line once: every tab of a render loads the page and logs the same.
   const logged: string[] = [];
   const log = (args: Logged[]) => {
-    const text = args.map((a) => a.value ?? a.unserializableValue ?? a.description ?? a.type);
-    for (const line of text.join(" ").split("\n").slice(-CONSOLE_LINES)) {
+    const text = args
+      .map((a) => a.value ?? a.unserializableValue ?? a.description ?? a.type)
+      .join(" ");
+    for (const line of text.split("\n").slice(-CONSOLE_LINES)) {
       const kept = line.slice(0, CONSOLE_CHARS);
       if (!logged.includes(kept)) logged.push(kept);
     }
     logged.splice(0, logged.length - CONSOLE_LINES);
+    return text;
+  };
+
+  const problems: string[] = [];
+  const problem = (text: string) => {
+    const kept = text.trim().slice(0, PROBLEM_CHARS);
+    if (kept && problems.length < 20 && !problems.some((p) => p.includes(kept)))
+      problems.push(kept);
   };
 
   // A screenshot is one message of a megabyte or more: keep the pieces and join them once.
@@ -187,11 +207,18 @@ export async function launchChrome(
       // A tab just attached: hear its console. This comes before the attach's own
       // answer, so it's on before the page loads.
       if (message.method === "Target.attachedToTarget") {
-        send("Runtime.enable", {}, message.params.sessionId).catch(() => {});
+        for (const domain of ["Runtime.enable", "Log.enable"])
+          send(domain, {}, message.params.sessionId).catch(() => {});
         continue;
       }
       if (message.method === "Runtime.consoleAPICalled") {
-        log(message.params.args);
+        const said = log(message.params.args);
+        if (message.params.type === "error") problem(said);
+        continue;
+      }
+      if (message.method === "Log.entryAdded") {
+        const { source, text } = message.params.entry;
+        if (source === "rendering" && GPU_ERROR.test(text)) problem(text);
         continue;
       }
       const w = waiting.get(message.id);
@@ -281,7 +308,7 @@ export async function launchChrome(
     await close();
     throw error;
   }
-  return { send, close, explain, refused };
+  return { send, close, explain, refused, problems };
 }
 
 /** A path with its symlinks followed; for one that isn't there, its nearest folder that is. */
