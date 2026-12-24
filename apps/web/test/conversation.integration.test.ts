@@ -160,7 +160,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     expect(await clear("status")).toBe(true);
   }, 60_000);
 
-  test("the System theme's card holds its picture and its words (#951)", async () => {
+  test("the System theme's card holds its picture, and no card's words are cut in any font (#951)", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     await page.click("", 'button[aria-label="Settings"]');
     await page.until(`document.querySelector('input[name="theme"]')`);
@@ -170,5 +170,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
       `[...document.querySelectorAll('label:has(input[name="theme"])')].filter((l) => [...l.children].some((c) => !c.matches("input") && c.getBoundingClientRect().right > l.getBoundingClientRect().right)).map((l) => l.innerText)`,
     );
     expect(spilled).toEqual([]);
+    // Words are cut when they're wider than the box that hides the rest of them.
+    const cut = `[...document.querySelectorAll('label:has(input[name="theme"]) .truncate')].filter((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().width > n.getBoundingClientRect().width + 0.5; }).map((n) => n.innerText)`;
+    const fonts = await page.eval<number>(`document.querySelectorAll('input[name="font"]').length`);
+    expect(fonts).toBe(5);
+    for (let i = 0; i < fonts; i++) {
+      await page.eval(`document.querySelectorAll('input[name="font"]')[${i}].click()`);
+      await page.until(`document.querySelectorAll('input[name="font"]')[${i}].checked`);
+      await shot(page, `4-settings-font-${i}`);
+      expect({ font: i, cut: await page.eval<string[]>(cut) }).toEqual({ font: i, cut: [] });
+    }
   }, 60_000);
 });
