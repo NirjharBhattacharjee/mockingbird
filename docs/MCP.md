@@ -365,7 +365,8 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
   or stops for a while in the middle, has silence there in `transcribe`,
   `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file,
   so a word's time is where the picture has it. A looped music file has it
-  once, before the first time round (#1117). Gaps of 20 ms or less are closed
+  once, before the first time round (#1117), and a hole in its middle each time
+  round, so every round is as long as the file's sound (#1142). Gaps of 20 ms or less are closed
   up. A recorder's clock that's a little off its sound, up to about 0.2%, leaves
   no silence: the sound is stretched or squeezed over it, by as little (#1140).
   Nothing is ever cut to make timestamps fit. Where the

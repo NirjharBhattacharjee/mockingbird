@@ -1,4 +1,4 @@
-import { onClock, startsOf, TRACK } from "@mockingbird/audio";
+import { holed, onClock, startsOf, TRACK } from "@mockingbird/audio";
 import { num } from "./camera.ts";
 // The sound mixed under a cut's speech.
 import { type Duck, duckFilter } from "./duck.ts";
@@ -10,6 +10,8 @@ export type Sound = {
   skip?: number;
   /** Seconds into its file its sound starts, where ffmpeg wouldn't keep that: see `onTime`. */
   late?: number;
+  /** A loop whose file's sound stops and goes on: see `onTime`. */
+  holed?: boolean;
   volume: number;
   loop: boolean;
   duck: boolean;
@@ -19,19 +21,24 @@ export type Sound = {
 /**
  * `sounds`, each with how `late` its file's own sound starts when the mix has to
  * put that back (#1117): ffmpeg loses it in an MPEG-TS, and a loop has no clock.
+ * And whether a loop's sound is `holed`: each time round would come out short (#1142).
  */
 export async function onTime<S extends Sound & { path: string }>(sounds: S[]): Promise<S[]> {
   return await Promise.all(
     sounds.map(async (s) => {
       const { sound, lost } = await startsOf(s.path);
-      return sound > 0.02 && (s.loop || lost) ? { ...s, late: sound } : s;
+      return {
+        ...s,
+        ...(sound > 0.02 && (s.loop || lost) && { late: sound }),
+        ...(s.loop && (await holed(s.path)) && { holed: true }),
+      };
     }),
   );
 }
 
 /** ffmpeg's inputs for `sounds`, in their order. */
 export const soundFiles = (sounds: (Sound & { path: string })[]) =>
-  sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]);
+  sounds.flatMap((s) => [...(s.loop && !s.holed ? ["-stream_loop", "-1"] : []), "-i", s.path]);
 
 /**
  * The filter steps that mix `sounds` (inputs `first`, `first + 1`, …) under
@@ -59,7 +66,7 @@ export function mixGraph(
   const source = lift.length ? "[lifted]" : "[speech]";
   const speech = ducked ? "[voice]" : source;
   const keys = audio && ducked ? [`${source}asplit=${ducked + 1}${speech}${keyLabels}`] : [];
-  const mixed = sounds.flatMap(({ volume, loop, duck, ducking, late = 0, ...s }, i) => {
+  const mixed = sounds.flatMap(({ volume, loop, duck, ducking, late = 0, holed, ...s }, i) => {
     // A loop waits for its sound to start once, before the first time round.
     const wait = loop ? late : 0;
     const at = s.at + Math.max(0, wait - (s.skip ?? 0));
@@ -70,9 +77,13 @@ export function mixGraph(
     // From its first sample, as ffmpeg keeps the start of some files and loses that of others.
     const start = late ? `asetpts=PTS-STARTPTS+${num(late - wait)}/TB,` : "";
     const from = `[${first + i}:${TRACK}]${start}`;
-    const read = loop
-      ? from
-      : `${from}asplit[o${i}][f${i}];[o${i}]atrim=end=0[n${i}];[f${i}]${onClock(`m${i}`)}[t${i}];[n${i}][t${i}]concat=n=2:v=0:a=1,`;
+    // A loop with a hole is filled first and then goes round in ffmpeg's memory, 23 MB a minute of
+    // stereo. ponytail: a file written with the hole filled would do for hours of it.
+    const round = loop && holed ? `aloop=loop=-1:size=${2 ** 31 - 1},` : "";
+    const read =
+      loop && !holed
+        ? from
+        : `${from}asplit[o${i}][f${i}];[o${i}]atrim=end=0[n${i}];[f${i}]${onClock(`m${i}`)}[t${i}];[n${i}][t${i}]concat=n=2:v=0:a=1,${round}`;
     // A looped sound plays to the end of the video; any other plays once.
     const trim = loop ? `atrim=duration=${num(Math.max(0, length - at))},` : "";
     // adelay gives no times when a cut took the first of the sound, and the delay was lost.

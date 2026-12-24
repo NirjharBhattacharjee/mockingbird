@@ -27,6 +27,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
       make("aselect='not(between(t,3.3,5.7))'", `gap.${type}`);
     }
     ffmpeg("-i", at("late.mkv"), "-an", "-c", "copy", at("mute.mp4"));
+    ffmpeg("-f", "lavfi", "-i", "color=gray:s=64x64:r=30:d=20", ...X264, at("gray.mp4"));
   });
   afterAll(() => {
     if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
@@ -55,6 +56,38 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
           const what = `${type}, ${JSON.stringify({ ...look, loop, skip })}`;
           near(what, beeps(out).slice(0, 3), [first, first + 1, first + 2], 0.03);
         }
+      }
+    },
+    60_000,
+  );
+
+  test.each(["ts", "mkv", "mp4"])(
+    "a loop whose music has a hole in it plays to the end, each round as long: %s",
+    async (type) => {
+      const drawn = { effects: [{ name: "vignette" }] };
+      const ways = [
+        ["draft", { draft: true }, {}, undefined],
+        ["draft", { draft: true }, {}, 1.5],
+        ["final", { draft: false }, drawn, undefined],
+        ["copied", { draft: false }, {}, undefined],
+        ["cached", { cache: true, draft: true }, drawn, 1.5],
+      ] as const;
+      // Beeps at 1, 2, 3, 6 and 7 s of its 8, and at none of its start, which a round begins with.
+      for (const [way, look, fx, skip] of type === "mkv" ? ways : ways.slice(0, 2)) {
+        const out = at("loop.mp4");
+        rmSync(out, { force: true });
+        const music = { path: at(`gap.${type}`), at: 0, volume: 1, loop: true, duck: false, skip };
+        const clip = { from: 0, to: 20, ...fx };
+        await render(at("gray.mp4"), [clip], { ...look, fps: 30, sounds: [music], out });
+        const want = [0, 8, 16]
+          .flatMap((round) => [0, 1, 2, 3, 6, 7].map((t) => round + t - (skip ?? 0)))
+          .filter((t) => t > 0.1 && t < 19.9);
+        near(
+          `${way}, ${skip}`,
+          beeps(out).filter((t) => t > 0.1),
+          want,
+          0.03,
+        );
       }
     },
     60_000,

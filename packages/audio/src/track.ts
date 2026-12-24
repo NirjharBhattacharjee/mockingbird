@@ -80,6 +80,8 @@ type Starts = {
   sound: number;
   /** Whether ffmpeg would lose that when only the sound is asked for. */
   lost: boolean;
+  /** Whether its container gives each piece of sound its time. */
+  timed?: boolean;
   /** When the sound ends and how long the file is, if its container says. */
   end?: number;
   length?: number;
@@ -87,10 +89,15 @@ type Starts = {
 /** `starts` of each file read so far, as it was then: a source is read in many stretches (#332). */
 const known = new Map<string, Promise<Starts>>();
 
+/** A file as it is now. */
+function keyOf(path: string): string {
+  const file = statSync(path, { throwIfNoEntry: false });
+  return JSON.stringify([path, file?.size, file?.mtimeMs]);
+}
+
 /** When a file's picture and sound start, and when its sound ends, in seconds of the file. */
 export function startsOf(path: string): Promise<Starts> {
-  const file = statSync(path, { throwIfNoEntry: false });
-  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
+  const key = keyOf(path);
   const found = known.get(key) ?? starts(path);
   known.set(key, found);
   return found;
@@ -122,6 +129,7 @@ async function starts(path: string): Promise<Starts> {
     return {
       picture: start("video"),
       sound,
+      timed: TIMED.test(kind),
       lost: sound > 0 && !/mov|matroska/.test(kind),
       end: length && (lasts ? sound + lasts : tag || length),
       length,
@@ -130,6 +138,46 @@ async function starts(path: string): Promise<Starts> {
     // Without ffprobe, or for a file it can't read, ffmpeg says what's wrong.
     return { picture: 0, sound: 0, lost: false };
   }
+}
+
+/** `holed` of each file read so far, as it was then. */
+const looked = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether a file's sound stops for more than 20 ms and goes on: what `onClock`
+ * fills. Its packets' times are read, not its sound.
+ */
+export function holed(path: string): Promise<boolean> {
+  const key = keyOf(path);
+  const found = looked.get(key) ?? readHoles(path);
+  looked.set(key, found);
+  return found;
+}
+
+async function readHoles(path: string): Promise<boolean> {
+  if (!(await startsOf(path)).timed) return false;
+  const proc = Bun.spawn(
+    [
+      ...["ffprobe", "-v", "error", "-select_streams", TRACK],
+      ...["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", path],
+    ],
+    { stdin: "ignore", stderr: "ignore" },
+  );
+  const packets = (await new Response(proc.stdout).text())
+    .split("\n")
+    .map((line) => line.split(",").map(Number.parseFloat))
+    .filter(([at, long]) => Number.isFinite(at) && Number.isFinite(long)) as [number, number][];
+  // An MP4 has no gap between two packets: the one before it lasts that much longer.
+  const usual = packets.map(([, long]) => long).sort((a, b) => a - b)[packets.length >> 1] ?? 0;
+  let end = packets[0]?.[0] ?? 0;
+  let last = end;
+  for (const [at, long] of packets) {
+    // Both: a clock that's off adds up with no jump, and times that wobble jump but don't add up.
+    if (long - usual > 0.02 || (at - end > 0.02 && at - last > 0.01)) return true;
+    last = at + long;
+    end += long;
+  }
+  return false;
 }
 
 /**
