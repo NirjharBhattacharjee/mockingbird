@@ -10,8 +10,9 @@ import { heardFile } from "../src/transcript/words.ts";
 import { parseWords } from "../src/workspace/words.ts";
 
 /**
- * What every tool makes of a project's words: phrases from the dictionary (#885). The words are
- * put in the word cache by hand, so nothing is transcribed.
+ * What every tool makes of a project's words: phrases from the dictionary (#885), and a word of
+ * warning when an English-only model heard another language (#884). The words are put in the word
+ * cache by hand, so nothing is transcribed.
  */
 const dir = mkdtempSync(join(tmpdir(), "mb-heard-"));
 const KEYS = ["MOCKINGBIRD_HOME", "MOCKINGBIRD_ASR_MODEL", "MOCKINGBIRD_LANGUAGE"] as const;
@@ -132,4 +133,47 @@ test("an edit saved with a word of the phrase fixed by hand reads as it did (#88
   });
   expect(JSON.parse(readFileSync(project, "utf8")).words).toBeUndefined();
   expect(await words(project)).toEqual(["we", "open", "Catppuccin", "by", "hand"]);
+});
+
+test("an English-only model says it made up another language's words, once a source (#884)", async () => {
+  const project = talk("Namaste Dosto Ajham video", "hi").make();
+  const srt = await call("captions", { project });
+  expect(srt).toStartWith(
+    "Caution: ggml-base.en.bin only knows English, so the words it heard in hindi are made up. Don't cut on them",
+  );
+  // Passed on to render as it is, the note is no caption.
+  expect(cues(srt)[0]).toBe("*Namaste* Dosto Ajham");
+  for (const args of [{ project }, { project, words: true }])
+    expect(await call("transcribe", args)).not.toContain("only knows English");
+  expect(await call("captions", { project })).not.toContain("only knows English");
+  // Another source, another note, and the workspace still reads its words.
+  const next = talk("Namaste Dosto", "hi").make();
+  const list = await call("transcribe", { project: next, words: true });
+  expect(list).toStartWith("Caution: ggml-base.en.bin");
+  expect(parseWords(list).map((w) => w.word)).toEqual(["Namaste", "Dosto"]);
+});
+
+test("cut_words says it too, when its quote isn't found among made-up words (#884)", async () => {
+  const project = talk("Namaste Dosto Ajham", "hi").make();
+  const cut = (text: string) =>
+    call("edit", { project, ops: [{ op: "cut_words", text }] }).catch((e) => String(e.message));
+  expect(await cut("नमस्ते दोस्तों")).toMatch(/isn't said in the cut[\s\S]*only knows English/);
+  expect(await cut("Dosto")).not.toContain("only knows English");
+});
+
+test("on auto it says it can't tell; in English, or with a model that knows more, nothing (#884)", async () => {
+  expect(await call("captions", { project: talk("hello there", "auto").make() })).toStartWith(
+    "Note: ggml-base.en.bin only knows English and can't tell when another language is spoken.",
+  );
+  const quiet = [
+    talk("hello there").make(),
+    // Detected as English, and heard with a model that isn't English-only.
+    talk("hello there", "auto", { language: "en", model: "ggml-base.en.bin" }).make(),
+    talk("namaste", "auto", { language: "hi", model: "ggml-large-v3-q5_0.bin" }).make(),
+  ];
+  process.env.MOCKINGBIRD_LANGUAGE = "en";
+  expect(await call("captions", { project: quiet[0] as string })).toStartWith("1\n");
+  process.env.MOCKINGBIRD_LANGUAGE = "auto";
+  for (const project of quiet.slice(1))
+    expect(await call("captions", { project })).toStartWith("1\n");
 });

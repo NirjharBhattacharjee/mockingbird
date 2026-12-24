@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { loadAudio, onClock, type PcmAudio, soundInput, TRACK } from "@mockingbird/audio";
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
@@ -17,6 +17,8 @@ import {
 } from "../runtime.ts";
 import { align } from "./align.ts";
 import { enginesFor } from "./engines.ts";
+import { onlyEnglish } from "./languages.ts";
+import { note } from "./notes.ts";
 import { spellers, spellRun } from "./spell.ts";
 import { hear, type Progress, timedWords } from "./transcribe.ts";
 
@@ -232,10 +234,8 @@ export async function sourceWords(
               : choice;
             const picked = await enginesFor(piece, held, log, process.env, { dtw: true });
             mine = picked.engines;
-            if (picked.language !== "auto") {
-              heard.language = picked.language;
-              heard.model = picked.model;
-            }
+            heard.model = picked.model;
+            if (picked.language !== "auto") heard.language = picked.language;
           }
           return mine;
         };
@@ -295,7 +295,10 @@ export async function sourceWords(
         }
       });
       // Names are fixed as English ones only when the words are English.
-      const spell = spellerFor(heard.language ?? language);
+      const spoken = heard.language ?? language;
+      const spell = spellerFor(spoken);
+      const model = heard.model ?? basename(settings(() => {}).whisperModel);
+      if (heard.words.length) note(source, onlyEnglish(model, spoken));
       out.set(source, {
         words: spellRun(heard.words, spell, ["start", "end", 1]),
         gaps: heard.gaps,

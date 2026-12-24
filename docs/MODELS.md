@@ -84,7 +84,8 @@ long silences keeps it from dropping or inventing passages.
   detects it per chunk, slower, and the transcript names every language
   heard, with minutes; with more than one it opens with a caution not to
   cut on it (#320). The `.en` models only know English, so
-  `mockingbird models` hides them in another language. §5 covers picking a
+  `mockingbird models` hides them in another language, and a tool that hears words
+  with one opens its result with a note, once for each file (#884). §5 covers picking a
   model per language.
 - **Padding matters.** Cutting silences out of the middle, or trimming tight
   to the speech, produced wrong words; keeping a second either side

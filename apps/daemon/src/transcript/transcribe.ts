@@ -6,9 +6,16 @@ import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
 import type { Engines } from "../install/whisper.ts";
-import { languageCode, type ModelChoice, requireFile, WHISPER_LANGUAGES } from "../runtime.ts";
+import {
+  englishOnly,
+  languageCode,
+  type ModelChoice,
+  requireFile,
+  WHISPER_LANGUAGES,
+} from "../runtime.ts";
 import { enginesFor } from "./engines.ts";
-import { languageNotes } from "./languages.ts";
+import { languageNotes, onlyEnglish } from "./languages.ts";
+import { note } from "./notes.ts";
 import { IN_MS, speller, spellRun } from "./spell.ts";
 import { dropTags, unspacedStarts } from "./tokens.ts";
 
@@ -207,6 +214,7 @@ export async function transcribe(
   const picked = await enginesFor(audio, choice, log);
   const { engines } = picked;
   const spell = speller(log, picked.language);
+  note(path, onlyEnglish(picked.model, picked.language));
   try {
     const lines: string[] = [];
     const timed: AsrWord[] = [];
@@ -241,10 +249,12 @@ export async function transcribe(
       from === undefined && to === undefined && next === undefined
         ? `${Math.round(audio.samples.length / rate / 60)} min`
         : `${clock(startMs)}-${clock(endMs)}`;
-    const notes = languageNotes(picked, picked.language === "auto" ? spoken : undefined);
+    // An English-only model calls everything English, so it hasn't heard which language it was.
+    const blind = picked.language === "auto" && englishOnly(picked.model);
+    const notes = languageNotes(picked, picked.language === "auto" && !blind ? spoken : undefined);
     // Which language and model, when the call picked them or the language was detected.
     const how =
-      choice.model || choice.language || picked.detected || notes.heard
+      choice.model || choice.language || picked.detected || notes.heard || blind
         ? `, ${notes.heard ?? WHISPER_LANGUAGES.get(picked.language) ?? picked.language}${picked.detected ? " (detected)" : ""} with ${picked.model}`
         : "";
     // Speaking pace over the whole stretch, pauses included, as style-match compares it.

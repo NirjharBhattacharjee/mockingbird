@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { noted } from "./transcript/notes.ts";
 import { transcribe } from "./transcript/transcribe.ts";
 
 const USAGE = `Usage: mockingbird transcribe <file> [--words] [--from <s>] [--to <s>]
@@ -55,7 +56,7 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
     ...(values.model ? { model: values.model } : {}),
     ...(values.language ? { language: values.language.toLowerCase() } : {}),
   };
-  console.log(await transcribe(positionals[0], log, range, values.words ?? false, choice));
+  console.log(await noted(transcribe)(positionals[0], log, range, values.words ?? false, choice));
   return 0;
 }
 

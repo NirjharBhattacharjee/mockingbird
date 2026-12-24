@@ -2,11 +2,15 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseSrt } from "@mockingbird/captions";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { withStore } from "../src/transcript/dictionary.ts";
 
-/** Phrases from the dictionary, heard by real Whisper (#885). */
+/** Phrases from the dictionary (#885) and an English-only model on Hindi (#884), heard by real Whisper. */
 const KEYS = ["MOCKINGBIRD_HOME", "MOCKINGBIRD_ASR_MODEL", "MOCKINGBIRD_LANGUAGE"] as const;
+const LEKHA =
+  process.platform === "darwin" &&
+  Bun.spawnSync(["say", "-v", "?"]).stdout.toString().includes("Lekha");
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("heard words (integration)", () => {
   const dir = mkdtempSync(join(tmpdir(), "mb-heard-"));
@@ -50,4 +54,28 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("heard words (integration)
     const [, from, to] = /\[00:([\d.]+)-00:([\d.]+)\] HelloWorld/.exec(words) ?? [];
     expect(Number(to) - Number(from)).toBeGreaterThan(0.4);
   }, 180_000);
+
+  test.skipIf(!LEKHA)(
+    "Hindi heard by an English-only model comes with a caution, once (#884)",
+    async () => {
+      const path = join(dir, "hindi.wav");
+      const text = "नमस्ते दोस्तों, आज हम वीडियो एडिटिंग सीखेंगे। यह बहुत आसान है।";
+      const out = ["-o", path, "--data-format=LEI16@16000"];
+      expect(Bun.spawnSync(["say", "-v", "Lekha", ...out, text]).exitCode).toBe(0);
+      const clips = [{ from: 0, to: 6 }];
+      const srt = await call("captions", { path, clips, language: "hi" });
+      expect(srt).toStartWith("Caution: ggml-base.en.bin only knows English");
+      expect(
+        parseSrt(srt)
+          .map((c) => c.text)
+          .join(),
+      ).not.toContain("knows");
+      expect(await call("transcribe", { path, language: "hi" })).not.toContain("Caution");
+      const auto = await call("transcribe", { path, language: "auto" });
+      expect(auto).toStartWith("Note: ggml-base.en.bin only knows English and can't tell");
+      // It no longer claims to have heard English.
+      expect(auto).toContain(", auto with ggml-base.en.bin");
+    },
+    180_000,
+  );
 });

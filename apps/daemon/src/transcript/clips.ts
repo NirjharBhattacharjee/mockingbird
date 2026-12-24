@@ -4,6 +4,8 @@ import { callSignal } from "@mockingbird/motion/children";
 import { probe } from "../inspect/probe.ts";
 import { type ModelChoice, requireFile } from "../runtime.ts";
 import { enginesFor } from "./engines.ts";
+import { onlyEnglish } from "./languages.ts";
+import { note } from "./notes.ts";
 import { IN_MS, speller, spellRun } from "./spell.ts";
 import { hear, timedWords } from "./transcribe.ts";
 
@@ -79,12 +81,13 @@ export async function clipWords(
     at += p.length;
   }
   // A whisper-server per call, since two requests can run at once.
-  const { engines, language } = await enginesFor(sample, choice, log);
+  const { engines, language, model } = await enginesFor(sample, choice, log);
   const spell = speller(log, language);
   try {
     for (const source of new Set(clips.map((c) => c.path ?? path))) {
       const mine = clips.flatMap((c, i) => ((c.path ?? path) === source ? [{ c, i }] : []));
       if (!(await hasAudio(source))) continue;
+      note(source, onlyEnglish(model, language));
       const stretches = spans(mine.map(({ c }) => c));
       const heard: AsrWord[][] = [];
       for (const { from, to } of stretches) {
