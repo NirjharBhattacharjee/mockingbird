@@ -100,6 +100,54 @@ test("phase 2 entries build from the picture's size and length (#198)", () => {
 
 const sized = { width: 1000, height: 500, length: 2, fps: 30 };
 
+test("crop's picture always fits where it's put, and only the cropped edges move (#889)", () => {
+  for (const [width, height] of [
+    [1920, 1080],
+    [1080, 1920],
+    [854, 480],
+    [1366, 768],
+  ] as const) {
+    const crop = (given: Record<string, number>) => {
+      const { video } = effectFilters([{ name: "crop", ...given }], { ...sized, width, height });
+      return (video.match(/crop=(\d+):(\d+):(\d+):(\d+)/) ?? []).slice(1).map(Number);
+    };
+    for (let i = 0; i <= 20; i++) {
+      for (let j = i ? 0 : 1; j <= 20; j++) {
+        const [left, right] = [i / 40, j / 40];
+        const [w = 0, , x = 0] = crop({ left, right });
+        const [, h = 0, , y = 0] = crop({ top: left, bottom: right });
+        for (const [size, from, kept] of [
+          [width, x, w],
+          [height, y, h],
+        ] as const) {
+          expect(from + kept).toBeLessThanOrEqual(size);
+          expect(Math.abs(from - size * left)).toBeLessThanOrEqual(2);
+          // Cut away whole, two pixels are still kept.
+          const slack = left + right < 1 ? 2 : 3;
+          expect(Math.abs(from + kept - size * (1 - right))).toBeLessThanOrEqual(slack);
+          if (!left) expect(from).toBe(0);
+          if (!right) expect(from + kept).toBe(size);
+        }
+      }
+    }
+  }
+});
+
+test("only an insert's see-through area is kept through its effects, and nothing else changes (#887)", () => {
+  const steps = (effects: Parameters<typeof pictureSteps>[0], clear?: boolean) =>
+    pictureSteps(effects, "[in]", "[out]", { ...sized, clear }, "i0").join(";");
+  const [key, blur] = [{ name: "chromakey" }, { name: "blur" }];
+  const masked = { ...blur, mask: { shape: "rect", w: 0.5 } };
+  // A clip has nothing under it, and an insert with nothing see-through nothing to keep.
+  for (const fx of [[blur], [masked], [blur, { name: "vignette" }]]) {
+    expect(steps(fx, false)).toBe(steps(fx));
+  }
+  expect(steps([key, blur])).not.toContain("premultiply");
+  expect(steps([key, blur], false)).toContain("premultiply");
+  expect(steps([blur], true)).toContain("premultiply");
+  expect(steps([key, masked], false)).toContain("maskedmerge");
+});
+
 test("stabilize crops in 5% unless told not to: without it deshake's mirrored edges show (#347)", () => {
   expect(effectFilters([{ name: "stabilize" }], sized).video).toBe(
     "deshake=rx=48:ry=48:edge=mirror,crop=950:476,scale=1000:500",

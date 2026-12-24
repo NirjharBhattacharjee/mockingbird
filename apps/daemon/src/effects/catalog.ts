@@ -27,6 +27,10 @@ export type Ctx = {
   speed?: number;
   /** Keeps an effect's graph labels apart from other clips' and effects' (the grade's finishing has some); stable across runs. */
   tag?: string;
+  /** Set for an insert, which has the cut under it: whether its picture is see-through anywhere, so its effects keep that (#887). */
+  clear?: boolean;
+  /** For an insert: whether its picture is RGB. */
+  rgb?: boolean;
 };
 type Entry = {
   kind: "video" | "audio";
@@ -185,9 +189,16 @@ export const EFFECTS: Record<string, Entry> = {
     build: (p, _, c) => {
       const [l, r, t, b] = [p.left, p.right, p.top, p.bottom] as number[];
       if (!(l || r || t || b)) return "";
-      const [x, y] = [even(c.width * (l as number)), even(c.height * (t as number))];
-      const w = Math.max(2, even(c.width * (1 - (l as number) - (r as number))));
-      const h = Math.max(2, even(c.height * (1 - (t as number) - (b as number))));
+      // The first and the length kept of `size`, on even pixels. pad moves a picture that doesn't
+      // fit where it's put, so the two never add up to more than `size` (#889).
+      const kept = (size: number, before: number, after: number) => {
+        const from = Math.min(2 * Math.round((size * before) / 2), size - 2);
+        // An odd pixel is kept, not cut.
+        const cut = 2 * Math.ceil((size * after) / 2 - 0.5);
+        return [from, Math.max(2, size - from - cut)];
+      };
+      const [x, w] = kept(c.width, l as number, r as number);
+      const [y, h] = kept(c.height, t as number, b as number);
       return `format=yuva420p,crop=${w}:${h}:${x}:${y},pad=${c.width}:${c.height}:${x}:${y}:color=black@0`;
     },
   },
