@@ -86,7 +86,7 @@ Constraints, not preferences. Check any proposed change against them.
 | Speech detection | Silero VAD via `onnxruntime-node` | native module in-process |
 | Speech-to-text | `whisper.cpp`'s `whisper-server` (Homebrew's on macOS, a pinned CPU build from `models pull` on Linux and Windows), default model `large-v3` Q5_0 | subprocess, HTTP on a free `127.0.0.1` port per call |
 | Captions | HTML in the pinned chrome-headless-shell, screenshotted to PNGs that ffmpeg overlays | subprocess, under the no-network sandbox |
-| Motion graphics | HTML pages in a pinned chrome-headless-shell, driven over the DevTools protocol | subprocess, under the no-network sandbox |
+| Motion graphics | HTML pages in a pinned chrome-headless-shell, driven over the DevTools protocol; WebGL and WebGPU on the GPU on macOS, the rest in software ([MCP_MOTION.md](./MCP_MOTION.md)) | subprocess, under the no-network sandbox |
 | Storage | `bun:sqlite` (`data.db`: the dictionary and settings) | in-process |
 | Agent protocol | MCP, JSON-RPC over stdin/stdout | `mockingbird mcp` |
 | Tests | `bun run test`, `go test` | — |
