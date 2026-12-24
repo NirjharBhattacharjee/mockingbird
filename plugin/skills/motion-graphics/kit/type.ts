@@ -15,6 +15,7 @@ import {
   presence,
   RTL,
   type Run,
+  SHIFT,
   spring,
 } from "./math.ts";
 import { rtlWords } from "./rtl.ts";
@@ -96,7 +97,7 @@ export function type(core: Core, { drop }: Light) {
     y = H / 2,
     size = 110,
     leading = 1.08,
-    align = "center" as "center" | "left",
+    align = "center" as "center" | "left" | "right",
     stagger = 0.06,
     style = "rise" as "rise" | "slam" | "blur",
     glow = false,
@@ -111,7 +112,7 @@ export function type(core: Core, { drop }: Light) {
     y?: number;
     size?: number;
     leading?: number;
-    align?: "center" | "left";
+    align?: "center" | "left" | "right";
     stagger?: number;
     style?: "rise" | "slam" | "blur";
     glow?: boolean;
@@ -135,7 +136,7 @@ export function type(core: Core, { drop }: Light) {
       laid.forEach((l, li) => {
         // Beside each other the lines share a left edge, or a right one where they start there.
         const edge = l.rtl ? x + (widest - l.width) * fit : x;
-        const left = align === "center" ? x - (l.width * fit) / 2 : edge;
+        const left = align === "left" ? edge : x - l.width * fit * SHIFT[align];
         for (const p of l.pieces) {
           const i = n++;
           const pin = expo((t - at - i * stagger) / 0.55);
@@ -194,7 +195,7 @@ export function type(core: Core, { drop }: Light) {
     y,
     size = 30,
     color = T.accent,
-    align = "center" as "center" | "left",
+    align = "center" as "center" | "left" | "right",
   }: {
     text: string;
     at: number;
@@ -203,18 +204,18 @@ export function type(core: Core, { drop }: Light) {
     y: number;
     size?: number;
     color?: string;
-    align?: "center" | "left";
+    align?: "center" | "left" | "right";
   }) {
     const a = presence(t, at, out, 0.5, 0.3);
     if (!a) return;
     layer(() => {
       ctx.font = font(size, 600, T.mono);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = color;
       if (RTL.test(text)) {
         // Spacing its letters would break the joins, so the words come on whole, in reading order.
         const { width, words } = rtlWords(ctx, text.toUpperCase());
-        const left = align === "center" ? x - width / 2 : x;
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = color;
+        const left = x - width * SHIFT[align];
         fade(a);
         const shown = Math.ceil(words.length * clamp((t - at) / 0.35));
         for (const w of words.slice(0, shown)) w.draw(left + w.x, y);
@@ -223,9 +224,7 @@ export function type(core: Core, { drop }: Light) {
       const track = size * u * 0.28;
       const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
-      let cx = align === "center" ? x - width / 2 : x;
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = color;
+      let cx = x - width * SHIFT[align];
       // Letters type on left to right.
       const shown = Math.ceil(chars.length * clamp((t - at) / 0.35));
       chars.slice(0, shown).forEach((c) => {

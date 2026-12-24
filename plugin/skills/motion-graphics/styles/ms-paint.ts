@@ -4,16 +4,19 @@
 // come off the line tool, text is typed into a dotted box, and a fat brush
 // does the ticks. Everything aliased, at double pixels.
 import {
+  type Align,
   clamp,
   counting,
   curve,
   ellipse,
   frame,
   type Look,
+  leftOf,
   type Pt,
   progress,
   type Style,
   type Tone,
+  trace,
   typed,
 } from "./look.ts";
 
@@ -33,36 +36,9 @@ const FILL: Record<Tone, string> = {
 };
 const HAND = '"Comic Neue", "Noto Color Emoji", cursive';
 const UI = "'Inter', 'Noto Color Emoji', sans-serif";
-const SWATCH = [
-  "#000000",
-  "#808080",
-  "#800000",
-  "#808000",
-  "#008000",
-  "#008080",
-  "#000080",
-  "#800080",
-  "#808040",
-  "#004040",
-  "#0080FF",
-  "#004080",
-  "#8000FF",
-  "#804000",
-  "#FFFFFF",
-  "#C0C0C0",
-  "#FF0000",
-  "#FFFF00",
-  "#00FF00",
-  "#00FFFF",
-  "#0000FF",
-  "#FF00FF",
-  "#FFFF80",
-  "#00FF80",
-  "#80FFFF",
-  "#8080FF",
-  "#FF0080",
-  "#FF8040",
-];
+const SWATCH =
+  "000000 808080 800000 808000 008000 008080 000080 800080 808040 004040 0080FF 004080 8000FF 804000 " +
+  "FFFFFF C0C0C0 FF0000 FFFF00 00FF00 00FFFF 0000FF FF00FF FFFF80 00FF80 80FFFF 8080FF FF0080 FF8040";
 
 function make(ctx: any, t: number, m: any): Look {
   const full = frame(m);
@@ -99,8 +75,7 @@ function make(ctx: any, t: number, m: any): Look {
     c.lineWidth = width;
     c.lineCap = "round";
     c.lineJoin = "round";
-    c.beginPath();
-    for (const [i, [x, y]] of pts.entries()) i ? c.lineTo(x, y) : c.moveTo(x, y);
+    trace(c, pts);
     c.stroke();
   }
   const upTo = (pts: Pt[], p: number) =>
@@ -114,12 +89,12 @@ function make(ctx: any, t: number, m: any): Look {
     color: string,
     at: number,
     dur: number,
-    align = "left",
+    align: Align = "left",
     box = true,
   ) {
     c.font = `${Math.round(size * u)}px ${HAND}`;
     const tw = c.measureText(s).width;
-    const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
+    const x0 = leftOf(x, tw, align);
     const shown = typed(s, progress(t, at, dur));
     c.fillStyle = color;
     c.textAlign = "left";
@@ -169,6 +144,14 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.02, y = 0.07, size = 46, at = 0, dur = 0.9 } = o;
       if (t < at) return;
       keyed(text, X(x), Y(y), size, "#000080", at, dur, o.align);
+    },
+    titleBox(text, o = {}) {
+      const { x = 0.02, y = 0.07, size = 46 } = o;
+      c.font = `${Math.round(size * u)}px ${HAND}`;
+      const tw = c.measureText(text).width;
+      const left = cx0 + leftOf(X(x), tw, o.align) * S;
+      const [mid, half] = [cy0 + Y(y) * S, size * u * S * 0.6];
+      return { left, right: left + tw * S, top: mid - half, bottom: mid + half };
     },
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.4, size = 36, tone = "ink", align = "center" } = o;
@@ -392,11 +375,11 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillRect(6 * U + sw * 0.8, py + sw * 0.8, sw * 0.9, sw * 0.9);
       ctx.fillStyle = "#000";
       ctx.fillRect(6 * U + sw * 0.3, py + sw * 0.3, sw * 0.9, sw * 0.9);
-      SWATCH.forEach((col, i) => {
+      SWATCH.split(" ").forEach((col, i) => {
         const x = 10 * U + sw * 2.2 + (i % 14) * sw;
         const y = py + Math.floor(i / 14) * sw;
         bevel(x, y, sw - U, sw - U, true);
-        ctx.fillStyle = col;
+        ctx.fillStyle = `#${col}`;
         ctx.fillRect(x + 2 * U, y + 2 * U, sw - 5 * U, sw - 5 * U);
       });
       // Status bar with the pointer's position.
@@ -415,14 +398,15 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.strokeStyle = "#000";
         ctx.lineWidth = 1.5 * U;
         ctx.beginPath();
-        ctx.moveTo(px - 10 * U, pyy);
-        ctx.lineTo(px - 3 * U, pyy);
-        ctx.moveTo(px + 3 * U, pyy);
-        ctx.lineTo(px + 10 * U, pyy);
-        ctx.moveTo(px, pyy - 10 * U);
-        ctx.lineTo(px, pyy - 3 * U);
-        ctx.moveTo(px, pyy + 3 * U);
-        ctx.lineTo(px, pyy + 10 * U);
+        for (const [i, j] of [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+        ] as Pt[]) {
+          ctx.moveTo(px + 3 * i * U, pyy + 3 * j * U);
+          ctx.lineTo(px + 10 * i * U, pyy + 10 * j * U);
+        }
         ctx.stroke();
       }
     },

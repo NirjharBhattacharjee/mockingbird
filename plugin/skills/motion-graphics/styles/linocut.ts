@@ -188,7 +188,7 @@ function make(ctx: any, t: number, m: any): Look {
       }
     },
     title(s, o = {}) {
-      titleText = s;
+      titleText = o.line ? o.line[1].join(" ") : s;
       const { x = 0.035, y = 0.075, size = 38, at = 0, dur = 0.6 } = o;
       ctx.save();
       ctx.font = `900 ${Math.round(size * u)}px ${CAPS}`;
@@ -422,7 +422,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillStyle = "rgba(90,84,76,0.75)";
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      if (titleText) ctx.fillText(titleText, bx + 8 * u, by + bh + 26 * u);
+      if (titleText) ctx.fillText(titleText, bx + 8 * u, by + bh + 26 * u, bw - 160 * u);
       ctx.textAlign = "right";
       ctx.fillText(
         `proof ${1 + Math.min(4, Math.floor(t / 2))}/5`,

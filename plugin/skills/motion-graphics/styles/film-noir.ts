@@ -131,7 +131,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillStyle = "#222";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("The Evening Wire", 0, -h * 0.33);
+      if (!o.line?.[0]) ctx.fillText("The Evening Wire", 0, -h * 0.33);
       ctx.fillRect(-w / 2 + 10 * u, -h * 0.2, w - 20 * u, 1.5 * u);
       caps(s, 0, h * 0.1, size, "#151515");
       ctx.fillStyle = "rgba(0,0,0,0.25)";

@@ -145,7 +145,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: Cue & { size?: number; align?: string; weight?: number } = {},
   ) {
     const { at = 0, size = 30, tone = "ink", align = "left", weight = 700 } = o;
-    if (t < at) return 0;
+    if (t < at) return [];
     const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const text = s.toUpperCase();
     ctx.save();
@@ -162,7 +162,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.fillText(shown, left, Y(y));
     if (shown !== text) tip = [left + ctx.measureText(shown).width, Y(y)];
     ctx.restore();
-    return w;
+    return [left, w];
   }
 
   return {
@@ -204,14 +204,14 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.06, y = 0.13, size = 52, at = 0 } = o;
-      const w = letter(s, x, y, { ...o, size, at, align: o.align ?? "left", weight: 700 });
+      const [left = 0, w] = letter(s, x, y, { ...o, size, at });
       if (!w) return;
       const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       const yy = Y(y) + size * 0.7 * u;
       draft(
         [
-          [X(x), yy],
-          [X(x) + w, yy],
+          [left, yy],
+          [left + w, yy],
         ],
         { at: done, dur: 0.3, width: 2 },
       );

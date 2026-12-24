@@ -1,9 +1,10 @@
 # evals
 
 Checks on what mockingbird makes. Development only: nothing in `apps/` or
-`packages/` imports this folder, and nothing here calls an AI model. Speech
-is heard by the same local Whisper the engine uses. Only `eval:blind` uses
-the network: it fetches openly licensed clips when you run it.
+`packages/` imports this folder. Only [`eval:shots`](#evalshots-a-3d-shot-from-the-workspace)
+calls an AI model, and it asks first. Speech is heard by the same local
+Whisper the engine uses. `eval:blind` uses the network too: it fetches openly
+licensed clips when you run it.
 
 Topic numbers are chapters of Chip Huyen's *AI Engineering* (AIE).
 
@@ -127,3 +128,109 @@ footage, not which is art. The results are in
   6 dB too loud, a cut mid-word) and checks each fails its own check and
   nothing else. Needs ffmpeg, Whisper and the VAD model:
   `bun run test:integration`.
+
+## `eval:shots`: a 3D shot from the workspace
+
+In an earlier test (#982) an agent on the command line drew 3D shots. This
+asks for ten of the same shots in a real workspace conversation, and has
+three judges compare them with the test's clips. It's a report, not a gate.
+
+```sh
+MOCKINGBIRD_HOME=<tools> bun apps/daemon/src/cli.ts models pull chrome
+export CLAUDE_CODE_OAUTH_TOKEN=...   # from `claude setup-token`
+bun run eval:shots --row before --engine <checkout of 2803cb20> \
+  --clips <the test's clips> --tools <tools> --out <folder>
+```
+
+| Row | Engine | What the user writes |
+|---|---|---|
+| `before` | `--engine`: `2803cb20`, before the fixes, with `bun install` done in it | "Make a 3-second 3D shot:" and the shot |
+| `after` | this checkout, or `--engine` | the same |
+| `after-bar` | the same as `after` | the same, plus the five points the judges score |
+
+The model is `claude-opus-5-6`, which drew the test's clips. The effort is the
+workspace's default, as it was in the test. `--model` and `--effort` change
+them, and stay the same for a row once its first shot is done.
+`--shots s04,s05` draws some of the ten. `--clips` has one video a shot, its
+name starting with the shot's id. They aren't in the repo.
+
+`--out` gets `table.md`, `sheet.html` (a frame of every clip, and what the
+judges said), the clips, and each conversation. The table has each row's
+score, minutes, questions, what drew each shot, and the engine's commit,
+model, effort and SDK. An engine with changes that aren't committed is refused,
+since nobody could tell later what was tested. `--changed` allows it, and the
+table says "with changes".
+
+### What it costs
+
+The test's ten clips took 123 minutes and would cost $16.62 at list prices.
+So one row is about two hours and $17 of your Claude plan. Its thirty
+judgings add about half an hour and $4. All three rows are about eight hours
+and $60. A shot is stopped after 60 minutes and counts as no clip.
+
+It prints the cost of what's left and starts only on a yes typed in a
+terminal. It never runs in CI. Ctrl+C ends everything it started. The same
+command then goes on from there: a shot or a judging that's done isn't done
+again. A judging is done again only when a new row has joined it, or when its
+shot is drawn again: delete the shot's `.json` in the row's folder for that.
+A judge has 10 minutes to answer, three times.
+
+### What the agent may do
+
+It answers yes to every permission question, and "You choose" to every
+question for the user, and counts both. When the agent stops without a
+finished video it gets "You choose" too, up to five times, counted as a
+question. If all it ever makes is a draft, the draft is judged.
+
+The agent, and each judge, works in a macOS sandbox (`shots/box.sb`), so this
+is Mac only. Before it asks for a yes, the command checks that the sandbox
+holds on this version of macOS, and stops if it doesn't. In it:
+
+- It writes to the run's own temporary folder and to what the Metal and clang
+  compilers keep, nowhere else.
+- In the home folder it reads Claude's own program and nothing else. It reads
+  the system and what's installed for everyone, such as Homebrew, Xcode's
+  tools and the apps in `/Applications`.
+- It can't open an app, control one, or leave a job to run later.
+- The network is open. The agent needs it, and nothing limits it to that. This
+  Mac's own addresses are included: a server you have running on `127.0.0.1`
+  answers it, so stop what shouldn't.
+
+The engine runs from a copy in the run's folder. macOS can't start a sandbox
+inside another, so in that copy `motion` doesn't start its own around Chrome.
+
+Of your sign-in it uses only the token in `CLAUDE_CODE_OAUTH_TOKEN`, which
+the agent's own programs can read too. It doesn't use your settings, plugins
+or `~/.mockingbird`. An API key in the environment isn't passed on.
+
+Make a token for this and use it for nothing else. It
+[lasts a year](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token),
+and Claude's docs don't say how to take one back. The runner takes it out of
+everything it prints and saves, the conversations included.
+
+After each shot everything left in the sandbox is ended and the folder
+removed. If the runner itself is killed with `kill -9`, it can't do that:
+look for `/private/tmp/mb-shots-*`.
+
+### Reading the result
+
+This was written before the first run.
+
+- Ten shots can show a difference of about 0.7 points out of 10, and nothing
+  smaller. Five could only show 1.2.
+- The test's clips averaged 7.5 on these ten shots. The goal is met when the
+  `after` clips average no more than 0.7 below them, judged side by side.
+  Use the test's scores in the same table, not the 7.5: judges score a clip
+  differently beside other clips.
+- `after-bar` tells whether the difference is the tools or the wording. The
+  test's makers knew what the judges would look for, and a user won't write
+  that.
+- A shot with no clip loses: last place, and 1 on every point.
+- The judges are Claude models that see stills: eight frames across the clip,
+  four in a row and one at full size. Watch the clips as well.
+- Ten shots can't show which kind of shot got better, or how another model,
+  another agent or a longer video would do. One try at each shot doesn't
+  show how much the same request varies.
+
+`conversation.ts` holds the conversation itself (start a server, send the
+words, answer, collect the clip) and knows nothing of shots or judges.
