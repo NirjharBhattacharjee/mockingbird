@@ -1,4 +1,4 @@
-import { places, plainWords, spoken, type Word, type Words, wordsIn } from "./cut-words.ts";
+import { partOf, places, plainWords, spoken, type Word, type Words, wordsIn } from "./cut-words.ts";
 import { fail, findClip, maybe, num, obj, type Project, stamp, starts, str } from "./index.ts";
 
 /**
@@ -6,9 +6,10 @@ import { fail, findClip, maybe, num, obj, type Project, stamp, starts, str } fro
  * the words come from the engine's cache, not the project. A fix in the
  * project says what the word said `at` seconds into the source `path` (its
  * start as heard) really is; captions, render, `transcribe` and cut_words
- * then read it so.
+ * then read it so. One on a phrase the dictionary made one word says where the
+ * phrase ends too, as `to`; without it, a fix is on one word as heard (#885).
  */
-export type Fix = { path: string; at: number; word: string };
+export type Fix = { path: string; at: number; to?: number; word: string };
 
 /**
  * How far a fix's `at` may be from its word's start. A word is fixed at its
@@ -28,27 +29,58 @@ const dress = (heard: string, word: string) => {
   return lead + (OPENING.exec(word)?.[0] ? "" : open) + word + (/\p{P}$/u.test(word) ? "" : end);
 };
 
-/** Index of the word in `words` that starts nearest `at`, within NEAR, or -1. */
-function nearest(words: Word[], at: number): number {
+/** Index of the word in `words` whose `edge` is nearest `at`, within NEAR, or -1. */
+function nearest(words: Word[], at: number, edge: "start" | "end" = "start"): number {
   let best = -1;
   words.forEach((w, i) => {
-    const d = Math.abs(w.start - at);
+    const d = Math.abs(w[edge] - at);
     const was = words[best];
-    if (d < NEAR && (!was || d < Math.abs(was.start - at))) best = i;
+    if (d < NEAR && (!was || d < Math.abs(was[edge] - at))) best = i;
   });
   return best;
 }
 
+/** The first and last of the `words` a fix is on, or undefined. */
+function reach(words: Word[], f: Omit<Fix, "path" | "word">): [number, number] | undefined {
+  const first = nearest(words, f.at);
+  if (first < 0) return undefined;
+  return [first, f.to === undefined ? first : Math.max(first, nearest(words, f.to, "end"))];
+}
+
 /**
  * `words` with a phrase the dictionary made one word as the words it was,
- * where a fix is on one after its first: the fix was made while they were
- * words of their own, so the user's hand wins (#885).
+ * where a fix is on some of them and not on the phrase: it was made while
+ * they were words of their own, so the user's hand wins (#885).
  */
-function apart(words: Word[], fixes: { at: number }[]): Word[] {
+function apart(words: Word[], fixes: Omit<Fix, "path" | "word">[]): Word[] {
   if (!words.some((w) => w.parts)) return words;
   const was = words.flatMap((w) => w.parts ?? w);
-  const named = new Set(fixes.map((f) => was[nearest(was, f.at)]));
-  return words.flatMap((w) => (w.parts?.slice(1).some((x) => named.has(x)) ? w.parts : w));
+  const on = fixes.map((f) => {
+    const [first, last] = reach(was, f) ?? [0, -1];
+    return { phrase: f.to !== undefined, words: new Set(was.slice(first, last + 1)) };
+  });
+  return words.flatMap(
+    (w) =>
+      (w.parts &&
+        on.some(
+          (f) =>
+            w.parts?.some((x) => f.words.has(x)) &&
+            !(f.phrase && w.parts.every((x) => f.words.has(x))),
+        ) &&
+        w.parts) ||
+      w,
+  );
+}
+
+/** Words `first` to `last` of `words` as one, with the words they were as `parts`. */
+function joined(words: Word[], first: number, last: number): Word {
+  const [a, b] = [words[first] as Word, words[last] as Word];
+  if (first === last) return a;
+  const all = words.slice(first, last + 1);
+  return {
+    ...{ word: all.map((w) => w.word.trim()).join(" "), start: a.start, end: b.end },
+    parts: all.flatMap((w) => w.parts ?? w),
+  };
 }
 
 /** `words` with the fixes of their source put in. */
@@ -56,9 +88,10 @@ function put(words: Word[], fixes: Fix[] = []): Word[] {
   if (!fixes.length) return words;
   const out = [...apart(words, fixes)];
   for (const f of fixes) {
-    const i = nearest(out, f.at);
-    const w = out[i];
-    if (w) out[i] = { ...w, word: dress(w.word, f.word) };
+    const on = reach(out, f);
+    if (!on) continue;
+    const w = joined(out, ...on);
+    out.splice(on[0], on[1] - on[0] + 1, { ...w, word: dress(w.word, f.word) });
   }
   return out;
 }
@@ -102,10 +135,13 @@ function written(v: unknown, what: string): string {
 export const fixList = (v: unknown): Fix[] => {
   if (!Array.isArray(v)) return fail("words must be a list");
   return v.map((f, i) => {
-    const o = obj(f, `words[${i}]`, ["path", "at", "word"]);
+    const o = obj(f, `words[${i}]`, ["path", "at", "to", "word"]);
+    const at = num(o.at, `words[${i}].at`, 0, Number.MAX_VALUE);
+    const to = maybe(o.to, (t) => num(t, `words[${i}].to`, at, Number.MAX_VALUE));
     return {
       path: str(o.path, `words[${i}].path`),
-      at: num(o.at, `words[${i}].at`, 0, Number.MAX_VALUE),
+      at,
+      ...(to !== undefined && { to }),
       word: written(o.word, `words[${i}].word`),
     };
   });
@@ -131,7 +167,7 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
     const found = places(said, q, scope);
     if (!found.length)
       fail(
-        `${what}: "${a.text}" isn't said in ${a.clip ?? "the cut"}; \`transcribe\` with the project shows the cut's words.`,
+        `${what}: "${a.text}" ${partOf(said, q, scope) ?? `isn't said in ${a.clip ?? "the cut"}; \`transcribe\` with the project shows the cut's words.`}`,
       );
     if (found.some((f) => f.first !== f.last))
       fail(`${what}: "${a.text}" is more than one word as heard; fix each on its own`);
@@ -159,18 +195,25 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
   }
   for (const { path, heard: w } of targets) {
     const here = (p.words ?? []).filter((f) => sameSource(words, f.path, path));
-    const said = apart(words(path), [...here, { at: w.start }]);
-    const i = nearest(said, w.start);
+    // Where the word is, and where it ends too if it's a phrase shown as one.
+    const place = { at: w.start, ...(w.parts && { to: w.end }) };
+    const said = apart(words(path), [...here, place]);
+    const [first, last] = reach(said, place) ?? [-1, -1];
     // The word as Whisper heard it, before any fix: a fix back to it is no fix.
-    const raw = said[i] ?? w;
+    const raw = first < 0 ? w : joined(said, first, last);
     // The fixes that land on this word, as `put` finds it: heard again, it can have moved.
-    const on = (f: Fix) => sameSource(words, f.path, path) && nearest(said, f.at) === i;
-    const was = p.words?.find(on);
+    const on = (f: Fix) => {
+      const [a, b] = (sameSource(words, f.path, path) && reach(said, f)) || [0, -2];
+      return a <= last && b >= first;
+    };
+    const was = p.words?.find((f) => on(f) && (f.to === undefined) === !w.parts);
     const rest = (p.words ?? []).filter((f) => !on(f));
     const same = dress(raw.word, word).trim() === raw.word.trim();
-    // A fix made again keeps its path and time as first written, so versions see one fix.
-    const at = was?.at ?? Math.round(raw.start * 1000) / 1000;
-    p.words = same ? rest : [...rest, { path: was?.path ?? path, at, word }];
+    // A fix made again keeps its path and times as first written, so versions see one fix.
+    const kept = was && { at: was.at, ...(was.to !== undefined && { to: was.to }) };
+    const ms = (t: number) => Math.round(t * 1000) / 1000;
+    const when = kept ?? { at: ms(raw.start), ...(w.parts && { to: ms(raw.end) }) };
+    p.words = same ? rest : [...rest, { path: was?.path ?? path, ...when, word }];
   }
   if (!p.words?.length) delete p.words;
 }
@@ -203,7 +246,7 @@ export function fixChanges(a: Fix[] = [], b: Fix[] = []) {
   });
   return [
     ...[...now]
-      .filter(([k, f]) => was.get(k)?.word !== f.word)
+      .filter(([k, f]) => was.get(k)?.word !== f.word || was.get(k)?.to !== f.to)
       .map(([, f]) => said(f, `A word in the captions now reads "${f.word}"`, "fixed")),
     ...[...was]
       .filter(([k]) => !now.has(k))

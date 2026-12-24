@@ -29,12 +29,22 @@ function silenceNear(gaps: { from: number; to: number }[], at: number, c: Clip, 
     .sort((a, b) => off(a) - off(b))[0];
 }
 
-/** The words said in clip `c`: those whose middle is inside it, as captions count them. */
-export const wordsIn = (c: { from: number; to: number }, words: Word[]) =>
-  words.filter((w) => {
+/**
+ * The words said in clip `c`: those whose middle is inside it, as captions
+ * count them. Of a phrase the dictionary made one word, with an edge of the
+ * clip inside it, only the words that are heard, as they were (#885).
+ */
+export const wordsIn = (c: { from: number; to: number }, words: Word[]): Word[] => {
+  const inside = (w: Word) => {
     const middle = (w.start + w.end) / 2;
     return middle >= c.from && middle < c.to;
+  };
+  return words.flatMap((w) => {
+    if (!w.parts) return inside(w) ? [w] : [];
+    const said = w.parts.filter(inside);
+    return said.length === w.parts.length ? [w] : said;
   });
+};
 
 /**
  * How far past the last word kept a cut lands, and how far before the next:
@@ -103,6 +113,23 @@ export function places(said: Spoken, query: string[], scope?: Set<string>) {
     if (run.every((r, k) => r.t === query[k])) found.push({ first: first.i, last: last.i });
   }
   return found;
+}
+
+/** That `query` is only a part of one word, such as a name the dictionary fixed, if it is: how a refusal ends. */
+export function partOf(said: Spoken, query: string[], scope?: Set<string>): string | undefined {
+  const holds = (text: string) => {
+    const all = plainWords(text);
+    return all.some((_, i) => query.every((q, k) => all[i + k] === q));
+  };
+  const s = said.find(
+    ({ clip, word: { word, parts } }) =>
+      (!scope || scope.has(clip.id)) &&
+      (holds(word) || (parts && holds(parts.map((w) => w.word).join(" ")))),
+  );
+  return (
+    s &&
+    `is part of "${s.word.word.trim()}" in ${s.clip.id}, which is cut or fixed whole: give all of it`
+  );
 }
 
 /**
@@ -227,15 +254,15 @@ export function cutWords(
       .slice(0, 5)
       .map(({ first }) => (said[first] as Spoken[number]).clip.id)
       .join(", ");
-  const missing = (text: unknown) =>
-    `${what}: "${text}" isn't said in ${where}. Words match without case or punctuation; \`transcribe\` with the project shows the cut's words.`;
+  const missing = (said: Spoken, text: unknown, q: string[]) =>
+    `${what}: "${text}" ${partOf(said, q, scope) ?? `isn't said in ${where}. Words match without case or punctuation; \`transcribe\` with the project shows the cut's words.`}`;
   if (a.text !== undefined) {
     if (a.from !== undefined || a.to !== undefined)
       fail(`${what}: give text, or from and to, not both`);
     const q = query(a.text, "text");
     const said = spoken(p, words);
     const found = places(said, q, scope);
-    if (!found.length) fail(missing(a.text));
+    if (!found.length) fail(missing(said, a.text, q));
     if (found.length > 1 && !all) {
       fail(
         `${what}: "${a.text}" is said ${found.length} times (in ${listed(said, found)}); add words around it, give its clip, or all: true`,
@@ -254,7 +281,7 @@ export function cutWords(
   const [start, end] = [query(a.from, "from"), query(a.to, "to")];
   const said = spoken(p, words);
   const begins = places(said, start, scope);
-  if (!begins.length) fail(missing(a.from));
+  if (!begins.length) fail(missing(said, a.from, start));
   if (begins.length > 1) {
     fail(
       `${what}: "${a.from}" is said ${begins.length} times (in ${listed(said, begins)}); add words to it or give its clip`,

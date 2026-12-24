@@ -7,6 +7,8 @@ import {
   fixed,
   SENTENCE_END,
   SPACELESS,
+  type Word,
+  wordsIn,
 } from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
@@ -35,6 +37,14 @@ const joined = (words: string[]) =>
     "",
   );
 
+/** A word as heard, and the words it was if the dictionary made them one (#885). */
+type Timed = Pick<AsrWord, "word" | "startMs" | "endMs"> & { parts?: Timed[] };
+
+const inSeconds = ({ word, startMs, endMs, parts }: Timed): Word => ({
+  ...{ word, start: startMs / 1000, end: endMs / 1000 },
+  ...(parts && { parts: parts.map(inSeconds) }),
+});
+
 /** How many words these show: a name the dictionary made one word can be two ("Gemini Pro"). */
 const count = (words: { text: string }[]) =>
   words.reduce((n, w) => n + w.text.split(/\s+/).length, 0);
@@ -55,7 +65,7 @@ const count = (words: { text: string }[]) =>
  */
 export function wordCaptions(
   clips: CueClip[],
-  words: AsrWord[][],
+  words: Timed[][],
   {
     perCue = 3,
     lit = true,
@@ -77,12 +87,10 @@ export function wordCaptions(
     const cut = offset + (to - from) / (clip.speed ?? 1);
     let page: Said[] = [];
     pages.push({ words: page, cut });
-    for (const w of words[i] ?? []) {
-      const [start, end] = [w.startMs / 1000, w.endMs / 1000];
-      // A word belongs to the clip its middle is in: Whisper's word times can be a little early or late.
-      // Half-open, so a word right on a cut between two clips shows once.
-      const middle = (start + end) / 2;
-      if (middle < from || middle >= to) continue;
+    // A word belongs to the clip its middle is in: Whisper's word times can be a little early or late.
+    // Half-open, so a word right on a cut between two clips shows once.
+    for (const w of wordsIn({ from, to }, (words[i] ?? []).map(inSeconds))) {
+      const { start, end } = w;
       // Whisper puts a space before most words; a lit cue marks a word as `*word*`, so trim it.
       const text = w.word.trim().replace(/[,.;:]+$/, "");
       const said = {
@@ -168,13 +176,11 @@ export async function cutCaptions(
     progress,
   );
   // Every word of the clip's source: wordCaptions keeps the ones inside each clip.
-  const asr = (path: string): AsrWord[] =>
-    fixed(heard.get(path)?.words ?? [], cut.words, path).map((w) => ({
-      word: w.word,
-      startMs: w.start * 1000,
-      endMs: w.end * 1000,
-      probability: 1,
-    }));
+  const timed = ({ word, start, end, parts }: Word): Timed => ({
+    ...{ word, startMs: start * 1000, endMs: end * 1000 },
+    ...(parts && { parts: parts.map(timed) }),
+  });
+  const asr = (path: string) => fixed(heard.get(path)?.words ?? [], cut.words, path).map(timed);
   return wordCaptions(
     cut.clips,
     cut.clips.map((c) => asr(c.path)),

@@ -116,6 +116,8 @@ test("fix_word fixes a phrase as one word, and back again (#885)", async () => {
   const fix = (text: string, word: string) =>
     call("edit", { project, ops: [{ op: "fix_word", text, word }] });
   await fix("TheSoftware", "Blender");
+  const [saved] = JSON.parse(readFileSync(project, "utf8")).words;
+  expect(saved).toEqual({ path: `talk${n}.mp4`, at: 0.8, to: 1.5, word: "Blender" });
   expect(await words(project)).toEqual(["we", "open", "Blender", "by", "hand"]);
   await fix("Blender", "TheSoftware");
   expect(JSON.parse(readFileSync(project, "utf8")).words).toBeUndefined();
@@ -133,6 +135,52 @@ test("an edit saved with a word of the phrase fixed by hand reads as it did (#88
   });
   expect(JSON.parse(readFileSync(project, "utf8")).words).toBeUndefined();
   expect(await words(project)).toEqual(["we", "open", "Catppuccin", "by", "hand"]);
+});
+
+test("an edit saved with the phrase's first word fixed keeps the words after it (#885)", async () => {
+  const t = talk("we open cat puck by hand");
+  const project = t.make({ words: [{ path: `talk${n}.mp4`, at: 0.8, word: "bat" }] });
+  expect(await words(project)).toEqual(["we", "open", "bat", "puck", "by", "hand"]);
+  const srt = await call("captions", { project, lit: false, maxSeconds: 10, perCue: 8 });
+  expect(cues(srt)).toEqual(["we open bat puck by hand"]);
+  expect(await call("transcribe", { project })).toContain("we open bat puck by hand");
+});
+
+test("a saved edit with a cut inside a phrase shows the words that are heard (#885)", async () => {
+  const t = talk("we open cat puck by hand");
+  // "cat" is said from 0.8 to 1.1 s, "puck" from 1.2 to 1.5.
+  for (const [from, to, want] of [
+    [0, 1.15, "we open cat"],
+    [1.15, 20, "puck by hand"],
+    [0, 20, "we open Catppuccin by hand"],
+    // Over the edges of the phrase, but not past the middle of a word.
+    [0.85, 1.45, "Catppuccin"],
+    [0.85, 1.3, "cat"],
+  ] as const) {
+    const project = t.make({ clips: [{ id: "c1", path: `talk${n}.mp4`, from, to }] });
+    const srt = await call("captions", { project, lit: false, maxSeconds: 10, perCue: 8 });
+    expect(cues(srt)).toEqual([want]);
+    expect((await words(project)).join(" ")).toBe(want);
+    expect(await call("transcribe", { project })).toContain(want);
+  }
+  // cut_words takes what's shown: the half phrase, not the name.
+  const clips = [{ id: "c1", path: `talk${n}.mp4`, from: 0, to: 1.15 }];
+  const project = t.make({ clips });
+  await call("edit", { project, ops: [{ op: "cut_words", text: "cat" }] });
+  expect(await words(project)).toEqual(["we", "open"]);
+});
+
+test("a part of a name is refused with the name, by cut_words and fix_word (#885)", async () => {
+  const project = talk("cat puck by Nurj Harbada Charjee now").make();
+  for (const [text, name] of [
+    ["puck", "Catppuccin"],
+    ["harbada", "Nirjhar Bhattacharjee"],
+    ["Bhattacharjee", "Nirjhar Bhattacharjee"],
+  ])
+    for (const op of [{ op: "cut_words" }, { op: "fix_word", word: "x" }])
+      await expect(call("edit", { project, ops: [{ ...op, text }] })).rejects.toThrow(
+        `"${text}" is part of "${name}" in c1, which is cut or fixed whole`,
+      );
 });
 
 test("an English-only model says it made up another language's words, once a source (#884)", async () => {
