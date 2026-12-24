@@ -41,6 +41,16 @@ describe("--help does nothing but help (#935)", () => {
     }, 30_000);
   }
 
+  test("models names its flags", () => {
+    for (const words of [["models"], ["models", "use"], ["models", "pull"]]) {
+      const out = helps([...words, "--help"], "models");
+      for (const flag of ["--language", "--default", "--sha256", "--as"]) {
+        expect(out).toContain(flag);
+      }
+    }
+    expect(helps(["uninstall", "--help"], "uninstall")).toContain("--yes");
+  }, 30_000);
+
   test("after other arguments too", () => {
     for (const args of [
       ["uninstall", "--yes", "--help"],

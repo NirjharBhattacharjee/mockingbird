@@ -4,7 +4,7 @@ import { bakeInto } from "@mockingbird/grade/bake";
 import { cancellable } from "@mockingbird/motion/children";
 import { pullChrome } from "./install/chrome.ts";
 import { MODNET_FILE, pullModels } from "./install/download.ts";
-import { modelsCommand, type SaveSetting } from "./install/models-command.ts";
+import { MODELS_USAGE, modelsCommand, type SaveSetting } from "./install/models-command.ts";
 import { pullOne, pullWithProgress } from "./install/pull.ts";
 import { installStatus, printStatus } from "./install/status.ts";
 import { pullWhisper } from "./install/whisper.ts";
@@ -38,7 +38,10 @@ export const COMMANDS: { name: string; summary: string }[] = [
   { name: "mcp", summary: "serve the editing tools to an AI agent over MCP" },
   { name: "projects", summary: "list, make and add projects, and import footage and assets" },
   { name: "workspace", summary: "open the workspace: projects and threads with an agent" },
-  { name: "uninstall", summary: "remove mockingbird and what it installed (asks first)" },
+  {
+    name: "uninstall",
+    summary: "remove mockingbird and what it installed\n(asks first; --yes doesn't)",
+  },
 ];
 
 const USAGE = `Usage: mockingbird <command> [options]
@@ -79,8 +82,9 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
     const lines = COMMANDS.filter((c) => c.name.split(" ")[0] === command);
     if (command && OWN_HELP.includes(command)) rest = ["--help"];
     else if (lines.length) {
-      for (const { name, summary } of lines)
-        console.log(`Usage: mockingbird ${name}\n${summary}\n`);
+      // `models` has flags its summaries don't name.
+      if (command === "models") console.log(MODELS_USAGE);
+      else console.log(`Usage: mockingbird ${command}\n${lines[0]?.summary}`);
       return 0;
     }
   }
@@ -121,10 +125,19 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
       return modelsCommand(rest, { saveSetting });
     case "dictionary":
       return dictionaryMain(rest);
-    case "transcribe":
+    case "transcribe": {
       // A signal gives whisper-server and ffmpeg a watcher, so they end with
-      // this command however it's ended (#881).
-      return cancellable(new AbortController().signal, () => transcribeMain(rest));
+      // this command however it's ended (#881). The three signals it can catch
+      // abort it too, in case the watcher didn't start, then end it as before.
+      const stop = new AbortController();
+      for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+        process.once(name, () => {
+          stop.abort();
+          process.kill(process.pid, name);
+        });
+      }
+      return cancellable(stop.signal, () => transcribeMain(rest));
+    }
     case "record":
       return recordMain(rest);
     case "uninstall":

@@ -64,7 +64,7 @@ describe.skipIf(process.platform === "win32")("transcribe, ended from outside", 
     return b;
   };
 
-  for (const signal of ["SIGTERM", "SIGINT", "SIGKILL"] as const) {
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP", "SIGKILL"] as const) {
     for (const [program, input] of [
       ["whisper-server", "a.wav"],
       ["ffmpeg", "a.mp4"],
