@@ -12,7 +12,7 @@ import { type Footage, footage, footageStats } from "@mockingbird/grade/footage"
 import type { V3 } from "@mockingbird/grade/inputs";
 import { FACE_SIDE, type FaceFinder } from "@mockingbird/matte/faces";
 import { even, probe } from "../inspect/probe.ts";
-import { type SampleOptions, samples } from "../inspect/samples.ts";
+import { MANY, type SampleOptions, samples } from "../inspect/samples.ts";
 
 export type Shot = {
   /** What to call it: a clip's id. */
@@ -64,6 +64,8 @@ const FULL = 24;
 const DRAWN = 0.5;
 /** Two moments of one file nearer than this, of 0 to 1 a pixel, are one picture. */
 const SAME = 0.05;
+/** A cut whose picture is back within this long, in seconds, was a flash. */
+const FLASH = 0.25;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -100,11 +102,34 @@ export async function see(shot: Shot, faces?: FaceFinder): Promise<Seen | undefi
     // A still picture has only the one moment.
     ...{ px, size, at: info.seconds > 0.1 ? (s.at?.[best] ?? from + (best + 0.5) * every) : 0 },
     small: shrunk(s, best),
-    ...{ frames: s.shots.length, every, cuts: s.cuts ?? [] },
+    ...{ frames: s.shots.length, every, cuts: await steady(shot, s.cuts ?? []) },
     drawn: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya\d)/.test(info.pix) || isDrawn(s),
     read: readFilm(px.rgb, px, pickFaces(px.rgb, px)),
     kind: footage(footageStats(s)),
   };
+}
+
+/**
+ * `cuts` without the flashes: a camera's flash or a flicker reads as a cut to
+ * white and one back, and the picture on both sides of it is the same one.
+ * ponytail: only the first `MANY` are looked at, one read each; a clip with
+ * more is an edited video, or a strobe, which is then still reported.
+ */
+async function steady({ path, base, from = 0, to }: Shot, cuts: number[]): Promise<number[]> {
+  const out: number[] = [];
+  let back = 0;
+  for (const c of cuts.slice(0, MANY)) {
+    // The way back from the flash before it.
+    if (c < back) continue;
+    const s = await samples(path, {
+      // From early enough to have a frame before the cut at 10 a second.
+      ...{ from: Math.max(from, c - 0.2), to: Math.min(to ?? Infinity, c + FLASH) },
+      ...{ frames: 8, width: 16, decode: inputDecode(base.input) },
+    });
+    if (apart(shrunk(s, 0), shrunk(s, s.shots.length - 1)) < SAME) back = c + FLASH;
+    else out.push(c);
+  }
+  return [...out, ...cuts.slice(MANY)];
 }
 
 async function everyFace(s: Samples, faces: FaceFinder): Promise<Face[]> {
@@ -134,11 +159,14 @@ function shrunk(s: Samples, frame: number): Float32Array {
   return out.map((v, i) => v / (count[Math.floor(i / 3)] || 1));
 }
 
+/** How far two small pictures are from each other, 0 to 1 a pixel. */
+const apart = (a: Float32Array, b: Float32Array) =>
+  a.reduce((n, v, i) => n + Math.abs(v - (b[i] as number)), 0) / a.length;
+
 /** Whether two shots show the same picture, as the two sides of a jump cut do. */
 export function alike(a: Seen, b: Seen): boolean {
   if (a.path !== b.path || a.size !== b.size) return false;
-  const off = a.small.reduce((n, v, i) => n + Math.abs(v - (b.small[i] as number)), 0);
-  return off / a.small.length < SAME;
+  return apart(a.small, b.small) < SAME;
 }
 
 /** Whether most frames are a few exact colours, as a page is and nothing a camera saw is. Black aside: a night has plenty. */

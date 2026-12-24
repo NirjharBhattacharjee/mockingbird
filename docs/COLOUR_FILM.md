@@ -41,7 +41,8 @@ Three kinds of evidence, each for what it can show:
    every frame just where two of them differ (`cutsBetween`): 1 to 3 s more
    for two or three minutes of 1080p, 8 s for two minutes of 4K at 60 fps
    from a phone. It stops at 20 cuts. A shot that starts and ends between two
-   keyframes is missed.
+   keyframes is missed, and so can be a slow dissolve inside a long clip. A
+   flash isn't reported: the same picture is back within a quarter of a second.
 2. **Share.** Cuts from one take, in the same light (`sameLight`), get one
    curve and one balance, so a jump cut doesn't show.
 3. **Light** (`whiteBalance`). The light is where the warmth and green of the

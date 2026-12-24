@@ -238,6 +238,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     }
   }, 60_000);
 
+  test("a flash isn't a cut to another picture, and a shot of a second is", async () => {
+    const size = "s=320x180:r=25:d";
+    const flash = `color=c=white:${size}=2`;
+    const other = `${wall.replaceAll("E0E0E0", "605040")}${size}=2,hflip,vflip`;
+    for (const [source, seconds, says] of [
+      [flash, 1 / 25, ""],
+      [flash, 4 / 25, ""],
+      [other, 1, "cuts to another picture at 2, 3 s"],
+    ] as const) {
+      // A minute of the wall, with `source` over it from 2 s, and no keyframe but the first.
+      const file = join(dir, "flash.mp4");
+      ffmpeg(
+        ...["-f", "lavfi", "-i", `${wall}${size}=60`, "-f", "lavfi", "-i", source],
+        "-filter_complex",
+        `[1]setpts=PTS+2/TB[b];[0][b]overlay=enable='between(t,1.99,${1.97 + seconds})',${noise},format=yuv420p`,
+        ...["-c:v", "libx264", "-preset", "ultrafast", "-crf", "14"],
+        ...["-sc_threshold", "0", "-g", "9999", file],
+      );
+      // Read whole, and off its keyframe. Named, since a wall this plain can be taken for a drawing.
+      for (const to of [6, 60]) {
+        const p = projectOf("flash", [{ path: file, to }]);
+        const { scenes } = await grade({ project: p, clips: ["c1"] });
+        const said = scenes[0].doubts?.join() ?? "";
+        if (says) expect(said).toContain(says);
+        else expect(said).not.toContain("cuts to another");
+      }
+    }
+  }, 60_000);
+
   test("a face in shade gets a window of light that follows it, and one more replaces it", async () => {
     // Somebody dark against a bright wall, walking across it.
     const file = join(dir, "shade.mp4");

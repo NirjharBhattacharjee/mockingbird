@@ -55,10 +55,19 @@ export function perSheet(n: number, across: number, aspect: number): number {
   return k;
 }
 
-/** The shape of a row's pictures. The sheet's first says it for all. */
+/** The shape of a row's pictures. The sheet's first says how big a place each picture gets. */
 function aspectOf([row]: Row[]): number {
   const [w = 16, h = 9] = (row?.shot.size ?? "").split("x").map(Number);
   return w / h;
+}
+
+/** As big as `row`'s picture goes in its place, `w`x`h`, in its own shape. */
+function fitted(row: Row, aspect: number, w: number, h: number): [number, number] {
+  const own = aspectOf([row]);
+  if (own === aspect) return [w, h];
+  return own > aspect
+    ? [w, Math.min(h, Math.max(2, even(w / own)))]
+    : [Math.min(w, Math.max(2, even(h * own))), h];
 }
 
 /** Draws `rows` and returns the sheets' paths. */
@@ -81,20 +90,24 @@ export async function sheets(rows: Row[]): Promise<string[]> {
 
 async function draw(rows: Row[], first: number, file: string): Promise<void> {
   const across = rows[0]?.looks.length ?? 1;
-  const { w, h, columns } = layout(rows.length, across, aspectOf(rows));
+  const aspect = aspectOf(rows);
+  const { w, h, columns } = layout(rows.length, across, aspect);
   const [width, height] = [
     even(columns * across * (w + GAP)),
     even(Math.ceil(rows.length / columns) * (h + GAP)),
   ];
   const sheet = new Uint8Array(width * height * 3).fill(255);
-  await inBatches(rows, 4, async ({ shot, looks }, i) => {
+  await inBatches(rows, 4, async (row, i) => {
     const [x, y] = [(i % columns) * across * (w + GAP), Math.floor(i / columns) * (h + GAP)];
-    for (const [k, effects] of looks.entries()) {
-      const rgb = await still(shot, effects, w, h);
-      for (let j = 0; j < h; j++)
+    const [pw, ph] = fitted(row, aspect, w, h);
+    // In the middle of its place, with the sheet's white round it.
+    const [left, top] = [x + ((w - pw) >> 1), y + ((h - ph) >> 1)];
+    for (const [k, effects] of row.looks.entries()) {
+      const rgb = await still(row.shot, effects, pw, ph);
+      for (let j = 0; j < ph; j++)
         sheet.set(
-          rgb.subarray(j * w * 3, (j + 1) * w * 3),
-          ((y + j) * width + x + k * (w + GAP)) * 3,
+          rgb.subarray(j * pw * 3, (j + 1) * pw * 3),
+          ((top + j) * width + left + k * (w + GAP)) * 3,
         );
     }
     number(sheet, width, x, y, first + i);
