@@ -87,7 +87,8 @@ hears `render` messages on the socket: started, how far along (from the
 or graphics needs its look approved in the conversation before either is
 made, and the page can't approve one. A finished full render, the page's or
 the agent's, is copied once to the project's `renders/` (where the project
-is when it finishes) under its video's name, and the library is told. A
+is when it finishes) under its video's name, and the library is told. One the
+user removes or moves from there isn't copied back (#960). A
 finished video offers Save a copy (`?download`), or in the desktop app Show
 in folder (`renders/`), which says when there's no copy yet and offers the save.
 

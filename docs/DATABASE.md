@@ -210,11 +210,15 @@ own storage is kept per port, so they live here.
 in, by its path from the project's folder, so a rename keeps it (#570). A
 file with no entry goes by when its entry last changed. `picks` holds the
 agent, model and effort picked last in each project, which a new thread
-starts with (#570).
+starts with (#570). `renders-copied:<project id>` holds each finished video
+copied to the project's `renders/`, by its thread and its name there, with its
+size and time, so one the user takes out of `renders/` isn't copied back
+(#960). `renders-copied-since` is when the workspace began to keep that: a
+video finished before then was copied at the time, so it counts as copied.
 
 ```sql
 CREATE TABLE setting (
-  key    TEXT PRIMARY KEY,            -- prefs, picks, library-at:<project id>
+  key    TEXT PRIMARY KEY,            -- prefs, picks, library-at:<project id>, renders-copied:<project id>, renders-copied-since
   value  TEXT NOT NULL                -- JSON object; prefs at most 16 KB, kept whole and never read by the engine
 );
 ```

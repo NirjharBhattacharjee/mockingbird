@@ -202,7 +202,7 @@ export function runs(ctx: Context) {
       console.error(`mockingbird: this turn's version wasn't saved: ${(error as Error).message}`);
     }
     // A full render the agent made goes where the user looks for it too (#427).
-    publish(row.dir, row.projectId, (id) => ws.project(id)?.dir, ctx.tell);
+    publish(row.dir, row.projectId, (id) => ws.project(id)?.dir, ctx.tell, ws);
     put(row.id, end ?? { id: `${t.n}/end`, at: Date.now(), kind: "end", reason: "finished" });
     ws.touchThread(row.id);
   }
