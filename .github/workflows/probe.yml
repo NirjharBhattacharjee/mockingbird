@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [mid, early, two, tests1, tests2]
+        how: [1, 2, 3, 1b, 2b, 3b]
     runs-on: windows-latest
     timeout-minutes: 12
     defaults:
@@ -27,7 +27,4 @@ jobs:
       - run: choco install ffmpeg -y --no-progress > /dev/null
       - name: ${{ matrix.how }}
         run: |
-          case "${{ matrix.how }}" in
-            tests*) end=$((SECONDS + 100)); while [ $SECONDS -lt $end ]; do MOCKINGBIRD_INTEGRATION=1 bun test --timeout 20000 apps/daemon/test/render-proxy.integration.test.ts -t 'cancel' 2>&1 | grep -E '^\((pass|fail)|tmp.mp4|EBUSY|EPERM' || true; done ;;
-            *) bun probe.ts "${{ matrix.how }}" 70 ;;
-          esac
+          how="${{ matrix.how }}"; bun probe.ts x 100 "${how%b}"
