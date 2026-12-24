@@ -119,3 +119,62 @@ test("one that only grazes the moment, nothing once rounded, is left out (#635)"
   });
   expect(excerpt(q, 4.2, "/p")?.project.texts).toEqual([]);
 });
+
+/** A 4 s clip, 10 s into its file, with `effects`; the moment is 1 s in. */
+const effected = (effects: Record<string, unknown>[], more = {}) => {
+  const q = check({
+    version: 1,
+    clips: [
+      { id: "c1", path: "a.mp4", from: 0, to: 4 },
+      { id: "c2", path: "b.mp4", from: 10, to: 14, effects, ...more },
+    ],
+    texts: [
+      { id: "t1", text: "On two", clip: "c2", from: 0.5, to: 1.1 },
+      { id: "t2", text: "Later on two", clip: "c2", from: 3, to: 4 },
+      { id: "t3", text: "Over all", from: 5.1, to: 6 },
+    ],
+    inserts: [],
+    audio: [],
+  });
+  const got = excerpt(q, 5, "/p");
+  // Whatever the picture does, what's laid over it stays on the video's clock.
+  expect(got?.from).toBe(5);
+  expect(got?.project.texts.map((t) => [t.id, t.from, t.to])).toEqual([
+    ["t1", 0, 0.1],
+    ["t3", 0.1, 0.2],
+  ]);
+  return got?.project.clips[0];
+};
+
+test("a frozen clip shows its first frame, a reversed one the mirrored moment (#949)", () => {
+  const [freeze, reverse] = [{ name: "freeze" }, { name: "reverse" }];
+  expect(effected([freeze])).toMatchObject({ from: 10, to: 10.2 });
+  expect(effected([reverse])).toMatchObject({ from: 12.8, to: 13 });
+  expect(effected([reverse], { lead: 0.5 })).toMatchObject({ from: 12.8, to: 13 });
+  // In the order they run: a reversed clip frozen holds its file's last frame.
+  expect(effected([reverse, freeze])).toMatchObject({ from: 13.8, to: 14 });
+  expect(effected([freeze, reverse])).toMatchObject({ from: 10, to: 10.2 });
+});
+
+test("a reversed clip's speed, moves and masks go with its picture (#949)", () => {
+  const q = check({
+    version: 1,
+    clips: [
+      { id: "c1", path: "a.mp4", from: 10, to: 18, speed: 2, effects: [{ name: "reverse" }] },
+    ],
+    texts: [],
+    inserts: [],
+    audio: [],
+  });
+  const c = excerpt(q, 1, "/p")?.project.clips[0];
+  expect([c?.from, c?.to]).toEqual([15.6, 16]);
+
+  // Framed before it's reversed, so its zoom at 2 s is on by the mirrored moment, 2.8 s in.
+  const mask = { shape: "box", x: 0, y: 0, w: 0.2, h: 1, end: { x: 0.8, y: 0, w: 0.2, h: 1 } };
+  const blur = { name: "blur", mask };
+  const got = effected([blur, { name: "reverse" }, blur], { moves: [{ at: 2, zoom: 1.5 }] });
+  expect(got).toMatchObject({ from: 12.8, to: 13, zoom: 1.5 });
+  // The blur before `reverse` is on the mirrored stretch, the one after on the moment's own.
+  const x = got?.effects?.map((e) => (e as { mask?: { x: number } }).mask?.x);
+  expect(x).toEqual([0.56, undefined, 0.2]);
+});
