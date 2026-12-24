@@ -314,16 +314,17 @@ export async function segmented(
     let loud = "";
     if (audio || sounds.length) {
       const unlevelled = join(dir, "unlevelled.mkv");
+      const timed = await onTime(sounds);
       const gain = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
       const graph = [
         ...(audio ? ["[0:a]anull[speech]"] : []),
-        ...mixGraph(await onTime(sounds), { speech: audio, length, first: 1, gain }),
+        ...mixGraph(timed, { speech: audio, length, first: 1, gain }),
       ].join(";");
       await ffmpeg(
         [
           "-i",
           joined,
-          ...soundFiles(sounds),
+          ...soundFiles(timed),
           ...["-filter_complex", graph, "-map", "0:v", "-map", "[a]"],
           ...["-c:v", "copy", "-c:a", "pcm_f32le", unlevelled],
         ],

@@ -25,6 +25,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     for (const type of ["ts", "mkv"]) make("atrim=start=1.9:end=7", `late.${type}`);
     for (const type of ["ts", "mkv", "mp4"]) {
       make("aselect='not(between(t,3.3,5.7))'", `gap.${type}`);
+      make("aselect='not(between(t,3.3,5.7))',atrim=end=7.2", `short.${type}`);
     }
     ffmpeg("-i", at("late.mkv"), "-an", "-c", "copy", at("mute.mp4"));
     ffmpeg("-f", "lavfi", "-i", "color=gray:s=64x64:r=30:d=20", ...X264, at("gray.mp4"));
@@ -72,21 +73,30 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
         ["copied", { draft: false }, {}, undefined],
         ["cached", { cache: true, draft: true }, drawn, 1.5],
       ] as const;
-      // Beeps at 1, 2, 3, 6 and 7 s of its 8, and at none of its start, which a round begins with.
+      // Beeps at 1, 2, 3, 6 and 7 s of its 7.2, less than its picture's 8, and at none of its
+      // start, which a round begins with.
       for (const [way, look, fx, skip] of type === "mkv" ? ways : ways.slice(0, 2)) {
         const out = at("loop.mp4");
         rmSync(out, { force: true });
-        const music = { path: at(`gap.${type}`), at: 0, volume: 1, loop: true, duck: false, skip };
+        const music = {
+          path: at(`short.${type}`),
+          at: 0,
+          volume: 1,
+          loop: true,
+          duck: false,
+          skip,
+        };
         const clip = { from: 0, to: 20, ...fx };
         await render(at("gray.mp4"), [clip], { ...look, fps: 30, sounds: [music], out });
-        const want = [0, 8, 16]
+        const want = [0, 7.2, 14.4]
           .flatMap((round) => [0, 1, 2, 3, 6, 7].map((t) => round + t - (skip ?? 0)))
-          .filter((t) => t > 0.1 && t < 19.9);
+          .filter((t) => t > 0.1 && t < 19.95);
         near(
           `${way}, ${skip}`,
           beeps(out).filter((t) => t > 0.1),
           want,
-          0.03,
+          // A .ts keeps whole AAC frames, 21 ms each, so its rounds come out a little longer.
+          type === "ts" ? 0.04 : 0.012,
         );
       }
     },
