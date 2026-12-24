@@ -197,3 +197,44 @@ test("saving a project or a render beside a page doesn't draw it again (#897)", 
     await render();
     expect(drawn).toBe(5);
   }));
+
+test("a render named in an escaped form, or by a script or style sheet, is drawn from (#897)", () =>
+  withPage(async (_page, dir) => {
+    let drawn = 0;
+    const draw = async (options: object) => {
+      drawn++;
+      writeFileSync(String((options as { out: string }).out), "");
+      return "{}\n";
+    };
+    let n = 0;
+    // Each way of naming it in a folder of its own, drawn again when the render changes.
+    for (const [name, file, text] of [
+      ["my film", "card.html", "<video src='my%20film-render-1.mp4'>"],
+      ["a&b", "card.html", "<video src='a&amp;b-render-1.mp4'>"],
+      ["a&b c", "card.html", "<video src='a&#x26;b%20c-render-1.mp4'>"],
+      ["a b", "card.html", "<video src='a&#37;20b-render-1.mp4'>"],
+      ["a'b", "card.html", "<video src='a%27b-render-1.mp4'>"],
+      ["é(1)", "card.html", "<video src='%c3%a9%281%29-render-1.mp4'>"],
+      ["é", "card.html", "<video src='%C3%A9-render-1.mp4'>"],
+      ["café", "card.html", "<video src='caf&eacute;-render-1.mp4'>"],
+      ["my film", "lib/play.js", "v.src = '../my%20film-render-1.mp4';"],
+      ["my film", "play.mjs", "v.src = 'my\\u0020film-render-1.mp4';"],
+      ["my film", "card.css", "body { background: url(my\\ film-render-1.mp4) }"],
+    ] as const) {
+      const folder = join(dir, `video-${n++}`);
+      mkdirSync(join(folder, "lib"), { recursive: true });
+      const card = join(folder, "card.html");
+      writeFileSync(card, "<body></body>");
+      writeFileSync(join(folder, file), text);
+      writeFileSync(join(folder, `${name}.json`), JSON.stringify({ version: 1 }));
+      writeFileSync(join(folder, `${name}-render-1.mp4`), "a");
+      const look = { size: "320x180", fps: 30 };
+      const render = () =>
+        overlays([{ path: card, from: 0, to: 1 }], look, () => {}, undefined, draw);
+      await render();
+      const before = drawn;
+      writeFileSync(join(folder, `${name}-render-1.mp4`), "changed");
+      await render();
+      expect([name, file, drawn - before]).toEqual([name, file, 1]);
+    }
+  }));
