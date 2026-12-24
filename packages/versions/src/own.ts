@@ -3,6 +3,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   mkdirSync,
   openSync,
   rmSync,
@@ -38,7 +39,9 @@ export function openOwn(dir: string, inside: string): number {
 
 /** Whether the open file `fd` is the regular file at `path`. */
 export function isOpen(fd: number, path: string): boolean {
-  const [file, there] = [fstatSync(fd), on(path)];
+  // Bigints: two of Windows' file ids can round to one number.
+  const file = fstatSync(fd, { bigint: true });
+  const there = lstatSync(path, { bigint: true, throwIfNoEntry: false });
   return file.isFile() && !!there?.isFile() && file.ino === there.ino;
 }
 

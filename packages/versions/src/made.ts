@@ -12,9 +12,18 @@ import { type Project, save } from "@mockingbird/timeline";
 import { hashOf, same } from "./bytes.ts";
 import { must } from "./git.ts";
 import { hadIn, isCopy } from "./had.ts";
-import { hidden, isLibrary, jsons, on, projectIn, videoOf } from "./holds.ts";
+import { hidden, isLibrary, on, projectIn, starts, videoOf } from "./holds.ts";
 import { copyTo, copyWhole, isOpen, linkTo, openOwn } from "./own.ts";
-import { insideOf, namedIn, nameIn, type Play, pictures, plays, slashed } from "./plays.ts";
+import {
+  insideOf,
+  type Look,
+  namedIn,
+  nameIn,
+  type Play,
+  pictures,
+  plays,
+  slashed,
+} from "./plays.ts";
 
 /**
  * The files keeping a thread carries between its folder and the project's, besides the versions'
@@ -22,7 +31,7 @@ import { insideOf, namedIn, nameIn, type Play, pictures, plays, slashed } from "
  */
 
 /** Where `path` leads, links followed, whether or not anything is there. */
-function leads(path: string, hops = 40): string {
+export function leads(path: string, hops = 40): string {
   try {
     return realpathSync.native(path);
   } catch {
@@ -35,10 +44,11 @@ function leads(path: string, hops = 40): string {
 }
 
 /** Each file in the thread at `dir`, from its top, that the edit of the videos in `own` plays. */
-const played = (dir: string, own: Set<string>): Play[] =>
+export const played = (dir: string, own: Set<string>, look?: Look): Play[] =>
   plays(
     dir,
-    jsons(dir).filter((name) => own.has(videoOf(name))),
+    starts(dir).filter((name) => own.has(videoOf(name))),
+    look,
   );
 
 /**
@@ -48,14 +58,17 @@ const played = (dir: string, own: Set<string>): Play[] =>
  * mockingbird's links to the library do. Nor is anything written through a link in the project
  * that leads nowhere, nor a file a page shows, where its folder there is a link: a version can't
  * hold it, so going back could never bring it. Of a video the thread didn't change, only a file
- * no version holds is asked of: nothing else would say that one changed (#867).
+ * no version holds is asked of: nothing else would say that one changed (#867). What only a page
+ * the edit doesn't play shows is no reason: the video drawn from it is kept, and `stays` names
+ * the file (#1095).
  */
 export function strayClip(
   dir: string,
   main: string,
   own: Set<string>,
-  all = plays(dir, jsons(dir)),
+  every = plays(dir, starts(dir)),
 ): string | undefined {
+  const all = every.filter((p) => !p.drawn);
   const no = "This edit can't be kept:";
   const clips = new Set(all.flatMap(({ inside, what }) => (what === "clip" ? [inside] : [])));
   for (const { inside, what, by, page, whole, sure } of all) {
@@ -94,7 +107,7 @@ export function strayClip(
  * made, by name: past what a version takes, so nothing else says they changed. `all` is `plays`
  * of the thread.
  */
-export function beyond(dir: string, all = plays(dir, jsons(dir))): string[] {
+export function beyond(dir: string, all = plays(dir, starts(dir))): string[] {
   const [held, had] = [new Set(pictures(dir, all)), hadIn(dir)];
   const names = all.flatMap(({ inside, page }) => {
     const name = nameIn(dir, inside);
@@ -228,9 +241,10 @@ export function carry(
   made: string[],
   folders: string[],
 ): void {
-  for (const { inside, page } of played(dir, own)) {
+  for (const { inside, page, drawn } of played(dir, own)) {
     const to = join(main, inside);
     if (page && hidden(nameIn(dir, inside))) continue; // only in a sentence: `strayClip` refused any other
+    if (drawn && linkTo(main, inside)) continue; // `stays` names it
     // Through a link it's the project's own file: `strayClip` refused any other.
     if (existsSync(to) || linkTo(dir, inside) || !on(join(dir, inside))?.isFile()) continue;
     const fd = openOwn(dir, inside);

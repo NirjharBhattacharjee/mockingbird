@@ -28,6 +28,7 @@ import type { Answer, Effort } from "@mockingbird/agents/types";
  *   GET  /api/threads/:id/output?name=  a render, with Range; &v: when it was made; &download: to save → the video file
  *   POST /api/threads/:id/back          GoBack          → {}
  *   POST /api/threads/:id/keep          {}              → {}
+ *   GET  /api/threads/:id/stays?for=keep or delete   files the project wouldn't get → Stays
  *   POST /api/threads/:id/edit          HandEdit        → {}
  *   POST /api/threads/:id/render        RenderDraft     → {}
  *   POST /api/threads/:id/stop-render   {}              → {}: stops the full video being made

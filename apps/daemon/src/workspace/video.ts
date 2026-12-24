@@ -2,7 +2,15 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changesMany, goBack, keep, keepChanges, keeping, walk } from "@mockingbird/versions";
+import {
+  askOnce,
+  changesMany,
+  goBack,
+  keep,
+  keepChanges,
+  keeping,
+  walk,
+} from "@mockingbird/versions";
 import {
   type GoBack,
   GRADE_LOOKS,
@@ -64,6 +72,9 @@ function textOf(file: string): string {
   }
 }
 
+/** A video by its name; "" for files outside any. */
+const named = (folder: string) => folder.slice("videos/".length);
+
 export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const tab = colour(ctx, turns);
   const history = histories(SHOWN + 1);
@@ -87,7 +98,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       );
       const last = list[0]?.id;
       for (const from of [k.replaces?.id, k.canKeep ? (past.top ?? "root") : undefined]) {
-        const key = `${from}..${last}`;
+        const key = `${t.id} ${from}..${last}`;
         if (!from || !last || dirty || said.has(key) || words.has(key)) continue;
         try {
           words.set(key, keepChanges(t.dir, from, last));
@@ -168,10 +179,14 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // What keeping changes in the video, from its version now (#421, #666), and only in the
     // videos this thread changed: keeping leaves the others as they are (#987). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
+    const again = (k.again ?? []).map((name) => ({
+      text: `"${name}" made again`,
+      kind: "changed" as const,
+    }));
     const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
-      const c = dirty ? [] : (said.get(`${v.id}..${last.id}`) ?? []);
-      return pictured(t, c, several, [v, last]);
+      const c = dirty ? [] : (said.get(`${t.id} ${v.id}..${last.id}`) ?? []);
+      return [...pictured(t, c, several, [v, last]), ...(dirty ? [] : again)];
     };
     const r = k.replaces;
     const replaces = r && { title: r.title, at: r.time * 1000, changes: from(r) };
@@ -188,6 +203,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
       ...(k.refused && { refused: k.refused }),
+      ...(k.left && { left: k.left.map(named) }),
+      ...(k.gone && { gone: k.gone.map(named) }),
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
       ...(count !== undefined && count > shown.length && { count }),
@@ -311,11 +328,13 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       idle(t, "keeping this edit");
       there(t, "there's nothing to keep");
       // Refused in words before the package's own guard, which would be logged as a crash.
-      const k = keeping(t.dir).keeping;
-      if (k.refused) throw new Refuse(409, k.refused);
-      if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
-      if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
-      keep(t.dir, t.title);
+      askOnce(() => {
+        const k = keeping(t.dir).keeping;
+        if (k.refused) throw new Refuse(409, k.refused);
+        if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
+        if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
+        keep(t.dir, t.title);
+      });
       ctx.changed();
       return {};
     },

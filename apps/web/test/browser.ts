@@ -225,12 +225,10 @@ export async function launch(): Promise<{
         }
       },
       click: async (text, selector = "button") => {
-        await page.until(
-          `[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`,
-        );
-        await page.eval(
-          `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)})).click()`,
-        );
+        const found = `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))`;
+        // A dialog's button can wait for what the dialog says (#1070): a press before that does nothing.
+        await page.until(`(${found} ?? { disabled: true }).disabled !== true`);
+        await page.eval(`${found}.click()`);
       },
       type: async (selector, text) => {
         await page.until(`document.querySelector(${JSON.stringify(selector)})`);

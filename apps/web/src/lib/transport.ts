@@ -15,6 +15,7 @@ import type {
   Send,
   ServerMessage,
   State,
+  Stays,
   ThreadChange,
   ThreadVideo,
 } from "@mockingbird/wire";
@@ -53,6 +54,8 @@ export type Transport = {
   captions(thread: string, video: string): Promise<CaptionWords>;
   back(thread: string, g: GoBack): Promise<void>;
   keep(thread: string): Promise<void>;
+  /** The files that keeping the thread, or deleting it, wouldn't bring to the project (#1070). */
+  stays(thread: string, what: "keep" | "delete"): Promise<Stays>;
   /** A change made by hand on the timeline, saved as one version. */
   edit(thread: string, e: HandEdit): Promise<void>;
   /** Starts a draft; its progress comes as `render` messages. */
@@ -204,6 +207,7 @@ export function http(): Transport {
     captions: (t, v) => call<CaptionWords>(`/api/threads/${id(t)}/captions?video=${id(v)}`),
     back: async (t, g) => void (await post(`/api/threads/${id(t)}/back`, g)),
     keep: async (t) => void (await post(`/api/threads/${id(t)}/keep`, {})),
+    stays: (t, what) => call<Stays>(`/api/threads/${id(t)}/stays?for=${what}`),
     edit: async (t, e) => void (await post(`/api/threads/${id(t)}/edit`, e)),
     render: async (t, r) => void (await post(`/api/threads/${id(t)}/render`, r)),
     stopRender: async (t) => void (await post(`/api/threads/${id(t)}/stop-render`, {})),

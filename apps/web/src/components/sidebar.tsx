@@ -12,6 +12,7 @@ import { type Ask, ProjectSection, Toggle } from "./project-section";
 import { Settings } from "./settings";
 import { Settled } from "./settled";
 import { FOLD, Rail } from "./sidebar-rail";
+import { useStaying } from "./staying";
 import { Button } from "./ui/button";
 
 const unfold = () =>
@@ -41,6 +42,7 @@ export function Sidebar({
   // Folded or unfolded from the keyboard, it goes to the button that undoes it, which is a new one.
   useRefocus(rail, unfold);
   const [ask, setAsk] = useState<Ask>();
+  const staying = useStaying(ask?.kind === "delete" ? ask.thread.id : undefined, "delete");
   const [agents, setAgents] = useState(false);
   const [archived, setArchived] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -283,6 +285,8 @@ export function Sidebar({
         title={`Delete ${ask?.kind === "delete" ? ask.thread.title : ""}?`}
         action="Delete"
         danger
+        more={staying.list}
+        wait={!staying.asked}
         onConfirm={async () => {
           if (ask?.kind !== "delete") return;
           const { id } = ask.thread;

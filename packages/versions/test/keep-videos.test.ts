@@ -167,18 +167,19 @@ test("a video at the project's top is told from those in videos/, and unsaved wo
   expect(said(dir, "Film")).toEqual(["start", "b"]);
 });
 
-test("a render of a video the thread never changed isn't carried or renamed", () => {
+test("a render no edit plays isn't carried, and the clip beside it isn't renamed", () => {
   const { dir, a, b } = project();
   const film = (d: string) => join(d, "videos", "Film");
   writeFileSync(join(film(a), "title.mp4"), "a's");
   edit(fileOf(a, "Film"), [{ op: "add", type: "insert", path: "title.mp4", from: 0, to: 1 }]);
   keep(a, "A");
   const c = newThread(dir, "c", join(temp(), "threads"));
-  rmSync(join(film(c), "title.mp4"), { force: true });
-  writeFileSync(join(film(c), "title.mp4"), "c's own try");
+  // One the edit does play is a change to the video, though nothing else in it is (#1048).
+  writeFileSync(join(film(c), "title-2.mp4"), "c's own try");
   says(c, "Two", "two");
   keep(c, "C");
   expect(readFileSync(join(film(dir), "title.mp4"), "utf8")).toBe("a's");
+  expect(existsSync(join(film(dir), "title-2.mp4"))).toBe(false);
   expect(load(fileOf(dir, "Film")).project.inserts[0]?.path).toBe("title.mp4");
   expect(keeping(b).keeping.canKeep).toBe(false);
 });

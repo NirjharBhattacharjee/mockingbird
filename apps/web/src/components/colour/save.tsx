@@ -93,6 +93,7 @@ export function SaveGrade(props: { e: Editor; s: ReturnType<typeof useGrading> }
         Save grade
       </Button>
       <Ask
+        thread={thread.id}
         asking={keeping ? { kind: "keep" } : undefined}
         replaces={video.replaces}
         onClose={() => setKeeping(false)}
