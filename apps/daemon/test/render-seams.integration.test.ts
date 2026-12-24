@@ -243,11 +243,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     const bed = join(dir, "bed.wav");
     ffmpeg("-f", "lavfi", "-i", "sine=330:d=7:r=48000", bed);
     const ms = (t: number) => Math.round(t * 1000) / 1000;
-    // 109 word-edge cuts, a push in on some, and one long enough to be cut in pieces.
+    // 109 word-edge cuts, a push in on some, and a still one long enough to be cut in pieces.
     const clips = Array.from({ length: 110 }, (_, i): Clip => {
       const from = i === 40 ? 0.517 : ms((i * 7.137) % 19);
       const to = i === 40 ? 21.391 : ms(from + 0.5 + ((i * 377) % 509) / 1000);
-      return { from, to, ...(i % 9 === 4 && { moves: [{ at: 0.3, zoom: 1.6 }] }) };
+      return { from, to, ...(i % 9 === 5 && { moves: [{ at: 0.3, zoom: 1.6 }] }) };
     });
     // A grade in a window that follows a path: what of a grade changes over a clip.
     const path = [
@@ -283,8 +283,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     await made(graded, "batched-graded", false);
     expect(await made(graded, "cached", true)).toMatch(/0 of \d+ segments reused/);
     // With no grade its frames can be copied, all but the ends of each clip and what's zoomed.
-    await whole(clips, "encoded");
-    await whole(clips, "copied", true);
+    // Each clip starts on a frame here: from between two, a copy opens on the nearest one and an
+    // encode on the next, so their pictures are a frame apart inside the clip.
+    const onFrames = clips.map((c) => ({ ...c, from: Math.round(c.from * 30) / 30 }));
+    await whole(onFrames, "encoded");
+    await whole(onFrames, "copied", true);
+    // A clip given a frame more than it has: a copy holds its last, an encode shows the source's next.
+    const lasts = new Set(place(onFrames, 30).map(({ at, frames }) => at + frames - 1));
+    // It falls back to encoding in silence, so look for the source's own frames in it, as they're
+    // stored and without the headers each container adds.
+    const bare = "h264_mp4toannexb,filter_units=remove_types=6-9";
+    const packets = (of: string) =>
+      String(ffmpeg("-i", of, "-map", "0:v", "-c", "copy", "-bsf:v", bare, "-f", "framehash", "-"))
+        .split("\n")
+        .flatMap((l) => (l.startsWith("0") ? [l.split(",").at(-1)?.trim()] : []));
+    const own = new Set(packets(file));
+    const kept = (of: string) => packets(files(of)).filter((hash) => own.has(hash)).length;
+    expect([kept("copied") > 200, kept("encoded")]).toEqual([true, 0]);
 
     for (const [a, b] of [
       ["one", "batched-graded"],
@@ -298,7 +313,10 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
         const q = y[i] as Uint8Array;
         return p.reduce((s, v, k) => s + Math.abs(v - (q[k] as number)), 0) / p.length;
       });
-      expect([b, far.flatMap((v, i) => (v < 2 ? [] : [[i, v]]))]).toEqual([b, []]);
+      const off = far.flatMap((v, i) =>
+        v < 2 || (b === "copied" && lasts.has(i)) ? [] : [[i, v]],
+      );
+      expect([b, off]).toEqual([b, []]);
       const [s, t] = [sound(files(a)), sound(files(b))];
       expect([b, Math.abs(s.length - t.length) <= 48]).toEqual([b, true]);
     }
