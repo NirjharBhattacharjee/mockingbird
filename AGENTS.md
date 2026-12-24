@@ -226,7 +226,7 @@ the local setup the integration tests need.
 
 A `bun test` run, an integration one too, uses a throwaway `MOCKINGBIRD_HOME`
 (`scripts/test-home.ts`). An integration run links the finished files of the real
-`models/`, `bin/` and `fonts/` into it and nothing else (a half-finished
+`models/` and `bin/` into it, copies those of `fonts/`, and shares nothing else (a half-finished
 `.part` or `.tmp` isn't shared, so a resumed download can't append to a real
 one), so it never opens your real `data.db` or trims your real cache. The
 workspace's projects folder is inside it too (`MOCKINGBIRD_PROJECTS`).
