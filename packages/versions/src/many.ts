@@ -60,21 +60,24 @@ function alone(dir: string, [from, to]: [string, string]): Change[] {
   }
 }
 
+/** Each list of changed files, as `filesOf` gives them, in `fileChanges`' words: one git run for all their text. */
+export function inWords(dir: string, all: RawFile[][]): Change[][] {
+  const read = all.flat().filter((f) => isText(f.name));
+  const text = blobs(dir, [...new Set(read.flatMap((f) => [f.was, f.now].filter(Boolean)))]);
+  return all.map((files) =>
+    counted(
+      files.flatMap((f) =>
+        fileChanges(statusOf(dir, f.status, f.name), f.name, text.get(f.was), text.get(f.now)),
+      ),
+    ),
+  );
+}
+
 /** The changes of every pair in `pairs`, from two git runs. */
 function together(dir: string, pairs: [string, string][]): Change[][] {
   if (!pairs.length) return [];
   try {
-    const all = filesOf(dir, pairs);
-    const read = all.flat().filter((f) => isText(f.name));
-    const ids = new Set(read.flatMap((f) => [f.was, f.now].filter(Boolean)));
-    const text = blobs(dir, [...ids]);
-    return all.map((files) =>
-      counted(
-        files.flatMap((f) =>
-          fileChanges(statusOf(dir, f.status, f.name), f.name, text.get(f.was), text.get(f.now)),
-        ),
-      ),
-    );
+    return inWords(dir, filesOf(dir, pairs));
   } catch (error) {
     console.error(`mockingbird: reading versions together: ${(error as Error).message}`);
     return pairs.map((pair) => alone(dir, pair));

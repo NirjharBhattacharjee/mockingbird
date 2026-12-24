@@ -5,6 +5,7 @@ import { useWorkspace } from "@/lib/context";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { ago, fold, UNSAVED } from "@/lib/video";
+import { useStaying } from "../staying";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BUSY, ChangeRow, HistoryRow, Large } from "./review-rows";
@@ -21,6 +22,19 @@ export const MISSING =
 
 /** What the keep dialog says of the project's other videos (#987). */
 const OTHERS = "Videos this thread didn't change stay as they are.";
+
+/** What Review says of the videos this thread kept once that the project has another edit of now, or none (#1048). */
+function leaves({ left = [], gone = [] }: ThreadVideo) {
+  const all = (names: string[]) =>
+    new Intl.ListFormat("en").format(names.map((name) => name || "the files outside any video"));
+  return [
+    left.length && `The project has another edit of ${all(left)}, so keeping leaves that as it is.`,
+    gone.length && `The project no longer has ${all(gone)}, and keeping doesn't bring that back.`,
+    "This thread's own is in its versions.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 type View = "changes" | "history";
 
@@ -131,10 +145,12 @@ export const Versions = memo(function Versions(props: {
           !video.current &&
           !video.refused && (
             <p className="text-sm text-muted-foreground">
-              {video.against
-                ? "Nothing differs from the video now."
-                : // No `against` at all: keeping isn't possible, so nothing was compared.
-                  "This thread has no edit to keep, so there's nothing to compare."}
+              {video.canKeep
+                ? "The project hasn't got a file this thread's edit plays. Keeping brings it."
+                : video.against
+                  ? "Nothing differs from the video now."
+                  : // No `against` at all: keeping isn't possible, so nothing was compared.
+                    "This thread has no edit to keep, so there's nothing to compare."}
             </p>
           )
         )
@@ -166,6 +182,11 @@ export const Versions = memo(function Versions(props: {
           </Button>
         </div>
       )}
+      {(video.left || video.gone) && !video.missing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {leaves(video)}
+        </p>
+      )}
       {video.refused && (
         <p role="status" className="rounded-lg border bg-secondary px-3 py-2.5 text-sm">
           {video.refused}
@@ -185,6 +206,7 @@ export const Versions = memo(function Versions(props: {
         </div>
       )}
       <Ask
+        thread={thread.id}
         asking={asking}
         replaces={replaces}
         onClose={() => setAsking(undefined)}
@@ -198,6 +220,7 @@ export type Asking = { kind: "back"; version: VersionInfo } | { kind: "keep" };
 
 /** Asks before keeping the thread's edit in the video, or going back to a version. */
 export function Ask(props: {
+  thread: string;
   asking?: Asking;
   replaces: ThreadVideo["replaces"];
   onClose: () => void;
@@ -205,6 +228,8 @@ export function Ask(props: {
 }) {
   const { asking, replaces } = props;
   const now = useNow();
+  const keeps = asking?.kind === "keep";
+  const staying = useStaying(keeps ? props.thread : undefined, "keep");
   return (
     <Dialog open={!!asking} onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent>
@@ -234,11 +259,12 @@ export function Ask(props: {
             </ul>
           </section>
         )}
+        {staying.list}
         <div className="flex justify-end gap-2">
           <DialogClose asChild>
             <Button variant="ghost">Cancel</Button>
           </DialogClose>
-          <Button onClick={props.onConfirm}>
+          <Button disabled={keeps && !staying.asked} onClick={props.onConfirm}>
             {asking?.kind === "keep" ? "Keep it" : "Go back"}
           </Button>
         </div>

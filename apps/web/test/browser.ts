@@ -225,12 +225,10 @@ export async function launch(): Promise<{
         }
       },
       click: async (text, selector = "button") => {
-        await page.until(
-          `[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`,
-        );
-        await page.eval(
-          `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)})).click()`,
-        );
+        const found = `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))`;
+        // A dialog's button can wait for what the dialog says (#1070): a press before that does nothing.
+        await page.until(`(${found} ?? { disabled: true }).disabled !== true`);
+        await page.eval(`${found}.click()`);
       },
       type: async (selector, text) => {
         await page.until(`document.querySelector(${JSON.stringify(selector)})`);
@@ -309,7 +307,7 @@ export async function launch(): Promise<{
       const exited = new Promise((r) => proc.once("exit", r));
       // Asked to quit, Chrome ends its own GPU and renderer processes. Killed, on Windows they
       // live on a moment and keep the profile locked (EBUSY, #466).
-      // The waits add up to less than the 5 s a test hook gets: a slow quit failed the file (#929).
+      // The hook calling this also removes the profile after: the web tests run with 20 s, not 5 (#929).
       send("Browser.close").catch(() => {});
       const quit = await Promise.race([exited.then(() => true), Bun.sleep(3000).then(() => false)]);
       if (!quit && process.platform === "win32" && proc.pid !== undefined) {

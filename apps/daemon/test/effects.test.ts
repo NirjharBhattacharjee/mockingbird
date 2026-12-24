@@ -197,7 +197,7 @@ test("a masked effect is split off, given the mask as alpha and laid back", () =
   expect(steps[1]).toBe("[c0p1]split=3[c0k1][c0e1][c0t1]");
   // The box moves from x 0.1 to 0.4 over the clip's 4 s.
   expect(steps[2]).toContain(
-    "color=c=black:s=640x360:r=25:d=4,format=gray,geq=lum='255*between((X/W),(0.1+0.3*clip(T/4,0,1))",
+    "color=c=black:s=640x360:r=25:d=3.98,format=gray,geq=lum='255*between((X/W),(0.1+0.3*clip(T/4,0,1))",
   );
   expect(steps.at(-1)).toBe("[c0o1]null[out]");
   expect(
@@ -217,9 +217,9 @@ test("a masked effect is split off, given the mask as alpha and laid back", () =
   ).toContain("(1-mod(");
   // A mask that doesn't move is drawn on one frame and added to black, not by geq on every frame (#333).
   const still = maskSteps({ shape: "ellipse", x: 0.2, y: 0.2, w: 0.5, h: 0.5 }, ctx, "[m]", "q");
-  expect(still[0]).toBe("color=c=black:s=640x360:r=25:d=4,format=gray[qmb]");
+  expect(still[0]).toBe("color=c=black:s=640x360:r=25:d=3.98,format=gray[qmb]");
   expect(still[1]).toStartWith(
-    "color=c=black:s=640x360:r=25:d=4,format=gray,trim=end_frame=1,geq=",
+    "color=c=black:s=640x360:r=25:d=3.98,format=gray,trim=end_frame=1,geq=",
   );
   expect(still[2]).toBe("[qmb][qms]blend=all_mode=addition[m]");
   const box = { x: 0, y: 0, w: 0.5, h: 0.5 };
@@ -239,6 +239,28 @@ test("a masked effect is split off, given the mask as alpha and laid back", () =
   expect(() =>
     checkEffects([{ name: "blur", mask: { shape: "polygon", points: [[0, 0]] } }], "fx"),
   ).toThrow("at least 3");
+});
+
+test("a mask has as many frames as its clip, however the clip's length rounds", () => {
+  const path = [
+    { at: 0, x: 0, y: 0 },
+    { at: 1, x: 0.5, y: 0.5 },
+  ];
+  for (const fps of [23.976, 24, 25, 29.97, 30, 50, 59.94, 60]) {
+    for (let frames = 1; frames < 700; frames++) {
+      const at = { width: 640, height: 360, fps, length: frames / fps };
+      for (const m of [
+        { x: 0.1, w: 0.4 },
+        { w: 0.4, path },
+      ]) {
+        for (const step of maskSteps({ shape: "rect", ...m }, at, "[m]", "q")) {
+          const lasts = /:d=([\d.]+)/.exec(step)?.[1];
+          // ffmpeg's `color` makes each frame whose time is before its end.
+          if (lasts) expect(Math.ceil(Number(lasts) * fps - 1e-9)).toBe(frames);
+        }
+      }
+    }
+  }
 });
 
 test("inserts take a box, a blend and effects; adjustment layers go under the text", () => {

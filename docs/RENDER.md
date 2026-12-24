@@ -104,17 +104,56 @@ without encoding, the seek can land a keyframe early (#862).
 **Whole frames (#837).** A cut can be at any millisecond, but a picture only
 changes on a frame. `place` in `render/place.ts` puts every clip on whole
 frames once, before any kind of render starts, and each one then takes its
-clips' `at`, `frames` and `heard` from that. A cut goes to the frame nearest its
-time on the timeline (`frameAt` in `render/camera.ts`, half way going to the
-later one), so it's never more than half a frame off, however many clips come
-before it. Rounding each clip's length instead let picture and sound drift
-apart, by 12 frames in 60 clips. Layers use the same function, and one that
-starts or ends on a cut, to the millisecond, goes to the cut's frame (`onCuts`).
-A clip shows no frame and plays no sound from outside its `from` and `to`:
-where rounding makes it longer, by half a frame at most at each end, its last frame is held
+clips' `at`, `frames` and `heard` from that. Rounding each clip's length alone let
+picture and sound drift from the timeline, by 12 frames in 60 clips. Rounding
+every cut from the start of the video kept them together, but taking out one
+early clip moved most later cuts by a frame and drew them all again (#1089).
+
+So some cuts are fixed points: about one every 40 s, and always the video's
+start and end. A fixed point goes on the frame nearest its time on the timeline
+(`frameAt` in `render/camera.ts`, half way going to the later one). A cut
+between two goes on the frame nearest its time counted from the first of them.
+The two can then be one frame more or less apart than the clips between them
+make, and one of those clips takes that frame. It's chosen so that no cut is
+more than a frame from its time, however many clips come before it, and a clip
+with a single frame keeps it. A clip that gets a frame more than it has holds
+its last one, in silence.
+
+Which cuts are fixed points comes from the lengths of the clips around them, in
+whole milliseconds, and nothing else: each length is stirred into a number, and
+the cut after the smallest within 20 s either way is one. It's the same on every
+computer. Take a clip out and the fixed points further on stay the same, and
+with them what's drawn between them. Clips that are all as long as each other
+have no fixed points: on whole frames nothing moves anyway, and off them every
+cut after a clip that's taken out can.
+
+Everything timed on the timeline moves with the clip it's on (`onClips` in
+`render/place.ts`), once: texts, inserts, adjustment layers, captions and
+sounds. One that starts or ends on a cut, to the millisecond, goes to the cut's
+frame. A text, insert or layer too short to reach a frame is shown on one, its
+own clip's. Zooms, moves and effects are timed inside their clip already.
+
+A J or L cut's sound is placed from its own clip's picture, so the two are never
+more than half a frame apart. The clip before it then gains or loses the
+difference: up to a frame and a half, too much or too little for its sound. Too much is
+cut off. Where there's too little, silence just before a word can be heard as a hole in the
+room tone, so there the sound runs on past its end, by exactly what's missing (`past`), and
+fades: 18 dB down in 2 ms, and never over 20. So the room tone goes on, quieter,
+and a word that was cut out right after the clip stays far under the speech: measured with a
+tone as loud as the speech, it came out 16 to 24 dB under it, and 14 or more in the first 6 ms. On a
+60-clip edit at 25 frames a second over room tone at -42 dB, the longest hole at a J or L cut went
+from 38 ms (19 when each sound was placed by itself) to none. A slowed clip keeps a short one, since
+`atempo` drops the end of what it's given: 27 ms at half speed. A clip that starts with a J or L cut can be up to half a
+frame short at its other end too. At an ordinary cut it runs on by that and no more, since a word may
+have been cut out there. Where the file has no more sound, it's silent. A draft's
+proxy of a clip with a J or L cut goes on for 0.1 s past its sound, to have it.
+
+Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:
+where rounding makes it longer, by less than a frame, its last frame is held
 and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
-sound isn't stretched, and captions stay on the timeline's times, so at normal
-speed a word is within half a frame of its caption.
+sound isn't stretched, and a caption is placed from the clip its word is heard in, so at normal
+speed a word is within half a frame of its caption. In a transition the word can be either
+clip's, and it's within about a frame.
 
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
@@ -195,7 +234,7 @@ frame nearest its start up to the one nearest its end. `onFrames` in
 rounded time can't move it to the next one (#835). The sounds are then mixed under the joined speech, and the
 loudness is levelled over the whole video, as before. A project with nothing
 drawn over it and every clip as recorded keeps #166's stream copy instead,
-since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim of whole frames renders only that clip's segment again (one of part of a frame moves where later cuts round, and in a simulated 60-clip edit redrew 7 to 10 of 24 segments, #837); on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and the pieces' frames add up to the clip's, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says. So `probe` reads every new source's frame times once (kept in `cache/grids/`), and if every one is within a millisecond of the places of the rate it says (timestamps in milliseconds are), one to a place, none missing, its rate is that and it's cut too (#622). Two rates that agree aren't trusted: a phone can say 30/1 twice with its frames a few milliseconds off, on a 1/600 s clock or a 1/90000 one, and the frame on screen at a cut is then the one before (#851). A file whose two rates differ by 1% or more has no grid. The first read took 0.05 s for `bench/fixtures/clip.mp4`, 0.64 s for a one-hour 1080p file (108,000 frames, 1.4 GB) and 1.43 s for ten minutes of 4K at 48 Mb/s (3.5 GB), each just written so in the disk's cache; 0.03 to 0.05 s after that, from `cache/grids/`. A file the engine just wrote, probed only for its length, isn't read (#626). A source without a grid (a phone's a tick off, a screen recording with gaps, a rate that changes) is cut in pieces too, another way (#1036): on the output frame nearest each 10 s, counted from the clip's own start, and each piece opens at the frame on screen there (`heldFrom`, read only when the piece is drawn), as #851 does for a clip. It shows the frames the whole clip shows, at any output rate. A trim of its end, or of its start by whole frames, keeps the pieces after it; any other start shows other frames, so they're drawn again. Each piece but the last reads 50 ms of sound past its cut, which is then cut to length: without it a piece could end a sample short, and the silence there clicked. A Matroska file's sound is timed to the millisecond, so there a join can be a fraction of one off. A draft of a 3-minute 1080x1920 phone-style file took 28.9 s after a trim of its end when it rendered whole, and 11.7 s with 17 of its 18 pieces reused; the first draft went from 32.1 s to 43.7 s, one ffmpeg a piece (one run each, on a busy M3). Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
+since copying beats encoding. `soundOnly: true` doesn't use the cache. A draft keeps its own segments in `cache/segments-draft/` (#587), each scaled and encoded as a draft, so the join still copies. A clip is keyed by its stretch, and so is a large source's proxy, so a trim of whole frames renders only that clip's segment again, and one of part of a frame a few more (#1089); on an 88 s cut, a draft after a trim took 3.1 s instead of 7.6 s. A long clip is cut into pieces on its source's 10 s grid (`render/pieces.ts`, #567) when it renders the same in pieces (its own speed, a still frame, no transition or J/L cut, only effects that do the same to every frame), so a text over a minute-long clip renders only its 10 s again. Each piece is a segment of its own and has exactly the frames the whole clip has there: each cut is half way between two frames and the pieces' frames add up to the clip's, so the picture can't drift from the sound at a join. That needs a source at one frame rate throughout, the output's. A phone's video often says 30/1 against an average of 29.998 with every frame on the 30 a second it says. So `probe` reads every new source's frame times once (kept in `cache/grids/`), and if every one is within a millisecond of the places of the rate it says (timestamps in milliseconds are), one to a place, none missing, its rate is that and it's cut too (#622). Two rates that agree aren't trusted: a phone can say 30/1 twice with its frames a few milliseconds off, on a 1/600 s clock or a 1/90000 one, and the frame on screen at a cut is then the one before (#851). A file whose two rates differ by 1% or more has no grid. The first read took 0.05 s for `bench/fixtures/clip.mp4`, 0.64 s for a one-hour 1080p file (108,000 frames, 1.4 GB) and 1.43 s for ten minutes of 4K at 48 Mb/s (3.5 GB), each just written so in the disk's cache; 0.03 to 0.05 s after that, from `cache/grids/`. A file the engine just wrote, probed only for its length, isn't read (#626). A source without a grid (a phone's a tick off, a screen recording with gaps, a rate that changes) is cut in pieces too, another way (#1036): on the output frame nearest each 10 s, counted from the clip's own start, and each piece opens at the frame on screen there (`heldFrom`, read only when the piece is drawn), as #851 does for a clip. It shows the frames the whole clip shows, at any output rate. A trim of its end, or of its start by whole frames, keeps the pieces after it; any other start shows other frames, so they're drawn again. Each piece but the last reads 50 ms of sound past its cut, which is then cut to length: without it a piece could end a sample short, and the silence there clicked. The sound is cut on a frame's own time, so a clip that starts on a frame has the sound one pass gives, to the sample (#1091). One that starts between two frames has its sound from its first frame on, as it has its picture, so up to a frame less of it at its start than one pass gives. No later cut moves with the clip's start, so any trim of it keeps the pieces after the first. A piece opens half a second early and takes its sound's place from the mean of the frames there, since one frame's time can be rounded. A Matroska file's sound is timed to the millisecond, so there a join can still be up to a millisecond off. A draft of a 3-minute 1080x1920 phone-style file took 28.9 s after a trim of its end when it rendered whole, and 11.7 s with 17 of its 18 pieces reused; the first draft went from 32.1 s to 43.7 s, one ffmpeg a piece (one run each, on a busy M3). Each drawn caption line is kept in `cache/captions/`, keyed by its page, the Chrome and the fonts, so only a changed line is drawn and Chrome starts only then: a draft of a 75 s clip with 120 lines took 2.2 s after a text change instead of 11.3 s.
 
 Measured on a loaded M3 (load 5 to 10) with the v2 edit (96 clips, 389 s
 of 1080p60) and four texts:
@@ -229,10 +268,8 @@ segments drawn again, mean and 90th percentile:
 | 2 to 6 s | 7.9, 17 of 99 | 1.5, 3 of 107 |
 | 3 to 20 s | 0.7, 2 of 209 | 0.3, 1 of 251 |
 
-Those clips last whole frames. Cuts to the millisecond, as word edges give, still redraw
-most of what follows a clip that's taken out (31 of 40 at 1 to 2 s, 36 of 42 by
-length): the later cuts round to other frames (#837), so those segments do
-have different pictures. Trimming a clip by whole frames redraws 1.0 to 1.4 of them.
+Those clips last whole frames. For cuts to the millisecond, as word edges give, see the
+fixed points above (#1089). Trimming a clip by whole frames redraws 1.0 to 1.4 of them.
 
 For the text change above, against today's render of the changed project, compared frame by frame,
 every frame matches at 44 dB PSNR or better except one at 31 dB; both have

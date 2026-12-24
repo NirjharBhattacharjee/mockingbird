@@ -7,6 +7,7 @@
 
 import { onClock, soundInput, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
+import { sounded } from "./probe.ts";
 
 /** Envelope hop, in seconds: 10 ms. */
 const HOP = 0.01;
@@ -153,11 +154,11 @@ export async function sync(paths: string[], window = 120): Promise<Synced[]> {
   if (!first || !rest.length)
     throw new Error("sync needs at least two recordings of the same take.");
   const hop = Math.round(RATE * HOP);
-  const ref = await samples(first, RATE, 0, window);
+  const ref = await sounded(first, () => samples(first, RATE, 0, window));
   const refEnv = envelope(ref, hop);
   const out: Synced[] = [{ path: first, offset: 0, score: 1 }];
   for (const path of rest) {
-    const other = await samples(path, RATE, 0, window);
+    const other = await sounded(path, () => samples(path, RATE, 0, window));
     const otherEnv = envelope(other, hop);
     // The search is quadratic, so it runs on 100 ms blocks first (1200 s each: 0.05e9
     // steps, not 10e9), then on the 10 ms envelope within two blocks of that.

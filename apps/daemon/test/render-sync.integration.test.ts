@@ -6,17 +6,16 @@ import { captionStyle, parseSrt } from "@mockingbird/captions";
 import { wordCaptions } from "../src/captions/cues.ts";
 import { findChrome } from "../src/install/chrome.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
-import { timeline } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
 import { misfit } from "../src/render/misfit.ts";
-import { place } from "../src/render/place.ts";
+import { framesOf, onClips, place } from "../src/render/place.ts";
 import { renderProject } from "../src/render/project.ts";
 import { segmented } from "../src/render/segmented.ts";
 import type { Clip } from "../src/render/types.ts";
 
 /**
- * Picture and sound at every cut, against the timeline, in every kind of
- * render (#837). Clips alternate between a dark, silent half of the source
+ * Picture and sound at every cut, against the frames `place` gives, which
+ * place.test.ts holds to the timeline, in every kind of render (#837). Clips alternate between a dark, silent half of the source
  * and a bright half with a tone, so a cut is seen in both.
  */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
@@ -106,11 +105,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       return [...ffmpeg("-i", file, ...gray, "-f", "rawvideo", "-")];
     };
 
-    /** How far `file` is from `clips`' timeline, in frames: its lengths, and the worst of its cuts. */
+    /** How far `file` is from `clips`' places, in frames: its lengths, and the worst of its cuts. */
     const off = (file: string, clips: Clip[], fps: number) => {
       const bright = means(file).map((v) => v > 128);
       const heard = loud(file);
-      const { starts, length } = timeline(clips);
+      const cut = place(clips, fps);
+      const length = framesOf(cut) / fps;
       /** How far from `t` the nearest change to `on` is, in seconds. */
       const change = (seen: boolean[], rate: number, t: number, on: boolean) => {
         let best = Number.POSITIVE_INFINITY;
@@ -122,10 +122,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       let [picture, sound] = [0, 0];
       for (const [i, c] of clips.entries()) {
         if (!i || c.transition) continue;
-        const start = starts[i] as number;
-        const lead = c.sound ? (c.from - c.sound.from) / (c.speed ?? 1) : 0;
-        picture = Math.max(picture, change(bright, fps, start, i % 2 === 1) * fps);
-        sound = Math.max(sound, change(heard, 500, start - lead, i % 2 === 1) * fps);
+        const at = cut[i] as (typeof cut)[number];
+        picture = Math.max(picture, change(bright, fps, at.at / fps, i % 2 === 1) * fps);
+        // The tone ends with its clip's own sound, which rounding can leave short of the cut: silence fills that.
+        const last = cut[i - 1] as (typeof cut)[number];
+        const own = last.sound ?? last;
+        const ends = last.heard.from + ((own.to - own.from) / (last.speed ?? 1)) * fps;
+        const edge = i % 2 ? at.heard.from : Math.min(at.heard.from, ends);
+        sound = Math.max(sound, change(heard, 500, edge / fps, i % 2 === 1) * fps);
       }
       return {
         ...{ picture, sound },
@@ -169,12 +173,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         // Cached, not fallen back to one pass.
         if (look.cache) expect(said).toContain("segments reused");
         const { picture, sound, ends } = off(out, clips, fps);
-        expect({ way, picture: picture <= 0.51, was: picture }).toMatchObject({
+        expect({ way, picture: picture < 0.01, was: picture }).toMatchObject({
           way,
           picture: true,
         });
-        // The sound is read 2 ms at a time, and AAC smears an edge by a few more.
-        expect({ way, sound: sound <= 0.75, was: sound }).toMatchObject({ way, sound: true });
+        // The sound is read 2 ms at a time, AAC smears an edge by a few more, and so does atempo.
+        expect({ way, sound: sound <= 0.4, was: sound }).toMatchObject({ way, sound: true });
         for (const end of ends) expect(end).toBeLessThan(1);
       }
     };
@@ -320,7 +324,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         clips.map(() => beeps),
         { perCue: 1 },
       );
-      const cues = parseSrt(said);
+      const cues = parseSrt(onClips(place(clips, 30), 30).captions(said) as string);
       expect(cues).toHaveLength(59);
       for (const way of [{ draft: true }, { cache: true, draft: true }]) {
         const out = join(dir, "beeps-out.mp4");
@@ -526,7 +530,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         // Exactly a frame off one clip: the segments after it only move.
         const trimmed = clips.map((c, i) => (i === 3 ? { ...c, to: c.to - 1 / 30 } : c));
         expect(await go(trimmed)).toContain(`${count - 1} of ${count} segments reused`);
-        expect(off(out, trimmed, 30).picture).toBeLessThan(0.51);
+        expect(off(out, trimmed, 30).picture).toBeLessThan(0.01);
 
         // Longer or shorter than it should be, it would shift everything after it.
         const [bad, other] = kept().map((f) => join(segments, f)) as [string, string];
@@ -536,7 +540,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         for (const c of [clips, trimmed]) {
           await go(c);
           const { picture, sound, ends } = off(out, c, 30);
-          expect(picture).toBeLessThanOrEqual(0.51);
+          expect(picture).toBeLessThan(0.01);
           expect(sound).toBeLessThanOrEqual(0.75);
           for (const end of ends) expect(end).toBeLessThan(1);
         }

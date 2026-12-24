@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "@mockingbird/motion/children";
-import { clock } from "../clock.ts";
+import { clock, fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { toSdrFor } from "./hdr.ts";
 import { probe, quoted } from "./probe.ts";
@@ -18,6 +18,9 @@ import { probe, quoted } from "./probe.ts";
  * the picture's pixel count.
  */
 export const DENSE = 5;
+
+/** The most stills in a call: 0.04 s apart over a long file would write thousands. */
+export const MOST = 200;
 
 /** The widest spacing, in seconds, at which a `WxH` picture is read in one pass. */
 export function denseLimit(size: string): number {
@@ -65,9 +68,10 @@ export async function frames(
   if (!source.video) return `${path} has no video, only audio. \`transcribe\` reads it.`;
   // Stills from an HDR source as SDR, as render shows it, not flat and grey.
   const sdr = toSdrFor(source.transfer);
-  const end = Math.min(to ?? source.seconds, source.seconds);
+  const stop = Math.min(to ?? source.seconds, source.seconds);
   const times: number[] = [];
-  for (let t = from; t < end; t += every) times.push(t);
+  for (let i = 0; i < MOST && from + i * every < stop; i++) times.push(from + i * every);
+  const end = Math.min(stop, from + MOST * every);
   if (!times.length) throw new Error(`No stills from ${from}s: ${path} is ${source.seconds}s.`);
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-frames-"));
   const name = (i: number) => join(dir, `${String(i + 1).padStart(4, "0")}.jpg`);
@@ -90,14 +94,18 @@ export async function frames(
         ? [...readFileSync(list, "utf8").matchAll(/ pts:(\d+)/g)].map((m) => Number(m[1]))
         : [];
       numbers.forEach((n, i) => {
-        renameSync(join(dir, `pass-${i + 1}.jpg`), name(n));
+        const still = join(dir, `pass-${i + 1}.jpg`);
         // A gap in the frames (a variable-rate recording) holds the stills
         // before it, as each one's seek would land on this same frame.
-        for (let k = (made.at(-1) ?? -1) + 1; k < n; k++) {
-          copyFileSync(name(n), name(k));
+        for (let k = (made.at(-1) ?? -1) + 1; k < Math.min(n, times.length); k++) {
+          copyFileSync(still, name(k));
           made.push(k);
         }
-        made.push(n);
+        // ffmpeg can number a still past the last time asked for: it isn't one.
+        if (n < times.length) {
+          renameSync(still, name(n));
+          made.push(n);
+        } else rmSync(still);
       });
       rmSync(list, { force: true });
     } else {
@@ -114,5 +122,14 @@ export async function frames(
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
-  return made.map((i) => `[${clock((times[i] as number) * 1000)}] ${name(i)}`).join("\n");
+  // Whole seconds where every still is on one; else to the hundredth, or two read the same.
+  const label = Number.isInteger(every) && Number.isInteger(from) ? clock : fineClock;
+  const lines = made.map((i) => `[${label(Math.round((times[i] as number) * 1000))}] ${name(i)}`);
+  if (end < stop) {
+    const rest = Math.round(end * 1000) / 1000;
+    lines.push(
+      `${made.length} stills; a call reads at most ${MOST} times, so call again with from: ${rest} for the rest.`,
+    );
+  }
+  return lines.join("\n");
 }
