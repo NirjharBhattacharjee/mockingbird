@@ -1,6 +1,7 @@
 import type { Change } from "@mockingbird/timeline/changes";
 import { blobs, type RawFile, rawFile, run } from "./blobs.ts";
-import { changes, checkId, fileChanges, isText } from "./git.ts";
+import { changes, checkId } from "./git.ts";
+import { counted, fileChanges, isText } from "./said.ts";
 
 /** Each pair's changed files with their blobs before and after, from one `diff-tree`. */
 export function filesOf(dir: string, pairs: [string, string][]): RawFile[][] {
@@ -68,7 +69,9 @@ function together(dir: string, pairs: [string, string][]): Change[][] {
     const ids = new Set(read.flatMap((f) => [f.was, f.now].filter(Boolean)));
     const text = blobs(dir, [...ids]);
     return all.map((files) =>
-      files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now))),
+      counted(
+        files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now))),
+      ),
     );
   } catch (error) {
     console.error(`mockingbird: reading versions together: ${(error as Error).message}`);

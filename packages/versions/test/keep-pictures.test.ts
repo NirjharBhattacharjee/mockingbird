@@ -116,11 +116,13 @@ test("a LUT file an effect names is kept, on a clip, an insert and a layer", asy
   await removeThread(dir, "one");
   const { clips, inserts, adjust } = load(film(dir, "project.json")).project;
   const named = [...clips, ...inserts, ...(adjust ?? [])].map((x) => `${x.effects?.[0]?.file}`);
-  expect(named[0]).toMatch(/^warm-[0-9a-f]{8}\.cube$/);
+  expect(named).toEqual(["warm.cube", "luts/cold.cube", "flat.cube"]);
   const next = start("two");
   for (const top of [dir, next]) {
     expect(named.map((name) => text(film(top, name)))).toEqual(luts.map((name) => `LUT ${name}`));
   }
+  // The project's own, which no version held, was saved in one before the thread's went over it.
+  goBack(dir, versions(dir)[1]?.id ?? "");
   expect(text(film(dir, "warm.cube"))).toBe("the project's own");
 });
 
@@ -132,7 +134,7 @@ test("each way a page, its script, its style sheet and its data name a file is f
     `<link rel="stylesheet" href="css/style.css"><img src='pics/deep/a.png'><img src=bare.png>
 <img src="my%20logo.png"><img src="R&amp;D.png"><img srcset="s1.png 1x, s2.png 2x">
 <svg><image href="./drawn.svg#part"/></svg><video src="loop.mp4?v=2"></video>
-<div style="background: url(back.png)"></div><p>words.png</p>
+<div style="background: url(back.png)"></div>
 <script type="module" src="js/app.js"></script>
 <script>picture("two words.png"); picture('it\\'s.png'); picture("copy (1).png"); fetch(\`data.txt\`);
 const DATA = "assets/list.json"; mockingbird.audio = [{ path: "hit.mp3" }];</script>`,
@@ -164,14 +166,11 @@ const DATA = "assets/list.json"; mockingbird.audio = [{ path: "hit.mp3" }];</scr
     "listed.jpg": "\xff\xd8\xff a photo",
   };
   for (const [name, bytes] of Object.entries(named)) write(film(t, name), bytes);
-  write(film(t, "words.png"), png("only words on the page"));
-  write(film(t, "words.png.bak"), "no kind of its own");
   show(t);
   expect(keep(t, "One")).toBe("Kept: One");
   for (const [name, bytes] of Object.entries(named)) {
     expect([name, existsSync(film(dir, name)) && text(film(dir, name))]).toEqual([name, bytes]);
   }
-  expect(existsSync(film(dir, "words.png"))).toBe(false);
   // All of it is in the next thread too, and that thread has nothing to keep for it.
   const next = start("two");
   expect(files(film(next))).toEqual(files(film(dir)));
@@ -184,13 +183,10 @@ test("a name in other letter case is found where the disk takes it", () => {
   write(film(t, "title.html"), '<img src="Logo.PNG">');
   write(film(t, "logo.png"), png("the thread's"));
   const takes = existsSync(film(t, "LOGO.png"));
-  write(film(dir, "logo.png"), png("the project's"));
   show(t);
   keep(t, "One");
-  expect(text(film(dir, "logo.png"))).toBe(png("the project's"));
-  const src = /src="(.*)"/.exec(text(film(dir, "title.html")))?.[1] ?? "";
-  if (takes) expect(text(film(dir, src))).toBe(png("the thread's"));
-  else expect(src).toBe("Logo.PNG"); // no such file: the page never showed it
+  // Where it doesn't, there's no such file: the page never showed it.
+  expect(existsSync(film(dir, "logo.png"))).toBe(takes);
 });
 
 test("two threads' pictures by one name each show in the page kept from them", async () => {
@@ -224,22 +220,15 @@ test("two threads' pictures by one name each show in the page kept from them", a
   const keptA = versions(dir)[0]?.id ?? "";
   keep(b, "B");
   expect([page(dir), page(b), page(a)]).toEqual([shows("b"), shows("b"), shows("a")]);
-  expect(text(film(dir, "logo.png"))).toBe(png("a's logo"));
-  expect(text(film(dir, "title.html"))).toContain("<p>logo.png</p>"); // what the page says stays
+  // A page is never written in: what it names and what it says stay as they were.
+  expect(text(film(dir, "title.html"))).toBe(text(film(b, "title.html")));
+  expect(text(film(dir, "title.html"))).toContain("<p>logo.png</p>");
   expect(keeping(b).keeping).toEqual({ canKeep: false, current: true });
-  // Changed and kept again, the hash is replaced, not added to.
-  const own = /src="(.*?)"/.exec(text(film(b, "title.html")))?.[1] ?? "";
-  rmSync(film(b, own));
-  write(film(b, own), png("b's second"));
-  edit(film(b, "project.json"), [{ op: "add", type: "text", text: "more", from: 0, to: 1 }]);
-  keep(b, "B again");
-  expect(page(dir)[0]).toBe(png("b's second"));
-  expect(text(film(dir, "title.html"))).toMatch(/src="logo-[0-9a-f]{8}\.png"/);
   // With both threads gone, a new one has the pictures, and those of a version it goes back to.
   await removeThread(dir, "a");
   await removeThread(dir, "b");
   const c = start("c");
-  expect(page(c)[0]).toBe(png("b's second"));
+  expect(page(c)).toEqual(shows("b"));
   goBack(c, keptA);
   expect(page(c)).toEqual(shows("a"));
   goBack(dir, keptA);
@@ -249,9 +238,7 @@ test("two threads' pictures by one name each show in the page kept from them", a
 test("a keep that fails takes the pictures and their folders away, and the page is as it was", () => {
   const { dir, start } = project();
   const t = start("one");
-  write(film(dir, "logo.png"), png("the project's"));
-  write(film(t, "title.html"), '<img src="logo.png"><img src="pics/a.png"><img src="pics/b.png">');
-  write(film(t, "logo.png"), png("the thread's"));
+  write(film(t, "title.html"), '<img src="pics/a.png"><img src="pics/b.png">');
   write(film(t, "pics", "a.png"), png("a"));
   write(film(t, "pics", "b.png"), png("b"));
   show(t);
@@ -312,23 +299,31 @@ describe("Keep takes only files that are in the thread", () => {
     expect(readdirSync(away)).toEqual([]);
   });
 
-  test("a hidden file, one of no kind a page shows, and a whole path are refused by name", () => {
+  test("a hidden file and a whole path are refused by name, and a file of any kind is kept", () => {
     const { dir, t } = graphic("");
     const says = (page: string) => write(film(t, "title.html"), page);
     write(film(t, ".own", "logo.png"), png("hidden"));
     says('<img src=".own/logo.png">');
     refused(dir, t, `"videos/Film picture/.own/logo.png" is hidden`);
-    write(film(t, "logo.png"), "only some words");
-    says('<img src="logo.png">');
-    refused(dir, t, `"videos/Film picture/logo.png", which "videos/Film picture/title.html" names`);
-    write(film(t, "sub", "data.sqlite"), "SQLite");
-    says('fetch("sub/data.sqlite")');
-    refused(dir, t, `"videos/Film picture/sub/data.sqlite", which`);
     write(film(t, "logo.png"), png("logo"));
     says(`<img src="${film(t, "logo.png").replaceAll("\\", "/")}">`);
     refused(dir, t, "by its whole path");
-    says('<img src="logo.png">');
+    write(film(t, "sub", "data.sqlite"), "SQLite");
+    write(film(t, "scene.gltf"), '{"buffers":[{"uri":"scene.bin"}]}');
+    for (const name of [
+      "scene.bin",
+      "sky.hdr",
+      "warm.cube",
+      "x.jsonl",
+      "helper.ts",
+      "empty.geojson",
+    ]) {
+      write(film(t, name), name === "empty.geojson" ? "" : name);
+    }
+    says(`<img src="logo.png"><script type="module">import "./helper.ts"; fetch("sub/data.sqlite");
+load("scene.gltf"); load("sky.hdr"); fetch("warm.cube"); fetch("x.jsonl"); fetch("empty.geojson")</script>`);
     expect(keep(t, "One")).toBe("Kept: One");
+    expect(files(film(dir))).toEqual(files(film(t)).filter((name) => !name.startsWith(".own")));
   });
 
   test("a name that leads out of the page's folder takes nothing", () => {
@@ -339,13 +334,5 @@ describe("Keep takes only files that are in the thread", () => {
     write(film(t, "title.html"), `<img src="${out}"><img src="../../top.png">`);
     expect(keep(t, "One")).toBe("Kept: One");
     expect(files(dir)).toEqual([join(FILM, "project.json"), join(FILM, "title.html")]);
-  });
-
-  test("a file that no version holds can't be given another name in, so it's refused", () => {
-    const { dir, t } = graphic('<img src="drawn.svg">');
-    write(film(t, "drawn.svg"), '<svg><image href="logo.png"/></svg>');
-    write(film(t, "logo.png"), png("the thread's"));
-    write(film(dir, "logo.png"), png("the project's"));
-    refused(dir, t, `the project has another file called "videos/Film picture/logo.png"`);
   });
 });

@@ -1,13 +1,14 @@
-import { closeSync, fstatSync, readFileSync, readSync, realpathSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { closeSync, fstatSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Project } from "@mockingbird/timeline";
-import { hidden, isEdit, isLibrary, on, projectIn } from "./holds.ts";
+import { fits, hidden, isEdit, isLibrary, jsons, MOST, on, projectIn, videoOf } from "./holds.ts";
+import { decode, finder, namesIn } from "./names.ts";
 import { linkTo, openOwn } from "./own.ts";
 
 /**
- * The files a video plays (#867), in one list for keeping a thread and for starting one: its
- * clips, inserts and sounds, a sound's generator, an effect's file (a LUT), and what a graphic's
- * page shows or loads that no version holds.
+ * The files a video plays (#867), in one list for keeping a thread, starting one and saving a
+ * version: its clips, inserts and sounds, a sound's generator, an effect's file (a LUT), and what
+ * a graphic's page shows or loads.
  */
 
 /** A file a project file names, and how to have it name another. */
@@ -41,179 +42,144 @@ export function insideOf(top: string, folder: string, path: string): string | un
   return inside && inside.split(sep)[0] !== ".." && !isAbsolute(inside) ? inside : undefined;
 }
 
-/** Where a text names a file: the text, from the top, and where in it the name ends. */
-export type Spot = { by: string; end: number; whole: boolean };
-/** A file a video plays, from the top. `spot` is where a page, or what the page loads, names it. */
-export type Play = { inside: string; what: "clip" | "file"; spot?: Spot };
+/**
+ * A file a video plays, from the top. `by` is what names it: a project file, or for one that a
+ * page shows, `page`, that page or what it loads. `whole` and `sure` are as `Found` has them.
+ */
+export type Play = {
+  inside: string;
+  what: "clip" | "file";
+  by: string;
+  page: boolean;
+  whole: boolean;
+  sure: boolean;
+};
 
 /**
- * Each file that the project files `names` in the thread or project at `top` play. What a page
- * names is told from other text by being there: in `at`, the project when `top` is a thread
- * that hasn't got its files yet.
+ * Each file that the project files `names` in the thread or project at `top` play. A file both
+ * placed in the video and shown by a page is there once for each. What a page names is told from
+ * other text by being there: in `at`, the project when `top` is a thread that hasn't got its
+ * files yet.
  */
 export function plays(top: string, names: string[], at = top): Play[] {
   const all = new Map<string, Play>();
-  const pages = new Set<string>();
+  const pages = new Map<string, Play>();
+  const find = finder(at);
+  const done = new Set<string>();
   for (const name of names) {
     const project = projectIn(join(top, name));
     for (const { path, what } of project ? namedIn(project) : []) {
       const inside = insideOf(top, dirname(name), path);
       if (!inside) continue;
-      if (!all.has(inside)) all.set(inside, { inside, what });
-      if (what === "clip" && /\.html?$/i.test(inside)) pages.add(inside);
+      if (!all.has(inside)) {
+        all.set(inside, { inside, what, by: name, page: false, whole: false, sure: true });
+      }
+      if (what !== "clip" || !/\.html?$/i.test(inside) || done.has(inside)) continue;
+      done.add(inside);
+      for (const p of shown(top, inside, at, find)) {
+        const had = pages.get(p.inside);
+        pages.set(p.inside, had?.sure && (had.whole || !p.whole) ? had : p);
+      }
     }
   }
-  return [...all.values(), ...[...pages].flatMap((page) => shown(top, page, at))];
+  return [...all.values(), ...pages.values()];
 }
 
-/** Pictures, video, sound, fonts and 3D that a page can show, each known by how it starts. */
-const MEDIA =
-  /^\.(a?png|jpe?g|jfif|webp|gif|avif|bmp|ico|mp4|m4[av]|mov|webm|mkv|og[agv]|opus|mp3|wav|aac|flac|[ot]tf|ttc|woff2?|glb|wasm)$/i;
-const STARTS =
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: these are files' first bytes.
-  /^(\x89PNG|\xff\xd8\xff|GIF8|RIFF|BM|\0\0[\x01\x02]\0|[\s\S]{4}(ftyp|moov|mdat|wide|free|skip)|\x1aE\xdf\xa3|OggS|ID3|\xff[\xe2-\xfd]|fLaC|FORM|wOF[F2]|OTTO|\0\x01\0\0|true|ttcf|glTF|\0asm)/;
-/** Text a page can load. */
-const TEXT =
-  /^\.(svg|json|geojson|gltf|txt|csv|tsv|xml|md|vtt|srt|glsl|vert|frag|obj|mtl|css|m?js|html?)$/i;
 /** Text that can name more files. */
-const NAMES = /\.(html?|css|m?js|json|svg|gltf)$/i;
+const NAMES = /\.(html?|css|[cm]?js|json|svg|gltf)$/i;
 
-/** Whether the open file `fd`, called `name`, is of a kind a page can show or load, by its name and how it starts. */
-export function canShow(fd: number, name: string): boolean {
-  const ext = extname(name);
-  const bytes = Buffer.alloc(Math.min(fstatSync(fd).size, 4096));
-  readSync(fd, bytes, 0, bytes.length, 0);
-  if (MEDIA.test(ext)) return STARTS.test(bytes.toString("latin1"));
-  if (!TEXT.test(ext) || bytes.includes(0)) return false;
-  const text = bytes.toString("utf8").replace(/^\ufeff/, "");
-  if (/^\.svg$/i.test(ext)) return /^\s*</.test(text);
-  return !/^\.(json|geojson|gltf)$/i.test(ext) || /^\s*[[{"]/.test(text);
-}
-
-/** The text of the file `inside` the thread at `top`, or else the project at `at`; undefined when it's in neither. */
-export function textOf(top: string, at: string, inside: string): string | undefined {
+/** The text of the file `inside` the thread at `top`, or else the project at `at`; undefined when it's in neither, or over 5 MB. */
+function textOf(top: string, at: string, inside: string): string | undefined {
   for (const dir of new Set([top, at])) {
+    if (!on(join(dir, inside))?.isFile()) continue;
     try {
       const fd = openOwn(dir, inside);
       try {
-        return readFileSync(fd, "utf8");
+        return fstatSync(fd).size > MOST ? undefined : decode(readFileSync(fd));
       } finally {
         closeSync(fd);
       }
     } catch {
-      // Not there, or a link: the project's own is read there.
+      // A link, or it can't be read: the project's own is read there.
     }
   }
 }
 
+/** A path with `/` between folders. */
+export const slashed = (inside: string) => inside.split(sep).join("/");
+
+/** The name a version has for the file `inside` the folder at `top`: git writes accents as one letter where the disk takes both ways (macOS). */
+export function nameIn(top: string, inside: string): string {
+  const name = slashed(inside);
+  const one = name.normalize("NFC");
+  return one !== name && on(join(top, one)) ? one : name;
+}
+
 /**
- * What the page `page` shows or loads that no version holds: files in its folder and below,
+ * What the page `page` shows or loads that isn't the edit itself: files in its folder and below,
  * which is all a page can read (#312), that its text names, or a script, a style sheet or data
- * it loads does. A name built up by code can't be found.
+ * it loads does. A name built up by code can't be found. A project file it reads is no list of
+ * its files (`namedIn` has those).
  */
-function shown(top: string, page: string, at: string): Play[] {
+function shown(top: string, page: string, at: string, find: ReturnType<typeof finder>): Play[] {
   const found: Play[] = [];
   const home = dirname(page);
   const texts = new Set([page]);
   for (const by of texts) {
-    const text = textOf(top, at, by) ?? "";
+    if (by.endsWith(".json") && projectIn(join(top, by))) continue;
+    const text = textOf(top, at, by);
+    if (!text) continue;
     // A script's `fetch` goes from the page, its `import` from its own folder.
-    const folders = /\.(css|svg|gltf)$/i.test(by) ? [dirname(by)] : [home, dirname(by)];
-    for (const { inside, end, whole } of namesIn(text, at, home, new Set(folders), by)) {
-      if (NAMES.test(inside)) texts.add(inside);
-      const name = inside.split(sep).join("/");
-      const held = isEdit(name) && !isLibrary(name) && !hidden(name) && !linkTo(at, inside);
-      if (!held) found.push({ inside, what: "file", spot: { by, end, whole } });
+    const own = /\.(css|svg|gltf)$/i.test(by) ? [dirname(by)] : [home, dirname(by)];
+    for (const { inside, link, whole, sure } of namesIn(text, at, home, [...new Set(own)], find)) {
+      if (!link && NAMES.test(inside)) texts.add(inside);
+      const name = slashed(inside);
+      const held = isEdit(name) && !isLibrary(name) && !hidden(name) && !link;
+      if (!held || whole) found.push({ inside, what: "file", by, page: true, whole, sure });
     }
   }
   return found;
 }
 
-/** What can come before a name in a page, a script or a style sheet. */
-const BEFORE = /["'`(),=:;<>\s{}|[\]&+]/;
-/** The most characters looked back over for where a name starts. */
-const LONGEST = 600;
+/** The most bytes of one video's pictures and other files a version takes in: past it, saving would hold everything else up. */
+const MOST_A_VIDEO = 50 << 20;
 
-/** The files on disk that `text`, of the file `by`, names, and where each name ends. */
-function* namesIn(text: string, at: string, home: string, folders: Set<string>, by: string) {
-  const isPage = /\.html?$/i.test(by);
-  const tried = new Map<string, ReturnType<typeof there>>(); // a script says one name many times
-  for (const m of text.matchAll(/\.[a-z0-9]{1,8}(?![\w-])/gi)) {
-    const end = m.index + m[0].length;
-    const known = MEDIA.test(m[0]) || TEXT.test(m[0]);
-    // Any other kind only as a whole string: words with a dot in them are everywhere.
-    if (!known && !/["'`]/.test(text[end] ?? "")) continue;
-    if (isPage && isWords(text, m.index, end)) continue;
-    const back = Math.max(0, end - LONGEST);
-    const from = back + text.slice(back, end).lastIndexOf("\n") + 1;
-    const line = text.slice(from, end);
-    // The longest name that's there: one can hold spaces, commas and brackets.
-    for (let i = known ? 0 : line.lastIndexOf(text[end] ?? "") + 1; i < line.length; i++) {
-      if (i ? !BEFORE.test(line[i - 1] ?? "") : from && !/[\n"'`]/.test(text[from - 1] ?? "")) {
-        continue;
-      }
-      const name = line.slice(i);
-      if (!tried.has(name)) tried.set(name, there(name, at, home, folders));
-      const hit = tried.get(name);
-      if (hit) {
-        yield { ...hit, end };
-        break;
-      }
-      if (!known) break;
-    }
+/**
+ * The files in the thread or project at `top` that its pages show, and the LUTs its effects name,
+ * that a version holds (#867), by name from there: none hidden, reached through a link or in the
+ * library, each 5 MB at most, and of one video's 50 MB at most, the smallest first and then by
+ * name, so the same files are always the ones. A LUT outside its video's folder can be another
+ * video's too, so it isn't one. `all` is `plays` of every project file.
+ */
+export function pictures(top: string, all = plays(top, jsons(top))): string[] {
+  const mine = new Map<string, number>();
+  for (const { inside, what, by, page } of all) {
+    const name = nameIn(top, inside);
+    if (mine.has(name) || (!page && (what !== "file" || isEdit(name)))) continue;
+    if (!page && videoOf(name) !== videoOf(slashed(by))) continue;
+    if (hidden(name) || isLibrary(name) || linkTo(top, inside)) continue;
+    const path = join(top, inside);
+    if (fits(path)) mine.set(name, on(path)?.size ?? 0);
   }
+  const used = new Map<string, number>();
+  return inOrder([...mine]).flatMap(([name, size]) => {
+    const video = videoOf(name);
+    const sum = (used.get(video) ?? 0) + size;
+    if (sum > MOST_A_VIDEO) return [];
+    used.set(video, sum);
+    return [name];
+  });
 }
 
-/** Whether a name in a page is only words on it, between two tags: `<p>logo.png</p>`. */
-function isWords(html: string, start: number, end: number): boolean {
-  const before = html.slice(Math.max(0, start - LONGEST), start);
-  const from = Math.max(before.lastIndexOf("<"), before.lastIndexOf(">"));
-  if (before[from] !== ">") return false;
-  const to = html.slice(end, end + LONGEST).search(/[<>]/);
-  return (
-    html[end + to] === "<" &&
-    to >= 0 &&
-    !/["'`(=]/.test(before.slice(from + 1) + html.slice(end, end + to))
-  );
-}
+/** Files with their sizes, the smallest first, and those alike by name. */
+const inOrder = (files: [string, number][]) =>
+  files.sort(([a, x], [b, y]) => x - y || (a < b ? -1 : 1));
 
-/** The file in `home` or below that `name` is, as a page or a file it loads writes it; undefined when there's none. */
-function there(name: string, at: string, home: string, folders: Set<string>) {
-  for (const path of new Set([name, plain(name)])) {
-    for (const folder of folders) {
-      const full = resolve(at, folder, path);
-      const below = relative(resolve(at, home), full);
-      if (!below || below.split(sep)[0] === ".." || isAbsolute(below)) continue;
-      const file = on(full);
-      if (!file?.isFile() && !file?.isSymbolicLink()) continue;
-      const inside = relative(at, full);
-      return { inside: linkTo(at, inside) ? inside : asOnDisk(at, full), whole: isAbsolute(path) };
-    }
-  }
-}
-
-/** `full` from `at`, in the letter case the disk has: git and the project's folder go by that. */
-const asOnDisk = (at: string, full: string) =>
-  relative(realpathSync.native(at), realpathSync.native(full));
-
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const char = (code: number, or: string) => (code <= 0x10ffff ? String.fromCodePoint(code) : or);
-
-/** A name without a page's, a script's or a URL's escapes: `logo%20one.png`, `R&amp;D.png`, `it\'s.png`. */
-function plain(name: string): string {
-  return name
-    .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (all, hex, dec, word) =>
-      word ? (ENTITIES[word.toLowerCase()] ?? all) : char(Number(hex ? `0x${hex}` : dec), all),
-    )
-    .replace(/\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|(.))/gi, (all, u, x, other) =>
-      other === undefined ? char(Number(`0x${u ?? x}`), all) : other,
-    )
-    .replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
-      try {
-        return decodeURIComponent(run);
-      } catch {
-        return run;
-      }
-    })
-    .replace(/^\/+(?=[a-z]:\/)/i, ""); // a file URL on Windows: `/C:/Users`
+/** Of `names`, new to the versions of the folder at `top`, those the next one takes in: 50 MB in one save, the rest in the ones after. */
+export function thisTime(top: string, names: string[]): string[] {
+  let sum = 0;
+  return inOrder(names.map((n) => [n, on(join(top, n))?.size ?? 0])).flatMap(([name, size]) => {
+    sum += size;
+    return sum > MOST_A_VIDEO ? [] : [name];
+  });
 }

@@ -51,7 +51,7 @@ export const EXCLUDE = `# Written by mockingbird: version the edit (project file
 ${HIDDEN}`;
 
 /** The most bytes a source can have: past it, it's data or a big scene, not something typed. */
-const MOST = 5 << 20;
+export const MOST = 5 << 20;
 
 /** Whether `name`, a path from the project's top, is a hidden file or in a hidden folder. */
 export const hidden = (name: string) => name.split("/").some((part) => part.startsWith("."));
@@ -168,6 +168,13 @@ export const projectIn = (path: string) => {
 /** What the top of a project holds that no version does. */
 const LIBRARY = new Set(["footage", "assets", "renders"]);
 
+/**
+ * The video a file is part of, by its name from the project's top: `videos/<name>/` is one, since
+ * a video's project file and its pages belong together, and everything outside those is one more,
+ * named "" (#987).
+ */
+export const videoOf = (name: string) => /^videos\/[^/]+(?=\/)/.exec(name)?.[0] ?? "";
+
 /** Whether `name`, a path from the project's top, is in its library or renders. */
 export const isLibrary = (name: string) => LIBRARY.has(name.split("/")[0] ?? "");
 
@@ -239,22 +246,26 @@ export const leaving = (top: string, tracked: string[]): string[] =>
     return !!s && !s.isDirectory() && !fits(join(top, name));
   });
 
+/** The folder git keeps the project or thread at `top` in. A thread's `.git` is a file that says where it is. */
+export function gitFolder(top: string): string {
+  const dir = join(top, ".git");
+  if (!lstatSync(dir).isFile()) return dir;
+  return resolve(
+    top,
+    readFileSync(dir, "utf8")
+      .replace(/^gitdir: /, "")
+      .trim(),
+  );
+}
+
 /**
  * Adds the rule for hidden files to a project made before it was one. Only added to: the
- * lines already there stay, any the user wrote among them. A thread's `.git` is a file that
- * says where the project's is.
+ * lines already there stay, any the user wrote among them.
  */
 export function hideHidden(top: string): void {
-  let dir = join(top, ".git");
-  if (lstatSync(dir).isFile()) {
-    const own = resolve(
-      top,
-      readFileSync(dir, "utf8")
-        .replace(/^gitdir: /, "")
-        .trim(),
-    );
-    dir = resolve(own, readFileSync(join(own, "commondir"), "utf8").trim());
-  }
+  const own = gitFolder(top);
+  const common = join(own, "commondir");
+  const dir = existsSync(common) ? resolve(own, readFileSync(common, "utf8").trim()) : own;
   const file = join(dir, "info", "exclude");
   const had = existsSync(file) ? readFileSync(file, "utf8") : "";
   if (/^\.\*\r?$/m.test(had)) return;

@@ -5,18 +5,16 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
-  renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
-import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { type Project, save } from "@mockingbird/timeline";
 import { hashOf, same } from "./bytes.ts";
 import { must } from "./git.ts";
-import { hidden, isEdit, isLibrary, jsons, on, projectIn } from "./holds.ts";
+import { hadIn, isCopy } from "./had.ts";
+import { hidden, isLibrary, jsons, on, projectIn, videoOf } from "./holds.ts";
 import { copyTo, copyWhole, isOpen, linkTo, openOwn } from "./own.ts";
-import { canShow, insideOf, namedIn, type Play, plays, type Spot, textOf } from "./plays.ts";
-import { videoOf } from "./touched.ts";
+import { insideOf, namedIn, nameIn, type Play, pictures, plays, slashed } from "./plays.ts";
 
 /**
  * The files keeping a thread carries between its folder and the project's, besides the versions'
@@ -43,30 +41,27 @@ const played = (dir: string, own: Set<string>): Play[] =>
     jsons(dir).filter((name) => own.has(videoOf(name))),
   );
 
-/** Whether keeping can write another name for a file into the text `by`: a version carries what's written. */
-const isOurs = (by: string, own: Set<string>) => {
-  const name = by.split(sep).join("/");
-  return isEdit(name) && !isLibrary(name) && !hidden(name) && own.has(videoOf(name));
-};
-
 /**
  * Why a file that the edit of the thread at `dir` plays can't be carried to the project at `main`,
  * in a sentence for the user with what to do; undefined when they all can. One that's a link, or
  * behind one, isn't a file in the thread, unless it leads to the project's own by that name:
  * mockingbird's links to the library do. Nor is anything written through a link in the project
- * that leads nowhere. What a page names is taken only when it's of a kind a page can show (#867).
+ * that leads nowhere. Of a video the thread didn't change, only a file no version holds is asked
+ * of: nothing else would say that one changed (#867).
  */
-export function strayClip(dir: string, main: string, own: Set<string>): string | undefined {
+export function strayClip(
+  dir: string,
+  main: string,
+  own: Set<string>,
+  all = plays(dir, jsons(dir)),
+): string | undefined {
   const no = "This edit can't be kept:";
-  const seen = new Set<string>(); // a file named again in one text is asked of once
-  for (const { inside, what, spot } of played(dir, own)) {
-    const key = [inside, spot?.by, spot?.whole].join("\0");
-    if (seen.has(key)) continue;
-    seen.add(key);
+  for (const { inside, what, by, page, whole, sure } of all) {
+    if (!own.has(videoOf(slashed(by)))) continue;
     const [from, to] = [join(dir, inside), join(main, inside)];
-    const name = inside.split(sep).join("/");
+    const name = nameIn(dir, inside);
     if (linkTo(dir, inside)) {
-      if (leads(from) === leads(to)) continue;
+      if (!sure || leads(from) === leads(to)) continue;
       return `${no} the ${what} "${name}" is a link, or in a linked folder, so it isn't a file in this thread. Ask the agent to put the real file there, then keep it again.`;
     }
     if (!on(from)?.isFile()) continue;
@@ -74,43 +69,37 @@ export function strayClip(dir: string, main: string, own: Set<string>): string |
     if (link && !existsSync(join(main, link))) {
       return `${no} "${link}" in the project is a link that leads nowhere, and the ${what} "${name}" would go there. Remove the link, then keep it again.`;
     }
-    if (what === "file" && hidden(name)) {
+    if (what === "file" && sure && hidden(name)) {
       return `${no} the file "${name}" is hidden: its name, or its folder's, starts with a dot. Ask the agent to give it another name, then keep it again.`;
     }
-    if (!spot) continue;
-    const why = strayShown(dir, main, own, inside, spot);
-    if (why) return `${no} ${why}, then keep it again.`;
+    if (page && whole) {
+      return `${no} "${slashed(by)}" names the file "${name}" by its whole path, which goes when this thread does. Ask the agent to name it from the graphic's folder, then keep it again.`;
+    }
+  }
+  for (const name of beyond(dir, all)) {
+    const to = join(main, name);
+    if (!on(join(dir, name)) || !existsSync(to) || same(join(dir, name), to)) continue;
+    const why = isLibrary(name) ? "" : ", and it's too big for mockingbird to keep both";
+    return `${no} the project has another file called "${name}", which a graphic shows${why}. Ask the agent to give this thread's another name, then keep it again.`;
   }
 }
 
-/** Why the file `inside`, which a graphic names at `spot`, can't be carried, up to what to do. */
-function strayShown(
-  dir: string,
-  main: string,
-  own: Set<string>,
-  inside: string,
-  { by, whole }: Spot,
-): string | undefined {
-  const [name, graphic] = [inside, by].map((path) => path.split(sep).join("/"));
-  if (whole) {
-    return `"${graphic}" names the file "${name}" by its whole path, which goes when this thread does. Ask the agent to name it from the graphic's folder`;
-  }
-  const cant = `the file "${name}", which "${graphic}" names, isn't a picture, a sound, a video, a font or text that a graphic can show, or it can't be read. Ask the agent to put a real one there or take its name out`;
-  let fd: number;
-  try {
-    fd = openOwn(dir, inside);
-  } catch {
-    return cant;
-  }
-  try {
-    if (!canShow(fd, inside)) return cant;
-    const to = join(main, inside);
-    // `rename` gives it a name of its own, but only where a version holds what names it.
-    if (isOurs(by, own) || !existsSync(to) || same(fd, to)) return;
-    return `the project has another file called "${name}", which "${graphic}" names. Ask the agent to give this thread's another name`;
-  } finally {
-    closeSync(fd);
-  }
+/**
+ * The files the pages of the thread at `dir` show that no version holds and the thread changed or
+ * made, by name: past what a version takes, so nothing else says they changed. `all` is `plays`
+ * of the thread.
+ */
+export function beyond(dir: string, all = plays(dir, jsons(dir))): string[] {
+  const [held, had] = [new Set(pictures(dir, all)), hadIn(dir)];
+  const names = all.flatMap(({ inside, page }) => {
+    const name = nameIn(dir, inside);
+    const out = page && !held.has(name) && !hidden(name) && !linkTo(dir, inside);
+    return out && on(join(dir, inside))?.isFile() && !isCopy(dir, had, name) ? [name] : [];
+  });
+  if (!names.length) return names;
+  // One a version took while there was room for it stays in them.
+  const tracked = new Set(must(dir, ["ls-files", "-z"]).split("\0"));
+  return names.filter((name) => !tracked.has(name));
 }
 
 /**
@@ -126,8 +115,9 @@ function strayShown(
  * kept edit and the thread's are one, and older project versions keep playing
  * the old file. A name taken by the same bytes is left alone: `carry` reuses
  * that file. A hash name taken by other bytes, in either folder, refuses the
- * keep. What a page names is given its name in the page, or in the script or style sheet that
- * names it, the same way (#867). Puts the text from before of each file it writes into `before`. Only for `own`, the videos the
+ * keep. A file a version holds, or will once the thread is saved (`pictures`), keeps its name:
+ * keeping puts it in the project as it does the edit. Puts the text from before of each file it
+ * writes into `before`. Only for `own`, the videos the
  * thread changed (`touched`): the rest of its edit isn't kept.
  */
 export function rename(
@@ -136,7 +126,8 @@ export function rename(
   own: Set<string>,
   before: Map<string, string>,
 ): void {
-  // What no version holds: only these are the thread's own renders.
+  // What no version holds or will: only these are the thread's own renders.
+  const held = new Set(pictures(dir));
   const ignored = new Set(
     must(dir, ["ls-files", "-z", "-o", "-i", "--exclude-standard"]).split("\0"),
   );
@@ -147,13 +138,11 @@ export function rename(
     if (!named.has(inside)) named.set(inside, ownName(dir, main, inside));
     return named.get(inside);
   };
-  const isOwn = (inside: string) => ignored.has(inside.split(sep).join("/")); // no version holds it
-  // In each page, script or style sheet, where a name ends and what file it is.
-  const texts = new Map<string, Map<number, string>>();
-  for (const { inside, spot } of played(dir, own)) {
-    if (!spot || !isOurs(spot.by, own) || !isOwn(inside) || !nameFor(inside)) continue;
-    texts.set(spot.by, (texts.get(spot.by) ?? new Map()).set(spot.end, inside));
-  }
+  const had = hadIn(dir);
+  const isOwn = (inside: string) => {
+    const name = nameIn(dir, inside);
+    return ignored.has(name) && !held.has(name) && !isCopy(dir, had, name);
+  };
   const changed = new Map<string, Project>();
   for (const name of new Set(names.split("\0").filter(Boolean))) {
     if (!own.has(videoOf(name))) continue;
@@ -170,23 +159,6 @@ export function rename(
       }
       changed.set(file, project as Project);
     }
-  }
-  for (const [by, spots] of texts) {
-    const file = join(dir, by);
-    let text = textOf(dir, dir, by);
-    if (text === undefined) throw new Error(`${file} isn't a file in the thread`);
-    before.set(file, text);
-    // From the last, so the places before it stay where they are.
-    for (const [end, inside] of [...spots].sort(([a], [b]) => b - a)) {
-      const [to, ext] = [nameFor(inside) ?? "", extname(inside)];
-      // The hash goes before the ending, so the rest stays as it's escaped there.
-      const had = basename(to).length === basename(inside).length ? 9 : 0;
-      const at = end - ext.length;
-      text = text.slice(0, at - had) + to.slice(0, -ext.length).slice(-9) + text.slice(at);
-    }
-    rmSync(`${file}.tmp`, { force: true });
-    writeFileSync(`${file}.tmp`, text, { flag: "wx" });
-    renameSync(`${file}.tmp`, file); // over a link, never through one
   }
   for (const [file, project] of changed) {
     before.set(file, readFileSync(file, "utf8"));
@@ -238,8 +210,8 @@ function twin(fd: number, from: string, named: string): void {
 /**
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
- * thread and laid over the video, a picture its page shows (#867). Without them the kept edit would name
- * files that only the thread has. A name the project has is skipped: by now
+ * thread and laid over the video, or a page's video too big for a version (#867). Without them the
+ * kept edit would name files that only the thread has. A name the project has is skipped: by now
  * `rename` has made it the same file, or the keep was refused. Adds each file
  * and folder it makes to `made` and `folders`, so a keep that fails can take
  * them away again. Only for `own`, as `rename`.
@@ -251,14 +223,13 @@ export function carry(
   made: string[],
   folders: string[],
 ): void {
-  for (const { inside, spot } of played(dir, own)) {
+  for (const { inside, page } of played(dir, own)) {
     const to = join(main, inside);
+    if (page && hidden(nameIn(dir, inside))) continue; // only in a sentence: `strayClip` refused any other
     // Through a link it's the project's own file: `strayClip` refused any other.
     if (existsSync(to) || linkTo(dir, inside) || !on(join(dir, inside))?.isFile()) continue;
     const fd = openOwn(dir, inside);
     try {
-      // What's open is what's copied, so that's what is asked.
-      if (spot && !canShow(fd, inside)) throw new Error(`${inside} isn't what a page can show`);
       copyTo(fd, to, made, folders);
     } finally {
       closeSync(fd);
