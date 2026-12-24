@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 type Job = {
   "runs-on": string;
+  "continue-on-error"?: boolean;
   if?: string;
   permissions?: Record<string, string>;
   strategy?: { matrix: { os?: string | string[] } };
@@ -42,4 +43,9 @@ test("only a push can publish a release", () => {
   expect(writers.map(([id, job]) => [id, job.if])).toEqual([
     ["publish", "github.event_name == 'push'"],
   ]);
+});
+
+test("a failed job fails its run (#928)", () => {
+  const hidden = Object.entries(workflow("ci").jobs).filter(([, job]) => job["continue-on-error"]);
+  expect(hidden.map(([id]) => id)).toEqual([]);
 });

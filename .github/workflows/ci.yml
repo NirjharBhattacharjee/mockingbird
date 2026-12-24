@@ -62,7 +62,6 @@ jobs:
   # The workspace's desktop window (#378): the app starts, loads the page its
   # engine serves, and the engine stops with it. First against a stub engine,
   # then against the real one with the scripted agent. `web` runs it on macOS.
-  # Not required yet.
   desktop:
     strategy:
       fail-fast: false
@@ -70,7 +69,6 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -113,7 +111,6 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -129,8 +126,8 @@ jobs:
       - name: Models (base.en and the VAD, as the integration tests use)
         run: |
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
-          curl -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
-          curl -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
+          curl --retry 3 -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+          curl --retry 3 -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
       - name: Put the pulled whisper-server on the PATH
         run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
       # Says what it found; ffmpeg isn't on the runners and isn't needed here.
@@ -153,7 +150,6 @@ jobs:
   edit-windows:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: bash
@@ -171,8 +167,8 @@ jobs:
       - name: Models (base.en and the VAD, as the integration tests use)
         run: |
           mkdir -p "$MOCKINGBIRD_HOME/models" && cd "$MOCKINGBIRD_HOME/models"
-          curl -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
-          curl -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
+          curl --retry 3 -fsSLo ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+          curl --retry 3 -fsSLo silero_vad.onnx https://github.com/snakers4/silero-vad/raw/v6.2.2/src/silero_vad/data/silero_vad.onnx
       - name: Put the pulled whisper-server on the PATH
         run: dirname "$(find "$MOCKINGBIRD_HOME/bin" -name 'whisper-server*' -type f | head -1)" >> "$GITHUB_PATH"
       - run: bun apps/daemon/src/cli.ts status || true
@@ -240,7 +236,6 @@ jobs:
   cli-other:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         working-directory: apps/cli
@@ -341,15 +336,13 @@ jobs:
 
   # The Claude Desktop bundle (#524, docs/MCPB.md §7): packed, unpacked and
   # started with Desktop's own loader, then `status` and one `render` from
-  # clips through it, with ffmpeg and no model. `web` runs it on macOS. Not
-  # required yet.
+  # clips through it, with ffmpeg and no model. `web` runs it on macOS.
   bundle:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     timeout-minutes: 20
     defaults:
       run:
