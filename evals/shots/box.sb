@@ -1,0 +1,57 @@
+(version 1)
+(allow default)
+
+; Writes: the run's folder, and the Mac's compiler caches.
+(deny file-write*)
+(allow file-write*
+  (subpath (param "ROOT"))
+  (subpath (param "CACHE"))
+  (subpath "/dev")
+  (regex #"^/private/var/folders/.*/T/xcrun_db"))
+
+; Reads: nothing in a home folder, on another drive or in the shared temp folders, but what's let in below.
+(deny file-read-data
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (subpath "/Library/Keychains"))
+(allow file-read-data
+  (subpath (param "ROOT"))
+  (subpath (param "CACHE"))
+  (regex #"^/private/var/folders/.*/T/xcrun_db"))
+;READ
+; What tells this box's programs from every other: nothing else on the Mac refuses this one name.
+(deny file-read-data (literal (param "MARK")))
+
+; Nothing is started outside the box: no app, no Apple Event, no launchd or cron job.
+(deny lsopen)
+(deny appleevent-send)
+(deny job-creation)
+(deny process-exec
+  (literal "/bin/launchctl")
+  (literal "/usr/bin/at")
+  (literal "/usr/bin/crontab"))
+
+; No other program's service, socket or settings, and no signal to a program outside. The
+; services left are what a compiler, the GPU, fonts, name lookups and a headless Chrome use.
+(deny mach-lookup)
+(allow mach-lookup
+  (global-name "com.apple.MTLCompilerService")
+  (global-name "com.apple.SystemConfiguration.configd")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.coreservices.launchservicesd")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.lsd.mapdb")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.trustd.agent")
+  (global-name-regex #"^org\.chromium\."))
+(deny user-preference-write)
+(deny network-outbound (remote unix-socket))
+(allow network-outbound
+  (remote unix-socket (subpath (param "ROOT")))
+  (literal "/private/var/run/mDNSResponder"))
+(deny signal)
+(allow signal (target same-sandbox))
