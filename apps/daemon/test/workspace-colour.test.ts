@@ -249,6 +249,14 @@ test("a match that fails names the file that couldn't be read, and never its pat
       );
       expect(String(logged.mock.calls[0]?.[0])).toContain("moov atom not found");
     }
+    for (const [kind, said] of [
+      ["sound", "a.mp4 is only sound, so there's no colour in it to match."],
+      ["past", "This part of the timeline starts after a.mp4 ends."],
+    ] as const) {
+      expect(await failing((r) => new Unreadable(r.clip.path, why(r.clip.path), kind))).toStartWith(
+        said,
+      );
+    }
     expect(await failing((r) => why(r.clip.path))).toStartWith("Something went wrong on this");
     expect(String(logged.mock.calls[0]?.[0])).toContain("moov atom not found");
   } finally {
