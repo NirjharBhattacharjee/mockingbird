@@ -7,12 +7,13 @@ import {
   curve,
   ellipse,
   frame,
-  graphemes,
   hash,
   type Look,
   type Pt,
   progress,
+  RTL,
   type Style,
+  singles,
   type Tone,
 } from "./look.ts";
 
@@ -132,13 +133,14 @@ function make(ctx: any, t: number, m: any): Look {
   ) {
     const k = (size * u) / 9;
     const adv = 6 * k;
-    const up = graphemes(s.toUpperCase());
-    const tw = up.length * adv - 2 * k;
+    const up = singles(s.toUpperCase());
+    ctx.save();
+    ctx.font = `600 ${Math.round(7 * k)}px "JetBrains Mono", "Noto Sans SC", "Noto Color Emoji", monospace`;
+    const tw = RTL.test(s) ? ctx.measureText(up[0]).width : up.length * adv - 2 * k;
     const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
     const lines: Pt[][] = [];
     const plain: [string, number][] = [];
-    for (let i = 0; i < Math.min(n, up.length); i++) {
-      const ch = up[i] as string;
+    for (const [i, ch] of up.slice(0, Math.ceil(n)).entries()) {
       // A character outside the vector font (缓, €) is written as glowing text, not dropped.
       if (!(ch in GLYPH) && ch.trim()) plain.push([ch, x0 + i * adv]);
       for (const pl of strokes(ch))
@@ -146,18 +148,16 @@ function make(ctx: any, t: number, m: any): Look {
     }
     beam(lines, color, Math.max(1.2, size / 28));
     if (plain.length) {
-      ctx.save();
-      ctx.font = `600 ${Math.round(7 * k)}px "JetBrains Mono", "Noto Sans SC", "Noto Color Emoji", monospace`;
       ctx.fillStyle = color;
       ctx.shadowColor = color;
       ctx.shadowBlur = 8 * u;
       ctx.textBaseline = "middle";
-      for (const [ch, cx] of plain) ctx.fillText(ch, cx, y, adv);
-      ctx.restore();
+      for (const [ch, cx] of plain) ctx.fillText(ch, cx, y, up[1] ? adv : Math.max(adv, tw));
     }
+    ctx.restore();
     return tw;
   }
-  const typed = (s: string, at: number, dur: number) => graphemes(s).length * progress(t, at, dur);
+  const typed = (s: string, at: number, dur: number) => singles(s).length * progress(t, at, dur);
 
   return {
     surface() {

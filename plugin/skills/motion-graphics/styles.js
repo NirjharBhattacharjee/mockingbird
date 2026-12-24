@@ -43,7 +43,8 @@ function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10,
 
 // plugin/skills/motion-graphics/styles/look.ts
 var len = (s) => graphemes(s).length;
-var first = (s, n) => graphemes(s).slice(0, n).join("");
+var first = (s, n) => RTL.test(s) && n >= 1 ? s : graphemes(s).slice(0, n).join("");
+var singles = (s) => RTL.test(s) ? [s] : graphemes(s);
 var typed = (s, p) => first(s, Math.ceil(len(s) * p));
 function frame(m) {
   const W = m.width;
@@ -380,6 +381,30 @@ function fitted(style, look, t, m) {
   };
 }
 
+// plugin/skills/motion-graphics/styles/letters/order.ts
+function inOrder(s, line = s) {
+  if (!RTL.test(s))
+    return s;
+  const [from, to] = direction(line) === "rtl" ? ["⁧", "⁩"] : ["⁦", "⁩"];
+  const joined = s.replace(/(?<=\p{N}) (?=\p{N})/gu, " ⁦⁩").replaceAll(" ", " ");
+  return `${from}${joined}${to}`;
+}
+var ordered = (style) => ({
+  ...style,
+  make(ctx, t, m) {
+    const look = style.make(ctx, t, m);
+    const { title, titleBox, label, stat } = look;
+    const whole = (s, o) => o?.line?.[1].join(" ") || s;
+    return {
+      ...look,
+      title: (s, o) => title(inOrder(s, whole(s, o)), o),
+      ...titleBox && { titleBox: (s, o) => titleBox(inOrder(s, whole(s, o)), o) },
+      label: (s, ...at) => label(inOrder(s), ...at),
+      stat: (s, x, y, o) => stat(s, x, y, o?.sub ? { ...o, sub: inOrder(o.sub) } : o)
+    };
+  }
+});
+
 // plugin/skills/motion-graphics/styles/art-deco.ts
 var LACQUER = "#0E0C0A";
 var GOLD = "#CDA85C";
@@ -442,7 +467,7 @@ function make(ctx, t, m) {
     ctx.save();
     ctx.font = font(size, w);
     ctx.letterSpacing = `${Math.round(size * 0.12 * u)}px`;
-    const [full, chars] = [ctx.measureText(str).width, graphemes(str)];
+    const [full, chars] = [ctx.measureText(str).width, singles(str)];
     const start = align === "center" ? x - full / 2 : align === "right" ? x - full : x;
     let left = start;
     ctx.textBaseline = "middle";
@@ -765,7 +790,7 @@ function make2(ctx, t, m) {
   const g = globalThis;
   g.__ascii ??= { bits: new Map };
   const st = g.__ascii;
-  function cells(list, color, glow = 0) {
+  function cells(list, color, glow = 0, wide = cw) {
     ctx.save();
     ctx.font = font;
     ctx.fillStyle = color;
@@ -776,19 +801,20 @@ function make2(ctx, t, m) {
       ctx.shadowBlur = glow * u;
     }
     for (const [c, r, ch] of list)
-      ctx.fillText(ch, c * cw, r * rh, cw);
+      ctx.fillText(ch, c * cw, r * rh, wide);
     ctx.restore();
   }
   function line(s, x, y, color, align = "left", bg) {
-    const chars = graphemes(s);
-    const n = chars.length;
+    const chars = singles(s);
+    ctx.font = font;
+    const n = RTL.test(s) ? Math.ceil(ctx.measureText(s).width / cw) : chars.length;
     const c0 = col(align === "center" ? x - n * cw / 2 : align === "right" ? x - n * cw : x);
     const r = row(y);
     if (bg) {
       ctx.fillStyle = bg;
       ctx.fillRect((c0 - 0.5) * cw - 2 * u, (r - 0.5) * rh, n * cw + 4 * u, rh);
     }
-    cells(chars.map((ch, i) => [c0 + i, r, ch]), color);
+    cells(chars.map((ch, i) => [chars[1] ? c0 + i : c0 + (n - 1) / 2, r, ch]), color, 0, chars[1] ? cw : n * cw);
   }
   function bitmap(s) {
     let b = st.bits.get(s);
@@ -2786,7 +2812,7 @@ function make8(ctx, t0, m) {
       const [mx, rx, ry] = [cx + w / 2, w / 2 + size * 0.5 * u, size * 0.62 * u];
       popAround(mx, y, at, () => lump(blob(mx, y, rx, ry, x), "#162A2E", mx, y, rx, x));
     }
-    for (const [i, ch] of graphemes(s).entries()) {
+    for (const [i, ch] of singles(s).entries()) {
       const cw = ctx.measureText(ch).width;
       const sq = squash(at + i * per);
       if (sq && ch !== " ") {
@@ -2892,7 +2918,7 @@ function make8(ctx, t0, m) {
         at,
         tone,
         align,
-        per: (o.dur ?? 0.8) / Math.max(1, graphemes(s).length)
+        per: (o.dur ?? 0.8) / Math.max(1, singles(s).length)
       });
     },
     label(s, x, y, o = {}) {
@@ -3106,7 +3132,7 @@ function make9(ctx, t0, m) {
   function ransom(s, x, y, size, o) {
     const { align = "left", seed = 0, pinkEvery = 4 } = o;
     const sz = size * u;
-    const chars = graphemes(s);
+    const chars = singles(s);
     const widths = chars.map((ch, i) => {
       ctx.font = `700 ${Math.round(sz * (0.85 + hash(seed + i * 3.1) * 0.3))}px ${FACES[Math.floor(hash(seed + i * 1.7) * FACES.length)]}`;
       return ch === " " ? sz * 0.35 : ctx.measureText(ch).width + sz * 0.22;
@@ -3126,18 +3152,17 @@ function make9(ctx, t0, m) {
         ctx.save();
         ctx.translate(cx + w / 2 + jx, y + jy);
         ctx.rotate((hash(seed + i * 7.7) - 0.5) * 0.16);
-        const bh = sz * 1.05;
         ctx.fillStyle = bg;
         ctx.shadowColor = "rgba(0,0,0,0.2)";
         ctx.shadowBlur = 2 * u;
-        ctx.fillRect(-w / 2 + u, -bh / 2, w - 2 * u, bh);
+        ctx.fillRect(-w / 2 + u, -(sz * 1.05) / 2, w - 2 * u, sz * 1.05);
         ctx.shadowColor = "transparent";
         ctx.font = `700 ${Math.round(sz * (0.85 + hash(seed + i * 3.1) * 0.3))}px ${FACES[Math.floor(hash(seed + i * 1.7) * FACES.length)]}`;
         ctx.fillStyle = fg;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        const letter = hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase();
-        ctx.fillText(letter, 0, sz * 0.04);
+        const cased = hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase();
+        ctx.fillText(RTL.test(s) ? ch : cased, 0, sz * 0.04);
         ctx.restore();
       }
       cx += w;
@@ -3213,7 +3238,7 @@ function make9(ctx, t0, m) {
       const shown = first(s, Math.floor((t - at) / 0.0625) + 1);
       const real = /[^ -\u024F\u2000-\u20CF]/.test(s) && ransom(s, 0, 0, size, { seed: 11, dry: true });
       const sz = real ? size * Math.min(1, W * 0.9 / real) : size;
-      const est = real ? real * sz / size : graphemes(s).length * size * 0.75 * u;
+      const est = real ? real * sz / size : singles(s).length * size * 0.75 * u;
       const left = align === "center" ? X(x) - est / 2 : align === "right" ? X(x) - est : X(x);
       slammed(left + est / 2, Y(y), at, () => {
         offRegister(() => {
@@ -4881,7 +4906,7 @@ function make14(ctx, t, m) {
     ctx.textBaseline = "middle";
     glow(color);
     ctx.fillText(s, x, y);
-    if (cursor && Math.floor(t * 2.5) % 2 === 0) {
+    if (cursor && !RTL.test(s) && Math.floor(t * 2.5) % 2 === 0) {
       const tw = ctx.measureText(s).width;
       const x0 = align === "center" ? x + tw / 2 : align === "right" ? x : x + tw;
       ctx.fillRect(x0 + 3 * u, y - size * u * 0.42, size * u * 0.55, size * u * 0.84);
@@ -5883,8 +5908,9 @@ function make17(ctx, t, m) {
       const tick = o.line?.[0] ? 0 : 46 * u * expo(progress(t, at, 0.5));
       const font = `400 ${Math.round(size * u)}px ${SERIF4}`;
       ctx.font = font;
-      const left = leftOf(X(x), ctx.measureText(s).width, align);
-      ctx.fillRect(left, Y(y) - size * 0.95 * u, tick, 4 * u);
+      const w = ctx.measureText(s).width;
+      const left = leftOf(X(x), w, align);
+      ctx.fillRect(direction(s) === "rtl" ? left + w - tick : left, Y(y) - size * 0.95 * u, tick, 4 * u);
       write(s, X(x), Y(y), font, INK3, align, p);
     },
     label(s, x, y, o = {}) {
@@ -9519,7 +9545,7 @@ function make28(ctx, t, m) {
       const p = expo(progress(t, at, 0.5));
       if (p <= 0)
         return;
-      if (o.line?.[0])
+      if (o.line?.[0] || RTL.test(s))
         return void write(s, x, y, { ...o, at: at + 0.4, size });
       const [cap = "", ...rest] = graphemes(s);
       const S = size * 1.7 * u;
@@ -11358,7 +11384,7 @@ function make34(ctx, t, m) {
       ctx.save();
       ctx.font = `400 ${Math.round(size * u)}px ${WOOD}`;
       const gap = size * 0.02 * u;
-      const chars = graphemes(text);
+      const chars = singles(text);
       const full = chars.reduce((s, ch) => s + ctx.measureText(ch).width + gap, 0) - gap;
       let cx = leftOf(X(x), full, o.align);
       const step = dur / chars.length;
@@ -14868,9 +14894,9 @@ function make45(ctx, t, m) {
     ctx.font = `700 ${Math.round(size * u)}px ${ROUND6}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const [w, n] = [ctx.measureText(s).width, graphemes(s).length];
+    const [w, n] = [ctx.measureText(s).width, singles(s).length];
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    for (const [i, ch] of graphemes(s).entries()) {
+    for (const [i, ch] of singles(s).entries()) {
       const cw = ctx.measureText(ch).width;
       let a = power(at + i * per, i + size, 0.25);
       if (n > 6 && i === Math.floor(n * 0.6) && hash(Math.floor(t * 9)) > 0.8)
@@ -14928,7 +14954,7 @@ function make45(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 56, at = 0 } = o;
-      sign(s, X(x), Y(y), size, TUBE.accent, o.align ?? "left", at, (o.dur ?? 0.9) / Math.max(1, graphemes(s).length));
+      sign(s, X(x), Y(y), size, TUBE.accent, o.align ?? "left", at, (o.dur ?? 0.9) / Math.max(1, singles(s).length));
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
@@ -18853,7 +18879,7 @@ function make58(ctx, t, m) {
         ctx.fillStyle = color;
         if (k === 0) {
           ctx.beginPath();
-          ctx.arc(left + ctx.measureText(s.split(" ")[0] ?? "").width + size * 0.9 * u, Y(y), o.line?.[0] ? 0 : size * 0.62 * u, 0, Math.PI * 2);
+          ctx.arc(left + ctx.measureText(s.split(/ |(?<=^\p{Cf}.*)\u00A0/u)[0]).width + size * 0.9 * u, Y(y), o.line?.[0] ? 0 : size * 0.62 * u, 0, Math.PI * 2);
           ctx.fill();
         } else
           ctx.fillText(s, left, Y(y));
@@ -23483,7 +23509,7 @@ function make71(ctx, t, m) {
         ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${SANS11}`;
         ctx.textAlign = "center";
         ctx.fillStyle = GLOW3[tone][0];
-        ctx.fillText(`• ${graphemes(sub.toUpperCase()).join(" ")}`, X(x), Y(y) - size * 0.72 * u);
+        ctx.fillText(`• ${singles(sub.toUpperCase()).join(" ")}`, X(x), Y(y) - size * 0.72 * u);
       }
       ctx.restore();
     },
@@ -23582,15 +23608,24 @@ function make72(ctx, t, m) {
   const marks = [];
   const snapX = (x) => Math.round(x / cw) * cw;
   const snapY = (y) => (Math.floor(y / rh) + 0.5) * rh;
+  const FONT = `bold ${Math.round(rh * 0.9)}px ${MONO11}`;
+  const cells = (s) => {
+    if (!RTL.test(s))
+      return graphemes(s).length;
+    ctx.save();
+    ctx.font = FONT;
+    const n = Math.ceil(ctx.measureText(s).width * 0.96 / ctx.measureText("M").width);
+    ctx.restore();
+    return n;
+  };
   function say(s, x, y, color, tall = false, align = "left", bg, wide = false) {
     const k = wide ? 2 : 1;
     words.push(() => {
       ctx.save();
-      const fs = Math.round(rh * 0.9);
-      ctx.font = `bold ${fs}px ${MONO11}`;
+      ctx.font = FONT;
       const adv = ctx.measureText("M").width;
-      const chars = graphemes(s);
-      const tw = chars.length * cw * k;
+      const n = cells(s);
+      const tw = n * cw * k;
       let x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
       x0 = snapX(x0);
       const y0 = snapY(y);
@@ -23604,18 +23639,18 @@ function make72(ctx, t, m) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       if (RTL.test(s)) {
-        const room = chars.length * adv / 0.96;
+        const room = n * adv / 0.96;
         ctx.direction = direction(s);
         ctx.textAlign = align;
         const from = align === "center" ? room / 2 : align === "right" ? room : 0;
         ctx.fillText(s, from, rh * 0.04, room);
       } else {
-        for (const [i, ch] of chars.entries())
+        for (const [i, ch] of graphemes(s).entries())
           ctx.fillText(ch, i * adv / 0.96, rh * 0.04, adv / 0.96);
       }
       ctx.restore();
     });
-    return graphemes(s).length * cw * k;
+    return cells(s) * cw * k;
   }
   function landing(at, dur, y0, y1, draw) {
     if (t < at)
@@ -23655,7 +23690,7 @@ function make72(ctx, t, m) {
       const row = Math.floor(Y(y) / rh) * 3;
       c.fillRect(0, row, bw, 6);
       const caps = text.toUpperCase();
-      const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
+      const left = leftOf(X(x), cells(caps) * cw, o.align);
       const low = (row / 3 + 1) * rh;
       if (RTL.test(caps))
         say(caps, X(x), low, COL3.yellow, true, o.align);
@@ -23663,14 +23698,14 @@ function make72(ctx, t, m) {
         say(typed(caps, progress(t, at, dur)), left, low, COL3.yellow, true);
     },
     titleBox(text, o = {}) {
-      const w = graphemes(text.toUpperCase()).length * cw;
+      const w = cells(text.toUpperCase()) * cw;
       const left = snapX(leftOf(X(o.x ?? 0.035), w, o.align));
       const top = Math.floor(Y(o.y ?? 0.06) / rh) * rh;
       return { left, right: left + w, top, bottom: top + 2 * rh };
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
-      const wide = graphemes(text).length * cw;
+      const wide = cells(text) * cw;
       const left = snapX(leftOf(X(x), wide, align));
       spans.push({ l: left, r: left + wide, y: snapY(Y(y)) });
       if (t < at)
@@ -25852,13 +25887,14 @@ function make79(ctx, t, m) {
   function letters(s, x, y, size, color, align = "left", n = Infinity) {
     const k = size * u / 9;
     const adv = 6 * k;
-    const up = graphemes(s.toUpperCase());
-    const tw = up.length * adv - 2 * k;
+    const up = singles(s.toUpperCase());
+    ctx.save();
+    ctx.font = `600 ${Math.round(7 * k)}px "JetBrains Mono", "Noto Sans SC", "Noto Color Emoji", monospace`;
+    const tw = RTL.test(s) ? ctx.measureText(up[0]).width : up.length * adv - 2 * k;
     const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
     const lines = [];
     const plain = [];
-    for (let i = 0;i < Math.min(n, up.length); i++) {
-      const ch = up[i];
+    for (const [i, ch] of up.slice(0, Math.ceil(n)).entries()) {
       if (!(ch in GLYPH2) && ch.trim())
         plain.push([ch, x0 + i * adv]);
       for (const pl of strokes(ch))
@@ -25866,19 +25902,17 @@ function make79(ctx, t, m) {
     }
     beam(lines, color, Math.max(1.2, size / 28));
     if (plain.length) {
-      ctx.save();
-      ctx.font = `600 ${Math.round(7 * k)}px "JetBrains Mono", "Noto Sans SC", "Noto Color Emoji", monospace`;
       ctx.fillStyle = color;
       ctx.shadowColor = color;
       ctx.shadowBlur = 8 * u;
       ctx.textBaseline = "middle";
       for (const [ch, cx] of plain)
-        ctx.fillText(ch, cx, y, adv);
-      ctx.restore();
+        ctx.fillText(ch, cx, y, up[1] ? adv : Math.max(adv, tw));
     }
+    ctx.restore();
     return tw;
   }
-  const typed = (s, at, dur) => graphemes(s).length * progress(t, at, dur);
+  const typed = (s, at, dur) => singles(s).length * progress(t, at, dur);
   return {
     surface() {
       ctx.fillStyle = "#000";
@@ -26170,7 +26204,7 @@ function make80(ctx, t, m) {
       c.fillStyle = color;
       c.textBaseline = "middle";
       c.fillText(s, 1, (fs + 4) / 2);
-      for (let i = s.indexOf("%");i >= 0; i = s.indexOf("%", i + 1)) {
+      for (let i = RTL.test(s) ? -1 : s.indexOf("%");i >= 0; i = s.indexOf("%", i + 1)) {
         const x = 1 + Math.round(probe.measureText(s.slice(0, i)).width);
         c.clearRect(x, 0, Math.round(probe.measureText("%").width), fs + 4);
         c.fillRect(x, 3, 2, 2);
@@ -26185,8 +26219,7 @@ function make80(ctx, t, m) {
       if (g.document?.fonts.status !== "loading")
         texts.set(key, tex);
     }
-    const w = tex.width * scale;
-    const h = tex.height * scale;
+    const [w, h] = [tex.width * scale, tex.height * scale];
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(tex, Math.round(left), Math.round(y - h / 2), w, h);
@@ -27270,14 +27303,14 @@ function make84(ctx, t, m) {
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO15}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    const shown = graphemes(s).slice(0, n).join("");
+    const shown = singles(s).slice(0, n).join("");
     ctx.fillStyle = tone === "ink" ? "#E8FBFF" : TONE20[tone];
     ctx.shadowColor = TONE20[tone];
     ctx.shadowBlur = 8 * u;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(shown, left, y);
-    if (n <= graphemes(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
+    if (/^[^\u2066\u2067]/.test(s) && n <= singles(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
       ctx.fillRect(left + ctx.measureText(shown).width + 2 * u, y - size * 0.45 * u, size * 0.5 * u, size * 0.9 * u);
     }
     ctx.restore();
@@ -27372,7 +27405,7 @@ function make84(ctx, t, m) {
       if (!w)
         return;
       const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
-      const p = progress(t, at + graphemes(s).length * 0.03, 0.4);
+      const p = progress(t, at + singles(s).length * 0.03, 0.4);
       ctx.beginPath();
       ctx.moveTo(left, Y(y) + size * 0.75 * u);
       ctx.lineTo(left + w * expo(p), Y(y) + size * 0.75 * u);
@@ -29362,92 +29395,92 @@ var roles_default = {
 
 // plugin/skills/motion-graphics/styles/index.ts
 var STYLES = {
-  "art-deco": art_deco_default,
-  "ascii-render": ascii_render_default,
-  "ballpoint-notebook": ballpoint_notebook_default,
-  bauhaus: bauhaus_default,
-  blueprint: blueprint_default,
-  "botanical-plate": botanical_plate_default,
-  chalkboard: chalkboard_default,
-  claymation: claymation_default,
-  "collage-zine": collage_zine_default,
-  comic: comic_default,
-  constructivist: constructivist_default,
-  cosmic: cosmic_default,
-  "cross-stitch": cross_stitch_default,
-  "crt-terminal": crt_terminal_default,
-  "cut-paper": cut_paper_default,
-  "deep-sea": deep_sea_default,
-  "editorial-chart": editorial_chart_default,
-  "editorial-collage": editorial_collage_default,
-  "etch-sketch": etch_sketch_default,
-  "felt-quilt": felt_quilt_default,
-  "film-noir": film_noir_default,
-  "flat-space": flat_space_default,
-  "flow-field": flow_field_default,
-  gameboy: gameboy_default,
-  glassmorphism: glassmorphism_default,
-  "gouache-poster": gouache_poster_default,
-  "holographic-foil": holographic_foil_default,
-  illuminated: illuminated_default,
-  "impasto-oil": impasto_oil_default,
-  isometric: isometric_default,
-  isotype: isotype_default,
-  kawaii: kawaii_default,
-  "kinetic-type": kinetic_type_default,
-  letterpress: letterpress_default,
-  "light-painting": light_painting_default,
-  linocut: linocut_default,
-  "low-poly": low_poly_default,
-  "mac-1bit": mac_1bit_default,
-  "manga-panel": manga_panel_default,
-  "math-anim": math_anim_default,
-  memphis: memphis_default,
-  mosaic: mosaic_default,
-  "ms-paint": ms_paint_default,
-  "napkin-sketch": napkin_sketch_default,
-  "neon-sign": neon_sign_default,
-  newsprint: newsprint_default,
-  "op-art": op_art_default,
-  origami: origami_default,
-  oscilloscope: oscilloscope_default,
-  "paper-marbling": paper_marbling_default,
-  papercraft: papercraft_default,
-  "patent-drawing": patent_drawing_default,
-  "pixel-16bit": pixel_16bit_default,
-  pointillism: pointillism_default,
-  "product-launch": product_launch_default,
-  psychedelic: psychedelic_default,
-  ridgeline: ridgeline_default,
-  risograph: risograph_default,
-  "screenprint-grid": screenprint_grid_default,
-  "shadow-puppet": shadow_puppet_default,
-  "sketchbook-pencil": sketchbook_pencil_default,
-  "soft-3d": soft_3d_default,
-  spirograph: spirograph_default,
-  "stained-glass": stained_glass_default,
-  "sticky-notes": sticky_notes_default,
-  "string-art": string_art_default,
-  "sumi-e": sumi_e_default,
-  "swiss-grid": swiss_grid_default,
-  synthwave: synthwave_default,
-  "tarot-card": tarot_card_default,
-  "tech-glow": tech_glow_default,
-  teletext: teletext_default,
-  "thermal-camera": thermal_camera_default,
-  topographic: topographic_default,
-  "transit-map": transit_map_default,
-  truchet: truchet_default,
-  "ukiyo-e": ukiyo_e_default,
-  vaporwave: vaporwave_default,
-  "vector-arcade": vector_arcade_default,
-  voxel: voxel_default,
-  watercolor: watercolor_default,
-  whiteboard: whiteboard_default,
-  win95: win95_default,
-  "wireframe-terrain": wireframe_terrain_default,
-  "x-ray": x_ray_default,
-  "y2k-chrome": y2k_chrome_default
+  "art-deco": ordered(art_deco_default),
+  "ascii-render": ordered(ascii_render_default),
+  "ballpoint-notebook": ordered(ballpoint_notebook_default),
+  bauhaus: ordered(bauhaus_default),
+  blueprint: ordered(blueprint_default),
+  "botanical-plate": ordered(botanical_plate_default),
+  chalkboard: ordered(chalkboard_default),
+  claymation: ordered(claymation_default),
+  "collage-zine": ordered(collage_zine_default),
+  comic: ordered(comic_default),
+  constructivist: ordered(constructivist_default),
+  cosmic: ordered(cosmic_default),
+  "cross-stitch": ordered(cross_stitch_default),
+  "crt-terminal": ordered(crt_terminal_default),
+  "cut-paper": ordered(cut_paper_default),
+  "deep-sea": ordered(deep_sea_default),
+  "editorial-chart": ordered(editorial_chart_default),
+  "editorial-collage": ordered(editorial_collage_default),
+  "etch-sketch": ordered(etch_sketch_default),
+  "felt-quilt": ordered(felt_quilt_default),
+  "film-noir": ordered(film_noir_default),
+  "flat-space": ordered(flat_space_default),
+  "flow-field": ordered(flow_field_default),
+  gameboy: ordered(gameboy_default),
+  glassmorphism: ordered(glassmorphism_default),
+  "gouache-poster": ordered(gouache_poster_default),
+  "holographic-foil": ordered(holographic_foil_default),
+  illuminated: ordered(illuminated_default),
+  "impasto-oil": ordered(impasto_oil_default),
+  isometric: ordered(isometric_default),
+  isotype: ordered(isotype_default),
+  kawaii: ordered(kawaii_default),
+  "kinetic-type": ordered(kinetic_type_default),
+  letterpress: ordered(letterpress_default),
+  "light-painting": ordered(light_painting_default),
+  linocut: ordered(linocut_default),
+  "low-poly": ordered(low_poly_default),
+  "mac-1bit": ordered(mac_1bit_default),
+  "manga-panel": ordered(manga_panel_default),
+  "math-anim": ordered(math_anim_default),
+  memphis: ordered(memphis_default),
+  mosaic: ordered(mosaic_default),
+  "ms-paint": ordered(ms_paint_default),
+  "napkin-sketch": ordered(napkin_sketch_default),
+  "neon-sign": ordered(neon_sign_default),
+  newsprint: ordered(newsprint_default),
+  "op-art": ordered(op_art_default),
+  origami: ordered(origami_default),
+  oscilloscope: ordered(oscilloscope_default),
+  "paper-marbling": ordered(paper_marbling_default),
+  papercraft: ordered(papercraft_default),
+  "patent-drawing": ordered(patent_drawing_default),
+  "pixel-16bit": ordered(pixel_16bit_default),
+  pointillism: ordered(pointillism_default),
+  "product-launch": ordered(product_launch_default),
+  psychedelic: ordered(psychedelic_default),
+  ridgeline: ordered(ridgeline_default),
+  risograph: ordered(risograph_default),
+  "screenprint-grid": ordered(screenprint_grid_default),
+  "shadow-puppet": ordered(shadow_puppet_default),
+  "sketchbook-pencil": ordered(sketchbook_pencil_default),
+  "soft-3d": ordered(soft_3d_default),
+  spirograph: ordered(spirograph_default),
+  "stained-glass": ordered(stained_glass_default),
+  "sticky-notes": ordered(sticky_notes_default),
+  "string-art": ordered(string_art_default),
+  "sumi-e": ordered(sumi_e_default),
+  "swiss-grid": ordered(swiss_grid_default),
+  synthwave: ordered(synthwave_default),
+  "tarot-card": ordered(tarot_card_default),
+  "tech-glow": ordered(tech_glow_default),
+  teletext: ordered(teletext_default),
+  "thermal-camera": ordered(thermal_camera_default),
+  topographic: ordered(topographic_default),
+  "transit-map": ordered(transit_map_default),
+  truchet: ordered(truchet_default),
+  "ukiyo-e": ordered(ukiyo_e_default),
+  vaporwave: ordered(vaporwave_default),
+  "vector-arcade": ordered(vector_arcade_default),
+  voxel: ordered(voxel_default),
+  watercolor: ordered(watercolor_default),
+  whiteboard: ordered(whiteboard_default),
+  win95: ordered(win95_default),
+  "wireframe-terrain": ordered(wireframe_terrain_default),
+  "x-ray": ordered(x_ray_default),
+  "y2k-chrome": ordered(y2k_chrome_default)
 };
 function style(id, ctx, t, m) {
   const s = STYLES[id];
@@ -29479,6 +29512,7 @@ export {
   lerp,
   progress,
   roughen,
+  singles,
   spring,
   style,
   text,
