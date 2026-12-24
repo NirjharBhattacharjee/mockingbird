@@ -20,7 +20,7 @@ export {
   walk,
 } from "./git.ts";
 export { linkedFolders, lookName } from "./holds.ts";
-export { initProject, initSteps } from "./init.ts";
+export { holdsMore, initProject, initSteps, shared } from "./init.ts";
 export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";

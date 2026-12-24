@@ -114,7 +114,12 @@ CREATE TABLE project (
 
 Read and written by `mockingbird projects` (`apps/daemon/src/workspace/`).
 Deleting `workspace.db` loses the project list, every conversation, the usage
-counts and the page's settings. A project's videos, footage, assets and
+counts and the page's settings. Files attached to messages can go too: when it
+starts, the workspace's server removes from `uploads/` each one that's over a
+day old and that no conversation, listed project or thread folder names
+(`sweepUploads` in `workspace/uploads.ts`). With the database gone, no
+conversation names any and no project is listed, so add your projects back
+before you start the workspace. A project's videos, footage, assets and
 versions aren't rows: they're the files in its folder, so they stay, and
 `mockingbird projects add <folder>` puts a project back. The folder keeps
 the project's `id`, so adding a folder that was moved or renamed updates

@@ -12,6 +12,7 @@ import {
   frame,
   hash,
   type Look,
+  leftOf,
   len,
   type Pt,
   progress,
@@ -129,8 +130,13 @@ function make(ctx: any, t: number, m: any): Look {
       if (p <= 0) return;
       // claret kicker rule above
       ctx.fillStyle = CLARET;
-      ctx.fillRect(X(x), Y(y) - size * 0.95 * u, 46 * u * expo(progress(t, at, 0.5)), 4 * u);
-      write(s, X(x), Y(y), `400 ${Math.round(size * u)}px ${SERIF}`, INK, align, p);
+      const tick = o.line?.[0] ? 0 : 46 * u * expo(progress(t, at, 0.5));
+      const font = `400 ${Math.round(size * u)}px ${SERIF}`;
+      // At the title's left end, however it's aligned (#1125).
+      ctx.font = font;
+      const left = leftOf(X(x), ctx.measureText(s).width, align);
+      ctx.fillRect(left, Y(y) - size * 0.95 * u, tick, 4 * u);
+      write(s, X(x), Y(y), font, INK, align, p);
     },
     label(s, x, y, o = {}) {
       const { size = 30, align = "center", tone = "ink", at = 0 } = o;

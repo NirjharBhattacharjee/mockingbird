@@ -194,7 +194,7 @@ test("a masked effect is split off, given the mask as alpha and laid back", () =
     "c0",
   );
   expect(steps[0]).toBe("[in]exposure=exposure=1[c0p1]");
-  expect(steps[1]).toBe("[c0p1]split[c0k1][c0e1]");
+  expect(steps[1]).toBe("[c0p1]split=3[c0k1][c0e1][c0t1]");
   // The box moves from x 0.1 to 0.4 over the clip's 4 s.
   expect(steps[2]).toContain(
     "color=c=black:s=640x360:r=25:d=3.98,format=gray,geq=lum='255*between((X/W),(0.1+0.3*clip(T/4,0,1))",

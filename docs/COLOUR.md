@@ -161,11 +161,11 @@ colour settings (not the finishing, which isn't in the LUT) and its library
 LUT's contents, so a LUT saved again under its name bakes again. The files
 are about 1 MB each (8 MB at 65 points), held to 256 MB (#620).
 
-`gradeFilter` reads the picture as `inputDecode` says (Rec.2020 for
-`applelog`, Rec.709 for the rest), at 16 bits a channel, and back to
-BT.709 YUV, labelled so. A grade with a hue curve (`hueHue`, `hueSat` or
-`hueLuma`) bakes 65 points a side, read with tetrahedral interpolation; every
-other grade bakes 33, trilinear, so a render made before #560 doesn't change.
+`gradeFilter` reads the picture as `inputDecode` says (Rec.2020 for `applelog`,
+Rec.709 for the rest, a BT.601 file made BT.709 first, [RENDER.md](./RENDER.md)),
+at 16 bits a channel, and back to BT.709 YUV, labelled so. A grade with a hue
+curve (`hueHue`, `hueSat`, `hueLuma`) bakes 65 points a side, read tetrahedrally;
+every other bakes 33, trilinear, so a render made before #560 doesn't change.
 
 How far the LUT is from `gradePixel` itself, ΔE2000 over 10⁵ seeded random
 colours (p99, max), and the bake on this Mac (Apple Silicon) as of #560; since
@@ -474,13 +474,13 @@ and both write the same flat `grade`.
 - **Compare.** A wipe between the graded still and the clip as shot, or the
   reference, with a split that drags and moves with the arrow keys.
 - **Live.** While the video plays, the clip under the playhead plays from its
-  file, muted, through the grade's LUT in a WebGL2 shader
-  (`components/colour/live.ts`) over the player; paused, the engine's still is
-  the reference. Both are framed as the render frames the clip (#620, #633):
-  focus, zoom and moves, or a split's two areas. LUT only: finishing, masks and
-  texts show in the still. None shows over a stale render, an insert that fills
-  the frame, or without WebGL2 or a playable file. A new still, its framing and
-  badge replace the last together once loaded (#811).
+  file, muted, through the grade's LUT in a WebGL2 shader over the player
+  (`components/colour/live.ts`); paused, the engine's still is the reference.
+  Both are framed as the render is (#620, #633). LUT only: finishing, masks and
+  texts show in the still. After a cut the file seeks a little ahead and waits;
+  until its frame is within 0.3 s the player's own picture shows, not marked Live
+  (#916). None shows over a stale render, a full-frame insert, or without WebGL2 or
+  a playable file. A new still replaces the last once loaded (#811).
 - **Decoding** (#639). Hardware decode (Safari, GPU Chrome) follows a file's
   full-range and BT.601 tags, software Chrome (pinned, desktop) only an MP4's
   `colr` box. `colour/decode.ts` learns which from two 2 KB H.264 1080p clips
@@ -494,7 +494,7 @@ render of the matched grade (target under 2), a plain grade's 1.73. Paused
 the exact 16-bit LUT result the live view is 1.09 off, the still 2.71, its
 8-bit YUV and JPEG pulling red and blue down by about 1.8. In
 `colour-frame-live.integration.test.ts` the two tagged files' live views
-are 5.90 and 2.81 off the still, a `colr`-boxed log file's 0.28 off the
-plain one's (3.53 before), and in Safari, ungraded, 0.42 and 1.78 off the
-engine (8.09, 3.79 before). A 9:16 draft with a moving focus 10.80 (100.56
+are 5.90 and 3.53 off the still, a `colr`-boxed log file's 0.28 off the
+plain one's (3.53 before), and in Safari, ungraded, the log file's was 0.42 off
+the engine (8.09 before). A 9:16 draft with a moving focus 10.80 (100.56
 unframed), a split 7.48 (107.07) and its still 7.56 (117.92).

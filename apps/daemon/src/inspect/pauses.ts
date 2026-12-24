@@ -7,7 +7,7 @@
  * video's cuts come from the `scenes` tool.
  */
 
-import { onClock, soundInput, TRACK } from "@mockingbird/audio";
+import { onClock, soundInput, startsOf, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** A pause, in seconds of the source, rounded to hundredths as the scripts printed. */
@@ -120,6 +120,11 @@ export async function findPauses(
   }: { from?: number; to?: number; noise?: number; shortest?: number } = {},
 ): Promise<Pause[]> {
   const { input, cut, after } = await soundInput(path, { from, to });
+  // A range that ends before the sound does is silent up to there, though a gap has nothing to
+  // read (#1122). apad's silence has no times when nothing was read at all.
+  const { end: last = 0 } = await startsOf(path);
+  const left = to === undefined ? 0 : Math.min(to, last) - from;
+  const pad = left > 0 ? `,apad=whole_dur=${left.toFixed(6)},asetpts=N/SR/TB` : "";
   const { err } = await run(
     [
       ...["ffmpeg", "-hide_banner", "-nostats", "-nostdin", ...input],
@@ -127,7 +132,7 @@ export async function findPauses(
         "-map",
         `0:${TRACK}`,
         "-af",
-        `${cut}${onClock()},silencedetect=noise=${noise}dB:d=${shortest}`,
+        `${cut}${onClock()}${pad},silencedetect=noise=${noise}dB:d=${shortest}`,
         "-f",
         "null",
         "-",

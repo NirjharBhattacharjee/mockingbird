@@ -5,12 +5,14 @@
 import {
   counting,
   curve,
+  direction,
   frame,
   graphemes,
   type Look,
   leftOf,
   type Pt,
   progress,
+  RTL,
   type Style,
   type Tone,
   typed,
@@ -88,9 +90,18 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillStyle = color;
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      // Spread to the grid: one character per cell.
-      for (const [i, ch] of chars.entries())
-        ctx.fillText(ch, (i * adv) / 0.96, rh * 0.04, adv / 0.96);
+      if (RTL.test(s)) {
+        // Arabic's letters join, and it runs from the right: one string in its cells (#1125).
+        const room = (chars.length * adv) / 0.96;
+        ctx.direction = direction(s);
+        ctx.textAlign = align as CanvasTextAlign;
+        const from = align === "center" ? room / 2 : align === "right" ? room : 0;
+        ctx.fillText(s, from, rh * 0.04, room);
+      } else {
+        // Spread to the grid: one character per cell.
+        for (const [i, ch] of chars.entries())
+          ctx.fillText(ch, (i * adv) / 0.96, rh * 0.04, adv / 0.96);
+      }
       ctx.restore();
     });
     return graphemes(s).length * cw * k;
@@ -142,7 +153,16 @@ function make(ctx: any, t: number, m: any): Look {
       const caps = text.toUpperCase();
       // Anchored by the whole title, so it doesn't slide while it types on.
       const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
-      say(typed(caps, progress(t, at, dur)), left, (row / 3 + 1) * rh, COL.yellow, true);
+      const low = (row / 3 + 1) * rh;
+      // Right to left it lands whole: typed on, it would grow from the wrong end.
+      if (RTL.test(caps)) say(caps, X(x), low, COL.yellow, true, o.align);
+      else say(typed(caps, progress(t, at, dur)), left, low, COL.yellow, true);
+    },
+    titleBox(text, o = {}) {
+      const w = graphemes(text.toUpperCase()).length * cw;
+      const left = snapX(leftOf(X(o.x ?? 0.035), w, o.align));
+      const top = Math.floor(Y(o.y ?? 0.06) / rh) * rh;
+      return { left, right: left + w, top, bottom: top + 2 * rh };
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;

@@ -20,14 +20,16 @@ import { read } from "@mockingbird/timeline/changes";
 /**
  * What a version holds (#865, #988), in one place:
  * - the edit: every .json, .html, .css and .js outside `footage/`, `assets/` and `renders/`;
+ * - the pictures and other files its pages show, and its LUTs, which `plays.ts` finds (#867);
  * - the source of what an agent made: any other file directly beside a video's project file, up
  *   to 5 MB, that isn't a link, media, a picture, a sound, a font or an export. The look's
  *   `.ts` is one, anywhere in the video's folder;
  * - never a hidden file, or anything in a hidden folder, however deep and whatever its type;
  * - never what's reached through a linked folder, whatever its type: it's kept somewhere else.
  *
- * git's exclude file says the first and the third. It can't say the second (a size, a neighbour),
- * so `sources` finds those and a save adds them by name. Nor the last: Git for Windows takes a
+ * git's exclude file says the first and the fourth. It can't say the second and the third (a
+ * size, a neighbour, what a page names), so `pictures` and `sources` find those and a save adds
+ * them by name. Nor the last: Git for Windows takes a
  * junction for a plain folder and walks in, so `linked` finds those.
  *
  * A source leaves the versions, never the disk: neither going back nor keeping takes one away,
@@ -51,7 +53,7 @@ export const EXCLUDE = `# Written by mockingbird: version the edit (project file
 ${HIDDEN}`;
 
 /** The most bytes a source can have: past it, it's data or a big scene, not something typed. */
-const MOST = 5 << 20;
+export const MOST = 5 << 20;
 
 /** Whether `name`, a path from the project's top, is a hidden file or in a hidden folder. */
 export const hidden = (name: string) => name.split("/").some((part) => part.startsWith("."));
@@ -169,6 +171,16 @@ export const projectIn = (path: string) => {
 const LIBRARY = new Set(["footage", "assets", "renders"]);
 
 /**
+ * The video a file is part of, by its name from the project's top: `videos/<name>/` is one, since
+ * a video's project file and its pages belong together, and everything outside those is one more,
+ * named "" (#987).
+ */
+export const videoOf = (name: string) => /^videos\/[^/]+(?=\/)/.exec(name)?.[0] ?? "";
+
+/** Whether `name`, a path from the project's top, is in its library or renders. */
+export const isLibrary = (name: string) => LIBRARY.has(name.split("/")[0] ?? "");
+
+/**
  * The .json files in the project or thread at `top` a version holds, by name from there. Read
  * from the disk: Review asks on every look, and a git run is what makes that slow (#619).
  */
@@ -236,22 +248,26 @@ export const leaving = (top: string, tracked: string[]): string[] =>
     return !!s && !s.isDirectory() && !fits(join(top, name));
   });
 
+/** The folder git keeps the project or thread at `top` in. A thread's `.git` is a file that says where it is. */
+export function gitFolder(top: string): string {
+  const dir = join(top, ".git");
+  if (!lstatSync(dir).isFile()) return dir;
+  return resolve(
+    top,
+    readFileSync(dir, "utf8")
+      .replace(/^gitdir: /, "")
+      .trim(),
+  );
+}
+
 /**
  * Adds the rule for hidden files to a project made before it was one. Only added to: the
- * lines already there stay, any the user wrote among them. A thread's `.git` is a file that
- * says where the project's is.
+ * lines already there stay, any the user wrote among them.
  */
 export function hideHidden(top: string): void {
-  let dir = join(top, ".git");
-  if (lstatSync(dir).isFile()) {
-    const own = resolve(
-      top,
-      readFileSync(dir, "utf8")
-        .replace(/^gitdir: /, "")
-        .trim(),
-    );
-    dir = resolve(own, readFileSync(join(own, "commondir"), "utf8").trim());
-  }
+  const own = gitFolder(top);
+  const common = join(own, "commondir");
+  const dir = existsSync(common) ? resolve(own, readFileSync(common, "utf8").trim()) : own;
   const file = join(dir, "info", "exclude");
   const had = existsSync(file) ? readFileSync(file, "utf8") : "";
   if (/^\.\*\r?$/m.test(had)) return;

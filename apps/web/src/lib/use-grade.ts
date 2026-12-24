@@ -123,8 +123,8 @@ export function usePreview(still: string | undefined, at: number, g: Grade, clip
   };
 
   const grade = changed(g);
-  const key = `${still}|${JSON.stringify(grade)}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the still and the grade.
+  const key = `${clip}|${still}|${JSON.stringify(grade)}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the clip, the still and the grade.
   useEffect(() => {
     if (!still) return;
     // Back to the picture on screen, A to B to A, makes a refusal of B moot, with a request out or not.

@@ -6,7 +6,10 @@ import { clock } from "@/lib/video";
 import { useLive } from "../colour/live";
 
 /** Timeline seconds to a tenth: 61.5 → "1:01.5". */
-const tenths = (s: number) => `${clock(Math.floor(s))}.${Math.round(s * 10) % 10}`;
+export const tenths = (s: number) => {
+  const t = Math.round(s * 10);
+  return `${clock(Math.floor(t / 10))}.${t % 10}`;
+};
 
 type Still = { src: string; at?: number; compare?: boolean };
 
@@ -15,10 +18,12 @@ type Still = { src: string; at?: number; compare?: boolean };
  * An `<img>` given a new address has no picture until it loads, and the still can't be framed
  * before its size is known: shown early it read black, or as the whole unframed source (#811).
  * The loaded image is kept with it, so the `<img>` finds it in memory and never waits.
+ * A new moment of the picture already up needs no loading.
  */
 function useLoaded(want: Still | undefined) {
   const [shown, setShown] = useState<Still & { image: HTMLImageElement }>();
   const { src, at, compare } = want ?? {};
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `at` alone loads nothing new.
   useEffect(() => {
     if (!src) return setShown(undefined);
     let gone = false;
@@ -32,8 +37,8 @@ function useLoaded(want: Still | undefined) {
     return () => {
       gone = true;
     };
-  }, [src, at, compare]);
-  return shown;
+  }, [src, compare]);
+  return shown && shown.src === src ? { ...shown, at } : shown;
 }
 
 /**

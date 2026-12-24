@@ -148,7 +148,7 @@ function make(ctx: any, t: number, m: any): Look {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
     const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const p = progress(t, at, dur);
-    if (p <= 0) return 0;
+    if (p <= 0) return [];
     ctx.save();
     ctx.font = `800 ${Math.round(size * u)}px ${HAND}`;
     ctx.textBaseline = "middle";
@@ -164,7 +164,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.fillText(text, left, Y(y));
     ctx.restore();
     if (p < 1) tip = { pt: [left + w * p, Y(y)], color: INK[tone] };
-    return w;
+    return [left, w];
   }
 
   return {
@@ -173,10 +173,10 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.06, y = 0.13, size = 74, at = 0 } = o;
-      const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
+      const [left = 0, w] = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w) return;
       const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
-      ink(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.72 * u], -0.01, 12), {
+      ink(curve([left, Y(y) + size * 0.75 * u], [left + w, Y(y) + size * 0.72 * u], -0.01, 12), {
         at: done,
         dur: 0.25,
         width: 6,

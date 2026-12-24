@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, rmdirSync, rmSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
-import { hidden, isEdit, linked, on } from "./holds.ts";
+import { hadIn, isCopy, treeOf } from "./had.ts";
+import { fits, hidden, isEdit, isLibrary, jsons, linked, on } from "./holds.ts";
+import { nameIn, plays } from "./plays.ts";
 import { runSync } from "./steps.ts";
+import { bringShown, threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
 
-/** The sources a change made, each with the id of what it holds. */
+/** The sources a change made, each with the id of what it holds, and the folders made for them, ending in `/`. */
 export type Made = Map<string, string>;
 
 /**
@@ -28,13 +31,7 @@ export function putFiles(
 ): string[] {
   const list = (args: string[]) => must(top, args).split("\0").filter(Boolean);
   const tracked = new Set(list(["ls-files", "-z"]));
-  // Each "<mode> <type> <id>\t<path>".
-  const held = new Map(
-    list(["ls-tree", "-r", "-z", id]).map((l) => {
-      const at = l.indexOf("\t");
-      return [l.slice(at + 1), l.slice(0, at).split(" ")[2] ?? ""];
-    }),
-  );
+  const held = treeOf(top, id);
   const at = (name: string) => on(join(top, name));
   // Where the disk takes two letter cases for one name, a file no version holds by this name
   // can be one it holds by the other.
@@ -60,12 +57,36 @@ export function putFiles(
     (n) => !over(n) && (tracked.has(n) ? held.has(n) || isEdit(n) : !unheld(n)),
   );
   if (!names.length) return links;
-  for (const n of names) if (!isEdit(n) && !at(n)) made.set(n, held.get(n) ?? "");
+  for (const n of names) {
+    if (isEdit(n) || at(n)) continue;
+    made.set(n, held.get(n) ?? "");
+    for (let up = dirname(n); up !== "." && !at(up); up = dirname(up)) made.set(`${up}/`, "");
+  }
   // The names are exact, and too many for a command line.
   const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   const args = ["restore", `--source=${id}`, "--staged", "--worktree", ...from];
   runSync(mustSteps(top, ["--literal-pathspecs", ...args], names.join("\0")));
   return links;
+}
+
+/**
+ * The files on disk in the folder at `top` that `putFiles` would leave in the way of version
+ * `id`'s, since no version holds them (#867): a picture put there by hand, say. Saved first
+ * (`saveNow`'s `also`), nothing's lost when they're replaced. Not one a version can't hold.
+ */
+export function inPlace(
+  top: string,
+  id: string,
+  wants: (name: string) => boolean = () => true,
+): string[] {
+  const over = linked(top);
+  const there = [...treeOf(top, id)].filter(([name, blob]) => {
+    if (isEdit(name) || hidden(name) || !wants(name) || over(name)) return false;
+    return fits(join(top, name)) && idAt(join(top, name)) !== blob;
+  });
+  if (!there.length) return [];
+  const tracked = new Set(must(top, ["ls-files", "-z"]).split("\0"));
+  return there.flatMap(([name]) => (tracked.has(name) ? [] : [name]));
 }
 
 /**
@@ -78,11 +99,13 @@ export function putBack(top: string, made: Made): void {
   try {
     putBackVersion(top);
   } finally {
-    for (const [name, id] of made) {
+    // The longest first, so a folder comes after what's in it.
+    for (const [name, id] of [...made].sort(([a], [b]) => b.length - a.length)) {
       const file = join(top, name);
       try {
         // One written since holds something else, and isn't what was brought.
-        if (idAt(file) === id) rmSync(file);
+        if (name.endsWith("/")) rmdirSync(file);
+        else if (idAt(file) === id) rmSync(file);
       } catch {
         // Never made, or it can't be removed: why the rest failed is what's told.
       }
@@ -118,7 +141,9 @@ function putBackVersion(top: string): void {
  * Puts the project back as it was at version `id`, as a new version, so
  * nothing in between is lost. What's unsaved is saved first; if that fails,
  * nothing is changed. A linked folder is left as it is and the new version's title says so;
- * when nothing else would change, it's refused. Throws only sentences for the user.
+ * when nothing else would change, it's refused. So is going back to a version the project is at
+ * already but for files `asNow` names: no new version's title could say so. Throws only sentences
+ * for the user.
  */
 export function goBack(dir: string, id: string): string {
   checkId(id);
@@ -136,14 +161,21 @@ export function goBack(dir: string, id: string): string {
   const made: Made = new Map();
   let links: string[] = [];
   let went: string | undefined;
+  let now = "";
   try {
     // Going back to a version that was itself a going back names what it went back to once.
-    const title = must(top, ["log", "-1", "--format=%s", id])
+    const [time = "0", ...said] = must(top, ["log", "-1", "--format=%ct%x09%s", id]).split("\t");
+    const title = said
+      .join("\t")
       .trim()
-      .replace(/^(Went back to: )+/, "");
+      .replace(/^(Went back to: )+(.*?)(, with [^,]* as (it is|they are) now)?$/, "$2");
+    const over = inPlace(top, id);
+    if (over.length) saveNow(top, undefined, undefined, over);
     links = putFiles(top, id, made);
     const but = links.length ? `, but not ${named(links)}, linked to another folder` : "";
-    went = saveNow(top, `Went back to: ${title}${but}`);
+    now = asNow(top, id, Number(time));
+    went = saveNow(top, `Went back to: ${title}${but}${now}`);
+    bringFiles(top);
   } catch (error) {
     log(error);
     try {
@@ -156,13 +188,98 @@ export function goBack(dir: string, id: string): string {
     }
     throw new Told("That version couldn't be brought back, so nothing was changed.");
   }
-  if (went || !links.length) return went ?? "Already at that version.";
+  if (went) return went;
+  if (!links.length) {
+    if (now) throw new Told(`Already at that version${now}.`);
+    return "Already at that version.";
+  }
   const what = links.length > 1 ? "are links to other folders" : "is a link to another folder";
   const it =
     links.length > 1 ? "Remove them, or put the real folders" : "Remove it, or put the real folder";
   throw new Told(
     `That version can't be brought back: ${named(links)} ${what}, and mockingbird doesn't write through one. ${it} back in place, then go back again.`,
   );
+}
+
+/**
+ * What to say, now version `id` is back in the folder at `top`, of the files that aren't as they
+ * were in it (#867): those it holds where one no version can hold is in the way, and those its
+ * pages show that it doesn't hold and that changed since it was saved at `time`, too big or from
+ * before versions held them. "" when there are none.
+ */
+function asNow(top: string, id: string, time: number): string {
+  const held = treeOf(top, id);
+  const over = linked(top); // what's behind a link is said by the link
+  const stayed = [...held.keys()].filter((name) => {
+    const path = join(top, name);
+    return !isEdit(name) && !hidden(name) && !over(name) && !!on(path) && !fits(path);
+  });
+  const others = plays(top, jsons(top)).flatMap(({ inside, what, page }) => {
+    const name = nameIn(top, inside);
+    if ((!page && what !== "file") || held.has(name) || hidden(name) || isLibrary(name)) return [];
+    return [name];
+  });
+  const since = changedSince(top, id, time, others);
+  const names = [...new Set([...stayed, ...since].map((name) => basename(name)))];
+  if (!names.length) return "";
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  const list = `${named(names.slice(0, 3))}${more}`;
+  return `, with ${list} as ${names.length > 1 ? "they are" : "it is"} now`;
+}
+
+/**
+ * Of `names`, files in the folder at `top` that version `id` of `time` doesn't hold, those that
+ * changed since. A file's bytes can be older than its coming here, as a copy keeps the time it
+ * had, so when it came counts too. That time moves with a new permission as well: a file that
+ * still holds what the first version to have it did hasn't changed since that one, and nor has
+ * the copy a thread was given. One git run however many there are.
+ */
+function changedSince(top: string, id: string, time: number, names: string[]): string[] {
+  // A second over: a version's time is in whole ones.
+  const after = (at: number, than: number) => at > (than + 1) * 1000;
+  const newer = names.flatMap((name) => {
+    const s = on(join(top, name));
+    return s?.isFile() && after(Math.max(s.mtimeMs, s.ctimeMs), time) ? [{ name, s }] : [];
+  });
+  if (!newer.length) return [];
+  const [had, first] = [hadIn(top), firstHeld(top, id)];
+  return newer.flatMap(({ name, s }) => {
+    const was = first.get(name);
+    const same = !!was && was.id === idAt(join(top, name));
+    const counts = (at: number) => after(at, time) && !(same && after(at, was.time));
+    const changed = counts(s.mtimeMs) || (counts(s.ctimeMs) && !isCopy(top, had, name));
+    return changed ? [name] : [];
+  });
+}
+
+/** Each file a version after `id` was the first to hold: when that was, and git's id of what it held. */
+function firstHeld(top: string, id: string): Map<string, { time: number; id: string }> {
+  const how = ["--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=A"];
+  const out = must(top, ["log", "--reverse", "--format=%ct", ...how, `${id}..HEAD`]);
+  const first = new Map<string, { time: number; id: string }>();
+  // A version's time, then ":<modes> <no id> <its id> A" and a name for each file it added.
+  const tokens = out.split("\0").map((t) => t.replace(/^\n/, ""));
+  let time = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i] ?? "";
+    if (!t.startsWith(":")) {
+      if (t) time = Number(t);
+      continue;
+    }
+    const name = tokens[++i] ?? "";
+    if (!first.has(name)) first.set(name, { time, id: t.split(" ")[3] ?? "" });
+  }
+  return first;
+}
+
+/** Gives the thread at `top` the project's files that the pages of the version it went back to show and it hasn't got (#867). */
+function bringFiles(top: string): void {
+  try {
+    const main = threadDir(top, "");
+    if (resolve(main) !== resolve(top)) bringShown(main, top, true);
+  } catch (error) {
+    console.error(`mockingbird: going back, its files: ${(error as Error).message}`);
+  }
 }
 
 const named = (links: string[]) => links.map((l) => `"${l}"`).join(" and ");

@@ -8,7 +8,7 @@ import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
 import { frameAt, num, opened, seekClips } from "./camera.ts";
 import { fitted } from "./clip-sound.ts";
 import { renderGraph } from "./graph.ts";
-import { mixGraph, type Sound } from "./mix.ts";
+import { mixGraph, type Sound, soundFiles } from "./mix.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ffmpeg, graphFile } from "./run.ts";
 import type { Clip, Shaped } from "./types.ts";
@@ -208,7 +208,7 @@ export async function copyRender(
     await ffmpeg(
       [
         ...seekClips(path, cut),
-        ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
+        ...soundFiles(sounds),
         ...graphFile(graph, dir, "sound"),
         ...["-map", "[a]", "-c:a", "pcm_f32le", sound],
       ],

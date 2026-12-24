@@ -216,7 +216,7 @@ the local setup the integration tests need.
 | Install (deterministic) | `bun install --frozen-lockfile` | yes |
 | Typecheck, all workspaces | `bun run typecheck` | yes |
 | Lint + format (Biome), file size, import rules | `bun run lint` (`bun run format` to fix) | yes |
-| Unit tests | `bun test` | yes |
+| Unit tests | `bun run test` | yes |
 | Workspace page tests (pinned Chrome, ffmpeg) | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, `web` on macOS and Linux, not yet required |
 | Integration tests (real VAD, whisper-server, ffmpeg) | `bun run test:integration` | no — run locally for any change to `packages/{audio,vad,asr,captions,motion}`, a tool, or an integration test or its setup |
 | Claude Desktop bundle (ffmpeg, no model) | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, `bundle` on Linux and Windows, `web` on macOS after the merge, not yet required |
@@ -226,7 +226,7 @@ the local setup the integration tests need.
 
 A `bun test` run, an integration one too, uses a throwaway `MOCKINGBIRD_HOME`
 (`scripts/test-home.ts`). An integration run links the finished files of the real
-`models/`, `bin/` and `fonts/` into it and nothing else (a half-finished
+`models/` and `bin/` into it, copies those of `fonts/`, and shares nothing else (a half-finished
 `.part` or `.tmp` isn't shared, so a resumed download can't append to a real
 one), so it never opens your real `data.db` or trims your real cache. The
 workspace's projects folder is inside it too (`MOCKINGBIRD_PROJECTS`).

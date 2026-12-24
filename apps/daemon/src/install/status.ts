@@ -6,6 +6,7 @@ import { findChrome } from "./chrome.ts";
 import { ffmpegTooOldAsync } from "./ffmpeg-version.ts";
 import { missingFonts } from "./fonts.ts";
 import { ffmpegMissingAsync, keptProbe } from "./probes.ts";
+import { tilde } from "./tilde.ts";
 import { findWhisperServer, noAnswer, pinnedWhisper, wontStart } from "./whisper.ts";
 
 /**
@@ -107,13 +108,18 @@ export async function installStatus(
 }
 
 /** `mockingbird status`: prints the report; 0 only when transcription can run. */
-export function printStatus(s: Awaited<ReturnType<typeof installStatus>>): number {
+export function printStatus(
+  s: Awaited<ReturnType<typeof installStatus>>,
+  log = (line: string) => console.log(line),
+  home?: string,
+): number {
+  const print = (line: string) => log(tilde(line, home));
   const yes = (ok: boolean, missing: string) => (ok ? "installed" : `missing: ${missing}`);
   // The error names the file it looked for and what to run, e.g. a MOCKINGBIRD_ASR_MODEL that isn't there.
   const asrLine =
     s.transcriptionModel ?? `missing: ${s.transcriptionModelError?.replace(/\n/g, " ")}`;
-  console.log(`transcription model: ${asrLine}`);
-  console.log(`speech detection:    ${yes(s.vadModel, "`mockingbird models pull`")}`);
+  print(`transcription model: ${asrLine}`);
+  print(`speech detection:    ${yes(s.vadModel, "`mockingbird models pull`")}`);
   const getFfmpeg =
     process.platform === "win32"
       ? "`winget install Gyan.FFmpeg`"
@@ -123,22 +129,21 @@ export function printStatus(s: Awaited<ReturnType<typeof installStatus>>): numbe
   const ffmpegLine = s.ffmpegMissing.length
     ? `installed, but built without ${s.ffmpegMissing.join(", ")}: install a full build (${getFfmpeg})`
     : yes(s.ffmpeg, getFfmpeg);
-  console.log(`ffmpeg:              ${ffmpegLine}`);
+  print(`ffmpeg:              ${ffmpegLine}`);
   // A warning only: the exit code doesn't change.
-  if (s.ffmpegTooOld) console.log(`ffmpeg version:      ${s.ffmpegTooOld}`);
+  if (s.ffmpegTooOld) print(`ffmpeg version:      ${s.ffmpegTooOld}`);
   const getWhisper = pinnedWhisper() ? "`mockingbird models pull`" : "`brew install whisper-cpp`";
   const whisperLine = s.whisperServerPending
     ? `installed, but ${s.whisperServerPending}`
     : s.whisperServerError
       ? `installed, but it won't start (${s.whisperServerError}): \`mockingbird doctor\` says how to fix it`
       : yes(s.whisperServer, getWhisper);
-  console.log(`whisper-server:      ${whisperLine}`);
-  console.log(
+  print(`whisper-server:      ${whisperLine}`);
+  print(
     `chrome:              ${yes(s.chrome, `${s.chromeMissing.join(", ")}: \`mockingbird models pull chrome\``)}`,
   );
-  console.log(`dictionary:          ${s.dictionaryWords} words`);
-  if (s.oldPlugin)
-    console.log(`old plugin:          mockingbird-studio is installed: ${s.oldPlugin}`);
+  print(`dictionary:          ${s.dictionaryWords} words`);
+  if (s.oldPlugin) print(`old plugin:          mockingbird-studio is installed: ${s.oldPlugin}`);
   return s.transcriptionModel &&
     s.vadModel &&
     s.ffmpeg &&

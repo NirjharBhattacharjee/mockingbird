@@ -185,12 +185,14 @@ macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 | Install (deterministic) | `bun install --frozen-lockfile` | yes |
 | Typecheck, all workspaces | `bun run typecheck` | yes |
 | Lint + format check (Biome), file size | `bun run lint` (`bun run format` fixes) | yes |
-| Unit tests, all packages | `bun test` | yes |
+| Unit tests, all packages | `bun run test` | yes |
 | Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | in part, see [below](#on-linux-and-windows) |
 | Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, Linux and Windows and, after the merge, macOS (`web`), not yet required |
 | Claude Desktop bundle: `status` and a render through the `.mcpb`, with ffmpeg | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, Linux and Windows (`bundle`) and, after the merge, macOS (`web`), not yet required |
 | Build smoke test | `bun build --compile` | not yet: onnxruntime's library isn't embedded |
 | Go command: format, vet, tests | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
+
+`bun run test` gives each test 20 s; a plain `bun test` keeps Bun's 5 s, which a busy machine can pass.
 
 The page tests need only `ffmpeg` and the pinned Chrome (`mockingbird models
 pull chrome`). The whole of `bun run test:integration` also needs, locally:
@@ -205,8 +207,8 @@ pull chrome`). The whole of `bun run test:integration` also needs, locally:
   quick: fetch it from the same Hugging Face revision as the default model
 
 Every `bun test`, integration runs too, gets a throwaway `MOCKINGBIRD_HOME`; an
-integration run links the finished files of your real `models/`, `bin/` and
-`fonts/` into it (not a half-downloaded `.part` or `.tmp`) and leaves `data.db`,
+integration run links the finished files of your real `models/` and `bin/`
+into it and copies those of `fonts/` (not a half-downloaded `.part` or `.tmp`) and leaves `data.db`,
 the cache, the workspace's projects folder and the rest in the throwaway. Set
 `MOCKINGBIRD_HOME` for an integration run to use a home of your own instead
 (CI does). Run the integration tests for
@@ -214,7 +216,7 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 
 ### On Linux and Windows
 
-`ci.yml` runs typecheck, lint and `bun test` on macOS (`check`), and on Linux
+`ci.yml` runs typecheck, lint and `bun run test` on macOS (`check`), and on Linux
 and Windows (`check-other`). The Go checks run on Linux (`cli`) and Windows
 (`cli-other`). `web` runs the page's Chrome tests on Linux and Windows, and on
 macOS after the merge. A failure in any job fails the run (#928).
@@ -231,7 +233,7 @@ signals skip on Windows, such as:
 A test that needs ffmpeg skips where ffmpeg isn't on the `PATH`.
 
 The integration tests (`MOCKINGBIRD_INTEGRATION=1`: VAD, whisper-server,
-ffmpeg renders, the transcribe CLI) skip in the `bun test` jobs, since they
+ffmpeg renders, the transcribe CLI) skip in the `bun run test` jobs, since they
 need local models. `transcribe-other` runs the whisper-server and transcribe
 CLI ones on Linux and Windows, with base.en, and `edit-windows` runs the
 render, motion and music ones on Windows. `web` and `bundle` run a few more.

@@ -40,6 +40,9 @@ export function presence(t: number, a: number, b = Infinity, fadeIn = 0.45, fade
 export const graphemes = (text: string) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 const SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+/** How much of a line's width is left of the `x` it's aligned on. */
+export const SHIFT = { left: 0, center: 0.5, right: 1 };
+
 /** A letter of a script written from right to left: Arabic, Hebrew and the like. */
 export const RTL =
   /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;

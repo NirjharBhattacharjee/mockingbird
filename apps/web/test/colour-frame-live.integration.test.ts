@@ -65,7 +65,7 @@ const script: Script = function* (turn) {
     ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
     ...["-color_range", "pc", join(footage, "log.mp4")],
   );
-  // Plain bars whose only odd tag is the YUV matrix: BT.601, where the engine reads BT.709.
+  // Plain bars whose only odd tag is the YUV matrix: BT.601, which the engine reads for Rec.709 (#1080).
   ffmpeg(
     ...["-f", "lavfi", "-i", "smptehdbars=size=1920x1080:rate=30:duration=4"],
     ...["-vf", "format=yuv420p", "-colorspace", "smpte170m", "-color_primaries", "bt709"],
@@ -270,9 +270,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour view against t
       await chrome.close();
       await server.stop();
     }
-    // Regression guards, not fixes: 5.90 and 2.81 on this Mac, as on the base. The pinned Chrome
-    // reads both files as the engine does: the full-range one as video range, the BT.601 one as BT.709.
+    // A guard, not a fix: 5.90 on this Mac. The pinned Chrome reads the file as the engine does, as video range.
     expect(diffs.range).toBeLessThan(7);
+    // The pinned Chrome reads BT.709, and the live view turns that into the engine's BT.601: 3.53, or 5.46 left as it is.
     expect(diffs.matrix).toBeLessThan(4);
     // The fix (#639): the pinned Chrome follows a `colr` box, and the live view turns that back.
     expect(diffs.boxed).toBeLessThan(1.5);

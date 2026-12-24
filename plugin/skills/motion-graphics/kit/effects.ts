@@ -196,7 +196,7 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       const { width, parts } = split(text);
-      const before = direction(text) === "rtl";
+      const rtl = direction(text) === "rtl";
       parts.forEach(({ x: px, w: w0, draw }, i) => {
         const start = at + i * stagger;
         const lx = x - width / 2 + px;
@@ -207,9 +207,12 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
           if (mode === "type") {
             draw(lx, y);
             const last = Math.floor((t - at) / stagger) === i;
+            // On the side the next one comes to, or where the line ends.
+            const next = parts[i + 1];
+            const left = next ? next.x < px : rtl;
             if (last && Math.floor(t * 4) % 2 === 0)
               ctx.fillRect(
-                before ? lx - 10 * u : lx + w0 + 4 * u,
+                left ? lx - 10 * u : lx + w0 + 4 * u,
                 y - size * 0.4 * u,
                 6 * u,
                 size * 0.8 * u,

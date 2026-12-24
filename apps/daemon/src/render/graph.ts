@@ -1,7 +1,7 @@
 import type { Cue } from "@mockingbird/captions";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import type { Effect } from "../effects/catalog.ts";
-import { effectFilters, masked, pictureSteps } from "../effects/filters.ts";
+import { effectFilters, masked, overLog, pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { even, ON_TIME, quoted, SQUARE } from "../inspect/probe.ts";
 import { along } from "../inspect/track.ts";
@@ -193,7 +193,7 @@ export function renderGraph(
       const skip = Math.max(0, Math.ceil(start * fps));
       return [
         `${label(i)}split[ak${i}][ae${i}]`,
-        `[ae${i}]trim=start=${num(Math.max(0, start))}:end=${num(end + 1 / fps)},setpts=PTS-${skip / fps}/TB,fps=${fps}[ar${i}]`,
+        `[ae${i}]trim=start=${num(Math.max(0, start))}:end=${num(end + 1 / fps)},setpts=PTS-${skip / fps}/TB,fps=${fps}${overLog(layers, i)}[ar${i}]`,
         ...pictureSteps(layer.effects ?? [], `[ar${i}]`, `[ag${i}]`, ctx, `a${i}`),
         `[ag${i}]tpad=start=${skip}:stop=1,settb=AVTB,setpts=PTS-${0.5 / fps}/TB[ad${i}]`,
         `[ak${i}][ad${i}]overlay=eof_action=pass:${when}${label(i + 1)}`,

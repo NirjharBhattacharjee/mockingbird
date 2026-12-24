@@ -36,6 +36,8 @@ export type History = {
   top?: string;
   /** When `top` was saved, in seconds: footage changed since makes its pictures stale (#635). */
   topTime?: number;
+  /** The edit shows a file no version holds, or names one that isn't there yet, so git can't say when this is out of date (#867). */
+  loose?: true;
   /** How many versions there are, when `list` doesn't hold them all (#568). */
   count?: number;
 };
@@ -105,7 +107,7 @@ export function histories(limit: number, said = state) {
     if (key && was?.key === key) return was.value;
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
-      let k: { keeping: Keeping; inVideo?: string; top?: string; topTime?: number } = {
+      let k: ReturnType<typeof keeping> = {
         keeping: { canKeep: false, current: false },
       };
       try {
@@ -136,8 +138,8 @@ export function histories(limit: number, said = state) {
       const value = read(files.length > 0, { ...main, files });
       // Kept only if git says the same again: then the agent's own engine changed nothing
       // while the answer was read, and it's of the state it's kept under. Not a refusal: what
-      // clears one, a link taken away, git doesn't say.
-      if (!value.keeping.refused && now() === key) {
+      // clears one, a link taken away, git doesn't say, nor when a file no version holds changes.
+      if (!value.keeping.refused && !value.loose && now() === key) {
         kept.set(id, { key, value });
         return value;
       }

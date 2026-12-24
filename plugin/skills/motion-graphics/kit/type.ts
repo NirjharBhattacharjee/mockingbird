@@ -15,6 +15,7 @@ import {
   presence,
   RTL,
   type Run,
+  SHIFT,
   spring,
 } from "./math.ts";
 import { rtlWords } from "./rtl.ts";
@@ -23,13 +24,46 @@ export function type(core: Core, { drop }: Light) {
   const { ctx, t, m, W, H, u, T, font, layer, fade, soften } = core;
   const { counter } = counting(core);
 
-  /** Lay out runs of mixed type on one line; returns pieces with x offsets and the total width. */
-  function layout(line: Line, size: number, color = T.ink, gap = 0) {
+  /** A word of a line, `x` from the line's left end. `draw` puts its own left end at a point. */
+  type Piece = {
+    text: string;
+    font: string;
+    color: string;
+    x: number;
+    w: number;
+    /** The word without punctuation that stands apart from it, and that punctuation; each draws from the piece's `x`. */
+    core?: { x: number; w: number; draw: Piece["draw"] };
+    loose?: Piece["draw"];
+    draw: (x: number, y: number) => void;
+  };
+
+  /**
+   * Lay out runs of mixed type on one line; returns pieces with x offsets, in the order they're
+   * read, and the total width. `way` is which way the line runs, or else its first letter says.
+   */
+  function layout(
+    line: Line,
+    size: number,
+    color = T.ink,
+    gap = 0,
+    way?: "ltr" | "rtl",
+  ): { pieces: Piece[]; width: number; rtl?: boolean } {
     const runs: Run[] = typeof line === "string" ? [{ text: line }] : line;
-    const pieces: { text: string; font: string; color: string; x: number; w: number }[] = [];
+    const face = (r: Run) => font(r.size ?? size, r.weight ?? 800, r.family ?? T.display, r.italic);
+    if (way === "rtl" || runs.some((r) => RTL.test(r.text))) {
+      const set = runs.map((r) => ({ text: r.text.replace(/\s+/g, " "), font: face(r) }));
+      const { words, ...of } = rtlWords(ctx, set, { gap, way });
+      const pieces = words.map(({ run, ...w }) => ({
+        ...w,
+        font: face(runs[run] as Run),
+        color: runs[run]?.color ?? color,
+      }));
+      return { pieces, ...of };
+    }
+    const pieces: Piece[] = [];
     let x = 0;
     for (const r of runs) {
-      const f = font(r.size ?? size, r.weight ?? 800, r.family ?? T.display, r.italic);
+      const f = face(r);
       ctx.font = f;
       const space = ctx.measureText(" ").width + gap;
       for (const word of r.text.split(/(\s+)/)) {
@@ -39,7 +73,8 @@ export function type(core: Core, { drop }: Light) {
           continue;
         }
         const w = ctx.measureText(word).width;
-        pieces.push({ text: word, font: f, color: r.color ?? color, x, w });
+        const draw = (px: number, y: number) => ctx.fillText(word, px, y);
+        pieces.push({ text: word, font: f, color: r.color ?? color, x, w, draw });
         x += w;
       }
     }
@@ -51,6 +86,8 @@ export function type(core: Core, { drop }: Light) {
    * blur and settling (or slamming down from oversize), then leave the same
    * way. Lines can mix weights, italics and colours: [{ text: "Linear.",
    * weight: 700 }, { text: " At your command.", weight: 400, color: mute }].
+   * A line in Arabic, Hebrew or the like runs from the right. `way` is for
+   * lines that are one text wrapped, which all run the way the text does.
    */
   function title({
     lines,
@@ -60,12 +97,13 @@ export function type(core: Core, { drop }: Light) {
     y = H / 2,
     size = 110,
     leading = 1.08,
-    align = "center" as "center" | "left",
+    align = "center" as "center" | "left" | "right",
     stagger = 0.06,
     style = "rise" as "rise" | "slam" | "blur",
     glow = false,
     gradient = false,
     maxWidth = W * 0.88,
+    way,
   }: {
     lines: Line[];
     at: number;
@@ -74,15 +112,16 @@ export function type(core: Core, { drop }: Light) {
     y?: number;
     size?: number;
     leading?: number;
-    align?: "center" | "left";
+    align?: "center" | "left" | "right";
     stagger?: number;
     style?: "rise" | "slam" | "blur";
     glow?: boolean;
     gradient?: boolean;
     maxWidth?: number;
+    way?: "ltr" | "rtl";
   }) {
     if (t < at) return;
-    const laid = lines.map((l) => layout(l, size));
+    const laid = lines.map((l) => layout(l, size, T.ink, 0, way));
     const total = laid.reduce((a, l) => a + l.pieces.length, 0);
     // The last word leaves (total - 1) staggers after the first, and takes 0.4 s.
     if (t > out + (total - 1) * stagger * 0.5 + 0.45) return;
@@ -95,7 +134,9 @@ export function type(core: Core, { drop }: Light) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       laid.forEach((l, li) => {
-        const left = align === "center" ? x - (l.width * fit) / 2 : x;
+        // Beside each other the lines share a left edge, or a right one where they start there.
+        const edge = l.rtl ? x + (widest - l.width) * fit : x;
+        const left = align === "left" ? edge : x - l.width * fit * SHIFT[align];
         for (const p of l.pieces) {
           const i = n++;
           const pin = expo((t - at - i * stagger) / 0.55);
@@ -118,7 +159,7 @@ export function type(core: Core, { drop }: Light) {
             const soft = clamp(blur / (6 * u));
             if (soft > 0) {
               // soften opens a layer under this one's fade, so it takes `soft` alone.
-              soften(() => ctx.fillText(p.text, -p.w / 2, 0), p.color, blur, soft);
+              soften(() => p.draw(-p.w / 2, 0), p.color, blur, soft);
               fade(clamp(vis) * (1 - soft));
             }
             if (glow) {
@@ -138,7 +179,7 @@ export function type(core: Core, { drop }: Light) {
               g.addColorStop(1, T.accent);
               ctx.fillStyle = g;
             } else ctx.fillStyle = p.color;
-            ctx.fillText(p.text, -p.w / 2, 0);
+            p.draw(-p.w / 2, 0);
           });
         }
       });
@@ -154,7 +195,7 @@ export function type(core: Core, { drop }: Light) {
     y,
     size = 30,
     color = T.accent,
-    align = "center" as "center" | "left",
+    align = "center" as "center" | "left" | "right",
   }: {
     text: string;
     at: number;
@@ -163,18 +204,18 @@ export function type(core: Core, { drop }: Light) {
     y: number;
     size?: number;
     color?: string;
-    align?: "center" | "left";
+    align?: "center" | "left" | "right";
   }) {
     const a = presence(t, at, out, 0.5, 0.3);
     if (!a) return;
     layer(() => {
       ctx.font = font(size, 600, T.mono);
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = color;
       if (RTL.test(text)) {
         // Spacing its letters would break the joins, so the words come on whole, in reading order.
         const { width, words } = rtlWords(ctx, text.toUpperCase());
-        const left = align === "center" ? x - width / 2 : x;
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = color;
+        const left = x - width * SHIFT[align];
         fade(a);
         const shown = Math.ceil(words.length * clamp((t - at) / 0.35));
         for (const w of words.slice(0, shown)) w.draw(left + w.x, y);
@@ -183,9 +224,7 @@ export function type(core: Core, { drop }: Light) {
       const track = size * u * 0.28;
       const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
-      let cx = align === "center" ? x - width / 2 : x;
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = color;
+      let cx = x - width * SHIFT[align];
       // Letters type on left to right.
       const shown = Math.ceil(chars.length * clamp((t - at) / 0.35));
       chars.slice(0, shown).forEach((c) => {
@@ -272,12 +311,9 @@ export function type(core: Core, { drop }: Light) {
     const now = lit(cue);
     const prev = i > g ? lit(cues[i - 1] as { text: string }) : now;
     const slide = expo((t - cue.start) / 0.14);
-    const box = (k: number) => {
-      const p = l.pieces[k] ?? l.pieces[0];
-      return p ? { x: p.x, w: p.w } : { x: 0, w: 0 };
-    };
-    const a = box(prev);
-    const b = box(now);
+    const piece = (k: number) => l.pieces[k] ?? l.pieces[0];
+    const box = (k: number) => piece(k)?.core ?? piece(k) ?? { x: 0, w: 0 };
+    const [a, b] = [box(prev), box(now)];
     const pill = { x: lerp(a.x, b.x, slide), w: lerp(a.w, b.w, slide) };
     const enter = expo((t - groupStart) / 0.22);
     layer(() => {
@@ -298,11 +334,13 @@ export function type(core: Core, { drop }: Light) {
       ctx.textBaseline = "middle";
       l.pieces.forEach((p, k) => {
         ctx.font = p.font;
-        const on = k === now;
-        if (on) ctx.shadowColor = "transparent";
-        else ctx.shadowColor = "rgba(0,0,0,0.55)";
-        ctx.fillStyle = on ? T.onAccent : T.ink;
-        ctx.fillText(p.text, p.x, 2 * u);
+        const ink = (on: boolean, draw?: Piece["draw"]) => {
+          ctx.shadowColor = on ? "transparent" : "rgba(0,0,0,0.55)";
+          ctx.fillStyle = on ? T.onAccent : T.ink;
+          draw?.(p.x, 2 * u);
+        };
+        if (k === now) ink(false, p.loose);
+        ink(k === now, (k === now && p.core?.draw) || p.draw);
       });
     });
   }
