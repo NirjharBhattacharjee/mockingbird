@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -46,7 +47,11 @@ const SCOPES = {
 type Servers = { [scope in keyof typeof SCOPES]?: string[] };
 
 /** A stand-in for `claude mcp`, which never runs: its mockingbird entries by scope, none of which connects. */
-function claudeCode(h: string, servers: Servers, has: { plugin?: boolean; env?: boolean } = {}) {
+function claudeCode(
+  h: string,
+  servers: Servers,
+  has: { plugin?: boolean; env?: boolean; status?: string; full?: boolean } = {},
+) {
   const empty = mkdtempSync(join(tmpdir(), "mb-agents-"));
   const run = (argv: string[]) => {
     expect(argv.slice(0, 2)).toEqual(["claude", "mcp"]);
@@ -54,7 +59,8 @@ function claudeCode(h: string, servers: Servers, has: { plugin?: boolean; env?: 
     const entry = scope && servers[scope];
     const asked = argv[4] as keyof Servers;
     if (argv[2] === "list") {
-      const own = entry ? `mockingbird: ${entry.join(" ")} - ✘ Failed to connect\n` : "";
+      const status = has.status ?? "✘ Failed to connect";
+      const own = entry ? `mockingbird: ${entry.join(" ")} - ${status}\n` : "";
       const plugin = "plugin:mockingbird:mockingbird: /p/launch - ✘ Failed to connect\n";
       return { code: 0, out: `${has.plugin ? plugin : ""}${own}` };
     }
@@ -69,6 +75,7 @@ function claudeCode(h: string, servers: Servers, has: { plugin?: boolean; env?: 
       return { code: 0, out: "" };
     }
     if (servers[asked]) return { code: 1, out: "already exists in user config" };
+    if (has.full) return { code: 1, out: "disk full" };
     servers[asked] = argv.slice(argv.indexOf("--") + 1);
     return { code: 0, out: "" };
   };
@@ -222,17 +229,31 @@ describe("agents", () => {
     const crlf = (s: string) => s.replaceAll("\n", "\r\n");
     for (const eol of [(s: string) => s, crlf]) {
       for (const old of ["'/gone/mockingbird'", '"/gone/a \\"b\\" mockingbird"']) {
-        writeFileSync(file, eol(config(old, '[\n  "x", # a ] here\n  "y",\n]')));
+        const args = '[\n  "mcp", # a ] here\n]';
+        writeFileSync(file, eol(config(old, args)));
         expect(codex()?.registered).toBe(false);
         const first = codex();
         first?.register();
-        const want = eol(config(JSON.stringify(mb), '["mcp"]'));
+        const want = eol(config(JSON.stringify(mb), args));
         expect(readFileSync(file, "utf8")).toBe(want);
         expect(codex()?.registered).toBe(true);
         first?.register();
         expect(readFileSync(file, "utf8")).toBe(want);
       }
     }
+    // Arguments over several lines, when they do change.
+    const shim = `${mb}.cmd`;
+    writeFileSync(shim, "");
+    writeFileSync(file, config('"/gone/mb"', '[\n  "mcp", # a ] here\n]'));
+    const h = join(file, "../..");
+    for (const a of agents(shim, { home: h, which: none })) if (a.name === "Codex") a.register();
+    expect(readFileSync(file, "utf8")).toBe(config('"cmd"', JSON.stringify(["/c", shim, "mcp"])));
+    // Its own arguments: left alone, with what to change.
+    writeFileSync(file, config('"/gone/mb"', '["x", "y"]'));
+    expect(() => codex()?.register()).toThrow(
+      `Make it run ${JSON.stringify(mb)} with args ["x","y"].`,
+    );
+    expect(readFileSync(file, "utf8")).toBe(config('"/gone/mb"', '["x", "y"]'));
     // A table with no command yet, and nothing after its name.
     writeFileSync(file, "[mcp_servers.mockingbird]");
     codex()?.register();
@@ -363,5 +384,93 @@ describe("agents", () => {
     const env = claudeCode(h, { user: gone }, { env: true });
     expect(() => env.agent().register()).toThrow("environment settings");
     expect(env.servers).toEqual({ user: gone });
+  });
+
+  test("a program that has gone is noticed in a folder Claude Code doesn't trust", () => {
+    const h = home();
+    for (const status of [
+      "⏸ Not checked (folder not trusted; run `claude` here)",
+      "⏸ Pending approval (run `claude` to approve)",
+    ]) {
+      const at = (path: string) => claudeCode(h, { user: [path, "mcp"] }, { status }).agent();
+      expect([status, at("/gone/mockingbird").registered]).toEqual([status, false]);
+      expect([status, at(mbAt(h)).registered]).toEqual([status, true]);
+    }
+  });
+
+  test("a server reached by URL is the user's own: it counts, and stays as it is", () => {
+    const h = home();
+    const vscode = "Library/Application Support/Code/User/mcp.json";
+    const headers = { Authorization: "Bearer made-up" };
+    for (const [name, file, key, entry] of [
+      ["Cursor", ".cursor/mcp.json", "mcpServers", { url: "http://box:1/mcp", headers }],
+      ["VS Code", vscode, "servers", { type: "http", url: "http://box:1/mcp", headers }],
+      ["Gemini CLI", ".gemini/settings.json", "mcpServers", { httpUrl: "http://box:1/mcp" }],
+    ] as const) {
+      const text = JSON.stringify({ [key]: { mockingbird: entry } });
+      writeFileSync(join(h, file), text);
+      const agent = agents(mbAt(h), { home: h, which: none }).find((a) => a.name === name);
+      expect([name, agent?.registered]).toEqual([name, true]);
+      agent?.register();
+      expect(readFileSync(join(h, file), "utf8")).toBe(text);
+    }
+  });
+
+  test("an entry with arguments of the user's own is left alone, with what to change", () => {
+    const h = home();
+    const shim = join(h, "mockingbird.cmd");
+    const file = join(h, ".cursor", "mcp.json");
+    const cases = [
+      [mbAt(h), { command: "/gone/mb", args: ["mcp", "--verbose"] }, ["mcp", "--verbose"]],
+      [shim, { command: shim, args: ["mcp", "--verbose"] }, ["/c", shim, "mcp", "--verbose"]],
+      [mbAt(h), { command: "cmd", args: ["/c", "C:\\gone.cmd", "mcp", "-v"] }, ["mcp", "-v"]],
+    ] as const;
+    for (const [mb, entry, args] of cases) {
+      const text = JSON.stringify({ mcpServers: { mockingbird: entry } });
+      writeFileSync(file, text);
+      const cursor = agents(mb, { home: h, which: none }).find((a) => a.name === "Cursor");
+      expect(cursor?.registered).toBe(false);
+      expect(() => cursor?.register()).toThrow(`with args ${JSON.stringify(args)}.`);
+      expect(readFileSync(file, "utf8")).toBe(text);
+    }
+    for (const user of [
+      ["/gone/mockingbird", "mcp", "--verbose"],
+      ["cmd", "/c", "C:\\gone away\\mockingbird.cmd", "mcp", "--verbose"],
+    ]) {
+      const claude = claudeCode(h, { user });
+      expect(claude.agent().registered).toBe(false);
+      expect(() => claude.agent().register()).toThrow("arguments of your own (mcp --verbose)");
+      expect(claude.servers).toEqual({ user });
+    }
+  });
+
+  test("when Claude Code's old entry is gone and the new one fails, it says what to run", () => {
+    const h = home();
+    const claude = claudeCode(h, { user: ["/gone/mockingbird", "mcp"] }, { full: true });
+    expect(() => claude.agent().register()).toThrow(
+      "disk full. To add it yourself, run: claude mcp add --scope user mockingbird -- ",
+    );
+  });
+
+  test("a config that links to a file that isn't there yet stays a link", () => {
+    const h = home();
+    mkdirSync(join(h, "dotfiles"));
+    const link = join(h, ".cursor", "mcp.json");
+    symlinkSync("../dotfiles/step.json", link);
+    symlinkSync("cursor.json", join(h, "dotfiles", "step.json"));
+    const cursor = agents("mb", { home: h, which: none }).find((a) => a.name === "Cursor");
+    cursor?.register();
+    expect(readlinkSync(link)).toBe("../dotfiles/step.json");
+    const real = readFileSync(join(h, "dotfiles", "cursor.json"), "utf8");
+    expect(JSON.parse(real).mcpServers.mockingbird.command).toBe("mb");
+  });
+
+  test("a byte order mark is named as why a config was left alone", () => {
+    const h = home();
+    const file = join(h, ".cursor", "mcp.json");
+    writeFileSync(file, '\uFEFF{"mcpServers":{}}');
+    const cursor = agents("mb", { home: h, which: none }).find((a) => a.name === "Cursor");
+    expect(() => cursor?.register()).toThrow("starts with a byte order mark (BOM), so it was left");
+    expect(readFileSync(file, "utf8")).toBe('\uFEFF{"mcpServers":{}}');
   });
 });

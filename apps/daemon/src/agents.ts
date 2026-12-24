@@ -7,15 +7,17 @@
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { codexEntry, isTable, setCodex, setJson, type Table } from "./agent-configs.ts";
 
 export type Agent = {
@@ -34,6 +36,18 @@ export type AgentDeps = {
 };
 type Run = (argv: string[]) => { code: number; out: string };
 
+/** Where a config is really kept: what a link points at, even when that isn't there yet. */
+function targetOf(file: string): string {
+  if (existsSync(file)) return realpathSync(file);
+  let at = file;
+  for (let n = 0; lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink(); n++) {
+    if (n === 40) throw new Error(`${file} is a link that goes round in a circle.`);
+    const dir = dirname(at);
+    at = resolve(existsSync(dir) ? realpathSync(dir) : dir, readlinkSync(at));
+  }
+  return at;
+}
+
 /**
  * Written beside it and renamed over it, so a write cut short never leaves
  * half a config. A symlinked config (say, from a dotfiles folder) is written
@@ -41,7 +55,7 @@ type Run = (argv: string[]) => { code: number; out: string };
  * may hold the user's keys.
  */
 function replace(file: string, text: string) {
-  const target = existsSync(file) ? realpathSync(file) : file;
+  const target = targetOf(file);
   const mode = existsSync(target) ? statSync(target).mode & 0o777 : 0o644;
   mkdirSync(dirname(target), { recursive: true });
   // This process's own name: two setups at once can't trip on each other's file.
@@ -73,18 +87,50 @@ type Which = (name: string) => string | null;
 const programThere = (program: string, which: Which) =>
   /[\\/]/.test(program) ? existsSync(program) : !!which(program);
 
-/** Whether a config entry runs a mockingbird that's there. One that runs a .cmd directly doesn't count, so setup repairs it. */
-function runsMockingbird(entry: unknown, which: Which): boolean {
-  const { command, args } = (entry ?? {}) as { command?: unknown; args?: unknown };
+/** The program a config entry runs, and what it's given: through `cmd /c`, the ones after that. */
+function runs(entry: unknown) {
+  const { command, args } = (isTable(entry) ? entry : {}) as { command?: unknown; args?: unknown };
+  const given: unknown[] = Array.isArray(args) ? args : args === undefined ? [] : [args];
   const viaCmd =
     typeof command === "string" &&
     /^cmd(\.exe)?$/i.test(command) &&
-    Array.isArray(args) &&
-    String(args[0]).toLowerCase() === "/c";
-  const target = viaCmd ? (args as unknown[])[1] : command;
-  if (typeof target !== "string" || (!viaCmd && /\.cmd$/i.test(target))) return false;
-  return programThere(target, which);
+    String(given[0]).toLowerCase() === "/c";
+  return viaCmd
+    ? { viaCmd, program: given[1], args: given.slice(2) }
+    : { viaCmd, program: command, args: given };
 }
+
+/**
+ * Whether a config entry reaches a mockingbird that's there. One that runs a
+ * .cmd directly doesn't count, so setup repairs it. A server the user reaches
+ * by URL (`httpUrl` in Gemini CLI) runs no program here, so none can have gone.
+ */
+function works(entry: unknown, which: Which): boolean {
+  if (isTable(entry) && [entry.url, entry.httpUrl].some((u) => typeof u === "string")) return true;
+  const { viaCmd, program } = runs(entry);
+  if (typeof program !== "string" || (!viaCmd && /\.cmd$/i.test(program))) return false;
+  return programThere(program, which);
+}
+
+/** The arguments setup writes, or none: a repair loses nothing of the user's. */
+const plainArgs = (args: unknown[]) => !args.length || Bun.deepEquals(args, ["mcp"]);
+
+/** Refuses to repair an entry with arguments of the user's own, saying what to change. */
+function checkArgs(old: unknown, entry: Table, where: string) {
+  const { program, args } = runs(old);
+  if (plainArgs(args)) return;
+  const want = JSON.stringify([...(entry.args as string[]).slice(0, -1), ...args]);
+  throw new Error(
+    `${where}: its mockingbird entry runs ${program}, which can't be started, with arguments of your own, ` +
+      `so it was left alone. Make it run ${JSON.stringify(entry.command)} with args ${want}.`,
+  );
+}
+
+/** Why a config couldn't be read: a byte order mark can't be seen in an editor, so it's named. */
+const unread = (file: string, why: string) =>
+  readFileSync(file).subarray(0, 3).toString("hex") === "efbbbf"
+    ? "starts with a byte order mark (BOM)"
+    : why;
 
 /** A config's text, "" when there's none. One that isn't UTF-8 throws: writing it back would change it. */
 const readText = (file: string) =>
@@ -105,13 +151,15 @@ function jsonConfig(name: string, file: string, key: string, entry: Table, which
       return { text, old: servers.mockingbird };
     } catch {
       const by = JSON.stringify({ [key]: { mockingbird: entry } });
-      throw new Error(`${file} isn't plain JSON, so it was left alone. Add this to it: ${by}`);
+      throw new Error(
+        `${file} ${unread(file, "isn't plain JSON")}, so it was left alone. Add this to it: ${by}`,
+      );
     }
   };
   // An entry whose command has gone (moved, or uninstalled) doesn't count, so setup repairs it.
   let registered = false;
   try {
-    registered = runsMockingbird(read().old, which);
+    registered = works(read().old, which);
   } catch {}
   return {
     name,
@@ -119,16 +167,15 @@ function jsonConfig(name: string, file: string, key: string, entry: Table, which
     registered,
     register: () => {
       const { text, old } = read();
-      if (runsMockingbird(old, which)) return;
-      // The user's own settings in the entry (env, say) stay, unless it was another kind of server.
-      const after =
-        isTable(old) && !("url" in old)
-          ? Object.entries(entry).reduce(
-              (t, [k, v]) =>
-                Bun.deepEquals(old[k], v) ? t : setJson(t, [key, "mockingbird", k], v),
-              text,
-            )
-          : setJson(text, [key, "mockingbird"], entry);
+      if (works(old, which)) return;
+      checkArgs(old, entry, file);
+      // The user's own settings in the entry (env, say) stay.
+      const after = isTable(old)
+        ? Object.entries(entry).reduce(
+            (t, [k, v]) => (Bun.deepEquals(old[k], v) ? t : setJson(t, [key, "mockingbird", k], v)),
+            text,
+          )
+        : setJson(text, [key, "mockingbird"], entry);
       replace(file, after);
     },
   };
@@ -142,16 +189,15 @@ function codexConfig(file: string, entry: Table, which: Which): Agent {
       const text = readText(file);
       return { text, old: codexEntry(text) };
     } catch {
-      throw new Error(`${file} can't be read as TOML, so it was left alone. ${by}`);
+      throw new Error(
+        `${file} ${unread(file, "can't be read as TOML")}, so it was left alone. ${by}`,
+      );
     }
   };
-  // A server the user reaches by URL runs no program here, so there's nothing to have gone.
-  const works = (old: unknown) =>
-    (isTable(old) && typeof old.url === "string") || runsMockingbird(old, which);
   // An unreadable config shows as not having mockingbird; register() then says why.
   let registered = false;
   try {
-    registered = works(read().old);
+    registered = works(read().old, which);
   } catch {}
   return {
     name: "Codex",
@@ -159,7 +205,8 @@ function codexConfig(file: string, entry: Table, which: Which): Agent {
     registered,
     register: () => {
       const { text, old } = read();
-      if (works(old)) return;
+      if (works(old, which)) return;
+      checkArgs(old, entry, file);
       const after = setCodex(text, entry);
       if (after === undefined) {
         throw new Error(
@@ -181,15 +228,13 @@ function claudeCode(stdio: { command: string; args: string[] }, which: Which, ru
     const command = field("Command");
     if (!command) return;
     // `cmd /c <path> mcp` on Windows; the path can hold spaces.
-    const program = /^cmd(\.exe)?$/i.test(command)
-      ? field("Args")
-          .replace(/^\/c\s+/i, "")
-          .replace(/\s+mcp$/, "")
-          .replace(/^"(.*)"$/, "$1")
-      : command;
+    const viaCmd = /^cmd(\.exe)?$/i.test(command);
+    const [, path = "", rest = ""] =
+      (viaCmd && field("Args").match(/^\/c\s+"?(.*\.(?:cmd|bat|exe)|\S+?)"?(?:\s+(.*))?$/i)) || [];
     return {
       command,
-      there: programThere(program, which),
+      args: viaCmd ? rest : field("Args"),
+      there: programThere(viaCmd ? path : command, which),
       scope: field("Scope").split(" ")[0]?.toLowerCase(),
       env: /^ *Environment:/m.test(out),
     };
@@ -198,9 +243,14 @@ function claudeCode(stdio: { command: string; args: string[] }, which: Which, ru
   const { out } = run(["claude", "mcp", "list"]);
   const own = out.match(/^mockingbird:.*$/m)?.[0];
   let registered = !!own || /^plugin:[^\s:]+:mockingbird:/m.test(out);
-  // A failed connection can pass, so it only counts against an entry whose program has gone. A
-  // plugin's entry is the plugin's to fix.
-  if (own?.includes("Failed to connect") && !/^plugin:[^\s:]+:mockingbird:/m.test(out)) {
+  // Not connected can be a failure that passes, a folder that isn't trusted, or a server waiting
+  // for approval, so it only counts against an entry whose program has gone. A plugin's entry is
+  // the plugin's to fix.
+  if (
+    own &&
+    !/\bConnected\b/.test(own.split(" - ").at(-1) ?? "") &&
+    !/^plugin:[^\s:]+:mockingbird:/m.test(out)
+  ) {
     const entry = get();
     if (entry && own.startsWith(`mockingbird: ${entry.command}`)) registered = entry.there;
   }
@@ -216,22 +266,31 @@ function claudeCode(stdio: { command: string; args: string[] }, which: Which, ru
         if (entry.there) return;
         const { scope } = entry;
         // Removing it would lose settings `get` may not show in full, and .mcp.json is shared.
-        if (entry.env || (scope !== "user" && scope !== "local")) {
-          const why = entry.env
-            ? "It has environment settings"
-            : scope === "project"
-              ? "It's in this folder's .mcp.json, which others may share"
-              : "It isn't one of your own";
+        const own = entry.args && entry.args !== "mcp" ? entry.args : undefined;
+        if (own || entry.env || (scope !== "user" && scope !== "local")) {
+          const why = own
+            ? `It has arguments of your own (${own})`
+            : entry.env
+              ? "It has environment settings"
+              : scope === "project"
+                ? "It's in this folder's .mcp.json, which others may share"
+                : "It isn't one of your own";
           throw new Error(
             `its mockingbird entry runs ${entry.command}, which is gone. ${why}, so it was left alone. ` +
-              `Make it run ${JSON.stringify(stdio.command)} with args ${JSON.stringify(stdio.args)}.`,
+              `Make it run ${JSON.stringify(stdio.command)} with args ${JSON.stringify(stdio.args)}${own ? ", and yours" : ""}.`,
           );
         }
         const r = run(["claude", "mcp", "remove", "--scope", scope, "mockingbird"]);
         if (r.code !== 0) throw new Error(`claude mcp remove failed: ${r.out.trim()}`);
       }
       const r = run(add);
-      if (r.code !== 0) throw new Error(`claude mcp add failed: ${r.out.trim()}`);
+      if (r.code !== 0) {
+        // An old entry may be gone by now, so say how to put the new one in.
+        const typed = add.map((a) => (/^[\w./:-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");
+        throw new Error(
+          `claude mcp add failed: ${r.out.trim()}. To add it yourself, run: ${typed}`,
+        );
+      }
     },
   };
 }
