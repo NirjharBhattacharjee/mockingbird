@@ -84,6 +84,7 @@ export async function see(shot: Shot, faces?: FaceFinder): Promise<Seen | undefi
     width: Math.max(2, even((w * FACE_SIDE) / Math.max(w, h) / (frames > FULL ? 2 : 1))),
     // Decoded as the render decodes it: Apple Log is BT.2020 (gradeFilter).
     decode: inputDecode(shot.base.input),
+    asLog: shot.base.input !== "rec709",
     // Not to follow somebody: a keyframe can be seconds from where they are.
     keys: !shot.follow && span / frames > APART,
     watch: true,
@@ -124,7 +125,7 @@ async function steady({ path, base, from = 0, to }: Shot, cuts: number[]): Promi
     const s = await samples(path, {
       // From early enough to have a frame before the cut at 10 a second.
       ...{ from: Math.max(from, c - 0.2), to: Math.min(to ?? Infinity, c + FLASH) },
-      ...{ frames: 8, width: 16, decode: inputDecode(base.input) },
+      ...{ frames: 8, width: 16, decode: inputDecode(base.input), asLog: base.input !== "rec709" },
     });
     if (apart(shrunk(s, 0), shrunk(s, s.shots.length - 1)) < SAME) back = c + FLASH;
     else out.push(c);
@@ -201,6 +202,7 @@ export async function patch(
     ...{ from: at, to: at + 0.04, frames: 1, width: 16 },
     crop: { filter: [crop?.filter, here].filter(Boolean).join(","), size: "16x16" },
     decode: inputDecode(base.input),
+    asLog: base.input !== "rec709",
   });
   return s.rgb;
 }

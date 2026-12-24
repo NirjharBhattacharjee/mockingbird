@@ -78,7 +78,10 @@ export const inspectTools: [
       };
       const report = await scopes(file, info.size, { from, to, every, sdr, targets: !!a.targets });
       const [detail, images] = [!!a.detail, !!a.images];
-      const more = await extras(file, { from, to, every, grade, sdr, reference, detail, images });
+      const asLog = g?.ok && g.grade.input !== "rec709";
+      const more = await extras(file, {
+        ...{ from, to, every, grade, asLog, sdr, reference, detail, images },
+      });
       return [report, ...more].join("\n\n");
     },
   },

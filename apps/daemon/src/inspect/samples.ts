@@ -8,6 +8,7 @@
 import type { Samples } from "@mockingbird/grade";
 import { spawn } from "@mockingbird/motion/children";
 import { toSdrFor } from "./hdr.ts";
+import { is601, TO_709 } from "./matrix.ts";
 import { even, probe, SQUARE } from "./probe.ts";
 
 export type SampleOptions = {
@@ -23,6 +24,8 @@ export type SampleOptions = {
   filter?: string;
   /** How to read an ungraded picture, as `scale` options (`inputDecode`); a graded one is always BT.709. */
   decode?: string;
+  /** The picture is a camera's log (`decode` or `filter` reads it so), whatever its tag says. */
+  asLog?: boolean;
   /** Cut times in seconds (from `scenes`), to number each frame's shot. */
   cuts?: number[];
   /** Read off the keyframes alone, each frame the nearest one before: for frames far apart in a long stretch. */
@@ -156,6 +159,7 @@ export async function samples(
     crop,
     filter,
     decode = "in_color_matrix=bt709",
+    asLog = false,
     cuts = [],
     keys = false,
     watch = false,
@@ -174,7 +178,9 @@ export async function samples(
   const vf = [
     // From the start of the stretch, not its first keyframe, so each frame's place is known.
     still ? "" : `fps=${1 / step}${skip ? ":start_time=0" : ""}`,
-    toSdrFor(info.transfer) ?? "",
+    // All YUV is read as BT.709 from here, so a BT.601 picture is made BT.709 first, as the
+    // render makes it (#1120).
+    toSdrFor(info.transfer) ?? (is601(info.matrix) && !asLog ? TO_709 : ""),
     crop ? `${SQUARE},${crop.filter}` : "",
     filter ?? "",
     `scale=${width}:${height}:${filter ? "in_color_matrix=bt709" : decode}:flags=area`,
@@ -197,7 +203,7 @@ export async function samples(
   const n = Math.floor(bytes.byteLength / (width * height * 6)) * width * height * 3;
   // A screen recording can go minutes between keyframes.
   if (!n && keys)
-    return samples(path, { from, to, frames, width, crop, filter, decode, cuts, watch });
+    return samples(path, { from, to, frames, width, crop, filter, decode, asLog, cuts, watch });
   if (!n) throw new Error(`No frames in ${path} between ${from} s and ${end} s.`);
   const words = new Uint16Array(bytes, 0, n);
   const rgb = Float32Array.from(words, (v) => v / 65535);
