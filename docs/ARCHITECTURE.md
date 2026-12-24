@@ -402,7 +402,7 @@ on Windows (PowerShell 5.1), from the clone, then `mockingbird status`.
 
 **Production is a release from `main`; staging is the `staging` branch,**
 where open PRs are merged together to be tried for a few days. Rulesets require a pull
-request, squash merges, green `check` and `cli`, and resolved threads on
+request, squash merges, green `check`, `cli` and `dco`, and resolved threads on
 `main`, and let only an admin create a `v*` tag.
 
 ## 15. Roadmap
