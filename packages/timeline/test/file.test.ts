@@ -44,3 +44,18 @@ test("a parent that is a regular file fails naming the project, with no .tmp lef
   expect(message).not.toContain("ENOTDIR");
   expect(readdirSync(dir)).toEqual(["afile"]);
 });
+
+test("a field nothing knows says a newer mockingbird may have made the project, once (#1160)", () => {
+  const dir = temp();
+  const file = join(dir, "project.json");
+  for (const body of [{ soon: 1 }, { words: [{ path: "a.mp4", at: 0, word: "x", soon: 1 }] }]) {
+    writeFileSync(file, JSON.stringify({ version: 1, ...body }));
+    expect(() => load(file)).toThrow(
+      /has no soon; it takes .+\. If a newer mockingbird made this project, update this one/,
+    );
+  }
+  // An op's own typo is not the file's: no such sentence.
+  writeFileSync(file, JSON.stringify({ version: 1 }));
+  expect(() => edit(file, [{ op: "trim", id: "c1", soon: 1 }])).toThrow(/has no soon; it takes/);
+  expect(() => edit(file, [{ op: "trim", id: "c1", soon: 1 }])).not.toThrow(/newer/);
+});

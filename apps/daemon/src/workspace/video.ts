@@ -17,7 +17,7 @@ import type { Drafts } from "./draft.ts";
 import { stillGrade } from "./grade.ts";
 import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
-import { damagedVideos, FOLDER_GONE, readProject, videos } from "./projects.ts";
+import { damagedVideos, FOLDER_GONE, fromNewer, readProject, videos } from "./projects.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 import { colourTags, still } from "./stills.ts";
@@ -194,7 +194,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       ...(replaces && { replaces }),
       ...(against && { against }),
       ...(rendering && { rendering }),
-      ...(damaged.length > 0 && { damaged }),
+      ...(damaged.length > 0 && { damaged, newer: damaged.filter((d) => fromNewer(t.dir, d)) }),
       ...(behind && { unsaved: true as const }),
       ...(running && dirty && { pending: true as const }),
       // Not "no versions yet": the thread isn't new, its files are gone (#568).

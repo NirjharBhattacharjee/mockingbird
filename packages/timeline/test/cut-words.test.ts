@@ -192,7 +192,27 @@ describe("cut_words", () => {
       ["c2", 2.8, 10],
     ]);
     // Half of it isn't a word of the cut.
-    expect(() => apply(p, [{ op: "cut_words", text: "gemini" }], fixed)).toThrow("isn't said");
+    expect(() => apply(p, [{ op: "cut_words", text: "gemini" }], fixed)).toThrow(
+      '"gemini" is part of "Gemini Pro" in c1, which is cut or fixed whole',
+    );
+  });
+
+  test("a quote over a name's edge, or ending inside it, says which name it is part of (#1161)", () => {
+    const word = (w: string, start: number) => ({ word: ` ${w}`, start, end: start + 0.3 });
+    const [cat, puck] = [word("cat", 0.4), word("puck", 0.8)];
+    const name = { word: " Blender", start: 0.4, end: 1.1, parts: [cat, puck] };
+    const heard = () => [word("open", 0), name, word("by", 1.2)];
+    const p = check({ version: 1, clips: [{ id: "c1", path: "a.mp4", from: 0, to: 10 }] });
+    for (const [op, how] of [
+      [{ text: "puck by" }, "runs into"],
+      [{ text: "open cat" }, "runs into"],
+      [{ from: "open", to: "cat" }, "is part of"],
+    ] as const) {
+      expect(() => apply(p, [{ op: "cut_words", ...op }], heard)).toThrow(
+        `${how} "Blender" in c1, which is cut or fixed whole`,
+      );
+    }
+    expect(() => apply(p, [{ op: "cut_words", text: "puck open" }], heard)).toThrow("isn't said");
   });
 
   test("two edges in one long silence keep Whisper's times, not a stretch of the silence (#235)", () => {

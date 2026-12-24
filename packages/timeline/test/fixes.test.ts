@@ -239,3 +239,62 @@ test("relink moves a source and its fixed words together (#608)", () => {
     "ops[0] (relink): nothing in the project names c.mp4",
   );
 });
+
+describe("a phrase the dictionary made one word (#885)", () => {
+  const word = (w: string, start: number) => ({ word: ` ${w}`, start, end: start + 0.3 });
+  const parts = [word("cat", 0.4), word("puck,", 0.8)];
+  const apart = [word("open", 0), ...parts, word("now", 1.2)];
+  const phrase = { word: " Catppuccin,", start: 0.4, end: 1.1, parts };
+  const whole = [word("open", 0), phrase, word("now", 1.2)];
+  const read = (p: Project, list: typeof whole) =>
+    wordList(p, "p.json", () => list)
+      .split("\n")
+      .slice(1)
+      .map((l) => l.split("\t")[3])
+      .join(" ");
+  const edit = (p: Project, list: typeof whole, op: Record<string, unknown>) =>
+    apply(p, [{ op: "fix_word", ...op }], () => list).project;
+
+  test("a fix on the phrase stays on all of it when its entry is gone", () => {
+    const p = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
+    expect(p.words).toEqual([{ path: "a.mp4", at: 0.4, to: 1.1, word: "Blender" }]);
+    expect(read(p, whole)).toBe("open Blender, now");
+    expect(read(p, apart)).toBe("open Blender, now");
+    // Fixed again, it's one fix still; back to what's heard, none, with the entry or without.
+    const again = edit(p, whole, { text: "Blender", word: "Krita" });
+    expect(again.words).toEqual([{ path: "a.mp4", at: 0.4, to: 1.1, word: "Krita" }]);
+    expect(edit(p, whole, { text: "Blender", word: "Catppuccin" }).words).toBeUndefined();
+    expect(edit(p, apart, { text: "Blender", word: "cat puck" }).words).toBeUndefined();
+  });
+
+  test("a fix on one word made before the entry stays on that word", () => {
+    const p = edit(talk(), apart, { text: "cat", word: "bat" });
+    expect(p.words).toEqual([{ path: "a.mp4", at: 0.4, word: "bat" }]);
+    expect(read(p, whole)).toBe("open bat puck, now");
+    expect(edit(p, whole, { text: "bat", word: "cat" }).words).toBeUndefined();
+  });
+
+  test("a longer phrase that takes in a fixed one leaves it as it was fixed", () => {
+    const p = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
+    const longer = { word: " OpenCat", start: 0, end: 1.1, parts: [word("open", 0), ...parts] };
+    expect(read(p, [longer, word("now", 1.2)])).toBe("open Blender, now");
+  });
+
+  test("fixing half of a fixed phrase in a clip cut inside it keeps the phrase's fix where it's whole (#1161)", () => {
+    const base = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
+    const cut = { id: "c9", path: "a.mp4", from: 0, to: 0.8 };
+    const clips = [{ id: "c1", path: "a.mp4", from: 0, to: 10 }, cut];
+    const p = check({ ...base, clips });
+    const said = (op: Record<string, unknown>) => read(edit(p, whole, op), whole);
+    expect(said({ text: "cat", clip: "c9", word: "bat" })).toBe("open Blender, now open bat");
+    expect(said({ text: "cat", clip: "c9", word: "cat" })).toBe("open Blender, now open cat");
+  });
+
+  test("a fix's end is checked, and a change of it alone is a change", () => {
+    const p = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
+    expect(() => check({ ...p, words: [{ path: "a.mp4", at: 1, to: 0.5, word: "x" }] })).toThrow(
+      "words[0].to",
+    );
+    expect(check(structuredClone(p)).words).toEqual(p.words);
+  });
+});

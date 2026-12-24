@@ -5,6 +5,8 @@ import type { ModelChoice } from "../runtime.ts";
 import { addEntries, formatEntry, readDictionary } from "./dictionary.ts";
 import { choiceOf, pathChoiceOf, transcribe } from "./transcribe.ts";
 
+export { noted } from "./notes.ts";
+
 /**
  * transcribe and the dictionary. `project` reads a project's words from the
  * word cache; it lives with the project's edit ops, not here.

@@ -9,7 +9,7 @@ import { matchFiles, Unreadable } from "../colour/match.ts";
 import { userLuts } from "../guide.ts";
 import { gradeOf } from "./grade.ts";
 import { copyNew, library as footage, kindOf } from "./library.ts";
-import { FOLDER_GONE, videos } from "./projects.ts";
+import { FOLDER_GONE, noVideo, videos } from "./projects.ts";
 import { type Context, Refuse, type Runs, sentence } from "./runs.ts";
 import { still } from "./stills.ts";
 
@@ -199,7 +199,7 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
       const dir = folder(t);
       const reference = find(t, b.reference);
       const file = videos(t.dir).find((v) => v.name === b.video)?.file;
-      if (!file) throw new Refuse(400, "That video isn't in this thread. Reload the page.");
+      if (!file) throw new Refuse(400, noVideo(t.dir, b.video));
       const clip = load(file).project.clips.find((c) => c.id === b.clip);
       if (!clip) {
         throw new Refuse(400, "That part of the timeline isn't there any more. Reload the page.");

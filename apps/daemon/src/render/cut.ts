@@ -6,23 +6,24 @@ import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
-import { CLEAR, RGB } from "../effects/clear.ts";
 import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
+import { gradedAs, is601, TO_709, to709 } from "../inspect/matrix.ts";
 import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
+import { read, solidNote } from "./insert.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
-import { framesOf, onCuts, type Placed, place } from "./place.ts";
+import { framesOf, onClips, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
-import { STILL, segmented } from "./segmented.ts";
+import { segmented } from "./segmented.ts";
 import { subjectMasks } from "./subjects.ts";
 import { type Area, BLENDS, type Clip, type Insert, type Shaped, type Text } from "./types.ts";
 
@@ -54,6 +55,8 @@ type Cut = {
   soundOnly?: boolean;
   /** A project's: rendered from cached segments, so an edit renders only what it changed (#165). */
   cache?: boolean;
+  /** Everything over the cut and its sounds are where `onClips` puts them already (#1089). */
+  onFrames?: boolean;
 };
 
 /**
@@ -133,6 +136,7 @@ export async function render(...args: Parameters<typeof renderCut>): Promise<str
   return (
     said +
     duckNote(ducked && (ducked.ducking ?? DUCK)) +
+    (o.soundOnly ? "" : await solidNote(o.inserts)) +
     captionFontWarning(o.captions, o.captionStyle ?? captionStyle(undefined))
   );
 }
@@ -157,6 +161,7 @@ async function renderCut(
     draft = false,
     soundOnly = false,
     cache = false,
+    onFrames = false,
     language,
     progress: whole,
   }: Cut,
@@ -185,12 +190,22 @@ async function renderCut(
   const audio = clips.some((c) => of(c).audio);
   // An HDR source is brought to SDR first, or it comes out flat and grey (#252). The
   // SDR clips beside one are labelled BT.709 to match, or an untagged clip first (or
-  // a segment of only SDR clips) leaves the whole file untagged.
+  // a segment of only SDR clips) leaves the whole file untagged. A BT.601 one is made it.
   const hdr = clips.some((c) => of(c).transfer);
-  const shaped = clips.map((c) => ({
+  // A grade is BT.709, so the clips it's on, beside or under are read as that, or made it (#1080).
+  const graded = [...clips, ...inserts, ...adjust].some((c) => gradedAs(c.effects));
+  const { starts } = timeline(clips);
+  const as709 = (c: Clip, i: number) => {
+    const from = starts[i] as number;
+    const over = adjust.filter((a) => a.from < from + lengthOf(c) && a.to > from);
+    const as = gradedAs(c.effects, ...over.map((a) => a.effects));
+    if (hdr) return is601(of(c).matrix) && as !== "log" ? `${TO_709},${BT709}` : BT709;
+    return graded ? to709(of(c).matrix, as === "tag") : undefined;
+  };
+  const shaped = clips.map((c, i) => ({
     ...c,
     silent: audio && !of(c).audio,
-    sdr: toSdrFor(of(c).transfer) ?? (hdr ? BT709 : undefined),
+    sdr: toSdrFor(of(c).transfer) ?? as709(c, i),
   }));
   // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
   // Said before any mask is made, which can take minutes.
@@ -239,35 +254,21 @@ async function renderCut(
   }
   // On whole frames once, for every kind of render, and what's on a cut with it (#837).
   const cut = place(shaped, rate);
-  const snap = onCuts(cut, rate);
+  const on = onClips(cut, rate, onFrames);
+  const [said, heard] = [on.captions(captions), sounds.map(on.sound)];
   // Clamped once placed, so no cut or caption after it moves; the last frame and silence fill it.
   for (const c of cut) {
     const end = of(c).seconds || Number.POSITIVE_INFINITY;
     c.to = Math.min(c.to, end);
     if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
   }
-  const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
-  // HDR b-roll too: a video insert is probed for its transfer, a still has none. With effects,
-  // either is probed for whether it can be see-through, which they keep (#887).
-  const placed = await Promise.all(
-    laid.map(async (i) => {
-      const still = STILL.test(i.path);
-      if (still && !i.effects?.length) return i;
-      const { transfer, pix } = await probe(i.path, { grid: false });
-      const clear = !!i.effects?.length && CLEAR.test(pix);
-      return {
-        ...i,
-        ...(!still && { sdr: toSdrFor(transfer) }),
-        ...(clear && { clear }),
-        ...(RGB.test(pix) && { rgb: true }),
-      };
-    }),
-  );
+  const [laid, layers, lines] = [inserts.map(on.layer), adjust.map(on.layer), texts.map(on.layer)];
+  const placed = await Promise.all(laid.map((i) => read(i, graded || hdr)));
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);
   const bare =
     !soundOnly &&
-    !captions?.trim() &&
+    !said?.trim() &&
     !texts.length &&
     !split &&
     !draft &&
@@ -281,13 +282,13 @@ async function renderCut(
       size: frameSize,
       fps: rate,
       split,
-      cues: captions?.trim() ? parseSrt(captions.trim()) : [],
+      cues: said?.trim() ? parseSrt(said.trim()) : [],
       captionsY,
       style,
       texts: lines,
       inserts: placed,
       adjust: layers,
-      sounds,
+      sounds: heard,
       out,
       named,
       kind,
@@ -299,12 +300,9 @@ async function renderCut(
     if (made) return made;
   }
   const over = {
-    captions,
+    ...{ captions: said, texts: lines, adjust: layers, sounds: heard },
     captionsY,
     captionStyle: style,
-    texts: lines,
-    adjust: layers,
-    sounds,
     out,
     named,
     kind,
@@ -314,7 +312,7 @@ async function renderCut(
   };
   const look = { audio, size: frameSize, fps: rate, split };
   if (clips.length > CLIPS_PER_PASS) {
-    return await renderBatches(path, cut, look, { ...over, inserts: laid, progress });
+    return await renderBatches(path, cut, look, { ...over, inserts: placed, progress });
   }
   return await onePass(path, cut, { ...over, ...look, inserts: placed, progress, bare, probes });
 }
@@ -339,8 +337,7 @@ async function renderBatches(
     const { seconds } = await probe(joined);
     // Framed and split already; this pass lays everything else over it.
     return await renderCut(joined, [{ from: 0, to: Math.min(seconds, length) }], {
-      ...over,
-      fps: look.fps,
+      ...{ ...over, onFrames: true, fps: look.fps },
       progress: progress && ((f) => progress(0.5 + f / 2)),
     });
   } finally {

@@ -1,5 +1,7 @@
+import { UnknownField } from "@mockingbird/timeline";
+import { gradedAs, TO_709 } from "../inspect/matrix.ts";
 import { type Ctx, DEFAULT_CTX, EFFECTS, type Effect } from "./catalog.ts";
-import { clearSteps, FROM_RGB, laidIn } from "./clear.ts";
+import { clearSteps, FROM_RGB, FROM_SOLID_RGB, laidIn } from "./clear.ts";
 import { checkMask, type Mask, maskSteps } from "./masks.ts";
 
 /** `effects`, checked against the catalog: each one's numbers in range, its files given. */
@@ -50,7 +52,7 @@ export function checkEffects(effects: unknown, what: string): Effect[] {
           ...Object.keys(entry.colors ?? {}),
           ...(entry.kind === "video" && name !== "interpolate" ? ["mask"] : []),
         ].join(", ");
-        throw new Error(`${at}: ${name} has no ${key}; it takes ${known}`);
+        throw new UnknownField(`${at}: ${name} has no ${key}; it takes ${known}`);
       }
       const n = Number(value);
       if (typeof value !== "number" || !Number.isFinite(n) || n < p.min || n > p.max) {
@@ -119,8 +121,32 @@ export function effectFilters(
   return { video: chains.video.join(","), audio: chains.audio.join(",") };
 }
 
+/** The filters effects are made of that take no RGB. */
+const NO_RGB = /(^|,)(eq|unsharp|deshake)=/;
+
+const isGrade = (e?: Effect) => e?.name === "grade";
+
+/** What layer `i` starts with, if it reads by the tag and one before it took the picture for log: that one was laid back in the clip's own matrix. */
+export const overLog = (layers: { effects?: Effect[] }[], i: number) =>
+  gradedAs(layers[i]?.effects) === "tag" &&
+  layers.slice(0, i).some((l) => gradedAs(l.effects) === "log")
+    ? `,${TO_709}`
+    : "";
+
 /** Whether any of `effects` is masked, so the picture needs pictureSteps' graph. */
 export const masked = (effects: Effect[] = []) => effects.some((e) => e.mask);
+
+/**
+ * `mask` for just as long as `picture` lasts. It's drawn for its whole place in the cut, and an
+ * insert's file can end sooner: ffmpeg then held the file's last frame until the mask ended
+ * (#1071). As the picture's transparency the mask ends with it, and comes out as it went in.
+ */
+const lasting = (mask: string, picture: string, to: string, l: (name: string) => string) => [
+  `${mask}tpad=stop=-1:stop_mode=clone,format=gray${l("u")}`,
+  // `scale` lets the picture keep its own format where it's split.
+  `${picture}scale,format=yuva420p${l("v")}`,
+  `${l("v")}${l("u")}alphamerge=repeatlast=0,format=yuva420p,alphaextract,format=gray${to}`,
+];
 
 /**
  * The picture effects from `input` to `output` as graph steps; each masked
@@ -146,18 +172,30 @@ export function pictureSteps(
     at = to;
     chain = [];
   };
+  const all = effects.map((e, n) => built(e, ctx, `${tag}g${n}`));
+  // ffmpeg makes a solid RGB picture YUV for a mask, or a filter that takes no RGB, and in BT.601,
+  // which a grade after it reads as BT.709 (#1080). A plain grade first takes it as it is.
+  const turns = effects.findIndex(
+    (e, n) => e.mask || isGrade(e) || NO_RGB.test(all[n]?.filter ?? ""),
+  );
+  const plain = isGrade(effects[turns]) && !effects[turns]?.mask;
+  const early = turns >= 0 && !plain && effects.slice(turns).some(isGrade);
   effects.forEach((e, n) => {
-    const b = built(e, ctx, `${tag}g${n}`);
+    const b = all[n];
     if (!b?.filter || b.kind !== "video") return;
     const l = (s: string) => `[${tag}${s}${n}]`;
     const was = clear;
     // A clip or a layer has nothing under it to show, so only an insert's is kept.
     clear ||= ctx.clear !== undefined && (e.name === "chromakey" || e.name === "crop");
     // Once, and after a key: chromakey looks for its colour in BT.601.
-    if (was && rgb && e.name !== "chromakey") {
-      chain.push(FROM_RGB);
+    if (rgb && e.name !== "chromakey" && (was || early)) {
+      chain.push(was ? FROM_RGB : FROM_SOLID_RGB);
       rgb = false;
     }
+    // Said again where it's split for a mask: left to itself, ffmpeg takes a BT.601 clip's matrix
+    // for it, from under or beside it. A grade before it leaves an RGB picture BT.709 YUV.
+    const yuv = !rgb || effects.slice(0, n).some(isGrade);
+    if (gradedAs([e]) === "tag" && yuv && e.mask) chain.push(TO_709);
     if (!e.mask) {
       if (!was) {
         chain.push(b.filter);
@@ -171,8 +209,9 @@ export function pictureSteps(
     flush(l("p"));
     if (clear) {
       steps.push(
-        `${at}split${l("k")}${l("e")}`,
-        ...maskSteps(e.mask as Mask, ctx, l("m"), `${tag}q${n}`),
+        `${at}split=3${l("k")}${l("e")}${l("t")}`,
+        ...maskSteps(e.mask as Mask, ctx, l("n"), `${tag}q${n}`),
+        ...lasting(l("n"), l("t"), l("m"), l),
         ...(was
           ? clearSteps(e.name, b.filter, l("e"), l("f"), ctx.width, l)
           : [`${l("e")}${b.filter}${l("f")}`]),
@@ -182,9 +221,10 @@ export function pictureSteps(
       return;
     }
     steps.push(
-      `${at}split${l("k")}${l("e")}`,
+      `${at}split=3${l("k")}${l("e")}${l("t")}`,
       // A letter between tag and index, as l() has: clip 1's effect 10 and clip 11's effect 0 differ.
-      ...maskSteps(e.mask as Mask, ctx, l("m"), `${tag}q${n}`),
+      ...maskSteps(e.mask as Mask, ctx, l("n"), `${tag}q${n}`),
+      ...lasting(l("n"), l("t"), l("m"), l),
       `${l("e")}${b.filter},format=yuva420p${l("f")}`,
       `${l("f")}${l("m")}alphamerge${l("x")}`,
       `${l("k")}${l("x")}overlay=format=auto${l("o")}`,

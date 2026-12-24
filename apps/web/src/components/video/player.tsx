@@ -71,7 +71,7 @@ export function Player(props: {
   // A video swapped or taken away mid-play never sends its pause, so it stops counting as playing here.
   const playingKey = shown && shown.url + shown.name;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the cleanup runs when the video changes.
-  useEffect(() => () => viewer.set({ playing: false }), [playingKey]);
+  useEffect(() => () => viewer.set({ playing: false, rate: 1 }), [playingKey]);
 
   const start = (whole: boolean) => {
     setFull(whole);
@@ -197,6 +197,7 @@ export function Player(props: {
               follow(e.currentTarget);
             }}
             onPause={() => viewer.set({ playing: false })}
+            onRateChange={(e) => viewer.set({ rate: e.currentTarget.playbackRate })}
             onEnded={() => viewer.set({ playing: false })}
             onEmptied={() => viewer.set({ playing: false })}
             onSeeked={(e) => props.onSeeked(e.currentTarget)}
@@ -208,7 +209,7 @@ export function Player(props: {
             controls
             tl={of === props.tl && !shown.stale ? of : undefined}
             time={props.time}
-            framed={props.tl}
+            framed={shown.board ? undefined : props.tl}
             shape={ratio(shape)}
           />
           {/* Over a render older than the timeline, the marks would be of things it doesn't show

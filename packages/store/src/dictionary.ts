@@ -62,7 +62,8 @@ const lettersOf = (text: string) =>
 export function correctionsFor(entries: DictionaryEntry[]): (text: string) => string {
   const fixes = entries.flatMap(({ heard, term }) => {
     if (!heard) return [];
-    const found = escapeForRegex(heard.normalize("NFC"));
+    // Whatever space is between its words, since a run of timed words has its own (#885).
+    const found = escapeForRegex(heard.normalize("NFC")).replace(/\s+/g, "\\s+");
     return [{ term, re: new RegExp(`(?<!${IN_WORD})${found}(?!${IN_WORD})`, "giu") }];
   });
   // NFC, so the same letters typed and transcribed two ways still match.
@@ -101,21 +102,28 @@ export function soundOf(text: string): string {
   );
 }
 
-/** Levenshtein distance, for comparing two sounds. */
-function distance(a: string, b: string): number {
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+/** One row of `distance`'s table, kept between calls: a transcript asks for millions. */
+const row: number[] = [];
+
+/** Levenshtein distance, for comparing two sounds; once it's over `most`, any number over that. */
+function distance(a: string, b: string, most = Number.POSITIVE_INFINITY): number {
+  for (let j = 0; j <= b.length; j++) row[j] = j;
   for (let i = 1; i <= a.length; i++) {
-    const row = [i];
+    const letter = a.charCodeAt(i - 1);
+    let corner = i - 1;
+    let left = i;
+    let least = i;
+    row[0] = i;
     for (let j = 1; j <= b.length; j++) {
-      row[j] = Math.min(
-        (previous[j] ?? 0) + 1,
-        (row[j - 1] ?? 0) + 1,
-        (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
+      const above = row[j] as number;
+      left = Math.min(above + 1, left + 1, corner + (letter === b.charCodeAt(j - 1) ? 0 : 1));
+      corner = above;
+      row[j] = left;
+      if (left < least) least = left;
     }
-    previous = row;
+    if (least > most) return least;
   }
-  return previous[b.length] ?? 0;
+  return row[b.length] as number;
 }
 
 /** Below this, a match is more likely to be a different word than a misheard one. */
@@ -173,12 +181,17 @@ export function namesFor(
       }
       return found;
     };
+    // Lengths too far apart can't reach the threshold, so their distance isn't worked out.
+    const near = (x: string, y: string) =>
+      1 - Math.abs(x.length - y.length) / Math.max(x.length, y.length) >= threshold;
+    /** How alike they sound, from 0 to 1; under the threshold, only that it's under. */
     const like = (a: string, t: (typeof terms)[number]) => {
       let [x, y] = [sound(a), t.sound];
       // soundOf knows only Latin letters: other scripts are compared as written.
       if (!x && !y) [x, y] = [lettersOf(a), t.letters];
-      if (!x || !y) return 0;
-      return 1 - distance(x, y) / Math.max(x.length, y.length);
+      if (!x || !y || !near(x, y)) return 0;
+      const longer = Math.max(x.length, y.length);
+      return 1 - distance(x, y, (1 - threshold) * longer + 1e-9) / longer;
     };
 
     // Breaks a tie on sound: how close a span's letters are to the term's.
@@ -192,26 +205,33 @@ export function namesFor(
     for (let i = 0; i < words.length; i += 2) {
       if (!isWord(i)) continue;
       let best: { term: string; score: number; end: number; spelled: number } | undefined;
+      // Each span from here and its sound are worked out once, not again for every term.
+      const spansHere: { text: string; sound: string }[] = [];
+      const said = (span: number) => {
+        let found = spansHere[span];
+        if (!found) {
+          const text = words.slice(i, i + 2 * span - 1).join("");
+          found = { text, sound: sound(text) };
+          spansHere[span] = found;
+        }
+        return found;
+      };
       for (const t of terms) {
-        const spans = [t.words - 1];
-        for (let extra = 0; extra <= MAX_EXTRA_WORDS; extra++) spans.push(t.words + extra);
-        for (const span of spans) {
-          if (span < 1) continue;
+        for (let span = Math.max(1, t.words - 1); span <= t.words + MAX_EXTRA_WORDS; span++) {
           const end = i + 2 * (span - 1);
-          if (end >= words.length || !isWord(end)) continue;
-          const candidate = words.slice(i, end + 1).join("");
-          // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
-          const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
+          if (end >= words.length || !isWord(end)) break;
+          const { text: candidate, sound: x } = said(span);
+          // Most spans stop here. One with no sound is compared by its letters.
+          if (x && !near(x, t.sound)) continue;
           const whole = like(candidate, t);
           const extra = Math.max(0, span - t.words);
           const score = whole - extra * EXTRA_WORD_PENALTY;
+          if (score < threshold || (best && score < best.score)) continue;
           const close = spelled(candidate, t);
           // A soundless last word ties with the span without it: spelling decides ("Socket IO").
-          if (
-            score < threshold ||
-            (best && (score < best.score || (score === best.score && close <= best.spelled)))
-          )
-            continue;
+          if (best && score === best.score && close <= best.spelled) continue;
+          // Keep whatever punctuation ended the span, e.g. the comma in "Chargy,".
+          const trailing = /[^\p{L}\p{M}\p{N}]+$/u.exec(candidate)?.[0] ?? "";
           if (span > 1) {
             // Every word in the span has to earn its place: if dropping the one
             // at either end matches the term as well or better, that word isn't

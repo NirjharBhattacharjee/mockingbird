@@ -208,7 +208,11 @@ export function TimelineView(props: {
       {video.damaged?.map((name) => (
         <p key={name} role="alert" className="flex items-start gap-2 text-sm">
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          {damagedSaid(name, (video.damaged?.length ?? 0) + video.timelines.length > 1)}
+          {damagedSaid(
+            name,
+            (video.damaged?.length ?? 0) + video.timelines.length > 1,
+            video.newer?.includes(name),
+          )}
         </p>
       ))}
       {empty || !tl ? (

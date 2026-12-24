@@ -2,7 +2,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, load, type Project } from "@mockingbird/timeline";
 import type { Captioned, CaptionWord, CaptionWords } from "@mockingbird/wire";
 import { type AskEngine, TOO_LONG } from "./engine.ts";
-import { videos } from "./projects.ts";
+import { noVideo, videos } from "./projects.ts";
 import { type Context, Refuse } from "./runs.ts";
 
 /**
@@ -11,7 +11,6 @@ import { type Context, Refuse } from "./runs.ts";
  * for them, with the video's fixes in, as an agent would ask.
  */
 
-const NO_VIDEO = "That video isn't in this thread. Reload the page.";
 const NO_CAPTIONS = "This video has no captions.";
 const UNHEARD =
   "The words couldn't be read. Ask the agent to transcribe the video, and it can say what went wrong.";
@@ -41,7 +40,7 @@ export function captionWords(ctx: Context, ask: AskEngine) {
     } catch {
       // A thread whose folder is gone has no videos.
     }
-    if (!file) throw new Refuse(404, NO_VIDEO);
+    if (!file) throw new Refuse(404, noVideo(t.dir, url.searchParams.get("video")));
     let captioned = false;
     try {
       captioned = !!load(file).project.captions;

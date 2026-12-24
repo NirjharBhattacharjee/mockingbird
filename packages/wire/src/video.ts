@@ -41,6 +41,8 @@ export type ThreadVideo = {
   rendering?: Rendering;
   /** Videos whose project file can't be read (#415). Their timeline isn't in `timelines`. */
   damaged?: string[];
+  /** Those of `damaged` that a newer mockingbird may have made (#1160). */
+  newer?: string[];
   /** Changes no version has (#428, #415): a save that failed, or a file changed elsewhere. The latest version can be gone back to. */
   unsaved?: true;
   /** The agent is working and has changes no version has yet: `against` is empty until it saves them (#686). */
