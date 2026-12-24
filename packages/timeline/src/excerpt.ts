@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { apply, type Clip, type Insert, lengthOf, type Project, starts } from "./index.ts";
 import { rebase } from "./tied.ts";
+import { framing } from "./types.ts";
 
 /**
  * A project cut down to one moment of its finished video, for a picture of
@@ -23,15 +24,18 @@ const RETIMED: Record<string, (c: Clip, at: Stretch) => Stretch> = {
 /**
  * The stretch of the source that `c` shows at `at`, and the one each of its effects is on then:
  * they run in order, so one before a `reverse` is on the mirrored stretch and one after it isn't.
+ * `last` when what's seen first is the source stretch's last frame, as a reversed clip's is.
  */
-function played(c: Clip, at: Stretch): { source: Stretch; each: Stretch[] } {
+function played(c: Clip, at: Stretch): { source: Stretch; each: Stretch[]; last: boolean } {
   let source = at;
+  let last = false;
   const each = (c.effects ?? []).toReversed().map((e) => {
     const on = source;
     source = RETIMED[e.name]?.(c, on) ?? on;
+    last = e.name === "reverse" ? !last : last && e.name !== "freeze";
     return on;
   });
-  return { source, each: each.toReversed() };
+  return { source, each: each.toReversed(), last };
 }
 
 /** The effects' files (a LUT) made whole from `dir`. */
@@ -103,9 +107,16 @@ export function excerpt(
   const cut = kept([from, to]);
   if (c.effects?.some((e) => e.name in RETIMED)) {
     // Its picture comes from elsewhere in the source (#949), its moves with it.
-    const { source, each } = played(c, [from, to]);
+    const { source, each, last } = played(c, [from, to]);
     const shown = kept(source).clips[0] as Clip;
     shown.effects = each.map((at, i) => kept(at).clips[0]?.effects?.[i] as Effect);
+    if (c.moves?.length) {
+      // It's framed before its effects, so it's held where the frame that's seen has it: a move
+      // still going then would be at the stretch's other end.
+      const seen = last ? Math.max(source[0], source[1] - speed / (p.fps ?? 30)) : source[0];
+      Object.assign(shown, framing(c, (seen - c.from) / speed));
+      delete shown.moves;
+    }
     cut.clips = [shown];
   }
   const length = (to - from) / speed;

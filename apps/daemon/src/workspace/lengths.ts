@@ -1,8 +1,8 @@
 import type { Workspace } from "@mockingbird/store";
-import { keyOf, read, recall } from "./probe.ts";
+import { keyOf, lasts, read, recall } from "./probe.ts";
 
 /**
- * How long each file in a project's library plays, kept by its path, size and time, so a start
+ * How long each file in a project's library plays, kept by its path, size and times, so a start
  * doesn't run ffprobe on every file again (#943). Only a length that was read is kept: a file that
  * couldn't be is tried again at the next start.
  */
@@ -21,7 +21,7 @@ export function lengthsIn(ws: Workspace, project: string) {
     async of(path: string): Promise<number | undefined> {
       const file = keyOf(path);
       const got = await read(path);
-      if (got?.streams && got.seconds) now.push([file, got.seconds]);
+      if (got?.streams && got.seconds && lasts(path)) now.push([file, got.seconds]);
       return got?.seconds;
     },
     /** Keeps the lengths asked for in place of what was kept, so a file moved, deleted or replaced leaves nothing. */

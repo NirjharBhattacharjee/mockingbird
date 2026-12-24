@@ -1,5 +1,13 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { Imported, Library, State } from "@mockingbird/wire";
@@ -182,4 +190,26 @@ test("a file's colour tags are read once, until it changes or a read fails (#943
   writeFileSync(file, "another take, put under its name");
   await tagsOf(file);
   expect(fake.runs()).toBe(2);
+});
+
+test("a file replaced by one of the same size and time is read again (#943)", async () => {
+  const { home, list, project, tmp } = await start();
+  const bin = tmp();
+  const fake = fakeFfprobe(bin);
+  process.env.PATH = `${bin}${delimiter}${PATH}`;
+  const file = join(project.dir, "footage", "a.mp4");
+  const { size } = statSync(file);
+  const then = new Date("2026-01-01T00:00:00Z");
+  utimesSync(file, then, then);
+  await list();
+  const db = workspaceDb(home);
+  const kept = () => db.setting(`library-lengths:${project.id}`);
+  const [before, runs] = [kept(), fake.runs()];
+  await Bun.sleep(20); // so its change time isn't the first one's
+  writeFileSync(file, "x".repeat(size));
+  utimesSync(file, then, then);
+  await list();
+  expect(fake.runs()).toBe(runs + 1);
+  expect(kept()).not.toBe(before);
+  db.close();
 });

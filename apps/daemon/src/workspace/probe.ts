@@ -36,11 +36,19 @@ const probed = new Map<string, Promise<Probed>>();
 export const PROBES_AT_ONCE = 4;
 const probeTurn = turns(PROBES_AT_ONCE);
 
-/** A file as it is now: another put under its name, or a change to it, has another key. */
+/**
+ * A file as it is now: another put under its name, or a change to it, has another key. The change
+ * time is in it, for one of the same size and time (`cp -p`). Some network drives say 0 for that:
+ * there such a swap is seen at the next start, since no length is kept past it (`lasts`), rather
+ * than ffprobe running on every file each time the library is listed.
+ */
 export function keyOf(path: string): string {
   const s = statSync(path, { throwIfNoEntry: false });
-  return `${path}\0${s?.size}\0${s?.mtimeMs}`;
+  return `${path}\0${s?.size}\0${s?.mtimeMs}\0${s?.ctimeMs}`;
 }
+
+/** Whether `keyOf` tells any two versions of the file apart, so what was read of it can be kept. */
+export const lasts = (path: string) => !!statSync(path, { throwIfNoEntry: false })?.ctimeMs;
 
 // ponytail: the map only grows. Fine for a person's library.
 export function read(path: string): Promise<Probed> {

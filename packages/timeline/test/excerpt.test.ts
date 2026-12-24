@@ -170,11 +170,28 @@ test("a reversed clip's speed, moves and masks go with its picture (#949)", () =
   expect([c?.from, c?.to]).toEqual([15.6, 16]);
 
   // Framed before it's reversed, so its zoom at 2 s is on by the mirrored moment, 2.8 s in.
-  const mask = { shape: "box", x: 0, y: 0, w: 0.2, h: 1, end: { x: 0.8, y: 0, w: 0.2, h: 1 } };
+  const mask = { shape: "rect", x: 0, y: 0, w: 0.2, h: 1, end: { x: 0.8, y: 0, w: 0.2, h: 1 } };
   const blur = { name: "blur", mask };
   const got = effected([blur, { name: "reverse" }, blur], { moves: [{ at: 2, zoom: 1.5 }] });
   expect(got).toMatchObject({ from: 12.8, to: 13, zoom: 1.5 });
   // The blur before `reverse` is on the mirrored stretch, the one after on the moment's own.
   const x = got?.effects?.map((e) => (e as { mask?: { x: number } }).mask?.x);
   expect(x).toEqual([0.56, undefined, 0.2]);
+});
+
+test("a reversed clip whose zoom is still moving has the framing of the frame it shows (#949)", () => {
+  // A steady zoom from 1 to 3 over the clip's 4 s, so 1.5 at 1 s in and 2.5 at 3 s.
+  const zoom = { moves: [{ at: 4, zoom: 3, ease: "linear" }] };
+  const [freeze, reverse] = [{ name: "freeze" }, { name: "reverse" }];
+  const at = (effects: Record<string, unknown>[]) => {
+    const c = effected(effects, zoom);
+    expect(c?.moves).toBeUndefined(); // held: the still is one frame
+    return c?.zoom;
+  };
+  // 1 s into the video is the frame that ends 3 s into the file.
+  expect(at([reverse])).toBeCloseTo(2.5 - 0.5 / 30, 5);
+  expect(at([freeze])).toBe(1);
+  expect(at([reverse, freeze])).toBeCloseTo(3 - 0.5 / 30, 5);
+  expect(at([freeze, reverse])).toBe(1);
+  expect(at([reverse, reverse])).toBeCloseTo(1.5, 5);
 });
