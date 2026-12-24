@@ -252,7 +252,11 @@ and `cut_words` cuts by quoting it, the way an editor edits a document:
   said more often, quote more of the sentence, give the `clip`, or add
   `all: true` to cut every time they're said (`{text: "like", all: true}`).
   A word the dictionary made two (`geminipro` → `Gemini Pro`) is quoted as
-  it's shown.
+  it's shown. Chinese, Japanese, Thai, Lao, Khmer and Burmese have no spaces,
+  so Whisper's tokens are split into words by the platform's word breaker
+  (`Intl.Segmenter`), and a quote can be written with or without spaces.
+  Letters and digits of another script stay on the word they touch, so
+  `iPhone` in `用iPhone拍` can't be cut or fixed on its own: quote `用iPhone拍`.
 - `{op: "cut_words", from: "This is actually how most", to: "from AI models"}`
   cuts from the first words through the last, a sentence or a whole tangent,
   across as many clips as it spans.
