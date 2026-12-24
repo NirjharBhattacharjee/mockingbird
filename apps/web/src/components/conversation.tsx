@@ -23,6 +23,10 @@ export function Conversation(props: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  /** Where it was last scrolled to, by the user or from here, so a scroll up can be told. */
+  const top = useRef(0);
+  /** The box's size at the last look: a new one makes the browser move the scroll by itself. */
+  const size = useRef("");
   /** The person's latest message as of the last look, so a new one can be told from one that was there. */
   const sent = useRef(props.items.findLast((i) => i.kind === "user")?.id);
   // A message sent before this opened is either shown already or comes into view as it arrives,
@@ -38,8 +42,19 @@ export function Conversation(props: {
     const mine = props.items.findLast((i) => i.kind === "user")?.id;
     if (mine && mine !== sent.current && takeSent(props.thread.id)) following.current = true;
     sent.current = mine;
-    if (el && following.current) el.scrollTop = el.scrollHeight;
+    if (el && following.current) top.current = toEnd(el);
   });
+  // A smaller window keeps them in view too, or the question the agent waits on slides out (#951).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const sized = new ResizeObserver(() => {
+      if (following.current) top.current = toEnd(el);
+      size.current = `${el.clientWidth} ${el.clientHeight}`;
+    });
+    sized.observe(el);
+    return () => sized.disconnect();
+  }, []);
 
   return (
     <div
@@ -47,7 +62,16 @@ export function Conversation(props: {
       className="min-h-0 flex-1 overflow-y-auto"
       onScroll={(e) => {
         const el = e.currentTarget;
-        following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        const now = `${el.clientWidth} ${el.clientHeight}`;
+        // A scroll up is the user leaving, even while the window changes size. One down, into a
+        // step they opened, is too, but only in a box of the same size: a narrower one makes the
+        // text taller, and the browser moves the scroll down by itself to hold its place. One that
+        // didn't move is a shorter window putting the end out of reach.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) following.current = true;
+        else if (el.scrollTop < top.current || (el.scrollTop > top.current && now === size.current))
+          following.current = false;
+        top.current = el.scrollTop;
+        size.current = now;
       }}
     >
       <div
@@ -71,7 +95,8 @@ export function Conversation(props: {
         ))}
         {ticking && (
           // Until the turn ends: a model thinking or a render running can be quiet for minutes.
-          // The log around it already reads changes aloud, so no role="status" of its own.
+          // The log around it already reads changes aloud, so no role="status" of its own, and
+          // the seconds are hidden from it: they'd be read out one after another (#914).
           <p data-progress className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
             <span>
@@ -85,6 +110,12 @@ export function Conversation(props: {
   );
 }
 
+/** Scrolls `el` to its end, and returns where that is. */
+const toEnd = (el: Element) => {
+  el.scrollTop = el.scrollHeight;
+  return el.scrollTop;
+};
+
 /** The turn's time so far. It ticks here, so the conversation doesn't re-render every second (#422). */
 function Elapsed(props: { items: Item[] }) {
   const [now, setNow] = useState(Date.now);
@@ -92,7 +123,11 @@ function Elapsed(props: { items: Item[] }) {
     const every = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(every);
   }, []);
-  return <span className="tabular-nums">{elapsed(props.items, now)}</span>;
+  return (
+    <span aria-hidden className="tabular-nums">
+      {elapsed(props.items, now)}
+    </span>
+  );
 }
 
 export function Empty(props: {

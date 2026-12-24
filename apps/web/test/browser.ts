@@ -65,6 +65,8 @@ export type Page = {
   key(name: "Tab" | "Enter" | "Escape" | "ArrowLeft" | "ArrowRight"): Promise<void>;
   /** The left mouse button going down or up at a point, or the mouse moving there with it held. */
   mouse(kind: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  /** The mouse wheel turned at a point: up is negative. */
+  wheel(x: number, y: number, by: number): Promise<void>;
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
@@ -256,6 +258,10 @@ export async function launch(): Promise<{
         const type = { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[kind];
         const held = { button: "left", buttons: kind === "up" ? 0 : 1, clickCount: 1 };
         await send("Input.dispatchMouseEvent", { type, x, y, ...held }, s);
+      },
+      wheel: async (x, y, by) => {
+        const turn = { type: "mouseWheel", x, y, deltaX: 0, deltaY: by };
+        await send("Input.dispatchMouseEvent", turn, s);
       },
       view: async ({ width, height, dark = false }) => {
         await send(

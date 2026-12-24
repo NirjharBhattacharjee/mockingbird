@@ -85,12 +85,21 @@ async function loaded(page: Page) {
   return versions(page);
 }
 
-/** Moves the player to `seconds` by a click on the clips' row, which is as long as the video's 96 s. */
+/**
+ * Moves the player to `seconds` by a click on the clips' row, which is as long as the video's 96 s,
+ * and waits for the player to report where it got to and for the page to have drawn that (#1055).
+ */
 async function seek(page: Page, seconds: number) {
   const row = await rect(page, q('[data-row="Clips"]'));
   const at = { x: row.x + (row.w * seconds) / 96, y: row.y + row.h / 2 };
+  await page.eval(`(() => {
+    window.__seeked = false;
+    document.querySelector("video").addEventListener("seeked",
+      () => requestAnimationFrame(() => setTimeout(() => (window.__seeked = true))), { once: true });
+  })()`);
   await page.mouse("down", at.x, at.y);
   await page.mouse("up", at.x, at.y);
+  await page.until("window.__seeked");
 }
 
 /** A click of the mouse at an element's middle. */
@@ -216,6 +225,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const start = await loaded(page);
     const tram = mark("overlay", "i1");
+    // The clip here is 2 s long, so 24 s is past its end. A player can stop there and not call
+    // itself ended, as one did on a Windows runner; the marker stays where it was put (#1055).
+    await page.eval(
+      `Object.defineProperty(document.querySelector("video"), "ended", { get: () => false }); 0`,
+    );
     await seek(page, 24);
     await page.until(tram);
     // The click is one on the picture as it'll stay: the layer the player's size, the overlay drawn.
@@ -272,6 +286,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await versions(page)).toBe(start + 3);
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
+
+  test("past the render's end, the marker stays until the player's own bar moves it", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await loaded(page);
+    const tram = mark("overlay", "i1");
+    const title = mark("text", "x1");
+    await page.eval(
+      `Object.defineProperty(document.querySelector("video"), "ended", { get: () => false }); 0`,
+    );
+    await seek(page, 24);
+    await page.until(tram);
+    // As the player's bar does it: the title shows from 1 s to 6 s, and not at 0.3 s.
+    const bar = (seconds: number) =>
+      page.eval(`document.querySelector("video").currentTime = ${seconds}`);
+    await bar(1);
+    await page.until(`${title} && !${tram}`);
+    await bar(0.3);
+    await page.until(`!${title} && !${tram}`);
+  }, 30_000);
 
   test("the captions: out of the player's controls' way, dragged, and nudged by the keys", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
