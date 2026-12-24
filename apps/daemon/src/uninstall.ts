@@ -1,23 +1,24 @@
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { retireDictation } from "./retire.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { UsageError } from "./transcribe.ts";
 import { formatEntry, readDictionary } from "./transcript/dictionary.ts";
-
-/** The lines scripts/install.sh adds to a shell profile, exactly. */
-const PROFILE_LINES =
-  '\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
+import { clonePristine, type Git, isHomebrew } from "./uninstall-clone.ts";
+import {
+  byHand,
+  homeFolders,
+  type Kept,
+  removeEmpty,
+  saveCopy,
+  sizeOf,
+  sortHome,
+  tooBig,
+  workspaceOpen,
+} from "./uninstall-home.ts";
+import { AGENTS, toolsLeft } from "./uninstall-left.ts";
+import { hasLines, removeFromPath, takeLines } from "./uninstall-path.ts";
 
 /** The first line the installer writes into ~/.local/bin/mockingbird. */
 const SHIM_MARK = "# Written by scripts/install.sh";
@@ -28,80 +29,73 @@ export type UninstallDeps = {
   mockingbirdHome: string;
   /** The folder the engine runs from: a clone, or Homebrew's. */
   root: string;
-  /** Asks a yes/no question; `fallback` is the answer for just Enter, or no terminal. */
-  ask: (question: string, fallback: boolean) => boolean;
+  platform: NodeJS.Platform;
+  /** Asks a yes/no question; what the user typed, or null with no terminal. */
+  ask: (question: string) => string | null;
   log: (message: string) => void;
   /** Removes what dictation left (retire.ts): its agent, runner app and Fn setting. */
   retire: () => string[];
-  /** Runs git; its output, or undefined when it fails. */
-  git: (args: string[]) => string | undefined;
-  /** Human-readable size of a path, or "" if unknown. */
-  sizeOf: (path: string) => string;
+  git: Git;
+  /** Takes a folder, however it's spelled, out of the user's PATH on Windows, and nothing else; whether it was there. */
+  unpath: (spellings: string[]) => boolean;
+  /** Whether a model is one the engine downloads by itself, by what's in it. */
+  fetched?: (path: string) => boolean;
   /** Where zsh keeps .zshrc: ZDOTDIR as zsh sees it, or the home folder. */
   zdotdir?: string;
 };
 
-const isHomebrew = (root: string) => /\/(Cellar|opt)\/mockingbird(\/|$)/.test(root);
-
 /**
- * Whether deleting a clone can lose nothing of the user's: no changes, no
- * files git ignores other than what `bun install` and the Go build make, no
- * stash, and no commit that isn't on a remote branch or a tag. Anything
- * uncertain counts as not pristine, and the clone is left alone.
+ * `~/.mockingbird`, when that's the folder `mb` is, by any name: mockingbird's alone. Any other
+ * home can be a drive or a folder with the user's own files in it (#875), and so can what
+ * `~/.mockingbird` links to, so both are left whole.
  */
-export function clonePristine(dir: string, git: UninstallDeps["git"]): boolean {
-  const status = git(["-C", dir, "status", "--porcelain", "--ignored"]);
-  if (status === undefined) return false;
-  const theirs = status
-    .split("\n")
-    .filter((l) => l && !/^!! (.*\/)?node_modules\/$/.test(l) && l !== "!! apps/cli/mockingbird");
-  return (
-    theirs.length === 0 &&
-    !!git(["-C", dir, "for-each-ref", "--contains", "HEAD", "refs/remotes", "refs/tags"]) &&
-    git(["-C", dir, "log", "--branches", "--not", "--remotes", "--tags", "--oneline"]) === "" &&
-    git(["-C", dir, "stash", "list"]) === ""
-  );
-}
-
-/**
- * Whether `mb` is the folder `~/.mockingbird` is, and so mockingbird's alone. Any other home can
- * be a drive or a folder with the user's own files in it (#875), so when in doubt it isn't. A
- * link at `~/.mockingbird` counts only by its own name, which removes the link and no more.
- */
-function usualHome(mb: string, home: string): boolean {
+function usualHome(mb: string, home: string): string | undefined {
   const usual = join(home, ".mockingbird");
-  if (resolve(mb) === usual) return true;
   try {
-    return (
-      !lstatSync(usual).isSymbolicLink() && realpathSync.native(mb) === realpathSync.native(usual)
-    );
+    const same = realpathSync.native(mb) === realpathSync.native(usual);
+    return same && !isLink(usual) ? usual : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-/** `path`, or the first of `stem-2.txt`, `stem-3.txt`… that doesn't exist yet. */
-function freshName(path: string): string {
-  let n = 1;
-  let candidate = path;
-  while (existsSync(candidate)) candidate = path.replace(/\.txt$/, `-${++n}.txt`);
-  return candidate;
-}
+const isLink = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink();
+
+const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * `mockingbird uninstall` (#55): everything an install put on this Mac, after
- * one question, except a home of the user's own, which is left as it is. The user's dictionary gets its own question, and the Homebrew
- * tools are never removed. Anything that can lose the user's data stops it before anything is
- * deleted; after that, each removal is tried on its own and failures are
- * reported at the end. The code goes last: it's what's running this.
+ * `mockingbird uninstall` (#55): what an install put on this computer, after
+ * one question. In `~/.mockingbird` only what the engine can fetch or make
+ * again goes (uninstall-home.ts); the user's work is named and kept, unless
+ * they answer no to keeping it (#855). The dictionary is copied out first,
+ * and a home of the user's own is left whole. Anything that can lose the
+ * user's data stops it before anything is deleted; after that each removal is
+ * tried on its own, and while one has failed the command and what runs it
+ * stay, so it can be run again. They go last.
  */
 export async function uninstall(args: string[], deps: UninstallDeps): Promise<number> {
   const yes = args.includes("--yes");
   const home = deps.home ?? homedir();
-  const { log, root, mockingbirdHome: mb } = deps;
-  const ask = (q: string, fallback: boolean) => (yes ? fallback : deps.ask(q, fallback));
+  const { log, root } = deps;
+  const windows = deps.platform === "win32";
+  // Only a plain yes or no counts; Enter, no terminal or anything else is `fallback`.
+  const ask = (question: string, fallback: boolean) => {
+    const answer = yes ? "" : (deps.ask(question) ?? "").trim();
+    return /^y(es)?$/i.test(answer) || (!/^no?$/i.test(answer) && fallback);
+  };
 
-  const usual = usualHome(mb, home);
+  const open = () => {
+    if (!workspaceOpen(deps.mockingbirdHome)) return false;
+    log(
+      "mockingbird's workspace is open, so nothing was removed. Quit the mockingbird app, or press " +
+        "Ctrl+C where `mockingbird workspace` is running, then run this again.",
+    );
+    return true;
+  };
+  if (open()) return 1;
+
+  const usual = usualHome(deps.mockingbirdHome, home);
+  const mb = usual ?? deps.mockingbirdHome;
 
   // Read the user's words first: if they can't be read, nothing is touched.
   let words: string[];
@@ -119,57 +113,107 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
 
   const installerClone = process.env.MOCKINGBIRD_DIR ?? join(home, "mockingbird");
   const shim = join(home, ".local", "bin", "mockingbird");
-  const ownShim = existsSync(shim) && readFileSync(shim, "utf8").includes(SHIM_MARK);
-  const profiles = [
-    join(deps.zdotdir ?? home, ".zshrc"),
-    join(home, ".bash_profile"),
-    join(home, ".bash_login"),
-    join(home, ".profile"),
-  ].filter((p) => existsSync(p) && readFileSync(p, "utf8").includes(PROFILE_LINES));
-  const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
-  const removeCode =
-    !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
-
-  const items: [string, string][] = usual ? [["models and your dictionary", mb]] : [];
-  // Recordings (#89), from the dictation-era recorder, are kept unless the
-  // user says otherwise, asked below.
-  const recordings = join(mb, "recordings");
-  const recorded =
-    usual && existsSync(recordings)
-      ? readdirSync(recordings).filter((n) => /\.m4a(\.part)?$/.test(n)).length
-      : 0;
-  if (recorded) items.push([`${recorded} recordings, which you'll be asked about`, recordings]);
-  if (removeCode) items.push(["the code", root]);
-  if (ownShim) items.push(["the mockingbird command", shim]);
-  for (const p of profiles) items.push(["the PATH line the installer added", p]);
-  log("This removes:");
-  for (const [what, path] of items) {
-    const size = deps.sizeOf(path);
-    log(`  ${what}: ${path}${size ? ` (${size})` : ""}`);
+  let ownShim: boolean;
+  let profiles: string[];
+  let sorted: ReturnType<typeof sortHome>;
+  try {
+    ownShim = existsSync(shim) && readFileSync(shim, "utf8").includes(SHIM_MARK);
+    profiles = [
+      join(deps.zdotdir ?? home, ".zshrc"),
+      ...[".bash_profile", ".bash_login", ".profile"].map((name) => join(home, name)),
+    ].filter(hasLines);
+    sorted = usual ? sortHome(mb, deps.fetched) : { ours: [], theirs: [], other: [] };
+  } catch (error) {
+    log(
+      `Something couldn't be read, so nothing was removed: ${why(error)}. Give yourself ` +
+        "permission to read it, or move it away, then run this again.",
+    );
+    return 1;
   }
-  if (!yes && !deps.ask("Remove all of this? [y/N]", false)) {
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p; // Not there, or not the user's to look at.
+    }
+  };
+  const ownClone =
+    !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
+  // Windows can't delete a running program: Bun in <home>\bin, and the command in the clone (#878).
+  const removeCode = ownClone && !windows;
+  const bin = join(mb, "bin");
+
+  const { ours: found, theirs } = sorted;
+  // The clone can be in there too, and it's listed as the code.
+  const other = sorted.other.filter((k) => !ownClone || real(k.paths[0]) !== real(root));
+  const inBin = found.filter((p) => dirname(p) === bin);
+  // The Bun that may be running this goes with the code, not before it.
+  const runs = windows ? inBin : inBin.filter((p) => basename(p).startsWith("bun-"));
+  const ours = found.filter((p) => !runs.includes(p));
+
+  const line = ({ what, paths, unread }: Kept) =>
+    `${what}: ${paths[0]}${isLink(paths[0]) ? ` -> ${readlinkSync(paths[0])}` : ""}` +
+    (unread ? "" : ` (${sizeOf(...paths)})`);
+  if (theirs.length) log("Your own work, kept where it is unless you say otherwise:");
+  for (const kept of theirs) log(`  ${line(kept)}`);
+  if (other.length) log("Not touched:");
+  for (const kept of other) log(`  ${line(kept)}`);
+  log("This removes:");
+  const going = windows ? ours : found;
+  if (going.length) {
+    log(`  what mockingbird downloaded or can make again, in ${mb} (${sizeOf(...going)})`);
+  }
+  if (removeCode) log(`  the code: ${root} (${sizeOf(root)})`);
+  if (ownShim) log(`  the mockingbird command: ${shim}`);
+  for (const p of profiles) log(`  the PATH line the installer added: ${p}`);
+  if (windows) log(`  ${bin} in your PATH, if it's there`);
+  if (!yes && !ask("Remove all of this? [y/N]", false)) {
     log("Nothing was removed.");
     return 0;
   }
+  const deleted =
+    theirs.length && !ask("Keep your own work, listed above? No deletes it for good. [Y/n]", true)
+      ? theirs
+      : [];
+
+  // Before anything is deleted, so a full disk or a folder that can't be written to loses nothing.
+  if (
+    words.length > 0 &&
+    ask(`Keep a copy of your ${words.length} dictionary words? [Y/n]`, true)
+  ) {
+    try {
+      const copy = saveCopy(join(home, "mockingbird-dictionary.txt"), `${words.join("\n")}\n`);
+      log(
+        `Your words are in ${copy}. To use them after a reinstall, move it to ` +
+          "~/.mockingbird/dictionary.txt.",
+      );
+    } catch (error) {
+      log(`Your dictionary couldn't be copied out, so nothing was removed: ${why(error)}`);
+      return 1;
+    }
+  }
 
   const failed: string[] = [];
-  const attempt = (what: string, remove: () => void): boolean => {
+  const attempt = (what: string, remove: () => void): void => {
     try {
       remove();
-      return true;
     } catch (error) {
-      failed.push(`${what}: ${error instanceof Error ? error.message : error}`);
-      return false;
+      failed.push(`${what}: ${why(error)}`);
     }
   };
+  const remove = (path: string) =>
+    attempt(path, () => rmSync(path, { recursive: true, force: true }));
+
+  // It can have been opened while a question waited, and what follows would go from under it.
+  if (open()) return 1;
 
   // Fn's backup is in the folder about to go, so this runs first.
   try {
-    for (const line of deps.retire()) log(line);
+    for (const did of deps.retire()) log(did);
   } catch (error) {
     log(
       `Dictation's background agent couldn't be removed, so nothing else was: ` +
-        `${error instanceof Error ? error.message : error}. Fix that, then run this again.`,
+        `${why(error)}. Fix that, then run this again.`,
     );
     return 1;
   }
@@ -181,76 +225,84 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     );
     return 1;
   }
-  let dataSafe = true;
-  if (
-    words.length > 0 &&
-    ask(`Keep a copy of your ${words.length} dictionary words? [Y/n]`, true)
-  ) {
-    const copy = freshName(join(home, "mockingbird-dictionary.txt"));
-    dataSafe = attempt(copy, () => writeFileSync(copy, `${words.join("\n")}\n`));
-    if (dataSafe) {
-      log(
-        `Your words are in ${copy}. To use them after a reinstall, move it to ` +
-          "~/.mockingbird/dictionary.txt.",
-      );
+
+  for (const path of [...deleted.flatMap((k) => k.paths), ...ours]) remove(path);
+  if (!failed.length) {
+    for (const p of profiles) {
+      attempt(p, () => takeLines(p));
     }
   }
-  if (recorded && ask(`Keep your ${recorded} recordings? [Y/n]`, true)) {
-    let kept = join(home, "mockingbird-recordings");
-    for (let n = 2; existsSync(kept); n++) kept = `${join(home, "mockingbird-recordings")}-${n}`;
-    dataSafe &&= attempt(kept, () => renameSync(recordings, kept));
-    if (dataSafe) log(`Your recordings are in ${kept}.`);
-  }
-  // A copy that couldn't be written means the originals stay.
-  const mbGone =
-    dataSafe &&
-    (!usual || attempt(mb, () => rmSync(resolve(mb), { recursive: true, force: true })));
-  if (!dataSafe) {
-    failed.push(`${mb} was kept, since your words or recordings couldn't be copied out of it`);
+  // The installer wrote it as MOCKINGBIRD_HOME was spelled, which can be through a junction.
+  const spelled = [mb, deps.mockingbirdHome, real(mb)].map((dir) => join(dir, "bin"));
+  let unpathed = false;
+  if (!failed.length && windows) {
+    attempt(`${bin} in your PATH`, () => {
+      unpathed = deps.unpath([...new Set(spelled)]);
+    });
   }
   // While anything of it is left, keep the command and the code that runs it,
   // so this can be run again.
-  if (mbGone) {
-    for (const p of profiles) {
-      attempt(p, () => writeFileSync(p, readFileSync(p, "utf8").replace(PROFILE_LINES, "\n")));
-    }
-    if (ownShim) attempt(shim, () => rmSync(shim, { force: true }));
+  const finish = !failed.length;
+  if (finish && !windows) {
+    // Stopped here, the command couldn't run again to finish, so Ctrl-C waits. Every module is loaded.
+    const wait = () => {};
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    for (const s of signals) process.on(s, wait);
+    for (const path of [...(removeCode ? [root] : []), ...runs]) remove(path);
+    if (ownShim) remove(shim);
+    for (const s of signals) process.off(s, wait);
   }
+  if (usual) for (const folder of homeFolders(mb)) removeEmpty(folder);
 
-  const kept: string[] = [
-    "Bun, whisper-cpp and ffmpeg are still installed, since other things use them: " +
-      "`brew uninstall bun whisper-cpp ffmpeg`.",
-    "If you used dictation (v0.3.2 and earlier), System Settings → Privacy & Security may " +
-      "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
-      "in each and click −.",
-  ];
+  const left = [...theirs.filter((k) => !deleted.includes(k)), ...other].map(line);
+  if (left.length) left.push("Installing mockingbird again finds all of that where it was.");
   if (!usual && existsSync(mb)) {
-    const size = deps.sizeOf(mb);
-    kept.push(
-      `${mb}${size ? ` (${size})` : ""} was left as it is; the models and caches in it can be ` +
-        "deleted by hand.",
+    const at = realpathSync(mb);
+    const size = tooBig(at, home) ? "" : ` (${sizeOf(at)})`;
+    left.push(
+      `${mb}${isLink(mb) ? `, a link to ${at},` : ""}${size} was left as it is; ` +
+        "the models and caches in it can be deleted by hand.",
     );
+  } else if (usual && isLink(deps.mockingbirdHome)) {
+    left.push(`${deps.mockingbirdHome}, your link to ${mb}.`);
   }
   if (isHomebrew(root)) {
-    kept.push("The code and the command came from Homebrew: `brew uninstall mockingbird`.");
-  } else if (!removeCode || !mbGone) {
-    kept.push(
-      mbGone
-        ? `The code at ${root} was left alone: it isn't the installer's clone, or it may ` +
-            "hold work of yours (changes, ignored files, a stash or unpushed commits)."
-        : `The code at ${root} and the command were kept, so you can run this again.`,
+    left.push("The code and the command came from Homebrew: `brew uninstall mockingbird`.");
+  } else if (!finish) {
+    left.push(`The code at ${root} and the command were kept, so you can run this again.`);
+  } else if (!ownClone) {
+    left.push(
+      `The code at ${root} was left alone: it isn't the installer's clone, or it may ` +
+        "hold work of yours (changes, ignored files, a stash, a worktree or unpushed commits).",
     );
   }
+  if (finish && windows) {
+    const rest = [...byHand(mb, !!usual), ...(ownClone ? [root] : [])];
+    if (rest.length) {
+      left.push(
+        "Windows can't delete a program while it runs, so delete by hand once this has finished: " +
+          new Intl.ListFormat("en").format(rest),
+      );
+    }
+    if (!unpathed)
+      left.push(
+        `${bin} wasn't in your PATH. If another spelling of it is, take that out in Settings → ` +
+          "System → About → Advanced system settings.",
+      );
+  }
+  left.push(AGENTS, ...toolsLeft(deps.platform));
 
-  // The last removal, since this is running from it, but before the report so
-  // a failure shows in it. Every module is loaded by now.
-  if (mbGone && removeCode) attempt(root, () => rmSync(root, { recursive: true, force: true }));
-
-  log(`\nmockingbird is ${failed.length ? "partly " : ""}uninstalled. Left on this Mac:`);
-  for (const line of kept) log(`  - ${line}`);
+  log(`\nmockingbird is ${failed.length ? "partly " : ""}uninstalled. Left on this computer:`);
+  for (const what of left) log(`  - ${what}`);
   if (failed.length) {
     log("These couldn't be removed:");
-    for (const line of failed) log(`  - ${line}`);
+    for (const what of failed) log(`  - ${what}`);
+    log(
+      finish
+        ? "Delete them by hand."
+        : "If a program is using one, an agent or a render say, close it. If you don't have " +
+            "permission to delete one, change that first. Then run this again.",
+    );
   }
   return failed.length ? 1 : 0;
 }
@@ -260,23 +312,30 @@ export function uninstallCommand(args: string[]): Promise<number> {
   if (args.some((a) => a !== "--yes")) {
     throw new UsageError("`mockingbird uninstall` takes only --yes");
   }
+  // Undefined for a program that isn't here too: spawnSync throws then, and Linux and Windows have no zsh (#877).
+  // Without the shell's GIT_DIR and the like, which would have git look at another clone.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
   const out = (argv: string[]) => {
-    const r = Bun.spawnSync(argv, { stderr: "ignore" });
-    return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+    try {
+      const r = Bun.spawnSync(argv, { env, stderr: "ignore" });
+      return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+    } catch {
+      return undefined;
+    }
   };
   return uninstall(args, {
     mockingbirdHome: mockingbirdHome(),
     root:
       process.env.MOCKINGBIRD_ROOT ??
       realpathSync(join(dirname(Bun.fileURLToPath(import.meta.url)), "..", "..", "..")),
-    ask: (question, fallback) => {
-      const answer = prompt(question)?.trim();
-      return answer ? /^y/i.test(answer) : fallback;
-    },
+    platform: process.platform,
+    ask: (question) => prompt(question),
     log: (message) => console.error(message),
     retire: () => retireDictation(),
     git: (args) => out(["git", ...args]),
-    sizeOf: (path) => out(["du", "-sh", path])?.split("\t")[0] ?? "",
+    unpath: removeFromPath,
     // biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it, not JS.
     zdotdir: out(["zsh", "-c", 'printf %s "${ZDOTDIR:-$HOME}"']),
   });

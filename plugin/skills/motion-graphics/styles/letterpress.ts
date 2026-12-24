@@ -1,13 +1,12 @@
-// Wood-type letterpress broadside: black and red ink on cream stock, heavy
-// condensed display faces, double rules, gear cuts, dashed rule arrows. Each
-// piece is set block by block and lands with a heavy kiss of the platen
-// (it drops from a touch larger and darker, then bites in), and the ink is
-// worn and uneven, with paper showing through the solids.
+// Wood-type letterpress broadside: black and red ink on cream, condensed faces, double rules, gear
+// cuts, dashed arrows. Each piece drops from a touch larger and darker, then bites in with a heavy
+// kiss of the platen; the ink is worn and uneven, with paper showing through the solids.
 import {
   clamp,
   counting,
   curve,
   frame,
+  graphemes,
   hash,
   type Look,
   leftOf,
@@ -147,15 +146,16 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.save();
       ctx.font = `400 ${Math.round(size * u)}px ${WOOD}`;
       const gap = size * 0.02 * u;
-      const full = [...text].reduce((s, ch) => s + ctx.measureText(ch).width + gap, 0) - gap;
+      const chars = graphemes(text);
+      const full = chars.reduce((s, ch) => s + ctx.measureText(ch).width + gap, 0) - gap;
       let cx = leftOf(X(x), full, o.align);
-      const step = dur / text.length;
-      for (const [i, ch] of [...text].entries()) {
+      const step = dur / chars.length;
+      for (const [i, ch] of chars.entries()) {
         const w = ctx.measureText(ch).width;
         const tone = 0.82 + 0.18 * hash(i * 3.7);
         kissed(cx + w / 2, Y(y), at + i * step, () => {
           ctx.globalAlpha *= tone;
-          wood(ch, cx, Y(y), size, i >= text.lastIndexOf(" ") + 1 ? RED : BLACK);
+          wood(ch, cx, Y(y), size, i >= chars.lastIndexOf(" ") + 1 ? RED : BLACK);
         });
         cx += w + gap;
       }

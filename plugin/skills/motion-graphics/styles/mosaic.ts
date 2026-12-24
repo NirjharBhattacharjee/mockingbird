@@ -13,6 +13,7 @@ import {
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const GROUT = "#5E564A";
@@ -101,12 +102,11 @@ function make(ctx: any, t: number, m: any): Look {
     align = "center",
   ) {
     if (p <= 0) return;
-    const n = Math.ceil(s.length * clamp(p));
     ctx.save();
     ctx.font = `700 ${Math.round(size * u)}px ${SERIF}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    serif(s.slice(0, n), left, y, size, fill, stroke, "left");
+    serif(typed(s, clamp(p)), left, y, size, fill, stroke, "left");
     ctx.restore();
   }
 

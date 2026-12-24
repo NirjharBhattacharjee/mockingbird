@@ -16,6 +16,7 @@ import {
   type Style,
   type Tone,
   trace,
+  typed,
 } from "./look.ts";
 
 const STOPS: [number, number, number, number][] = [
@@ -127,24 +128,23 @@ function make(ctx: any, t: number, m: any): Look {
     title(s, o = {}) {
       const { x = 0.01, y = 0.04, size = 30, at = 0, dur = 0.9 } = o;
       if (t < at) return;
-      const n = Math.ceil(s.length * clamp((t - at) / dur));
       ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${HUD}`;
       const w = ctx.measureText(s).width + 24 * u;
       ctx.fillStyle = "rgba(20,10,40,0.55)";
       const left = leftOf(X(x), w, o.align);
       ctx.fillRect(left, Y(y) - size * 0.8 * u, w, size * 1.6 * u);
-      hudText(s.slice(0, n), left + 12 * u, Y(y), size);
+      hudText(typed(s, clamp((t - at) / dur)), left + 12 * u, Y(y), size);
       ctx.restore();
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, align = "center", tone = "ink" } = o;
       if (t < at) return;
-      const n = Math.ceil(s.length * clamp((t - at) / (o.dur ?? 0.3)));
+      const shown = typed(s, clamp((t - at) / (o.dur ?? 0.3)));
       const color = tone === "bad" ? "#7FD8FF" : tone === "good" ? "#9DFF8A" : "#FFFFFF";
-      hudText(s.slice(0, n), X(x), Y(y), size, color, align);
+      hudText(shown, X(x), Y(y), size, color, align);
       // A tag tick down to what it names.
-      if (n >= s.length && tone !== "bad") {
+      if (shown === s && tone !== "bad") {
         ctx.fillStyle = "rgba(255,255,255,0.8)";
         ctx.fillRect(X(x) - 0.5 * u, Y(y) + size * 0.55 * u, 1 * u, 6 * u);
       }

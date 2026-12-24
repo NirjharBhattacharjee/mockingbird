@@ -137,3 +137,16 @@ test("a side chat is a new one each time, unnumbered, named by its first message
       .map((x) => x.title);
   expect((await titles())?.sort()).toEqual(["New thread", "What changed?"]);
 });
+
+test("a thread the agent works in isn't settled, nor its project archived, as on the server (#913)", async () => {
+  const { t } = follow("t1");
+  const settle = () => t.changeThread("t1", { archived: true });
+  const archive = () => t.changeProject("p1", { archived: true });
+  await expect(settle()).rejects.toThrow("Stop the agent before settling this thread.");
+  await expect(archive()).rejects.toThrow("Stop the agent before archiving this project.");
+  await t.stop("t1");
+  await settle();
+  await archive();
+  const p = (await t.state()).projects.find((x) => x.id === "p1");
+  expect([p?.archived, p?.threads.find((x) => x.id === "t1")?.archived]).toEqual([true, true]);
+});
