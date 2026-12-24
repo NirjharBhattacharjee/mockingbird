@@ -67,8 +67,23 @@ export const engineStatus = (home = mockingbirdHome(), ...rest: StatusArgs) =>
 export const saveSetting: SaveSetting = (key, value, home, log) =>
   withStore((store) => store.setSetting(key, value), home, log);
 
+/** Commands whose own parser prints their help. Any other gets its lines from COMMANDS. */
+const OWN_HELP = "transcribe record dictionary setup doctor projects workspace".split(" ");
+
 export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> {
-  const [command, ...rest] = argv;
+  const [command, ...given] = argv;
+  let rest = given;
+  // Asked for before anything runs: nothing is removed, downloaded or served (#935).
+  const end = given.indexOf("--");
+  if (given.slice(0, end < 0 ? given.length : end).some((a) => a === "-h" || a === "--help")) {
+    const lines = COMMANDS.filter((c) => c.name.split(" ")[0] === command);
+    if (command && OWN_HELP.includes(command)) rest = ["--help"];
+    else if (lines.length) {
+      for (const { name, summary } of lines)
+        console.log(`Usage: mockingbird ${name}\n${summary}\n`);
+      return 0;
+    }
+  }
   switch (command) {
     case undefined:
     case "-h":
