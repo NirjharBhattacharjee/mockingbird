@@ -492,6 +492,62 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     expect(await versions(page)).toBe(start);
   }, 30_000);
 
+  /** A title held by the mouse, moved 40 px up and not let go. */
+  const holding = async () => {
+    const page = await open();
+    await rows(page);
+    const row = await box(page, q('[data-row="Clips"]'));
+    await page.mouse("down", row.left + (row.width * 3) / 96, row.y);
+    await page.mouse("up", row.left + (row.width * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    const start = await versions(page);
+    await page.eval(`${title}.scrollIntoView({ block: "center" })`);
+    const at = await box(page, title);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x, at.y - 40);
+    await page.until(`${title}.getAttribute("aria-pressed") === "true"`);
+    return { page, title, at, start };
+  };
+
+  test("Escape during a drag saves nothing, also when the mouse lets go later (#1104)", async () => {
+    const { page, at, start } = await holding();
+    await page.key("Escape");
+    await page.mouse("move", at.x, at.y - 60);
+    await page.mouse("up", at.x, at.y - 60);
+    await Bun.sleep(500);
+    expect(await versions(page)).toBe(start);
+  }, 30_000);
+
+  test("an arrow key during a drag saves only where the mouse lets go (#1104)", async () => {
+    const { page, at, start } = await holding();
+    await page.key("ArrowLeft");
+    await Bun.sleep(900);
+    expect(await versions(page)).toBe(start);
+    await page.mouse("up", at.x, at.y - 40);
+    await saved(page, start);
+  }, 30_000);
+
+  test("an agent that starts mid-drag is said, and the mark goes back (#1104)", async () => {
+    const { page, title, at, start } = await holding();
+    await page.eval("window.holdFake = true");
+    // Sent without taking the focus, which would drop the drag: as if from another window.
+    await page.eval(`(() => {
+      const box = document.querySelector("textarea[placeholder]");
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      set.call(box, "Make it shorter");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await page.eval(
+      `document.querySelector("textarea[placeholder]").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+    );
+    await page.until(`!!document.querySelector('button[title="Wait for the agent to finish."]')`);
+    await page.mouse("up", at.x, at.y - 40);
+    await page.until(`${PANEL}.innerText.includes("Wait for the agent to finish")`, 5000);
+    expect(await versions(page)).toBe(start);
+    expect(Math.abs((await box(page, title)).y - at.y)).toBeLessThan(4);
+  }, 30_000);
+
   test("clearing the field keeps the refused words, which were never sent (#1104)", async () => {
     const { page, type, says, panel } = await titled();
     await page.eval("window.refuseEdit = true");

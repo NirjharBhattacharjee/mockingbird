@@ -179,6 +179,8 @@ export function MarkButton(props: {
         const step = ARROWS[e.key];
         if (!selected || (!step && e.key !== "Escape")) return;
         e.preventDefault();
+        // Mid-drag nothing is saved: Escape drops the drag, and an arrow key waits for the mouse.
+        if (drag.current) return step ? undefined : drop();
         if (!step) {
           commit();
           return props.onPick(undefined);

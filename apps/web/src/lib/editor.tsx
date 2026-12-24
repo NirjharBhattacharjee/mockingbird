@@ -150,8 +150,10 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     },
     edit: (of, ops) => {
       // One asked for while another is being made waits for it (#424).
-      if (!working && !state.stale && ops.length > 0)
-        change.run(() => w.t.edit(thread.id, { video: of, ops }));
+      if (state.stale || ops.length === 0) return;
+      // The agent may have begun since this was started, as mid-drag: said, not just dropped.
+      const no = () => Promise.reject(new Error("Wait for the agent to finish first."));
+      change.run(working ? no : () => w.t.edit(thread.id, { video: of, ops }));
     },
   };
   // A render picked is of its own video, so the timeline follows it, not a video picked before.
