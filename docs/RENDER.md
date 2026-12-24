@@ -58,7 +58,11 @@ using the system ffmpeg is that its version differs between machines, so
 captions, text or inserts), there's no split or draft, and no clip has a
 transition, a J or L cut or a speed, `render` copies what it can instead
 of encoding it. That needs a source in H.264 yuv420p at the output's size
-and rate, with every frame on that rate's grid. Each unzoomed clip keeps
+and rate, with every frame on that rate's grid, shown just as it's stored: a
+turned or mirrored picture, or one whose pixels aren't square, is encoded,
+since a copy would keep it on its side or squashed (#863). Times in the source
+are counted at its exact rate (30000/1001, not 29.97), so an NTSC recording is
+copied however far in the clip is (#905). Each unzoomed clip keeps
 the whole groups of pictures inside it: from its first closed keyframe to
 its last, copied as they are. Only the frames before the first and after
 the last are encoded, with zoomed clips encoded whole. All of those are one
@@ -71,7 +75,9 @@ falls back to encoding everything. Copies come from the first clip's source
 only. On the v2 edit (96 clips averaging 4 s, keyframes every 1.95 s), 57%
 of frames are copied: 72.5 to 90.9 s became 49.7 to 51.5 s on a loaded M3.
 Ten 35 s clips from the same recording went from 57.4 s to 12.4 s.
-Copied frames are bit-identical to the source.
+Copied frames are bit-identical to the source. Each copy seeks half a frame
+before its keyframe and drops what's before that: in an MKV, or an MP4 trimmed
+without encoding, the seek can land a keyframe early (#862).
 
 **Whole frames (#837).** A cut can be at any millisecond, but a picture only
 changes on a frame. `place` in `render/place.ts` puts every clip on whole
