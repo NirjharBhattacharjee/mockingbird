@@ -1,0 +1,40 @@
+name: Install Ubuntu packages
+description: >-
+  Installs packages on a Linux runner from the Actions cache, or from Ubuntu's
+  mirror when they aren't cached yet (#1065). Does nothing on another system.
+inputs:
+  packages:
+    description: The packages, with a space between them.
+    required: true
+runs:
+  using: composite
+  steps:
+    # A runner's image has the same packages every time, so it's in the key: a
+    # new image downloads its own. Packages the image already has need nothing.
+    - id: need
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        if dpkg -s $PACKAGES >/dev/null 2>&1; then
+          echo "Already on the runner's image: $PACKAGES"
+        else
+          echo "key=apt-$ImageOS-$ImageVersion-$RUNNER_ARCH-${PACKAGES// /-}" >> "$GITHUB_OUTPUT"
+        fi
+    - id: cache
+      if: steps.need.outputs.key
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/apt
+        key: ${{ steps.need.outputs.key }}
+    - if: steps.need.outputs.key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: '"$GITHUB_ACTION_PATH/install.sh" "$RUNNER_TEMP/apt" $PACKAGES'
+    - if: steps.need.outputs.key && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/apt
+        key: ${{ steps.need.outputs.key }}
