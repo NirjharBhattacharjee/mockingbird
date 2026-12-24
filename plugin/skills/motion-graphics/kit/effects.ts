@@ -3,7 +3,8 @@
 
 import { noise } from "./camera.ts";
 import { type Core, canvasLike } from "./core.ts";
-import { clamp, easeIn, graphemes, hash, type Pt, spring } from "./math.ts";
+import { clamp, direction, easeIn, graphemes, hash, type Pt, RTL, spring } from "./math.ts";
+import { rtlWords } from "./rtl.ts";
 
 /** The kit's `stroke`: draws the first `p` (0-1) of a path that is `length` long. */
 type Stroke = (
@@ -137,8 +138,26 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
     });
   }
 
+  type Part = { x: number; w: number; draw?: (x: number, y: number) => void };
+  /** `text` as what kinetic() moves: its letters, or its words in a script whose letters join or run right to left. */
+  function split(text: string): { width: number; parts: Part[] } {
+    if (RTL.test(text)) {
+      const { width, words } = rtlWords(ctx, text);
+      return { width, parts: words };
+    }
+    let width = 0;
+    const parts = graphemes(text).map((ch): Part => {
+      const w: number = ctx.measureText(ch).width;
+      width += w;
+      const draw = (x: number, y: number) => ctx.fillText(ch, x, y);
+      return { x: width - w, w, draw: ch === " " ? undefined : draw };
+    });
+    return { width, parts };
+  }
+
   /**
-   * Kinetic type: `text` built letter by letter at (x, y), centred.
+   * Kinetic type: `text` built letter by letter at (x, y), centred; Arabic,
+   * Hebrew and the like word by word.
    * `scatter` flies the letters in from random places and turns; `type`
    * types them on with a cursor; `glitch` flickers each one in with a
    * colour split. Runs mix faces, as `title`'s lines do.
@@ -176,24 +195,25 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
       ctx.font = font(size, weight, family, italic);
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      const chars = graphemes(text);
-      const widths = chars.map((ch) => ctx.measureText(ch).width);
-      const total = widths.reduce((s, v) => s + v, 0);
-      let cx = x - total / 2;
-      chars.forEach((ch, i) => {
-        const w0 = widths[i] as number;
+      const { width, parts } = split(text);
+      const before = direction(text) === "rtl";
+      parts.forEach(({ x: px, w: w0, draw }, i) => {
         const start = at + i * stagger;
-        const lx = cx;
-        cx += w0;
-        if (t < start || ch === " ") return;
+        const lx = x - width / 2 + px;
+        if (t < start || !draw) return;
         layer(() => {
           fade(1 - leave);
           ctx.fillStyle = color;
           if (mode === "type") {
-            ctx.fillText(ch, lx, y);
+            draw(lx, y);
             const last = Math.floor((t - at) / stagger) === i;
             if (last && Math.floor(t * 4) % 2 === 0)
-              ctx.fillRect(lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
+              ctx.fillRect(
+                before ? lx - 10 * u : lx + w0 + 4 * u,
+                y - size * 0.4 * u,
+                6 * u,
+                size * 0.8 * u,
+              );
             return;
           }
           if (mode === "glitch") {
@@ -207,11 +227,11 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
             ] as [number, string][]) {
               fade((1 - leave) * 0.8 * (1 - p));
               ctx.fillStyle = c;
-              ctx.fillText(ch, lx + dx, y);
+              draw(lx + dx, y);
             }
             fade(1 - leave);
             ctx.fillStyle = color;
-            ctx.fillText(ch, lx, y);
+            draw(lx, y);
             return;
           }
           // scatter: from a random place and turn, on a spring.
@@ -222,7 +242,7 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
           ctx.translate(lx + w0 / 2 + fx * (1 - p), y + fy * (1 - p));
           ctx.rotate(fr * (1 - p));
           ctx.globalAlpha *= clamp(p * 2);
-          ctx.fillText(ch, -w0 / 2, 0);
+          draw(-w0 / 2, 0);
         });
       });
     });
