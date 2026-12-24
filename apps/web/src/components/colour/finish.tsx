@@ -35,6 +35,8 @@ const GROUPS: readonly { name: string; rows: readonly Row[] }[] = [
       ["vignetteSize", "Size"],
       ["vignetteFeather", "Feather"],
       ["vignetteRoundness", "Round"],
+      ["vignetteX", "Across"],
+      ["vignetteY", "Down"],
     ],
   },
   {

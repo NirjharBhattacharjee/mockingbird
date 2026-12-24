@@ -37,7 +37,7 @@ domain owns, such as the guide.
 | | versions and threads | (`edit` and `motion` save a version) | `packages/versions`; what changed in words is `packages/timeline/src/changes.ts` | no folder yet |
 | Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `burn.ts`; render draws them, in `render/segmented.ts` and `render/pass.ts`, and gives them to ffmpeg as one input, `render/caption-track.ts`; `packages/captions` | `D/captions/` |
 | Effects | catalog, filters, masks, subject mattes | effects | moved: `effects/tools.ts`, `catalog.ts`, `filters.ts`, `masks.ts`, `subject.ts`; `packages/matte` | `D/effects/` |
-| Colour | film grade, reference match, auto-balance, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `alone.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
+| Colour | the film grade of a project or a file, reference match, the LUT library and interchange files | color_grade, color_match, color_lut | new: `colour/tools.ts`, `match.ts`, `library.ts` (#560); `see.ts` (a shot's pixels and faces), `grade.ts` (which shots share a grade), `project.ts` (a project's footage graded and saved), `sheet.ts` (the before and after); the grade's maths is `packages/grade`, the face finder `packages/matte`, the effect is in `effects/catalog.ts` | `D/colour/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |
 | | look boards | look | moved: `motion/look.ts` | `D/motion/` |
 | Render | types, camera movement (framing, moves), filter graph, mix | render, the make_short prompt | moved: the mix, `render/mix.ts`; the types, `render/types.ts`; camera movement, `render/camera.ts`; the filter graph, `render/graph.ts` | `D/render/` |
@@ -103,7 +103,7 @@ what its server sends them.
 | inspect | install |
 | transcript | inspect, install |
 | effects | inspect (track's path points), install |
-| colour | inspect (`samples`, `scenes`, `probe`), install |
+| colour | inspect (`samples`, `scenes`, `probe`), effects (the filters a sheet is drawn through), render (a clip's framing), project (one edit saves every clip's grade), install |
 | motion | inspect (`probe`, HDR to SDR), install |
 | screen | motion, install |
 | captions | transcript, motion, install |

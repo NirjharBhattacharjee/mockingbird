@@ -36,9 +36,13 @@ export type Change = {
 };
 
 type Effect = { name: string } & Record<string, unknown>;
-const gradeIn = (c: { effects?: Effect[] }) => c.effects?.find((e) => e.name === "grade");
+/** The grade that's the clip's own: its first with no mask, or its first. One with a mask after that is a window over it. */
+export function mainGrade<E extends { name: string }>(c: { effects?: E[] }): E | undefined {
+  const grades = c.effects?.filter((e) => e.name === "grade");
+  return grades?.find((e) => !("mask" in e && e.mask)) ?? grades?.[0];
+}
 const others = (c: { effects?: Effect[] }) =>
-  JSON.stringify(c.effects?.filter((e) => e.name !== "grade") ?? []);
+  JSON.stringify(c.effects?.filter((e) => e !== mainGrade(c)) ?? []);
 
 const EMPTY: Project = { version: 1, clips: [], texts: [], inserts: [], audio: [] };
 
@@ -119,7 +123,7 @@ function clips(a: Project, b: Project, out: Change[], base?: string) {
       });
     }
     // A grade made by hand is said as one, with its pictures graded (#568).
-    const [g0, g1] = [gradeIn(was), gradeIn(c)];
+    const [g0, g1] = [mainGrade(was), mainGrade(c)];
     const graded = JSON.stringify(g0) !== JSON.stringify(g1);
     if (graded)
       out.push({

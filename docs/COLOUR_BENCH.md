@@ -1,21 +1,49 @@
 # The colour bench
 
-`bun run bench:colour` (#578, `bench/colour.ts`) puts numbers on the colour
-tools, modelled on color-grade-ai's `eval_scenes.py` (MIT, see
-[NOTICE.md](../NOTICE.md)). It takes about 40 s on this Mac (Apple Silicon).
+Two questions, two tools. `bun run eval:blind` asks which grade people
+would pick. `bun run bench:colour` measures the reference match. The film
+grade's own bench, `bench:grade`, is in [COLOUR_FILM.md](./COLOUR_FILM.md#3-the-bench).
 
-## A. Auto-balance on synthetic defects
+## A. The blind comparison
 
-The scenes in `packages/grade/test/scenes.ts`, each with one known defect,
-balanced with no reference ([COLOUR_BALANCE.md](./COLOUR_BALANCE.md)).
-"Removed" is the share of the defect's error gone, `(before − after) /
-before`; ΔE2000 is the mean distance to the clean scene. The bench prints a
-row per scene, the mean and the worst. `packages/grade/test/balance.test.ts`
-fails if the mean drops under 75% or the worst under 30% (now 80% and 32%).
+Judges get a still graded six ways, unlabelled and in a new order each time,
+and rank them ([evals/README.md](../evals/README.md) has the method).
+`natural` is `color_grade`'s default, `warm` another of its films, `apple`
+Apple's auto-enhance and `camera` the picture untouched. `pr981` is the first
+film grade and `staging` what came before it, the automatic balance and the
+`clean` look. The last test, on 29 videos nobody had tuned on, with the
+engine as it is now (24 December 2026):
+
+| Against | natural was ranked higher |
+|---|---|
+| apple | 66% (53 to 78) |
+| warm | 78% (66 to 88) |
+| pr981 | 83% (71 to 93) |
+| camera | 83% (72 to 91) |
+| staging | 86% (76 to 95) |
+
+| Version | Mean place | First | Last | Deliver as it is | Send back |
+|---|---|---|---|---|---|
+| natural | 2.05 (1.78 to 2.34) | 40% | 0% | 71% (59 to 83) | 2% |
+| apple | 2.78 (2.43 to 3.14) | 26% | 2% | 40% (28 to 52) | 7% |
+| warm | 3.05 (2.66 to 3.43) | 16% | 7% | 43% (31 to 55) | 5% |
+| pr981 | 4.12 (3.59 to 4.62) | 10% | 24% | 22% (10 to 36) | 33% |
+| camera | 4.26 (3.90 to 4.64) | 3% | 22% | 10% (2 to 21) | 21% |
+| staging | 4.74 (4.28 to 5.19) | 5% | 45% | 12% (5 to 21) | 57% |
+
+"Deliver" and "send back" are the judge's verdict on that still alone. The
+ranges are 95%, over videos. The judges were Claude Sonnet 5.6 agents, not
+people, and each still had one judge.
+
+`natural`'s faults in their notes are highlights that run hot and shadows
+that are heavy in a picture with hard light. It was sent back once, for a
+phone video of trees that was harsh before it was graded.
 
 ## B. The reference match on real pairs
 
-Each pair is matched with `matchFiles`, as `color_match` runs it, and the
+`bench/colour.ts` (#578) is modelled on color-grade-ai's `eval_scenes.py`
+(MIT, see [NOTICE.md](../NOTICE.md)) and takes about 40 s on this Mac (Apple
+Silicon). Each pair is matched with `matchFiles`, as `color_match` runs it, and the
 clip is then rendered through the grade it returns, with the same filter
 `render` uses (it ends in 8-bit 4:2:0). Every number but chroma lost is read before the
 grade and after it. The bench reads the clip before and after with one reader of its own, so the two are the same pixels: 30 frames at 320 wide in 16-bit RGB, bars not cropped.

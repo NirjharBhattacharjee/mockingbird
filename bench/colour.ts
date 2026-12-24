@@ -1,18 +1,12 @@
 /**
- * `bun run bench:colour` (#578, docs/COLOUR_BENCH.md): how well the colour
- * tools work, in numbers.
- *
- * A. Auto-balance on color-grade-ai's synthetic defect scenes
- *    (`packages/grade/test/scenes.ts`): the share of each defect's error
- *    removed, per scene, the mean and the worst. `balance.test.ts` puts a
- *    floor on the same scores.
- * B. The reference match on pairs, each clip rendered through the grade the
- *    match returns (the real filter, ending in 8-bit 4:2:0) and scored on
- *    distance to the reference (sliced W2 in JNDs), banding (starved 8-bit
- *    luma levels in the clip's smooth dark areas) and chroma lost (the share
- *    of the clip's vivid colour gone). The footage isn't in the repo: a pair
- *    whose files aren't in `MOCKINGBIRD_BENCH_COLOUR` (default
- *    `~/.cache/mockingbird-bench/colour`) is skipped, saying so.
+ * `bun run bench:colour` (#578, docs/COLOUR_BENCH.md): how well the reference
+ * match works, in numbers. Pairs, each clip rendered through the grade the
+ * match returns (the real filter, ending in 8-bit 4:2:0) and scored on
+ * distance to the reference (sliced W2 in JNDs), banding (starved 8-bit luma
+ * levels in the clip's smooth dark areas) and chroma lost (the share of the
+ * clip's vivid colour gone). The footage isn't in the repo: a pair whose
+ * files aren't in `MOCKINGBIRD_BENCH_COLOUR` (default
+ * `~/.cache/mockingbird-bench/colour`) is skipped, saying so.
  */
 // bench/ isn't a workspace, so the packages are imported by path.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -33,7 +27,6 @@ import {
 import type { V3 } from "../packages/grade/src/inputs.ts";
 import { readRegions, regionsOf } from "../packages/grade/src/match-region.ts";
 import { banding, chromaLost, compare } from "../packages/grade/src/metrics.ts";
-import { scoreScenes } from "../packages/grade/test/scenes.ts";
 
 const home = mkdtempSync(join(tmpdir(), "mb-bench-colour-"));
 // The match saves its LUT to the library: never the user's own.
@@ -44,21 +37,6 @@ const pct = (v: number) => `${(v * 100).toFixed(0)}%`;
 const f = (v: number, d = 1) => v.toFixed(d);
 const band = (v: number) => (Number.isNaN(v) ? "n/a" : pct(v));
 
-// ── A. Auto-balance on the synthetic scenes ──
-console.log("A. Auto-balance, synthetic scenes (share of the defect's error removed)\n");
-console.log("| Scene | Error before | After | Removed | ΔE2000 to the clean scene |");
-console.log("|---|---|---|---|---|");
-const scores = scoreScenes();
-for (const s of scores)
-  console.log(
-    `| ${s.name.replaceAll("_", " ")} | ${f(s.result.before.total, 3)} | ${f(s.result.after.total, 3)} | ${pct(s.removed)} | ${f(s.de00Before)} → ${f(s.de00After)} |`,
-  );
-const shares = scores.map((s) => s.removed);
-console.log(
-  `\nMean ${pct(shares.reduce((a, b) => a + b) / shares.length)}, worst ${pct(Math.min(...shares))}.\n`,
-);
-
-// ── B. The reference match ──
 const ffmpeg = (args: string[]) => {
   const r = Bun.spawnSync(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", ...args]);
   if (r.exitCode !== 0) throw new Error(r.stderr.toString());
@@ -167,7 +145,7 @@ const pairs: Pair[] = [
   { name: "NASA interview to Tears of Steel", reference: TOS, clip: NASA },
 ];
 
-console.log("B. Reference match, the clip rendered through the match's grade\n");
+console.log("The reference match, the clip rendered through the match's grade\n");
 console.log(
   "| Pair | Distance (JND) | Tone | Colour | Skin colour | Banding | Chroma lost | Time |",
 );
