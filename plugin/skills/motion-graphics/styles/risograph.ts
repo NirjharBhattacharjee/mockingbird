@@ -119,7 +119,7 @@ function make(ctx: any, t: number, m: any): Look {
           ctx.arc(
             X(x) + ctx.measureText(s.split(" ")[0] ?? "").width + size * 0.9 * u,
             Y(y),
-            size * 0.62 * u,
+            o.line?.[0] ? 0 : size * 0.62 * u,
             0,
             Math.PI * 2,
           );

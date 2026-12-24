@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { graphemes, type Look, type Style } from "../look.ts";
-import { fitted, SMALLEST } from "./fit.ts";
+import { fitted } from "./fit.ts";
 
 /** Titles that would run off the frame (#1114), in a style whose letters are all half as wide as they're high. */
 
@@ -8,7 +8,7 @@ const g = globalThis as any;
 const had = g.OffscreenCanvas;
 g.OffscreenCanvas = class {
   getContext() {
-    return {};
+    return { measureText: (s: string) => ({ width: graphemes(s).length }) };
   }
 };
 afterAll(() => {
@@ -31,6 +31,7 @@ const plain = { id: "plain", make } as unknown as Style;
 const title = (text: string, o?: any, t = 9) => fitted(plain, make(), t, m).title(text, o);
 const right = ([text, o]: [string, any]) => (make() as any).titleBox(text, o).right;
 
+const SOON = "How a small machine learns to see the whole world";
 const LONG = "The quick guide to teaching a small machine how to see the whole world";
 const LONGER = `${LONG}, and then how to tell all of its friends about what it saw there`;
 
@@ -46,30 +47,40 @@ test("a title that fits is drawn as it was asked for", () => {
   expect(drawn[0]?.[1]).toBe(o);
 });
 
-test("a long one shrinks to the largest size that leaves the same room on both sides", () => {
-  title(LONG);
+test("one a little too long shrinks to the largest size that leaves the same room on both sides", () => {
+  title(SOON);
   expect(drawn.length).toBe(1);
-  expect(drawn[0]?.[1].size).toBe(49);
+  expect(drawn[0]?.[1].size).toBe(70);
   expect(right(drawn[0] as any)).toBeLessThanOrEqual(0.95 * 1920);
 });
 
-test("one too long for the smallest size wraps, whole words in even lines, one after the other", () => {
-  title(LONGER, { at: 1, tone: "good" });
-  expect(drawn.map(([s]) => s).join(" ")).toBe(LONGER);
-  expect(drawn.length).toBe(2);
+test("a longer one keeps its size and wraps, whole words in even lines, one after the other", () => {
+  title(LONG, { at: 1, tone: "good" });
+  expect(drawn.map(([s]) => s)).toEqual([
+    "The quick guide to teaching a small",
+    "machine how to see the whole world",
+  ]);
   for (const d of drawn) {
-    expect(d[1]).toMatchObject({ size: SMALLEST, tone: "good" });
+    expect(d[1]).toMatchObject({ size: undefined, tone: "good" });
     expect(right(d)).toBeLessThanOrEqual(0.95 * 1920);
   }
   const [a, b] = drawn.map(([, o]) => o);
-  expect([a.line, b.line]).toEqual([
-    [0, 2],
-    [1, 2],
-  ]);
+  expect(a.line.slice(0, 2)).toEqual([0, drawn.map(([s]) => s)]);
+  expect(b.line[0]).toBe(1);
   expect(a.y).toBeCloseTo(0.1);
-  expect((b.y - a.y) * 1080).toBeGreaterThan(SMALLEST);
+  expect((b.y - a.y) * 1080).toBeGreaterThan(80);
   expect(a.at).toBe(1);
   expect(b.at).toBeGreaterThan(1);
+});
+
+test("it takes no more lines than it needs, and no more of the frame than there's room for", () => {
+  title(LONGER);
+  expect(drawn.length).toBe(3);
+  drawn = [];
+  title(`${LONGER}. ${LONGER}. ${LONGER}. ${LONGER}`);
+  const [top, foot] = [drawn[0], drawn.at(-1)].map((d) => (make() as any).titleBox(...(d as any)));
+  expect(foot.bottom - top.top).toBeLessThanOrEqual(0.4 * 1080);
+  expect(drawn[0]?.[1].size).toBeGreaterThanOrEqual(36);
 });
 
 test("a title with a size of its own isn't touched, nor one that hasn't started", () => {

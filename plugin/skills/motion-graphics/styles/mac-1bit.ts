@@ -146,7 +146,7 @@ function make(ctx: any, t: number, m: any): Look {
       c.strokeRect(R(win.x) + 11.5, R(win.y) + 5.5, 10, 9);
     },
     title(text, o = {}) {
-      const { at = 0, dur = 0.6, line = [0, 1] } = o;
+      const { at = 0, dur = 0.6, line = [0, [], 0] } = o;
       if (t < at) return;
       c.font = font(44);
       const tw = c.measureText(text).width;

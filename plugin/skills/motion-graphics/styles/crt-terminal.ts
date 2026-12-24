@@ -139,13 +139,14 @@ function make(ctx: any, t: number, m: any): Look {
     title(text, o = {}) {
       const { x = 0.035, y = 0.06, size = 60, at = 0 } = o;
       if (t < at) return;
-      const s = chars(`> ${text}`, at, 22);
+      const all = `${o.line?.[0] ? " " : ">"} ${text}`;
+      const s = chars(all, at, 22);
       const typing = graphemes(s).length < graphemes(text).length + 2;
       // Anchored by the whole line, so it doesn't slide while it types on.
       ctx.font = `${Math.round(size * u)}px ${MONO}`;
-      const left = leftOf(X(x), ctx.measureText(`> ${text}`).width, o.align);
+      const left = leftOf(X(x), ctx.measureText(all).width, o.align);
       say(s, left, Y(y) + 20 * u, size, GLOW.ink, "left", typing || t - at < 2.5);
-      if (!typing) {
+      if (!typing && text === (o.line?.[1].at(-1) ?? text)) {
         ctx.save();
         ctx.font = `${Math.round(size * u)}px ${MONO}`;
         const tw = ctx.measureText(s).width;

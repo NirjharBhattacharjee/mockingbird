@@ -175,14 +175,17 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(text, o = {}) {
       const { x = 0.035, y = 0.06, size = 54, at = 0, dur = 0.9 } = o;
+      const { line: [i, all, apart] = [0, [text], 0] } = o;
       if (!shown(at)) return;
       const px = Math.max(9, R(size * u));
       const s = text.toUpperCase();
-      const full_ = crisp(s, px, WHITE).width;
+      const full_ = Math.max(...all.map((l) => crisp(l.toUpperCase(), px, WHITE).width));
       const open = step(progress(t, at, 0.12), 3);
       const bh = px + 8;
       const left = leftOf(X(x), full_ + 12, o.align);
-      windowAt(left, Y(y) + (bh * (1 - open)) / 2, full_ + 12, bh * open);
+      // One window holds every line.
+      const deep = bh + (all.length - 1) * Y(apart);
+      if (!i) windowAt(left, Y(y) + (deep * (1 - open)) / 2, full_ + 12, deep * open);
       const run = typed(s, progress(t, at + 0.12, dur));
       if (open >= 1 && run) say(run, left + 6, Y(y) + bh / 2, px, WHITE);
     },
@@ -192,7 +195,7 @@ function make(ctx: any, t: number, m: any): Look {
       const k = full.H / h;
       const left = (leftOf(X(o.x ?? 0.035), tw - 2, o.align) - 1) * k;
       const top = (Y(o.y ?? 0.06) - 1) * k;
-      return { left, right: left + tw * k, top, bottom: top + (px + 10) * k };
+      return { left, right: left + tw * k, top, bottom: top + (px + (o.line ? 0 : 10)) * k };
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;

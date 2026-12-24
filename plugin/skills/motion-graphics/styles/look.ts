@@ -3,7 +3,7 @@
 // marks come out in its look, with its own entrances. Positions are 0-1 of
 // the frame; sizes are units (a pixel at 1080 on the short side).
 import { clamp, graphemes, hash, lerp } from "../kit/math.ts";
-import type { Box } from "./letters/fit.ts";
+import type { Box, Line } from "./letters/fit.ts";
 
 export { alpha, clamp, easeIn, expo, graphemes, hash, lerp, spring } from "../kit/math.ts";
 
@@ -28,11 +28,11 @@ export interface Look {
   surface(): void;
   /**
    * The heading, top left unless placed. Without a `size` it's kept in the frame
-   * (letters/fit.ts), and one that wraps comes a line at a time: `line` is which, of how many.
+   * (letters/fit.ts), and one that wraps comes a line at a time, each with its `line`.
    */
   title(
     text: string,
-    o?: Cue & { x?: number; y?: number; size?: number; align?: Align; line?: [number, number] },
+    o?: Cue & { x?: number; y?: number; size?: number; align?: Align; line?: Line },
   ): void;
   /** What `title` would cover, from a style that draws it on a canvas of its own, where it can't be seen. */
   titleBox?(text: string, o: Parameters<Look["title"]>[1]): Box;

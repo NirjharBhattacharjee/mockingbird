@@ -129,7 +129,8 @@ function make(ctx: any, t: number, m: any): Look {
       if (p <= 0) return;
       // claret kicker rule above
       ctx.fillStyle = CLARET;
-      ctx.fillRect(X(x), Y(y) - size * 0.95 * u, 46 * u * expo(progress(t, at, 0.5)), 4 * u);
+      const tick = o.line?.[0] ? 0 : 46 * u * expo(progress(t, at, 0.5));
+      ctx.fillRect(X(x), Y(y) - size * 0.95 * u, tick, 4 * u);
       write(s, X(x), Y(y), `400 ${Math.round(size * u)}px ${SERIF}`, INK, align, p);
     },
     label(s, x, y, o = {}) {

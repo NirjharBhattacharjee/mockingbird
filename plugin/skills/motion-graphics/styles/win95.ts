@@ -141,7 +141,7 @@ function make(ctx: any, t: number, m: any): Look {
       write("Ready", win.x + 10, win.y + win.h - 12.5, 0);
     },
     title(text, o = {}) {
-      const { at = 0, dur = 0.5, line = [0, 1] } = o;
+      const { at = 0, dur = 0.5, line = [0, [], 0] } = o;
       if (t < at) return;
       // A title of several lines makes its bar deeper.
       const y = win.y + 12 + line[0] * 13;

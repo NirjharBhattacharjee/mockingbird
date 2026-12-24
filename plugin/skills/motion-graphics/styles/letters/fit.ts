@@ -1,23 +1,45 @@
-// Keeps a title that has no size of its own inside the frame: it shrinks to
-// SMALLEST, then wraps. Every style letters its title its own way, so its
+// Keeps a title that has no size of its own inside the frame, in letters as
+// large as fit: on one line if it hardly shrinks, or else on two or three, and
+// on more only to stay readable. It never goes below SMALLEST. Every style letters its title its own way, so its
 // width isn't worked out here but seen: the style draws the finished title on
 // a spare canvas with room round the frame, and the ink is measured.
 import { clamp, frame, graphemes, type Look, len, type Style } from "../look.ts";
 
-/** The smallest a title shrinks to before it wraps, in units: a pixel at 1080 on the short side. */
+/** The smallest a title shrinks to, in units: a pixel at 1080 on the short side. */
 export const SMALLEST = 36;
 /** Where a style's paper or screen starts and ends across the frame, and its foot, if that's inside it: a title there would be cut, or leave it. */
 const EDGES: Record<string, [number, number, number?]> = {
+  "botanical-plate": [0.03, 0.97],
   chalkboard: [0.015, 0.985],
   "cross-stitch": [0.12, 0.88],
   "crt-terminal": [0.04, 0.96],
   "etch-sketch": [0.04, 0.95],
-  gameboy: [0.14, 0.86, 0.87],
+  gameboy: [0.14, 0.86, 0.83],
   "mac-1bit": [0.04, 0.96],
   "ms-paint": [0.06, 0.975],
   "napkin-sketch": [0.025, 0.97],
+  "pixel-16bit": [0, 1, 0.92],
   win95: [0, 0.98],
 };
+/** Where what a style draws under its own title starts, down the frame. */
+const UNDER: Record<string, number> = { newsprint: 0.175, "screenprint-grid": 0.19 };
+/** Where what it draws beside its title starts: a place across the frame, less so many units. */
+const BESIDE: Record<string, [number, number]> = {
+  bauhaus: [0.84, 12],
+  "flat-space": [0.88, 26],
+  "swiss-grid": [0.9, 96],
+};
+/** On one line it keeps this much of the style's own size, or it goes on more. */
+const ALONE = 0.75;
+/** Letters this near the style's own size are large enough; another line has to make them this much larger. */
+const ENOUGH = 0.9;
+const MORE = 1.15;
+/** Smaller than this, in units, another line is better: a second one, or a fourth. */
+const READABLE = 48;
+/** The most of the frame's height a title takes. */
+const TALL = 0.4;
+/** From one line to the next, in heights of the letters, for a style without a box round them. */
+const LEADING = 1.2;
 /** A letter's share of the time before the next line starts, in seconds. */
 const PACE = 0.025;
 /** Long after every entrance has ended. */
@@ -26,6 +48,8 @@ const SETTLED = 1000;
 type Options = NonNullable<Parameters<Look["title"]>[1]>;
 /** What a title covers, in pixels from the frame's top left corner. */
 export type Box = { left: number; right: number; top: number; bottom: number };
+/** Which line of a wrapped title this is, all of its lines, and how far apart they are in `y`. */
+export type Line = [i: number, all: string[], step: number];
 /** The title as it's drawn: its lines, their size if it isn't the style's own, and how far apart they are. */
 type Fit = { lines: string[]; size?: number; y: number; step: number };
 
@@ -62,20 +86,31 @@ function seen(style: Style, m: any, text: string, o: Options, exact = false): Bo
   return { left: x0 / q - W, right: x1 / q - W, top: y0 / q - H / 2, bottom: y1 / q - H / 2 };
 }
 
-/** `words` as `n` lines of about the same length, in letters. */
+/** `words` as `n` lines of about the same length: the break with the least left over. */
 function split(words: string[], n: number): string[] {
-  const lines: string[] = [];
-  let rest = words;
-  for (let k = n; k > 1; k--) {
-    const all = rest.reduce((sum, w) => sum + len(w), 0);
-    let [i, had] = [0, 0];
-    // A word goes on the line it's more than half inside.
-    while (i < rest.length - k + 1 && (i === 0 || had + len(rest[i] as string) / 2 < all / k))
-      had += len(rest[i++] as string);
-    lines.push(rest.slice(0, i).join(""));
-    rest = rest.slice(i);
-  }
-  return [...lines, rest.join("")].map((l) => l.trim());
+  const c = new OffscreenCanvas(1, 1).getContext("2d") as any;
+  c.font = '700 100px "Inter", sans-serif';
+  const upTo = [0];
+  for (const w of words) upTo.push((upTo.at(-1) as number) + c.measureText(w).width);
+  // For the first `i` words on `k` lines: the sum of the lines' lengths squared, and where the last one starts.
+  let best = upTo.map((x) => ({ cost: x * x, from: [0] }));
+  for (let k = 2; k <= n; k++)
+    best = upTo.map((x, i) => {
+      let least = { cost: Number.POSITIVE_INFINITY, from: [0] };
+      for (let j = k - 1; j < i; j++) {
+        const { cost, from } = best[j] as typeof least;
+        const all = cost + (x - (upTo[j] as number)) ** 2;
+        if (all < least.cost) least = { cost: all, from: [...from, j] };
+      }
+      return least;
+    });
+  const { from } = best[words.length] as { from: number[] };
+  return from.map((a, k) =>
+    words
+      .slice(a, from[k + 1])
+      .join("")
+      .trim(),
+  );
 }
 
 /** `text` in the pieces a line may end after: its words, and in a script without spaces what counts as one. */
@@ -107,49 +142,87 @@ function fit(style: Style, m: any, text: string, o: Options): Fit {
   if (own && !inside(own) && inside(own, -0.03 * W))
     own = seen(style, m, text, { ...o, at: 0 }, true);
   if (!own || inside(own)) return alone;
-  // It leaves as much room on the far side as it has where it was put.
-  const room = side === "left" ? own.left - lo : side === "right" ? hi - own.right : 0.04 * W;
-  const pad = clamp(room, 0, 0.08 * W);
-  const fits = (s: string, size?: number) => inside(box(s, { size }), pad);
-  // A style whose own size is smaller still wraps at that.
-  const least = box(text, { size: SMALLEST });
-  const small = least && least.right - least.left < own.right - own.left ? SMALLEST : undefined;
-  if (small && fits(text, small)) {
-    let [ok, over] = [small, 200];
+  // It leaves as much room on the far side as it has where it was put, or in the middle as the style's own title has.
+  const usual = side === "center" && box(text, { x: undefined, align: "left" });
+  const margin = usual ? usual.left - lo : side === "right" ? hi - own.right : own.left - lo;
+  const pad = clamp(margin, 0, 0.08 * W);
+  const placed = o.x === undefined && o.y === undefined;
+  const [across, units] = (placed && BESIDE[style.id]) || [2, 0];
+  const fits = (s: string, more?: Options) => {
+    const b = box(s, more);
+    // The first of a few lines is moved down if it leaves the top, below.
+    if (b && more?.line) b.top = 0;
+    return inside(b, pad) && (b?.right ?? 0) <= across * W - units * u;
+  };
+  const wide = (b: Box | null) => (b ? b.right - b.left : 0);
+  // Its own size in units, from how much wider it is there than at the smallest, in a few letters
+  // so they don't end off the canvas. One that's no wider can't be shrunk.
+  const some = graphemes(text).slice(0, 12).join("");
+  const line: Line = [0, [some], 0];
+  const scale = wide(box(some, { line })) / (wide(box(some, { line, size: SMALLEST })) || 1);
+  const full = scale * SMALLEST;
+  const fixed = scale <= 1;
+  /** The largest size, up to its own, that every line fits across the frame at; 0 if none does. */
+  const largest = (lines: string[]) => {
+    const at = (size?: number) =>
+      lines.every((l) => fits(l, { size, ...(lines.length > 1 && { line: [0, [l], 0] }) }));
+    if (at()) return full;
+    if (fixed || !at(SMALLEST)) return 0;
+    let [ok, over] = [SMALLEST, Math.ceil(full)];
     while (over - ok > 1) {
       const size = Math.floor((ok + over) / 2);
-      if (fits(text, size)) ok = size;
+      if (at(size)) ok = size;
       else over = size;
     }
-    return { ...alone, size: ok };
-  }
+    return ok;
+  };
+  const one = largest([text]);
+  const enough = ENOUGH * full;
+  if (one >= Math.min(enough, Math.max(ALONE * full, READABLE)))
+    return { ...alone, size: one < full ? one : undefined };
   let words = pieces(text);
   // A word too long for a line by itself is broken, between letters.
-  if (!words.every((w) => fits(w.trim(), small)))
-    words = words.flatMap((w) => (fits(w.trim(), small) ? [w] : graphemes(w)));
-  // The fewest lines it takes, then as even as they'll go.
-  const full: string[] = [];
-  for (const w of words) {
-    const more = `${full.at(-1) ?? ""}${w}`;
-    if (full.length && fits(more.trim(), small)) full[full.length - 1] = more;
-    else full.push(w);
-  }
-  const even = split(words, full.length);
-  const lines = even.every((l) => fits(l, small)) ? even : full.map((l) => l.trim());
-  // How tall a line is, and what a step of `y` comes to, which in a style with a screen isn't the frame's height.
+  if (!words.every((w) => largest([w.trim(), ""])))
+    words = words.flatMap((w) => (largest([w.trim(), ""]) ? [w] : graphemes(w)));
+
+  // What a step of `y` comes to, which in a style with a screen isn't the frame's height.
   const word = words.reduce((a, w) => (len(w) > len(a) ? w : a)).trim();
-  const one = (y?: number) => box(word, { size: small, line: [1, 2], ...(y && { y }) });
-  const [there, quarter, half] = [one(), one(0.25), one(0.5)];
-  if (!there || !quarter || !half) return { ...alone, size: small };
+  const probe = (more: Options) => box(word, { line: [1, ["", word], 0], ...more });
+  const [there, quarter, half] = [probe({}), probe({ y: 0.25 }), probe({ y: 0.5 })];
+  if (!there || !quarter || !half) return { ...alone, size: one || undefined };
   const down = (half.bottom - quarter.bottom) / 0.25 || H;
   const top = o.y ?? 0.5 - (half.bottom - there.bottom) / down;
-  // Something that hangs from the top of the frame is as tall as what's under its middle, twice.
-  const tall = there.top > 0 ? there.bottom - there.top : 2 * (there.bottom - top * down);
-  const step = Math.max(tall + 12 * u, 1.2 * SMALLEST * u) / down;
-  // Near the foot of the frame it's moved up, so its last line shows.
-  const under = (there.bottom - foot * H) / down + (lines.length - 1) * step;
-  const y = under > 0 ? Math.max(top - under, Math.min(top, top - there.top / down)) : top;
-  return { lines, size: small, y, step };
+  /** How tall a line is at `size`. What hangs from the top of the frame is as tall as what's under its middle, twice. */
+  const tall = (size: number) => {
+    const b = (size < full && probe({ size })) || there;
+    return b.top > 0 ? b.bottom - b.top : 2 * (b.bottom - top * down);
+  };
+  /** From one line to the next, at `size`. */
+  const step = (size: number) => Math.max(tall(size) + 0.2 * size * u, LEADING * size * u);
+  // As much of the frame as it may take: to what the style draws under a title, if it's where the style puts it.
+  const under = o.y === undefined ? UNDER[style.id] : undefined;
+  const room = under ? under * H - there.top : TALL * H;
+  let best = { lines: [text], size: one };
+  for (let n = 2; n <= words.length; n++) {
+    // More than three only when three can't be read.
+    if (best.size >= (n > 3 ? Math.min(READABLE, enough) : enough)) break;
+    const lines = split(words, n);
+    const size = largest(lines);
+    const high = (n - 1) * step(size) + tall(size);
+    const held =
+      !size || fixed || high <= room ? size : Math.max(Math.floor((size * room) / high), SMALLEST);
+    if (held > best.size * MORE) best = { lines, size: held };
+  }
+  const { lines, size } = best;
+  if (!lines[1]) return { ...alone, size: size || undefined };
+  const apart = step(size);
+  const held = size < full ? size : undefined;
+  // Near the foot of the frame it's moved up, so its last line shows; one that leans out at the top, down.
+  const over = there.bottom + (lines.length - 1) * apart - foot * H;
+  const y = over > 0 ? Math.max(top - over / down, Math.min(top, top - there.top / down)) : top;
+  const first = box(lines[0] as string, { size: held, y, line: [0, lines, 0] });
+  const out = first && there.top > 0 && first.top < 0 ? 0.02 * H - first.top : 0;
+  return { lines, size: held, y: y + out / down, step: apart / down };
 }
 
 /** `look`, with a title that stays in the frame. */
@@ -182,7 +255,7 @@ export function fitted(style: Style, look: Look, t: number, m: any): Look {
           y: f.y + i * f.step,
           at,
           dur,
-          line: [i, f.lines.length],
+          line: [i, f.lines, f.step],
         });
         at += dur ?? PACE * len(line);
       }
