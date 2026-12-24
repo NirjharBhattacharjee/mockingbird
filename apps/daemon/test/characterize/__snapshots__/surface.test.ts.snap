@@ -1179,7 +1179,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "frames",
   },
   {
-    "description": "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. \`from\`/\`to\` (seconds) look at one stretch. \`threshold\` (0.5-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
+    "description": "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. \`from\`/\`to\` (seconds) look at one stretch. \`threshold\` (0.5-100, default 10) is how different two frames must be: lower also finds a cut that changes the framing within one shot, but a plain jump cut scores below ordinary movement, so count those from your own clips. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
     "inputSchema": {
       "properties": {
         "from": {
@@ -3136,7 +3136,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
 `;
 
 exports[`the tools that need no arguments 1`] = `
-"grade (video): The whole grade (docs/COLOUR.md), in a fixed order: input (the camera's log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gamma/gain/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, density, saturation, a library LUT (lut, lutMix), a look and warp (colours moved to others), all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity
+"grade (video): The whole grade (docs/COLOUR.md), in a fixed order: input (the camera's log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gain/gamma/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, density, saturation, a library LUT (lut, lutMix), a look and warp (colours moved to others), all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity
     input: a string, default "rec709"
     curve: a string, default ""
     curveR: a string, default ""

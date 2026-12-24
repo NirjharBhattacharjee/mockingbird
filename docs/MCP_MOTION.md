@@ -25,7 +25,7 @@ from the motion-graphics skill's `styles/` folder) the same way.
 A page can import the kit `from "KIT"`, the explainer styles `from "STYLES"`
 and three.js `from "THREE"` (0.187.0, shipped in the plugin, #270) with its
 light and post-processing add-ons `from "THREE_ADDONS"` (#275); `motion`
-fills each one in with its file. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
+fills each one in with its file. A page (`motion`, `look`, an overlay) or a `music` generator reads files only in its own folder and below, the project's `footage/` and `assets/`, the fonts' folders and the plugin's, plus the look's folder for a look board; anything else fails with an error naming the file and those folders (#312).
 
 **The GPU** (#270, #984). On macOS every page's WebGL and WebGPU is drawn on the
 GPU (WebGL through ANGLE on Metal), whoever wrote the code and wherever the page
@@ -195,9 +195,8 @@ there. On Linux and Windows, WebGL is drawn in software.
   pass of a 6:28 1080p30 long-form edit took 542 s, against 777.5 s on the
   Canvas engine this replaced. The first render after a pull is slower
   (5.7 s) while macOS checks the new Chrome.
-- **No network.** Chrome runs in a process under macOS's sandbox with the
-  network denied, so a page can't fetch anything from the internet. Chrome's own
-  sandbox can't run inside that one, so it's off.
+- **No network.** A page can't fetch anything from the internet. How each
+  system keeps it out is in [RENDER.md](./RENDER.md).
 
 ## Looks
 
