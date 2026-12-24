@@ -102,8 +102,10 @@ export function footage(st: FootageStats): Footage {
 
 /** The log-or-Rec.709 verdict, with what to do about it. */
 export function footageWords(f: Footage): string {
-  const why = f.signs.length ? `: ${f.signs.join(", ")}` : "";
-  if (f.kind === "display") return `footage: Rec.709, not log${why}`;
+  const signs = f.signs.join(", ");
+  if (f.kind === "display")
+    return `footage: Rec.709, not log${signs && ` (all it has of log's signs: ${signs})`}`;
+  const why = signs && `: ${signs}`;
   if (f.kind === "log")
     return `footage: log (confidence ${Math.round(f.confidence * 100)}%${why}). Set the grade's \`input\` to the camera's curve before balancing; exposure and black targets don't apply to log`;
   return `footage: can't tell log from a very flat Rec.709 grade${why}. Ask the user which it is, and hold back exposure and black targets until they say`;

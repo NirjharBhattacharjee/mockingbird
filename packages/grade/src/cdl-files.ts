@@ -158,7 +158,8 @@ export function writeCdl(id: string, cdl: Cdl, kind: "cc" | "ccc" | "cdl" = "ccc
  */
 export function gradeCdl(grade: Grade): { cdl: Cdl; extra: string[] } {
   const extra = (Object.keys(GRADE_DEFAULTS) as (keyof Grade)[])
-    .filter((k) => !(CDL_KEYS as readonly string[]).includes(k) && grade[k] !== GRADE_DEFAULTS[k])
+    .filter((k) => k !== "fitted" && !(CDL_KEYS as readonly string[]).includes(k))
+    .filter((k) => grade[k] !== GRADE_DEFAULTS[k])
     .sort();
   return { cdl: Object.fromEntries(CDL_KEYS.map((k) => [k, grade[k]])) as Cdl, extra };
 }

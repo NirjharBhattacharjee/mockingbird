@@ -27,6 +27,10 @@ export const CURVE_POINTS = 16;
 /** A LUT in the user's library (`<home>/luts/<name>.cube`): lower case, digits and dashes. */
 export const LUT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
+/** A colour warp, `from>to`, each a colour as 6 hex digits; and the most a grade may have. */
+export const WARP = /^#?([0-9a-f]{6})>#?([0-9a-f]{6})$/i;
+export const WARPS = 8;
+
 const CHANNELS = ["R", "G", "B", "M"] as const;
 const RGB = ["R", "G", "B"] as const;
 type Wheel<K extends string> = { [C in (typeof CHANNELS)[number] as `${K}${C}`]: number };
@@ -49,10 +53,14 @@ export type GradeTexts = {
   lumaSat: string;
   /** Chroma against a saturation factor, 2y. */
   satSat: string;
+  /** Colours to move, up to 8 `from>to` as hex, like `"c48a7e>c58f72"`. */
+  warp: string;
   /** A LUT from the user's library by name (`LUT_NAME`), or `""`: imported, or a match's. */
   lut: string;
   /** One of `GRADE_LOOKS`, or `""`. */
   look: GradeLook | "";
+  /** Not a colour: the mark `color_grade` leaves on a grade it fitted (`film.ts`), so it knows its own work from a person's. */
+  fitted: string;
 };
 
 /** The numbers. Each one's range, default and meaning are in `GRADE_RANGES` and `GRADE_ABOUT`. */
@@ -69,6 +77,7 @@ type GradeNumbers = {
   shadows: number;
   whites: number;
   blacks: number;
+  density: number;
   vibrance: number;
   shadowA: number;
   shadowB: number;
@@ -124,6 +133,8 @@ export const FINISH_RANGES = {
   vignetteSize: r(0, 1, 0.5),
   vignetteFeather: r(0, 1, 0.5),
   vignetteRoundness: r(-1, 1, 0),
+  vignetteX: r(0, 1, 0.5),
+  vignetteY: r(0, 1, 0.5),
   diffusion: r(0, 1, 0),
   diffusionRadius: r(0.001, 0.05, 0.01),
   sharpen: r(0, 2, 0),
@@ -167,6 +178,7 @@ export const GRADE_RANGES: Record<GradeNumber, Range> = {
   highA: r(-0.1, 0.1, 0),
   highB: r(-0.1, 0.1, 0),
   zoneBalance: r(-1, 1, 0),
+  density: r(0, 2, 0),
   vibrance: r(-100, 100, 0),
   saturation: r(0, 3, 1),
   lutMix: r(0, 1, 1),
@@ -190,8 +202,10 @@ const CURVES: GradeCurve[] = [
 export const GRADE_TEXT_DEFAULTS: GradeTexts = {
   input: "rec709",
   ...(Object.fromEntries(CURVES.map((c) => [c, ""])) as Record<GradeCurve, string>),
+  warp: "",
   lut: "",
   look: "",
+  fitted: "",
 };
 
 /** The identity grade: what a clip with no `grade` has. */
@@ -218,6 +232,19 @@ export function curveError(curve: string): string | undefined {
     if (x > 1 || y > 1) return `"${p}" is outside 0 to 1`;
     if (x <= last) return "x must rise from one point to the next";
     last = x;
+  }
+}
+
+/** Why `text` isn't a list of colour warps, or undefined if it is (`""` is). */
+export function warpError(text: string): string | undefined {
+  const pairs = text.trim().split(/\s+/).filter(Boolean);
+  if (pairs.length > WARPS) return `at most ${WARPS} colours`;
+  for (const p of pairs) {
+    const m = p.match(WARP);
+    if (!m) return `"${p}" isn't from>to, two colours like c48a7e>c58f72`;
+    const rgb = [0, 2, 4].map((i) => Number.parseInt((m[1] as string).slice(i, i + 2), 16));
+    if (Math.max(...rgb) - Math.min(...rgb) < 8)
+      return `"${m[1]}" is a grey, and a warp moves only colours: use temperature, tint or the wheels`;
   }
 }
 
@@ -253,6 +280,12 @@ export function checkGrade(raw: unknown): GradeCheck {
     } else if ((CURVES as string[]).includes(key)) {
       const why = typeof value === "string" ? curveError(value) : "must be a string";
       if (why) return fail(`${key}: ${why}`);
+    } else if (key === "warp") {
+      const why = typeof value === "string" ? warpError(value) : "must be a string";
+      if (why) return fail(`warp: ${why}`);
+    } else if (key === "fitted") {
+      if (typeof value !== "string" || value.length > 96)
+        return fail("fitted is a mark, not a setting: leave it out");
     } else return fail(`${key} isn't a grade setting`);
     grade[key] = value;
   }

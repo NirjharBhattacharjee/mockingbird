@@ -35,12 +35,13 @@ const LIGHT: readonly Row[] = [
   ["contrast", "Contrast"],
   ...TONE.filter(([k]) => k !== "vibrance"),
 ];
-/** What colour: white balance, then how much colour. */
+/** What colour: white balance, how much colour, then how deep. */
 const COLOUR: readonly Row[] = [
   ["temperature", "Temp", "linear-gradient(90deg,#4b8bff,#d9d9d9 50%,#ffab4b)"],
   ["tint", "Tint", "linear-gradient(90deg,#4fd36b,#d9d9d9 50%,#e05ad6)"],
   ["saturation", "Saturation", "linear-gradient(90deg,#8a8a8a,#e8e8e8 33%,#ff5d7a 66%,#ffd24b)"],
   ...TONE.filter(([k]) => k === "vibrance"),
+  ["density", "Density", "linear-gradient(90deg,#ff5d7a,#7a1f2e)"],
 ];
 /** A page's sections side by side, as many as fit, each as wide as the others. */
 export const SECTIONS =
