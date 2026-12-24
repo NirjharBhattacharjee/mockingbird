@@ -2,7 +2,7 @@ import { type AsrWord, stripNonSpeech } from "@mockingbird/asr";
 import { loadAudio, type PcmAudio, windowLevels } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
 import { correctionsFor, namesFor } from "@mockingbird/store";
-import { SPACELESS } from "@mockingbird/timeline";
+import { SENTENCE_END } from "@mockingbird/timeline";
 import type { SpeechSegment } from "@mockingbird/vad";
 import { clock, fineClock } from "../clock.ts";
 import { probe } from "../inspect/probe.ts";
@@ -11,6 +11,7 @@ import { languageCode, type ModelChoice, requireFile, WHISPER_LANGUAGES } from "
 import { readDictionary } from "./dictionary.ts";
 import { enginesFor } from "./engines.ts";
 import { languageNotes } from "./languages.ts";
+import { dropTags, unspacedStarts } from "./tokens.ts";
 
 /**
  * Groups VAD's speech segments into chunks of at most `maxSamples`, so a long
@@ -74,7 +75,7 @@ export function timedLines(words: AsrWord[], offsetMs: number): { atMs: number; 
     const at = offsetMs + w.startMs;
     const line = lines.at(-1);
     const age = line ? at - line.atMs : Number.POSITIVE_INFINITY;
-    const sentenceEnded = /[.?!]["')\]]?$/.test(line?.words.at(-1) ?? "");
+    const sentenceEnded = SENTENCE_END.test(line?.words.at(-1) ?? "");
     if (!line || age >= 60_000 || (age >= 20_000 && sentenceEnded)) {
       lines.push({ atMs: at, words: [w.word] });
     } else {
@@ -82,33 +83,6 @@ export function timedLines(words: AsrWord[], offsetMs: number): { atMs: number; 
     }
   }
   return lines.map((l) => ({ atMs: l.atMs, text: stripNonSpeech(l.words.join("")) }));
-}
-
-const breaker = new Intl.Segmenter(undefined, { granularity: "word" });
-
-/**
- * Which of `tokens` start a word with no space before it (#868): in a script
- * without spaces, those where the platform's word breaker starts one, and an
- * opening bracket or quote. Letters and digits of other scripts stay on the
- * word they touch ("2024年"), so a caption shows them as they were written.
- */
-function unspacedStarts(tokens: string[]): Set<number> {
-  const out = new Set<number>();
-  if (!tokens.some((t) => SPACELESS.test(t))) return out;
-  const breaks = new Set([...breaker.segment(tokens.join(""))].map((s) => s.index));
-  let at = 0;
-  tokens.forEach((t, i) => {
-    const [first = ""] = t;
-    const before = [...(tokens[i - 1] ?? "")].at(-1) ?? "";
-    const starts = /\p{L}/u.test(first)
-      ? SPACELESS.test(first) &&
-        !/[\p{Ps}\p{Pi}]/u.test(before) &&
-        (SPACELESS.test(before) || !/[\p{L}\p{N}]/u.test(before))
-      : /[\p{Ps}\p{Pi}]/u.test(first) && SPACELESS.test(tokens[i - 1] ?? "");
-    if (starts && breaks.has(at)) out.add(i);
-    at += t.length;
-  });
-  return out;
 }
 
 /**
@@ -138,6 +112,7 @@ export function timedWords(words: AsrWord[], offsetMs: number): AsrWord[] {
       });
     }
   }
+  dropTags(out);
   return out
     .map((w) => ({ ...w, word: stripNonSpeech(w.word) }))
     .filter((w) => /[\p{L}\p{N}]/u.test(w.word));

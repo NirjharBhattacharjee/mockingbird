@@ -1,6 +1,13 @@
 import type { AsrWord } from "@mockingbird/asr";
 import { srtClock, toSrt } from "@mockingbird/captions";
-import { CUE_BREAKS, clipStarts, type compile, fixed, SPACELESS } from "@mockingbird/timeline";
+import {
+  CUE_BREAKS,
+  clipStarts,
+  type compile,
+  fixed,
+  SENTENCE_END,
+  SPACELESS,
+} from "@mockingbird/timeline";
 import type { ModelChoice } from "../runtime.ts";
 import { clipWords } from "../transcript/clips.ts";
 import { sourceWords } from "../transcript/words.ts";
@@ -78,7 +85,7 @@ export function wordCaptions(
         text: upper ? text.toLocaleUpperCase() : text,
         start: at(Math.max(start, from)),
         end: at(Math.min(end, to)),
-        ends: /[.?!。！？]["')\]」』]?$/.test(w.word),
+        ends: SENTENCE_END.test(w.word),
       };
       const last = page.at(-1);
       const chars = page.reduce((n, w) => n + w.text.length, 0);

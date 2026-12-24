@@ -52,6 +52,8 @@ const plain = (w: string) =>
 /** Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer, Burmese) and Chinese and Japanese punctuation. */
 export const SPACELESS =
   /[\u3000-\u30ff\uff00-\uffef\p{sc=Han}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+/** A word that ends a sentence: its mark, Hindi, Bangla, Arabic, Urdu, Chinese and Japanese ones too, and a closing quote or bracket. */
+export const SENTENCE_END = /[.?!।॥؟۔。！？]["'”’»)\]」』]?$/;
 const EACH_SPACELESS = new RegExp(SPACELESS, "gu");
 
 /**
