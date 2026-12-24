@@ -190,7 +190,6 @@ jobs:
   plugin-windows:
     runs-on: windows-latest
     timeout-minutes: 30
-    continue-on-error: true
     defaults:
       run:
         shell: pwsh
@@ -202,7 +201,16 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - run: npm install -g @anthropic-ai/claude-code
+      # Pinned, so a Claude Code release can't change what this job checks.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.337
+      # `claude mcp list` doesn't start a plugin's server in a folder the user
+      # hasn't trusted, so trust the checkout as running `claude` there would.
+      - name: Trust the checkout
+        run: |
+          New-Item -ItemType Directory -Force $env:CLAUDE_CONFIG_DIR | Out-Null
+          $trusted = @{ hasTrustDialogAccepted = $true }
+          @{ projects = @{ "$pwd" = $trusted; ("$pwd" -replace '\\', '/') = $trusted } } |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 "$env:CLAUDE_CONFIG_DIR\.claude.json"
       - name: No sh on the PATH
         run: |
           $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'Git\\(usr\\)?bin|msys|cygwin' }
