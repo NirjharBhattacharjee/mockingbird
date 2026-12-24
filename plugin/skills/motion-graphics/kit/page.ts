@@ -96,11 +96,16 @@ export function page(
   const sum = new OffscreenCanvas(m.width, m.height);
   const sctx: any = sum.getContext("2d");
   m.draw = async (t: number) => {
-    // A running average: sample i goes over the ones before at 1/(i+1).
+    // A running average: the ones before keep i/(i+1), and sample i is added at 1/(i+1). Laid over
+    // them instead, a see-through sample would leave them as strong as they were.
     sctx.reset();
     for (let i = 0; i < samples; i++) {
       // Not before 0: there's nothing there, so a first frame would come out faint.
       await frame(ctx, Math.max(0, t - (shutter / m.fps) * (i / (samples - 1))));
+      sctx.globalCompositeOperation = "destination-in";
+      sctx.globalAlpha = i / (i + 1);
+      sctx.fillRect(0, 0, m.width, m.height);
+      sctx.globalCompositeOperation = "lighter";
       sctx.globalAlpha = 1 / (i + 1);
       sctx.drawImage(canvas, 0, 0);
     }

@@ -14,6 +14,7 @@ import { paperPieces } from "./kit/paper.ts";
 import { scene } from "./kit/scene.ts";
 import { type } from "./kit/type.ts";
 import {
+  alpha,
   type CameraMove,
   cameraAt,
   cutPoints,
@@ -315,4 +316,88 @@ test.each([1, -1])("wipe sweeps in from one side and out of the other (dir %i)",
   // Covered whenever it says it is.
   for (let t = 0.955; t < 1.05; t += 0.01)
     expect(bands(t).some(([a, b]) => a <= -reach && b >= reach)).toBe(true);
+});
+
+test("a counter's digits keep their places as it counts, under one glow", () => {
+  // The number is drawn on a scratch canvas, then laid down in one piece.
+  const scratch = recorder();
+  const real = globalThis.OffscreenCanvas;
+  (globalThis as any).OffscreenCanvas = class {
+    getContext = () => scratch.ctx;
+  };
+  try {
+    const at = (t: number) => {
+      scratch.calls.length = 0;
+      const laid = drawn(
+        t,
+        (k) => k.counter({ at: 0, dur: 1, from: 1000, to: 8888, prefix: "$" }),
+        "drawImage",
+      );
+      expect(laid.map((c) => c.shadow > 0)).toEqual([true]);
+      return scratch.calls
+        .filter((c) => c.name === "fillText")
+        .map((c) => [c.args[0], c.args[1]] as [string, number]);
+    };
+    const frames = Array.from({ length: 40 }, (_, i) => at(0.02 + i * 0.026));
+    const read = frames.map((f) => f.map(([s]) => s).join(""));
+    expect(new Set(read).size).toBeGreaterThan(20);
+    expect(read.at(-1)).toBe("$8,888");
+    // A "1" is half as wide as the rest, so it sits in the middle of its place.
+    const middles = frames.map((f) => f.map(([s, x]) => x + (s === "1" ? 2.5 : 5)));
+    for (const m of middles) expect(m).toEqual(middles[0] as number[]);
+  } finally {
+    globalThis.OffscreenCanvas = real;
+  }
+});
+
+test.each([
+  ["a skin tone", "👍🏽 ok", ["👍🏽", "o", "k"]],
+  ["a joined family", "👩‍👩‍👧 us", ["👩‍👩‍👧", "u", "s"]],
+  ["Bangla", "বাংলা", ["বাং", "লা"]],
+  ["Hindi", "हिन्दी", ["हि", "न्दी"]],
+  ["Latin", "day 1", ["d", "a", "y", "1"]],
+])("letter by letter, %s stays whole", (_, text, letters) => {
+  const seen = (t: number, piece: (k: any) => void) =>
+    drawn(t, piece).map((c) => (c.args[0] as string).trim());
+  const inked = (s: string[]) => s.filter(Boolean);
+  expect(inked(seen(5, (k) => k.kicker({ text, at: 0, y: 0 })))).toEqual(
+    letters.map((l) => l.toUpperCase()),
+  );
+  for (const mode of ["scatter", "type"])
+    expect(seen(5, (k) => k.kinetic({ text, at: 0, mode }))).toEqual(letters);
+  // Typed at 10 a second, each step adds one whole letter (or a space), and the cursor stays lit till the last.
+  const all = [...new Intl.Segmenter("en").segment(text)].map((s) => s.segment);
+  for (const n of all.keys()) {
+    const typed = (k: any) => k.typewriter({ text, at: 0, cps: 10, x: 0, y: 0 });
+    const t = (n + 0.5) / 10;
+    expect(drawn(t, typed).map((c) => c.args[0])).toEqual([all.slice(0, n).join("")]);
+    expect(drawn(t, typed, "fillRect")).toHaveLength(1);
+  }
+  // Every letter is there, so the cursor blinks: off at 2.7 s.
+  expect(drawn(2.7, (k) => k.typewriter({ text, at: 0, x: 0, y: 0 }), "fillRect")).toEqual([]);
+});
+
+test("a short hex colour is the same colour as its long form", () => {
+  expect(alpha("#fff", 0.7)).toBe(alpha("#FFFFFF", 0.7));
+  expect(alpha("#1a9", 1)).toBe("rgba(17,170,153,1)");
+  expect(alpha("#11AA99", 1)).toBe("rgba(17,170,153,1)");
+  expect(alpha("red", 0.5)).toBe("red");
+});
+
+test("glitch type fades out, and with the card it's on", () => {
+  const strongest = (t: number, card = 1) =>
+    Math.max(
+      ...drawn(t, (k) =>
+        k.layer(() => {
+          k.fade(card);
+          k.kinetic({ text: "STOP", at: 0, out: 1, mode: "glitch" });
+        }),
+      ).map((c) => c.alpha),
+    );
+  expect(strongest(1)).toBe(1);
+  expect(strongest(1.2)).toBeCloseTo(1 - (0.2 / 0.3) ** 3, 6);
+  expect(strongest(1.299)).toBeLessThan(0.02);
+  expect(strongest(0.9, 0.4)).toBeCloseTo(0.4, 6);
+  // The colour split on the way in as well.
+  expect(strongest(0.05, 0)).toBe(0);
 });

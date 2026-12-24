@@ -15,10 +15,13 @@ function presence(t, a, b = Infinity, fadeIn = 0.45, fadeOut = 0.35) {
     return 0;
   return Math.min(expo((t - a) / fadeIn), 1 - easeIn(1 - (b - t) / fadeOut));
 }
+var graphemes = (text) => [...SEGMENTER.segment(text)].map((s) => s.segment);
+var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 function alpha(hex, a) {
   if (!hex.startsWith("#"))
     return hex;
-  const n = Number.parseInt(hex.slice(1, 7), 16);
+  const long = hex.length < 7 ? hex.replace(/[^#]/g, "$&$&") : hex;
+  const n = Number.parseInt(long.slice(1, 7), 16);
   return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
 }
 function words(cues) {
@@ -324,6 +327,10 @@ function page(draw, {
     sctx.reset();
     for (let i = 0;i < samples; i++) {
       await frame(ctx, Math.max(0, t - shutter / m.fps * (i / (samples - 1))));
+      sctx.globalCompositeOperation = "destination-in";
+      sctx.globalAlpha = i / (i + 1);
+      sctx.fillRect(0, 0, m.width, m.height);
+      sctx.globalCompositeOperation = "lighter";
       sctx.globalAlpha = 1 / (i + 1);
       sctx.drawImage(canvas, 0, 0);
     }
@@ -989,7 +996,7 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
       ctx.font = font(size, weight, family, italic);
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      const chars = [...text];
+      const chars = graphemes(text);
       const widths = chars.map((ch) => ctx.measureText(ch).width);
       const total = widths.reduce((s, v) => s + v, 0);
       let cx = x - total / 2;
@@ -1020,11 +1027,11 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
               [-off, "#FF2E63"],
               [off, "#08D9D6"]
             ]) {
-              ctx.globalAlpha = 0.8 * (1 - p);
+              fade((1 - leave) * 0.8 * (1 - p));
               ctx.fillStyle = c;
               ctx.fillText(ch, lx + dx, y);
             }
-            ctx.globalAlpha = 1;
+            fade(1 - leave);
             ctx.fillStyle = color;
             ctx.fillText(ch, lx, y);
             return;
@@ -1572,6 +1579,7 @@ function paperPieces({ ctx, t, W, H, u, T, font, layer, fade }, { drop }) {
 // plugin/skills/motion-graphics/kit/scene.ts
 function scene({ ctx, t, W, H, u, layer }) {
   function defocus(paint, blur) {
+    const faded = ctx.globalAlpha;
     const under = canvasLike(W, H, 0);
     const u0 = under.getContext("2d");
     u0.clearRect(0, 0, W, H);
@@ -1580,7 +1588,10 @@ function scene({ ctx, t, W, H, u, layer }) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
     });
-    paint();
+    layer(() => {
+      ctx.globalAlpha = 1;
+      paint();
+    });
     let src = ctx.canvas;
     let [w, h] = [W, H];
     let i = 1;
@@ -1596,7 +1607,9 @@ function scene({ ctx, t, W, H, u, layer }) {
     layer(() => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
       ctx.drawImage(under, 0, 0);
+      ctx.globalAlpha = faded;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(src, 0, 0, w, h, 0, 0, W, H);
     });
@@ -1702,8 +1715,72 @@ var THEMES = {
   }
 };
 
+// plugin/skills/motion-graphics/kit/counter.ts
+function counting({ ctx, t, W, H, u, T, font, layer, fade }) {
+  function counter({
+    at,
+    dur = 1.4,
+    from = 0,
+    to,
+    x = W / 2,
+    y = H / 2,
+    size = 180,
+    prefix = "",
+    suffix = "",
+    decimals = 0,
+    group = true,
+    out = Infinity,
+    color = T.ink
+  }) {
+    const a = presence(t, at, out, 0.3, 0.3);
+    if (!a)
+      return;
+    const v = lerp(from, to, expo((t - at) / dur));
+    const text = prefix + v.toLocaleString("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+      useGrouping: group
+    }) + suffix;
+    layer(() => {
+      fade(a);
+      ctx.font = font(size, 800, T.display);
+      const cell = Math.max(...[..."0123456789"].map((d) => ctx.measureText(d).width));
+      let width = 0;
+      const pieces = text.split(/(\d)/).map((s) => {
+        const own = ctx.measureText(s).width;
+        const w = /^\d$/.test(s) ? cell : own;
+        width += w;
+        return { s, x: width - w + (w - own) / 2 };
+      });
+      const pop = spring(t, { from: 0.85, to: 1, start: at, stiffness: 180, damping: 14 });
+      ctx.translate(x, y);
+      ctx.scale(pop, pop);
+      const c = canvasLike(W, H, 11);
+      const c2 = c.getContext("2d");
+      c2.reset();
+      c2.setTransform(ctx.getTransform());
+      c2.font = ctx.font;
+      c2.textBaseline = "middle";
+      const g = c2.createLinearGradient(0, -size * u * 0.5, 0, size * u * 0.5);
+      g.addColorStop(0, color);
+      g.addColorStop(1, alpha(T.accent, 1));
+      c2.fillStyle = g;
+      for (const { s, x } of pieces)
+        if (s)
+          c2.fillText(s, x - width / 2, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.shadowColor = alpha(T.accent, 0.55);
+      ctx.shadowBlur = 50 * u;
+      ctx.drawImage(c, 0, 0);
+    });
+  }
+  return { counter };
+}
+
 // plugin/skills/motion-graphics/kit/type.ts
-function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }, { drop }) {
+function type(core, { drop }) {
+  const { ctx, t, m, W, H, u, T, font, layer, fade, soften } = core;
+  const { counter } = counting(core);
   function layout(line, size, color = T.ink, gap = 0) {
     const runs = typeof line === "string" ? [{ text: line }] : line;
     const pieces = [];
@@ -1813,7 +1890,7 @@ function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }, { drop }) {
     layer(() => {
       ctx.font = font(size, 600, T.mono);
       const track = size * u * 0.28;
-      const chars = text.toUpperCase().split("");
+      const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
       let cx = align === "center" ? x - width / 2 : x;
       ctx.textBaseline = "middle";
@@ -1824,47 +1901,6 @@ function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }, { drop }) {
         ctx.fillText(c, cx, y);
         cx += ctx.measureText(c).width + track;
       });
-    });
-  }
-  function counter({
-    at,
-    dur = 1.4,
-    from = 0,
-    to,
-    x = W / 2,
-    y = H / 2,
-    size = 180,
-    prefix = "",
-    suffix = "",
-    decimals = 0,
-    group = true,
-    out = Infinity,
-    color = T.ink
-  }) {
-    const a = presence(t, at, out, 0.3, 0.3);
-    if (!a)
-      return;
-    const v = lerp(from, to, expo((t - at) / dur));
-    const text = prefix + v.toLocaleString("en-US", {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-      useGrouping: group
-    }) + suffix;
-    layer(() => {
-      fade(a);
-      ctx.font = font(size, 800, T.display);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const pop = spring(t, { from: 0.85, to: 1, start: at, stiffness: 180, damping: 14 });
-      ctx.translate(x, y);
-      ctx.scale(pop, pop);
-      ctx.shadowColor = alpha(T.accent, 0.55);
-      ctx.shadowBlur = 50 * u;
-      const g = ctx.createLinearGradient(0, -size * u * 0.5, 0, size * u * 0.5);
-      g.addColorStop(0, color);
-      g.addColorStop(1, alpha(T.accent, 1));
-      ctx.fillStyle = g;
-      ctx.fillText(text, 0, 0);
     });
   }
   function typewriter({
@@ -1881,15 +1917,16 @@ function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }, { drop }) {
     const a = presence(t, at, out, 0.15, 0.3);
     if (!a)
       return;
-    const n = Math.floor(clamp((t - at) * cps, 0, text.length));
+    const chars = graphemes(text);
+    const n = Math.floor(clamp((t - at) * cps, 0, chars.length));
     layer(() => {
       fade(a);
       ctx.font = font(size, 500, family);
       ctx.textBaseline = "middle";
       ctx.fillStyle = color;
-      const shown = text.slice(0, n);
+      const shown = chars.slice(0, n).join("");
       ctx.fillText(shown, x, y);
-      if (Math.floor(t * 2.2) % 2 === 0 || n < text.length) {
+      if (Math.floor(t * 2.2) % 2 === 0 || n < chars.length) {
         ctx.fillStyle = T.accent;
         ctx.fillRect(x + ctx.measureText(shown).width + 4 * u, y - size * u * 0.5, size * u * 0.5, size * u);
       }
