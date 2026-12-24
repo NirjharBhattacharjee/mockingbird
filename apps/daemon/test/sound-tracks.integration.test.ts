@@ -1,0 +1,81 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadAudio } from "@mockingbird/audio";
+import { measureAudio } from "../src/inspect/measure-audio.ts";
+import { findPauses, measure } from "../src/inspect/pauses.ts";
+import { render } from "../src/render/cut.ts";
+import { loudness } from "../src/render/loudness.ts";
+import { BEEPS, beeps, FLASHES, ffmpeg, LENGTH, near, onsets, seconds, X264 } from "./beeps.ts";
+
+/** Files with several sound tracks (#880): every tool hears the one the render plays, the first. */
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
+  "files with several sound tracks (integration)",
+  () => {
+    let dir = "";
+    const saved = process.env.MOCKINGBIRD_HOME;
+    const at = (name: string) => join(dir, name);
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), "mb-tracks-"));
+      process.env.MOCKINGBIRD_HOME = at("home");
+    });
+    afterAll(() => {
+      if (saved === undefined) delete process.env.MOCKINGBIRD_HOME;
+      else process.env.MOCKINGBIRD_HOME = saved;
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    /** A first track that beeps on the second and a louder one, of more channels, on the half. */
+    const twoTracks = (name: string, first = BEEPS) => {
+      const loud = "0.8*sin(2*PI*700*t)*lt(mod(t+0.5,1),0.06)";
+      const other = `aevalsrc='${loud}|${loud}|0|0':s=48000:c=quad:d=${LENGTH}`;
+      ffmpeg(
+        ...["-f", "lavfi", "-i", first, "-f", "lavfi", "-i", other, "-f", "lavfi", "-i", FLASHES],
+        ...["-map", "2:v", "-map", "0:a", "-map", "1:a", ...X264, "-c:a", "aac"],
+        ...["-disposition:a:0", "default", "-disposition:a:1", "default", at(name)],
+      );
+      return at(name);
+    };
+    /** Every reader hears `want`, the first track's beeps, and so does the render. */
+    const hearsFirst = async (file: string, want: number[]) => {
+      near("transcribe", onsets((await loadAudio(file, { to: 6 })).samples, 16000), want, 0.02);
+      near(
+        "audio_stats",
+        onsets((await measureAudio(file, 0, 6)).audio.samples, 16000),
+        want,
+        0.02,
+      );
+      const pauses = (await findPauses(file, { to: 6 })).map((p) => p.end).filter((t) => t < 5.9);
+      near("pauses", pauses, want.slice(1), 0.02);
+      const out = at("tracks.mp4");
+      rmSync(out, { force: true });
+      await render(file, [{ from: 0, to: 6 }], { draft: true, out });
+      near("render", beeps(out), want, 0.02);
+      const { levels } = await measureAudio(file);
+      const said = await loudness(file);
+      if (Number.isFinite(said) && said > -70) expect(said).toBeCloseTo(levels.integrated, 1);
+      expect(await measure(file)).toContain(`loudness ${levels.integrated.toFixed(1)} LUFS`);
+    };
+
+    test("two tracks both flagged default: the first is read and played", async () => {
+      await hearsFirst(twoTracks("two.mov"), seconds(0, 6));
+    }, 30_000);
+
+    test("a second track ffmpeg can't decode, as in iPhone spatial audio", async () => {
+      const bytes = readFileSync(twoTracks("spatial.mov"));
+      // The last track's sample entry, retagged as Apple's, without the box that says it's AAC.
+      const tag = bytes.lastIndexOf("stsd");
+      const audio = bytes.indexOf("mp4a", tag);
+      expect(audio).toBeGreaterThan(tag);
+      bytes.write("apac", audio, "latin1");
+      bytes.write("free", bytes.indexOf("esds", audio), "latin1");
+      writeFileSync(at("spatial.mov"), bytes);
+      await hearsFirst(at("spatial.mov"), seconds(0, 6));
+    }, 30_000);
+
+    test("a silent first track is the one heard, by the tools as by the render", async () => {
+      await hearsFirst(twoTracks("silent.mov", `anullsrc=r=48000:cl=stereo:d=${LENGTH}`), []);
+    }, 30_000);
+  },
+);

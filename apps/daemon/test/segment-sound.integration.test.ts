@@ -42,12 +42,15 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' sound (integrat
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  /** Six 6 s clips, two of each source given: a segment ends every 12 s. */
+  /** Six clips, 4.5 s and 7.5 s of each source given: a segment ends after each long one, every 12 s. */
   const check = async (sources: [Source, Source, Source], how: object, name = "out.mp4") => {
     const clips = sources
-      .flatMap((s) => [s, s])
-      .map((s) => ({
-        ...{ path: file(s), from: 1, to: 7 },
+      .flatMap((s) => [
+        { path: file(s), from: 1, to: 5.5 },
+        { path: file(s), from: 0.25, to: 7.75 },
+      ])
+      .map((c) => ({
+        ...c,
         effects: [{ name: "vignette" }], // so the clips aren't copied as they are
       }));
     const out = join(dir, name);

@@ -4,13 +4,17 @@ import type { Area, Clip } from "./types.ts";
 /**
  * The stretch of the source a clip's input opens: its picture's and its sound's together, and
  * the frame on screen at its start (#846), a millisecond before it so `-ss` doesn't drop it for a rounding.
+ * Before the picture's first frame it opens at 0: a seek there goes to that frame, past the sound ahead of it (#879).
  */
 export const opened = (c: Clip) => ({
-  from: Math.min(
-    c.from,
-    c.sound?.from ?? c.from,
-    c.held === undefined ? c.from : Math.max(0, c.held - 1e-3),
-  ),
+  from:
+    c.held !== undefined && c.held > c.from
+      ? 0
+      : Math.min(
+          c.from,
+          c.sound?.from ?? c.from,
+          c.held === undefined ? c.from : Math.max(0, c.held - 1e-3),
+        ),
   to: Math.max(c.to, c.sound?.to ?? c.to),
 });
 
@@ -144,5 +148,7 @@ export const seekClips = (path: string, clips: Clip[]) =>
     const { from, to } = opened(c);
     // Decoded with the hardware where there's a decoder: a minute of 4K HEVC rendered in 34.0 s against 91.1 s, frame for frame the same (#167).
     // To the microsecond, as ffmpeg reads them: a start of 3e-16 from a proxy's held frame is 0.
-    return ["-hwaccel", "auto", "-ss", num(from), "-t", num(to - from), "-i", c.path ?? path];
+    // From 0 there's nothing to seek past: see `opened`.
+    const seek = num(from) === "0" ? [] : ["-ss", num(from)];
+    return ["-hwaccel", "auto", ...seek, "-t", num(to - from), "-i", c.path ?? path];
   });

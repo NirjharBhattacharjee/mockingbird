@@ -116,7 +116,10 @@ test.skipIf(!lockable)(
     writeFileSync(join(stuck, "file"), "");
     chmodSync(stuck, 0o555);
     try {
+      const asked = performance.now();
       expect((await call(`/api/threads/${thread}/delete`, {})).status).toBe(409);
+      // Said at once, not after five seconds of trying a folder that can't be removed.
+      expect(performance.now() - asked).toBeLessThan(2000);
       expect(existsSync(dir)).toBe(true);
     } finally {
       chmodSync(stuck, 0o755);
