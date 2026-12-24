@@ -1,14 +1,18 @@
 import {
   asSaved,
+  git,
   type Keeping,
   type Known,
   keeping,
   linkedFolders,
+  TooSlow,
   type Unsaved,
   unsaved,
   type Version,
   walk,
+  within,
 } from "@mockingbird/versions";
+import { Refuse } from "./runs.ts";
 
 /**
  * A thread's versions and what keeping it would do, for the page's video
@@ -41,23 +45,36 @@ export type History = {
  * it can't. The run takes no lock, so it never stops a version the agent's engine is saving.
  */
 export function state(dir: string): string | undefined {
-  const r = Bun.spawnSync(
-    [
-      "git",
-      "--no-optional-locks",
-      "-C",
-      dir,
-      "status",
-      "--porcelain=v2",
-      "--branch",
-      "--no-renames",
-      "-uall",
-      "-z",
-    ],
-    { stdin: "ignore", stderr: "ignore" },
-  );
-  const out = r.stdout.toString();
-  return r.exitCode === 0 && out.includes("# branch.oid ") ? out : undefined;
+  const status = ["status", "--porcelain=v2", "--branch", "--no-renames", "-uall", "-z"];
+  const r = git(dir, ["--no-optional-locks", ...status]);
+  return r.ok && r.out.includes("# branch.oid ") ? r.out : undefined;
+}
+
+/** How long one answer's git runs may take together: the server answers nobody else meanwhile. */
+export const LIMIT_MS = 5000;
+/** How long a thread's versions are left alone after that, so a git that hangs can't take every turn. */
+export const REST_MS = 30_000;
+const SLOW =
+  "This video's versions took too long to read. Nothing is lost. Try again in half a minute.";
+
+/** Until when each thread's folder is left alone. */
+const resting = new Map<string, number>();
+
+/**
+ * Reads the versions of the thread at `dir` for a page, within `LIMIT_MS`. When git takes longer,
+ * the page is told so, and so is each ask in the next `REST_MS`, at once and without git (#1092).
+ * The one after that reads afresh.
+ */
+export function reading<T>(dir: string, read: () => T): T {
+  if (Date.now() < (resting.get(dir) ?? 0)) throw new Refuse(503, SLOW);
+  resting.delete(dir);
+  try {
+    return within(LIMIT_MS, read);
+  } catch (error) {
+    if (!(error instanceof TooSlow)) throw error;
+    resting.set(dir, Date.now() + REST_MS);
+    throw new Refuse(503, SLOW);
+  }
 }
 
 /** `limit` is how many versions are listed, unless a call asks for more (#568). */

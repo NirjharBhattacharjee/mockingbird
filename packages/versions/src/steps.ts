@@ -46,11 +46,79 @@ const result = (code: number | null, out: Buffer, err: string): Run => ({
  */
 const retry = (run: Run, tries: number) => !run.ok && run.err.includes("index.lock") && tries < 20;
 
+/** Git was ended, or not started, because `within`'s time was up. It says nothing about the folder. */
+export class TooSlow extends Error {
+  constructor() {
+    super("mockingbird took too long to read the versions there.");
+  }
+}
+
+/** When `within`'s time is up, and whether a run was given up on. One thread, so one is enough. */
+let limit: { at: number; late: boolean } | undefined;
+
+/**
+ * Runs `read` with `ms` for all its synchronous git runs together (#1092): one still going then
+ * is ended, and no other is started. Throws `TooSlow` if that happened, even when something in
+ * `read` caught it, so half an answer never gets out. Only for reading, since a save ended
+ * halfway can leave a lock behind, and only for what's done when it returns, not a promise.
+ */
+export function within<T>(ms: number, read: () => T): T {
+  if (limit) return read(); // the outer one's time holds
+  const mine = { at: performance.now() + ms, late: false };
+  limit = mine;
+  try {
+    const got = read();
+    if (!mine.late) return got;
+  } catch (error) {
+    if (!mine.late) throw error;
+  } finally {
+    limit = undefined;
+  }
+  throw new TooSlow();
+}
+
+/** A run this long is logged: nobody is answered while it goes. */
+const SLOW_MS = 2000;
+
+/** A command for the log: its options, what it does and versions' ids, but no path, name or note. */
+const loggable = (args: string[]) => {
+  const verb = args.findIndex((a) => !a.startsWith("-"));
+  return args
+    .map((a, i) => (i === verb || /^(--?[\w-]+(=[\w%-]*)?|[0-9a-f]{40})$/.test(a) ? a : "…"))
+    .join(" ");
+};
+
+/** One run of `cmd`, ended when `within`'s time is up. */
+function once(cmd: Cmd): Run {
+  const stdin = cmd.stdin === undefined ? "ignore" : Buffer.from(cmd.stdin);
+  const from = performance.now();
+  const left = limit && Math.ceil(limit.at - from);
+  const late = (): never => {
+    if (limit) limit.late = true;
+    throw new TooSlow();
+  };
+  if (left !== undefined && left <= 0) return late();
+  const r = Bun.spawnSync(argv(cmd), {
+    stdin,
+    // No lock is taken just to save git time later, so ending the run leaves none.
+    ...(left !== undefined && {
+      timeout: left,
+      killSignal: "SIGKILL",
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+    }),
+  });
+  const ended = left !== undefined && !!r.exitedDueToTimeout;
+  const took = performance.now() - from;
+  if (ended || took > SLOW_MS) {
+    const how = ended ? "was given up on after" : "took";
+    console.error(`mockingbird: git ${loggable(cmd.args)} ${how} ${(took / 1000).toFixed(1)} s`);
+  }
+  return ended ? late() : result(r.exitCode, r.stdout, r.stderr.toString());
+}
+
 export function exec(cmd: Cmd): Run {
   for (let tries = 0; ; tries++) {
-    const stdin = cmd.stdin === undefined ? "ignore" : Buffer.from(cmd.stdin);
-    const r = Bun.spawnSync(argv(cmd), { stdin });
-    const run = result(r.exitCode, r.stdout, r.stderr.toString());
+    const run = once(cmd);
     if (!retry(run, tries)) return run;
     Bun.sleepSync(100);
   }

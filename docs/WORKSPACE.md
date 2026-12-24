@@ -205,7 +205,12 @@ for 100 ms (#559). Reading them afresh takes one `git status` of each
 folder before and after, one `git log` of each folder's history (#619), and one more of
 the files the thread's own versions changed (#987). Once the project has a
 version the thread hasn't, one `diff-tree` says how each version differs from
-it in those videos, and one `ls-tree` whether it has them. Saving a version is five git runs however many files changed:
+it in those videos, and one `ls-tree` whether it has them. These reads
+share a limit of 5 seconds, since the server answers nobody while git runs
+(#1092). Past it they're given up on, the page says the versions took too
+long to read, and git isn't asked about that thread for 30 seconds. A run
+that saves has no limit. Any git run on the server's thread that takes over 2 seconds is
+logged, without paths. Saving a version is five git runs however many files changed:
 `ls-files` for what the last one held, `add -A`, `diff --cached --raw` for
 what changed, one `cat-file --batch` for the project files' text, and
 `commit`; sources beside a project file take one more `add`, and files that

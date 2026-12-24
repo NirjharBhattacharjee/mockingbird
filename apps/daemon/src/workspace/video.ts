@@ -15,7 +15,7 @@ import {
 import { colour } from "./colour.ts";
 import type { Drafts } from "./draft.ts";
 import { stillGrade } from "./grade.ts";
-import { histories } from "./history.ts";
+import { histories, reading } from "./history.ts";
 import { pictured } from "./pictured.ts";
 import { damagedVideos, FOLDER_GONE, readProject, videos } from "./projects.ts";
 import { kindOf, older, remove, render, renders, saving, send, TYPES } from "./renders.ts";
@@ -70,17 +70,35 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
 
   async function threadVideo(t: WorkspaceThread, shownMost = SHOWN): Promise<ThreadVideo> {
     const enc = encodeURIComponent;
-    const past = history(t.id, t.dir, ctx.ws.project(t.projectId)?.dir, shownMost + 1);
-    const { list, dirty, keeping: k, inVideo: here, count } = past;
-    // Each version is from the one before it; those not said yet are read together (#584).
-    const pairs = list
-      .slice(0, shownMost)
-      .map((v, i): [string, string] => [list[i + 1]?.id ?? "root", v.id]);
-    const unread = pairs.filter(([, id]) => !said.has(id));
-    // A version whose changes can't be read still lists, with none.
-    changesMany(t.dir, unread).forEach((c, i) => {
-      said.set(unread[i]?.[1] ?? "", c);
+    const project = ctx.ws.project(t.projectId)?.dir;
+    // Everything git is asked, in one go with one time limit (#1092). What it said is kept once
+    // it's all in: given up on halfway, a version's changes would be kept as none.
+    const { past, words } = reading(t.dir, () => {
+      const past = history(t.id, t.dir, project, shownMost + 1);
+      const { list, dirty, keeping: k } = past;
+      // Each version is from the one before it; those not said yet are read together (#584).
+      const pairs = list
+        .slice(0, shownMost)
+        .map((v, i): [string, string] => [list[i + 1]?.id ?? "root", v.id]);
+      const unread = pairs.filter(([, id]) => !said.has(id));
+      // A version whose changes can't be read still lists, with none.
+      const words = new Map(
+        changesMany(t.dir, unread).map((c, i): [string, Change[]] => [unread[i]?.[1] ?? "", c]),
+      );
+      const last = list[0]?.id;
+      for (const from of [k.replaces?.id, k.canKeep ? (past.top ?? "root") : undefined]) {
+        const key = `${from}..${last}`;
+        if (!from || !last || dirty || said.has(key) || words.has(key)) continue;
+        try {
+          words.set(key, keepChanges(t.dir, from, last));
+        } catch {
+          words.set(key, []); // the words can't be read: the version is still named
+        }
+      }
+      return { past, words };
     });
+    for (const [key, changes] of words) said.set(key, changes);
+    const { list, dirty, keeping: k, inVideo: here, count } = past;
     const listed = videosOf(t);
     let damaged: string[] = [];
     try {
@@ -152,16 +170,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // saved by keeping first, so the last version isn't what's kept: no changes said.
     const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
-      const key = `${v.id}..${last.id}`;
-      let c = dirty ? [] : said.get(key);
-      if (!c) {
-        try {
-          c = keepChanges(t.dir, v.id, last.id);
-        } catch {
-          c = []; // the words can't be read: the version is still named
-        }
-        said.set(key, c);
-      }
+      const c = dirty ? [] : (said.get(`${v.id}..${last.id}`) ?? []);
       return pictured(t, c, several, [v, last]);
     };
     const r = k.replaces;
