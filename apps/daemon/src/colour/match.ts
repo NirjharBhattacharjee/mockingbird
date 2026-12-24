@@ -33,20 +33,42 @@ export type MatchRequest = {
   luts?: string;
 };
 
-/** A file `matchFiles` couldn't read, with the whole reason as its message. */
+/**
+ * A file `matchFiles` couldn't read, with the whole reason as its message.
+ * `why` is set when the file itself is fine: it's only sound, or the stretch
+ * asked for starts after it ends.
+ */
 export class Unreadable extends Error {
   constructor(
     readonly path: string,
     cause: Error,
+    readonly why?: "sound" | "past",
   ) {
     super(cause.message, { cause });
+  }
+}
+
+/** Says, from what ffprobe found, that there's no picture to read in `source`. */
+async function pictured({ path, from = 0 }: Source): Promise<void> {
+  const { video, seconds } = await probe(path, { grid: false });
+  if (!video) throw new Unreadable(path, new Error(`${path} has no picture.`), "sound");
+  // A still has no length to be past.
+  if (seconds > 0.1 && from >= seconds) {
+    throw new Unreadable(
+      path,
+      new Error(`${path} ends at ${seconds} s, before ${from} s.`),
+      "past",
+    );
   }
 }
 
 /** `read`, its failure naming `path`; the system's own, such as no ffmpeg, isn't the file's. */
 const reading = <T>(path: string, read: Promise<T>) =>
   read.catch((e) => {
-    throw e instanceof Error && !("code" in e) ? new Unreadable(path, e) : e;
+    const own = e instanceof Unreadable || !(e instanceof Error) || "code" in e;
+    if (own) throw e;
+    // ffprobe read it, so a stretch with no frames starts at or after its last one.
+    throw new Unreadable(path, e, e.message.startsWith("No frames in ") ? "past" : undefined);
   });
 
 /** Most frames read from the reference and from the clip. */
@@ -84,24 +106,27 @@ export async function matchFiles(r: MatchRequest): Promise<MatchResult & { lutPa
   const [reference, clip] = await Promise.all([
     reading(
       r.reference.path,
-      cuts(r.reference).then((c) =>
-        samples(r.reference.path, {
+      pictured(r.reference).then(async () => {
+        const c = await cuts(r.reference);
+        return samples(r.reference.path, {
           from: r.reference.from,
           to: r.reference.to,
           frames: REFERENCE_FRAMES,
           cuts: c,
-        }),
-      ),
+        });
+      }),
     ),
     reading(
       r.clip.path,
-      samples(r.clip.path, {
-        from: r.clip.from,
-        to: r.clip.to,
-        frames: CLIP_FRAMES,
-        // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
-        filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
-      }),
+      pictured(r.clip).then(() =>
+        samples(r.clip.path, {
+          from: r.clip.from,
+          to: r.clip.to,
+          frames: CLIP_FRAMES,
+          // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
+          filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
+        }),
+      ),
     ),
   ]);
   const result = matchSamples(reference, clip, base, r.options);

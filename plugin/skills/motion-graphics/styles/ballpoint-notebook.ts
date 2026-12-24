@@ -152,7 +152,7 @@ function make(ctx: any, t: number, m: any): Look {
     const { at = 0, size = 60, tone = "ink", align = "left", reveal = true } = o;
     const dur = o.dur ?? 0.06 * len(s) + 0.1;
     const p = reveal ? progress(t, at, dur) : t >= at ? 1 : 0;
-    if (p <= 0) return 0;
+    if (p <= 0) return [];
     ctx.save();
     ctx.font = `700 ${Math.round(size * u)}px ${BUBBLE}`;
     ctx.textBaseline = "middle";
@@ -176,7 +176,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.strokeText(s, left, Y(y));
     ctx.restore();
     if (p < 1) tip = { pt: [left + w * p, Y(y)], color: INK[tone] };
-    return w;
+    return [left, w];
   }
 
   /** A hatched drop shadow offset behind a shape, fading in after it's drawn. */
@@ -198,10 +198,10 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.11, y = 0.12, size = 78, at = 0 } = o;
-      const w = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
+      const [left = 0, w] = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w) return;
       const done = at + (o.dur ?? 0.06 * len(s) + 0.1);
-      pen(curve([X(x), Y(y) + size * 0.72 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.01, 16), {
+      pen(curve([left, Y(y) + size * 0.72 * u], [left + w, Y(y) + size * 0.7 * u], -0.01, 16), {
         at: done,
         dur: 0.3,
         width: 2.5,

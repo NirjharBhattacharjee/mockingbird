@@ -100,7 +100,9 @@ test("a whisper-server gets 60 s to start, and a slower one isn't told to reinst
 });
 
 test("a probe that outruns its limit says so", () => {
+  const at = performance.now();
   const r = runIt([process.execPath, "-e", "await Bun.sleep(5000)"], 100);
+  expect(performance.now() - at).toBeLessThan(4_000); // left running, it takes 5 s
   expect(r.timedOut).toBe(true);
 });
 

@@ -11,6 +11,7 @@ import { findChrome, pinnedChrome } from "./install/chrome.ts";
 import { MODEL_FILES } from "./install/download.ts";
 import { missingFonts } from "./install/fonts.ts";
 import { gb } from "./install/models-command.ts";
+import { tilde } from "./install/tilde.ts";
 import { pinnedWhisper } from "./install/whisper.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { type Check, checks, modelThere, runIt, type SetupDeps } from "./setup-checks.ts";
@@ -78,23 +79,25 @@ export function doctor(
     const agentList = found.map(({ name, where, registered }) => ({ name, where, registered }));
     log(JSON.stringify({ checks: all, agents: agentList }, null, 2));
   } else {
+    // The JSON above is for a program, which needs the paths whole.
+    const print = (line: string) => log(tilde(line, deps.home));
     const width =
       Math.max(...all.map((c) => c.name.length), ...found.map((a) => a.name.length)) + 2;
     for (const c of all) {
-      log(`${c.ok ? "✓" : c.needed ? "✗" : "!"} ${c.name.padEnd(width)}${c.detail}`);
-      if (!c.ok && c.fix) log(`  ${"".padEnd(width)}fix: ${c.fix}`);
+      print(`${c.ok ? "✓" : c.needed ? "✗" : "!"} ${c.name.padEnd(width)}${c.detail}`);
+      if (!c.ok && c.fix) print(`  ${"".padEnd(width)}fix: ${c.fix}`);
     }
     for (const a of found) {
-      log(
+      print(
         `${a.registered ? "✓" : "!"} ${a.name.padEnd(width)}${a.registered ? "has mockingbird" : "doesn't have mockingbird yet: `mockingbird setup`"}`,
       );
     }
     if (!command) {
-      log(
+      print(
         `! ${"agents".padEnd(width)}the \`mockingbird\` command isn't on the PATH, so no agent can run it`,
       );
     } else if (!found.length) {
-      log(`! ${"agents".padEnd(width)}none found; see docs/MCP.md to add mockingbird to yours`);
+      print(`! ${"agents".padEnd(width)}none found; see docs/MCP.md to add mockingbird to yours`);
     }
   }
   return all.every((c) => c.ok || !c.needed) ? 0 : 1;

@@ -363,12 +363,14 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
   default.
 - **Times are the file's own** (#879). Sound that starts after the picture,
   or stops for a while in the middle, has silence there in `transcribe`,
-  `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file
-  played once, so a word's time is where the picture has it. Gaps of 20 ms or
-  less are closed up. Nothing is ever cut to make timestamps fit. Where the
+  `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file,
+  so a word's time is where the picture has it. A looped music file has it
+  once, before the first time round (#1117). Gaps of 20 ms or less are closed
+  up. Nothing is ever cut to make timestamps fit. Where the
   sound starts first, a clip from before the picture holds its first frame.
   `audio_stats` leaves a second or more with no sound at all out of the noise
-  floor and the level between phrases.
+  floor and the level between phrases. For a range with no sound in it,
+  `pauses` gives the pause and `audio_stats` says it's silent (#1122).
 
 ## Motion graphics
 

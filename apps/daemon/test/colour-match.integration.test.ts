@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { listLuts } from "../src/colour/library.ts";
-import { matchFiles, Unreadable } from "../src/colour/match.ts";
+import { matchFiles, type Source, Unreadable } from "../src/colour/match.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 
 const CLIP = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "clip.mp4");
@@ -60,6 +60,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
       expect(error.path).toBe(broken);
       expect(error.message).toContain(`couldn't read ${broken}`);
     }
+  });
+
+  test("footage that's only sound, or ends before the clip starts, is told apart (#1109)", async () => {
+    const sound = join(dir, "sound.mp4");
+    ffmpeg("-f", "lavfi", "-i", "sine=duration=1", "-c:a", "aac", sound);
+    const why = (reference: Source, clip: Source) =>
+      matchFiles({ reference, clip }).catch((e) => [e.path, e.why]);
+    expect(await why({ path: CLIP }, { path: sound })).toEqual([sound, "sound"]);
+    expect(await why({ path: sound }, { path: CLIP })).toEqual([sound, "sound"]);
+    expect(await why({ path: CLIP }, { path: CLIP, from: 60, to: 61 })).toEqual([CLIP, "past"]);
+    // Sound that outlasts the picture: the file goes on, but there are no frames there.
+    const long = join(dir, "long.mp4");
+    ffmpeg(
+      ...["-f", "lavfi", "-i", "testsrc=duration=1:size=64x64"],
+      ...["-f", "lavfi", "-i", "sine=duration=3", "-c:a", "aac", long],
+    );
+    expect(await why({ path: CLIP }, { path: long, from: 2 })).toEqual([long, "past"]);
   });
 
   test("a graded copy of the clip as reference: one LUT saved, the grade returned, the clip brought close", async () => {

@@ -283,7 +283,7 @@ exit 3
     const server = fakeServer('sleep 10; echo "  -nlp, --no-language-probabilities"');
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
+    expect(performance.now() - started).toBeLessThan(4_500); // waiting would take 10 s
     expect(server.args()).not.toContain("-nlp");
   });
 
@@ -291,7 +291,7 @@ exit 3
     const server = fakeServer("trap '' TERM; sleep 10");
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
+    expect(performance.now() - started).toBeLessThan(4_500); // waiting would take 10 s
   });
 
   test("a --help that closes its output but keeps running isn't left behind", async () => {
@@ -299,7 +299,9 @@ exit 3
     const server = fakeServer(
       'echo "  -nlp, --no-language-probabilities"; exec >&- 2>&-; sleep 10',
     );
+    const started = performance.now();
     await expect(start(server.binary)).rejects.toThrow("exited with 3");
+    expect(performance.now() - started).toBeLessThan(8_000); // waiting for it would take 10 s
     expect(server.args()).toContain("-nlp");
     const running = Bun.spawnSync(["pgrep", "-f", server.binary]).stdout.toString().trim();
     expect(running).toBe("");
@@ -311,7 +313,7 @@ exit 3
     const server = fakeServer('echo "  -nlp, --no-language-probabilities"; sleep 10');
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
+    expect(performance.now() - started).toBeLessThan(4_500); // waiting would take 10 s
     expect(server.args()).not.toContain("-nlp");
   });
 

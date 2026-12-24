@@ -47,7 +47,7 @@ feature needs something it doesn't say, ask the lead before you take it.
   with a local `/code-review` at medium and fix every finding.
 - When all six are in, the integration branch goes to `staging` in one PR.
 - Checks for every PR: `bun install --frozen-lockfile`, `bun run
-  typecheck`, `bun run lint`, `bun test`. Engine changes to a tool or to
+  typecheck`, `bun run lint`, `bun run test`. Engine changes to a tool or to
   `packages/grade` also run `bun run test:integration` locally. F6 runs
   `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test`.
 

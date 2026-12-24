@@ -155,7 +155,8 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.font = `700 ${Math.round(size * u)}px ${HAND}`;
       const w = ctx.measureText(s.toUpperCase()).width / W;
       ctx.restore();
-      ink(curve([X(x), Y(y) + size * 0.7 * u], [X(x + w), Y(y) + size * 0.75 * u], -0.02, 16), {
+      const l = x - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
+      ink(curve([X(l), Y(y) + size * 0.7 * u], [X(l + w), Y(y) + size * 0.75 * u], -0.02, 16), {
         at: done,
         dur: 0.35,
         tone: "accent",

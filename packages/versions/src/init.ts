@@ -5,6 +5,7 @@ import {
   existsSync,
   readdirSync,
   realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -17,6 +18,30 @@ import { runSync, type Steps } from "./steps.ts";
 
 /** Folders that hold more than one project: never made into one. */
 const SHARED = ["", "Desktop", "Documents", "Downloads"];
+
+/** Which folder `path` is, however it's spelled; nothing when there's none to look at. */
+function identity(path: string, stat: typeof statSync): string | undefined {
+  try {
+    const { dev, ino } = stat(path, { bigint: true });
+    // Some network drives say inode 0 for every folder, which would make them all one (#1143).
+    return ino ? `${dev}:${ino}` : realpathSync.native(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether `folder` is one that holds more than a project's things. */
+export function shared(folder: string, stat = statSync, home = homedir()): boolean {
+  // Looked at, never opened: reading Desktop or Documents makes macOS ask the user for access.
+  const it = identity(folder, stat);
+  return (
+    it !== undefined &&
+    [...SHARED.map((d) => join(home, d)), tmpdir()].some((s) => identity(s, stat) === it)
+  );
+}
+
+export const holdsMore = (dir: string) =>
+  `${dir} holds more than one thing. Make a folder in it for the project.`;
 
 /**
  * Whether a project, or a thread of one, is inside `dir`. Made a project
@@ -61,11 +86,7 @@ export function* initSteps(dir: string): Steps<string> {
     throw new Error(`${dir} is inside another repository, so it can't be a project.`);
   }
   // ponytail: a fixed list of shared folders; ask the user first if projects turn up in others.
-  // Joined, never read: touching Desktop or Documents makes macOS ask the user for access.
-  const home = realpathSync.native(homedir());
-  if ([...SHARED.map((d) => join(home, d)), realpathSync.native(tmpdir())].includes(real)) {
-    throw new Error(`${dir} holds more than one thing. Make a folder in it for the project.`);
-  }
+  if (shared(real)) throw new Error(holdsMore(dir));
   if (yield* holdsProject(real)) {
     throw new Error(`${dir} already has projects in it. Open one of them instead.`);
   }

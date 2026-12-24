@@ -2,6 +2,7 @@
 // with hard pixels. Dusk sky in dithered bands over a lit skyline, RPG windows
 // with bevelled borders that snap open, dialog text that types, chevron
 // conveyors for links, and a stepped fade up from black.
+import { crisp as pixels } from "./letters/crisp.ts";
 import {
   along,
   clamp,
@@ -37,7 +38,6 @@ const SKY = [
   "#B44A8E",
   "#D86A84",
 ];
-const FONT = '"Inter", "Noto Color Emoji", sans-serif';
 
 /** Snap a 0-1 entrance to whole steps, the way sprites move. */
 const step = (p: number, n: number) => Math.floor(clamp(p) * n) / n;
@@ -69,29 +69,8 @@ function make(ctx: any, t: number, m: any): Look {
   const hit = (x0: number, x1: number, y0: number, y1: number) =>
     tags.find((q) => x0 < q[1] + 1 && x1 > q[0] - 1 && y0 < q[3] + 1 && y1 > q[2]);
 
-  /** Text with no anti-aliasing: drawn once, alpha cut to on/off, cached. */
-  function crisp(s: string, px: number, color: string) {
-    const key = `${s}|${px}|${color}`;
-    let img = store_.text.get(key);
-    if (!img) {
-      if (store_.text.size > 600) store_.text.clear();
-      const font = `bold ${px}px ${FONT}`;
-      const probe = new OffscreenCanvas(4, 4).getContext("2d");
-      probe.font = font;
-      const tw = Math.ceil(probe.measureText(s).width) + 2;
-      img = new OffscreenCanvas(tw, Math.ceil(px * 1.5));
-      const x = img.getContext("2d", { willReadFrequently: true });
-      x.font = font;
-      x.fillStyle = color;
-      x.textBaseline = "middle";
-      x.fillText(s, 1, img.height / 2);
-      const d = x.getImageData(0, 0, img.width, img.height);
-      for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 100 ? 255 : 0;
-      x.putImageData(d, 0, 0);
-      if (g.document?.fonts.status !== "loading") store_.text.set(key, img);
-    }
-    return img;
-  }
+  /** Text with no anti-aliasing. */
+  const crisp = (s: string, px: number, color: string) => pixels(store_.text, s, px, color);
 
   /** Pixel text with a dark one-pixel outline, aligned at (x, y). */
   function say(
@@ -196,16 +175,27 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(text, o = {}) {
       const { x = 0.035, y = 0.06, size = 54, at = 0, dur = 0.9 } = o;
+      const { line: [i, all, apart] = [0, [text], 0] } = o;
       if (!shown(at)) return;
       const px = Math.max(9, R(size * u));
       const s = text.toUpperCase();
-      const full_ = crisp(s, px, WHITE).width;
+      const full_ = Math.max(...all.map((l) => crisp(l.toUpperCase(), px, WHITE).width));
       const open = step(progress(t, at, 0.12), 3);
       const bh = px + 8;
       const left = leftOf(X(x), full_ + 12, o.align);
-      windowAt(left, Y(y) + (bh * (1 - open)) / 2, full_ + 12, bh * open);
+      // One window holds every line.
+      const deep = bh + (all.length - 1) * Y(apart);
+      if (!i) windowAt(left, Y(y) + (deep * (1 - open)) / 2, full_ + 12, deep * open);
       const run = typed(s, progress(t, at + 0.12, dur));
       if (open >= 1 && run) say(run, left + 6, Y(y) + bh / 2, px, WHITE);
+    },
+    titleBox(text, o = {}) {
+      const px = Math.max(9, R((o.size ?? 54) * u));
+      const tw = crisp(text.toUpperCase(), px, WHITE).width + 14;
+      const k = full.H / h;
+      const left = (leftOf(X(o.x ?? 0.035), tw - 2, o.align) - 1) * k;
+      const top = (Y(o.y ?? 0.06) - 1) * k;
+      return { left, right: left + tw * k, top, bottom: top + (px + (o.line ? 0 : 10)) * k };
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;

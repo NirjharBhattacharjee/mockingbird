@@ -38,7 +38,7 @@ jobs:
       - run: bun run build:web
       # Integration tests (MOCKINGBIRD_INTEGRATION=1) need whisper-server and
       # downloaded models; they run locally via `bun run test:integration` for now.
-      - run: bun test
+      - run: bun run test
 
   # Starts release.yml for staging once `check` has passed, so a break that
   # shows only on a Mac publishes nothing (#1052). When `check` failed or never
@@ -74,9 +74,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      # A Windows runner starts git slowly, and the workspace's tests start it
-      # many times: two of them have run past the default 5 s there.
-      - run: bun test --timeout 20000
+      - run: bun run test
 
   # The workspace's desktop window (#378): the app starts, loads the page its
   # engine serves, and the engine stops with it. First against a stub engine,
@@ -214,7 +212,7 @@ jobs:
       - run: bun apps/daemon/src/cli.ts status || true
       # By glob, so a render test split into a new file still runs here (#871).
       - run: >-
-          MOCKINGBIRD_INTEGRATION=1 bun test --timeout 20000 apps/daemon/test/mcp.test.ts
+          MOCKINGBIRD_INTEGRATION=1 bun run test apps/daemon/test/mcp.test.ts
           apps/daemon/test/render-*.integration.test.ts
           apps/daemon/test/motion.test.ts apps/daemon/test/music.test.ts
       # A whole short, tool after tool, as an agent would make it.

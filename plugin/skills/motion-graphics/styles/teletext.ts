@@ -144,6 +144,12 @@ function make(ctx: any, t: number, m: any): Look {
       const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
       say(typed(caps, progress(t, at, dur)), left, (row / 3 + 1) * rh, COL.yellow, true);
     },
+    titleBox(text, o = {}) {
+      const w = graphemes(text.toUpperCase()).length * cw;
+      const left = snapX(leftOf(X(o.x ?? 0.035), w, o.align));
+      const top = Math.floor(Y(o.y ?? 0.06) / rh) * rh;
+      return { left, right: left + w, top, bottom: top + 2 * rh };
+    },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
       const wide = graphemes(text).length * cw;

@@ -2,6 +2,7 @@
 // greens, set into a grey-violet bezel, with each pixel casting a faint shadow
 // and a little ghosting. Windows pop up on a dark rim, text prints a letter at
 // a time, things step into place a whole pixel at a time.
+import { crisp as pixels } from "./letters/crisp.ts";
 import {
   clamp,
   counting,
@@ -20,7 +21,6 @@ const SHADE = ["#0F380F", "#306230", "#8BAC0F", "#9BBC0F"];
 const [D0, D1, D2, D3] = SHADE as [string, string, string, string];
 const RGB = SHADE.map((h) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)));
 const TONE: Record<Tone, string> = { ink: D0, accent: D0, good: D0, bad: D1, muted: D1 };
-const FONT = '"Inter", "Noto Color Emoji", sans-serif';
 const step = (p: number, n: number) => Math.floor(clamp(p) * n) / n;
 
 function make(ctx: any, t: number, m: any): Look {
@@ -43,27 +43,8 @@ function make(ctx: any, t: number, m: any): Look {
   const { u, X, Y } = frame({ width: w, height: h });
   const R = Math.round;
 
-  function crisp(s: string, px: number, color: string) {
-    const key = `${s}|${px}|${color}`;
-    let img = st.text.get(key);
-    if (!img) {
-      if (st.text.size > 600) st.text.clear();
-      const font = `bold ${px}px ${FONT}`;
-      const probe = new OffscreenCanvas(4, 4).getContext("2d");
-      probe.font = font;
-      img = new OffscreenCanvas(Math.ceil(probe.measureText(s).width) + 2, Math.ceil(px * 1.5));
-      const x = img.getContext("2d", { willReadFrequently: true });
-      x.font = font;
-      x.fillStyle = color;
-      x.textBaseline = "middle";
-      x.fillText(s, 1, img.height / 2);
-      const d = x.getImageData(0, 0, img.width, img.height);
-      for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 100 ? 255 : 0;
-      x.putImageData(d, 0, 0);
-      st.text.set(key, img);
-    }
-    return img;
-  }
+  /** Text with no anti-aliasing. */
+  const crisp = (s: string, px: number, color: string) => pixels(st.text, s, px, color);
   function say(s: string, x: number, y: number, px: number, color: string, align = "left") {
     const img = crisp(s, px, color);
     const ox = align === "center" ? img.width / 2 : align === "right" ? img.width : 0;
@@ -87,6 +68,10 @@ function make(ctx: any, t: number, m: any): Look {
   }
   const shown = (at = 0) => t >= at;
 
+  /** How high a title's letters are, in pixels; on several lines they may be a little smaller. */
+  const titlePx = ({ size = 54, line }: NonNullable<Parameters<Look["title"]>[1]>) =>
+    Math.max(line && size < 54 ? 7 : 9, R(size * u));
+
   return {
     surface() {
       c.imageSmoothingEnabled = false;
@@ -97,16 +82,25 @@ function make(ctx: any, t: number, m: any): Look {
         for (let x = (y / 2) % 2 ? 1 : 0; x < w; x += 4) c.fillRect(x, y, 1, 1);
     },
     title(text, o = {}) {
-      const { x = 0.035, y = 0.06, size = 54, at = 0, dur = 0.9 } = o;
+      const { x = 0.035, y = 0.06, at = 0, dur = 0.9, line: [i, all, apart] = [0, [text], 0] } = o;
       if (!shown(at)) return;
-      const px = Math.max(9, R(size * u));
+      const px = titlePx(o);
       const s = text.toUpperCase();
-      const tw = crisp(s, px, D0).width;
-      const rise = R((1 - step(progress(t, at, 0.2), 5)) * 20);
+      const tw = Math.max(...all.map((l) => crisp(l.toUpperCase(), px, D0).width));
+      const rise = i ? 0 : R((1 - step(progress(t, at, 0.2), 5)) * 20);
       const left = R(leftOf(X(x), tw + 10, o.align));
-      panel(left, Y(y) + rise, tw + 10, px + 7);
+      // One box holds every line, as a game's own does.
+      if (!i) panel(left, Y(y) + rise, tw + 10, px + 7 + (all.length - 1) * Y(apart));
       const run = typed(s, progress(t, at + 0.2, dur));
       if (run) say(run, left + 5, Y(y) + rise + (px + 7) / 2, px, D0);
+    },
+    titleBox(text, o = {}) {
+      const px = titlePx(o);
+      const tw = crisp(text.toUpperCase(), px, D0).width + 10;
+      const k = sh / h;
+      const left = sx + leftOf(X(o.x ?? 0.035), tw, o.align) * k;
+      const top = sy + Y(o.y ?? 0.06) * k;
+      return { left, right: left + tw * k, top, bottom: top + (px + (o.line ? 0 : 7)) * k };
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;

@@ -208,7 +208,7 @@ export function Player(props: {
             controls
             tl={of === props.tl && !shown.stale ? of : undefined}
             time={props.time}
-            framed={of}
+            framed={props.tl}
             shape={ratio(shape)}
           />
           {/* Over a render older than the timeline, the marks would be of things it doesn't show
