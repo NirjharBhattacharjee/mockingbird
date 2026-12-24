@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { apply, check, type Gaps, outline, type Project, type Words } from "./index.ts";
+import { NEWER, UnknownField } from "./read.ts";
 import { checkFonts } from "./text.ts";
 
 /** The project file on disk: reading it, saving it whole, and `edit`, which does both. */
@@ -23,7 +24,8 @@ export function load(file: string): { project: Project; created: boolean; notes:
   try {
     return { project: check(json, notes), created: false, notes };
   } catch (error) {
-    throw new Error(`${file}: ${(error as Error).message}`);
+    const newer = error instanceof UnknownField ? `. ${NEWER}` : "";
+    throw new Error(`${file}: ${(error as Error).message}${newer}`);
   }
 }
 

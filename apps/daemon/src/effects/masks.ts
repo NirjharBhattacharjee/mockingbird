@@ -1,3 +1,4 @@
+import { NEWER } from "@mockingbird/timeline";
 import { along, type TrackPoint } from "../inspect/track.ts";
 import { type Ctx, even, f } from "./catalog.ts";
 
@@ -164,7 +165,7 @@ export function checkMask(v: unknown, at: string): void {
   const keys = ["shape", "x", "y", "w", "h", "points", "feather", "invert", "end", "path"];
   const extra = Object.keys(m).filter((k) => !keys.includes(k));
   if (extra.length)
-    throw new Error(`${at} has no ${extra.join(", ")}; it takes ${keys.join(", ")}`);
+    throw new Error(`${at} has no ${extra.join(", ")}; it takes ${keys.join(", ")}. ${NEWER}`);
   if (!["rect", "ellipse", "polygon", "subject"].includes(String(m.shape))) {
     throw new Error(`${at}.shape must be rect, ellipse, polygon or subject`);
   }
