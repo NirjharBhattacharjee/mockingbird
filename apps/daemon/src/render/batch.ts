@@ -31,7 +31,8 @@ export async function inBatches<T>(
 /**
  * Where `clips` are cut into batches, as [first, end) indexes: each as long
  * as CLIPS_PER_PASS allows, but never ending where a transition joins two
- * clips, since both have to be in one ffmpeg to blend (#740).
+ * clips, since both have to be in one ffmpeg to blend (#740). So more than
+ * that in a row, all joined, are one batch: see `together`.
  */
 export function batches(clips: Pick<Shaped, "transition">[]): [number, number][] {
   const runs: [number, number][] = [];
@@ -40,15 +41,34 @@ export function batches(clips: Pick<Shaped, "transition">[]): [number, number][]
     while (end > first && clips[end]?.transition) end--;
     if (end === first) {
       const next = clips.findIndex((c, i) => i > first && !c.transition);
-      const last = next < 0 ? clips.length : next;
-      throw new Error(
-        `Clips ${first + 1} to ${last} are all joined by transitions, ${last - first} in a row, and render can join ${CLIPS_PER_PASS} in a row at most. Take the transition off at least one of them.`,
-      );
+      end = next < 0 ? clips.length : next;
     }
     runs.push([first, end]);
     first = end;
   }
   return runs;
+}
+
+/** What ffmpeg or the system says when a pass wants more memory, threads or open files than there are. */
+const TOO_MUCH =
+  /Resource temporarily unavailable|Cannot allocate memory|Not enough (space|memory)|Too many open files|SIGKILL/i;
+
+/**
+ * Runs `pass`, one ffmpeg over clips `first` up to `end` (from 0). More than
+ * CLIPS_PER_PASS are only ever in one when transitions join them all. This
+ * computer may have room for that, so it's tried, and refused in words the
+ * user can act on only if it hasn't (#901).
+ */
+export async function together(first: number, end: number, pass: () => Promise<void>) {
+  try {
+    await pass();
+  } catch (error) {
+    if (end - first <= CLIPS_PER_PASS || !TOO_MUCH.test((error as Error).message)) throw error;
+    throw new Error(
+      `Clips ${first + 1} to ${end} are all joined by transitions, ${end - first} in a row, and this computer hasn't the memory or open files to render that many at once. Take the transition off at least one of them.`,
+      { cause: error },
+    );
+  }
 }
 
 /** A file's sound as `ffprobe` says it, `rate,channels`; empty if it has none. */
@@ -98,7 +118,8 @@ export async function sameSound(files: string[], dir: string): Promise<string[]>
  * `clips` cut, framed and joined into one file in `dir`, a batch at a time:
  * each is encoded at a high quality, and they're joined without encoding
  * again. The sound is levelled after render's last pass, over all of it.
- * `heard`: the seconds of the cut made so far, over all batches.
+ * `heard`: the seconds of the cut made so far, over all batches. `number`:
+ * the first clip's in the whole edit, from 0.
  */
 export async function joinBatches(
   path: string,
@@ -111,6 +132,7 @@ export async function joinBatches(
     split?: { top: Area; bottom: Area };
   },
   heard?: (seconds: number) => void,
+  number = 0,
 ): Promise<string> {
   const runs = batches(clips);
   // A J or L cut where two batches meet: one's sound is shorter than its
@@ -124,20 +146,20 @@ export async function joinBatches(
     const batch = clips.slice(a, b);
     const file = `batch-${k}.mkv`;
     const sound = ["-map", "[a]", "-c:a", "pcm_f32le"];
-    await ffmpeg(
-      [
-        ...seekClips(path, batch),
-        ...graphFile(renderGraph(batch, { ...look, whole: true }), dir),
-        ...(apart ? [...sound, join(dir, `${file}.mka`)] : []),
-        "-map",
-        "[v]",
-        ...(look.audio && !apart ? sound : []),
-        // Encoded once more in the last pass, so near-lossless here.
-        ...["-c:v", "libx264", "-crf", "10", "-preset", "veryfast", "-pix_fmt", "yuv420p"],
-        join(dir, file),
-      ],
-      `render clips ${a + 1}-${b} of ${path}`,
-      heard && ((s) => heard(done + s)),
+    const args = [
+      ...seekClips(path, batch),
+      ...graphFile(renderGraph(batch, { ...look, whole: true }), dir),
+      ...(apart ? [...sound, join(dir, `${file}.mka`)] : []),
+      "-map",
+      "[v]",
+      ...(look.audio && !apart ? sound : []),
+      // Encoded once more in the last pass, so near-lossless here.
+      ...["-c:v", "libx264", "-crf", "10", "-preset", "veryfast", "-pix_fmt", "yuv420p"],
+      join(dir, file),
+    ];
+    const [from, to] = [number + a, number + b];
+    await together(from, to, () =>
+      ffmpeg(args, `render clips ${from + 1}-${to} of ${path}`, heard && ((s) => heard(done + s))),
     );
     const seconds = framesOf(batch) / look.fps;
     done += seconds;
@@ -178,4 +200,30 @@ export async function joinBatches(
     rmSync(join(dir, f), { force: true });
   }
   return joined;
+}
+
+/**
+ * A segment's `clips`, placed from its start, joined into one file in `dir` when they're more than
+ * one ffmpeg should open: the file, the one clip it is, and the look that's left to give it.
+ * Undefined when they're not too many, or transitions join them all and nothing can part them.
+ */
+export async function asOneClip(
+  path: string,
+  clips: (Shaped & Placed)[],
+  dir: string,
+  look: Parameters<typeof joinBatches>[3],
+  heard: (seconds: number) => void,
+  number: number,
+) {
+  if (clips.length <= CLIPS_PER_PASS || batches(clips).length === 1) return;
+  const file = await joinBatches(path, clips, dir, look, heard, number);
+  const frames = framesOf(clips);
+  // An L cut on the last clip plays on past the picture (#853).
+  const to = clips.at(-1)?.heard.to ?? frames;
+  const clip: Shaped & Placed = {
+    ...{ from: 0, to: frames / look.fps, at: 0, frames, heard: { from: 0, to } },
+    ...(to > frames && { sound: { from: 0, to: to / look.fps } }),
+  };
+  const size = look.split ? "1080x1920" : look.size;
+  return { path: file, clip, look: { ...look, size, split: undefined } };
 }

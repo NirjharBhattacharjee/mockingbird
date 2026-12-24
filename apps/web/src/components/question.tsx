@@ -1,7 +1,8 @@
 import type { Answer, Item, Output } from "@mockingbird/wire";
 import { CircleHelp } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "@/lib/context";
+import { storeDraft, storedDraft } from "@/lib/drafts";
 import {
   ASIDE,
   answerChoices,
@@ -22,8 +23,9 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
   const w = useWorkspace();
   const [sending, setSending] = useState(false);
   const choices = choicesOf(item.tool, item.input);
-  // Stopped or put aside: nobody answered. Not allowing a tool is an answer.
-  const unanswered = choices && item.answer?.allow === false;
+  // Stopped or put aside: nobody answered. Not allowing a tool is an answer. A
+  // no to a choice is only ever Stop or "Put aside", so old threads read right too.
+  const unanswered = item.unanswered || (choices && item.answer?.allow === false);
   const reply = async (answer: Answer) => {
     setSending(true);
     await w.run(() => w.t.answer(thread, { question: item.id, answer }));
@@ -61,6 +63,10 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
       )}
       {choices ? (
         <Choices
+          // Two threads can number their questions alike, so the thread is part of the key.
+          key={`${thread}:${item.id}`}
+          draft={`${thread}:question:${item.id}`}
+          closed={!!(item.answer || item.unanswered)}
           input={item.input}
           choices={choices}
           answer={item.answer}
@@ -74,16 +80,36 @@ export function QuestionCard(props: { item: Question; thread: string; board?: Ou
   );
 }
 
+type Half = { picked?: Record<string, string[]>; typed?: Record<string, string> };
+
+/** The picks and typed text kept for a question not yet answered. */
+function kept(key: string): Half {
+  try {
+    return JSON.parse(storedDraft(key) || "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
 function Choices(props: {
+  /** Where a half-filled answer is kept, so it's there after another thread or a reload. */
+  draft: string;
+  /** Answered or put aside: nothing is left to keep. */
+  closed: boolean;
   input: Record<string, unknown>;
   choices: Choice[];
   answer?: Answer;
   disabled: boolean;
   onAnswer: (a: Answer) => void;
 }) {
-  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [was] = useState(() => kept(props.draft));
+  const [picked, setPicked] = useState(was.picked ?? {});
   /** What's typed under each question's Other (#419). */
-  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [typed, setTyped] = useState(was.typed ?? {});
+  useEffect(() => {
+    const empty = !Object.keys(picked).length && !Object.keys(typed).length;
+    storeDraft(props.draft, props.closed || empty ? "" : JSON.stringify({ picked, typed }));
+  }, [props.draft, props.closed, picked, typed]);
   // One question with one answer goes the moment it's picked; anything more waits for "Send answers".
   const instant = props.choices.length === 1 && !props.choices[0]?.multiSelect;
   const pick = (c: Choice, label: string) => {
@@ -195,7 +221,7 @@ function Permission(props: { item: Question; disabled: boolean; onAnswer: (a: An
           ))}
         </ul>
       )}
-      {item.answer ? (
+      {item.unanswered ? null : item.answer ? (
         <p className="text-sm">
           <span className="rounded-md bg-secondary px-2 py-1">
             {item.tool ? answeredText(item.answer) : item.answer.allow ? "Yes" : "No"}

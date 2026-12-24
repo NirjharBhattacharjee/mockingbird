@@ -58,7 +58,7 @@ call and changing the cut doesn't break the timing of what's laid over it
   cue breaks (#741), and `y` (where their middle sits). `render` and the
   `captions` tool break cues where the project says, unless a call gives its own.
   Without them, cues break at the defaults. Leave it out, or `null`, for none.
-- **`look`** is the video's look ([Looks](./MCP_MOTION.md#looks)): `file` (the look module the agent wrote), `mood` (the vibe the user picked), and `approved`, true once the user has seen the board and said yes. `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood, with the look's file stem as `x-mockingbird-look` in both the schema and `_meta` (Codex keeps only `_meta`) so the workspace can show its board; in a workspace conversation it names only the mood and the video, no path (#405). The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; a changed file or mood asks again.
+- **`look`** is the video's look ([Looks](./MCP_MOTION.md#looks)): `file` (the look module the agent wrote; in a workspace conversation it has to be in the video's own folder or a folder in it, #865), `mood` (the vibe the user picked), and `approved`, true once the user has seen the board and said yes. `{ "skipped": true }` records that the user said to edit without one. `by` is who settled it, written by the engine (#321): an edit that newly approves or skips the look sends the client `elicitation/create` naming the project, the look file and the mood, with the look's file stem as `x-mockingbird-look` in both the schema and `_meta` (Codex keeps only `_meta`) so the workspace can show its board; in a workspace conversation it names only the mood and the video, no path (#405). The user's accept saves `by: "user"`; a decline, a cancel or an error fails the whole batch and leaves the file as it was. The same look already confirmed asks nothing; a changed file or mood asks again.
   With no way to ask (a client without the elicitation capability or older than MCP 2025-06-18, the CLI, or `MOCKINGBIRD_LOOK_CONFIRM=off`) the engine takes the agent's word and saves `by: "agent"`. A non-interactive run (`claude -p`, say) cancels every question at once, so every edit that settles the look fails there; such a run needs `MOCKINGBIRD_LOOK_CONFIRM=off` in the server's environment. A `by` the agent sends is overwritten. Anything but `by: "user"`, old projects included, reads "on the agent's word, not confirmed by the user" in the outline and in `render`'s result.
   This can't prove a person approved: a hand edit of the JSON, a client without elicitation, or a client hook that answers the question for the user all get past it. It puts the question in front of the person, not the model.
   `render` refuses a project with graphics (texts or HTML overlays) until its look is approved or skipped, and the refusal says what to ask the user (#264). A draft is held back too; a sound-only render and a cut with no graphics aren't. An approved look whose file is gone is refused as well.
@@ -100,7 +100,7 @@ a2  0:00.00  audio music.m4a volume 0.15 loop duck
 A project's captions come from the same word cache as text-based editing,
 so a render only hears what no call has heard before.
 
-In a project folder the workspace versions (#370), each `edit` that changes the project saves a version, titled with what changed in words, and `motion` does for a page in that folder. Only `.json`, `.html`, `.css` and `.js` files are versioned, never footage, assets or renders, and a folder nobody made a project is left alone. A page in such a folder may also read the project's `footage/` and `assets/`, which is where a thread's links lead.
+In a project folder the workspace versions (#370), each `edit` that changes the project saves a version, titled with what changed in words, and `motion` does for a page in that folder. Only `.json`, `.html`, `.css` and `.js` files and the small files beside a project file (a look, a graphic's source) are versioned, never footage, assets, renders or a hidden file ([WORKSPACE.md §4](./WORKSPACE.md#4-where-things-live)), and a folder nobody made a project is left alone. A page in such a folder may also read the project's `footage/` and `assets/`, which is where a thread's links lead.
 
 ### Speed, moves and transitions
 
@@ -150,7 +150,8 @@ on an M3 at −14.1 LUFS, exactly as long as its outline said.
 
 An edit of more than 100 clips that renders in batches is split only where
 no transition joins two clips, so transitions work in an edit of any length.
-Only more than 100 clips in a row, all joined by transitions, are refused.
+More than 100 clips in a row, all joined by transitions, are rendered in one
+pass, and refused only if the computer hasn't the memory or open files for it.
 
 When nothing is drawn over the picture and every clip plays as recorded,
 `render` copies the stretches of the source that are already H.264 at the

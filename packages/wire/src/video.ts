@@ -24,6 +24,8 @@ export type ThreadVideo = {
   fonts: string[];
   /** True when the thread has an edit of its own that differs from the project's, so keeping it would change something. */
   canKeep: boolean;
+  /** Why this thread's edit can't be kept though it has one (#865), with what to do about it. `canKeep` is false then. */
+  refused?: string;
   /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
   current?: true;
   /** The thread's version the video is now, if one is (#441). */

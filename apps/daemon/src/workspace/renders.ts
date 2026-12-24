@@ -12,8 +12,10 @@ import {
 } from "node:fs";
 import { link } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import type { Workspace } from "@mockingbird/store";
 import type { ServerMessage } from "@mockingbird/wire";
 import { DRAFT } from "../runtime.ts";
+import { type Copied, copiedIn } from "./copied.ts";
 import { copyNew, NO_HARD_LINKS } from "./library.ts";
 import { readProject, videos } from "./projects.ts";
 
@@ -221,14 +223,16 @@ export function same(a: Found, b: Found): boolean {
 /**
  * Copies the full renders in a thread's folder `dir` to its project's
  * `renders/` folder (#427), where a person looks for them, under their
- * video's name. One copied before isn't copied again. Nothing is copied into
+ * video's name. One copied before isn't copied again: one still there is
+ * told by its file, and one the user took away since by `had` (#960).
+ * Nothing is copied into
  * a project folder that's gone (#415), and a copy that fails is only logged.
  * The copy doesn't hold the server, and one copy out runs at a time, so two
  * never copy the same render (#458).
  * Whether a copy was made, for the library to be told.
  */
-export function copyOut(dir: string, project: string | undefined): Promise<boolean> {
-  const done = copying.then(() => copyEach(dir, project));
+export function copyOut(dir: string, project: string | undefined, had?: Copied): Promise<boolean> {
+  const done = copying.then(() => copyEach(dir, project, had));
   copying = done.catch(() => {});
   return done;
 }
@@ -261,14 +265,18 @@ async function store(from: string, to: string, at: Date): Promise<void> {
   await copyNew(from, to, { at });
 }
 
-async function copyEach(dir: string, project: string | undefined): Promise<boolean> {
+async function copyEach(dir: string, project: string | undefined, had?: Copied): Promise<boolean> {
   if (!project || !existsSync(project)) return false;
   const to = join(project, "renders");
   let copied = false;
   try {
     const have = existsSync(to) ? renders(to) : [];
     for (const o of renders(dir)) {
-      if (!kindOf(o.name).final || have.some((h) => same(h, o))) continue;
+      if (!kindOf(o.name).final || had?.has(dir, o)) continue;
+      if (have.some((h) => same(h, o))) {
+        had?.add(dir, o);
+        continue;
+      }
       // The project may have been deleted during the last copy: never make its folder again (#415).
       if (!existsSync(project)) break;
       mkdirSync(to, { recursive: true });
@@ -282,6 +290,7 @@ async function copyEach(dir: string, project: string | undefined): Promise<boole
           throw error;
         }
         copied = true;
+        had?.add(dir, o); // only now: a copy that failed is tried again
         break;
       }
     }
@@ -297,8 +306,9 @@ export function publish(
   project: string,
   folderOf: (project: string) => string | undefined,
   tell: (m: ServerMessage) => void,
+  ws?: Workspace,
 ): void {
-  void copyOut(dir, folderOf(project)).then((copied) => {
+  void copyOut(dir, folderOf(project), ws && copiedIn(ws, project)).then((copied) => {
     if (copied) tell({ type: "library", project });
   });
 }

@@ -78,7 +78,12 @@ export function lutOf(req: Request, url: URL): Response {
   try {
     file = gradeLut(g, LOOKS, undefined, lutsWith(g.lut));
   } catch (e) {
-    throw new Refuse(400, `That grade can't be baked: ${e instanceof Error ? e.message : e}.`);
+    // Its own words can hold a path, which goes to the log and never the user.
+    console.error(`mockingbird: a grade wasn't baked: ${(e as Error).message}`);
+    throw new Refuse(
+      400,
+      "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
+    );
   }
   // A drag through the colour tab bakes a LUT a step: hold them to their cap as it goes (#620),
   // never taking one a render marked used within `GRACE`.

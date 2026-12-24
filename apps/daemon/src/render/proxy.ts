@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { removeFile } from "@mockingbird/motion/children";
 import { heldFrom, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
@@ -90,6 +91,6 @@ async function makeProxy(path: string, from: number, to: number, file: string, o
     renameSync(temp, file);
   } finally {
     // Still there if ffmpeg failed or the draft was cancelled (#803).
-    rmSync(temp, { force: true });
+    await removeFile(temp);
   }
 }

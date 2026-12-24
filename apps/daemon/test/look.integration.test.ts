@@ -35,6 +35,35 @@ export default {
     }
   }, 60_000);
 
+  test("a look with a pinned font is drawn in the throwaway home (#1038)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-look-"));
+    try {
+      const file = join(dir, "deco.ts");
+      writeFileSync(
+        file,
+        `import { style } from "STYLES";
+export default {
+  id: "deco", name: "Deco", category: "Test",
+  make: (ctx, t, m) => style("art-deco", ctx, t, m),
+};
+`,
+      );
+      const look = mcpTools(
+        async () => ({}),
+        () => {},
+      ).find((t) => t.name === "look");
+      const drawn = await look?.run({
+        file,
+        board: { title: "Hi" },
+        duration: 1,
+        size: "640x360",
+      });
+      expect(JSON.stringify(drawn)).toContain("deco");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test("a page that imports the look as the reply says draws from a copy, the first folder gone (#866)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mb-look-"));
     try {
@@ -45,7 +74,7 @@ export default {
       const file = join(one, "warm #1.ts");
       writeFileSync(
         file,
-        // Plain pieces: the throwaway home only links the pinned fonts, which the page's gate refuses.
+        // Plain pieces: only the import is under test.
         `const pieces = "surface title label node box link store stat mark finish".split(" ");
 export default {
   id: "warm", name: "Warm", category: "Test",

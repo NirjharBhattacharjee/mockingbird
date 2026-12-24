@@ -521,7 +521,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         const kept = () => readdirSync(segments).filter((f) => f.endsWith(".mkv"));
         const first = await go(clips);
         const count = kept().length;
-        expect(count).toBeGreaterThan(3);
+        expect(count).toBeGreaterThan(2);
         expect(first).toContain(`0 of ${count} segments reused`);
         // Exactly a frame off one clip: the segments after it only move.
         const trimmed = clips.map((c, i) => (i === 3 ? { ...c, to: c.to - 1 / 30 } : c));

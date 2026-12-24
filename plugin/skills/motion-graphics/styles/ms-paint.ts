@@ -14,6 +14,7 @@ import {
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const INK: Record<Tone, string> = {
@@ -105,7 +106,7 @@ function make(ctx: any, t: number, m: any): Look {
   const upTo = (pts: Pt[], p: number) =>
     pts.slice(0, Math.max(2, Math.round(pts.length * clamp(p))));
   /** Typed text in a dotted text-tool box with a blinking caret while typing. */
-  function typed(
+  function keyed(
     s: string,
     x: number,
     y: number,
@@ -116,16 +117,15 @@ function make(ctx: any, t: number, m: any): Look {
     align = "left",
     box = true,
   ) {
-    const n = Math.ceil(s.length * progress(t, at, dur));
     c.font = `${Math.round(size * u)}px ${HAND}`;
     const tw = c.measureText(s).width;
     const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
-    const shown = s.slice(0, n);
+    const shown = typed(s, progress(t, at, dur));
     c.fillStyle = color;
     c.textAlign = "left";
     c.textBaseline = "middle";
     c.fillText(shown, x0, y);
-    const typing = n < s.length;
+    const typing = shown !== s;
     if (box && (typing || t - at - dur < 0.4)) {
       c.save();
       c.setLineDash([2, 2]);
@@ -168,12 +168,12 @@ function make(ctx: any, t: number, m: any): Look {
     title(text, o = {}) {
       const { x = 0.02, y = 0.07, size = 46, at = 0, dur = 0.9 } = o;
       if (t < at) return;
-      typed(text, X(x), Y(y), size, "#000080", at, dur, o.align);
+      keyed(text, X(x), Y(y), size, "#000080", at, dur, o.align);
     },
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.4, size = 36, tone = "ink", align = "center" } = o;
       if (t < at) return;
-      typed(text, X(x), Y(y), size, INK[tone], at, dur, align);
+      keyed(text, X(x), Y(y), size, INK[tone], at, dur, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.3, tone = "accent" } = o;
@@ -281,9 +281,9 @@ function make(ctx: any, t: number, m: any): Look {
       const s = count ? counting(t, at, dur, count) + text : text;
       const px = size * 0.95;
       const yy = Y(y) - (sub ? px * u * 0.2 : 0);
-      typed(s, X(x), yy, px, tone === "good" ? INK.good : "#000", at, 0.01, "center", t - at < dur);
+      keyed(s, X(x), yy, px, tone === "good" ? INK.good : "#000", at, 0.01, "center", t - at < dur);
       if (sub)
-        typed(sub, X(x), Y(y) + px * u * 0.62, px * 0.3, "#000", at + 0.2, 0.3, "center", false);
+        keyed(sub, X(x), Y(y) + px * u * 0.62, px * 0.3, "#000", at + 0.2, 0.3, "center", false);
       // Circled in red with the ellipse tool once it lands.
       if (sub && t > at + dur) {
         c.font = `${Math.round(px * u)}px ${HAND}`;

@@ -8,7 +8,7 @@ import {
   type Project,
   type ProjectLook,
 } from "@mockingbird/timeline";
-import { threadOf } from "./thread.ts";
+import { portableLook, threadOf } from "./thread.ts";
 
 /** Asks the user, through their app and not the agent, a yes-or-no question. */
 export type Ask = (question: string, look?: string) => Promise<"accept" | "decline" | "cancel">;
@@ -80,7 +80,9 @@ export async function confirmLook(file: string, ops: unknown[], ask?: Ask): Prom
   // The same look the user already confirmed asks nothing; one on the agent's
   // word is asked about again, so it can be confirmed once the app can ask.
   if (settled(next)) {
-    const kept = same(project.look, next) && project.look?.by === "user";
+    // By its whole path or from the project file, it's one look (#865).
+    const [was, now] = [project.look, next].map((l) => l && portableLook(file, l));
+    const kept = same(was, now) && project.look?.by === "user";
     by = kept ? "user" : await askUser(file, next as ProjectLook, ask);
   }
   return ops.map((o) => (setsLook(o) && o.look ? { ...o, look: { ...o.look, by } } : o));

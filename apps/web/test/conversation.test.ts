@@ -8,7 +8,12 @@ import { type Workspace, WorkspaceContext } from "../src/lib/context.ts";
 import { ASIDE, answerChoices } from "../src/lib/questions.ts";
 
 /** A question's card once it's answered, as text. */
-function card(tool: string, input: Record<string, unknown>, answer: Answer): string {
+function card(
+  tool: string,
+  input: Record<string, unknown>,
+  answer: Answer,
+  unanswered?: true,
+): string {
   const item = {
     id: "q",
     at: 0,
@@ -17,6 +22,7 @@ function card(tool: string, input: Record<string, unknown>, answer: Answer): str
     tool,
     input,
     answer,
+    unanswered,
   } as const;
   return renderToStaticMarkup(
     createElement(
@@ -48,6 +54,19 @@ test("a question nobody answered says so once, and never that the user answered 
   const refused = card("Bash", { command: "ls" }, { allow: false });
   expect(refused).toContain("You answered");
   expect(refused).toContain("Not allowed");
+});
+
+test("a look's approval or a tool's permission that Stop ended reads Not answered (#1056)", () => {
+  for (const tool of ["", "Bash"]) {
+    const stopped = card(tool, {}, { allow: false }, true);
+    expect(stopped).toContain("Not answered");
+    expect(stopped).not.toContain("You answered");
+    expect(stopped).not.toMatch(/\|(No|Not allowed)\|/);
+  }
+  // The user's own No, and a thread saved before the reason was.
+  const no = card("", {}, { allow: false });
+  expect(no).toContain("You answered");
+  expect(no).toContain("|No|");
 });
 
 test("the ruler's middle time sits on the second it names, or isn't there (#951)", () => {

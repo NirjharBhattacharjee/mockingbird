@@ -10,6 +10,7 @@ function expo(p) {
   return x === 1 ? 1 : 1 - 2 ** (-10 * x);
 }
 var easeIn = (p) => clamp(p) ** 3;
+var graphemes = (text) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 function alpha(hex, a) {
   if (!hex.startsWith("#"))
@@ -39,6 +40,8 @@ function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10,
 }
 
 // plugin/skills/motion-graphics/styles/look.ts
+var first = (s, n) => graphemes(s).slice(0, n).join("");
+var typed = (s, p) => first(s, Math.ceil(graphemes(s).length * p));
 function frame(m) {
   const W = m.width;
   const H = m.height;
@@ -202,13 +205,13 @@ function make(ctx, t, m) {
     ctx.save();
     ctx.font = font(size, w);
     ctx.letterSpacing = `${Math.round(size * 0.12 * u)}px`;
-    const full = ctx.measureText(str).width;
+    const [full, chars] = [ctx.measureText(str).width, graphemes(str)];
     const start = align === "center" ? x - full / 2 : align === "right" ? x - full : x;
     let left = start;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const per = Math.min(0.06, 0.6 / str.length);
-    for (const [i, ch] of [...str].entries()) {
+    const per = Math.min(0.06, 0.6 / chars.length);
+    for (const [i, ch] of chars.entries()) {
       const p = progress(t, at + i * per, 0.14);
       const cw = ctx.measureText(ch).width;
       if (p > 0) {
@@ -218,7 +221,7 @@ function make(ctx, t, m) {
       }
       left += cw;
     }
-    const gp = progress(t, at + str.length * per + 0.2, 0.7);
+    const gp = progress(t, at + chars.length * per + 0.2, 0.7);
     if (gp > 0 && gp < 1) {
       const gx = start - 30 * u + gp * (full + 60 * u);
       const gr = ctx.createLinearGradient(gx - 30 * u, 0, gx + 30 * u, 0);
@@ -536,17 +539,19 @@ function make2(ctx, t, m) {
       ctx.shadowBlur = glow * u;
     }
     for (const [c, r, ch] of list)
-      ctx.fillText(ch, c * cw, r * rh);
+      ctx.fillText(ch, c * cw, r * rh, cw);
     ctx.restore();
   }
   function line(s, x, y, color, align = "left", bg) {
-    const c0 = col(align === "center" ? x - s.length * cw / 2 : align === "right" ? x - s.length * cw : x);
+    const chars = graphemes(s);
+    const n = chars.length;
+    const c0 = col(align === "center" ? x - n * cw / 2 : align === "right" ? x - n * cw : x);
     const r = row(y);
     if (bg) {
       ctx.fillStyle = bg;
-      ctx.fillRect((c0 - 0.5) * cw - 2 * u, (r - 0.5) * rh, s.length * cw + 4 * u, rh);
+      ctx.fillRect((c0 - 0.5) * cw - 2 * u, (r - 0.5) * rh, n * cw + 4 * u, rh);
     }
-    cells([...s].map((ch, i) => [c0 + i, r, ch]), color);
+    cells(chars.map((ch, i) => [c0 + i, r, ch]), color);
   }
   function bitmap(s) {
     let b = st.bits.get(s);
@@ -637,8 +642,9 @@ function make2(ctx, t, m) {
       const { at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
       if (t < at)
         return;
-      const n = Math.ceil(text.length * progress(t, at, dur));
-      const s = text.toLowerCase().slice(0, n) + (n < text.length ? "_" : "");
+      const low = text.toLowerCase();
+      const shown = typed(low, progress(t, at, dur));
+      const s = shown + (shown === low ? "" : "_");
       if (tone === "ink" || tone === "muted")
         line(s, X(x), Y(y), TONE2[tone], align);
       else
@@ -1518,7 +1524,6 @@ function make5(ctx, t, m) {
       return 0;
     const dur = o.dur ?? 0.04 * s.length + 0.1;
     const text = s.toUpperCase();
-    const n = Math.ceil(text.length * progress(t, at, dur));
     ctx.save();
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO2}`;
     ctx.textBaseline = "middle";
@@ -1529,9 +1534,9 @@ function make5(ctx, t, m) {
     ctx.fillStyle = LINE[tone];
     ctx.shadowColor = "rgba(220,235,255,0.55)";
     ctx.shadowBlur = 4 * u;
-    const shown = text.slice(0, n);
+    const shown = typed(text, progress(t, at, dur));
     ctx.fillText(shown, left, Y(y));
-    if (n < text.length)
+    if (shown !== text)
       tip = [left + ctx.measureText(shown).width, Y(y)];
     ctx.restore();
     return w;
@@ -2543,7 +2548,7 @@ function make8(ctx, t0, m) {
       const [mx, rx, ry] = [cx + w / 2, w / 2 + size * 0.5 * u, size * 0.62 * u];
       popAround(mx, y, at, () => lump(blob(mx, y, rx, ry, x), "#162A2E", mx, y, rx, x));
     }
-    for (const [i, ch] of [...s].entries()) {
+    for (const [i, ch] of graphemes(s).entries()) {
       const cw = ctx.measureText(ch).width;
       const sq = squash(at + i * per);
       if (sq && ch !== " ") {
@@ -2649,7 +2654,7 @@ function make8(ctx, t0, m) {
         at,
         tone,
         align,
-        per: (o.dur ?? 0.8) / Math.max(1, s.length)
+        per: (o.dur ?? 0.8) / Math.max(1, graphemes(s).length)
       });
     },
     label(s, x, y, o = {}) {
@@ -2863,12 +2868,14 @@ function make9(ctx, t0, m) {
   function ransom(s, x, y, size, o) {
     const { align = "left", seed = 0, pinkEvery = 4 } = o;
     const sz = size * u;
-    const chars = [...s];
+    const chars = graphemes(s);
     const widths = chars.map((ch, i) => {
       ctx.font = `700 ${Math.round(sz * (0.85 + hash(seed + i * 3.1) * 0.3))}px ${FACES[Math.floor(hash(seed + i * 1.7) * FACES.length)]}`;
       return ch === " " ? sz * 0.35 : ctx.measureText(ch).width + sz * 0.22;
     });
     const total = widths.reduce((a, b) => a + b, 0);
+    if (o.dry)
+      return total;
     let cx = align === "center" ? x - total / 2 : align === "right" ? x - total : x;
     for (const [i, ch] of chars.entries()) {
       const w = widths[i];
@@ -2891,7 +2898,8 @@ function make9(ctx, t0, m) {
         ctx.fillStyle = fg;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase(), 0, sz * 0.04);
+        const letter = hash(seed + i * 9.9) > 0.5 ? ch.toUpperCase() : ch.toLowerCase();
+        ctx.fillText(letter, 0, sz * 0.04);
         ctx.restore();
       }
       cx += w;
@@ -2964,11 +2972,10 @@ function make9(ctx, t0, m) {
       const { x = 0.04, y = 0.11, size = 84, at = 0, align = "left" } = o;
       if (t < at)
         return;
-      const n = Math.min(s.length, Math.floor((t - at) / 0.0625) + 1);
-      ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${FACES[1]}`;
-      const est = s.length * size * 0.75 * u;
-      ctx.restore();
+      const shown = first(s, Math.floor((t - at) / 0.0625) + 1);
+      const real = /[^ -\u024F\u2000-\u20CF]/.test(s) && ransom(s, 0, 0, size, { seed: 11, dry: true });
+      const sz = real ? size * Math.min(1, W * 0.9 / real) : size;
+      const est = real ? real * sz / size : graphemes(s).length * size * 0.75 * u;
       const left = align === "center" ? X(x) - est / 2 : align === "right" ? X(x) - est : X(x);
       slammed(left + est / 2, Y(y), at, () => {
         offRegister(() => {
@@ -2976,13 +2983,13 @@ function make9(ctx, t0, m) {
           ctx.translate(left + est / 2, Y(y));
           ctx.rotate(-0.025);
           ctx.translate(-(left + est / 2), -Y(y));
-          scrap(left - 40 * u, Y(y) - size * 0.95 * u, est + 80 * u, size * 1.9 * u, PINK, 3);
+          scrap(left - 40 * u, Y(y) - sz * 0.95 * u, est + 80 * u, sz * 1.9 * u, PINK, 3);
           ctx.restore();
         });
-        tape(left - 30 * u, Y(y) - size * 0.6 * u, -0.6);
-        tape(left + est + 30 * u, Y(y) + size * 0.5 * u, 0.5);
+        tape(left - 30 * u, Y(y) - sz * 0.6 * u, -0.6);
+        tape(left + est + 30 * u, Y(y) + sz * 0.5 * u, 0.5);
       });
-      ransom(s.slice(0, n), left, Y(y), size, { align: "left", seed: 11 });
+      ransom(shown, left, Y(y), sz, { align: "left", seed: 11 });
     },
     label(s, x, y, o = {}) {
       const size = o.size ?? 30;
@@ -4203,8 +4210,8 @@ function make13(ctx, t, m) {
     const cells = [];
     let cx = snap(x);
     const cy = snap(y);
-    for (const ch of s.toUpperCase()) {
-      const gl = GLYPHS[ch];
+    for (const ch of graphemes(s.toUpperCase())) {
+      const gl = GLYPHS[ch] ?? GLYPHS[ch[0]];
       if (gl) {
         for (let r = 0;r < 5; r++)
           for (let c = 0;c < 3; c++)
@@ -4507,7 +4514,7 @@ function make14(ctx, t, m) {
     }
     return out;
   }
-  const chars = (s, at, cps = 28) => s.slice(0, Math.max(0, Math.floor((t - at) * cps)));
+  const chars = (s, at, cps = 28) => first(s, Math.max(0, Math.floor((t - at) * cps)));
   return {
     surface() {
       const { W: FW, H: FH } = full;
@@ -4542,7 +4549,7 @@ function make14(ctx, t, m) {
       if (t < at)
         return;
       const s = chars(`> ${text}`, at, 22);
-      const typing = s.length < text.length + 2;
+      const typing = graphemes(s).length < graphemes(text).length + 2;
       ctx.font = `${Math.round(size * u)}px ${MONO3}`;
       const left = leftOf(X(x), ctx.measureText(`> ${text}`).width, o.align);
       say(s, left, Y(y) + 20 * u, size, GLOW.ink, "left", typing || t - at < 2.5);
@@ -4559,7 +4566,7 @@ function make14(ctx, t, m) {
       if (t < at)
         return;
       const s = chars(tone === "bad" ? `! ${text}` : text, at);
-      say(s, X(x), Y(y), size, GLOW[tone], align, s.length < text.length);
+      say(s, X(x), Y(y), size, GLOW[tone], align, graphemes(s).length < graphemes(text).length);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "accent" } = o;
@@ -6010,7 +6017,7 @@ function make19(ctx, t, m) {
     const h = size * 0.75 * u;
     const k = h / 6;
     const adv = k * 5.4;
-    const text = s.toUpperCase();
+    const text = graphemes(s.toUpperCase());
     const w = text.length * adv - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
@@ -6026,8 +6033,8 @@ function make19(ctx, t, m) {
         pts.push([p[0], base]);
       pts.push(p);
     };
-    for (const [i, ch] of [...text].entries()) {
-      const g0 = GLYPH[ch];
+    for (const [i, ch] of text.entries()) {
+      const g0 = GLYPH[ch] ?? GLYPH[ch[0]];
       const ox = left + i * adv;
       if (!g0)
         continue;
@@ -6885,7 +6892,7 @@ function make21(ctx, t, m) {
         return;
       const value = count ? counting(t, at, dur, count) : s;
       const unit = count ? s : "";
-      const chars = value.replace(/,/g, "").split("");
+      const chars = graphemes(value.replace(/,/g, ""));
       const cw = size * 0.66 * u;
       const ch = size * 1 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);
@@ -6904,7 +6911,8 @@ function make21(ctx, t, m) {
         ctx.fillRect(left - 2 * u, top - 2 * u, cw * 0.92 + 4 * u, ch + 4 * u);
         ctx.fillStyle = wg;
         ctx.fillRect(left, top, cw * 0.92, ch);
-        caps(d, left + cw * 0.46, top + ch / 2, size * 0.82, "#F2F2F2");
+        caps("", 0, 0, size * 0.82, "#F2F2F2");
+        ctx.fillText(d.toUpperCase(), left + cw * 0.46, top + ch / 2, cw * 0.9);
         left += cw;
       }
       if (unit)
@@ -7759,9 +7767,9 @@ function make24(ctx, t, m) {
       const rise = R((1 - step(progress(t, at, 0.2), 5)) * 20);
       const left = R(leftOf(X(x), tw + 10, o.align));
       panel(left, Y(y) + rise, tw + 10, px + 7);
-      const n = Math.ceil(s.length * progress(t, at + 0.2, dur));
-      if (n > 0)
-        say(s.slice(0, n), left + 5, Y(y) + rise + (px + 7) / 2, px, D0);
+      const run = typed(s, progress(t, at + 0.2, dur));
+      if (run)
+        say(run, left + 5, Y(y) + rise + (px + 7) / 2, px, D0);
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
@@ -7769,12 +7777,11 @@ function make24(ctx, t, m) {
         return;
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
-      const n = Math.ceil(s.length * progress(t, at, dur));
       const tw = crisp(s, px, D0).width;
       const bx = align === "center" ? X(x) - tw / 2 : align === "right" ? X(x) - tw : X(x);
       if (tone !== "ink" && tone !== "muted")
         panel(bx - 3, Y(y) - px / 2 - 3, tw + 6, px + 6);
-      say(s.slice(0, n), bx, Y(y), px, tone === "ink" || tone === "muted" ? TONE8[tone] : D0);
+      say(typed(s, progress(t, at, dur)), bx, Y(y), px, tone === "ink" || tone === "muted" ? TONE8[tone] : D0);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "accent" } = o;
@@ -9070,9 +9077,10 @@ function make28(ctx, t, m) {
       const p = expo(progress(t, at, 0.5));
       if (p <= 0)
         return;
+      const [cap = "", ...rest] = graphemes(s);
       const S = size * 1.7 * u;
       ctx.font = `700 ${Math.round(size * u)}px ${BOOK}`;
-      const bx = leftOf(X(x), S + 6 * u + ctx.measureText(s.slice(1)).width, o.align);
+      const bx = leftOf(X(x), S + 6 * u + ctx.measureText(rest.join("")).width, o.align);
       const by = Y(y) - S * 0.55;
       ctx.save();
       ctx.globalAlpha = p;
@@ -9098,12 +9106,12 @@ function make28(ctx, t, m) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = gold(bx, by, bx + S, by + S);
-      ctx.fillText(s[0] ?? "", bx + S / 2, by + S * 0.55);
+      ctx.fillText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.strokeStyle = "#5A3A10";
       ctx.lineWidth = 1.2 * u;
-      ctx.strokeText(s[0] ?? "", bx + S / 2, by + S * 0.55);
+      ctx.strokeText(cap, bx + S / 2, by + S * 0.55, S);
       ctx.restore();
-      write(s.slice(1), x, y, { ...o, at: at + 0.4, size, px: bx + S + 6 * u, align: "left" });
+      write(rest.join(""), x, y, { ...o, at: at + 0.4, size, px: bx + S + 6 * u, align: "left" });
     },
     label(s, x, y, o = {}) {
       write(s, x, y, { size: 36, align: "center", ...o });
@@ -10906,15 +10914,16 @@ function make34(ctx, t, m) {
       ctx.save();
       ctx.font = `400 ${Math.round(size * u)}px ${WOOD}`;
       const gap = size * 0.02 * u;
-      const full = [...text].reduce((s, ch) => s + ctx.measureText(ch).width + gap, 0) - gap;
+      const chars = graphemes(text);
+      const full = chars.reduce((s, ch) => s + ctx.measureText(ch).width + gap, 0) - gap;
       let cx = leftOf(X(x), full, o.align);
-      const step = dur / text.length;
-      for (const [i, ch] of [...text].entries()) {
+      const step = dur / chars.length;
+      for (const [i, ch] of chars.entries()) {
         const w = ctx.measureText(ch).width;
         const tone = 0.82 + 0.18 * hash(i * 3.7);
         kissed(cx + w / 2, Y(y), at + i * step, () => {
           ctx.globalAlpha *= tone;
-          wood(ch, cx, Y(y), size, i >= text.lastIndexOf(" ") + 1 ? RED4 : BLACK6);
+          wood(ch, cx, Y(y), size, i >= chars.lastIndexOf(" ") + 1 ? RED4 : BLACK6);
         });
         cx += w + gap;
       }
@@ -11303,7 +11312,7 @@ function make35(ctx, t, m) {
       const value = count ? counting(t, at, dur, count) + s : s;
       const dot = size * 0.13 * u;
       const cw = dot * 6;
-      const chars = value.split("");
+      const chars = graphemes(value);
       const total = chars.length * cw;
       const left = X(x) - total / 2;
       const top = Y(y) - dot * 3.5;
@@ -11320,7 +11329,7 @@ function make35(ctx, t, m) {
             ctx.font = `700 ${Math.round(dot * 7)}px ${HAND4}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(c, left + i * cw + dot * 2.5, top + dot * 3.5);
+            ctx.fillText(c, left + i * cw + dot * 2.5, top + dot * 3.5, cw);
           }
           return;
         }
@@ -12233,12 +12242,11 @@ function make38(ctx, t, m) {
       const { at = 0, dur = 0.6 } = o;
       if (t < at)
         return;
-      const n = Math.ceil(text.length * progress(t, at, dur));
       c.font = font(44);
       const tw = c.measureText(text).width;
       c.fillStyle = "#fff";
       c.fillRect(R(w / 2 - tw / 2 - 8), R(win.y) + 2, R(tw + 16), 16);
-      write(text.slice(0, n), w / 2 - tw / 2, win.y + 10, 44);
+      write(typed(text, progress(t, at, dur)), w / 2 - tw / 2, win.y + 10, 44);
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 40, tone = "ink", align = "center" } = o;
@@ -13439,12 +13447,11 @@ function make42(ctx, t, m) {
   function setText(s, x, y, size, p, fill, stroke, align = "center") {
     if (p <= 0)
       return;
-    const n = Math.ceil(s.length * clamp(p));
     ctx.save();
     ctx.font = `700 ${Math.round(size * u)}px ${SERIF7}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    serif(s.slice(0, n), left, y, size, fill, stroke, "left");
+    serif(typed(s, clamp(p)), left, y, size, fill, stroke, "left");
     ctx.restore();
   }
   function plaque(x, y, w, h, p, tone = "ink") {
@@ -13793,17 +13800,16 @@ function make43(ctx, t, m) {
     c.stroke();
   }
   const upTo = (pts, p) => pts.slice(0, Math.max(2, Math.round(pts.length * clamp(p))));
-  function typed(s, x, y, size, color, at, dur, align = "left", box = true) {
-    const n = Math.ceil(s.length * progress(t, at, dur));
+  function keyed(s, x, y, size, color, at, dur, align = "left", box = true) {
     c.font = `${Math.round(size * u)}px ${HAND5}`;
     const tw = c.measureText(s).width;
     const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
-    const shown = s.slice(0, n);
+    const shown = typed(s, progress(t, at, dur));
     c.fillStyle = color;
     c.textAlign = "left";
     c.textBaseline = "middle";
     c.fillText(shown, x0, y);
-    const typing = n < s.length;
+    const typing = shown !== s;
     if (box && (typing || t - at - dur < 0.4)) {
       c.save();
       c.setLineDash([2, 2]);
@@ -13836,13 +13842,13 @@ function make43(ctx, t, m) {
       const { x = 0.02, y = 0.07, size = 46, at = 0, dur = 0.9 } = o;
       if (t < at)
         return;
-      typed(text, X(x), Y(y), size, "#000080", at, dur, o.align);
+      keyed(text, X(x), Y(y), size, "#000080", at, dur, o.align);
     },
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.4, size = 36, tone = "ink", align = "center" } = o;
       if (t < at)
         return;
-      typed(text, X(x), Y(y), size, INK9[tone], at, dur, align);
+      keyed(text, X(x), Y(y), size, INK9[tone], at, dur, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.3, tone = "accent" } = o;
@@ -13947,9 +13953,9 @@ function make43(ctx, t, m) {
       const s = count ? counting(t, at, dur, count) + text : text;
       const px = size * 0.95;
       const yy = Y(y) - (sub ? px * u * 0.2 : 0);
-      typed(s, X(x), yy, px, tone === "good" ? INK9.good : "#000", at, 0.01, "center", t - at < dur);
+      keyed(s, X(x), yy, px, tone === "good" ? INK9.good : "#000", at, 0.01, "center", t - at < dur);
       if (sub)
-        typed(sub, X(x), Y(y) + px * u * 0.62, px * 0.3, "#000", at + 0.2, 0.3, "center", false);
+        keyed(sub, X(x), Y(y) + px * u * 0.62, px * 0.3, "#000", at + 0.2, 0.3, "center", false);
       if (sub && t > at + dur) {
         c.font = `${Math.round(px * u)}px ${HAND5}`;
         const rx = c.measureText(s).width * 0.7;
@@ -14426,12 +14432,12 @@ function make45(ctx, t, m) {
     ctx.font = `700 ${Math.round(size * u)}px ${ROUND6}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    const w = ctx.measureText(s).width;
+    const [w, n] = [ctx.measureText(s).width, graphemes(s).length];
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    for (const [i, ch] of [...s].entries()) {
+    for (const [i, ch] of graphemes(s).entries()) {
       const cw = ctx.measureText(ch).width;
       let a = power(at + i * per, i + size, 0.25);
-      if (s.length > 6 && i === Math.floor(s.length * 0.6) && hash(Math.floor(t * 9)) > 0.8)
+      if (n > 6 && i === Math.floor(n * 0.6) && hash(Math.floor(t * 9)) > 0.8)
         a *= 0.25;
       if (a > 0) {
         ctx.globalAlpha = a;
@@ -14486,7 +14492,7 @@ function make45(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 56, at = 0 } = o;
-      sign(s, X(x), Y(y), size, TUBE.accent, o.align ?? "left", at, (o.dur ?? 0.9) / Math.max(1, s.length));
+      sign(s, X(x), Y(y), size, TUBE.accent, o.align ?? "left", at, (o.dur ?? 0.9) / Math.max(1, graphemes(s).length));
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
@@ -16577,7 +16583,7 @@ function make52(ctx, t, m) {
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.textAlign = "left";
     ctx.fillStyle = color;
-    ctx.fillText(s.slice(0, Math.ceil(s.length * clamp(p))), left, y);
+    ctx.fillText(typed(s, clamp(p)), left, y);
     ctx.restore();
     return { left, w };
   }
@@ -16742,7 +16748,7 @@ function make52(ctx, t, m) {
         return;
       const value = count ? counting(t, at, dur, count) : s;
       const unit = count ? s : "";
-      const digits = value.split("");
+      const digits = graphemes(value);
       const cw = size * 0.62 * u;
       const ch = size * 1.05 * u;
       const total = digits.length * cw + (unit ? cw * 0.8 : 0);
@@ -16773,7 +16779,7 @@ function make52(ctx, t, m) {
         ctx.fillStyle = INK15;
         const last = i === digits.length - 1;
         const off = last ? frac * ch : 0;
-        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off);
+        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off, cw * 0.9);
         if (last && frac)
           ctx.fillText(String((Number(d) + 1) % 10), left + cw * 0.45, top + ch * 1.5 - off);
         for (let k = 0;k < 4; k++) {
@@ -16996,14 +17002,14 @@ function make53(ctx, t, m) {
         return;
       const px = Math.max(9, R(size * u));
       const s = text.toUpperCase();
-      const n = Math.ceil(s.length * progress(t, at + 0.12, dur));
       const full_ = crisp(s, px, WHITE2).width;
       const open = step2(progress(t, at, 0.12), 3);
       const bh = px + 8;
       const left = leftOf(X(x), full_ + 12, o.align);
       windowAt(left, Y(y) + bh * (1 - open) / 2, full_ + 12, bh * open);
-      if (open >= 1 && n > 0)
-        say(s.slice(0, n), left + 6, Y(y) + bh / 2, px, WHITE2);
+      const run = typed(s, progress(t, at + 0.12, dur));
+      if (open >= 1 && run)
+        say(run, left + 6, Y(y) + bh / 2, px, WHITE2);
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
@@ -17027,8 +17033,7 @@ function make53(ctx, t, m) {
         c.fillStyle = fill;
         c.fillRect(bx + g, by + g, tw + 8 - 2 * g, px + 6 - 2 * g);
       }
-      const n = Math.ceil(s.length * progress(t, at, dur));
-      say(s.slice(0, n), bx + 4, by + px / 2 + 3, px, col, "left", false);
+      say(typed(s, progress(t, at, dur)), bx + 4, by + px / 2 + 3, px, col, "left", false);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;
@@ -18164,7 +18169,7 @@ function make57(ctx, t, m) {
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.textAlign = "left";
-    ctx.fillText(s.slice(0, n), left, y);
+    ctx.fillText(first(s, n), left, y);
     ctx.restore();
   }
   return {
@@ -21181,11 +21186,11 @@ function make66(ctx, t, m) {
     ctx.save();
     ctx.font = font;
     const advance = (ch) => (ch in SEGMENTS) || ch === "%" || ch === "-" ? dw + gap : ch === "." || ch === "," || ch === " " ? gap * 0.8 : ctx.measureText(ch).width + gap;
-    const width = [...s].reduce((sum, ch) => sum + advance(ch), 0);
+    const width = graphemes(s).reduce((sum, ch) => sum + advance(ch), 0);
     ctx.restore();
     let x = cx - width / 2;
     const top = cy - dh / 2;
-    for (const [k, ch] of [...s].entries()) {
+    for (const [k, ch] of graphemes(s).entries()) {
       const when = at + k * 0.05;
       if (ch in SEGMENTS) {
         const P = {
@@ -23056,7 +23061,7 @@ function make71(ctx, t, m) {
         ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${SANS11}`;
         ctx.textAlign = "center";
         ctx.fillStyle = GLOW3[tone][0];
-        ctx.fillText(`• ${sub.toUpperCase().split("").join(" ")}`, X(x), Y(y) - size * 0.72 * u);
+        ctx.fillText(`• ${graphemes(sub.toUpperCase()).join(" ")}`, X(x), Y(y) - size * 0.72 * u);
       }
       ctx.restore();
     },
@@ -23162,7 +23167,8 @@ function make72(ctx, t, m) {
       const fs = Math.round(rh * 0.9);
       ctx.font = `bold ${fs}px ${MONO11}`;
       const adv = ctx.measureText("M").width;
-      const tw = s.length * cw * k;
+      const chars = graphemes(s);
+      const tw = chars.length * cw * k;
       let x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
       x0 = snapX(x0);
       const y0 = snapY(y);
@@ -23175,11 +23181,11 @@ function make72(ctx, t, m) {
       ctx.fillStyle = color;
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      for (let i = 0;i < s.length; i++)
-        ctx.fillText(s[i], i * cw * k * adv / (cw * k * 0.96), rh * 0.04);
+      for (const [i, ch] of chars.entries())
+        ctx.fillText(ch, i * adv / 0.96, rh * 0.04, adv / 0.96);
       ctx.restore();
     });
-    return s.length * cw * k;
+    return graphemes(s).length * cw * k;
   }
   function landing(at, dur, y0, y1, draw) {
     if (t < at)
@@ -23219,14 +23225,14 @@ function make72(ctx, t, m) {
       const row = Math.floor(Y(y) / rh) * 3;
       c.fillRect(0, row, bw, 6);
       const caps = text.toUpperCase();
-      const n = Math.ceil(caps.length * progress(t, at, dur));
-      const left = leftOf(X(x), caps.length * cw, o.align);
-      say(caps.slice(0, n), left, (row / 3 + 1) * rh, COL3.yellow, true);
+      const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
+      say(typed(caps, progress(t, at, dur)), left, (row / 3 + 1) * rh, COL3.yellow, true);
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
-      const left = snapX(leftOf(X(x), text.length * cw, align));
-      spans.push({ l: left, r: left + text.length * cw, y: snapY(Y(y)) });
+      const wide = graphemes(text).length * cw;
+      const left = snapX(leftOf(X(x), wide, align));
+      spans.push({ l: left, r: left + wide, y: snapY(Y(y)) });
       if (t < at)
         return;
       say(text, X(x), Y(y), TONE16[tone === "ink" ? "muted" : tone], false, align);
@@ -23462,24 +23468,23 @@ function make73(ctx, t, m) {
       const { x = 0.01, y = 0.04, size = 30, at = 0, dur = 0.9 } = o;
       if (t < at)
         return;
-      const n = Math.ceil(s.length * clamp((t - at) / dur));
       ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${HUD}`;
       const w = ctx.measureText(s).width + 24 * u;
       ctx.fillStyle = "rgba(20,10,40,0.55)";
       const left = leftOf(X(x), w, o.align);
       ctx.fillRect(left, Y(y) - size * 0.8 * u, w, size * 1.6 * u);
-      hudText(s.slice(0, n), left + 12 * u, Y(y), size);
+      hudText(typed(s, clamp((t - at) / dur)), left + 12 * u, Y(y), size);
       ctx.restore();
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, align = "center", tone = "ink" } = o;
       if (t < at)
         return;
-      const n = Math.ceil(s.length * clamp((t - at) / (o.dur ?? 0.3)));
+      const shown = typed(s, clamp((t - at) / (o.dur ?? 0.3)));
       const color = tone === "bad" ? "#7FD8FF" : tone === "good" ? "#9DFF8A" : "#FFFFFF";
-      hudText(s.slice(0, n), X(x), Y(y), size, color, align);
-      if (n >= s.length && tone !== "bad") {
+      hudText(shown, X(x), Y(y), size, color, align);
+      if (shown === s && tone !== "bad") {
         ctx.fillStyle = "rgba(255,255,255,0.8)";
         ctx.fillRect(X(x) - 0.5 * u, Y(y) + size * 0.55 * u, 1 * u, 6 * u);
       }
@@ -25405,7 +25410,7 @@ function make79(ctx, t, m) {
   function letters(s, x, y, size, color, align = "left", n = Infinity) {
     const k = size * u / 9;
     const adv = 6 * k;
-    const up = s.toUpperCase();
+    const up = graphemes(s.toUpperCase());
     const tw = up.length * adv - 2 * k;
     const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
     const lines = [];
@@ -25426,12 +25431,12 @@ function make79(ctx, t, m) {
       ctx.shadowBlur = 8 * u;
       ctx.textBaseline = "middle";
       for (const [ch, cx] of plain)
-        ctx.fillText(ch, cx, y);
+        ctx.fillText(ch, cx, y, adv);
       ctx.restore();
     }
     return tw;
   }
-  const typed = (s, at, dur) => Math.ceil(s.length * progress(t, at, dur));
+  const typed = (s, at, dur) => graphemes(s).length * progress(t, at, dur);
   return {
     surface() {
       ctx.fillStyle = "#000";
@@ -25806,10 +25811,10 @@ function make80(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.03, y = 0.08, size = 34, at = 0, align = "left" } = o;
-      const n = clamp((t - at) / (o.dur ?? 0.9)) * s.length;
-      if (n <= 0)
+      const p = clamp((t - at) / (o.dur ?? 0.9));
+      if (p <= 0)
         return;
-      const shown = s.toUpperCase().slice(0, Math.ceil(n));
+      const shown = typed(s.toUpperCase(), p);
       ctx.save();
       ctx.font = `700 ${8 * Math.max(1, Math.round(size * u / 8))}px ${MONO14}`;
       const full = ctx.measureText(s.toUpperCase()).width * 1.15 + size * u;
@@ -26608,8 +26613,7 @@ function make83(ctx, t, m) {
       const { at = 0, dur = 0.5 } = o;
       if (t < at)
         return;
-      const n = Math.ceil(text.length * progress(t, at, dur));
-      write(text.slice(0, n), win.x + 8, win.y + 12, 0, HI, "left", true);
+      write(typed(text, progress(t, at, dur)), win.x + 8, win.y + 12, 0, HI, "left", true);
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
@@ -26812,14 +26816,14 @@ function make84(ctx, t, m) {
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO15}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    const shown = s.slice(0, n);
+    const shown = graphemes(s).slice(0, n).join("");
     ctx.fillStyle = tone === "ink" ? "#E8FBFF" : TONE20[tone];
     ctx.shadowColor = TONE20[tone];
     ctx.shadowBlur = 8 * u;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(shown, left, y);
-    if (n <= s.length + 6 && Math.floor(t * 4) % 2 === 0) {
+    if (n <= graphemes(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
       ctx.fillRect(left + ctx.measureText(shown).width + 2 * u, y - size * 0.45 * u, size * 0.5 * u, size * 0.9 * u);
     }
     ctx.restore();
@@ -26914,7 +26918,7 @@ function make84(ctx, t, m) {
       if (!w)
         return;
       const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
-      const p = progress(t, at + s.length * 0.03, 0.4);
+      const p = progress(t, at + graphemes(s).length * 0.03, 0.4);
       ctx.beginPath();
       ctx.moveTo(left, Y(y) + size * 0.75 * u);
       ctx.lineTo(left + w * expo(p), Y(y) + size * 0.75 * u);
@@ -29009,8 +29013,10 @@ export {
   easeIn,
   ellipse,
   expo,
+  first,
   frame,
   grain,
+  graphemes,
   hash,
   leftOf,
   lerp,
@@ -29020,5 +29026,6 @@ export {
   style,
   text,
   trace,
+  typed,
   vignette
 };

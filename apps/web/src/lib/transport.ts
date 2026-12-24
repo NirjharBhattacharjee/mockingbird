@@ -106,6 +106,33 @@ const post = <T = unknown>(path: string, body: unknown) =>
 
 const id = encodeURIComponent;
 
+/** Puts a file from the browser on this computer and gives its path. */
+export async function upload(file: File): Promise<string> {
+  try {
+    const up = await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {
+      method: "POST",
+      // The server takes a file only as plain bytes, whatever kind of file it is.
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    });
+    return up.path;
+  } catch (e) {
+    if ((e as { status?: number }).status !== 0) throw e;
+    // No answer can also mean the browser couldn't read the file: a folder, or one moved since.
+    // Read as a stream: a file moved since has a size of 0 in Chrome, so a slice of it reads fine.
+    await file
+      .stream()
+      .getReader()
+      .read()
+      .catch(() => {
+        throw new Error(
+          `${file.name} couldn't be read. If it's a folder, drop the files in it instead.`,
+        );
+      });
+    throw e;
+  }
+}
+
 /** The server this page came from: HTTP for changes, one WebSocket for what happens. */
 export function http(): Transport {
   const listeners = new Set<(m: ServerMessage) => void>();
@@ -185,15 +212,7 @@ export function http(): Transport {
       (await post<{ files: Imported[] }>(`/api/projects/${id(p)}/library`, { files, keep })).files,
     changeFile: async (p, what, file) =>
       void (await post(`/api/projects/${id(p)}/library/${what}`, file)),
-    upload: async (file) =>
-      (
-        await call<{ path: string }>(`/api/uploads?name=${id(file.name)}`, {
-          method: "POST",
-          // The server takes a file only as plain bytes, whatever kind of file it is.
-          headers: { "content-type": "application/octet-stream" },
-          body: file,
-        })
-      ).path,
+    upload,
     discard: async (path) => void (await post("/api/uploads/discard", { path })),
     agents: () => call<AgentsReport>("/api/agents"),
     prefs: () => call<Record<string, unknown>>("/api/prefs"),

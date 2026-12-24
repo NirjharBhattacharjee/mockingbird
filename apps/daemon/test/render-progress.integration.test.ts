@@ -166,18 +166,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
     return { said, whole, pieces, a: picture(whole), b: picture(pieces) };
   };
 
-  test("a phone's video, its frames a tick off 30 a second, renders in one piece, frame for frame the cut (#851)", async () => {
-    // Off the grid, so the frame on screen at a piece's start could be the one before: it stays whole.
+  test("a phone's video, its frames a tick off 30 a second, renders in pieces, frame for frame the whole (#622, #1036)", async () => {
+    // Off the grid, so each piece opens at the frame on screen at its start.
     expect((await probe(phone)).grid).toBeUndefined();
-    // So does one with a frame missing where a piece would start, which moves every frame after it.
+    // So is one with a frame missing where a piece starts, which moves every frame after it.
     expect((await probe(dropped)).grid).toBeUndefined();
     const { said, whole, pieces, a, b } = await both("phone", phone, { from: 3.4, to: 31.75 });
-    expect(said).toContain("0 of 1 segments reused");
+    expect(said).toContain("0 of 3 segments reused");
     expect(b.frames).toBe(a.frames);
     expect(leastAlike(whole, pieces)).toBeGreaterThan(35);
     // Its first frame a tick late, and a frame at `to`: the cut is as long as the sound.
     const late = await both("late", phone, { from: 3.3, to: 31.7 });
     expect(late.b.frames).toBe(852);
+    const gap = await both("dropped", dropped, { from: 3.4, to: 31.75 });
+    expect(gap.said).toContain("0 of 3 segments reused");
+    expect(gap.b.frames).toBe(gap.a.frames);
+    expect(leastAlike(gap.whole, gap.pieces)).toBeGreaterThan(35);
   }, 60_000);
 
   test("a trim that leaves the last piece a frame short still renders in pieces, frame for frame (#622)", async () => {

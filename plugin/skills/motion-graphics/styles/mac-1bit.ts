@@ -11,6 +11,7 @@ import {
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const FONT = '"Inter", "Noto Color Emoji", sans-serif';
@@ -147,12 +148,11 @@ function make(ctx: any, t: number, m: any): Look {
     title(text, o = {}) {
       const { at = 0, dur = 0.6 } = o;
       if (t < at) return;
-      const n = Math.ceil(text.length * progress(t, at, dur));
       c.font = font(44);
       const tw = c.measureText(text).width;
       c.fillStyle = "#fff";
       c.fillRect(R(w / 2 - tw / 2 - 8), R(win.y) + 2, R(tw + 16), 16);
-      write(text.slice(0, n), w / 2 - tw / 2, win.y + 10, 44);
+      write(typed(text, progress(t, at, dur)), w / 2 - tw / 2, win.y + 10, 44);
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 40, tone = "ink", align = "center" } = o;

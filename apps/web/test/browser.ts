@@ -65,6 +65,8 @@ export type Page = {
   key(name: "Tab" | "Enter" | "Escape" | "ArrowLeft" | "ArrowRight"): Promise<void>;
   /** The left mouse button going down or up at a point, or the mouse moving there with it held. */
   mouse(kind: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  /** Files (by path) or text dragged in from outside the page, over a point, and let go there. */
+  drag(x: number, y: number, data: { files?: string[]; text?: string }): Promise<void>;
   /** The mouse wheel turned at a point: up is negative. */
   wheel(x: number, y: number, by: number): Promise<void>;
   /** Width, height and whether the system is dark, as the page sees it. */
@@ -258,6 +260,13 @@ export async function launch(): Promise<{
         const type = { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[kind];
         const held = { button: "left", buttons: kind === "up" ? 0 : 1, clickCount: 1 };
         await send("Input.dispatchMouseEvent", { type, x, y, ...held }, s);
+      },
+      drag: async (x, y, { files, text }) => {
+        const items = text === undefined ? [] : [{ mimeType: "text/plain", data: text }];
+        const data = { items, ...(files && { files }), dragOperationsMask: 1 };
+        for (const type of ["dragEnter", "dragOver", "drop"]) {
+          await send("Input.dispatchDragEvent", { type, x, y, data }, s);
+        }
       },
       wheel: async (x, y, by) => {
         const turn = { type: "mouseWheel", x, y, deltaX: 0, deltaY: by };

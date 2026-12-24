@@ -87,6 +87,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's match an
     );
   };
 
+  test("a folder dropped on the tab is said to be a folder (#911)", async () => {
+    const page = await open("t2");
+    // As Chrome gives one; on Windows reading it raises no error.
+    await page.eval(`(() => {
+      const file = new File([""], "stills");
+      const items = [{ kind: "file", getAsFile: () => file, webkitGetAsEntry: () => ({ isDirectory: true, name: "stills" }) }];
+      const drop = new Event("drop", { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], items, files: [file] } });
+      document.querySelector("#dock-panel h3").parentElement.dispatchEvent(drop);
+    })()`);
+    await page.until(`document.body.innerText.includes("stills is a folder")`);
+  }, 30_000);
+
   test("a picture dropped on the tab is matched, shows at once, and Save grade saves it as one op", async () => {
     const page = await open("t2");
     if (shots) await page.shot(join(shots, "colour-before.png"));

@@ -1,4 +1,5 @@
-import type { Grid } from "../inspect/probe.ts";
+import { type Grid, heldFrom, probe } from "../inspect/probe.ts";
+import type { Placed } from "./place.ts";
 
 /**
  * A long clip cut into pieces for the segment cache (#567). The cache keeps
@@ -12,6 +13,9 @@ import type { Grid } from "../inspect/probe.ts";
 /** How long a piece runs, in seconds of the source. */
 export const PIECE_SECONDS = 10;
 
+/** How much sound a piece reads past its end, in seconds, for `fitted` to cut to length. */
+const SPARE = 0.05;
+
 /** Effects that do the same to every frame, so a clip in pieces looks as it does whole. */
 const STEADY = new Set(["grade", "color", "lut", "vignette", "sharpen", "blur", "crop", "gain"]);
 
@@ -21,7 +25,7 @@ type Cuttable = {
   speed?: number;
   moves?: unknown[];
   transition?: unknown;
-  sound?: unknown;
+  sound?: { from: number; to: number };
   effects?: { name: string; mask?: unknown }[];
   /** Its place in the finished video, in frames: see `place`. */
   at?: number;
@@ -29,6 +33,8 @@ type Cuttable = {
   heard?: { from: number; to: number };
   /** One of the pieces of a clip, each a segment of its own. */
   piece?: boolean;
+  /** Off a grid, when the frame on screen at its start begins; there but undefined on a piece, until it's read. */
+  held?: number;
   /** Seconds of silence before the first piece's sound, or, below 0, how much of its start is left out. */
   hush?: number;
 };
@@ -58,9 +64,15 @@ const up = (x: number) => Math.ceil(x - 1e-6);
  * which is made up at its start, where the clip was cut anyway and not in
  * the middle of a word (`hush`, #837).
  *
- * Only for a source whose frames are on a grid (`gridOf`) at the output rate
- * `fps`: at any other rate a piece's frames are chosen from its own start,
- * and they'd differ from the whole's.
+ * A source with a grid (`gridOf`) has to be at the output rate `fps`: at any
+ * other rate a piece's frames are chosen from its own start, and they'd differ
+ * from the whole's. One without a grid (a phone's, a screen recorder's) shows
+ * the frame on screen at each output frame's time, counted from the clip's
+ * `held` one. So it's cut right on an output frame, and each piece after the
+ * first is opened at the frame held there, which `segmented` reads (#1036).
+ * So is a clip of a draft's proxy with a `held` frame, though the proxy can
+ * have a grid its source hasn't. A clip from before its picture stays whole:
+ * its picture is early by that much (#1101), and its pieces' sound wouldn't be.
  */
 export function inPieces<C extends Cuttable>(
   clips: C[],
@@ -69,11 +81,14 @@ export function inPieces<C extends Cuttable>(
   every = PIECE_SECONDS,
 ): C[] {
   return clips.flatMap((c) => {
-    const grid = gridOf(c);
+    const own = gridOf(c);
+    const off = c.held !== undefined;
+    const grid = off ? { rate: fps, start: c.from } : own;
     // probe rounds fps to 3 places: 29.97 for 30000/1001.
     if (!steady(c) || !c.frames || !grid || Math.abs(grid.rate - fps) > 5e-4) return [c];
     const frame = (t: number) => (t - grid.start) * grid.rate;
     const first = up(frame(c.from));
+    if (first < 0 || (c.held ?? 0) > c.from + 1e-3) return [c]; // from before its picture
     const end = first + c.frames;
     const base = (c.at ?? 0) - first;
     // The piece from source frame `a` up to `b`, in its place.
@@ -81,20 +96,30 @@ export function inPieces<C extends Cuttable>(
       const at = base + a;
       return { at, frames: b - a, heard: { from: at, to: base + b }, piece: true };
     };
+    // Only the first opens where the clip does.
+    const held = (n: number) => off && n > 0 && { held: undefined };
     const out: C[] = [];
     let from = c.from;
     let start = first;
     for (let k = Math.floor(c.from / every) + 1; k * every <= c.to - every / 2; k++) {
       // The frame that starts the next piece, and half a frame before it.
       const next = Math.round(frame(k * every));
-      const at = grid.start + (next - 0.5) / grid.rate;
+      // Off a grid to the microsecond, as ffmpeg has it: a start trimmed by whole frames then keeps the cut.
+      const at = off
+        ? Number((grid.start + next / grid.rate).toFixed(6))
+        : grid.start + (next - 0.5) / grid.rate;
       if (at - from < every / 2) continue;
       const hush = (next - start) / grid.rate - (at - from);
-      out.push({ ...c, from, to: at, ...piece(start, next), ...(!out.length && { hush }) });
+      const head = !out.length && !off && { hush };
+      // Read a little past the cut, or it can end a sample short, and the silence there clicks (#1036).
+      const sound = { from, to: at + SPARE };
+      out.push({ ...c, from, to: at, sound, ...piece(start, next), ...head, ...held(out.length) });
       [from, start] = [at, next];
     }
     if (!out.length) return [c];
-    out.push({ ...c, from, to: c.to, ...piece(start, end) });
+    out.push({ ...c, from, to: c.to, ...piece(start, end), ...held(out.length) });
+    // A proxy's clip says no frame is held with `held` there but undefined: on a grid, none is to be read.
+    if (!off) for (const p of out) delete p.held;
     // The clip's own sound edges, which a J cut after it moves off its picture's.
     const [head, tail] = [out[0] as C, out.at(-1) as C];
     if (c.heard && head.heard && tail.heard) {
@@ -105,4 +130,59 @@ export function inPieces<C extends Cuttable>(
     if (out.some((p) => p.heard && p.heard.to <= p.heard.from)) return [c];
     return out;
   });
+}
+
+/**
+ * `whole`'s clips in the segments `cut` makes of them, each with the number (from 0) of the clip
+ * it starts at. The clips are `inPieces`, but a segment of more than `most` has each clip's pieces
+ * in it joined again: they'd never be segments of their own there, and each is an input more (#901).
+ */
+export function pieceRuns<C extends Cuttable & Placed>(
+  whole: C[],
+  fps: number,
+  gridOf: (c: C) => Grid | undefined,
+  cut: (clips: C[]) => [number, number][],
+  most: number,
+): { clips: C[]; first: number }[] {
+  const pieces = whole.flatMap((c, of) => inPieces([c], fps, gridOf).map((p) => ({ p, of })));
+  return cut(pieces.map(({ p }) => p)).map(([a, b]) => {
+    const run = pieces.slice(a, b);
+    const first = run[0]?.of ?? 0;
+    if (run.length <= most) return { clips: run.map(({ p }) => p), first };
+    const clips: C[] = [];
+    for (const [i, { p, of }] of run.entries()) {
+      const before = clips.at(-1);
+      if (!before || run[i - 1]?.of !== of) {
+        clips.push(p);
+        continue;
+      }
+      const c = whole[of] as C;
+      const heard = { from: before.heard.from, to: p.heard.to };
+      // The sound each reads past its cut, or all of the joined clip's after the first would be silent.
+      const end = (p.sound ?? p).to;
+      const sound = before.sound && { sound: { ...before.sound, to: end } };
+      const joined = { ...before, ...sound, to: p.to, frames: before.frames + p.frames, heard };
+      clips[clips.length - 1] = joined.from === c.from && joined.to === c.to ? c : joined;
+    }
+    return { clips, first };
+  });
+}
+
+/**
+ * Reads the frame each piece off a grid opens at, the one on screen at its
+ * start (#1036), into `held`. Only for a segment about to be drawn: the source
+ * and that start, both in its key, settle it. False if one can't be found:
+ * drawn from the next frame instead, the piece would be kept under that key.
+ */
+export async function readHeld(
+  pieces: { from: number; path?: string; piece?: boolean; held?: number }[],
+  path: string,
+): Promise<boolean> {
+  for (const c of pieces) {
+    if (!c.piece || !("held" in c) || c.held !== undefined) continue;
+    const file = c.path ?? path;
+    c.held = await heldFrom(file, c.from, (await probe(file, { grid: false })).zero);
+    if (c.held === undefined) return false;
+  }
+  return true;
 }

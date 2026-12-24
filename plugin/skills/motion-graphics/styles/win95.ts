@@ -11,6 +11,7 @@ import {
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const FACE = "#C0C0C0";
@@ -142,8 +143,7 @@ function make(ctx: any, t: number, m: any): Look {
     title(text, o = {}) {
       const { at = 0, dur = 0.5 } = o;
       if (t < at) return;
-      const n = Math.ceil(text.length * progress(t, at, dur));
-      write(text.slice(0, n), win.x + 8, win.y + 12, 0, HI, "left", true);
+      write(typed(text, progress(t, at, dur)), win.x + 8, win.y + 12, 0, HI, "left", true);
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;

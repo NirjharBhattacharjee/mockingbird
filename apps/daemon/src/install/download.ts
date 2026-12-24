@@ -5,16 +5,26 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
+  readSync,
   renameSync,
   rmSync,
   statSync,
   writeSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { CPU_ASR_MODEL, DEFAULT_ASR_MODEL, MAC_ASR_MODEL, mockingbirdHome } from "../runtime.ts";
 
 /** `name` is what the progress line calls it; `bytes` is its size, shown before a download. */
-export type ModelFile = { name: string; file: string; url: string; sha256: string; bytes?: number };
+export type ModelFile = {
+  name: string;
+  file: string;
+  url: string;
+  sha256: string;
+  bytes?: number;
+  /** `sampleOf` the file, for one too big to hash just to see what it is. */
+  sample?: string;
+};
 
 /**
  * What `mockingbird models pull` downloads. Each one is pinned to a fixed
@@ -28,6 +38,7 @@ const WHISPER_PINS: ModelFile[] = [
     url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-q5_0.bin",
     sha256: "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",
     bytes: 1_081_140_203,
+    sample: "48a24af74d0c3eec635699eee65b317e7f1c3ada86cfa619254fe683390b1cfa",
   },
   {
     name: "Whisper",
@@ -35,6 +46,7 @@ const WHISPER_PINS: ModelFile[] = [
     url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
     sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
     bytes: 190_085_487,
+    sample: "2145525d5436b784cd6e1818de97178d055df3d05dabed20dae7af95a26ba720",
   },
 ];
 
@@ -61,6 +73,42 @@ export const MODNET_FILE: ModelFile = {
   sha256: "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
   bytes: 25_888_640,
 };
+
+/** Every file the engine picks by itself, whatever computer it's on. */
+const PINNED = [...WHISPER_PINS, ...MODEL_FILES, MODNET_FILE];
+
+/**
+ * The SHA-256 of sixteen 64 KB pieces of a file, spread from its start to its
+ * end: 4 ms for 1 GB. A model tuned from one of ours has its name and its
+ * exact size, and other numbers all the way through.
+ */
+export function sampleOf(path: string): string {
+  const [piece, pieces] = [Buffer.alloc(65_536), 16];
+  const { size } = statSync(path);
+  const hasher = new Bun.CryptoHasher("sha256");
+  const fd = openSync(path, "r");
+  try {
+    for (let i = 0; i < pieces; i++) {
+      const at = Math.floor((Math.max(0, size - piece.length) * i) / (pieces - 1));
+      hasher.update(piece.subarray(0, readSync(fd, piece, 0, piece.length, at)));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hasher.digest("hex");
+}
+
+/** Whether `path` is a file the engine downloaded by itself: its name, its size and what's in it. */
+export function isPinned(path: string, pinned = PINNED): boolean {
+  const model = pinned.find((m) => m.file === basename(path));
+  try {
+    if (!model || statSync(path).size !== model.bytes) return false;
+    if (model.sample) return sampleOf(path) === model.sample;
+    return new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex") === model.sha256;
+  } catch {
+    return false; // It can't be read, so nobody knows.
+  }
+}
 
 export async function sha256Of(path: string): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
