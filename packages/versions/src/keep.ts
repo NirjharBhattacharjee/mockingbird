@@ -1,7 +1,7 @@
 import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { type Made, putBack, putFiles } from "./back.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
-import { carry, rename } from "./made.ts";
+import { carry, rename, strayClip } from "./made.ts";
 import { headOf, threadDir } from "./threads.ts";
 import { alike, changedIn, hasAny, inTheWay, touched, videoOf } from "./touched.ts";
 
@@ -85,7 +85,9 @@ export function keeping(
   const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
   const mine = dirty ? "" : latest();
   const none = !dirty && (!mine || project.some((v) => v.id === mine));
-  const refused = none ? undefined : inTheWay(dir, main, mineNow());
+  const refused = none
+    ? undefined
+    : (inTheWay(dir, main, mineNow()) ?? strayClip(dir, main, changed()));
   // The video is a version whose files it has, all of them: one that's refused hasn't got them all.
   const is = refused ? (v: Walked) => v.tree === top : isIt;
   const here = top && !projectDirty() ? log().find(is)?.id : undefined;
@@ -111,7 +113,7 @@ export function keeping(
  * version titled `Kept: <title>`, so the project's own edit before it can be gone
  * back to. Every other video there stays as it is (#987), and so does a source the thread
  * hasn't got (#988). A thread with nothing of its own is refused, and so is one with a change
- * that can't be carried (`inTheWay`). Both folders' unsaved work is saved first; if that
+ * or a clip that can't be carried (`inTheWay`, `strayClip`). Both folders' unsaved work is saved first; if that
  * fails, nothing is changed.
  */
 export function keep(dir: string, title: string): string {
@@ -119,9 +121,10 @@ export function keep(dir: string, title: string): string {
   // Keeping it would only put back an edit the project has moved on from.
   const own = (dirty = false) => {
     const files = changedIn(dir, headOf(main), dirty);
-    const why = inTheWay(dir, main, files);
+    const mine = touched(main, files);
+    const why = inTheWay(dir, main, files) ?? strayClip(dir, main, mine);
     if (why) throw new Error(why);
-    return touched(main, files);
+    return mine;
   };
   const dirty = unsaved(dir);
   if (!own(dirty).size && !dirty) {

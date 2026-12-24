@@ -253,10 +253,11 @@ test("a copy cut short on a disk without hard links leaves no part of a file", (
   const link = spyOn(fs, "linkSync").mockImplementation(() => {
     throw new Error("ENOTSUP");
   });
-  const copy = spyOn(fs, "copyFileSync").mockImplementation((_, to) => {
-    writeFileSync(to as string, "B's");
+  const { writeSync } = fs;
+  const copy = spyOn(fs, "writeSync").mockImplementation(((fd: number) => {
+    writeSync(fd, "B's");
     throw new Error("ENOSPC");
-  });
+  }) as never);
   try {
     expect(() => keep(b, "B")).toThrow("so nothing was changed.");
     expect(copy).toHaveBeenCalledTimes(1);

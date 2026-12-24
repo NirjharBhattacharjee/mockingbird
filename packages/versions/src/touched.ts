@@ -99,7 +99,7 @@ export function inTheWay(
     }
     if (isEdit(name)) continue;
     if (!fits(mine)) {
-      return `${no} "${name}" in this thread is over 5 MB, a link, or can't be read, so it isn't saved with the thread. Ask the agent to make it smaller or a plain file, then keep it again.`;
+      return `${no} "${name}" in this thread is over 5 MB, a link, or can't be read, so it isn't saved with the thread. It stays in the thread's folder: copy it from there to the same place in the project by hand, then keep it again.`;
     }
     if (isFile(its) && !fits(its)) {
       return `${no} the project's own "${name}" is over 5 MB, a link, or can't be read, so mockingbird doesn't replace it. Move it or give it another name, then keep it again.`;

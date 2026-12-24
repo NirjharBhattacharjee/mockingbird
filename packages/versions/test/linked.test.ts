@@ -256,23 +256,3 @@ test("keeping is refused when the thread's own folder became a link, and takes n
   expect(keep(t, "One")).toBe("Kept: One");
   expect(readFileSync(join(dir, page), "utf8")).toBe("v1");
 });
-
-test("a clip that's a link the agent made is kept as the file it leads to", () => {
-  const { dir, home } = project();
-  const t = newThread(dir, "one", home);
-  const away = temp();
-  write(away, "clip.mp4", "the clip");
-  write(dir, "videos/Film/taken.mp4", "the project's");
-  for (const name of ["clip.mp4", "taken.mp4"]) {
-    symlinkSync(join(away, "clip.mp4"), join(t, "videos", "Film", name), "file");
-    edit(join(t, "videos/Film/project.json"), [
-      { op: "add", type: "insert", path: name, from: 0, to: 1 },
-    ]);
-  }
-  expect(keep(t, "One")).toBe("Kept: One");
-  const film = join(dir, "videos/Film");
-  const { inserts } = JSON.parse(readFileSync(join(film, "project.json"), "utf8"));
-  expect(inserts.length).toBe(2);
-  for (const { path } of inserts) expect(readFileSync(join(film, path), "utf8")).toBe("the clip");
-  expect(readFileSync(join(film, "taken.mp4"), "utf8")).toBe("the project's");
-});

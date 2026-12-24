@@ -136,7 +136,7 @@ const entries = (dir: string): Dirent[] => {
   }
 };
 
-const projectIn = (path: string) => {
+export const projectIn = (path: string) => {
   try {
     return read(readFileSync(path, "utf8"));
   } catch {
@@ -146,6 +146,20 @@ const projectIn = (path: string) => {
 
 /** What the top of a project holds that no version does. */
 const LIBRARY = new Set(["footage", "assets", "renders"]);
+
+/**
+ * The .json files in the project or thread at `top` a version holds, by name from there. Read
+ * from the disk: Review asks on every look, and a git run is what makes that slow (#619).
+ */
+export function jsons(top: string, folder = ""): string[] {
+  return entries(join(top, folder)).flatMap((e) => {
+    if (hidden(e.name) || (!folder && LIBRARY.has(e.name))) return [];
+    const name = folder ? `${folder}/${e.name}` : e.name;
+    // Asked of the disk, since a junction can be listed as a plain folder.
+    if (on(join(top, name))?.isDirectory()) return jsons(top, name);
+    return name.endsWith(".json") ? [name] : [];
+  });
+}
 
 /**
  * The name from the project's top of the look `look`, as a project file in the folder `folder`
