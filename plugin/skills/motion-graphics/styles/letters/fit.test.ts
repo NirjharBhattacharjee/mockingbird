@@ -152,3 +152,33 @@ test("a title is measured once, but again after a font it needs has loaded", () 
     g.document = document;
   }
 });
+
+test("one that fits where the style puts it is left alone as it slides or drops in", () => {
+  for (const at of [{ x: 1.1 }, { x: 0.9 }, { x: 0.5 }, { x: 0.05 }, { y: -0.05 }, { y: 0.02 }]) {
+    drawn = [];
+    title("How AI learns", at);
+    expect(drawn).toEqual([["How AI learns", at]]);
+  }
+});
+
+test("where it's put never breaks a word: with no room there, it's laid out as at home", () => {
+  title(LONG);
+  const home = drawn.map(([s, o]) => [s, o.size]);
+  drawn = [];
+  title(LONG, { x: 0.9 });
+  expect(drawn.map(([s, o]) => [s, o.size])).toEqual(home);
+  for (const [, o] of drawn) expect(o.x).toBe(0.9);
+});
+
+test("a line of Japanese never starts with a closing mark, or ends on an opening one", () => {
+  const text = "小さな機械は、世界を「どう」見ているのか。やさしく、短く、説明します。".repeat(3);
+  for (const x of [0.05, 0.2, 0.3, 0.4, 0.5, 0.6]) {
+    drawn = [];
+    title(text, { x });
+    expect(drawn.length).toBeGreaterThan(1);
+    for (const [line] of drawn) {
+      expect(line).not.toMatch(/^[」、。]/);
+      expect(line).not.toMatch(/「$/);
+    }
+  }
+});

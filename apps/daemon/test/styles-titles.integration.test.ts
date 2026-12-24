@@ -47,9 +47,16 @@ const SIZES: [string, [number, number]][] = [
 ];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("titles in every style", () => {
-  test.each(SIZES)(
-    "a long title stays inside a %s frame",
-    async (name, size) => {
+  // Japanese wraps without spaces, and a style's own letters don't have it.
+  const JAPANESE =
+    "小さな機械は、世界をどう見ているのか。その仕組みを、やさしく、短く、説明します。そして、みんなで学びます。";
+  const LONG_ONES = SIZES.flatMap(([name, size]) => [
+    [name, "Latin", LONG, size] as const,
+    [name, "Japanese", JAPANESE, size] as const,
+  ]);
+  test.each(LONG_ONES)(
+    "a long title stays inside a %s frame, in %s",
+    async (name, script, title, size) => {
       // Drawn with a frame's width of room on both sides, so what runs off shows. A style that
       // draws on a canvas of its own says where each line of its title is instead.
       const check = `
@@ -63,7 +70,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("titles in every style", (
           if (ctx !== c || !titleBox) return l;
           return { ...l, title: (s, o) => { (boxes ??= []).push(titleBox(s, o)); title(s, o); } };
         };
-        style(id, c, 60, m).title(${JSON.stringify(LONG)});
+        style(id, c, 60, m).title(${JSON.stringify(title)});
         STYLES[id].make = make;
         if (!boxes) {
           let [left, right] = [Infinity, -Infinity];
@@ -78,7 +85,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("titles in every style", (
         return boxes
           .filter((b) => !(b.left >= -0.02 * W && b.right <= W))
           .map((b) => id + " " + Math.round(b.left) + " to " + Math.round(b.right));`;
-      await wrong(name, size, check);
+      await wrong(`${name}-${script}`, size, check);
     },
     120_000,
   );
@@ -98,5 +105,99 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("titles in every style", (
         return a.every((p, i) => p === b[i]) ? [] : [id + " " + text + " at " + t];
       }));`;
     await wrong("same", [960, 540], check);
+  }, 120_000);
+
+  /** Draws with the style `id` on a new canvas, fitted or the style's own, and returns its pixels. */
+  const DRAWN = `
+    const drawn = (make, draw, t = 9) => {
+      const c = canvas(W, H);
+      const l = make(c, t, m);
+      l.surface();
+      draw(l, c);
+      l.finish();
+      return pixels(c);
+    };
+    const same = (a, b) => a.every((p, i) => p === b[i]);`;
+
+  test("a short title slides and drops in whole, as the style draws it", async () => {
+    const check = `${DRAWN}
+      const places = [{ x: 1.1 }, { x: 0.9 }, { x: 0.5 }, { x: 0.2 }, { x: 0.05 }, { y: -0.05 }, { y: 0.02 }];
+      return places.flatMap((o) => {
+        const [a, b] = [(...at) => style(id, ...at), STYLES[id].make].map((make) =>
+          drawn(make, (l) => l.title("How AI learns", o)));
+        return same(a, b) ? [] : [id + " at " + JSON.stringify(o)];
+      });`;
+    await wrong("slides", [960, 540], check);
+  }, 120_000);
+
+  test.each(SIZES)(
+    "a long title aligned to the right stays inside a %s frame",
+    async (name, size) => {
+      // The seven underline styles, and two whose other lettering ran past it.
+      const check = `
+        const ids = ["whiteboard", "blueprint", "ballpoint-notebook", "chalkboard", "napkin-sketch",
+          "risograph", "botanical-plate", "light-painting", "spirograph"];
+        if (!ids.includes(id)) return [];
+        const c = canvas(3 * W, H);
+        c.translate(W, 0);
+        style(id, c, 60, m).title(${JSON.stringify(LONG)}, { align: "right", x: 0.95 });
+        let [left, right] = [Infinity, -Infinity];
+        pixels(c).forEach((p, i) => {
+          if (p >>> 24 < 128) return;
+          left = Math.min(left, (i % (3 * W)) - W);
+          right = Math.max(right, (i % (3 * W)) - W + 1);
+        });
+        return left >= -0.02 * W && right <= W ? [] : [id + " " + left + " to " + right];`;
+      await wrong(`right-${name}`, size, check);
+    },
+    120_000,
+  );
+
+  test("a title near the foot stays on the toy's screen", async () => {
+    const check = `
+      const title = ${JSON.stringify(`${LONG.split(" ").slice(0, 14).join(" ")} and what it saw there`)};
+      const foot = { "ms-paint": 0.82, "etch-sketch": 0.88 }[id];
+      if (!foot) return [];
+      let bottom = 0;
+      const c = canvas(W, H);
+      const { make } = STYLES[id];
+      if (id === "ms-paint") {
+        STYLES[id].make = (ctx, t, m) => {
+          const l = make(ctx, t, m);
+          const { titleBox } = l;
+          if (ctx !== c) return l;
+          return { ...l, title: (s, o) => { bottom = Math.max(bottom, titleBox(s, o).bottom); } };
+        };
+        style(id, c, 60, m).title(title, { y: 0.9 });
+        STYLES[id].make = make;
+      } else {
+        style(id, c, 60, m).title(title, { y: 0.9 });
+        pixels(c).forEach((p, i) => { if (p >>> 24 >= 128) bottom = Math.floor(i / W) + 1; });
+      }
+      return bottom && bottom <= foot * H ? [] : [id + " to " + bottom + " of " + H];`;
+    await wrong("foot", [960, 540], check);
+  }, 120_000);
+
+  test("what a style adds once is drawn once, though two lines read the same", async () => {
+    const check = `${DRAWN}
+      if (!["bauhaus", "sumi-e", "ukiyo-e", "crt-terminal"].includes(id)) return [];
+      const first = (last) => drawn(STYLES[id].make,
+        (l) => l.title("Same words", { line: [0, ["Same words", last], 0.1] }));
+      return same(first("Same words"), first("Other words")) ? [] : [id];`;
+    await wrong("once", [960, 540], check);
+  }, 120_000);
+
+  test("linocut's margin keeps the whole of a wrapped title", async () => {
+    const check = `
+      if (id !== "linocut") return [];
+      const c = canvas(W, H);
+      const said = [];
+      const fill = c.fillText.bind(c);
+      c.fillText = (s, ...at) => { said.push(s); fill(s, ...at); };
+      const l = style(id, c, 60, m);
+      l.title(${JSON.stringify(LONG)});
+      l.finish();
+      return said.includes(${JSON.stringify(LONG)}) ? [] : said;`;
+    await wrong("margin", [540, 960], check);
   }, 120_000);
 });

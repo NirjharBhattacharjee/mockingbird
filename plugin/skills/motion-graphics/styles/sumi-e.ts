@@ -261,7 +261,7 @@ function make(ctx: any, t: number, m: any): Look {
     title(s, o = {}) {
       const { x = 0.04, y = 0.09, size = 64, at = 0, dur = 0.04 * len(s) + 0.2 } = o;
       const r = write(s, X(x), Y(y), size, { ...o, at, dur });
-      if (!r || s !== (o.line?.[1].at(-1) ?? s)) return;
+      if (!r || (o.line && o.line[0] < o.line[1].length - 1)) return;
       seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
     },
     label(s, x, y, o = {}) {

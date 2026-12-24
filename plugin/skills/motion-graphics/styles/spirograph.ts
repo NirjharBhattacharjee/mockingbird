@@ -281,7 +281,8 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.restore();
       // What it's from goes over the first line only.
       const from = o.line?.[0] ? "" : "CERTIFICATE OF THE EXPLAINER RESERVE · SERIES A";
-      const over = { at: at + 0.2, size: 14, tone: "muted" as const, spacing: 0.1 };
+      const tone = "muted" as const;
+      const over = { at: at + 0.2, size: 14, tone, spacing: 0.1, align: o.align };
       if (from) engrave(from, x, y - (size * 1.15 * u) / H, over);
       engrave(s.toUpperCase(), x, y, { ...o, at: at + 0.25, size, dur: o.dur ?? 0.6 });
     },

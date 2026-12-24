@@ -13,10 +13,10 @@ const EDGES: Record<string, [number, number, number?]> = {
   chalkboard: [0.015, 0.985],
   "cross-stitch": [0.12, 0.88],
   "crt-terminal": [0.04, 0.96],
-  "etch-sketch": [0.04, 0.95],
+  "etch-sketch": [0.04, 0.95, 0.87],
   gameboy: [0.14, 0.86, 0.83],
   "mac-1bit": [0.04, 0.96],
-  "ms-paint": [0.06, 0.975],
+  "ms-paint": [0.06, 0.975, 0.81],
   "napkin-sketch": [0.025, 0.97],
   "pixel-16bit": [0, 1, 0.92],
   win95: [0, 0.98],
@@ -26,8 +26,9 @@ const UNDER: Record<string, number> = { newsprint: 0.175, "screenprint-grid": 0.
 /** Where what it draws beside its title starts: a place across the frame, less so many units. */
 const BESIDE: Record<string, [number, number]> = {
   bauhaus: [0.84, 12],
-  "flat-space": [0.88, 26],
+  "flat-space": [0.88, 40],
   "swiss-grid": [0.9, 96],
+  "ukiyo-e": [0.93, 64],
 };
 /** On one line it keeps this much of the style's own size, or it goes on more. */
 const ALONE = 0.75;
@@ -115,15 +116,36 @@ function split(words: string[], n: number): string[] {
 
 /** `text` in the pieces a line may end after: its words, and in a script without spaces what counts as one. */
 const pieces = (text: string) =>
-  text
-    .split(/(?<=\s)/u)
-    .flatMap((w) =>
-      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w)
-        ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment)
-        : [w],
-    );
+  joined(
+    text
+      .split(/(?<=\s)/u)
+      .flatMap((w) =>
+        /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w)
+          ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment)
+          : [w],
+      ),
+  );
+
+/** A line never starts with a closing mark, or ends on an opening one. */
+const joined = (words: string[]) =>
+  words.reduce<string[]>((all, w) => {
+    const last = all.at(-1);
+    if (last && (/^[\p{Pe}\p{Pf}、。，．！？：；…‥・ー]/u.test(w) || /[\p{Ps}\p{Pi}]$/u.test(last)))
+      all[all.length - 1] = last + w;
+    else all.push(w);
+    return all;
+  }, []);
 
 function fit(style: Style, m: any, text: string, o: Options): Fit {
+  // One that fits on a line where the style puts a title is left alone wherever it's put, so it can
+  // slide or drop in whole. Its layout there also serves one that its own place has no room for.
+  const home =
+    o.x === undefined && o.y === undefined && o.align === undefined
+      ? undefined
+      : kept(style, m, text, { ...o, x: undefined, y: undefined, align: undefined });
+  if (home && !home.lines[1] && !home.size) return home;
+  /** The style's own layout, where this title was put. */
+  const asAtHome = () => home && { ...home, y: o.y ?? home.y };
   const { W, H, u } = frame(m);
   const [from, to, foot = 0.96] = EDGES[style.id] ?? [0, 1];
   const [lo, hi] = [from * W, to * W];
@@ -146,8 +168,8 @@ function fit(style: Style, m: any, text: string, o: Options): Fit {
   const usual = side === "center" && box(text, { x: undefined, align: "left" });
   const margin = usual ? usual.left - lo : side === "right" ? hi - own.right : own.left - lo;
   const pad = clamp(margin, 0, 0.08 * W);
-  const placed = o.x === undefined && o.y === undefined;
-  const [across, units] = (placed && BESIDE[style.id]) || [2, 0];
+  const own_place = o.x === undefined && o.y === undefined;
+  const [across, units] = (own_place && BESIDE[style.id]) || [2, 0];
   const fits = (s: string, more?: Options) => {
     const b = box(s, more);
     // The first of a few lines is moved down if it leaves the top, below.
@@ -181,9 +203,10 @@ function fit(style: Style, m: any, text: string, o: Options): Fit {
   if (one >= Math.min(enough, Math.max(ALONE * full, READABLE)))
     return { ...alone, size: one < full ? one : undefined };
   let words = pieces(text);
-  // A word too long for a line by itself is broken, between letters.
+  // A word too long for a line by itself is broken, between letters, but never for where it stands.
   if (!words.every((w) => largest([w.trim(), ""])))
-    words = words.flatMap((w) => (largest([w.trim(), ""]) ? [w] : graphemes(w)));
+    if (home) return asAtHome() as Fit;
+    else words = words.flatMap((w) => (largest([w.trim(), ""]) ? [w] : graphemes(w)));
 
   // What a step of `y` comes to, which in a style with a screen isn't the frame's height.
   const word = words.reduce((a, w) => (len(w) > len(a) ? w : a)).trim();
@@ -208,12 +231,17 @@ function fit(style: Style, m: any, text: string, o: Options): Fit {
     if (best.size >= (n > 3 ? Math.min(READABLE, enough) : enough)) break;
     const lines = split(words, n);
     const size = largest(lines);
+    if (!size) continue;
     const high = (n - 1) * step(size) + tall(size);
     const held =
-      !size || fixed || high <= room ? size : Math.max(Math.floor((size * room) / high), SMALLEST);
+      fixed || high <= room ? size : Math.max(Math.floor((size * room) / high), SMALLEST);
     if (held > best.size * MORE) best = { lines, size: held };
+    // Once the height is what limits the size, more lines only make it smaller.
+    if (held < size) break;
   }
   const { lines, size } = best;
+  const tooTall = lines[1] && (lines.length - 1) * step(size) + tall(size) > room;
+  if (home && (!size || tooTall)) return asAtHome() as Fit;
   if (!lines[1]) return { ...alone, size: size || undefined };
   const apart = step(size);
   const held = size < full ? size : undefined;
@@ -225,6 +253,21 @@ function fit(style: Style, m: any, text: string, o: Options): Fit {
   return { lines, size: held, y: y + out / down, step: apart / down };
 }
 
+/** `fit`, once for each title and place. */
+function kept(style: Style, m: any, text: string, o: Options): Fit {
+  const g = globalThis as any;
+  g.__fitted ??= new Map();
+  const key = JSON.stringify([style.id, m.width, m.height, text, o.x, o.y, o.align]);
+  let f: Fit | undefined = g.__fitted.get(key);
+  if (!f) {
+    f = fit(style, m, text, o);
+    // Measured again once its font has loaded, so the fallback's width isn't kept.
+    const loading = [...(g.document?.fonts ?? [])].some((font: any) => font.status === "loading");
+    if (!loading) g.__fitted.set(key, f);
+  }
+  return f;
+}
+
 /** `look`, with a title that stays in the frame. */
 export function fitted(style: Style, look: Look, t: number, m: any): Look {
   const { title } = look;
@@ -232,18 +275,7 @@ export function fitted(style: Style, look: Look, t: number, m: any): Look {
     ...look,
     title(text, o = {}) {
       if (o.size !== undefined || t < (o.at ?? 0)) return title(text, o);
-      const g = globalThis as any;
-      g.__fitted ??= new Map();
-      const key = JSON.stringify([style.id, m.width, m.height, text, o.x, o.y, o.align]);
-      let f: Fit | undefined = g.__fitted.get(key);
-      if (!f) {
-        f = fit(style, m, text, o);
-        // Measured again once its font has loaded, so the fallback's width isn't kept.
-        const loading = [...(g.document?.fonts ?? [])].some(
-          (font: any) => font.status === "loading",
-        );
-        if (!loading) g.__fitted.set(key, f);
-      }
+      const f = kept(style, m, text, o);
       if (f.lines.length === 1) return title(text, f.size ? { ...o, size: f.size } : o);
       let at = o.at ?? 0;
       const all = len(text);

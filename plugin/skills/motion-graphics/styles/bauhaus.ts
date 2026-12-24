@@ -156,7 +156,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.textBaseline = "middle";
         ctx.fillText(s.toLowerCase(), left, Y(y));
         ctx.fillStyle = RED;
-        if (s === (o.line?.[1].at(-1) ?? s))
+        if (!(o.line && o.line[0] < o.line[1].length - 1))
           ctx.fillRect(left, Y(y) + size * 0.65 * u, 14 * u, 14 * u);
       });
     },

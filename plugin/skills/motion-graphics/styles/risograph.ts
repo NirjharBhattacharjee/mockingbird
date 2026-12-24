@@ -107,25 +107,25 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.035, y = 0.08, size = 56, at = 0 } = o;
-      const font = `800 ${Math.round(size * u)}px ${SANS}`;
       plates(at, (k, color) => {
-        ctx.font = font;
-        ctx.textAlign = o.align ?? "left";
+        ctx.font = `800 ${Math.round(size * u)}px ${SANS}`;
+        const half = o.align === "center" ? 0.5 : 0;
+        const left = X(x) - ctx.measureText(s).width * (o.align === "right" ? 1 : half);
+        ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillStyle = color;
         if (k === 0) {
-          // A yellow sun printed behind the second word.
-          ctx.beginPath();
+          ctx.beginPath(); // A yellow sun printed behind the second word.
           ctx.arc(
-            X(x) + ctx.measureText(s.split(" ")[0] ?? "").width + size * 0.9 * u,
+            left + ctx.measureText(s.split(" ")[0] ?? "").width + size * 0.9 * u,
             Y(y),
             o.line?.[0] ? 0 : size * 0.62 * u,
             0,
             Math.PI * 2,
           );
           ctx.fill();
-        } else ctx.fillText(s, X(x), Y(y));
-        if (k === 1) ctx.fillRect(X(x), Y(y) + size * 0.62 * u, ctx.measureText(s).width, 3 * u);
+        } else ctx.fillText(s, left, Y(y));
+        if (k === 1) ctx.fillRect(left, Y(y) + size * 0.62 * u, ctx.measureText(s).width, 3 * u);
       });
     },
     label(s, x, y, o = {}) {

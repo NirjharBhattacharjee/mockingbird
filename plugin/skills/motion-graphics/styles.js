@@ -153,10 +153,10 @@ var EDGES = {
   chalkboard: [0.015, 0.985],
   "cross-stitch": [0.12, 0.88],
   "crt-terminal": [0.04, 0.96],
-  "etch-sketch": [0.04, 0.95],
+  "etch-sketch": [0.04, 0.95, 0.87],
   gameboy: [0.14, 0.86, 0.83],
   "mac-1bit": [0.04, 0.96],
-  "ms-paint": [0.06, 0.975],
+  "ms-paint": [0.06, 0.975, 0.81],
   "napkin-sketch": [0.025, 0.97],
   "pixel-16bit": [0, 1, 0.92],
   win95: [0, 0.98]
@@ -164,8 +164,9 @@ var EDGES = {
 var UNDER = { newsprint: 0.175, "screenprint-grid": 0.19 };
 var BESIDE = {
   bauhaus: [0.84, 12],
-  "flat-space": [0.88, 26],
-  "swiss-grid": [0.9, 96]
+  "flat-space": [0.88, 40],
+  "swiss-grid": [0.9, 96],
+  "ukiyo-e": [0.93, 64]
 };
 var ALONE = 0.75;
 var ENOUGH = 0.9;
@@ -226,8 +227,20 @@ function split(words, n) {
   const { from } = best[words.length];
   return from.map((a, k) => words.slice(a, from[k + 1]).join("").trim());
 }
-var pieces = (text) => text.split(/(?<=\s)/u).flatMap((w) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w) ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment) : [w]);
+var pieces = (text) => joined(text.split(/(?<=\s)/u).flatMap((w) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w) ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment) : [w]));
+var joined = (words) => words.reduce((all, w) => {
+  const last = all.at(-1);
+  if (last && (/^[\p{Pe}\p{Pf}、。，．！？：；…‥・ー]/u.test(w) || /[\p{Ps}\p{Pi}]$/u.test(last)))
+    all[all.length - 1] = last + w;
+  else
+    all.push(w);
+  return all;
+}, []);
 function fit(style, m, text, o) {
+  const home = o.x === undefined && o.y === undefined && o.align === undefined ? undefined : kept(style, m, text, { ...o, x: undefined, y: undefined, align: undefined });
+  if (home && !home.lines[1] && !home.size)
+    return home;
+  const asAtHome = () => home && { ...home, y: o.y ?? home.y };
   const { W, H, u } = frame(m);
   const [from, to, foot = 0.96] = EDGES[style.id] ?? [0, 1];
   const [lo, hi] = [from * W, to * W];
@@ -243,8 +256,8 @@ function fit(style, m, text, o) {
   const usual = side === "center" && box(text, { x: undefined, align: "left" });
   const margin = usual ? usual.left - lo : side === "right" ? hi - own.right : own.left - lo;
   const pad = clamp(margin, 0, 0.08 * W);
-  const placed = o.x === undefined && o.y === undefined;
-  const [across, units] = placed && BESIDE[style.id] || [2, 0];
+  const own_place = o.x === undefined && o.y === undefined;
+  const [across, units] = own_place && BESIDE[style.id] || [2, 0];
   const fits = (s, more) => {
     const b = box(s, more);
     if (b && more?.line)
@@ -279,7 +292,10 @@ function fit(style, m, text, o) {
     return { ...alone, size: one < full ? one : undefined };
   let words = pieces(text);
   if (!words.every((w) => largest([w.trim(), ""])))
-    words = words.flatMap((w) => largest([w.trim(), ""]) ? [w] : graphemes(w));
+    if (home)
+      return asAtHome();
+    else
+      words = words.flatMap((w) => largest([w.trim(), ""]) ? [w] : graphemes(w));
   const word = words.reduce((a, w) => len(w) > len(a) ? w : a).trim();
   const probe = (more) => box(word, { line: [1, ["", word], 0], ...more });
   const [there, quarter, half] = [probe({}), probe({ y: 0.25 }), probe({ y: 0.5 })];
@@ -300,12 +316,19 @@ function fit(style, m, text, o) {
       break;
     const lines = split(words, n);
     const size = largest(lines);
+    if (!size)
+      continue;
     const high = (n - 1) * step(size) + tall(size);
-    const held = !size || fixed || high <= room ? size : Math.max(Math.floor(size * room / high), SMALLEST);
+    const held = fixed || high <= room ? size : Math.max(Math.floor(size * room / high), SMALLEST);
     if (held > best.size * MORE)
       best = { lines, size: held };
+    if (held < size)
+      break;
   }
   const { lines, size } = best;
+  const tooTall = lines[1] && (lines.length - 1) * step(size) + tall(size) > room;
+  if (home && (!size || tooTall))
+    return asAtHome();
   if (!lines[1])
     return { ...alone, size: size || undefined };
   const apart = step(size);
@@ -316,6 +339,19 @@ function fit(style, m, text, o) {
   const out = first && there.top > 0 && first.top < 0 ? 0.02 * H - first.top : 0;
   return { lines, size: held, y: y + out / down, step: apart / down };
 }
+function kept(style, m, text, o) {
+  const g = globalThis;
+  g.__fitted ??= new Map;
+  const key = JSON.stringify([style.id, m.width, m.height, text, o.x, o.y, o.align]);
+  let f = g.__fitted.get(key);
+  if (!f) {
+    f = fit(style, m, text, o);
+    const loading = [...g.document?.fonts ?? []].some((font) => font.status === "loading");
+    if (!loading)
+      g.__fitted.set(key, f);
+  }
+  return f;
+}
 function fitted(style, look, t, m) {
   const { title } = look;
   return {
@@ -323,16 +359,7 @@ function fitted(style, look, t, m) {
     title(text, o = {}) {
       if (o.size !== undefined || t < (o.at ?? 0))
         return title(text, o);
-      const g = globalThis;
-      g.__fitted ??= new Map;
-      const key = JSON.stringify([style.id, m.width, m.height, text, o.x, o.y, o.align]);
-      let f = g.__fitted.get(key);
-      if (!f) {
-        f = fit(style, m, text, o);
-        const loading = [...g.document?.fonts ?? []].some((font) => font.status === "loading");
-        if (!loading)
-          g.__fitted.set(key, f);
-      }
+      const f = kept(style, m, text, o);
       if (f.lines.length === 1)
         return title(text, f.size ? { ...o, size: f.size } : o);
       let at = o.at ?? 0;
@@ -1137,7 +1164,7 @@ function make3(ctx, t, m) {
     const dur = o.dur ?? 0.06 * len(s) + 0.1;
     const p = reveal ? progress(t, at, dur) : t >= at ? 1 : 0;
     if (p <= 0)
-      return 0;
+      return [];
     ctx.save();
     ctx.font = `700 ${Math.round(size * u)}px ${BUBBLE}`;
     ctx.textBaseline = "middle";
@@ -1162,7 +1189,7 @@ function make3(ctx, t, m) {
     ctx.restore();
     if (p < 1)
       tip = { pt: [left + w * p, Y(y)], color: INK[tone] };
-    return w;
+    return [left, w];
   }
   function shadow(path, at, tone, cross = false) {
     const s = progress(t, at, 0.4);
@@ -1182,11 +1209,11 @@ function make3(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.11, y = 0.12, size = 78, at = 0 } = o;
-      const w = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
+      const [left = 0, w] = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
       const done = at + (o.dur ?? 0.06 * len(s) + 0.1);
-      pen(curve([X(x), Y(y) + size * 0.72 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.01, 16), {
+      pen(curve([left, Y(y) + size * 0.72 * u], [left + w, Y(y) + size * 0.7 * u], -0.01, 16), {
         at: done,
         dur: 0.3,
         width: 2.5
@@ -1480,7 +1507,7 @@ function make4(ctx, t, m) {
         ctx.textBaseline = "middle";
         ctx.fillText(s.toLowerCase(), left, Y(y));
         ctx.fillStyle = RED;
-        if (s === (o.line?.[1].at(-1) ?? s))
+        if (!(o.line && o.line[0] < o.line[1].length - 1))
           ctx.fillRect(left, Y(y) + size * 0.65 * u, 14 * u, 14 * u);
       });
     },
@@ -1732,7 +1759,7 @@ function make5(ctx, t, m) {
   function letter(s, x, y, o = {}) {
     const { at = 0, size = 30, tone = "ink", align = "left", weight = 700 } = o;
     if (t < at)
-      return 0;
+      return [];
     const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const text = s.toUpperCase();
     ctx.save();
@@ -1750,7 +1777,7 @@ function make5(ctx, t, m) {
     if (shown !== text)
       tip = [left + ctx.measureText(shown).width, Y(y)];
     ctx.restore();
-    return w;
+    return [left, w];
   }
   return {
     surface() {
@@ -1789,14 +1816,14 @@ function make5(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.06, y = 0.13, size = 52, at = 0 } = o;
-      const w = letter(s, x, y, { ...o, size, at, align: o.align ?? "left", weight: 700 });
+      const [left = 0, w] = letter(s, x, y, { ...o, size, at });
       if (!w)
         return;
       const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       const yy = Y(y) + size * 0.7 * u;
       draft([
-        [X(x), yy],
-        [X(x) + w, yy]
+        [left, yy],
+        [left + w, yy]
       ], { at: done, dur: 0.3, width: 2 });
     },
     label(s, x, y, o = {}) {
@@ -2111,7 +2138,7 @@ function make6(ctx, t, m) {
     const dur = o.dur ?? 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0)
-      return 0;
+      return [];
     ctx.save();
     ctx.font = `${italic ? "italic " : ""}500 ${Math.round(size * u)}px ${SERIF}`;
     ctx.textBaseline = "middle";
@@ -2123,7 +2150,7 @@ function make6(ctx, t, m) {
     ctx.fillStyle = TEXT[tone];
     ctx.fillText(s, left, Y(y));
     ctx.restore();
-    return w;
+    return [left, w];
   }
   return {
     surface() {
@@ -2131,14 +2158,14 @@ function make6(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.07, y = 0.14, size = 58, at = 0 } = o;
-      const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
+      const [left = 0, w = 0] = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
       const done = at + (o.dur ?? 0.04 * len(s) + 0.15);
       const yy = Y(y) + size * 0.62 * u;
       cut([
-        [X(x) + w * 0.15, yy],
-        [X(x) + w * 0.85, yy]
+        [left + w * 0.15, yy],
+        [left + w * 0.85, yy]
       ], { at: done, dur: 0.3, width: 0.9 });
     },
     label(s, x, y, o = {}) {
@@ -2448,7 +2475,7 @@ function make7(ctx, t, m) {
     const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
-      return 0;
+      return [];
     ctx.save();
     ctx.font = `700 ${Math.round(size * u)}px ${HAND2}`;
     ctx.textBaseline = "middle";
@@ -2464,7 +2491,7 @@ function make7(ctx, t, m) {
     ctx.restore();
     if (p < 1)
       tip = [left + w * p, Y(y) + size * 0.2 * u];
-    return w;
+    return [left, w];
   }
   return {
     surface() {
@@ -2498,11 +2525,11 @@ function make7(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.05, y = 0.11, size = 74, at = 0 } = o;
-      const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" }) || 0;
+      const [left = 0, w] = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
       const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
-      line(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.02, 16), {
+      line(curve([left, Y(y) + size * 0.75 * u], [left + w, Y(y) + size * 0.7 * u], -0.02, 16), {
         at: done,
         dur: 0.35,
         tone: "accent",
@@ -4938,7 +4965,7 @@ function make14(ctx, t, m) {
       ctx.font = `${Math.round(size * u)}px ${MONO3}`;
       const left = leftOf(X(x), ctx.measureText(all).width, o.align);
       say(s, left, Y(y) + 20 * u, size, GLOW.ink, "left", typing || t - at < 2.5);
-      if (!typing && text === (o.line?.[1].at(-1) ?? text)) {
+      if (!typing && !(o.line && o.line[0] < o.line[1].length - 1)) {
         ctx.save();
         ctx.font = `${Math.round(size * u)}px ${MONO3}`;
         const tw = ctx.measureText(s).width;
@@ -11641,7 +11668,7 @@ function make35(ctx, t, m) {
       ctx.font = `700 ${Math.round(size * u)}px ${HAND4}`;
       const w = ctx.measureText(s).width;
       ctx.restore();
-      const lx = (o.align ?? "left") === "left" ? X(x) : X(x) - w / 2;
+      const lx = X(x) - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
       trail(curve([lx, Y(y) + size * 0.65 * u], [lx + w, Y(y) + size * 0.6 * u], -0.04, 16), at + dur, 0.35, LIGHT.good, 2.5);
     },
     label(s, x, y, o = {}) {
@@ -11949,7 +11976,7 @@ function make36(ctx, t, m) {
       }
     },
     title(s, o = {}) {
-      titleText = s;
+      titleText = o.line ? o.line[1].join(" ") : s;
       const { x = 0.035, y = 0.075, size = 38, at = 0, dur = 0.6 } = o;
       ctx.save();
       ctx.font = `900 ${Math.round(size * u)}px ${CAPS}`;
@@ -12116,7 +12143,7 @@ function make36(ctx, t, m) {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       if (titleText)
-        ctx.fillText(titleText, bx + 8 * u, by + bh + 26 * u);
+        ctx.fillText(titleText, bx + 8 * u, by + bh + 26 * u, bw - 160 * u);
       ctx.textAlign = "right";
       ctx.fillText(`proof ${1 + Math.min(4, Math.floor(t / 2))}/5`, bx + bw - 8 * u, by + bh + 26 * u);
       ctx.restore();
@@ -14615,7 +14642,7 @@ function make44(ctx, t, m) {
     const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
-      return 0;
+      return [];
     ctx.save();
     ctx.font = `800 ${Math.round(size * u)}px ${HAND6}`;
     ctx.textBaseline = "middle";
@@ -14632,7 +14659,7 @@ function make44(ctx, t, m) {
     ctx.restore();
     if (p < 1)
       tip = { pt: [left + w * p, Y(y)], color: INK10[tone] };
-    return w;
+    return [left, w];
   }
   return {
     surface() {
@@ -14640,11 +14667,11 @@ function make44(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.06, y = 0.13, size = 74, at = 0 } = o;
-      const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
+      const [left = 0, w] = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
       const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
-      ink(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.72 * u], -0.01, 12), {
+      ink(curve([left, Y(y) + size * 0.75 * u], [left + w, Y(y) + size * 0.72 * u], -0.01, 12), {
         at: done,
         dur: 0.25,
         width: 6
@@ -18814,20 +18841,21 @@ function make58(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.035, y = 0.08, size = 56, at = 0 } = o;
-      const font = `800 ${Math.round(size * u)}px ${SANS8}`;
       plates(at, (k, color) => {
-        ctx.font = font;
-        ctx.textAlign = o.align ?? "left";
+        ctx.font = `800 ${Math.round(size * u)}px ${SANS8}`;
+        const half = o.align === "center" ? 0.5 : 0;
+        const left = X(x) - ctx.measureText(s).width * (o.align === "right" ? 1 : half);
+        ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillStyle = color;
         if (k === 0) {
           ctx.beginPath();
-          ctx.arc(X(x) + ctx.measureText(s.split(" ")[0] ?? "").width + size * 0.9 * u, Y(y), o.line?.[0] ? 0 : size * 0.62 * u, 0, Math.PI * 2);
+          ctx.arc(left + ctx.measureText(s.split(" ")[0] ?? "").width + size * 0.9 * u, Y(y), o.line?.[0] ? 0 : size * 0.62 * u, 0, Math.PI * 2);
           ctx.fill();
         } else
-          ctx.fillText(s, X(x), Y(y));
+          ctx.fillText(s, left, Y(y));
         if (k === 1)
-          ctx.fillRect(X(x), Y(y) + size * 0.62 * u, ctx.measureText(s).width, 3 * u);
+          ctx.fillRect(left, Y(y) + size * 0.62 * u, ctx.measureText(s).width, 3 * u);
       });
     },
     label(s, x, y, o = {}) {
@@ -20525,7 +20553,8 @@ function make63(ctx, t, m) {
       ctx.strokeRect(bx + 5 * u, by + 5 * u, Math.max(0, bw - 10 * u), bh - 10 * u);
       ctx.restore();
       const from = o.line?.[0] ? "" : "CERTIFICATE OF THE EXPLAINER RESERVE · SERIES A";
-      const over = { at: at + 0.2, size: 14, tone: "muted", spacing: 0.1 };
+      const tone = "muted";
+      const over = { at: at + 0.2, size: 14, tone, spacing: 0.1, align: o.align };
       if (from)
         engrave(from, x, y - size * 1.15 * u / H, over);
       engrave(s.toUpperCase(), x, y, { ...o, at: at + 0.25, size, dur: o.dur ?? 0.6 });
@@ -22033,7 +22062,7 @@ function make67(ctx, t, m) {
     title(s, o = {}) {
       const { x = 0.04, y = 0.09, size = 64, at = 0, dur = 0.04 * len(s) + 0.2 } = o;
       const r = write(s, X(x), Y(y), size, { ...o, at, dur });
-      if (!r || s !== (o.line?.[1].at(-1) ?? s))
+      if (!r || o.line && o.line[0] < o.line[1].length - 1)
         return;
       seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
     },
@@ -25146,7 +25175,7 @@ function make77(ctx, t, m) {
       ctx.save();
       ctx.globalAlpha = pr.color;
       text(ctx, s, left + 22 * u, Y(y) + h / 2, font(size), SUMI);
-      if (s !== (o.line?.[1].at(-1) ?? s))
+      if (o.line && o.line[0] < o.line[1].length - 1)
         return ctx.restore();
       ctx.fillStyle = BLOCK4.bad;
       ctx.fillRect(left + w + 10 * u, Y(y) + 4 * u, 26 * u, 26 * u);
@@ -26768,7 +26797,8 @@ function make82(ctx, t, m) {
       ctx.font = `700 ${Math.round(size * u)}px ${HAND10}`;
       const w = ctx.measureText(s.toUpperCase()).width / W;
       ctx.restore();
-      ink(curve([X(x), Y(y) + size * 0.7 * u], [X(x + w), Y(y) + size * 0.75 * u], -0.02, 16), {
+      const l = x - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
+      ink(curve([X(l), Y(y) + size * 0.7 * u], [X(l + w), Y(y) + size * 0.75 * u], -0.02, 16), {
         at: done,
         dur: 0.35,
         tone: "accent",

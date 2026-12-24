@@ -146,7 +146,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.font = `${Math.round(size * u)}px ${MONO}`;
       const left = leftOf(X(x), ctx.measureText(all).width, o.align);
       say(s, left, Y(y) + 20 * u, size, GLOW.ink, "left", typing || t - at < 2.5);
-      if (!typing && text === (o.line?.[1].at(-1) ?? text)) {
+      if (!typing && !(o.line && o.line[0] < o.line[1].length - 1)) {
         ctx.save();
         ctx.font = `${Math.round(size * u)}px ${MONO}`;
         const tw = ctx.measureText(s).width;
