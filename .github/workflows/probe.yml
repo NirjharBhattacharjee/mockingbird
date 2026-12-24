@@ -1,4 +1,4 @@
-name: probe-crash
+name: probe-builder
 on:
   push:
     branches: [agent/ci-steady-probe2]
@@ -17,4 +17,33 @@ jobs:
           mkdir out | Out-Null; New-Item out/mockingbird-x.exe | Out-Null
           $text = Get-Content test/installer.ps1 -Raw
           . ([scriptblock]::Create($text.Substring(0, $text.IndexOf('Write-Host "== silent install"'))))
-          try { Run (Get-Command python).Source '-c "import faulthandler; faulthandler._read_null()"'; exit 1 } catch { Write-Host "threw: $_" }
+          try { Run (Get-Command python).Source '-c "import ctypes, time; ctypes.windll.kernel32.CreateThread(None, 0, 1, None, 0, None); time.sleep(20)"'; exit 1 } catch { Write-Host "threw: $_" }
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run: { shell: bash, working-directory: apps/desktop }
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - run: bun install && grep '"version"' node_modules/electron-builder/package.json && bun run fetch-electron && bun run dist
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: apps/desktop/out/mockingbird-*.exe, retention-days: 7 }
+  loop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [silent, click]
+        machine: [1, 2, 3]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: apps/desktop/out }
+      - shell: pwsh
+        run: ./loop.ps1 ${{ matrix.mode }} 330
