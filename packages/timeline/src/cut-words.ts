@@ -42,12 +42,18 @@ const MARGIN = 0.2;
 /** A cut_words op's `margin` and `snap`, in seconds; SNAP and MARGIN unless it gives them. */
 type Reach = { margin: number; snap: number };
 
-/** A word for matching: no case, no punctuation, and ’ the same as ' ("I’m" is "i'm"). */
+/**
+ * A word for matching: no case, no punctuation, and ’ the same as ' ("I’m" is
+ * "i'm"). A script's own marks stay, since they tell words apart (Thai มา and
+ * ม้า, Hindi का and की). Marks any script can take, such as Arabic's optional
+ * vowels, go.
+ */
 const plain = (w: string) =>
   w
+    .normalize("NFC")
     .toLocaleLowerCase()
     .replace(/’/g, "'")
-    .replace(/[^\p{L}\p{N}']/gu, "");
+    .replace(/[^\p{L}\p{N}\p{M}']|\p{sc=Inherited}/gu, "");
 
 /** Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer, Burmese) and Chinese and Japanese punctuation. */
 export const SPACELESS =
