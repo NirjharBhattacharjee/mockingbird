@@ -81,6 +81,12 @@ async function sdr(real: string): Promise<{ hdr: string; old?: boolean }> {
   return filters ? { hdr: `${filters},` } : { hdr: "", old: is601(matrix) };
 }
 
+/**
+ * ffmpeg's seek to `t`. None at the start: a seek to 0 finds nothing in a photo
+ * (a JPEG of more than a few KB), which has one frame and no times (#925).
+ */
+const seek = (t: number) => (t > 0 ? ["-ss", String(t)] : []);
+
 /** Stills being made now, so two requests for one frame run ffmpeg once. */
 const making = new Map<string, Promise<string | undefined>>();
 
@@ -168,7 +174,7 @@ async function frame(
   // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
   const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
-    ...["-ss", String(t), "-i", read, "-frames:v", "1"],
+    ...[...seek(t), "-i", read, "-frames:v", "1"],
     ...["-vf", `${hdr}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
@@ -246,7 +252,7 @@ async function stillAt(
     const read = await opened(home, real, t, file);
     const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(read);
     return make(key, folder, LIMIT, file, (part) => [
-      ...["-ss", String(t), "-i", read],
+      ...[...seek(t), "-i", read],
       ...["-frames:v", "1", "-vf", `${hdr}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
     ]);
   }
@@ -274,7 +280,8 @@ export async function colourTags(real: string): Promise<SourceTags> {
       ...["-probesize", "32", "-analyzeduration", "0", "-select_streams", "v:0"],
       ...["-show_entries", "stream=color_range,color_space", "-of", "json", real],
     ],
-    { stdin: "ignore", stderr: "pipe", timeout: 10_000 },
+    // The PATH as it is now, as `Bun.which` reads it, so an ffprobe installed later is found.
+    { stdin: "ignore", stderr: "pipe", timeout: 10_000, env: process.env },
   );
   const [out, boxed] = await Promise.all([new Response(proc.stdout).text(), boxedIn(proc.stderr)]);
   if ((await proc.exited) !== 0) throw new Error("ffprobe couldn't read the file's tags");

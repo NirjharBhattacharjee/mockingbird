@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -48,7 +48,16 @@ function home() {
       join(dir, "videos", "intro", "project.json"),
       JSON.stringify({ clips: [{ path: clip }] }),
     );
-  return { home, ws, dir, project, upload, there, edit };
+  const chat = (id: string) =>
+    ws.addThread({
+      id,
+      projectId: project.id,
+      name: id,
+      dir: join(threadsHome(home), "x", id),
+      title: "one",
+      agent: "scripted",
+    });
+  return { home, ws, dir, project, upload, there, edit, chat };
 }
 
 test("an upload nothing names, a day old, goes; a younger one stays", async () => {
@@ -73,14 +82,7 @@ test("an upload a conversation, a project file, a past version, a thread or a li
   const linked = h.upload();
   const archived = h.upload();
   const loose = h.upload();
-  const t = h.ws.addThread({
-    id: "t-1",
-    projectId: h.project.id,
-    name: "t-1",
-    dir: join(threadsHome(h.home), "x", "t-1"),
-    title: "one",
-    agent: "scripted",
-  });
+  const t = h.chat("t-1");
   h.ws.putItem(t.id, { id: "1/user", kind: "user", text: "cut this", files: [message.path] });
   // Kept in a version, then cut from the file: only the past version names it.
   h.edit(past.path);
@@ -186,5 +188,60 @@ test("an attachment taken off a message has its upload removed, unless something
     expect(await discardUpload(h.home, h.ws, path)).toBe(false);
   }
   expect(existsSync(outside)).toBe(true);
+  h.ws.close();
+});
+
+test("the conversations are read once however many uploads they name, with others let in (#892)", async () => {
+  const h = home();
+  const kept = Array.from({ length: 30 }, () => h.upload());
+  const loose = [h.upload(), h.upload(), h.upload()];
+  h.chat("t1");
+  for (const [i, u] of kept.entries())
+    h.ws.putItem("t1", { id: `${i}`, files: [u.path], words: "w".repeat(100_000) });
+  const checks = spyOn(h.ws, "mentions");
+  // What another request would see: the turns it gets between two batches, and two deletes.
+  let turns = 0;
+  const said = h.ws.said;
+  const batches: number[] = [];
+  const reads = spyOn(h.ws, "said").mockImplementation(function* () {
+    for (const batch of said()) {
+      batches.push(turns);
+      yield batch;
+    }
+  });
+  const seen: number[] = [];
+  checks.mockImplementation(() => {
+    seen.push(turns);
+    return false;
+  });
+  let other = setImmediate(function turn() {
+    turns++;
+    other = setImmediate(turn);
+  });
+  const { removed } = await sweepUploads(h.home, h.ws, LATER);
+  clearImmediate(other);
+  expect(removed.sort()).toEqual(loose.map((u) => u.id).sort());
+  expect(reads).toHaveBeenCalledTimes(1);
+  expect(checks).toHaveBeenCalledTimes(loose.length); // only before a delete, never for a named one
+  expect(batches.length).toBeGreaterThan(2);
+  expect(new Set(batches).size).toBe(batches.length);
+  expect(new Set(seen).size).toBe(loose.length);
+  h.ws.close();
+});
+
+test("an upload named in a message saved while the sweep runs stays (#892)", async () => {
+  const h = home();
+  const [first, late] = [h.upload(), h.upload()];
+  h.chat("t1");
+  h.ws.putItem("t1", { id: "old", text: "nothing yet" });
+  const said = h.ws.said;
+  h.ws.said = function* () {
+    yield* said();
+    // Read past already: an old message changed, and a new one.
+    h.ws.putItem("t1", { id: "old", files: [first.path] });
+    h.ws.putItem("t1", { id: "new", files: [late.path] });
+  };
+  expect((await sweepUploads(h.home, h.ws, LATER)).removed).toEqual([]);
+  expect([h.there(first.id), h.there(late.id)]).toEqual([true, true]);
   h.ws.close();
 });
