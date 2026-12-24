@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adoptProject } from "../src/workspace/adopt.ts";
@@ -70,8 +70,22 @@ const unix = process.platform !== "win32" && process.getuid?.() !== 0;
 
 // A process of its own, whose home is ours: the real Desktop and Documents are never touched.
 test.skipIf(!unix)("a shared folder is refused before it's listed", () => {
-  const folders = ["Desktop", "Documents", "Downloads"].map((name) => join(root, name));
-  for (const folder of folders) mkdirSync(folder, { mode: 0o000 });
+  const real = ["Desktop", "Documents", "Downloads"].map((name) => join(root, name));
+  for (const folder of real) mkdirSync(folder);
+  const link = join(root, "link");
+  symlinkSync(join(root, "Desktop"), link);
+  const folders = [
+    ...real,
+    link,
+    `${link}/`,
+    `${join(root, "Desktop")}/.`,
+    // A Mac finds a folder however its letters are cased.
+    ...(process.platform === "darwin"
+      ? [join(root, "desktop"), `${join(root, "DOCUMENTS")}/`]
+      : []),
+  ];
+  // Searched but not read, so one that's listed before it's refused says another sentence.
+  for (const folder of real) chmodSync(folder, 0o100);
   const src = join(import.meta.dir, "../src/workspace");
   const script = `
     import { adoptProject } from ${JSON.stringify(join(src, "adopt.ts"))};
@@ -89,7 +103,7 @@ test.skipIf(!unix)("a shared folder is refused before it's listed", () => {
       folders.map((f) => `${f} holds more than one thing. Make a folder in it for the project.`),
     );
   } finally {
-    for (const folder of folders) chmodSync(folder, 0o700);
+    for (const folder of real) chmodSync(folder, 0o700);
   }
 });
 

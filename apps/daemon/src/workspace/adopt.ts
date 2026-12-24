@@ -94,8 +94,7 @@ function place(typed: string): string {
   try {
     if (statSync(folder).isDirectory()) {
       // Before the listing: on a Mac, listing Desktop or Documents asks the user for access.
-      // Only its parent is resolved: resolving the folder itself would open it.
-      refused = shared(join(realpathSync.native(dirname(folder)), basename(folder)));
+      refused = shared(folder);
       if (refused) throw new Refuse(400, holdsMore(folder));
       // Listed as well as asked: Windows and a Mac's privacy settings refuse only the listing.
       accessSync(folder, constants.R_OK | constants.X_OK);

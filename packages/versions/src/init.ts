@@ -5,6 +5,7 @@ import {
   existsSync,
   readdirSync,
   realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -18,11 +19,24 @@ import { runSync, type Steps } from "./steps.ts";
 /** Folders that hold more than one project: never made into one. */
 const SHARED = ["", "Desktop", "Documents", "Downloads"];
 
-/** Whether `real`, a native real path, is a folder that holds more than a project's things. */
-export function shared(real: string): boolean {
-  // Joined, never read: touching Desktop or Documents makes macOS ask the user for access.
-  const home = realpathSync.native(homedir());
-  return [...SHARED.map((d) => join(home, d)), realpathSync.native(tmpdir())].includes(real);
+/** Which folder `path` is, however it's spelled; nothing when there's none to look at. */
+function identity(path: string): string | undefined {
+  try {
+    const { dev, ino } = statSync(path, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether `folder` is one that holds more than a project's things. */
+export function shared(folder: string): boolean {
+  // Looked at, never opened: reading Desktop or Documents makes macOS ask the user for access.
+  const it = identity(folder);
+  return (
+    it !== undefined &&
+    [...SHARED.map((d) => join(homedir(), d)), tmpdir()].some((s) => identity(s) === it)
+  );
 }
 
 export const holdsMore = (dir: string) =>
