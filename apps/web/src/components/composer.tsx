@@ -3,6 +3,7 @@ import { ArrowUp, FolderPlus, LoaderCircle, Paperclip, Square, X } from "lucide-
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop, useWorkspace } from "@/lib/context";
 import type { Draft } from "@/lib/drafts";
+import { dropped, unlessFolder } from "@/lib/library";
 import { markSent } from "@/lib/sent";
 import { cn, composing, fileName, within } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -52,7 +53,7 @@ export function Composer(props: {
     update((d) => ({ ...d, files: [...d.files, ...paths.filter((p) => !d.files.includes(p))] }));
 
   // The desktop app knows where a file is; a browser has to hand the server its bytes.
-  const take = async (list: FileList | File[]) => {
+  const take = async (list: FileList | File[], folders: string[] = []) => {
     if (sending) return;
     const d = desktop();
     for (const file of Array.from(list)) {
@@ -62,7 +63,7 @@ export function Composer(props: {
         continue;
       }
       update((now) => ({ ...now, uploading: now.uploading + 1 }));
-      const path = await w.run(() => w.t.upload(file));
+      const path = await w.run(() => unlessFolder(file, folders, () => w.t.upload(file)));
       update((now) => ({ ...now, uploading: now.uploading - 1 }));
       if (path) add([path]);
     }
@@ -142,15 +143,18 @@ export function Composer(props: {
         e.preventDefault();
         send();
       }}
+      // Only files are taken: dragged text is left to the box, which puts it in itself.
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
-        e.preventDefault();
         setDragging(false);
-        take(e.dataTransfer.files);
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        take(e.dataTransfer.files, dropped(e.dataTransfer).folders);
       }}
     >
       {(files.length > 0 || uploading > 0) && (
