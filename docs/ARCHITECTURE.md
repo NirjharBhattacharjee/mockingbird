@@ -89,7 +89,7 @@ Constraints, not preferences. Check any proposed change against them.
 | Motion graphics | HTML pages in a pinned chrome-headless-shell, driven over the DevTools protocol | subprocess, under the no-network sandbox |
 | Storage | `bun:sqlite` (`data.db`: the dictionary and settings) | in-process |
 | Agent protocol | MCP, JSON-RPC over stdin/stdout | `mockingbird mcp` |
-| Tests | `bun test`, `go test` | — |
+| Tests | `bun run test`, `go test` | — |
 
 **Is X allowed?** If we call it with `fetch()`, `Bun.spawn()`, or load it as
 a prebuilt N-API module, yes, whatever it's written in. If it needs a
@@ -359,7 +359,7 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 cancels a PR's or staging's older run; a PR takes one macOS runner, a push two):
 
 1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
-   `bun run lint` (Biome), `bun test`. `web` (macOS, Linux, Windows) runs the
+   `bun run lint` (Biome), `bun run test`. `web` (macOS, Linux, Windows) runs the
    page's Chrome, fonts and motion-network tests, and on macOS (pushes only)
    what `bundle`, `desktop` and `cli` test; the rest need local models.
 2. `cli` (Linux): `gofmt`, `go vet`, `go test -race` in `apps/cli`.

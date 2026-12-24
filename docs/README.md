@@ -234,7 +234,7 @@ More: [SECURITY_PRIVACY.md](./SECURITY_PRIVACY.md)
 
 | Command | Does |
 |---|---|
-| `bun test` | Unit tests |
+| `bun run test` | Unit tests |
 | `bun run test:integration` | All tests, with the real models, whisper-server and ffmpeg |
 | `bun run typecheck` | Type-check |
 | `bun run lint` / `bun run format` | Check / fix style |

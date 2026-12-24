@@ -66,7 +66,9 @@ test("an agent that keeps sending something else after a load gets the message",
 test("a playback that never ends holds the message only up to the limit", async () => {
   const at = performance.now();
   const events = await all(start("--endless", "ses_old", 400).send({ text: "echo" }));
-  expect(performance.now() - at).toBeGreaterThan(400);
+  const ms = performance.now() - at;
+  expect(ms).toBeGreaterThan(400);
+  expect(ms).toBeLessThan(7_000); // left to its own limit, playback waits 10 s
   expect(events.at(-1)).toEqual({ type: "done", reason: "finished" });
   // The rest of a message that had begun before the limit is still known for an old one.
   expect(JSON.parse(said(events)).text).toBe("echo");
