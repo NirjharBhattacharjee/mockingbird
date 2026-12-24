@@ -175,7 +175,8 @@ export function MarkButton(props: {
         clearTimeout(timer.current);
         timer.current = setTimeout(commit, PAUSE);
       }}
-      onBlur={commit}
+      // A window switch blurs before the pointer is lost, and a drag is dropped, not saved.
+      onBlur={() => (drag.current ? drop() : commit())}
     >
       <span
         aria-hidden

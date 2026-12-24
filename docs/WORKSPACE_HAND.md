@@ -29,7 +29,9 @@ hand, and a video without captions has none to move. Each of those is
 refused with a sentence saying why. The page sends one change at a time: a
 change made while another is saved waits for it, and the timeline's fields
 stay on meanwhile, so the one a person moved to keeps the keyboard (#424).
-A text's words can have
+While a field's change is saved the inspector's buttons stay on too, so the
+press that left the field, by pointer or Tab, is made after it (#957); a
+button's own change turns them off until it's in. A text's words can have
 several lines: Enter saves, Shift with Enter starts a new one (#915).
 A refusal doesn't drop the ones waiting behind it. The page shows no change
 before the server's yes, so each was worked out without the one refused,

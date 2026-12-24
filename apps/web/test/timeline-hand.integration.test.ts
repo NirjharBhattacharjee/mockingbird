@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { buildPage, launch, type Page } from "./browser.ts";
-import { bar, go, hand, PANEL, pick, q, rows, saved, versions } from "./hand-page.ts";
+import { bar, clips, go, hand, PANEL, pick, q, rows, said, saved, versions } from "./hand-page.ts";
 
 /**
  * Editing by hand where it lost or spoiled a change (#915, #918, #931, #957),
@@ -173,5 +173,96 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     await page.until(`${PANEL}.querySelector("video").readyState >= 1
       && !${PANEL}.querySelector('[role="progressbar"]')`);
     await page.until(`parseFloat(${q('[data-row="Clips"] > span.bg-destructive')}.style.left) < 1`);
+  }, 30_000);
+
+  test("a drag in the picture that a window switch ends is dropped (#957)", async () => {
+    const page = await open();
+    await rows(page);
+    const start = await versions(page);
+    // The title shows from 0:01 to 0:06 of the 96 s video.
+    const row = await box(page, q('[data-row="Clips"]'));
+    await page.mouse("down", row.left + (row.width * 3) / 96, row.y);
+    await page.mouse("up", row.left + (row.width * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    const at = await box(page, title);
+    await page.mouse("move", at.x, at.y);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x + 40, at.y + 30);
+    await page.eval(`${title}.blur()`);
+    await page.mouse("up", at.x + 40, at.y + 30);
+    await Bun.sleep(400);
+    expect(await versions(page)).toBe(start);
+    expect((await box(page, title)).x).toBeCloseTo(at.x, 0);
+  }, 30_000);
+
+  test("a button pressed right after typing is made too, by pointer and keyboard (#957)", async () => {
+    const page = await open();
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const start = await versions(page);
+    const type = async (text: string) => {
+      await page.until(`!${hand("Ends at")}.disabled`);
+      await page.eval(`${hand("Ends at")}.focus(); ${hand("Ends at")}.select()`);
+      await page.text(text);
+    };
+
+    await type("50");
+    await click(page, hand("Move later"));
+    await saved(page, start + 1);
+    expect((await clips(page)).slice(1, 3)).toEqual(["The laugh", "Why Lisbon"]);
+    expect(await said(page, "Clips", "Why Lisbon")).toContain("to 0:");
+    expect(await value(page, "Ends at")).toBe("50");
+
+    // By keyboard: Tab leaves the field, which saves it, and the next button can still be pressed.
+    await page.until(`!${hand("Move earlier")}.disabled`);
+    await type("49");
+    await page.key("Tab");
+    await Bun.sleep(100);
+    expect(
+      await page.eval<string>(
+        `document.activeElement.disabled ? "off" : document.activeElement.dataset.hand`,
+      ),
+    ).toBe("Move earlier");
+    await page.eval("document.activeElement.click()");
+    // Pressed once, the buttons are off until the change is made, so it isn't made twice (#559).
+    await page.until(`${hand("Move earlier")}.disabled`);
+    await saved(page, start + 3);
+    expect((await clips(page)).slice(1, 3)).toEqual(["Why Lisbon", "The laugh"]);
+  }, 30_000);
+
+  test("zooming keeps the moment under the pointer (#957)", async () => {
+    const page = await open();
+    await rows(page);
+    const scroller = `${q("[data-zoom]")}`;
+    const zoom = () => page.eval<number>(`Number(${scroller}.dataset.zoom)`);
+    /** Turns the wheel with Ctrl held at `x`, and says how far the moment there went, in px. */
+    const turn = async (x: number, by: number) => {
+      const share = (await box(page, q('[data-row="Clips"]'))).left;
+      const before = await box(page, q('[data-row="Clips"]'));
+      const at = (x - share) / before.width;
+      await page.eval(`(async () => {
+        ${scroller}.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: ${by},
+          clientX: ${x}, bubbles: true, cancelable: true }));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      const after = await box(page, q('[data-row="Clips"]'));
+      return Math.abs(after.left + at * after.width - x);
+    };
+    const view = await box(page, scroller);
+    // Over the row's start and end, past the names on the left.
+    const row = await box(page, q('[data-row="Clips"]'));
+    for (const x of [row.left + 20, row.left + row.width - 20]) {
+      for (let i = 0; i < 5; i++) expect(await turn(x, -100)).toBeLessThan(1);
+      expect(await zoom()).toBe(32);
+      for (let i = 0; i < 5; i++) expect(await turn(x, 100)).toBeLessThan(1);
+      expect(await zoom()).toBe(1);
+    }
+    // Scrolled along, in and back out.
+    await turn(view.x, -100);
+    await page.eval(`${scroller}.scrollLeft += 120`);
+    expect(await turn(view.x, -50)).toBeLessThan(1);
+    expect(await turn(view.x, 50)).toBeLessThan(1);
   }, 30_000);
 });

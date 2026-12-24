@@ -77,6 +77,12 @@ export function Inspector(props: {
   useEffect(() => {
     if (!disabled) setWhy((w) => (w?.saving ? { ...w, saving: false } : w));
   }, [disabled]);
+  // A field's change is out, so the buttons stay on: the press that left the field, by pointer
+  // or by Tab, waits behind it (#957). A button's own change turns them off again (#559).
+  const [fieldOut, setFieldOut] = useState(false);
+  useEffect(() => {
+    if (!disabled) setFieldOut(false);
+  }, [disabled]);
   // What's typed during a save is checked against the bar as it was before that save lands, a
   // known limit: the server still refuses a change that turns out bad once it does. It's sent
   // even when it matches that bar (`again`), since the save may be what it changes back.
@@ -84,7 +90,9 @@ export function Inspector(props: {
     setWhy(
       typeof asked === "string" ? { on, text: asked, id: bar.id, saving: disabled } : undefined,
     );
-    if (typeof asked !== "string") onOps(asked);
+    if (typeof asked === "string") return;
+    if (!disabled && asked.length > 0) setFieldOut(true);
+    onOps(asked);
   };
   /** What a field needs so a screen reader ties a refusal to it. */
   const flag = (on: string) => (why?.on === on ? { invalid: true, describedBy: alert } : {});
@@ -97,9 +105,12 @@ export function Inspector(props: {
       size="sm"
       className={TOUCH}
       data-hand={name}
-      disabled={disabled || ops.length === 0}
+      disabled={locked || (disabled && !fieldOut) || ops.length === 0}
       aria-describedby={more?.describedBy}
-      onClick={() => onOps(ops)}
+      onClick={() => {
+        setFieldOut(false);
+        onOps(ops);
+      }}
     >
       {icon} {name}
     </Button>
