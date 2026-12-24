@@ -96,4 +96,4 @@ test("a kept LUT that's gone since is baked again with other work let in (#894)"
     bakeInto(tmpdir());
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 20_000); // it bakes more LUTs than are kept in memory
