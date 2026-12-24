@@ -17,6 +17,8 @@ function presence(t, a, b = Infinity, fadeIn = 0.45, fadeOut = 0.35) {
 }
 var graphemes = (text) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
+var RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+var direction = (text) => RTL.test(/\p{L}/u.exec(text)?.[0] ?? "") ? "rtl" : "ltr";
 function alpha(hex, a) {
   if (!hex.startsWith("#"))
     return hex;
@@ -879,6 +881,71 @@ function project(x, y, depth, cam, W, H, u = 1) {
   return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, scale };
 }
 
+// plugin/skills/motion-graphics/kit/rtl.ts
+function boxes(font, line, words) {
+  const span = document.createElement("span");
+  span.style.cssText = "all:initial;position:absolute;left:0;top:0;white-space:pre;visibility:hidden";
+  span.style.font = font;
+  span.style.direction = direction(line);
+  span.textContent = line;
+  document.body.append(span);
+  try {
+    const { left } = span.getBoundingClientRect();
+    const range = document.createRange();
+    return words.map(([start, end]) => {
+      range.setStart(span.firstChild, start);
+      range.setEnd(span.firstChild, end);
+      return [...range.getClientRects()].map((r) => ({
+        left: r.left - left,
+        right: r.right - left
+      }));
+    });
+  } finally {
+    span.remove();
+  }
+}
+function rtlWords(ctx, text) {
+  const line = text.replace(/\s/g, " ");
+  const spans = [...line.matchAll(/\S+/g)].map((w) => [
+    w.index,
+    w.index + w[0].length
+  ]);
+  const at = boxes(ctx.font, line, spans);
+  const all = at.flat().sort((a, b) => a.left - b.left);
+  const room = (box) => {
+    const i = all.indexOf(box);
+    const [before, after] = [all[i - 1], all[i + 1]];
+    return {
+      left: before ? (before.right + box.left) / 2 : box.left - 1e4,
+      right: after ? (box.right + after.left) / 2 : box.right + 1e4
+    };
+  };
+  const put = () => {
+    ctx.direction = direction(line);
+    ctx.textAlign = "left";
+  };
+  ctx.save();
+  put();
+  const width = ctx.measureText(line).width;
+  ctx.restore();
+  const words = at.map((own) => {
+    const x = Math.min(...own.map((b) => b.left));
+    const w = Math.max(...own.map((b) => b.right)) - x;
+    const draw = (left, y) => {
+      ctx.save();
+      put();
+      ctx.beginPath();
+      for (const b of own.map(room))
+        ctx.rect(left - x + b.left, y - 1e4, b.right - b.left, 20000);
+      ctx.clip();
+      ctx.fillText(line, left - x, y);
+      ctx.restore();
+    };
+    return { x, w, draw };
+  });
+  return { width, words };
+}
+
 // plugin/skills/motion-graphics/kit/effects.ts
 function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
   const snapshot = () => {
@@ -975,6 +1042,20 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
       }
     });
   }
+  function split(text) {
+    if (RTL.test(text)) {
+      const { width, words } = rtlWords(ctx, text);
+      return { width, parts: words };
+    }
+    let width = 0;
+    const parts = graphemes(text).map((ch) => {
+      const w = ctx.measureText(ch).width;
+      width += w;
+      const draw = (x, y) => ctx.fillText(ch, x, y);
+      return { x: width - w, w, draw: ch === " " ? undefined : draw };
+    });
+    return { width, parts };
+  }
   function kinetic({
     text,
     x = W / 2,
@@ -996,25 +1077,21 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
       ctx.font = font(size, weight, family, italic);
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      const chars = graphemes(text);
-      const widths = chars.map((ch) => ctx.measureText(ch).width);
-      const total = widths.reduce((s, v) => s + v, 0);
-      let cx = x - total / 2;
-      chars.forEach((ch, i) => {
-        const w0 = widths[i];
+      const { width, parts } = split(text);
+      const before = direction(text) === "rtl";
+      parts.forEach(({ x: px, w: w0, draw }, i) => {
         const start = at + i * stagger;
-        const lx = cx;
-        cx += w0;
-        if (t < start || ch === " ")
+        const lx = x - width / 2 + px;
+        if (t < start || !draw)
           return;
         layer(() => {
           fade(1 - leave);
           ctx.fillStyle = color;
           if (mode === "type") {
-            ctx.fillText(ch, lx, y);
+            draw(lx, y);
             const last = Math.floor((t - at) / stagger) === i;
             if (last && Math.floor(t * 4) % 2 === 0)
-              ctx.fillRect(lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
+              ctx.fillRect(before ? lx - 10 * u : lx + w0 + 4 * u, y - size * 0.4 * u, 6 * u, size * 0.8 * u);
             return;
           }
           if (mode === "glitch") {
@@ -1029,11 +1106,11 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
             ]) {
               fade((1 - leave) * 0.8 * (1 - p));
               ctx.fillStyle = c;
-              ctx.fillText(ch, lx + dx, y);
+              draw(lx + dx, y);
             }
             fade(1 - leave);
             ctx.fillStyle = color;
-            ctx.fillText(ch, lx, y);
+            draw(lx, y);
             return;
           }
           const p = spring(t, { start, stiffness: 160, damping: 15 });
@@ -1043,7 +1120,7 @@ function effects({ ctx, t, m, W, H, u, T, font, layer, fade }, stroke) {
           ctx.translate(lx + w0 / 2 + fx * (1 - p), y + fy * (1 - p));
           ctx.rotate(fr * (1 - p));
           ctx.globalAlpha *= clamp(p * 2);
-          ctx.fillText(ch, -w0 / 2, 0);
+          draw(-w0 / 2, 0);
         });
       });
     });
@@ -1901,6 +1978,17 @@ function type(core, { drop }) {
       return;
     layer(() => {
       ctx.font = font(size, 600, T.mono);
+      if (RTL.test(text)) {
+        const { width, words } = rtlWords(ctx, text.toUpperCase());
+        const left = align === "center" ? x - width / 2 : x;
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = color;
+        fade(a);
+        const shown = Math.ceil(words.length * clamp((t - at) / 0.35));
+        for (const w of words.slice(0, shown))
+          w.draw(left + w.x, y);
+        return;
+      }
       const track = size * u * 0.28;
       const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
@@ -1937,10 +2025,16 @@ function type(core, { drop }) {
       ctx.textBaseline = "middle";
       ctx.fillStyle = color;
       const shown = chars.slice(0, n).join("");
-      ctx.fillText(shown, x, y);
+      const rtl = direction(text) === "rtl";
+      if (rtl) {
+        ctx.direction = "rtl";
+        ctx.textAlign = "right";
+      }
+      const right = rtl ? x + ctx.measureText(text).width : 0;
+      ctx.fillText(shown, rtl ? right : x, y);
       if (Math.floor(t * 2.2) % 2 === 0 || n < chars.length) {
         ctx.fillStyle = T.accent;
-        ctx.fillRect(x + ctx.measureText(shown).width + 4 * u, y - size * u * 0.5, size * u * 0.5, size * u);
+        ctx.fillRect(rtl ? right - ctx.measureText(shown).width - (4 + size * 0.5) * u : x + ctx.measureText(shown).width + 4 * u, y - size * u * 0.5, size * u * 0.5, size * u);
       }
     });
   }

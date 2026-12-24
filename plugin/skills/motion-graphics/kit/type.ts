@@ -6,15 +6,18 @@ import type { Light } from "./light.ts";
 import {
   alpha,
   clamp,
+  direction,
   easeIn,
   expo,
   graphemes,
   type Line,
   lerp,
   presence,
+  RTL,
   type Run,
   spring,
 } from "./math.ts";
+import { rtlWords } from "./rtl.ts";
 
 export function type(core: Core, { drop }: Light) {
   const { ctx, t, m, W, H, u, T, font, layer, fade, soften } = core;
@@ -142,7 +145,7 @@ export function type(core: Core, { drop }: Light) {
     });
   }
 
-  /** Small capitals, tracked out, for a kicker above a title ("CHAPTER 02"). */
+  /** Small capitals, tracked out, for a kicker above a title ("CHAPTER 02"). Arabic and Hebrew aren't tracked. */
   function kicker({
     text,
     at,
@@ -166,6 +169,17 @@ export function type(core: Core, { drop }: Light) {
     if (!a) return;
     layer(() => {
       ctx.font = font(size, 600, T.mono);
+      if (RTL.test(text)) {
+        // Spacing its letters would break the joins, so the words come on whole, in reading order.
+        const { width, words } = rtlWords(ctx, text.toUpperCase());
+        const left = align === "center" ? x - width / 2 : x;
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = color;
+        fade(a);
+        const shown = Math.ceil(words.length * clamp((t - at) / 0.35));
+        for (const w of words.slice(0, shown)) w.draw(left + w.x, y);
+        return;
+      }
       const track = size * u * 0.28;
       const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
@@ -182,7 +196,7 @@ export function type(core: Core, { drop }: Light) {
     });
   }
 
-  /** Text typed out, with a blinking cursor. */
+  /** Text typed out, with a blinking cursor. Arabic or Hebrew is typed from the right end of where it'll be. */
   function typewriter({
     text,
     at,
@@ -214,11 +228,19 @@ export function type(core: Core, { drop }: Light) {
       ctx.textBaseline = "middle";
       ctx.fillStyle = color;
       const shown = chars.slice(0, n).join("");
-      ctx.fillText(shown, x, y);
+      const rtl = direction(text) === "rtl";
+      if (rtl) {
+        ctx.direction = "rtl";
+        ctx.textAlign = "right";
+      }
+      const right = rtl ? x + ctx.measureText(text).width : 0;
+      ctx.fillText(shown, rtl ? right : x, y);
       if (Math.floor(t * 2.2) % 2 === 0 || n < chars.length) {
         ctx.fillStyle = T.accent;
         ctx.fillRect(
-          x + ctx.measureText(shown).width + 4 * u,
+          rtl
+            ? right - ctx.measureText(shown).width - (4 + size * 0.5) * u
+            : x + ctx.measureText(shown).width + 4 * u,
           y - size * u * 0.5,
           size * u * 0.5,
           size * u,

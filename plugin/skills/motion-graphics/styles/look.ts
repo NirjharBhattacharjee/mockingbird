@@ -4,7 +4,18 @@
 // the frame; sizes are units (a pixel at 1080 on the short side).
 import { clamp, graphemes, hash, lerp } from "../kit/math.ts";
 
-export { alpha, clamp, easeIn, expo, graphemes, hash, lerp, spring } from "../kit/math.ts";
+export {
+  alpha,
+  clamp,
+  direction,
+  easeIn,
+  expo,
+  graphemes,
+  hash,
+  lerp,
+  RTL,
+  spring,
+} from "../kit/math.ts";
 
 // Text is never cut with `slice` or spread into `[...text]`: that takes an emoji
 // or a Bangla or Hindi letter apart. `styles-letters.test.ts` checks.
