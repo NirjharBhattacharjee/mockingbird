@@ -107,13 +107,13 @@ export function report(s: Scopes, where: string, targets = false): string {
   const skin =
     s.skinOffset === undefined || s.skin < SKIN_MIN
       ? "skin: too little in frame to judge"
-      : `skin: ${pct(s.skin)} of the picture, its hue ${Math.abs(s.skinOffset).toFixed(1)}° ${s.skinOffset >= 0 ? "toward yellow" : "toward red"} of the skin-tone line${aim("within 5°")}`;
+      : `skin: ${pct(s.skin)} of the picture, its hue ${Math.abs(s.skinOffset).toFixed(1)}° ${s.skinOffset >= 0 ? "toward yellow" : "toward red"} of the skin-tone line${aim("from 5° toward red to 9° toward yellow, where finished films leave it")}`;
   return [
     `${where}: ${s.frames} frames`,
-    `luma (0-1 of the legal range): mean ${s.luma.toFixed(2)}, 5th to 95th percentile ${s.low.toFixed(2)} to ${s.high.toFixed(2)}${aim("mean 0.40 to 0.60 for a talking head, 95th above 0.75")}`,
+    `luma (0-1 of the legal range): mean ${s.luma.toFixed(2)}, 5th to 95th percentile ${s.low.toFixed(2)} to ${s.high.toFixed(2)}${aim("mean 0.40 to 0.60 for a talking head, a film scene 0.26 to 0.47; 95th above 0.55")}`,
     `histogram (share of pixels): shadows ${pct(s.shadows)}, mids ${pct(s.mids)}, highlights ${pct(s.highlights)}`,
     `crushed blacks ${pct(s.crushed)}, clipped whites ${pct(s.clipped)} of pixels${aim("each under 1%")}`,
-    `saturation (0-1): mean ${s.saturation.toFixed(2)}${aim("about 0.15 to 0.35; under 0.08 looks washed out")}`,
+    `saturation (0-1): mean ${s.saturation.toFixed(2)}${aim("0.07 to 0.22 in finished films; under 0.06 looks washed out, over 0.25 pushed")}`,
     skin,
     footageWords(s.footage),
   ].join("\n");

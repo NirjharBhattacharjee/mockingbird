@@ -108,7 +108,8 @@ describe("color_match", () => {
     await bad({ skinLock: 31 }, "skinLock must be from 0 to 30");
     await bad({ base: { warmth: 1 } }, "base: warmth isn't a grade setting");
     await bad({ base: { name: "denoise" } }, 'base is a grade, not a "denoise" effect');
-    // Balancing (no reference) takes `strength` only, and a null reference is no reference.
+    await bad({ film: "moody" }, "`film` only applies without a `reference`");
+    // Without a reference there's `film` and `strength` only, and a null reference is no reference.
     const balancing = { reference: undefined, clip: { path: clip } };
     for (const [k, v] of [
       ["mode", "exact"],
@@ -124,6 +125,9 @@ describe("color_match", () => {
     ).rejects.toThrow("clip not found");
     await expect(match?.run({ ...balancing, strength: 2 })).rejects.toThrow(
       "strength must be from 0 to 1",
+    );
+    await expect(match?.run({ ...balancing, film: "noir" })).rejects.toThrow(
+      "film must be one of natural, moody, crisp, off",
     );
   });
 });

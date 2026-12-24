@@ -1,10 +1,25 @@
 // The kit's type: titles, kickers, counters, typed text and captions.
 
 import type { Core } from "./core.ts";
+import { counting } from "./counter.ts";
 import type { Light } from "./light.ts";
-import { alpha, clamp, easeIn, expo, type Line, lerp, presence, type Run, spring } from "./math.ts";
+import {
+  alpha,
+  clamp,
+  easeIn,
+  expo,
+  graphemes,
+  type Line,
+  lerp,
+  presence,
+  type Run,
+  spring,
+} from "./math.ts";
 
-export function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }: Core, { drop }: Light) {
+export function type(core: Core, { drop }: Light) {
+  const { ctx, t, m, W, H, u, T, font, layer, fade, soften } = core;
+  const { counter } = counting(core);
+
   /** Lay out runs of mixed type on one line; returns pieces with x offsets and the total width. */
   function layout(line: Line, size: number, color = T.ink, gap = 0) {
     const runs: Run[] = typeof line === "string" ? [{ text: line }] : line;
@@ -152,7 +167,7 @@ export function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }: Core,
     layer(() => {
       ctx.font = font(size, 600, T.mono);
       const track = size * u * 0.28;
-      const chars = text.toUpperCase().split("");
+      const chars = graphemes(text.toUpperCase());
       const width = chars.reduce((s, c) => s + ctx.measureText(c).width + track, -track);
       let cx = align === "center" ? x - width / 2 : x;
       ctx.textBaseline = "middle";
@@ -164,65 +179,6 @@ export function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }: Core,
         ctx.fillText(c, cx, y);
         cx += ctx.measureText(c).width + track;
       });
-    });
-  }
-
-  /** A number that counts up with the expo curve; tabular digits so it doesn't wobble. */
-  function counter({
-    at,
-    dur = 1.4,
-    from = 0,
-    to,
-    x = W / 2,
-    y = H / 2,
-    size = 180,
-    prefix = "",
-    suffix = "",
-    decimals = 0,
-    group = true,
-    out = Infinity,
-    color = T.ink,
-  }: {
-    at: number;
-    dur?: number;
-    from?: number;
-    to: number;
-    x?: number;
-    y?: number;
-    size?: number;
-    prefix?: string;
-    suffix?: string;
-    decimals?: number;
-    group?: boolean;
-    out?: number;
-    color?: string;
-  }) {
-    const a = presence(t, at, out, 0.3, 0.3);
-    if (!a) return;
-    const v = lerp(from, to, expo((t - at) / dur));
-    const text =
-      prefix +
-      v.toLocaleString("en-US", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-        useGrouping: group,
-      }) +
-      suffix;
-    layer(() => {
-      fade(a);
-      ctx.font = font(size, 800, T.display);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const pop = spring(t, { from: 0.85, to: 1, start: at, stiffness: 180, damping: 14 });
-      ctx.translate(x, y);
-      ctx.scale(pop, pop);
-      ctx.shadowColor = alpha(T.accent, 0.55);
-      ctx.shadowBlur = 50 * u;
-      const g = ctx.createLinearGradient(0, -size * u * 0.5, 0, size * u * 0.5);
-      g.addColorStop(0, color);
-      g.addColorStop(1, alpha(T.accent, 1));
-      ctx.fillStyle = g;
-      ctx.fillText(text, 0, 0);
     });
   }
 
@@ -250,15 +206,16 @@ export function type({ ctx, t, m, W, H, u, T, font, layer, fade, soften }: Core,
   }) {
     const a = presence(t, at, out, 0.15, 0.3);
     if (!a) return;
-    const n = Math.floor(clamp((t - at) * cps, 0, text.length));
+    const chars = graphemes(text);
+    const n = Math.floor(clamp((t - at) * cps, 0, chars.length));
     layer(() => {
       fade(a);
       ctx.font = font(size, 500, family);
       ctx.textBaseline = "middle";
       ctx.fillStyle = color;
-      const shown = text.slice(0, n);
+      const shown = chars.slice(0, n).join("");
       ctx.fillText(shown, x, y);
-      if (Math.floor(t * 2.2) % 2 === 0 || n < text.length) {
+      if (Math.floor(t * 2.2) % 2 === 0 || n < chars.length) {
         ctx.fillStyle = T.accent;
         ctx.fillRect(
           x + ctx.measureText(shown).width + 4 * u,
