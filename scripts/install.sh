@@ -43,6 +43,7 @@ main() {
     *) fail "mockingbird needs a 64-bit Intel/AMD or ARM processor, not $(uname -m)." ;;
   esac
   sha256_check() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c - >/dev/null; else shasum -a 256 -c - >/dev/null; fi; }
+  bun_ok() { case "$(bun --version 2>/dev/null)" in "" | 0.* | 1.[0-3].*) return 1 ;; esac; } # bun.lock needs 1.4 (#856)
 
   # Linux has no Homebrew to lean on: git and ffmpeg come from the system's
   # package manager, Bun from its own release (below), and whisper-server
@@ -97,6 +98,8 @@ main() {
       eval "$("$brew_bin" shellenv)"
     fi
     command -v brew >/dev/null 2>&1 || fail "Homebrew is needed first: see https://brew.sh, then run this again."
+    ! command -v bun >/dev/null 2>&1 || bun_ok ||
+      fail "mockingbird needs Bun 1.4.0 or newer, and $(command -v bun) is older. Update it (\`bun upgrade\`, or \`brew upgrade bun\` if Homebrew installed it), then run this again."
   fi
 
   # Everything a step prints goes to its own log, not the terminal: steps run
@@ -206,7 +209,6 @@ main() {
     command -v go >/dev/null 2>&1 && [ -d "$d/apps/cli" ] && (cd "$d/apps/cli" && go build -o "$out" .)
   }
 
-
   # Whatever of Bun, whisper-cpp and ffmpeg is missing, in one brew
   # call. Homebrew checks each download against its formula's sha256, and a
   # tool already on the PATH (say, bun from bun.sh) is used as it is.
@@ -225,11 +227,11 @@ main() {
   }
 
   # Bun on Linux: its own release, pinned and checked, into ~/.mockingbird/bin.
-  # One already on the PATH is used as it is.
+  # One on the PATH is used instead, unless it's too old.
   local bun_version=1.4.2
   local bun_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/bin/bun-$bun_version"
   linux_bun() {
-    command -v bun >/dev/null 2>&1 && return
+    bun_ok && return
     [ -x "$bun_dir/bun" ] && return
     # Bun's Linux builds need glibc; on musl (Alpine) the download wouldn't run.
     # ldd exits 1 on musl after printing its banner, so its status is ignored.
@@ -275,9 +277,7 @@ main() {
   # The code at the latest release: a fresh clone, an update, or a
   # contributor's clone left as it is.
   get_code() {
-    if [ "$dir" = "$here" ]; then
-      return
-    fi
+    [ "$dir" != "$here" ] || return 0
     if [ -z "$before" ]; then
       quietly git clone "$repo_url" "$dir"
     fi
@@ -317,7 +317,7 @@ main() {
   await tools "$tools_pid" code "$code_pid"
   if [ "$os" = linux ]; then
     # This shell's PATH, for the steps below; the shim carries it after.
-    command -v bun >/dev/null 2>&1 || export PATH="$bun_dir:$PATH"
+    bun_ok || export PATH="$bun_dir:$PATH"
     done_ "tools: Bun, ffmpeg (whisper-server comes with the models)"
   else
     done_ "tools: Bun, whisper-cpp, ffmpeg"

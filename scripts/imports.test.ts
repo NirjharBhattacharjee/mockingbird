@@ -61,6 +61,20 @@ test("review fixes: tests, comments, extensionless paths, root files, tools-only
   expect(errors.some((e) => e.includes("misc/ isn't a domain"))).toBe(true);
 });
 
+test("a model is never loaded with onnxruntime's telemetry on", () => {
+  const load = 'import * as ort from "onnxruntime-node";';
+  const errors = check(
+    new Map([
+      ["packages/vad/src/a.ts", load],
+      ["packages/vad/src/b.ts", `import "@mockingbird/privacy";\n${load}`],
+      ["packages/vad/test/c.ts", load],
+    ]),
+  );
+  expect(errors).toEqual([
+    "packages/vad/src/a.ts: imports onnxruntime-node without @mockingbird/privacy",
+  ]);
+});
+
 test("the page and the desktop window import only the wire package", () => {
   expect(forbidden("apps/web/src/lib/transport.ts", "packages/wire/src/")).toBeUndefined();
   expect(forbidden("apps/desktop/src/preload.ts", "packages/wire/src/index.ts")).toBeUndefined();

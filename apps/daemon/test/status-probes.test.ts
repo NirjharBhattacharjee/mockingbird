@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engineStatus } from "../src/cli.ts";
 import { FFMPEG_NEEDS, ffmpegMissingAsync } from "../src/install/probes.ts";
+import { printStatus } from "../src/install/status.ts";
 
 /** A full ffmpeg's `-encoders` and `-filters` listing. */
 const lists = [...FFMPEG_NEEDS.encoders, ...FFMPEG_NEEDS.filters]
@@ -90,3 +91,24 @@ unix("an ffmpeg that vanished after `which` degrades instead of throwing (#506)"
   program(dir, "ffmpeg", join(dir, "log"), { out: lists });
   expect(await ffmpegMissingAsync(gone)).toEqual([]);
 });
+
+unix(
+  "status answers within an MCP client's 60 s when whisper-server never does (#857)",
+  async () => {
+    const { dir, home } = fixture();
+    const server = join(dir, "whisper-server");
+    writeFileSync(server, "#!/bin/sh\nexec sleep 90\n", { mode: 0o755 });
+    const started = performance.now();
+    const s = await engineStatus(home, () => null, { MOCKINGBIRD_WHISPER_SERVER: server });
+    expect(performance.now() - started).toBeLessThan(30_000);
+    expect(s).toMatchObject({ whisperServer: false, whisperServerError: null });
+    expect(s.whisperServerPending).toContain("hasn't answered");
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    printStatus(s);
+    const line = log.mock.calls.flat().find((l) => String(l).startsWith("whisper-server:"));
+    log.mockRestore();
+    expect(line).toContain("hasn't answered");
+    expect(line).not.toMatch(/won't start|install /);
+  },
+  40_000,
+);

@@ -8,6 +8,7 @@
  * or, with `music`, renderMusic's options, `script` being the generator.
  * With `reportFrames`, a `FRAME done count` line comes first for each frame captured.
  */
+import "@mockingbird/privacy";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

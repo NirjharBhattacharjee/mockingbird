@@ -100,7 +100,14 @@ Enforced by [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-everything-is-local):
 - **No cloud model in mockingbird.** whisper-server runs on `127.0.0.1`, on
   a free port, only for the length of a call.
 - **No telemetry, analytics or crash reporting.** Any future opt-in stats
-  are off by default and asked for on their own.
+  are off by default and asked for on their own. Two things the engine runs
+  on have their own, and `packages/privacy` turns them off before either
+  starts. onnxruntime 1.29 and later sends Microsoft an id for the computer,
+  its model and system, and each model's file name, run count and timings,
+  on macOS and Linux (#1027; every release up to v1.0.0 did this). Bun sends
+  its makers a report when it crashes (#1028). On Windows two gaps are left:
+  Bun's report still goes, and onnxruntime writes events to Windows' own
+  tracing, which the diagnostic data setting there governs.
 - **No account, login or license server.**
 - **The only download is one you run:** `mockingbird models pull`, which
   prints each URL and checks each file against a pinned sha256: the speech

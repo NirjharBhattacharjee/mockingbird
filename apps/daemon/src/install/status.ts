@@ -5,7 +5,7 @@ import { OLD_PLUGIN_FIX, oldPlugin } from "../setup-tools.ts";
 import { findChrome } from "./chrome.ts";
 import { missingFonts } from "./fonts.ts";
 import { ffmpegMissingAsync, keptProbe } from "./probes.ts";
-import { findWhisperServer, pinnedWhisper, wontStart } from "./whisper.ts";
+import { findWhisperServer, noAnswer, pinnedWhisper, wontStart } from "./whisper.ts";
 
 /**
  * The Whisper model transcription would load, as a name in models/ or the path
@@ -32,6 +32,12 @@ function activeModel(
 }
 
 /**
+ * How long `status` waits for `whisper-server --help`: an MCP client gives up on a
+ * call after 60 s, so `doctor`, `setup` and `models pull` wait that long instead.
+ */
+const HELP_MS = 10_000;
+
+/**
  * What `status` and the MCP `status` tool report. The dictionary is counted by
  * the caller: install can't import transcript, which imports install.
  */
@@ -41,7 +47,7 @@ export async function installStatus(
   which = (name: string) => Bun.which(name),
   env = process.env,
   missing: (ffmpeg: string) => string[] | Promise<string[]> = ffmpegMissingAsync,
-  starts = wontStart,
+  starts = (program: string) => wontStart(program, HELP_MS),
 ) {
   const server = findWhisperServer(env, home, which);
   const serverPath = server === undefined ? null : existsSync(server) ? server : which(server);
@@ -54,6 +60,7 @@ export async function installStatus(
         return { value: error, kept: error === null };
       })
     : null;
+  const slow = serverError === noAnswer(HELP_MS);
   let words = 0;
   try {
     words = countWords(home);
@@ -78,7 +85,11 @@ export async function installStatus(
     ffmpegMissing: ffmpeg !== null ? await missing(ffmpeg) : [],
     whisperServer: serverPath !== null && serverError === null,
     /** Why the whisper-server found won't start, if it won't. */
-    whisperServerError: serverError,
+    whisperServerError: slow ? null : serverError,
+    /** Set when the whisper-server found didn't answer in time: it isn't known to be broken. */
+    whisperServerPending: slow
+      ? `hasn't answered --help in ${HELP_MS / 1000} s yet, and a first start can take longer: \`mockingbird doctor\` waits longer for it`
+      : null,
     chrome: chromeMissing.length === 0,
     /** What `chrome` is missing: "Chrome" and each pinned font not downloaded. */
     chromeMissing,
@@ -107,9 +118,11 @@ export function printStatus(s: Awaited<ReturnType<typeof installStatus>>): numbe
     : yes(s.ffmpeg, getFfmpeg);
   console.log(`ffmpeg:              ${ffmpegLine}`);
   const getWhisper = pinnedWhisper() ? "`mockingbird models pull`" : "`brew install whisper-cpp`";
-  const whisperLine = s.whisperServerError
-    ? `installed, but it won't start (${s.whisperServerError}): \`mockingbird doctor\` says how to fix it`
-    : yes(s.whisperServer, getWhisper);
+  const whisperLine = s.whisperServerPending
+    ? `installed, but ${s.whisperServerPending}`
+    : s.whisperServerError
+      ? `installed, but it won't start (${s.whisperServerError}): \`mockingbird doctor\` says how to fix it`
+      : yes(s.whisperServer, getWhisper);
   console.log(`whisper-server:      ${whisperLine}`);
   console.log(
     `chrome:              ${yes(s.chrome, `${s.chromeMissing.join(", ")}: \`mockingbird models pull chrome\``)}`,

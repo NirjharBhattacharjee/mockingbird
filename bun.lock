@@ -21,6 +21,7 @@
         "@mockingbird/grade": "workspace:*",
         "@mockingbird/matte": "workspace:*",
         "@mockingbird/motion": "workspace:*",
+        "@mockingbird/privacy": "workspace:*",
         "@mockingbird/store": "workspace:*",
         "@mockingbird/timeline": "workspace:*",
         "@mockingbird/vad": "workspace:*",
@@ -83,6 +84,7 @@
     "packages/matte": {
       "name": "@mockingbird/matte",
       "dependencies": {
+        "@mockingbird/privacy": "workspace:*",
         "onnxruntime-node": "1.30.0",
       },
     },
@@ -91,6 +93,9 @@
       "dependencies": {
         "@mockingbird/audio": "workspace:*",
       },
+    },
+    "packages/privacy": {
+      "name": "@mockingbird/privacy",
     },
     "packages/store": {
       "name": "@mockingbird/store",
@@ -105,6 +110,7 @@
       "name": "@mockingbird/vad",
       "dependencies": {
         "@mockingbird/audio": "workspace:*",
+        "@mockingbird/privacy": "workspace:*",
         "onnxruntime-node": "1.30.0",
       },
     },
@@ -218,6 +224,8 @@
     "@mockingbird/matte": ["@mockingbird/matte@workspace:packages/matte"],
 
     "@mockingbird/motion": ["@mockingbird/motion@workspace:packages/motion"],
+
+    "@mockingbird/privacy": ["@mockingbird/privacy@workspace:packages/privacy"],
 
     "@mockingbird/store": ["@mockingbird/store@workspace:packages/store"],
 

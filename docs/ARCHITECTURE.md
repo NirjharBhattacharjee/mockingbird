@@ -137,7 +137,7 @@ Constraints, not preferences. Check any proposed change against them.
 
 | Concern | Technology | Runs as |
 |---|---|---|
-| Engine | TypeScript on **Bun** ≥ 1.2, Bun workspaces | our process |
+| Engine | TypeScript on **Bun** ≥ 1.4, Bun workspaces | our process |
 | Command | **Go** ≥ 1.26, `apps/cli` | one compiled binary |
 | Decoding, cutting, mixing, encoding | the system's `ffmpeg` (Homebrew, apt, winget), never a copy we ship: a build with x264 is GPL ([#154](https://github.com/NirjharBhattacharjee/mockingbird/issues/154)) | subprocess |
 | Speech detection | Silero VAD via `onnxruntime-node` | native module in-process |
@@ -260,9 +260,9 @@ short-lived process. The workspace's server is the one that stays up, for as lon
 - **No cloud model.** Transcription runs in whisper-server, bound to
   `127.0.0.1`. The agent's model is the agent's business: what a tool
   returns goes wherever that agent sends it ([MCP.md](./MCP.md#where-your-text-goes)).
-- **No telemetry, no analytics, no crash reporting.** If opt-in usage stats
-  are ever added, they're off by default and asked for separately from
-  setup.
+- **No telemetry, no analytics, no crash reporting**, ours or that of what we
+  run on, which `packages/privacy` turns off. Opt-in usage stats, if ever
+  added, are off by default and asked for separately from setup.
 - **No account, no login, no license server.**
 - **The only network activity is a download the user runs**
   (`mockingbird models pull`, `models pull chrome` for the headless
@@ -313,7 +313,7 @@ mockingbird/
 │   ├── audio/               file decoding through ffmpeg, WAV, PCM helpers,
 │   │                        levels, the speech band, tempo, sections
 │   ├── vad/ · agents/       Silero ONNX wrapper · the user's agent CLIs, one interface
-│   ├── matte/               MODNet ONNX wrapper: a frame's subject matte
+│   ├── matte/ · privacy/    MODNet ONNX wrapper: a frame's subject matte · turns off other makers' telemetry
 │   ├── asr/                 whisper-server adapter, word diff (WER)
 │   ├── captions/            SRT parsing, captions drawn as HTML in Chrome
 │   ├── motion/              HTML pages and Web Audio music in headless Chrome,
