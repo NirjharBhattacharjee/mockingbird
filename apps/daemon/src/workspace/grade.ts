@@ -1,10 +1,13 @@
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { checkGrade, GRADE_DEFAULTS, type Grade, SMALL } from "@mockingbird/grade";
-import { bakeSoon, graded, gradeLutSoon, passingLut } from "@mockingbird/grade/bake";
+import { bakeSoon, graded, gradeLutSoon, keptLut, passingLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
 import { lutsWith } from "../colour/library.ts";
 import { LOOKS } from "../guide.ts";
+import { CAPS, GRACE, trimSoon } from "../install/cache.ts";
+import { mockingbirdHome } from "../runtime.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -66,29 +69,39 @@ async function orRefuse<T>(bake: Promise<T>): Promise<T> {
  * What `make` makes of the still route's `grade` (a grade as JSON) as the
  * filter to put on the frame, or of undefined when it has none; a 400 when it
  * isn't a grade. A settled grade's LUT is kept for `render`; one a control is
- * moving through is removed once the still is made (#891).
+ * moving through is removed once the still is made (#891). `key` is the filter
+ * with the LUT named by what's in it, which the still is kept by.
  */
-export async function withGrade<T>(url: URL, make: (filter?: string) => Promise<T>): Promise<T> {
+export async function withGrade<T>(
+  url: URL,
+  make: (filter?: string, key?: string) => Promise<T>,
+): Promise<T> {
   const g = gradeIn(url);
   if (!g) return make();
   // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
   const w = Math.round(Number(url.searchParams.get("w") ?? 480));
+  const width = Math.round((w * 1.5) / 2) * 2;
+  const filter = (lut: string) => graded(g, LOOKS, { width, tag: "s", lut });
   // A match not kept yet has its LUT with the pending ones.
   const luts = lutsWith(g.lut);
-  const passing = moving(url);
-  const lut = passing
-    ? passingLut((await orRefuse(bakeSoon(g, LOOKS, luts, SMALL))).text)
-    : await orRefuse(gradeLutSoon(g, LOOKS, luts));
+  if (!moving(url)) {
+    const kept = filter(await orRefuse(gradeLutSoon(g, LOOKS, luts)));
+    // Grading alone never ends a render, which is what trims the cache otherwise (#620). One a
+    // render marked used within `GRACE` stays.
+    const folder = join(mockingbirdHome(), "cache", "grades");
+    trimSoon(folder, CAPS.grades as number, Date.now(), GRACE);
+    return make(kept, kept);
+  }
+  const { text, name } = await orRefuse(bakeSoon(g, LOOKS, luts, SMALL));
+  const lut = passingLut(text);
   try {
-    return await make(
-      graded(g, LOOKS, {
-        width: Math.round((w * 1.5) / 2) * 2,
-        tag: "s",
-        lut,
-      }),
-    );
+    return await make(filter(lut), filter(keptLut(name)));
   } finally {
-    if (passing) rmSync(lut, { force: true });
+    try {
+      rmSync(lut, { force: true });
+    } catch {
+      // Open on Windows: the still is made, and the cache's trim takes the file later.
+    }
   }
 }
 

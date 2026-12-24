@@ -181,7 +181,8 @@ async function lastFrame(real: string): Promise<number | undefined> {
  * through the filter `grade` if given, under `<home>/cache/stills/`. A time
  * past the last frame, as a trimmed end of footage with few frames a second
  * is (#568), gets the last frame, kept under t's key (#608). Undefined when ffmpeg isn't installed or
- * can't read it: the page then shows no picture.
+ * can't read it: the page then shows no picture. `by` is `grade` as the still's key has it, for
+ * a filter that names a file by chance (`withGrade`).
  */
 export async function still(
   home: string,
@@ -189,14 +190,16 @@ export async function still(
   t: number,
   w: number,
   grade?: string,
+  by = grade,
 ): Promise<string | undefined> {
-  const made = await stillAt(home, real, t, w, grade);
+  const made = await stillAt(home, real, t, w, grade, by);
   if (made || !Bun.which("ffmpeg")) return made;
   const end = await lastFrame(real);
-  const last = end !== undefined && end < t ? await stillAt(home, real, end, w, grade) : undefined;
+  const last =
+    end !== undefined && end < t ? await stillAt(home, real, end, w, grade, by) : undefined;
   if (!last) return;
   // Kept under t's own key too, so the next ask for t finds it and runs neither ffmpeg nor ffprobe.
-  const { file } = place(home, real, t, w, grade);
+  const { file } = place(home, real, t, w, by);
   const part = `${file}.${process.pid}.part`;
   copyFileSync(last, part);
   renameSync(part, file);
@@ -217,8 +220,9 @@ async function stillAt(
   t: number,
   w: number,
   grade?: string,
+  by?: string,
 ): Promise<string | undefined> {
-  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, grade);
+  const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
   if (!grade) {
     const hdr = existsSync(file) ? "" : await sdr(real);
     return make(key, folder, LIMIT, file, (part) => [

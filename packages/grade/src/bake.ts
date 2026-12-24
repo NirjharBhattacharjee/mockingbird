@@ -174,7 +174,9 @@ export function gradeLut(g: Grade, looks?: string, dir = bakeDir, luts?: string)
 
 /** `gradeLut` for the page: the same file, baked with other requests answered as it goes. */
 export async function gradeLutSoon(g: Grade, looks?: string, luts?: string): Promise<string> {
-  if (!made.has(recipe(g, looks, luts, sizeOf(g)).key + bakeDir)) await bakeSoon(g, looks, luts);
+  const known = made.get(recipe(g, looks, luts, sizeOf(g)).key + bakeDir);
+  // The cache's trim, or a person, can have removed it since.
+  if (!known || !existsSync(known)) await bakeSoon(g, looks, luts);
   return gradeLut(g, looks, bakeDir, luts);
 }
 
@@ -189,6 +191,9 @@ export function passingLut(text: string): string {
   writeFileSync(file, text);
   return file;
 }
+
+/** Where the LUT called `name` (`Baked`) is once it's kept. */
+export const keptLut = (name: string) => join(bakeDir, `${name}.cube`);
 
 /** A path escaped for a filter graph, as `apps/daemon/src/inspect/probe.ts` escapes one. */
 const quoted = (path: string) =>

@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -197,6 +198,69 @@ test("a drag writes no LUT, and a settled still keeps the one the live view show
     expect(kept().map((f) => `"${f.replace(".cube", "")}"`)).toEqual([etag as string]);
   } finally {
     bakeInto(tmpdir());
+  }
+});
+
+test("settled stills hold the kept LUTs to their cap, but never one used within the hour (#891)", async () => {
+  const was = process.env.MOCKINGBIRD_HOME;
+  const home = mkdtempSync(join(tmpdir(), "mb-grades-"));
+  const dir = join(home, "cache", "grades");
+  try {
+    process.env.MOCKINGBIRD_HOME = home;
+    bakeInto(dir);
+    mkdirSync(dir, { recursive: true });
+    const put = (name: string, hoursAgo: number) => {
+      writeFileSync(join(dir, name), "");
+      truncateSync(join(dir, name), 100 << 20);
+      const at = new Date(Date.now() - hoursAgo * 3600_000);
+      utimesSync(join(dir, name), at, at);
+    };
+    // 400 MB, against a cap of 256.
+    for (const [name, hours] of [
+      ["older.cube", 4],
+      ["old.cube", 3],
+      ["b.cube", 0.5],
+      ["c.cube", 0.2],
+    ] as const)
+      put(name, hours);
+    const url = new URL('http://127.0.0.1/still?grade={"exposure":0.31}');
+    const filter = await withGrade(url, async (f) => f);
+    const kept = readdirSync(dir).sort();
+    expect(kept).toEqual(["b.cube", "c.cube", expect.stringMatching(/^mockingbird-grade-/)]);
+    expect(filter).toContain(kept[2] as string);
+  } finally {
+    process.env.MOCKINGBIRD_HOME = was;
+    bakeInto(tmpdir());
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a moving still is kept by its grade, and stands though its LUT won't go (#891)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-moving-"));
+  bakeInto(dir);
+  try {
+    const ask = (exposure: number) =>
+      withGrade(
+        new URL(`http://127.0.0.1/still?moving=1&grade={"exposure":${exposure}}`),
+        async (filter, key) => [filter, key],
+      );
+    const [a, b, other] = [await ask(0.1), await ask(0.1), await ask(0.2)];
+    // Its own file each time, so two at once don't take away each other's.
+    expect(a[0]).not.toBe(b[0] as string);
+    expect(a[1]).toBe(b[1] as string);
+    expect(a[1]).not.toBe(other[1] as string);
+    // A file that can't be removed, as one open on Windows: a folder in its place.
+    const url = new URL('http://127.0.0.1/still?moving=1&grade={"exposure":0.1}');
+    const made = await withGrade(url, async () => {
+      const lut = join(dir, readdirSync(dir)[0] as string);
+      rmSync(lut);
+      mkdirSync(lut);
+      return "the still";
+    });
+    expect(made).toBe("the still");
+  } finally {
+    bakeInto(tmpdir());
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

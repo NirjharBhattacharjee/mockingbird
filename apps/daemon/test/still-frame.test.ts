@@ -32,4 +32,11 @@ describe.skipIf(!Bun.which("ffmpeg"))("a graded still's frame (needs ffmpeg)", (
     ]);
     expect(Number(probe.stdout.toString().trim())).toBe(720);
   });
+
+  test("is made once for a filter that names its file by chance, and found by its key (#891)", async () => {
+    const first = await still(dir, clip, 0.5, 240, "hue=s=0", "grey");
+    // Made again, this filter would fail.
+    expect(await still(dir, clip, 0.5, 240, "no-such-filter", "grey")).toBe(first as string);
+    expect(first).toBeDefined();
+  });
 });

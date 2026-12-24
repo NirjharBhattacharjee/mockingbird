@@ -2,7 +2,15 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BAKED_MAX, bakeInto, bakeSoon, cube, gradeLut, settle } from "../src/bake.ts";
+import {
+  BAKED_MAX,
+  bakeInto,
+  bakeSoon,
+  cube,
+  gradeLut,
+  gradeLutSoon,
+  settle,
+} from "../src/bake.ts";
 import { GRADE_DEFAULTS, type Grade } from "../src/index.ts";
 
 const failing = (code: string) => () => {
@@ -67,4 +75,25 @@ test("only the last few LUTs stay in memory (#891)", async () => {
   const again = await step(1);
   expect(again).not.toBe(first);
   expect(again.name).toBe(first.name);
+});
+
+test("a kept LUT that's gone since is baked again with other work let in (#894)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-gone-"));
+  bakeInto(dir);
+  try {
+    const g = { ...GRADE_DEFAULTS, hueSat: "0/0.5 0.4/0.8" } as Grade;
+    const file = await gradeLutSoon(g);
+    rmSync(file);
+    for (let i = 0; i < BAKED_MAX; i++)
+      await bakeSoon({ ...GRADE_DEFAULTS, exposure: 1 + i / 100 } as Grade);
+    let turns = 0;
+    const other = setInterval(() => turns++, 0);
+    expect(await gradeLutSoon(g)).toBe(file);
+    clearInterval(other);
+    expect(existsSync(file)).toBe(true);
+    expect(turns).toBeGreaterThan(5);
+  } finally {
+    bakeInto(tmpdir());
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
