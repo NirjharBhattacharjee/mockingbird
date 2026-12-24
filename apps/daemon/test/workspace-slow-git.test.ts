@@ -25,7 +25,16 @@ afterAll(async () => {
   setSystemTime();
   log.mockRestore();
   await server.stop();
-  rmSync(root, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
+  // Windows keeps the folder while the hook still sleeps in it, some 6 s after git was given
+  // up on, and Bun's rmSync ignores its own maxRetries.
+  for (let left = 60; ; left--) {
+    try {
+      return rmSync(root, { recursive: true, force: true });
+    } catch (e) {
+      if (!left) throw e;
+      await Bun.sleep(250);
+    }
+  }
 }, 60_000);
 
 const ask = (path: string, body?: object) =>
