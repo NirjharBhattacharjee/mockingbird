@@ -254,3 +254,19 @@ export async function heldFrom(path: string, t: number, zero: number): Promise<n
     first = !from;
   }
 }
+
+/**
+ * `work`, which reads `path`'s sound; if it fails on a file with none, that is
+ * what's said, not ffmpeg's words (#936). A file with sound costs nothing more.
+ */
+export async function sounded<T>(path: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    const found = await probe(path).catch(() => undefined);
+    if (found?.audio === false) {
+      throw new Error(`${path} has no sound; use frames or screen_changes`);
+    }
+    throw error;
+  }
+}
