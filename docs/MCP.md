@@ -354,12 +354,18 @@ one stretch of it with `from` and `to`, it reports:
 On a 13.5 s file of speech with a 96 BPM kick mixed 20 dB under it, it
 reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
 
-## Which sound
+## Which sound, and when
 
 - **The first sound track** is the one every tool reads and `render` plays
   (#880): in a recording with the microphone and the desktop apart, or an
   iPhone's spatial audio, the others aren't heard, whichever is flagged
   default.
+- **Times are the file's own** (#879). Sound that starts after the picture,
+  or stops for a while in the middle, has silence there in `transcribe`,
+  `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file
+  played once, so a word's time is where the picture has it. Gaps of 20 ms or
+  less are closed up. Nothing is ever cut to make timestamps fit. Where the
+  sound starts first, a clip from before the picture holds its first frame.
 
 ## Motion graphics
 

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ON_CLOCK } from "@mockingbird/audio";
 import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
 import { maskSource, maskSteps } from "../src/effects/masks.ts";
@@ -54,7 +55,7 @@ test("a clip's effects go after its framing, on its picture and its sound", () =
   );
   expect(graph).toContain(",trim=end_frame=60,exposure=exposure=1[v0]");
   expect(graph).toContain(
-    "[0:a:0]asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,atrim=duration=2[a0]",
+    `[0:a:0]${ON_CLOCK},asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,asetpts=N/SR/TB,atrim=duration=2[a0]`,
   );
 });
 

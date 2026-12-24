@@ -1,6 +1,6 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TRACK } from "@mockingbird/audio";
+import { ON_CLOCK, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
 import type { probe } from "../inspect/probe.ts";
@@ -62,7 +62,7 @@ export function pieces(
  */
 export async function copyRender(
   path: string,
-  clips: (Shaped & Placed)[],
+  given: (Shaped & Placed)[],
   dir: string,
   unlevelled: string,
   {
@@ -82,7 +82,7 @@ export async function copyRender(
   },
 ): Promise<boolean> {
   // ponytail: copies from the first source only, so its parameter sets are the only 0s; one per source if mixed edits need it.
-  const from = clips[0]?.path ?? path;
+  const from = given[0]?.path ?? path;
   const p = probes.get(from);
   // An HDR stretch copied as it is would land in an SDR file unconverted.
   if (
@@ -96,6 +96,8 @@ export async function copyRender(
   ) {
     return false;
   }
+  // Before the picture's first frame, a piece holds that frame anyway: see `pieces`.
+  const clips = given.map((c) => ((c.held ?? 0) > c.from ? { ...c, held: undefined } : c));
   const can = (c: Clip) => (c.path ?? path) === from && (c.zoom ?? 1) === 1 && !c.moves?.length;
   // The source's own rate, for every time in it: `fps` is rounded, 29.97 for 30000/1001. Minutes
   // in, no frame was on its grid, and a piece's time was past its first frame (#905).
@@ -191,7 +193,7 @@ export async function copyRender(
           ...cut.map((c, i) =>
             c.silent
               ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}[a${i}]`
-              : `[${i}:${TRACK}]asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}[a${i}]`,
+              : `[${i}:${TRACK}]${ON_CLOCK}${fitted(c.seconds, c.hush)}[a${i}]`,
           ),
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]

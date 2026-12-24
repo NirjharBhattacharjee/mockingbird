@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { ON_CLOCK } from "@mockingbird/audio";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { mixGraph } from "../src/render/mix.ts";
 import { sourceWords } from "../src/transcript/words.ts";
@@ -27,7 +28,7 @@ test("a motion script's sounds mix over the video's own, from input 1, cut to it
   ]).toEqual([
     "[0:a]anull[speech]",
     "[speech]asplit=2[voice][key0]",
-    "[1:a:0]adelay=1000:all=1,volume=1[s0]",
+    `[1:a:0]asplit[o0][f0];[o0]atrim=end=0[n0];[f0]${ON_CLOCK}[t0];[n0][t0]concat=n=2:v=0:a=1,adelay=1000:all=1,volume=1[s0]`,
     "[s0][key0]sidechaincompress=threshold=0.1:ratio=4:attack=20:release=300[m0]",
     "[voice][m0]amix=inputs=2:duration=longest:normalize=0,atrim=duration=4[a]",
   ]);

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { loadAudio, type PcmAudio, TRACK } from "@mockingbird/audio";
+import { loadAudio, ON_CLOCK, type PcmAudio, TRACK } from "@mockingbird/audio";
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
@@ -128,7 +128,7 @@ export async function silences(
         "-map",
         `0:${TRACK}`,
         "-af",
-        `silencedetect=n=${noise}dB:d=0.08`,
+        `${ON_CLOCK},silencedetect=n=${noise}dB:d=0.08`,
         "-f",
         "null",
         "-",
@@ -172,11 +172,11 @@ export function heardFile(
 ): string {
   const { size, mtimeMs } = statSync(source);
   const key = createHash("sha256")
-    // "4": words placed by DTW and the silences between them, split in scripts without spaces.
+    // "5": words placed by DTW, the silences between them, and both on the file's own clock (#879).
     // A silence level is in the key only when one is set, so the default's files stay.
     .update(
       JSON.stringify([
-        ...[4, source, size, mtimeMs, resolve(model), language],
+        ...[5, source, size, mtimeMs, resolve(model), language],
         ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
       ]),
     )

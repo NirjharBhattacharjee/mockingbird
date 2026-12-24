@@ -24,19 +24,19 @@ test("a project keeps a silence level for its words, from -90 to -10 dB (#351)",
   expect(() => checkChoice({ silence: -50 })).not.toThrow();
 });
 
-test("the default silence level keeps the word cache's old file names (#351)", () => {
+test("the default silence level isn't in the word cache's file names (#351)", () => {
   const dir = mkdtempSync(join(tmpdir(), "mb-silence-"));
   const source = join(dir, "a.wav");
   writeFileSync(source, "x");
   const { size, mtimeMs } = statSync(source);
-  const old = createHash("sha256")
-    .update(JSON.stringify([4, source, size, mtimeMs, resolve("m.bin"), "en"]))
+  const kept = createHash("sha256")
+    .update(JSON.stringify([5, source, size, mtimeMs, resolve("m.bin"), "en"]))
     .digest("hex")
     .slice(0, 32);
-  expect(heardFile(source, "m.bin", "en")).toEndWith(`${old}.json`);
-  expect(heardFile(source, "m.bin", "en", -50)).not.toEndWith(`${old}.json`);
+  expect(heardFile(source, "m.bin", "en")).toEndWith(`${kept}.json`);
+  expect(heardFile(source, "m.bin", "en", -50)).not.toEndWith(`${kept}.json`);
   // Giving the default level explicitly is the same words, so the same file.
-  expect(heardFile(source, "m.bin", "en", -35)).toEndWith(`${old}.json`);
+  expect(heardFile(source, "m.bin", "en", -35)).toEndWith(`${kept}.json`);
 });
 
 test("a null silence is no silence, and a path call refuses a level it can't keep", () => {

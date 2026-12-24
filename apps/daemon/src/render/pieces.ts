@@ -31,6 +31,8 @@ type Cuttable = {
   piece?: boolean;
   /** Seconds of silence before the first piece's sound, or, below 0, how much of its start is left out. */
   hush?: number;
+  /** When the frame on screen at its start starts: only for a clip from before the picture does (#879). */
+  held?: number;
 };
 
 const steady = (c: Cuttable) =>
@@ -95,6 +97,8 @@ export function inPieces<C extends Cuttable>(
     }
     if (!out.length) return [c];
     out.push({ ...c, from, to: c.to, ...piece(start, end) });
+    // Of a clip from before the picture, a piece after it starts opens at its own start.
+    if ((c.held ?? 0) > c.from) for (const p of out) if ((p.held ?? 0) <= p.from) delete p.held;
     // The clip's own sound edges, which a J cut after it moves off its picture's.
     const [head, tail] = [out[0] as C, out.at(-1) as C];
     if (c.heard && head.heard && tail.heard) {

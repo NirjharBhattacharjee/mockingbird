@@ -194,6 +194,17 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   return on;
 }
 
+/**
+ * When the first frame of a picture on `grid` shows in a clip from `t`, before
+ * the picture starts: its own time, less the part of a frame every clip on a
+ * grid is early by. Undefined if it starts less than a frame after `t`. The
+ * clip holds that frame until then, or the picture would start early (#879).
+ */
+export function firstAfter({ rate, start }: Grid, t: number): number | undefined {
+  const frames = Math.floor((start - t) * rate + 1e-6);
+  return frames > 0 ? t + frames / rate : undefined;
+}
+
 /** A frame that starts this little after a time is on screen at it: its timestamp was rounded. */
 export const ON_TIME = 1e-4;
 

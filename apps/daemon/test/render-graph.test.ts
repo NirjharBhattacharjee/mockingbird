@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { ON_CLOCK } from "@mockingbird/audio";
 import { num, seekClips } from "../src/render/camera.ts";
 import { fitted, renderGraph, soundOf } from "../src/render/graph.ts";
 
@@ -12,7 +13,8 @@ const own = (seconds: number) => `select='eq(n,0)+lt(t,${seconds - 1e-3})',`;
 const at30 = (frames: number) =>
   `fps=30,tpad=stop_mode=clone:stop=${frames},trim=end_frame=${frames}`;
 /** Its sound exactly as long. */
-const fit = (seconds: number) => `apad=whole_dur=${seconds},atrim=duration=${seconds}`;
+const fit = (seconds: number) =>
+  `apad=whole_dur=${seconds},asetpts=N/SR/TB,atrim=duration=${seconds}`;
 
 test("the render graph keeps each clip in order and joins them", () => {
   expect(
@@ -26,9 +28,9 @@ test("the render graph keeps each clip in order and joins them", () => {
   ).toBe(
     // Each clip framed to the picture's shape (all of a 16:9 source), its size and rate.
     `[0:v]${own(1.5)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1920:1080,setsar=1,${at30(45)}[v0];` +
-      `[0:a:0]asetpts=PTS-STARTPTS,${fit(1.5)}[a0];` +
+      `[0:a:0]${ON_CLOCK},asetpts=PTS-STARTPTS,${fit(1.5)}[a0];` +
       `[1:v]${own(2)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,${FULL},scale=1920:1080,setsar=1,${at30(60)}[v1];` +
-      `[1:a:0]asetpts=PTS-STARTPTS,${fit(2)}[a1];` +
+      `[1:a:0]${ON_CLOCK},asetpts=PTS-STARTPTS,${fit(2)}[a1];` +
       "[v0][a0][v1][a1]concat=n=2:v=1:a=1[joined][speech];[joined]null[v];" +
       "[speech]atrim=duration=3.5[a]",
   );
@@ -80,7 +82,7 @@ test("a project's clips from different sources are framed to one size and rate, 
     `[0:v]${own(2)}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,` +
       "crop=w='floor(min(iw,ih*9/16)/1/2)*2':h='floor(min(ih,iw*16/9)/1/2)*2'" +
       `:x='clip(0.5*iw-ow/2,0,iw-ow)':y='clip(0.5*ih-oh/2,0,ih-oh)',scale=1080:1920,setsar=1,${at30(60)}[v0];` +
-      `[0:a:0]asetpts=PTS-STARTPTS,${fit(2)}[a0];`,
+      `[0:a:0]${ON_CLOCK},asetpts=PTS-STARTPTS,${fit(2)}[a0];`,
   );
   expect(graph).toContain(
     "crop=w='floor(min(iw,ih*9/16)/1.5/2)*2':h='floor(min(ih,iw*16/9)/1.5/2)*2'" +
@@ -134,7 +136,7 @@ test("a transition joins clips with xfade and acrossfade on one timebase, the re
   expect(graph).toContain("[a0][a1]acrossfade=d=0.5[ja1]");
   // The third clip at 2x: half the frames, the sound sped up to match.
   expect(graph).toContain(`[2:v]${own(2)}setpts=PTS-STARTPTS,setpts=PTS/2,`);
-  expect(graph).toContain(`[2:a:0]asetpts=PTS-STARTPTS,atempo=2,${fit(1)}[a2]`);
+  expect(graph).toContain(`[2:a:0]${ON_CLOCK},asetpts=PTS-STARTPTS,atempo=2,${fit(1)}[a2]`);
   // Picture and sound join apart: a J or L cut can make a clip's sound longer than its picture.
   expect(graph).toContain(
     "[jv1][v2]concat=n=2:v=1:a=0,settb=1/30[joined];[ja1][a2]concat=n=2:v=0:a=1[speech]",
@@ -155,8 +157,12 @@ test("a J cut opens the clip early enough for its sound, and joins picture and s
   ]);
   const graph = renderGraph(clips, { audio: true, size: "640x360", fps: 30 });
   expect(graph).toContain(`[1:v]trim=start=0.5,${own(4.5)}setpts=PTS-STARTPTS,`);
-  expect(graph).toContain(`[1:a:0]atrim=start=0:duration=4.5,asetpts=PTS-STARTPTS,${fit(4.5)}[a1]`);
-  expect(graph).toContain(`[0:a:0]atrim=start=0:duration=3,asetpts=PTS-STARTPTS,${fit(3)}[a0]`);
+  expect(graph).toContain(
+    `[1:a:0]${ON_CLOCK},atrim=start=0:duration=4.5,asetpts=PTS-STARTPTS,${fit(4.5)}[a1]`,
+  );
+  expect(graph).toContain(
+    `[0:a:0]${ON_CLOCK},atrim=start=0:duration=3,asetpts=PTS-STARTPTS,${fit(3)}[a0]`,
+  );
   expect(graph).toContain("[v0][v1]concat=n=2:v=1:a=0[joined];[a0][a1]concat=n=2:v=0:a=1[speech]");
 });
 
@@ -209,7 +215,7 @@ test("inserts go under the text, and music ducks under the speech", () => {
   expect(steps).toContain(
     "[s0][key0]sidechaincompress=threshold=0.04:ratio=8:attack=100:release=500[m0]",
   );
-  expect(steps).toContain("[5:a:0]adelay=3000:all=1,volume=1[m1]");
+  expect(steps).toContain("[n1][t1]concat=n=2:v=0:a=1,adelay=3000:all=1,volume=1[m1]");
   expect(steps.at(-1)).toBe(
     "[voice][m0][m1]amix=inputs=3:duration=longest:normalize=0,atrim=duration=6[a]",
   );
@@ -296,15 +302,17 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   };
   // A project's level puts a gain on each clip: measuring without it would lift the speech twice.
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
-    "[0:a:0]atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB",
+    `[0:a:0]${ON_CLOCK},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB`,
   );
 });
 
 test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
   // A piece's start, 0 but for float error.
-  expect(fitted(1, 1.7763568394002505e-15)).toBe(",apad=whole_dur=1,atrim=duration=1");
+  expect(fitted(1, 1.7763568394002505e-15)).toBe(
+    ",apad=whole_dur=1,asetpts=N/SR/TB,atrim=duration=1",
+  );
   expect(fitted(0.4, -1 / 60)).toBe(
-    ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,atrim=duration=0.4",
+    ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
   expect([num(-2e-16), num(1e-6), num(12.5)]).toEqual(["0", "0.000001", "12.5"]);
   // atrim reads duration=0 as no limit, so a sound of no length is never written.
