@@ -1,6 +1,7 @@
 import { pageWork } from "./busy.ts";
 import { gpuWatch } from "./gpu.ts";
 import type { Cue } from "./index.ts";
+import { offFrameWatch } from "./off-frame.ts";
 
 /** What a page sees as the global `mockingbird`, and `draw`'s second argument. */
 export type PageScene = {
@@ -98,6 +99,7 @@ export function pageClock(
   ${fontCheck}
   ${gpuWatch(webgpu)}
   ${pageWork}
+  ${offFrameWatch}
   let now = 0;
   const born = new WeakMap();
   const callbacks = new Map();
@@ -143,12 +145,14 @@ export function pageClock(
     const waiting = () => [...document.fonts].filter((f) => f.status === "unloaded" || f.status === "loading");
     for (let left = waiting().length + 1; ; left--) {
       const before = waiting();
+      offFrame.fresh();
       await m.draw(now / 1000, m);
       const started = before.filter((f) => f.status !== "unloaded");
       const added = waiting().filter((f) => f.status === "loading" && !before.includes(f));
       if (left === 0 || !(started.length + added.length)) return;
       await document.fonts.ready;
       await Promise.allSettled([...started, ...added].map((f) => f.loaded));
+      offFrame.forget();
     }
   };
   const turn = (ms = 0) => new Promise((r) => later(r, ms));
@@ -217,10 +221,12 @@ export function pageClock(
         if (f) late();
         now = (f * 1000) / m.fps;
         m.frame = f;
+        const looks = offFrame.due(now, shown);
         if (bitmap) m.video = f === to ? bitmap : blank;
         seek();
         const due = [...callbacks.values()];
         callbacks.clear();
+        if (due.length) offFrame.fresh();
         for (const cb of due) cb(now);
         drew ||= draws();
         if (draws() && (each || (shown && f === to))) {
@@ -235,6 +241,8 @@ export function pageClock(
         // A font draw used for the first time loads now; the frame waits for it.
         await document.fonts.ready;
         checkFonts(false);
+        // What it says is a hint, so it never fails a render.
+        if (looks && (each || f === to)) try { offFrame.look(now); } catch {}
         this.check();
       }
     },
@@ -257,8 +265,10 @@ export function pageClock(
       for (const k of Object.keys(last))
         if (last[k] !== read[k]) warnings.add("the page set mockingbird." + k + " after its first frame, when it's no longer read. Set it as the page loads, or before mockingbird.ready is done.");
       // The fonts its text was drawn in, and those it asked for and lacked (#276).
-      return { fonts: [...fontsSeen].sort(), warnings: [...warnings], undrawn: !drew && document.scripts.length > 0 };
+      return { fonts: [...fontsSeen].sort(), warnings: [...warnings], cut: offFrame.cut(), undrawn: !drew && document.scripts.length > 0 };
     },
+    // For every tab but one, when each sees every frame.
+    lookAway: offFrame.off,
     // For a page in an iframe, which nothing here calls.
     gpuGone,
   } });

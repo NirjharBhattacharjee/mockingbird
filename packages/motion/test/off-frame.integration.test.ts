@@ -1,0 +1,104 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { renderHtml } from "../src/index.ts";
+import { chrome } from "./find-chrome.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "off-frame-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const FONT =
+  "@font-face { font-family: T; src: local('Helvetica'), local('Arial'), local('DejaVu Sans'), local('Liberation Sans'); }";
+/** What the render of a 320x180 page of 1.5 s says about text off the frame. */
+async function said(body: string, more: object = {}): Promise<string[]> {
+  const page = join(dir, "page.html");
+  writeFileSync(
+    page,
+    `<!doctype html><style>${FONT} body { margin: 0; font: 40px T; } p { margin: 0; position: absolute; white-space: nowrap; }</style><body>${body}</body>`,
+  );
+  const warnings: string[] = [];
+  await renderHtml(page, {
+    ...{ width: 320, height: 180, fps: 20, duration: 1.5 },
+    ...{ chrome: chrome(), out: join(dir, "out.mp4"), onWarning: (w: string) => warnings.push(w) },
+    ...more,
+  });
+  return warnings.filter((w) => /off the frame/.test(w));
+}
+/** A page that runs \`code\` for each frame, with a canvas's context \`x\`, cleared, and the time \`t\`. */
+const canvas = (code: string, before = "") =>
+  `<canvas width="320" height="180" style="position:absolute;left:0;top:0"></canvas><script>
+    const x = document.querySelector("canvas").getContext("2d");
+    ${before}
+    mockingbird.draw = (t) => { x.reset(); x.fillStyle = "#fff"; x.font = "40px T"; ${code} };
+  </script>`;
+const LONG = "A very tall title indeed";
+
+describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("text off the frame (#1124)", () => {
+  test("a cut title is named once, with its side and its second", async () => {
+    const named = [
+      `Text runs off the frame: "${LONG}" (right, from 0.0 s). If that's meant, leave it.`,
+    ];
+    expect(await said(canvas(`x.fillText("${LONG}", 20, 90);`))).toEqual(named);
+    expect(await said(`<p style="left:20px;top:60px">${LONG}</p>`)).toEqual(named);
+    // One tab draws each frame, and none of them sees all.
+    const once = canvas(`x.fillText("${LONG}", 20, 90);`, "mockingbird.everyFrame = false;");
+    expect((await said(once))[0]).toContain(`"${LONG}" (right, from`);
+  }, 60_000);
+
+  test.each([
+    ["fits", canvas(`x.fillText("Fits", 20, 90);`)],
+    ["fits, as HTML at the very top", `<p style="left:0;top:0">Fits</p>`],
+    ["slides in", canvas(`x.fillText("Slides", 330 - 300 * (1 - (1 - Math.min(1, t)) ** 3), 90);`)],
+    [
+      "slides in, by CSS",
+      `<style>@keyframes i { from { left: -200px } }</style><p style="left:20px;top:60px;animation:i .8s ease-out both">Slides</p>`,
+    ],
+    ["slides out", canvas(`x.fillText("Slides", 20 + 400 * Math.max(0, t - 0.7) ** 2, 90);`)],
+    ["runs by as a ticker", canvas(`x.fillText("${LONG} ${LONG}", 300 - 200 * t, 90);`)],
+    [
+      "is out of sight",
+      canvas(`x.fillText("Off", 900, 90);`).concat('<p style="left:-900px;top:0">No</p>'),
+    ],
+    ["can't be seen", canvas(`x.globalAlpha = 0.01; x.fillText("${LONG}", 20, 90);`)],
+    [
+      "is cut by its own box",
+      `<div style="position:absolute;left:20px;top:20px;width:100px;height:60px;overflow:hidden">${LONG.replaceAll(" ", "&nbsp;")}</div>`,
+    ],
+  ])(
+    "one that %s isn't named",
+    async (_, body) => {
+      expect(await said(body)).toEqual([]);
+    },
+    60_000,
+  );
+
+  test("one that slides in and stays cut is named from when it stops", async () => {
+    const [w] = await said(canvas(`x.fillText("Slides", 330 - 90 * Math.min(1, t / 0.5), 90);`));
+    expect(w).toMatch(/"Slides" \(right, from 0\.[56] s\)/);
+  }, 60_000);
+
+  test("letters drawn one by one, outlined, and on a layer are one text", async () => {
+    const each = `let at = 20; for (const c of "${LONG}") { y.fillText(c, at, 90); y.strokeText(c, at, 90); at += y.measureText(c).width; }`;
+    const layer = `const l = new OffscreenCanvas(320, 180); const y = l.getContext("2d"); y.font = "40px T"; y.fillStyle = "#fff";`;
+    // The layer is as wide as the frame, and drawn on it 30 to the right.
+    expect(
+      (await said(canvas(`y.clearRect(0, 0, 320, 180); ${each} x.drawImage(l, 30, 0);`, layer)))[0],
+    ).toContain(`"${LONG}" (right`);
+  }, 60_000);
+
+  test("a canvas drawn onto its own glow and back, over and over, is one text", async () => {
+    const glow = `x.fillText("${LONG}", 20, 90); for (let i = 0; i < 40; i++) { y.drawImage(x.canvas, 0, 0); x.drawImage(l, 0, 0); }`;
+    const w = await said(
+      canvas(glow, `const l = new OffscreenCanvas(320, 180); const y = l.getContext("2d");`),
+    );
+    expect(w).toEqual([
+      `Text runs off the frame: "${LONG}" (right, from 0.0 s). If that's meant, leave it.`,
+    ]);
+  }, 60_000);
+
+  test("a page with no script, and one drawn once as it loads, are looked at too", async () => {
+    const drawn = `<canvas width="320" height="180"></canvas><script>const x = document.querySelector("canvas").getContext("2d"); x.font = "40px T"; x.fillText("${LONG}", 20, 90);</script>`;
+    expect((await said(drawn))[0]).toContain(LONG);
+  }, 60_000);
+});
