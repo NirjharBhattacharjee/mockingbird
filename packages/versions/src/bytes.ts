@@ -26,12 +26,17 @@ export function* chunks(file: string | number): Generator<Buffer, void> {
   }
 }
 
-/** Whether `a`, a path or an open file, and `b` hold the same bytes: one file, or two alike. */
-export function same(a: string | number, b: string): boolean {
-  const x = typeof a === "number" ? fstatSync(a) : statSync(a, { throwIfNoEntry: false });
-  const y = statSync(b, { throwIfNoEntry: false });
+/**
+ * Whether `a`, a path or an open file, and `b` hold the same bytes: one file, or two alike. The
+ * ids are read as bigints, since two of Windows' can round to one number, and an id of 0, which
+ * some network drives give every file, says nothing.
+ */
+export function same(a: string | number, b: string, stat = statSync): boolean {
+  const how = { bigint: true, throwIfNoEntry: false } as const;
+  const x = typeof a === "number" ? fstatSync(a, { bigint: true }) : stat(a, how);
+  const y = stat(b, how);
   if (!x?.isFile() || !y?.isFile()) return false;
-  if (x.dev === y.dev && x.ino === y.ino) return true;
+  if (x.ino && x.dev === y.dev && x.ino === y.ino) return true;
   if (x.size !== y.size) return false;
   const other = chunks(b);
   try {

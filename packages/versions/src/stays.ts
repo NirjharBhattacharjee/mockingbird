@@ -37,10 +37,12 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
   const found = new Map<string, Stay>();
   const there = existsSync(main);
   const take = there ? taking(dir, main, headOf(main), { dirty: true }) : undefined;
-  // What `carry` copies: the project hasn't got it, and nothing's written through a link there.
+  // What `carry` copies, by name: the project hasn't got it, and nothing's written through a link there.
   const comes = new Set(
     (take && keeping ? played(dir, take.own) : []).flatMap(({ inside }) =>
-      existsSync(join(main, inside)) || linkTo(main, inside) || linkTo(dir, inside) ? [] : [inside],
+      existsSync(join(main, inside)) || linkTo(main, inside) || linkTo(dir, inside)
+        ? []
+        : [nameIn(dir, inside)],
     ),
   );
   if (take) {
@@ -68,7 +70,7 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
       const link = !!linkTo(dir, inside);
       if (link ? leads(join(dir, inside)) === leads(join(main, inside)) : !bytes(inside)) continue;
       const brought =
-        comes.has(inside) ||
+        comes.has(name) ||
         (held.has(name) && !linkTo(main, inside) && inVersions(videoOf(name))) ||
         (!link && inProject(inside));
       if (brought && !whole && !hidden(name)) continue;
