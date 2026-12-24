@@ -62,3 +62,7 @@ test("the Windows edit job runs every render test (#871)", () => {
   ])
     expect(steps).toContain(`apps/daemon/test/${files}`);
 });
+
+test("the installers are tried when any of the install code changes (#932)", () => {
+  expect(workflow("install").on.pull_request?.paths).toContain("apps/daemon/src/install/**");
+});
