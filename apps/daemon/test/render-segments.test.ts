@@ -145,6 +145,11 @@ describe("segments", () => {
     const part = under(205, clips);
     expect(part[0]?.clips.length).toBe(91);
     expect(part[0]?.clips.at(-1)?.from).toBe(100);
+    // Joined, it reads sound to its own end, not to its first piece's (#1036).
+    const joined = part[0]?.clips.at(-1) as { from: number; to: number; sound?: (typeof clips)[0] };
+    expect(joined.to).toBeGreaterThan(120);
+    expect((joined.sound ?? joined).from).toBe(100);
+    expect((joined.sound ?? joined).to).toBeGreaterThanOrEqual(joined.to);
     const all = part.flatMap((r) => r.clips);
     const whole = place(clips, 30);
     expect(all.reduce((n, c) => n + c.frames, 0)).toBe(whole.reduce((n, c) => n + c.frames, 0));
