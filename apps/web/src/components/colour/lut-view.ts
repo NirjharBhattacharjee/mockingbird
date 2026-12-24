@@ -112,7 +112,7 @@ export function lutView(canvas: HTMLCanvasElement): LutView | undefined {
     fix: (m) => gl.uniformMatrix4fv(where("fix"), false, m),
     draw(video, views, shape) {
       const { videoWidth: vw, videoHeight: vh } = video;
-      if (!has || video.readyState < 2 || !vw || !vh) return false;
+      if (!has || gl.isContextLost() || video.readyState < 2 || !vw || !vh) return false;
       // No more than 1080 on its short side: without a GPU, 4K is too slow to draw as it plays.
       const k = Math.min(1, 1080 / Math.min(vw, vh));
       const h = Math.round(vh * k);

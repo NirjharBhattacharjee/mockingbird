@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileAt, keepUp, NEAR } from "../src/components/colour/keep-up.ts";
+import { tenths } from "../src/components/video/graded.tsx";
 
 const bar = (id: string, start: number, from: number, still = "a") => ({
   ...{ id, start, from, length: 4, label: id },
@@ -84,4 +85,10 @@ test("near a clip's end it seeks into the next one, unless that's another file's
   expect(at({ time: 7.5, now: 2, file: (t) => (t < 8 ? 7 + t - 4 : undefined) })).toEqual({
     play: false,
   });
+});
+
+test("the badge's tenths carry into the seconds (#955)", () => {
+  expect([0, 3.24, 3.97, 59.96, 61.5].map(tenths)).toEqual([
+    ...["0:00.0", "0:03.2", "0:04.0", "1:00.0", "1:01.5"],
+  ]);
 });

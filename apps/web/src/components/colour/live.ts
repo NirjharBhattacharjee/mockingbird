@@ -122,6 +122,8 @@ export function useLive(
       st.took = Math.min(5, Math.max((performance.now() - st.asked) / 1000, st.took * 0.7));
     });
     video.addEventListener("error", () => setReady(false));
+    // Its context gone (a GPU reset, the Mac waking), the canvas is black (#955).
+    c.addEventListener("webglcontextlost", () => setReady(false));
     let next = 0;
     const track = (_now: number, m: VideoFrameCallbackMetadata) => {
       st.media = m.mediaTime;

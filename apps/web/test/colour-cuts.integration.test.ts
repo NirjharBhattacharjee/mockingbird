@@ -134,6 +134,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Colour from clip to clip"
     }
   });
 
+  test("a clip picked in the strip has its own zoom, not the clip before's", async () => {
+    await pick(1);
+    expect(await page.eval<boolean>(`!!document.querySelector("[data-graded-frame]")`)).toBe(false);
+    await pick(2);
+    await shot("cut-zoom");
+    expect(await page.eval<boolean>(`!!document.querySelector("[data-graded-frame]")`)).toBe(true);
+  }, 60_000);
+
+  test("two clips of the same moment and grade each get their picture", async () => {
+    for (const n of [1, 3, 1]) await pick(n);
+    await shot("same-shot");
+  }, 90_000);
+
   test("while it plays, the live view is never the clip before, and it comes back", async () => {
     await pick(1);
     await page.until(`${LIVE}.dataset.at === "0.00"`, 20_000);
@@ -167,5 +180,32 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Colour from clip to clip"
     expect(longest).toBeLessThanOrEqual(2);
     // Clip 4 starts deep between two keyframes. On a machine too slow for it the player's shows.
     expect((live[0] ?? 0) + (live[1] ?? 0) + (live[2] ?? 0)).toBeGreaterThan(0);
+  }, 60_000);
+
+  test("with its graphics context lost, the live view steps aside", async () => {
+    await pick(1);
+    await page.eval(`${VIDEO}.play()`);
+    await page.until(SHOWN, 10_000);
+    await page.eval(
+      `${LIVE}.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()`,
+    );
+    await page.until(`${VIDEO}.currentTime > 1`, 20_000);
+    await shot("context-lost");
+    expect(await page.eval<boolean>(SHOWN)).toBe(false);
+    // Nor does it come back black on the next play.
+    await pick(1);
+    await page.eval(`${VIDEO}.play()`);
+    await page.until(`${VIDEO}.currentTime > 1`, 20_000);
+    expect(await page.eval<boolean>(SHOWN)).toBe(false);
+  }, 60_000);
+
+  test("another video chosen has its own clip's zoom", async () => {
+    await pick(1);
+    await page.eval(`document.querySelector('[aria-label="Which video"]').click()`);
+    await page.click("Second", '[role="option"]');
+    await page.until(`document.querySelectorAll('[aria-label="Clips"] li').length === 1`);
+    await page.until(`document.querySelector('${STILL}')`, 20_000);
+    await shot("other-video");
+    expect(await page.eval<boolean>(`!!document.querySelector("[data-graded-frame]")`)).toBe(true);
   }, 60_000);
 });
