@@ -166,12 +166,13 @@ function withRepo() {
   const origin = join(p.home, "origin");
   rmSync(join(p.home, "stubs", "git"));
   rmSync(dir, { recursive: true });
-  // While `slow` exists, a checkout takes 0.1 s a file and says it has begun.
+  // While `slow` exists, a checkout takes 0.1 s a file and says it has begun. A `meanwhile` is run
+  // as the files are written.
   const config = (url: string) =>
     writeFileSync(
       join(p.home, ".gitconfig"),
       `[user]\nname = x\nemail = x@x\n[url "${url}"]\ninsteadOf = https://github.com/NirjharBhattacharjee/mockingbird.git
-[filter "slow"]\nclean = cat\nsmudge = "[ ! -e '${p.home}/slow' ] || { echo >>'${p.home}/begun'; sleep 0.1; }; cat"\n`,
+[filter "slow"]\nclean = cat\nsmudge = "[ ! -e '${p.home}/meanwhile' ] || sh '${p.home}/meanwhile' >/dev/null; [ ! -e '${p.home}/slow' ] || { echo >>'${p.home}/begun'; sleep 0.1; }; cat"\n`,
     );
   config(origin);
   const env = { ...p.env, GIT_CONFIG_NOSYSTEM: "1" };
@@ -300,6 +301,27 @@ sh(
     symlinkSync(join(p.home, "unplugged", "code"), p.dir);
     expect(p.run().code).toBe(1);
     expect(lstatSync(p.dir).isSymbolicLink()).toBe(true);
+    expect(p.unfinished()).toEqual([]);
+  },
+  30_000,
+);
+
+sh.each([
+  ["a folder", 'mkdir -p "$HOME/mockingbird"'],
+  ["a link to a folder", 'mkdir -p "$HOME/theirs"; ln -sfn "$HOME/theirs" "$HOME/mockingbird"'],
+  ["a link to nowhere", 'ln -sfn "$HOME/unplugged" "$HOME/mockingbird"'],
+])(
+  "%s made where the code goes during the clone is left alone, and the install says so (#1045)",
+  (_, made) => {
+    const p = withRepo();
+    writeFileSync(join(p.home, "meanwhile"), made);
+    const r = p.run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("already exists and isn't a clone of mockingbird");
+    expect(r.out).not.toContain("All set.");
+    // Still theirs, with nothing put inside.
+    expect(lstatSync(p.dir).isSymbolicLink()).toBe(made.includes("ln "));
+    if (existsSync(p.dir)) expect(readdirSync(p.dir)).toEqual([]);
     expect(p.unfinished()).toEqual([]);
   },
   30_000,

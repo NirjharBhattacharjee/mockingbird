@@ -1,21 +1,18 @@
 #!/usr/bin/env bash
-# Sets up mockingbird in one go on macOS or Linux (Windows: install.ps1): the
-# tools (Bun, whisper-cpp, ffmpeg), the code and the speech models. Safe to
-# run again: anything already done is skipped, and an existing install is
-# updated to the latest release.
+# Sets up mockingbird in one go on macOS or Linux (Windows: install.ps1): the tools (Bun,
+# whisper-cpp, ffmpeg), the code and the speech models. Safe to run again: anything already done
+# is skipped, and an existing install is updated to the latest release.
 #
 #   curl -fsSL https://github.com/NirjharBhattacharjee/mockingbird/releases/latest/download/install.sh | bash
 #
 # That URL is this file as attached to the latest release, so a change merged
 # to main reaches users only when it's released.
 # Or from a clone: ./scripts/install.sh
-# MOCKINGBIRD_DIR   where to clone the code (default ~/mockingbird; ignored
-#                   when run from inside a clone)
+# MOCKINGBIRD_DIR   where to clone the code (default ~/mockingbird; ignored inside a clone)
 # MOCKINGBIRD_HOME  where models/ goes (default ~/.mockingbird), kept by the command
-# MOCKINGBIRD_CHANNEL  "beta" to also install prereleases (tags like
-#                      v1.2.0-rc.1); "staging" for the head of the staging
-#                      branch, the build being tried before it reaches main;
-#                      anything else installs releases only
+# MOCKINGBIRD_CHANNEL  "beta" to also install prereleases (tags like v1.2.0-rc.1); "staging" for
+#                      the head of the staging branch, the build being tried before it reaches
+#                      main; anything else installs releases only
 
 # Everything is inside main, so a download cut short by curl runs nothing.
 main() {
@@ -92,8 +89,7 @@ main() {
     if ! command -v brew >/dev/null 2>&1 && [ ! -x "$brew_bin" ]; then
       install_brew
     fi
-    # Homebrew's installer leaves adding itself to PATH to the user, so a
-    # Homebrew that's installed can still be missing from this shell.
+    # Homebrew's installer leaves the PATH to the user, so this shell may not have it yet.
     if ! command -v brew >/dev/null 2>&1 && [ -x "$brew_bin" ]; then
       eval "$("$brew_bin" shellenv)"
     fi
@@ -205,9 +201,8 @@ main() {
     command -v go >/dev/null 2>&1 && [ -d "$d/apps/cli" ] && (cd "$d/apps/cli" && go build -o "$out" .)
   }
 
-  # Whatever of Bun, whisper-cpp and ffmpeg is missing, in one brew
-  # call. Homebrew checks each download against its formula's sha256, and a
-  # tool already on the PATH (say, bun from bun.sh) is used as it is.
+  # Whatever of Bun, whisper-cpp and ffmpeg is missing, in one brew call. Homebrew checks each
+  # download's sha256, and a tool already on the PATH (say, bun from bun.sh) is used as it is.
   tools() {
     if [ "$os" = linux ]; then
       linux_bun
@@ -251,6 +246,11 @@ main() {
     rm -rf "$tmp"
   }
 
+  # Fails if anything is at $dir, a link to nowhere included.
+  absent() {
+    [ ! -e "$dir" ] && [ ! -L "$dir" ] ||
+      fail "$dir already exists and isn't a clone of mockingbird. Set MOCKINGBIRD_DIR to use another folder. If an earlier install was stopped partway there, move that folder away and run this again."
+  }
   local dir here before=""
   # Frozen: a rewritten bun.lock would count as a local edit and block the next update.
   local lockfile="--frozen-lockfile"
@@ -265,9 +265,8 @@ main() {
       before="$(version "$dir")"
       [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] ||
         fail "$dir has local changes, so it wasn't updated. Commit or discard them, then run this again. If they aren't yours, an earlier install was stopped partway: move that folder away and run this again."
-    elif [ -e "$dir" ] || [ -L "$dir" ]; then
-      fail "$dir already exists and isn't a clone of mockingbird. Set MOCKINGBIRD_DIR to use another folder. If an earlier install was stopped partway there, move that folder away and run this again."
     else
+      absent
       # A clone is made in a folder of this run's own, then moved into place whole (#1045). Git may
       # still be stopping when that folder is removed, so a removal that fails is tried again.
       mkdir -p "$(dirname "$dir")"
@@ -281,16 +280,19 @@ main() {
     if [ -n "$before" ]; then
       quietly git -C "$dir" fetch --quiet --tags origin '+refs/heads/*:refs/remotes/origin/*'
     else
-      quietly git clone "$repo_url" "$fresh/mockingbird"
-      quietly to_latest "$fresh/mockingbird"
-      quietly mv "$fresh/mockingbird" "$dir"
+      local name="${fresh##*/}"
+      quietly git clone "$repo_url" "$fresh/$name"
+      quietly to_latest "$fresh/$name"
+      quietly absent # Again: a clone can take minutes.
+      quietly mv "$fresh/$name" "$dir"
+      # A folder made since that check has the clone inside it, under a name only this run uses.
+      [ ! -e "$dir/$name" ] || { rm -rf "${dir:?}/$name" && quietly absent; }
     fi
   }
 
-  # A first install downloads the default Whisper model (large-v3, 1.1 GB, on an Apple Silicon Mac;
-  # small, 0.2 GB, where it runs on the CPU, #202), and the tools and code take about 1 GB more.
-  # Checked before anything is downloaded, so a full disk fails now with the number, not partway
-  # through a model. An update already has the models, so it isn't held to this.
+  # A first install downloads a Whisper model (large-v3, 1.1 GB, on an Apple Silicon Mac; small,
+  # 0.2 GB, where it runs on the CPU, #202) and about 1 GB of tools and code. A full disk fails now,
+  # not partway through a model. An update already has the models, so it isn't held to this.
   local models_dir="$mb_home/models" first=""
   local model=ggml-small-q5_1.bin size="0.2 GB"
   if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then model=ggml-large-v3-q5_0.bin size="1.1 GB"; fi
@@ -338,8 +340,7 @@ main() {
   await dependencies $!
   done_ "dependencies"
 
-  # The models (pinned and sha256-checked; see apps/daemon/src/install/download.ts) and
-  # the command, again together. Anything already downloaded is skipped.
+  # The models (pinned and checked in apps/daemon/src/install/download.ts) and the command, together.
   local cli="$dir/apps/cli/mockingbird"
   rm -f "$cli"
   WORKING="models and command"
@@ -405,8 +406,7 @@ SHIM
           zdot="$(zsh -c 'printf %s "${ZDOTDIR:-$HOME}"' 2>/dev/null)" || zdot=""
           [ -n "$zdot" ] && profile="$zdot/.zshrc"
           ;;
-        # A login bash reads only the first of these that exists, so creating
-        # ~/.bash_profile would hide an existing ~/.profile.
+        # A login bash reads only the first of these, so a new ~/.bash_profile hides ~/.profile.
         bash)
           for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
             [ -e "$profile" ] && break
