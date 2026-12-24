@@ -188,9 +188,9 @@ const kindOf = (key: keyof typeof KINDS, x: Record<string, unknown>) =>
       ? "graphic"
       : "overlay");
 
-/** Where an item starts in the finished video. */
-const when = (p: Project, x: Timed) =>
-  (x.clip ? (starts(p).at.get(x.clip) ?? 0) : 0) + (x.from ?? x.at ?? 0);
+/** Where an item starts in the finished video, by where its clips do (`starts`). */
+const when = (clips: Map<string, number>, x: Timed) =>
+  (x.clip ? (clips.get(x.clip) ?? 0) : 0) + (x.from ?? x.at ?? 0);
 
 function label(x: Record<string, unknown>): string {
   if (typeof x.text === "string") return `"${x.text}"`;
@@ -201,6 +201,9 @@ function label(x: Record<string, unknown>): string {
 }
 
 function items(a: Project, b: Project, out: Change[], base?: string) {
+  // Worked out once, not for each text (#943).
+  const sa = starts(a).at;
+  const sb = starts(b).at;
   for (const key of Object.keys(KINDS) as (keyof typeof KINDS)[]) {
     const old = byId(a[key] as Timed[]);
     const now = byId(b[key] as Timed[]);
@@ -210,7 +213,7 @@ function items(a: Project, b: Project, out: Change[], base?: string) {
     };
     for (const [id, x] of now) {
       const was = old.get(id);
-      const t = when(b, x);
+      const t = when(sb, x);
       const { kind, name } = named(x);
       if (!was) {
         out.push({
@@ -252,7 +255,7 @@ function items(a: Project, b: Project, out: Change[], base?: string) {
         const shown = what.startsWith("now reads") ? named(was).name : name;
         out.push({
           text: `${shown} at ${at(t)} ${what}${was1 && what.startsWith("now goes") ? ` (was clip ${was1})` : ""}`,
-          before: shotAt(a, when(a, was)),
+          before: shotAt(a, when(sa, was)),
           after: shotAt(b, t),
           what: { noun: kind, id, verb: "changed" },
         });
@@ -260,7 +263,7 @@ function items(a: Project, b: Project, out: Change[], base?: string) {
     }
     for (const [id, x] of old) {
       if (!now.has(id)) {
-        const t = when(a, x);
+        const t = when(sa, x);
         const { kind, name } = named(x);
         out.push({
           text: `${name} removed (was at ${at(t)})`,

@@ -1,4 +1,5 @@
 import { type Migration, openDb } from "./db.ts";
+import { type SaidStore, saidStore } from "./said.ts";
 import { type UsageStore, usageMigration, usageStore } from "./usage.ts";
 
 /**
@@ -99,7 +100,9 @@ export type ThreadChange = {
   archived?: boolean;
 };
 
-export type Workspace = UsageStore & {
+type Parts = UsageStore & SaidStore;
+
+export type Workspace = Parts & {
   /** Every project, the one opened last first. Archived ones only with `all`. */
   projects(all?: boolean): WorkspaceProject[];
   /** A project by its id or its folder. */
@@ -141,8 +144,6 @@ export type Workspace = UsageStore & {
   /** A saved setting, as the JSON it was saved as. */
   setting(key: string): string | undefined;
   setSetting(key: string, value: string): void;
-  /** Whether a conversation's item or a saved setting holds `text`, in any case. No wildcards. */
-  mentions(text: string): boolean;
   close(): void;
 };
 
@@ -200,10 +201,6 @@ const fromThreadRow = (r: ThreadRow): WorkspaceThread => ({
   ...(r.side === 1 && { side: true as const }),
 });
 
-// instr, not LIKE: the text is matched as it is.
-const MENTIONS = `SELECT 1 FROM item WHERE instr(lower(json), lower(?1))
-  UNION ALL SELECT 1 FROM setting WHERE instr(lower(value), lower(?1)) LIMIT 1`;
-
 /** Opens `workspace.db`, creating it and bringing its schema up to date. */
 export function openWorkspace(path: string): Workspace {
   const db = openDb(path, MIGRATIONS);
@@ -215,6 +212,7 @@ export function openWorkspace(path: string): Workspace {
   };
   return {
     ...usageStore(db),
+    ...saidStore(db),
     projects: (all = false) =>
       db
         .query<Row, []>(
@@ -344,7 +342,6 @@ export function openWorkspace(path: string): Workspace {
         [key, value],
       );
     },
-    mentions: (text) => db.query(MENTIONS).get(text) !== null,
     close: () => db.close(),
   };
 }

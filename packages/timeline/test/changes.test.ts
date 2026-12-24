@@ -397,3 +397,28 @@ test("an older project's path from its top folder, once mended, is no change (#5
     "Clip 1 (talk.mp4) at 0:00.0 changed: file changed (talk.mp4)",
   );
 });
+
+test("where the clips start is worked out once, not for each text (#943)", () => {
+  // Counts how often the clips' lengths are read to describe two versions with `n` texts.
+  const reads = (n: number) => {
+    let count = 0;
+    const version = () => ({
+      version: 1 as const,
+      clips: Array.from({ length: 10 }, (_, i) => ({
+        ...{ id: `c${i}`, path: "a.mp4", to: 2 },
+        get from() {
+          count++;
+          return 0;
+        },
+      })),
+      texts: Array.from({ length: n }, (_, i) => ({
+        ...{ id: `t${i}`, text: `${i}`, clip: `c${i % 10}`, from: 0, to: 1 },
+      })),
+      inserts: [],
+      audio: [],
+    });
+    expect(describe(version(), version())).toEqual([]);
+    return count;
+  };
+  expect(reads(200)).toBe(reads(1));
+});
