@@ -32,7 +32,7 @@ export type Area = { x: number; y: number; w: number; h: number };
 /**
  * A clip as render hands it on: `silent` if its source has no sound, and
  * `sdr`, the filters that bring an HDR source's picture to SDR, or label an
- * SDR clip BT.709 to match in an edit with HDR in it (#252).
+ * SDR clip BT.709 to match in an edit with HDR (#252) or a grade in it, or make a BT.601 one that (#1080).
  */
 /** `at`, `frames` and `heard`: its place in the finished video, see place (#837). `piece` and `hush`: see inPieces (#567). */
 export type Shaped = Clip & {

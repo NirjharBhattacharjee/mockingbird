@@ -1,0 +1,43 @@
+/**
+ * A picture's YUV matrix against a grade's, which reads all YUV as BT.709 (#1080). HD video is
+ * BT.709 whether it's tagged or not; an older camera, a webcam, a phone's app or a JPEG can be
+ * BT.601, and says so in its tag. Log footage is left out: a camera's log has a known coding,
+ * whatever the file is tagged (docs/COLOUR.md §3).
+ */
+
+/** Whether `matrix`, as ffprobe names it, is one of BT.601's two. */
+export const is601 = (matrix = "") => matrix === "smpte170m" || matrix === "bt470bg";
+
+type Effects = { name: string; [k: string]: unknown }[] | undefined;
+
+/**
+ * What the first grade a picture meets, in its own effects and then in each of those `over` it,
+ * takes it for: "tag" for what its tag says, "log" for a camera's log. Undefined if none grades it.
+ * Only the first one decides: a grade gives BT.709, so any after it reads that.
+ */
+export function gradedAs(...stacks: Effects[]): "tag" | "log" | undefined {
+  const first = stacks.flatMap((s) => s ?? []).find((e) => e.name === "grade");
+  return first && ((first.input ?? "rec709") === "rec709" ? "tag" : "log");
+}
+
+/**
+ * A BT.601 picture made BT.709, its range as it was. With ffmpeg's usual rounding a grey came out
+ * 1 to 2 levels darker each time, and more on an Intel processor than on a Mac's. No size changes
+ * here, so `neighbor` only has each colour sample shared by its pixels as it was: as exact as
+ * bicubic, and nearly three times as fast.
+ */
+export const TO_709 =
+  "scale=out_color_matrix=bt709:flags=neighbor+accurate_rnd+full_chroma_int+full_chroma_inp";
+/** An untagged one labelled as what it's read as, its pixels left alone. */
+const LABEL = "setparams=colorspace=bt709";
+
+/**
+ * The filters a picture in an edit with a grade in it starts with, by its tag: a BT.601 one is
+ * converted when it's `graded` itself. One with no tag is only labelled. Without that, ffmpeg took
+ * it for BT.601 where it met the grade's BT.709, in a masked part or an insert over it, and turned
+ * one into the other.
+ */
+export function to709(matrix: string, graded: boolean): string | undefined {
+  if (is601(matrix)) return graded ? TO_709 : undefined;
+  return !matrix || matrix === "unknown" ? LABEL : undefined;
+}
