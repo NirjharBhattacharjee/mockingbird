@@ -128,8 +128,8 @@ describe("the user's work", () => {
       /1 font of yours: /,
       /1 LUT of yours: /,
       /1 recording: /,
-      /a speech model you added: .*ggml-my-own\.bin/,
-      /a speech model you added: .*ggml-medium\.bin/,
+      /a speech model you added: .*ggml-my-own\.bin.*Delete it by hand if you don't want it\./,
+      /a speech model you added: .*ggml-medium\.bin.*Delete it by hand if you don't want it\./,
       /not mockingbird's: .*taxes\.pdf/,
       /not mockingbird's: .*new-cache/,
     ]) {
@@ -227,8 +227,11 @@ describe("the user's work", () => {
       expect(m.there(kept)).toEqual(kept);
       expect(m.there(MODELS)).toEqual([]);
       const left = m.said().split("Left on this computer:")[1] ?? "";
-      expect(left).toMatch(/a folder that can't be read: .*logs\n/);
-      expect(left).toMatch(/recordings, in a folder that can't be read: .*recordings\n/);
+      const hand = String.raw`\. Delete it by hand if you don't want it\.\n`;
+      expect(left).toMatch(new RegExp(`a folder that can't be read: .*logs${hand}`));
+      expect(left).toMatch(
+        new RegExp(`recordings, in a folder that can't be read: .*recordings${hand}`),
+      );
     },
   );
 
