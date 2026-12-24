@@ -94,11 +94,13 @@ async function starts(path: string): Promise<Starts> {
       streams.find((s) => s.codec_type === type && !s.disposition?.attached_pic);
     const start = (type: string) => Number(first(type)?.start_time) - zero || 0;
     const [sound, kind] = [start("audio"), format?.format_name ?? ""];
-    const length = (TIMED.test(kind) && Number(format?.duration)) || undefined;
+    // Matroska's lengths are when things end, by a clock that may not start at 0.
+    const late = /matroska/.test(kind) ? zero : 0;
+    const length = (TIMED.test(kind) && Number(format?.duration) - late) || undefined;
     const lasts = Number(first("audio")?.duration);
-    // Matroska's tag is when the track ends: "00:00:07.021000000".
+    // "00:00:07.021000000", only in Matroska.
     const [h, m, s] = first("audio")?.tags?.DURATION?.split(":").map(Number) ?? [];
-    const tag = Number(h) * 3600 + Number(m) * 60 + Number(s);
+    const tag = Number(h) * 3600 + Number(m) * 60 + Number(s) - late;
     return {
       picture: start("video"),
       sound,

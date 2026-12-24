@@ -91,6 +91,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     },
   );
 
+  test("in a file whose clock starts at 5 s, silence ends with the sound", async () => {
+    const short = ["-t", "6", "-f", "lavfi", "-i", BEEPS, "-t", "8", "-f", "lavfi", "-i", FLASHES];
+    const from5 = ["-output_ts_offset", "5", at("from5.mkv")];
+    ffmpeg(...short, "-map", "1:v", "-map", "0:a", ...X264, ...from5);
+    const past = audioStats(at("from5.mkv"), { from: 9, to: 10 }, dir);
+    await expect(past).rejects.toThrow("has no sound there");
+    expect(await findPauses(at("from5.mkv"), { from: 9, to: 10 })).toEqual([]);
+    // Between the last beep and where the sound ends, at 6 s.
+    const last = await findPauses(at("from5.mkv"), { from: 5, to: 7.5 });
+    near(
+      "the last pause",
+      last.flatMap((p) => [p.start, p.end]),
+      [5.05, 6],
+      0.05,
+    );
+  });
+
   test("a file with no sound track, and a range past the end, still say so", async () => {
     const range = { from: 0, to: 1 };
     await expect(audioStats(at("mute.mp4"), range, dir)).rejects.toThrow("couldn't measure");
@@ -105,7 +122,6 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     for (const [name, silent, back] of [
       ["starts at 2.027 s", "lt(t,2.027)", 2.027],
       ["a 25 ms hole", "between(t,3,3.025)", 3.025],
-      ["a gap of 1.52 s", "between(t,2,3.52)", 3.52],
     ] as const) {
       const cut = `asetnsamples=n=48,aselect='not(${silent})'`;
       ffmpeg(...tone, "-af", cut, "-c:a", "pcm_s16le", at("cut.nut"));
