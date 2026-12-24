@@ -1,41 +1,20 @@
-name: probe-apt
+name: probe-crash
 on:
   push:
     branches: [agent/ci-steady-probe2]
 permissions:
   contents: read
 jobs:
-  broken:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
+  crash:
+    runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - id: k
+      - name: What installer.ps1 says about a crash
+        shell: pwsh
+        working-directory: apps/desktop
         run: |
-          mkdir -p "$RUNNER_TEMP/apt" && echo rubbish > "$RUNNER_TEMP/apt/ffmpeg.deb"
-          echo "key=apt-$ImageOS-$ImageVersion-$RUNNER_ARCH-ffmpeg-bad" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/save@v5
-        with: { path: "${{ runner.temp }}/apt", key: "${{ steps.k.outputs.key }}" }
-      - run: rm -r "$RUNNER_TEMP/apt"
-      - uses: ./.github/actions/apt
-        with: { packages: ffmpeg }
-      - run: ffmpeg -version | head -1
-  again:
-    needs: broken
-    strategy:
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v4
-      - name: As a later run would be, with no mirror to reach
-        run: |
-          sed -i 's/github.run_id/github.run_attempt/' .github/actions/apt/action.yml
-          for m in azure.archive archive security azure.ports ports; do echo "127.0.0.1 $m.ubuntu.com" | sudo tee -a /etc/hosts; done
-      - uses: ./.github/actions/apt
-        with: { packages: ffmpeg unzip }
-      - run: ffmpeg -version | head -1
+          mkdir out | Out-Null; New-Item out/mockingbird-x.exe | Out-Null
+          $text = Get-Content test/installer.ps1 -Raw
+          . ([scriptblock]::Create($text.Substring(0, $text.IndexOf('Write-Host "== silent install"'))))
+          try { Run (Get-Command python).Source '-c "import faulthandler; faulthandler._read_null()"'; exit 1 } catch { Write-Host "threw: $_" }
