@@ -1,5 +1,7 @@
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { basename, join } from "node:path";
 import type { PageFont } from "@mockingbird/motion";
+import { lengthOf } from "@mockingbird/timeline";
 import { mockingbirdHome } from "../runtime.ts";
 import { CLIPS_PER_PASS } from "./batch.ts";
 import { frameAt } from "./camera.ts";
@@ -7,13 +9,30 @@ import type { Placed } from "./place.ts";
 import { codeHash, ENGINE_CODE, fontStamps } from "./stamp.ts";
 import type { Shaped } from "./types.ts";
 
-/** How long a segment runs before the cache may start another (#165). */
-const SEGMENT_SECONDS = 10;
+/** How long a segment runs, in seconds, before a clip that marks an end may end it, and before any clip does (#165, #890). */
+const SEGMENT_SECONDS = { least: 6, most: 20 };
+
+/** A clip that plays this many seconds or more always marks an end; a shorter one does by chance, the likelier the longer it is. */
+const MARK_SECONDS = 7;
+
+/**
+ * Whether a segment may end after `clip`, told from the clip alone (#890):
+ * its source, its stretch and its settings, never its place. So the segments
+ * after a clip that's taken out end where they did before. The source goes by
+ * its name, so a project moved to another folder is cut the same.
+ */
+// ponytail: the same stretch of one file many times over all marks or none does; then segments end by length alone, as before #890.
+function marks({ at, frames, heard, held, hush, piece, sdr, path, ...own }: Shaped & Placed) {
+  const said = JSON.stringify([basename(path ?? ""), own]);
+  const share = createHash("sha256").update(said).digest().readUInt32BE() / 2 ** 32;
+  return share * MARK_SECONDS < lengthOf(own);
+}
 
 /**
  * Where a project's render is cut into cached segments (#165): runs of
- * clips, as [first, end) indexes. A segment ends at a clip edge once it's
- * SEGMENT_SECONDS long or CLIPS_PER_PASS clips, but never where a transition
+ * clips, as [first, end) indexes. A segment ends after a clip that `marks` an
+ * end once it's SEGMENT_SECONDS.least long, and at any clip edge once it's
+ * SEGMENT_SECONDS.most long or CLIPS_PER_PASS clips, but never where a transition
  * joins two clips or an insert plays across the edge: the insert, a video,
  * would start over. Captions and texts are still pictures, so each segment
  * draws its part of one that crosses. The clips are placed (see `place`), and
@@ -29,8 +48,12 @@ export function segments(
   for (let i = 1; i < clips.length; i++) {
     const next = clips[i] as Shaped & Placed;
     const cut = next.at;
+    const last = clips[i - 1] as Shaped & Placed;
+    const seconds = (cut - (clips[first] as Placed).at) / fps;
     const long =
-      (cut - (clips[first] as Placed).at) / fps >= SEGMENT_SECONDS || i - first >= CLIPS_PER_PASS;
+      seconds >= SEGMENT_SECONDS.most ||
+      i - first >= CLIPS_PER_PASS ||
+      (seconds >= SEGMENT_SECONDS.least && marks(last));
     // A J or L cut moves the sound's edge off the picture's, and concat would
     // start the next file's sound after this one's: keep that edge inside a segment.
     const moved = next.heard.from !== cut;
@@ -39,7 +62,7 @@ export function segments(
       moved ||
       inserts.some((s) => frameAt(s.from, fps) < cut && frameAt(s.to, fps) > cut);
     // Each piece of a clip (#567) is a segment of its own, so a trim re-renders one.
-    const piece = next.piece && clips[i - 1]?.piece;
+    const piece = next.piece && last.piece;
     if ((long || piece) && !crossed) {
       runs.push([first, i]);
       first = i;
