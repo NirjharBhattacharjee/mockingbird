@@ -51,9 +51,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab (integrati
     server?.stop(true);
   });
 
+  // The page before is closed, so a save it still has pending can't write over the next one's.
+  let last: Page | undefined;
   /** The fake's second thread, with the dock open on Review at its default height, or shut with Review picked in the side panel. */
   const open = async (dock = true): Promise<Page> => {
+    await last?.close();
     const page = await chrome.open("about:blank");
+    last = page;
     await page.view({ width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);
