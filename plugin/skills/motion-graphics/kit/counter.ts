@@ -75,10 +75,22 @@ export function counting({ ctx, t, W, H, u, T, font, layer, fade }: Core) {
       g.addColorStop(1, alpha(T.accent, 1));
       c2.fillStyle = g;
       for (const { s, x } of pieces) if (s) c2.fillText(s, x - width / 2, 0);
+      // Only the part with the number on it: Chrome blurs all of what it lays down with a glow, and
+      // the whole frame took six times as long. Room is left for tall letters and slanted ends.
+      const { a: ma, b: mb, c: mc, d: md, e, f } = ctx.getTransform();
+      const [hw, hh] = [width / 2 + size * u * 0.25, size * u];
+      const [ex, ey] = [
+        Math.abs(ma) * hw + Math.abs(mc) * hh,
+        Math.abs(mb) * hw + Math.abs(md) * hh,
+      ];
+      const [left, top] = [Math.max(0, Math.floor(e - ex)), Math.max(0, Math.floor(f - ey))];
+      const w = Math.min(W, Math.ceil(e + ex)) - left;
+      const h = Math.min(H, Math.ceil(f + ey)) - top;
+      if (w <= 0 || h <= 0) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.shadowColor = alpha(T.accent, 0.55);
       ctx.shadowBlur = 50 * u;
-      ctx.drawImage(c, 0, 0);
+      ctx.drawImage(c, left, top, w, h, left, top, w, h);
     });
   }
 

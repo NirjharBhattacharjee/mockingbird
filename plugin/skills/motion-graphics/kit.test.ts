@@ -318,6 +318,30 @@ test.each([1, -1])("wipe sweeps in from one side and out of the other (dir %i)",
     expect(bands(t).some(([a, b]) => a <= -reach && b >= reach)).toBe(true);
 });
 
+test.each([1, -1])("wipe is seen crossing at 24 frames a second (dir %i)", (dir) => {
+  const reach = (1920 * Math.cos(0.35) + 1080 * Math.sin(0.35)) / 2;
+  /** How much of the frame's length along the path is covered, 0 to 1. */
+  const covered = (t: number) => {
+    const bands = drawn(t, (k) => k.wipe(1, 0.7, dir), "fillRect").map(({ args: [x, , w] }) => [
+      Math.max(x, -reach),
+      Math.min(x + w, reach),
+    ]) as [number, number][];
+    let [sum, end] = [0, -reach];
+    for (const [a, b] of bands.filter(([a, b]) => b > a).sort(([a], [b]) => a - b)) {
+      sum += Math.max(0, b - Math.max(a, end));
+      end = Math.max(end, b);
+    }
+    return sum / (2 * reach);
+  };
+  const partly = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => covered((from + i) / 24)).filter(
+      (c) => c > 0.02 && c < 0.98,
+    ).length;
+  expect(partly(15, 24)).toBeGreaterThanOrEqual(2);
+  expect(partly(24, 33)).toBeGreaterThanOrEqual(2);
+  expect(covered(1)).toBe(1);
+});
+
 test("a counter's digits keep their places as it counts, under one glow", () => {
   // The number is drawn on a scratch canvas, then laid down in one piece.
   const scratch = recorder();
@@ -334,6 +358,9 @@ test("a counter's digits keep their places as it counts, under one glow", () => 
         "drawImage",
       );
       expect(laid.map((c) => c.shadow > 0)).toEqual([true]);
+      // Only the number's part of it, since all that's laid down is blurred for the glow.
+      const [, , , w, h] = laid[0]?.args ?? [];
+      expect(w * h).toBeLessThan((1920 * 1080) / 4);
       return scratch.calls
         .filter((c) => c.name === "fillText")
         .map((c) => [c.args[0], c.args[1]] as [string, number]);
