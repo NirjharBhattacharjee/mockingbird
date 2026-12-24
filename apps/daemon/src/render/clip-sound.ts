@@ -17,10 +17,11 @@ const STEADIED = (() => {
 })();
 
 /**
- * How a clip's sound runs on past its end: 19 dB down a third of the way in, so
- * the start of a word that was cut out isn't made out, and never over 20, so room tone doesn't stop.
+ * How a clip's sound runs on past its end: 18 dB down in 2 ms, so the start of a word that was cut
+ * out isn't made out, and 20 from FADE seconds on, never more, so room tone doesn't stop.
  */
 const FADED = "curve=exp:silence=0.1";
+const FADE = 0.006;
 
 /**
  * Clip `i`'s sound as the render hears it, from input `i`: its own stretch
@@ -44,7 +45,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const by = clip.speed ?? 1;
   const faded = past
-    ? `,afade=t=out:st=${num((heard.to - heard.from) / by)}:d=${num(past / by)}:${FADED}`
+    ? `,afade=t=out:st=${num((heard.to - heard.from) / by)}:d=${num(Math.min(past / by, FADE))}:${FADED}`
     : "";
   const fx = effectFilters(clip.effects, ctx).audio;
   return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${faded}${fx ? `,${fx}` : ""}`;

@@ -120,13 +120,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("sound at J and L cuts (in
       const speech = reader(out)(0.1, 0.4);
       const word = reader(out, "highpass=f=2500,highpass=f=2500");
       for (const { from, to } of runs.filter((r) => r.to - r.from > 0.01)) {
-        const third = (to - from) / 3;
-        // The first of it comes through for a few ms, then it's 20 dB down.
-        const [all, rest] = [word(from, to), word(from + third, to)].map((v) => speech - v);
-        expect([way, from, (all as number) > 12]).toEqual([way, from, true]);
+        // The first of it comes through for a ms or two, then it's 20 dB down.
+        const [all, rest] = [word(from, to), word(from + 0.006, to)].map((v) => speech - v);
+        expect([way, from, (all as number) > 14]).toEqual([way, from, true]);
         // On a shorter one AAC smears the sound after the cut over it.
         if (to - from > 0.018)
-          expect([way, from, (rest as number) > 15]).toEqual([way, from, true]);
+          expect([way, from, (rest as number) > 18]).toEqual([way, from, true]);
       }
     }
   }, 120_000);

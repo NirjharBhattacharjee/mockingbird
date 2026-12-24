@@ -121,11 +121,14 @@ more than half a frame apart. The clip before it then gains or loses the
 difference: up to a frame and a half, too much or too little for its sound. Too much is
 cut off. Where there's too little, silence just before a word can be heard as a hole in the
 room tone, so there the sound runs on past its end, by exactly what's missing (`past`), and
-fades: 19 dB down a third of the way in, and never over 20. So the room tone goes on, quieter,
+fades: 18 dB down in 2 ms, and never over 20. So the room tone goes on, quieter,
 and a word that was cut out right after the clip stays far under the speech: measured with a
-tone as loud as the speech, it came out 13 to 20 dB under it. On a 60-clip edit at 25 frames a
-second over room tone at -42 dB, the longest hole at a J or L cut went from 38 ms (19 when each
-sound was placed by itself) to none. Where the file has no more sound, it's silent. A draft's
+tone as loud as the speech, it came out 16 to 24 dB under it, and 14 or more in the first 6 ms. On a
+60-clip edit at 25 frames a second over room tone at -42 dB, the longest hole at a J or L cut went
+from 38 ms (19 when each sound was placed by itself) to none. A slowed clip keeps a short one, since
+`atempo` drops the end of what it's given: 27 ms at half speed. A clip that starts with a J or L cut can be up to half a
+frame short at its other end too. At an ordinary cut it runs on by that and no more, since a word may
+have been cut out there. Where the file has no more sound, it's silent. A draft's
 proxy of a clip with a J or L cut goes on for 0.1 s past its sound, to have it.
 
 Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:

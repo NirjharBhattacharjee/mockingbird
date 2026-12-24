@@ -211,7 +211,7 @@ const led = (clips: Shaped[]) => {
 };
 
 test("the sound before a J or L cut runs on by just what its place is short of (#1089)", () => {
-  let most = 0;
+  let longest = 0;
   for (const fps of RATES) {
     const cut = place(led(random(400, 11, 1, 5)), fps);
     for (const [i, c] of cut.entries()) {
@@ -219,14 +219,55 @@ test("the sound before a J or L cut runs on by just what its place is short of (
       const own = c.sound ?? c;
       const short = (c.heard.to - c.heard.from) / fps - (own.to - own.from);
       const moved = next?.sound && next.sound.from !== next.from;
-      if (moved && short > 1e-6) expect(c.past).toBeCloseTo(short, 5);
+      // At an ordinary cut, only by what the start of its own sound was rounded sooner.
+      const sooner = c.sound && next ? (c.at - c.heard.from) / fps - (c.from - c.sound.from) : 0;
+      const most = i && !moved ? Math.min(short, sooner) : short;
+      if ((moved || sooner) && most > 1e-6) expect(c.past).toBeCloseTo(most, 5);
       else expect(c.past).toBeUndefined();
-      most = Math.max(most, (c.past ?? 0) * fps);
+      longest = Math.max(longest, (c.past ?? 0) * fps);
     }
   }
-  expect(most).toBeGreaterThan(1);
+  expect(longest).toBeGreaterThan(1);
   // A proxy goes on for 0.1 s past the sound's end: more than this at any rate from 15 a second.
-  expect(most).toBeLessThan(1.5);
+  expect(longest).toBeLessThan(1.5);
+});
+
+test("no cut beside a J or L cut has a longer hole than with each edge rounded by itself (#1089)", () => {
+  for (const fps of RATES) {
+    /** Milliseconds of silence before each cut: here, and as it was before the cuts had fixed points. */
+    const holes = { ordinary: [[], []], moved: [[], []] } as Record<string, [number[], number[]]>;
+    for (let seed = 1; seed < 100; seed++) {
+      const clips = led(random(60, seed, 1, 5));
+      // Every other J or L cut an ordinary one, so there are clips with one of each kind.
+      for (let i = 4; i < clips.length; i += 4) {
+        const [a, b] = [clips[i - 1] as Shaped, clips[i] as Shaped];
+        a.sound = { from: a.sound?.from ?? a.from, to: a.to };
+        b.sound = { from: b.from, to: b.sound?.to ?? b.to };
+      }
+      const { starts } = timeline(clips);
+      for (const [i, c] of place(clips, fps).entries()) {
+        const next = clips[i + 1];
+        if (!i || !c.sound || !next) continue;
+        const { from, to } = c.sound;
+        const edge = (t: number) => frameAt((starts[i] as number) + t - c.from, fps);
+        const hole = (frames: number, past = 0) =>
+          Math.max(0, frames / fps - (to - from) - past) * 1000;
+        const moved = next.sound && next.sound.from !== next.from;
+        // With neither, it's an ordinary clip.
+        if (!moved && from === c.from) continue;
+        const [now, before] = holes[moved ? "moved" : "ordinary"] as [number[], number[]];
+        now.push(hole(c.heard.to - c.heard.from, c.past));
+        before.push(hole(edge(to) - edge(from)));
+      }
+    }
+    for (const [kind, [now, before]] of Object.entries(holes)) {
+      expect(now.length).toBeGreaterThan(1000);
+      const over = (all: number[], least: number) => all.filter((h) => h > least).length;
+      expect([kind, fps, Math.max(...now) <= Math.max(...before) + 0.5]).toEqual([kind, fps, true]);
+      for (const least of [5, 20])
+        expect([kind, fps, over(now, least) <= over(before, least)]).toEqual([kind, fps, true]);
+    }
+  }
 });
 
 test("a J or L cut's sound stays within half a frame of its own picture (#1089)", () => {
