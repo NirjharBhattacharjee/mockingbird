@@ -5,10 +5,10 @@
  * bytes), the stretch, the frame rate and the model, so a second render reuses it.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { matteSize, SubjectMatte } from "@mockingbird/matte";
-import { spawn } from "@mockingbird/motion/children";
+import { removeFile, spawn } from "@mockingbird/motion/children";
 import { hit } from "../install/cache.ts";
 import { MODNET_FILE } from "../install/download.ts";
 import type { Effect } from "./catalog.ts";
@@ -142,9 +142,12 @@ export async function subjectMask(
     renameSync(part, file);
     progress?.(1);
   } catch (error) {
-    decode.kill();
-    encode.kill();
-    rmSync(part, { force: true });
+    // SIGKILL: an ffmpeg blocked on a pipe doesn't act on SIGTERM.
+    decode.kill("SIGKILL");
+    encode.kill("SIGKILL");
+    // Windows won't remove a file a program still has open (#1093).
+    await Promise.all([decode.exited, encode.exited]);
+    await removeFile(part);
     throw error;
   }
   const s = (performance.now() - started) / 1000;

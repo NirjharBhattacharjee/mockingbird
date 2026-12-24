@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { batches, CLIPS_PER_PASS, inBatches } from "../src/render/batch.ts";
+import { batches, CLIPS_PER_PASS, inBatches, together } from "../src/render/batch.ts";
 
 test("inBatches runs at most n at once, each item once with its index (#328)", async () => {
   let running = 0;
@@ -49,15 +49,34 @@ test("a batch never ends where a transition joins two clips (#740)", () => {
   ]);
 });
 
-test("only more clips in a row than one pass opens, all joined, are refused (#740)", () => {
+test("more clips in a row than one pass opens, all joined, are one batch (#740, #901)", () => {
   expect(batches(cut(N + 1, (i) => i > 1))).toEqual([
     [0, 1],
     [1, N + 1],
   ]);
-  expect(() => batches(cut(N + 1, (i) => i > 0))).toThrow(
-    `Clips 1 to ${N + 1} are all joined by transitions, ${N + 1} in a row`,
-  );
-  expect(() => batches(cut(N + 30, (i) => i > 5 && i !== N + 20))).toThrow(
-    `Clips 6 to ${N + 20} are all joined by transitions, ${N + 15} in a row`,
-  );
+  expect(batches(cut(N + 1, (i) => i > 0))).toEqual([[0, N + 1]]);
+  expect(batches(cut(N + 30, (i) => i > 5 && i !== N + 20))).toEqual([
+    [0, 5],
+    [5, N + 20],
+    [N + 20, N + 30],
+  ]);
+});
+
+test("that many in one pass are refused by name only when the computer hasn't the room (#901)", async () => {
+  const fails = (said: string) => async () => {
+    throw new Error(`ffmpeg couldn't render clips 6-120 of a.mp4: ${said}`);
+  };
+  for (const said of [
+    "Error while opening decoder: Resource temporarily unavailable",
+    "Error opening input: Too many open files",
+    "Error reinitializing filters! Cannot allocate memory",
+    "it was stopped (SIGKILL)",
+  ]) {
+    await expect(together(5, N + 20, fails(said))).rejects.toThrow(
+      `Clips 6 to ${N + 20} are all joined by transitions, ${N + 15} in a row, and this computer hasn't the memory or open files to render that many at once. Take the transition off at least one of them.`,
+    );
+    // The same from a pass that isn't too long, or anything else wrong, is ffmpeg's to say.
+    await expect(together(0, N, fails(said))).rejects.toThrow("ffmpeg couldn't render");
+  }
+  await expect(together(5, N + 20, fails("No space left on device"))).rejects.toThrow("No space");
 });

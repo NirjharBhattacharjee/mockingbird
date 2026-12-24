@@ -29,7 +29,7 @@ the same step.
 It never overwrites a file.
 
 Each input costs a decoder, about 23 MB at 1080p, so one pass opens at most
-100 clips (`CLIPS_PER_PASS`). More are cut and joined in batches of up to
+100 clips (`CLIPS_PER_PASS`), unless transitions join more than that in a row. More are cut and joined in batches of up to
 100, encoded near-lossless (x264 CRF 10, PCM sound), joined with the concat
 demuxer, and then given the overlays, sound and loudness in one last pass.
 A batch never ends at a transition, which needs both its clips in one ffmpeg.
@@ -125,10 +125,34 @@ every kind of render, and 42 of 69 in a project's draft through a proxy; none
 are after. A 100-clip draft of a 2-minute
 1080p one took 49.4 s, against 49.2 s before (median of four).
 
+A stretch under one layer (a grade, a logo) can't be cut into segments. With
+more than 100 clips under it, that stretch alone is joined in batches, then
+given the layer as one clip and kept as one segment (#901). The clips before
+and after it are cut and kept as ever, and nothing is drawn again in a draft
+with nothing changed. In one ffmpeg, 300 clips of 0.2 s from a 1080p source
+under a layer peaked at 3,530 MB and 500 failed to open. In batches 300 peaked
+at 1,701 MB, 500 with an adjustment layer at 1,817 MB and 500 with a logo at
+1,855 MB. Batches cost time: the 300 took 106.8 s against 58.4 s, one run each
+on a busy Mac. Any change under the layer draws the whole stretch again.
+
+Where a stretch is too long only because a long clip in it is in 10 s pieces,
+its pieces are joined again there, each being an input. That clip's pieces
+past the layer, and every other clip's, stay as they are.
+
+More than 100 clips in a row all joined by transitions can't be parted, so
+they're rendered in one ffmpeg, over the limit. Only if that fails for want of
+memory, threads or open files is the edit refused, naming the clips. About 450
+is where it was seen to fail.
+
 **Segment cache (#165).** A project's render (`segmented` in `render/segmented.ts`) is
-cut into segments of whole clips: one ends at the first clip edge once it's
-10 s long or holds `CLIPS_PER_PASS` clips, but never where a transition
-joins two clips or an insert plays across the edge (`segments`). Each
+cut into segments of whole clips. Once a segment is 6 s long it ends after the
+first clip that marks an end, and at 20 s or `CLIPS_PER_PASS` clips it ends at
+the next clip edge, but never where a transition joins two clips, a J or L cut
+moves the sound's edge, or an insert or adjustment layer plays across it
+(`segments`). Before a stretch with no such edge that would take it past 100
+clips, it ends at the last edge it can. A clip marks an end by a hash of its file's name, its stretch and its settings, never its
+place: always if it plays 7 s or more, and the less often the shorter it is.
+So the segments after a clip that's taken out end where they did before (#890, measured below). Each
 segment is rendered on its own with its part of the captions and texts over
 it, in x264 CRF 18 with float sound, and kept as `<key>.mkv` in
 `~/.mockingbird/cache/segments/`. Its sound has its own clips'
@@ -166,7 +190,34 @@ of 1080p60) and four texts:
 | Again, nothing changed (28 of 28 reused) | 11.3 s |
 | One text changed (26 of 28 reused) | 16.4 s |
 
-Against today's render of the changed project, compared frame by frame,
+Ending segments by their length alone, at 10 s, moved every end after a clip that was taken
+out (#890). Drafts of 60 clips of 1.5 s from a 1080p source, on a busy M3:
+
+| Draft | By length | By the clips' marks |
+|---|---|---|
+| First | 0 of 9 reused | 0 of 9 |
+| Unchanged | 9 of 9 | 9 of 9 |
+| Clip 5 taken out | 0 of 9, 25.3 s | 7 of 8, 5.0 s |
+| Clip 30 trimmed by 0.2 s | 8 of 9 | 8 of 9 |
+| Last clip taken out | 8 of 9 | 8 of 9 |
+
+And simulated, 200 edits of 300 clips each with one of the first 15 taken out,
+segments drawn again, mean and 90th percentile:
+
+| Clip lengths | By length | By the clips' marks |
+|---|---|---|
+| 1.5 s | 42.5, 43 of 43 | 1.3, 2 of 41 |
+| 1 to 2 s | 18.3, 42 of 42 | 1.3, 2 of 39 |
+| 0.3 to 1 s | 9.9, 19 of 19 | 1.1, 2 of 17 |
+| 2 to 6 s | 7.9, 17 of 99 | 1.5, 3 of 107 |
+| 3 to 20 s | 0.7, 2 of 209 | 0.3, 1 of 251 |
+
+Those clips last whole frames. Cuts to the millisecond, as word edges give, still redraw
+most of what follows a clip that's taken out (31 of 40 at 1 to 2 s, 36 of 42 by
+length): the later cuts round to other frames (#837), so those segments do
+have different pictures. Trimming a clip by whole frames redraws 1.0 to 1.4 of them.
+
+For the text change above, against today's render of the changed project, compared frame by frame,
 every frame matches at 44 dB PSNR or better except one at 31 dB; both have
 23,311 frames, the text appears and goes on the same frames, and loudness is
 −14.4 against −14.3 LUFS. The cache took 214 MB for this edit, most of it
