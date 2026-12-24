@@ -235,7 +235,13 @@ export function runs(ctx: Context) {
         finished = r;
       });
       const t: Turn = { n, texts: new Map(), tools: new Map(), questions: new Map(), over };
-      l.turn = t;
+      // Saved before the thread is busy: a save that fails leaves it free (#923), and the message
+      // last, so what's left of one isn't a message no agent got. Nothing here waits, so of two
+      // sends at once only one gets past the check above.
+      if (n === 1 && UNNAMED.test(row.title)) {
+        ws.changeThread(row.id, { title: titleOf(turn.text) || row.title });
+      }
+      ws.touchThread(row.id);
       put(row.id, {
         id: `${n}/user`,
         at: Date.now(),
@@ -243,10 +249,7 @@ export function runs(ctx: Context) {
         text: turn.text,
         ...(turn.files?.length && { files: turn.files }),
       });
-      if (n === 1 && UNNAMED.test(row.title)) {
-        ws.changeThread(row.id, { title: titleOf(turn.text) || row.title });
-      }
-      ws.touchThread(row.id);
+      l.turn = t;
       ctx.changed();
       play(row, l, t, turn)
         .catch((error) => console.error(`mockingbird: a turn's end wasn't saved: ${error}`))

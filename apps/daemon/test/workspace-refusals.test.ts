@@ -65,6 +65,60 @@ test("a version older than the latest 200 can be gone back to, and one of anothe
   );
 });
 
+test("a message that can't be saved leaves the thread free, and the next one is sent (#923)", async () => {
+  const home = temp();
+  const ws = workspaceDb(home);
+  ws.addThread({
+    id: "t",
+    projectId: "p",
+    name: "t",
+    dir: home,
+    title: "New thread 1",
+    agent: "scripted",
+  });
+  const r = runs({
+    ws,
+    agents: [scripted()],
+    servers: {},
+    publish: () => {},
+    changed: () => {},
+    tell: () => {},
+    heard: () => {},
+  });
+  const row = ws.thread("t");
+  if (!row) throw new Error("no thread");
+  // Each of the three writes a send makes, failing as SQLite does on a full disk.
+  for (const write of ["changeThread", "touchThread", "putItem"] as const) {
+    const full = spyOn(ws, write).mockImplementation(() => {
+      throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
+    });
+    expect(() => r.send(row, { text: "go" })).toThrow("full");
+    full.mockRestore();
+    expect(r.running("t")).toBe(false);
+    expect(ws.items("t")).toEqual([]);
+  }
+  r.send(row, { text: "go" });
+  // Two at the same moment still can't both start.
+  expect(() => r.send(row, { text: "again" })).toThrow("still working");
+  while (r.running("t")) await Bun.sleep(5);
+  expect((ws.items("t") as Item[]).filter((i) => i.kind === "user").length).toBe(1);
+  ws.close();
+});
+
+test("a locked workspace.db is said in plain words, and the next message is sent (#923)", async () => {
+  const { call, home, thread } = await setup();
+  const db = new Database(join(home, "workspace.db"));
+  db.run("BEGIN IMMEDIATE");
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const no = await call(`/api/threads/${thread}/send`, { text: "go" });
+  logged.mockRestore();
+  db.run("ROLLBACK");
+  db.close();
+  expect(no.status).toBe(400);
+  expect(no.json.error).toStartWith("Something went wrong on this computer");
+  expect((await call(`/api/threads/${thread}/send`, { text: "go" })).status).toBe(200);
+}, 20_000);
+
 test("a refusal is said whole, whatever name it quotes (#958)", async () => {
   const { call } = await setup();
   for (const name of ["Git course", "Merge", "Film two"]) {
