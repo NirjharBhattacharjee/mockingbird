@@ -19,7 +19,8 @@ $ProgressPreference = "SilentlyContinue" # Invoke-WebRequest is many times slowe
 
 function Fail($message) {
   Write-Host "`nerror: $message" -ForegroundColor Red
-  exit 1
+  # Not `exit`: under `irm | iex` that ends the session, and the window with the message (#876).
+  throw $message
 }
 function Done($message) { Write-Host "    $([char]0x2713) $message" -ForegroundColor Green }
 # A native command's failure doesn't stop a script by itself.
@@ -56,7 +57,7 @@ $bunVersion = "1.4.2"
 $bunDir = Join-Path $mbHome "bin\bun-$bunVersion"
 $bun = (Get-Command bun -ErrorAction SilentlyContinue).Source
 # bun.lock needs Bun 1.4 to be read (#856): an older one counts as none.
-if ($bun -and (& $bun --version) -match '^(0|1\.[0-3])\.') { $bun = $null }
+if ($bun -and "$(& $bun --version)" -match '^$|^(0|1\.[0-3])\.') { $bun = $null }
 if (-not $bun) {
   $bun = Join-Path $bunDir "bun.exe"
   if (-not (Test-Path $bun)) {
@@ -168,7 +169,9 @@ if (-not (Test-Path $cli) -and (Get-Command go -ErrorAction SilentlyContinue)) {
 # `mockingbird` on the PATH: a shim in ~\.mockingbird\bin that puts Bun on
 # the PATH and runs the command, or the TypeScript CLI without one.
 $binDir = Join-Path $mbHome "bin"
-$run = if (Test-Path $cli) { "`"$cli`" %*" } else { "`"$bun`" `"$dir\apps\daemon\src\cli.ts`" %*" }
+# A % in a path would be read as a variable's, so it's doubled.
+function Bat($path) { "$path".Replace("%", "%%") }
+$run = if (Test-Path $cli) { "`"$(Bat $cli)`" %*" } else { "`"$(Bat $bun)`" `"$(Bat $dir)\apps\daemon\src\cli.ts`" %*" }
 # cmd.exe reads a batch file in the console's code page, so a letter outside
 # it (a user name in another script) breaks a path written out, and a chcp
 # inside the file makes cmd misread the lines after it. So paths are written
@@ -179,9 +182,9 @@ $shim = @"
 @echo off
 rem Written by scripts\install.ps1. Run it again after moving the clone.
 if not defined MOCKINGBIRD_HOME for %%i in ("%~dp0..") do set "MOCKINGBIRD_HOME=%%~fi"
-set "PATH=$(Split-Path -Parent $bun);%PATH%"
+set "PATH=$(Bat (Split-Path -Parent $bun));%PATH%"
 $run
-"@.Replace("$binDir\", "%~dp0").Replace("$HOME\", "%USERPROFILE%\")
+"@.Replace("$(Bat $binDir)\", "%~dp0").Replace("$(Bat $HOME)\", "%USERPROFILE%\")
 [IO.File]::WriteAllText((Join-Path $binDir "mockingbird.cmd"), $shim, (New-Object Text.UTF8Encoding $false))
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not (($userPath -split ";") -contains $binDir)) {

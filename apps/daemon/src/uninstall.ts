@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -8,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { retireDictation } from "./retire.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { UsageError } from "./transcribe.ts";
@@ -62,6 +63,23 @@ export function clonePristine(dir: string, git: UninstallDeps["git"]): boolean {
   );
 }
 
+/**
+ * Whether `mb` is the folder `~/.mockingbird` is, and so mockingbird's alone. Any other home can
+ * be a drive or a folder with the user's own files in it (#875), so when in doubt it isn't. A
+ * link at `~/.mockingbird` counts only by its own name, which removes the link and no more.
+ */
+function usualHome(mb: string, home: string): boolean {
+  const usual = join(home, ".mockingbird");
+  if (resolve(mb) === usual) return true;
+  try {
+    return (
+      !lstatSync(usual).isSymbolicLink() && realpathSync.native(mb) === realpathSync.native(usual)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** `path`, or the first of `stem-2.txt`, `stem-3.txt`… that doesn't exist yet. */
 function freshName(path: string): string {
   let n = 1;
@@ -72,7 +90,7 @@ function freshName(path: string): string {
 
 /**
  * `mockingbird uninstall` (#55): everything an install put on this Mac, after
- * one question. The user's dictionary gets its own question, and the Homebrew
+ * one question, except a home of the user's own, which is left as it is. The user's dictionary gets its own question, and the Homebrew
  * tools are never removed. Anything that can lose the user's data stops it before anything is
  * deleted; after that, each removal is tried on its own and failures are
  * reported at the end. The code goes last: it's what's running this.
@@ -83,13 +101,16 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const { log, root, mockingbirdHome: mb } = deps;
   const ask = (q: string, fallback: boolean) => (yes ? fallback : deps.ask(q, fallback));
 
+  const usual = usualHome(mb, home);
+
   // Read the user's words first: if they can't be read, nothing is touched.
   let words: string[];
   // Reading also moves a dictionary.txt not yet imported into data.db.
   try {
-    words = readDictionary(mb).map(formatEntry);
+    // A home that stays keeps its words, and reading could rewrite a dictionary.txt there.
+    words = usual ? readDictionary(mb).map(formatEntry) : [];
     // Still there means its import failed, and its words aren't in `words`.
-    if (existsSync(join(mb, "dictionary.txt")))
+    if (usual && existsSync(join(mb, "dictionary.txt")))
       throw new Error("dictionary.txt couldn't be imported");
   } catch (error) {
     log(`Couldn't read your dictionary in ${mb}, so nothing was removed: ${error}`);
@@ -109,13 +130,14 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const removeCode =
     !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
 
-  const items: [string, string][] = [["models and your dictionary", mb]];
+  const items: [string, string][] = usual ? [["models and your dictionary", mb]] : [];
   // Recordings (#89), from the dictation-era recorder, are kept unless the
   // user says otherwise, asked below.
   const recordings = join(mb, "recordings");
-  const recorded = existsSync(recordings)
-    ? readdirSync(recordings).filter((n) => /\.m4a(\.part)?$/.test(n)).length
-    : 0;
+  const recorded =
+    usual && existsSync(recordings)
+      ? readdirSync(recordings).filter((n) => /\.m4a(\.part)?$/.test(n)).length
+      : 0;
   if (recorded) items.push([`${recorded} recordings, which you'll be asked about`, recordings]);
   if (removeCode) items.push(["the code", root]);
   if (ownShim) items.push(["the mockingbird command", shim]);
@@ -180,7 +202,9 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     if (dataSafe) log(`Your recordings are in ${kept}.`);
   }
   // A copy that couldn't be written means the originals stay.
-  const mbGone = dataSafe && attempt(mb, () => rmSync(mb, { recursive: true, force: true }));
+  const mbGone =
+    dataSafe &&
+    (!usual || attempt(mb, () => rmSync(resolve(mb), { recursive: true, force: true })));
   if (!dataSafe) {
     failed.push(`${mb} was kept, since your words or recordings couldn't be copied out of it`);
   }
@@ -200,6 +224,13 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
       "in each and click −.",
   ];
+  if (!usual && existsSync(mb)) {
+    const size = deps.sizeOf(mb);
+    kept.push(
+      `${mb}${size ? ` (${size})` : ""} was left as it is; the models and caches in it can be ` +
+        "deleted by hand.",
+    );
+  }
   if (isHomebrew(root)) {
     kept.push("The code and the command came from Homebrew: `brew uninstall mockingbird`.");
   } else if (!removeCode || !mbGone) {
