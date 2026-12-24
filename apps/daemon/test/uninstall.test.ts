@@ -175,6 +175,35 @@ describe("uninstall", () => {
   });
 });
 
+/** Runs `cli.ts uninstall` with every folder it reads in `m`, and nothing on the PATH. */
+function command(m: ReturnType<typeof installed>, args: string[]) {
+  for (const p of [m.home, m.mb, m.clone]) expect(p.startsWith(tmpdir())).toBe(true);
+  const r = Bun.spawnSync(
+    [process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), "uninstall", ...args],
+    {
+      env: {
+        PATH: mkdtempSync(join(tmpdir(), "mockingbird-path-")),
+        SystemRoot: process.env.SystemRoot ?? "",
+        HOME: m.home,
+        USERPROFILE: m.home,
+        MOCKINGBIRD_HOME: m.mb,
+        MOCKINGBIRD_DIR: m.clone,
+        MOCKINGBIRD_ROOT: m.clone,
+      },
+      stdin: "ignore",
+    },
+  );
+  return { code: r.exitCode, said: r.stderr.toString() };
+}
+
+test("runs without zsh, and with no terminal removes nothing (#877)", () => {
+  const m = installed();
+  const r = command(m, []);
+  expect(r.said).toContain("Nothing was removed.");
+  expect(r.code).toBe(0);
+  expect(existsSync(join(m.mb, "data.db"))).toBe(true);
+}, 30_000);
+
 describe("clonePristine", () => {
   const fresh = () => cloneAt(join(mkdtempSync(join(tmpdir(), "mockingbird-clone-")), "c"));
 

@@ -260,9 +260,14 @@ export function uninstallCommand(args: string[]): Promise<number> {
   if (args.some((a) => a !== "--yes")) {
     throw new UsageError("`mockingbird uninstall` takes only --yes");
   }
+  // Undefined for a program that isn't here too: spawnSync throws then, and Linux and Windows have no zsh (#877).
   const out = (argv: string[]) => {
-    const r = Bun.spawnSync(argv, { stderr: "ignore" });
-    return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+    try {
+      const r = Bun.spawnSync(argv, { stderr: "ignore" });
+      return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+    } catch {
+      return undefined;
+    }
   };
   return uninstall(args, {
     mockingbirdHome: mockingbirdHome(),
