@@ -278,10 +278,12 @@ reads files only in its own folder and the folders below it (#312), so keep
 the pages beside `look.ts` and its built `look.look.js`, or put the look in
 a folder under the pages, and keep each page's pictures and sounds under its
 folder too. A page that loads a file from anywhere else fails and names it.
+Import the look by its path from the page's folder, never an absolute one, so
+the page still draws when the project is copied or moved.
 
 ```js
 import { page } from "KIT";
-import look from "file:///path/to/project/look.look.js";
+import look from "./look.look.js";
 
 page((ctx, t, m) => {
   const l = look.make(ctx, t, m);
