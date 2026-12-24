@@ -3,6 +3,7 @@ import {
   type Known,
   keeping,
   linked,
+  type Unsaved,
   unsaved,
   type Version,
   walk,
@@ -48,6 +49,7 @@ export function state(dir: string): string | undefined {
       "status",
       "--porcelain=v2",
       "--branch",
+      "--no-renames",
       "-uall",
       "-z",
     ],
@@ -89,18 +91,26 @@ export function histories(limit: number, said = state) {
       return { list, dirty, ...k, ...(more !== undefined && { count: more }) };
     };
     // Unsaved work as those runs said it: any entry that isn't one of their `#` headers, but for
-    // what's in a linked folder, which no version takes. The path is an entry's last field.
-    const changed = (at: string, state = "") => {
+    // a new file ("? <path>") in a linked folder, which no version takes.
+    const changed = (at: string, state = ""): Unsaved[] => {
       const over = linked(at);
-      const files = state.split("\0").filter((l) => l && !l.startsWith("#"));
-      return files.some((l) => !over(l.replace(/^(\? |1 (\S+ ){7})/, "")));
+      return state
+        .split("\0")
+        .filter((l) => l && !l.startsWith("#") && !(l.startsWith("? ") && over(l.slice(2))))
+        .map((l) =>
+          l.startsWith("? ")
+            ? { status: "??", name: l.slice(2) }
+            : { status: l.slice(2, 4), name: l.replace(/^1 (\S+ ){7}/, "") },
+        );
     };
     if (key) {
-      const main = project ? { main: project, mainDirty: changed(project, theirs) } : {};
-      const value = read(changed(dir, mine), main);
+      const main = project ? { main: project, mainDirty: changed(project, theirs).length > 0 } : {};
+      const files = changed(dir, mine);
+      const value = read(files.length > 0, { ...main, files });
       // Kept only if git says the same again: then the agent's own engine changed nothing
-      // while the answer was read, and it's of the state it's kept under.
-      if (now() === key) {
+      // while the answer was read, and it's of the state it's kept under. Not a refusal: what
+      // clears one, a link taken away, git doesn't say.
+      if (!value.keeping.refused && now() === key) {
         kept.set(id, { key, value });
         return value;
       }

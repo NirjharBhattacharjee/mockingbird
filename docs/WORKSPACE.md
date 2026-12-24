@@ -159,7 +159,8 @@ and its earlier versions aren't rewritten. Going back never writes over a
 hidden file, or over a file on disk that no version holds. Nothing reached
 through a linked folder (a junction on Windows) is in a version, whatever its
 type, and no version is written through one: going back leaves it as it is,
-and when it's a video's whole folder, going back and keeping are refused. The rules are in
+brings the rest, and names it in the new version's title, or is refused when
+nothing else would change. The rules are in
 `packages/versions/src/holds.ts`.
 
 Threads live outside `.git` because an agent refuses to edit files under it
@@ -310,7 +311,11 @@ replaced: the thread's file gets its own name with 8 hex of its hash
 words fixed in it, so older versions still play the file they had (#572).
 The same bytes reuse the project's file. If the hash name already holds other
 bytes, the keep is refused and nothing changes. A keep that fails takes away
-what it copied.
+what it copied. A keep never leaves out a change without saying so (#865): when a file the
+thread changed is behind a linked folder on either side, or is a source a
+version can't hold, or would go over one, it's refused before anything
+changes. `refused` says which and what to do, in place of `canKeep`, and the
+route's 409 says the same.
 The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its
 own lands in the library and the page shows none of it. Agents didn't

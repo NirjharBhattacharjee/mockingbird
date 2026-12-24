@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scripted } from "@mockingbird/agents";
@@ -69,4 +77,23 @@ test("the second thread's keep lists its own video alone, and the project gets b
   }
   expect((await video(one.id)).current).toBe(true);
   expect((await video(two.id)).current).toBe(true);
+
+  // The project's folder of a video becomes a link: both refusals say why, in the same words.
+  edit(film(one.dir, "One"), [clip]);
+  saveVersion(one.dir);
+  const away = join(temp(), "One");
+  renameSync(join(folder, "videos", "One"), away);
+  symlinkSync(away, join(folder, "videos", "One"), "junction");
+  const { canKeep, current, against, refused } = await video(one.id);
+  expect([canKeep, current, against]).toEqual([false, undefined, undefined]);
+  expect(refused).toContain('the folder "videos/One" in the project is a link to another folder');
+  const no = await fetch(at(`/api/threads/${one.id}/keep`), {
+    method: "POST",
+    headers,
+    body: "{}",
+  });
+  expect([no.status, await no.json()]).toEqual([409, { error: refused }]);
+  // Put right on disk, where git has nothing new to say: the page is told at once.
+  rmSync(join(folder, "videos", "One"));
+  expect((await video(one.id)).canKeep).toBe(true);
 }, 20_000);

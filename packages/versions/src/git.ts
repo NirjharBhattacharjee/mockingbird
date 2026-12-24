@@ -276,12 +276,16 @@ export function saveVersion(dir: string, note?: string): string | undefined {
   }
 }
 
+/** A file with changes no version has, and git's two letters for how. */
+export type Unsaved = { status: string; name: string };
+
 /**
  * The files in the project or thread at `dir` whose changes no version has, each with git's two
- * letters for how; undefined when git can't say. Not what's reached through a linked folder: no
- * save would take it, so it would be unsaved for ever.
+ * letters for how; undefined when git can't say. Not a new one reached through a linked folder:
+ * no save would take it, so it would be unsaved for ever. One a version has does count: the next
+ * save takes it out.
  */
-export function unsavedFiles(dir: string): { status: string; name: string }[] | undefined {
+export function unsavedFiles(dir: string): Unsaved[] | undefined {
   // No index refresh written back, so no `index.lock` taken under a version being saved (#585).
   const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
   const r = git(dir, args);
@@ -289,7 +293,9 @@ export function unsavedFiles(dir: string): { status: string; name: string }[] | 
   const over = linked(dir);
   // Each entry is two letters and a space before its path.
   const all = r.out.split("\0").filter(Boolean);
-  return all.map((l) => ({ status: l.slice(0, 2), name: l.slice(3) })).filter((f) => !over(f.name));
+  return all
+    .map((l) => ({ status: l.slice(0, 2), name: l.slice(3) }))
+    .filter((f) => f.status !== "??" || !over(f.name));
 }
 
 /** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */

@@ -125,7 +125,7 @@ test("a fresh answer is seven git runs at most, with unsaved work in both folder
     expect(dirty.dirty).toBe(true);
     expect(dirty.keeping.canKeep).toBe(true);
     expect(dirty.inVideo).toBeUndefined();
-    expect(runs).toHaveBeenCalledTimes(6);
+    expect(runs).toHaveBeenCalledTimes(7);
   } finally {
     runs.mockRestore();
   }
@@ -142,7 +142,7 @@ test("a file in a linked folder isn't unsaved work, as git on Windows says it is
   const dirty = (entry: string) => histories(31, said(entry))("main", project).dirty;
   const ids = `${"0".repeat(40)} ${"0".repeat(40)}`;
   expect(dirty("? videos/Away/project.json")).toBe(false);
-  expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Away/my page.html`)).toBe(false);
+  expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Away/my page.html`)).toBe(true); // the next save takes it out
   expect(dirty("? videos/Film/my page.html")).toBe(true);
   expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Film/my page.html`)).toBe(true);
 });

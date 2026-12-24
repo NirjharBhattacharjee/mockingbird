@@ -10,6 +10,7 @@ export {
   saveNow,
   saveSteps,
   saveVersion,
+  type Unsaved,
   unsaved,
   type Version,
   versions,

@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
 import { hidden, isEdit, linked, on } from "./holds.ts";
 import { runSync } from "./steps.ts";
-import { videoLinked } from "./touched.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
 
@@ -17,16 +16,15 @@ export type Made = Map<string, string>;
  * since the version may be from before versions held them. Call it once `top` is saved, so what
  * goes is in a version. A file on disk that no version holds is left alone: a source past the
  * size limit, a link, or a hidden file an old version had. Nothing is written or taken away
- * through a linked folder; when that's a video's whole folder it throws before changing
- * anything, since the video couldn't be put back. Adds each source it makes to
- * `made`, for `putBack`.
+ * through a linked folder. Returns those that kept a file of the version's from being put back.
+ * Adds each source it makes to `made`, for `putBack`.
  */
 export function putFiles(
   top: string,
   id: string,
   made: Made,
   wants: (name: string) => boolean = () => true,
-): void {
+): string[] {
   const list = (args: string[]) => must(top, args).split("\0").filter(Boolean);
   const tracked = new Set(list(["ls-files", "-z"]));
   // Each "<mode> <type> <id>\t<path>".
@@ -52,17 +50,21 @@ export function putFiles(
   };
   const over = linked(top);
   const wanted = [...new Set([...tracked, ...held.keys()])].filter((n) => !hidden(n) && wants(n));
-  const lost = wanted.find((n) => held.has(n) && isEdit(n) && over(n) && videoLinked(top, n));
-  if (lost) throw new Error(`${over(lost)} is a link to another folder`);
+  // A source that's there stays as it is wherever it is, so only one that isn't counts.
+  const lost = wanted.filter(
+    (n) => held.has(n) && over(n) && (isEdit(n) ? idAt(join(top, n)) !== held.get(n) : !at(n)),
+  );
+  const links = [...new Set(lost.map((n) => over(n) ?? ""))];
   const names = wanted.filter(
     (n) => !over(n) && (tracked.has(n) ? held.has(n) || isEdit(n) : !unheld(n)),
   );
-  if (!names.length) return;
+  if (!names.length) return links;
   for (const n of names) if (!isEdit(n) && !at(n)) made.set(n, held.get(n) ?? "");
   // The names are exact, and too many for a command line.
   const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   const args = ["restore", `--source=${id}`, "--staged", "--worktree", ...from];
   runSync(mustSteps(top, ["--literal-pathspecs", ...args], names.join("\0")));
+  return links;
 }
 
 /**
@@ -79,7 +81,7 @@ export function putBack(top: string, made: Made): void {
       const file = join(top, name);
       try {
         // One written since holds something else, and isn't what was brought.
-        if (blobOf(readFileSync(file)) === id) rmSync(file);
+        if (idAt(file) === id) rmSync(file);
       } catch {
         // Never made, or it can't be removed: why the rest failed is what's told.
       }
@@ -87,9 +89,15 @@ export function putBack(top: string, made: Made): void {
   }
 }
 
-/** The id git gives a file holding `bytes`. */
-const blobOf = (bytes: Buffer) =>
-  createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+/** The id git gives what the file at `path` holds; undefined when there's none, or it can't be read. */
+function idAt(path: string): string | undefined {
+  try {
+    const bytes = readFileSync(path);
+    return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+  } catch {
+    return;
+  }
+}
 
 function putBackVersion(top: string): void {
   const args = ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD"];
@@ -108,7 +116,8 @@ function putBackVersion(top: string): void {
 /**
  * Puts the project back as it was at version `id`, as a new version, so
  * nothing in between is lost. What's unsaved is saved first; if that fails,
- * nothing is changed. Throws only sentences for the user.
+ * nothing is changed. A linked folder is left as it is and the new version's title says so;
+ * when nothing else would change, it's refused. Throws only sentences for the user.
  */
 export function goBack(dir: string, id: string): string {
   checkId(id);
@@ -124,13 +133,16 @@ export function goBack(dir: string, id: string): string {
     throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
   }
   const made: Made = new Map();
+  let links: string[] = [];
+  let went: string | undefined;
   try {
     // Going back to a version that was itself a going back names what it went back to once.
     const title = must(top, ["log", "-1", "--format=%s", id])
       .trim()
       .replace(/^(Went back to: )+/, "");
-    putFiles(top, id, made);
-    return saveNow(top, `Went back to: ${title}`) ?? "Already at that version.";
+    links = putFiles(top, id, made);
+    const but = links.length ? `, but not ${named(links)}, linked to another folder` : "";
+    went = saveNow(top, `Went back to: ${title}${but}`);
   } catch (error) {
     log(error);
     try {
@@ -143,4 +155,13 @@ export function goBack(dir: string, id: string): string {
     }
     throw new Error("That version couldn't be brought back, so nothing was changed.");
   }
+  if (went || !links.length) return went ?? "Already at that version.";
+  const what = links.length > 1 ? "are links to other folders" : "is a link to another folder";
+  const it =
+    links.length > 1 ? "Remove them, or put the real folders" : "Remove it, or put the real folder";
+  throw new Error(
+    `That version can't be brought back: ${named(links)} ${what}, and mockingbird doesn't write through one. ${it} back in place, then go back again.`,
+  );
 }
+
+const named = (links: string[]) => links.map((l) => `"${l}"`).join(" and ");

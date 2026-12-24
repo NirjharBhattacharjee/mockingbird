@@ -128,7 +128,8 @@ export const Versions = memo(function Versions(props: {
             What changes shows once the agent's work is saved.
           </p>
         ) : (
-          !video.current && (
+          !video.current &&
+          !video.refused && (
             <p className="text-sm text-muted-foreground">
               {video.against
                 ? "Nothing differs from the video now."
@@ -164,6 +165,11 @@ export const Versions = memo(function Versions(props: {
             <History /> Show older
           </Button>
         </div>
+      )}
+      {video.refused && (
+        <p role="status" className="rounded-lg border bg-secondary px-3 py-2.5 text-sm">
+          {video.refused}
+        </p>
       )}
       {video.canKeep && (
         // Under both lists, and in sight however far they scroll.

@@ -1,69 +1,20 @@
-import { createHash } from "node:crypto";
 import {
-  closeSync,
   copyFileSync,
   existsSync,
   linkSync,
-  lstatSync,
   mkdirSync,
-  openSync,
   readFileSync,
-  readSync,
   rmSync,
   statSync,
 } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Project, save } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
+import { hashOf, same } from "./bytes.ts";
 import { must } from "./git.ts";
 import { videoOf } from "./touched.ts";
 
 /** The files keeping a thread carries between its folder and the project's, besides the versions' own. */
-
-/** A file's bytes, 1 MB at a time: renders are too big to read whole. Each chunk is gone at the next. */
-function* chunks(path: string): Generator<Buffer, void> {
-  const fd = openSync(path, "r");
-  try {
-    const buffer = Buffer.allocUnsafe(1 << 20);
-    for (;;) {
-      let n = 0;
-      let got = 0;
-      do {
-        got = readSync(fd, buffer, n, buffer.length - n, null);
-        n += got;
-      } while (got && n < buffer.length);
-      if (!n) return;
-      yield buffer.subarray(0, n);
-    }
-  } finally {
-    closeSync(fd);
-  }
-}
-
-/** Whether `a` and `b` hold the same bytes: one file, or two alike. */
-function same(a: string, b: string): boolean {
-  const x = statSync(a, { throwIfNoEntry: false });
-  const y = statSync(b, { throwIfNoEntry: false });
-  if (!x?.isFile() || !y?.isFile()) return false;
-  if (x.dev === y.dev && x.ino === y.ino) return true;
-  if (x.size !== y.size) return false;
-  const other = chunks(b);
-  try {
-    for (const chunk of chunks(a)) {
-      if (!other.next().value?.equals(chunk)) return false;
-    }
-    return true;
-  } finally {
-    other.return();
-  }
-}
-
-/** 8 hex of the hash of a file's bytes. */
-function hashOf(path: string): string {
-  const hash = createHash("sha256");
-  for (const chunk of chunks(path)) hash.update(chunk);
-  return hash.digest("hex").slice(0, 8);
-}
 
 /**
  * Gives a file the thread made a name of its own when the project has a
@@ -105,7 +56,7 @@ export function rename(
       if (!ignored.has(inside.split(sep).join("/"))) continue; // a version holds it, or it's outside
       const to = join(main, inside);
       if (!existsSync(to) || same(from, to)) continue;
-      if (!lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
+      if (!statSync(from, { throwIfNoEntry: false })?.isFile()) continue;
       const ext = extname(from);
       const hash = hashes.get(from) ?? hashOf(from);
       hashes.set(from, hash);
@@ -171,8 +122,9 @@ export function carry(
       const inside = relative(dir, from);
       if (inside.startsWith("..") || isAbsolute(inside)) continue;
       const to = join(main, inside);
-      // A link is the project's own file already. Only what the thread made is copied.
-      if (existsSync(to) || !lstatSync(from, { throwIfNoEntry: false })?.isFile()) continue;
+      // A link mockingbird made is the project's own file, which is there. One the agent made to
+      // a file elsewhere is copied as that file: the link goes with the thread.
+      if (existsSync(to) || !statSync(from, { throwIfNoEntry: false })?.isFile()) continue;
       for (let d = dirname(to); !existsSync(d); d = dirname(d)) folders.push(d);
       mkdirSync(dirname(to), { recursive: true });
       made.push(to); // before the copy: one cut short by a full disk is taken away too

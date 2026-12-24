@@ -1,5 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Running } from "../../daemon/src/workspace/server.ts";
@@ -87,7 +94,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       const db = workspaceDb(home);
       const dirs = ids.map((id) => db.thread(id)?.dir ?? "");
       db.close();
-      return { s, call, ids, dirs };
+      return { s, call, ids, dirs, home };
     }
 
     /** Saves a version of `video` in the thread at `dir`, as the agent's edit would. */
@@ -119,6 +126,24 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.until(item);
       await page.eval(`${item}.click()`);
     };
+
+    test("an edit that can't be kept says why in Review, with no way to keep it", async () => {
+      const { s, ids, dirs, home } = await setup(1);
+      await edited(dirs[0] ?? "", "Hello");
+      const main = join(realpathSync.native(join(home, "Film")), "videos", "Film");
+      renameSync(main, join(home, "away"));
+      symlinkSync(join(home, "away"), main, "junction");
+      const page = await opened(s, ids[0] ?? "");
+      await page.click("Review", '#review-panel [role="tab"]');
+      await page.until(`${PANEL}.innerText.includes("can't be kept")`);
+      const said = await page.eval<string>(`${PANEL}.innerText`);
+      expect(said).toContain('the folder "videos/Film" in the project is a link to another folder');
+      expect(said).not.toContain("Keep this version");
+      expect(said).not.toContain("nothing to compare");
+      expect(said).not.toMatch(GIT_WORDS);
+      await settle(page, "Thread 1");
+      await page.until(`document.querySelector('[role="dialog"]')`);
+    }, 60_000);
 
     test("settling a thread whose edit was never kept asks first, and one with nothing of its own doesn't", async () => {
       const { s, ids, dirs } = await setup(2);

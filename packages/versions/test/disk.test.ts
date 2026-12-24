@@ -131,19 +131,13 @@ test("a video whose name git quotes is among the changes a keep names", () => {
   expect(said(t, dir).length).toBeGreaterThan(0);
 });
 
-test("a source that grew past the limit, or was deleted, in the thread stays the project's, and is said so", () => {
-  for (const [other, how] of [
-    [false, "grown"],
-    [true, "grown"],
-    [false, "deleted"],
-    [true, "deleted"],
-  ] as const) {
+test("a source the thread deleted stays the project's, and is said so", () => {
+  for (const other of [false, true]) {
     const { dir, home } = project();
     write(dir, `${FILM}/planet.cpp`, "small");
     saveVersion(dir);
     const t = newThread(dir, "one", home);
-    if (how === "grown") write(t, `${FILM}/planet.cpp`, BIG);
-    else rmSync(join(t, FILM, "planet.cpp"));
+    rmSync(join(t, FILM, "planet.cpp"));
     if (other) change(t); // an edit of its own as well
     saveVersion(t);
     expect(said(t, dir).join("\n")).not.toContain("removed");
@@ -151,7 +145,7 @@ test("a source that grew past the limit, or was deleted, in the thread stays the
     if (other) keep(t, "One");
     else expect(() => keep(t, "One")).toThrow("no edit of its own");
     expect(text(dir, `${FILM}/planet.cpp`)).toBe("small");
-    expect(existsSync(join(t, FILM, "planet.cpp"))).toBe(how === "grown");
+    expect(existsSync(join(t, FILM, "planet.cpp"))).toBe(false);
     expect(keeping(t).keeping).toEqual({ canKeep: false, current: other });
   }
 });
@@ -260,7 +254,7 @@ test("going back never swaps a file or a link for the folder a source was in", (
   expect(readFileSync(join(dir, FILM, "looks")).length).toBe(BIG.length);
 });
 
-test("a source the project's own copy of is too big for a version isn't offered for ever", () => {
+test("a source too big for a version on either side refuses the keep, which says which it is", () => {
   const { dir, home } = project();
   write(dir, `${FILM}/planet.cpp`, "small");
   saveVersion(dir);
@@ -270,9 +264,21 @@ test("a source the project's own copy of is too big for a version isn't offered 
   saveVersion(t);
   write(dir, `${FILM}/planet.cpp`, BIG);
   expect(said(t, dir)).toEqual(['Text "more" added at 0:00.0']);
-  keep(t, "One");
+  const why = `the project's own "${FILM}/planet.cpp" is over 5 MB`;
+  expect(keeping(t).keeping.refused).toContain(why);
+  expect(() => keep(t, "One")).toThrow(why);
   expect(readFileSync(join(dir, FILM, "planet.cpp")).length).toBe(BIG.length);
+  // Moved out of the way, as the sentence says, the thread's is kept.
+  renameSync(join(dir, FILM, "planet.cpp"), join(dir, FILM, "big.cpp"));
+  keep(t, "One");
+  expect(text(dir, `${FILM}/planet.cpp`)).toBe("the thread's");
   expect(keeping(t).keeping).toEqual({ canKeep: false, current: true });
+  write(t, `${FILM}/planet.cpp`, BIG);
+  for (const save of [() => {}, () => saveVersion(t)]) {
+    save();
+    expect(() => keep(t, "One")).toThrow(`"${FILM}/planet.cpp" in this thread is over 5 MB`);
+  }
+  expect(text(dir, `${FILM}/planet.cpp`)).toBe("the thread's");
 });
 
 test("a keep that can't be put back whole still takes away the sources it brought, and only those", () => {

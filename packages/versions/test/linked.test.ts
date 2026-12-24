@@ -21,6 +21,7 @@ import {
   goBack,
   initProject,
   keep,
+  keeping,
   newThread,
   saveNow,
   saveVersion,
@@ -132,7 +133,7 @@ test("a git that walks into a linked folder, as on Windows, is kept from saving 
   expect(unsaved(dir)).toBe(false);
 });
 
-test("a video whose folder became a link leaves the versions, and going back to it changes nothing", () => {
+test("going back leaves a video whose folder became a link, brings the rest and says so", () => {
   const { dir } = project();
   change(dir, "clip", "Trip");
   write(dir, "videos/Trip/planet.cpp", "v1");
@@ -144,48 +145,134 @@ test("a video whose folder became a link leaves the versions, and going back to 
   const before = all(away);
   saveVersion(dir);
   expect(held(dir)).toEqual(["videos/Film/project.json"]);
-  const errors = spyOn(console, "error").mockImplementation(() => {});
-  try {
-    expect(() => goBack(dir, had?.id ?? "")).toThrow("so nothing was changed");
-  } finally {
-    errors.mockRestore();
-  }
+  const back = () => goBack(dir, had?.id ?? "");
+  // Nothing but the linked video differs: refused, with what to do.
+  expect(back).toThrow(
+    '"videos/Trip" is a link to another folder, and mockingbird doesn\'t write through one. Remove it, or put the real folder back in place, then go back again.',
+  );
+  const film = join(dir, "videos/Film/project.json");
+  const was = readFileSync(film, "utf8");
+  change(dir, "later");
+  expect(back()).toEndWith(', but not "videos/Trip", linked to another folder');
+  expect(versions(dir)[0]?.title).toStartWith("Went back to: ");
+  expect(readFileSync(film, "utf8")).toBe(was);
   expect(all(away)).toEqual(before);
   expect(lstatSync(join(dir, "videos", "Trip")).isSymbolicLink()).toBe(true);
+  // What the sentence says to do works.
+  rmSync(join(dir, "videos", "Trip"));
+  expect(back()).not.toContain("but not");
+  expect(readFileSync(join(dir, "videos/Trip/planet.cpp"), "utf8")).toBe("v1");
 });
 
-test("a deeper linked folder is left as it is by going back, which brings the rest", () => {
+test("a deeper linked folder is left as it is by going back, which brings the rest and says so", () => {
   const { dir } = project();
   write(dir, "videos/Film/pages/a.html", "v1");
   write(dir, "videos/Film/b.html", "v1");
   saveVersion(dir);
   const [had] = versions(dir);
   const away = moveOut(dir, join("videos", "Film", "pages"));
+  write(dir, "videos/Film/b.html", "v2");
+  saveVersion(dir);
+  expect(goBack(dir, had?.id ?? "")).not.toContain("but not"); // it holds what that version did
   write(away, "a.html", "changed since");
   write(dir, "videos/Film/b.html", "v2");
   saveVersion(dir);
-  goBack(dir, had?.id ?? "");
+  expect(goBack(dir, had?.id ?? "")).toContain('but not "videos/Film/pages"');
   expect(readFileSync(join(dir, "videos/Film/b.html"), "utf8")).toBe("v1");
   expect(all(away)).toEqual({ "a.html": "changed since" });
   expect(held(dir)).toEqual(["videos/Film/b.html", "videos/Film/project.json"]);
 });
 
-test("keeping never writes or deletes through a video's linked folder in the project", () => {
+/** A project with a page in the video, and a thread of it. */
+function withPages() {
   const { dir, home } = project();
-  write(dir, "videos/Film/page.html", "the project's");
+  write(dir, "videos/Film/pages/a.html", "v1");
   saveVersion(dir);
-  const t = newThread(dir, "one", home);
+  return { dir, t: newThread(dir, "one", home), page: "videos/Film/pages/a.html" };
+}
+
+/** Keeping `t` is refused for `why`, says so beforehand, and changes nothing in the project. */
+function refused(dir: string, t: string, why: string) {
+  const [files, log] = [all(dir), versions(dir).length];
+  const k = keeping(t).keeping;
+  expect(k).toEqual({ canKeep: false, current: false, refused: expect.stringContaining(why) });
+  expect(() => keep(t, "One")).toThrow(k.refused);
+  expect([all(dir), versions(dir).length]).toEqual([files, log]);
+}
+
+test("keeping is refused for a video whose folder in the project is a link, until it isn't", () => {
+  const { dir, t, page } = withPages();
   change(t, "the thread's");
-  rmSync(join(t, "videos/Film/page.html"));
+  rmSync(join(t, page));
   const away = moveOut(dir, join("videos", "Film"));
   const before = all(away);
-  const errors = spyOn(console, "error").mockImplementation(() => {});
-  try {
-    expect(() => keep(t, "One")).toThrow("so nothing was changed");
-  } finally {
-    errors.mockRestore();
-  }
+  refused(dir, t, 'the folder "videos/Film" in the project is a link to another folder');
   expect(all(away)).toEqual(before);
   expect(lstatSync(join(dir, "videos", "Film")).isSymbolicLink()).toBe(true);
-  expect(existsSync(join(t, "videos/Film/page.html"))).toBe(false);
+  rmSync(join(dir, "videos", "Film"));
+  renameSync(away, join(dir, "videos", "Film"));
+  keep(t, "One");
+  expect(existsSync(join(dir, page))).toBe(false);
+});
+
+test("keeping is refused when a page the thread changed is behind a deeper link in the project", () => {
+  const { dir, t, page } = withPages();
+  const away = moveOut(dir, join("videos", "Film", "pages"));
+  change(t, "the thread's"); // the page isn't the thread's change: it's no reason to refuse
+  expect(keeping(t).keeping.canKeep).toBe(true);
+  write(t, page, "the thread's");
+  const why = 'the folder "videos/Film/pages" in the project is a link to another folder';
+  refused(dir, t, why); // unsaved
+  saveVersion(t);
+  refused(dir, t, why);
+  expect(all(away)).toEqual({ "a.html": "v1" });
+  rmSync(join(dir, "videos", "Film", "pages"));
+  expect(keep(t, "One")).toBe("Kept: One");
+  expect(readFileSync(join(dir, page), "utf8")).toBe("the thread's");
+  expect(keeping(t).keeping).toEqual({ canKeep: false, current: true });
+});
+
+test("a page the linked folder has already, as the thread changed it, is no reason to refuse", () => {
+  const { dir, t, page } = withPages();
+  const away = moveOut(dir, join("videos", "Film", "pages"));
+  write(t, page, "the same");
+  write(away, "a.html", "the same");
+  change(t, "the thread's");
+  expect(keep(t, "One")).toBe("Kept: One");
+  expect(all(away)).toEqual({ "a.html": "the same" });
+});
+
+test("keeping is refused when the thread's own folder became a link, and takes no page away", () => {
+  const { dir, t, page } = withPages();
+  const away = moveOut(t, join("videos", "Film", "pages"));
+  const why = 'the folder "videos/Film/pages" in this thread is a link to another folder';
+  refused(dir, t, why);
+  saveVersion(t);
+  refused(dir, t, why);
+  expect(readFileSync(join(dir, page), "utf8")).toBe("v1");
+  rmSync(join(t, "videos", "Film", "pages"));
+  renameSync(away, join(t, "videos", "Film", "pages"));
+  change(t, "the thread's");
+  expect(keep(t, "One")).toBe("Kept: One");
+  expect(readFileSync(join(dir, page), "utf8")).toBe("v1");
+});
+
+test("a clip that's a link the agent made is kept as the file it leads to", () => {
+  const { dir, home } = project();
+  const t = newThread(dir, "one", home);
+  const away = temp();
+  write(away, "clip.mp4", "the clip");
+  write(dir, "videos/Film/taken.mp4", "the project's");
+  for (const name of ["clip.mp4", "taken.mp4"]) {
+    symlinkSync(join(away, "clip.mp4"), join(t, "videos", "Film", name), "file");
+    edit(join(t, "videos/Film/project.json"), [
+      { op: "add", type: "insert", path: name, from: 0, to: 1 },
+    ]);
+  }
+  expect(keep(t, "One")).toBe("Kept: One");
+  const film = join(dir, "videos/Film");
+  const { inserts } = JSON.parse(readFileSync(join(film, "project.json"), "utf8"));
+  expect(inserts.length).toBe(2);
+  for (const { path } of inserts) expect(readFileSync(join(film, path), "utf8")).toBe("the clip");
+  expect(readFileSync(join(film, "taken.mp4"), "utf8")).toBe("the project's");
 });
