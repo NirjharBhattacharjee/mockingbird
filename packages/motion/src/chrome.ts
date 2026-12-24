@@ -253,11 +253,15 @@ export async function launchChrome(
       await exited;
     }
     // On Windows, Chrome's child processes hold the profile for a moment
-    // after it's killed. A temp folder left behind mustn't fail the render.
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-    } catch {
-      // the OS clears temp folders
+    // after it's killed. Retried here: `rm`'s `maxRetries` does nothing in Bun.
+    // A temp folder left behind mustn't fail the render.
+    for (let tries = 1; tries <= 20; tries++) {
+      try {
+        rmSync(profile, { recursive: true, force: true });
+        break;
+      } catch {
+        await Bun.sleep(100); // and after the last, the OS clears temp folders
+      }
     }
   };
 
