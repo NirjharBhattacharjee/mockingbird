@@ -460,9 +460,10 @@ describe("agents", () => {
     const link = join(h, ".cursor", "mcp.json");
     symlinkSync("../dotfiles/step.json", link);
     symlinkSync("cursor.json", join(h, "dotfiles", "step.json"));
+    const to = readlinkSync(link); // Windows gives it back with backslashes
     const cursor = agents("mb", { home: h, which: none }).find((a) => a.name === "Cursor");
     cursor?.register();
-    expect(readlinkSync(link)).toBe("../dotfiles/step.json");
+    expect(readlinkSync(link)).toBe(to);
     const real = readFileSync(join(h, "dotfiles", "cursor.json"), "utf8");
     expect(JSON.parse(real).mcpServers.mockingbird.command).toBe("mb");
   });
