@@ -8,6 +8,8 @@ import { type Judging, type Store, save } from "./store.ts";
 export const TELLS = 0.7;
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+/** A link from the sheet to a file beside it: with forward slashes, on Windows too. */
+const href = (from: string, to: string) => relative(from, to).replaceAll("\\", "/");
 const line = (cells: unknown[]) => `| ${cells.join(" | ")} |`;
 
 /** A row's score for one shot: the mean of the five points and of the judges. */
@@ -100,10 +102,9 @@ export function sheet(s: Store, shots = Object.keys(SHOTS)): string {
     const has = row === "test" || !!d?.clip;
     const image =
       has && existsSync(picture)
-        ? `<img src="${relative(s.out, picture)}" alt="${shot}, ${row}">`
+        ? `<img src="${href(s.out, picture)}" alt="${shot}, ${row}">`
         : text(d?.why ?? "not drawn");
-    const link =
-      has && existsSync(clip) ? `<a href="${relative(s.out, clip)}">${image}</a>` : image;
+    const link = has && existsSync(clip) ? `<a href="${href(s.out, clip)}">${image}</a>` : image;
     const said = judged.map((j) => j.why[row]).filter((why) => why !== undefined);
     const score = scoreOf(judged, row)?.toFixed(1) ?? "";
     return `<td>${link}<p><b>${score}</b> ${said.map((why) => text(String(why))).join("<br>")}</p></td>`;
