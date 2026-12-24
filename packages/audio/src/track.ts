@@ -1,3 +1,5 @@
+import { statSync } from "node:fs";
+
 /**
  * Which of a file's sound tracks every tool reads and `render` plays, as an
  * ffmpeg stream (`0:${TRACK}`): the first. With none named, ffmpeg takes the
@@ -43,8 +45,20 @@ type Probed = {
   }[];
 };
 
+type Starts = { picture: number; late: boolean };
+/** `starts` of each file read so far, as it was then: a source is read in many stretches (#332). */
+const known = new Map<string, Promise<Starts>>();
+
+function startsOf(path: string): Promise<Starts> {
+  const file = statSync(path, { throwIfNoEntry: false });
+  const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
+  const found = known.get(key) ?? starts(path);
+  known.set(key, found);
+  return found;
+}
+
 /** When a file's picture starts, in seconds of the file, and whether ffmpeg would lose when its sound does. */
-async function starts(path: string): Promise<{ picture: number; late: boolean }> {
+async function starts(path: string): Promise<Starts> {
   try {
     const proc = Bun.spawn(
       [
@@ -85,7 +99,7 @@ export async function soundInput(
   path: string,
   { from = 0, to }: { from?: number; to?: number } = {},
 ): Promise<{ input: string[]; cut: string; after: string[] }> {
-  const { picture, late } = await starts(path);
+  const { picture, late } = await startsOf(path);
   const seek = from > 0 && picture <= from;
   const start = seek ? 0 : from;
   // -to counts from where sound that starts late does, so its end is cut here.
