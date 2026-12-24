@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { buildPage, launch, type Page } from "./browser.ts";
-import { hand, PANEL, q, rows, saved, versions } from "./hand-page.ts";
+import { hand, PANEL, pick, q, rows, saved, versions } from "./hand-page.ts";
 
 /**
  * Editing by hand where it lost or spoiled a change (#915, #918, #931, #957),
@@ -20,6 +20,15 @@ const click = async (page: Page, expression: string) => {
   await page.mouse("down", at.x, at.y);
   await page.mouse("up", at.x, at.y);
 };
+/** Sends a pointer event of the mouse's id to a clip's handle, `dx` px from its middle. */
+const pointer = (page: Page, type: string, dx: number, o: object = {}) =>
+  page.eval(`(() => {
+    const h = ${q('[data-handle="end"]')};
+    const b = h.getBoundingClientRect();
+    window.atX ??= b.left + b.width / 2;
+    h.dispatchEvent(new PointerEvent("${type}", { pointerId: 1, button: 0, bubbles: true,
+      clientX: window.atX + ${dx}, clientY: b.top + b.height / 2, ...${JSON.stringify(o)} }));
+  })()`);
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses nothing", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
@@ -98,5 +107,33 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
         `${PANEL}.scrollWidth > ${PANEL}.clientWidth || document.documentElement.scrollWidth > innerWidth`,
       ),
     ).toBe(false);
+  }, 30_000);
+
+  test("a slip or another button on a trim handle trims nothing (#918)", async () => {
+    const page = await open();
+    await rows(page);
+    await pick(page, "Clips", "Why Lisbon");
+    const start = await versions(page);
+    const drag = async (moves: number[], o: object = {}) => {
+      await page.eval("delete window.atX");
+      await pointer(page, "pointerdown", 0, o);
+      for (const dx of moves) await pointer(page, "pointermove", dx, o);
+      await pointer(page, "pointerup", moves.at(-1) ?? 0, o);
+    };
+
+    await drag([-2], { pointerType: "pen" });
+    await drag([-30], { button: 2 });
+    await Bun.sleep(400);
+    expect(await versions(page)).toBe(start);
+
+    // A small drag trims, and so does one that goes out and comes back close to where it began.
+    await drag([-8], { pointerType: "touch" });
+    await saved(page, start);
+    const first = Number(await value(page, "Ends at"));
+    expect(first).toBeLessThan(61);
+    await page.until(`!${hand("Ends at")}.disabled`);
+    await drag([-60, -3]);
+    await saved(page, start + 1);
+    await page.until(`Number(${hand("Ends at")}.value) < ${first}`);
   }, 30_000);
 });

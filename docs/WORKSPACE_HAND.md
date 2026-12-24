@@ -39,7 +39,8 @@ anyway, in order. A refusal of one of those is said when that conversation
 is opened again, and a change made there waits for the ones still going
 before it's sent (#429). A clip clicked on the short timeline is selected
 and opens the rows; one dragged along it moves there, and a selected clip,
-text or overlay has ends to drag (#407). A refusal's sentence goes when
+text or overlay has ends to drag (#407); only the main button drags one,
+and a press that slips a few pixels is a click and trims nothing (#918). A refusal's sentence goes when
 something else is selected or the rows are shut, and a selection whose bar
 is gone is let go of, so going back a version doesn't select it again (#416).
 

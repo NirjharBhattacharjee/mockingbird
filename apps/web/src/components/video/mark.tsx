@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /** The least a mark is across or tall where it's taken hold of, in pixels, so a finger can. */
 const HIT = 40;
 /** A pointer that has gone no further than this, in pixels, made a click and not a drag. */
-const SLOP = 4;
+export const SLOP = 4;
 /** How far one press of an arrow key goes, as a share of the picture. */
 const NUDGE = 0.01;
 /** How long after the last arrow key the change is made, in ms. */
