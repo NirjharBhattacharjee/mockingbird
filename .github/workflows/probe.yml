@@ -1,0 +1,55 @@
+name: probe
+on:
+  push:
+    branches: [agent/ci-steady-probe]
+permissions:
+  contents: read
+concurrency:
+  group: probe
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run: { shell: bash, working-directory: apps/desktop }
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - run: bun install --frozen-lockfile && bun run fetch-electron && bun run dist
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: apps/desktop/out/mockingbird-*.exe, retention-days: 7 }
+  loop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [silent, click]
+        machine: [1, 2, 3]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: apps/desktop/out }
+      - shell: pwsh
+        run: ./loop.ps1 ${{ matrix.mode }} 330
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "dumps-${{ matrix.mode }}-${{ matrix.machine }}", path: "${{ runner.temp }}/dumps", if-no-files-found: ignore, retention-days: 7 }
+  crash:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: What installer.ps1 would say about a crash
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          mkdir out | Out-Null; New-Item out/mockingbird-x.exe | Out-Null
+          $text = Get-Content test/installer.ps1 -Raw
+          . ([scriptblock]::Create($text.Substring(0, $text.IndexOf('Write-Host "== silent install"'))))
+          try { Run (Get-Command python).Source '-c "import faulthandler; faulthandler._sigsegv()"'; exit 1 } catch { Write-Host "threw: $_" }
