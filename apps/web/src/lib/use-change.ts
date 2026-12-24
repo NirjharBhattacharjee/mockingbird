@@ -19,7 +19,13 @@ const BEFORE = "Something you asked for before you left this conversation wasn't
  * for: a no to one of those is said when that conversation is opened again,
  * and the next editor of it waits for them before it sends (see `leftover.ts`).
  */
-export function useChange(video: ThreadVideo, reload: () => void, thread: string) {
+export function useChange(
+  video: ThreadVideo,
+  reload: () => void,
+  thread: string,
+  /** The agent is working on the video, so changes are refused until it's done. */
+  working = false,
+) {
   const latest = useRef(video);
   latest.current = video;
   // `true` while the request is out; then the video it was answered against.
@@ -53,13 +59,22 @@ export function useChange(video: ThreadVideo, reload: () => void, thread: string
     }
   };
 
+  // On `held` too: a save answered before the page drew it never shows as busy (#1104).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the next change goes when busy ends, and only then.
   useEffect(() => {
     if (busy) return;
     out.current = false;
     const next = waiting.current.shift();
     if (next) go(next);
-  }, [busy]);
+  }, [busy, held]);
+
+  // Being told to wait for the agent is over once it has finished (#1104).
+  useEffect(() => {
+    if (!working)
+      setError(
+        (no) => no?.replace(/Wait for the agent to finish[^.]*\.\s*/g, "").trim() || undefined,
+      );
+  }, [working]);
 
   // What the last editor of this conversation was told no to, said now that someone's back.
   useEffect(() => {

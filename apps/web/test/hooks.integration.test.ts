@@ -47,6 +47,12 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.eval(`window.library("a")`);
       await page.until("window.asked.videos === 2");
 
+      // A change answered at once lets the next one through (#1104).
+      await page.eval(`window.ask("first")`);
+      await Bun.sleep(100);
+      await page.eval(`window.ask("second")`);
+      await page.until(`window.made.join() === "first,second"`, 5000);
+
       // Another project, whose library hasn't answered: the last one's files are gone.
       await page.eval(`window.show("b")`);
       await Bun.sleep(100);

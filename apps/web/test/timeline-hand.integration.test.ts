@@ -349,4 +349,68 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     expect(await turn(view.x, -50)).toBeLessThan(1);
     expect(await turn(view.x, 50)).toBeLessThan(1);
   }, 30_000);
+
+  test("words refused while the agent starts are still said, and the wait ends with the agent (#1104)", async () => {
+    const page = await open();
+    await rows(page);
+    await page.eval(`${q('[data-row="Text"] button')}.click()`);
+    await page.until(hand("Words"));
+    const was = await value(page, "Words");
+    const panel = () => page.eval<string>(`${PANEL}.innerText`);
+    const enter = () =>
+      page.eval(
+        `${hand("Words")}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+      );
+    const type = async (words: string) => {
+      await page.eval(`${hand("Words")}.focus(); ${hand("Words")}.select()`);
+      await page.text(words);
+      await enter();
+    };
+    // One change is kept out, a second waits behind it, and the agent starts before that one goes.
+    await page.eval("window.holdEdit = true; window.holdFake = true");
+    await type("FIRST");
+    await Bun.sleep(100);
+    await type("SECOND WORDS");
+    await page.type("textarea[placeholder]", "Make it shorter");
+    await page.key("Enter");
+    await page.until(`${hand("Words")}.disabled`);
+    await page.eval("delete window.holdEdit");
+    await page.until(`${PANEL}.innerText.includes("Wait for the agent to finish")`);
+    await page.until(`${PANEL}.innerText.includes("Not saved: “SECOND WORDS”")`);
+    expect(await value(page, "Words")).not.toBe("SECOND WORDS");
+    expect(await value(page, "Words")).not.toBe(was);
+
+    await page.eval("delete window.holdFake");
+    await page.until(`!${hand("Words")}.disabled`);
+    await page.until(`!${PANEL}.innerText.includes("Wait for the agent to finish")`);
+    expect(await panel()).toContain("Not saved: “SECOND WORDS”");
+    // The next words sent take the old ones' place.
+    await type("THIRD");
+    await page.until(`!${PANEL}.innerText.includes("Not saved")`);
+  }, 30_000);
+
+  test("words typed and then a mark dragged at once: both are saved (#1104)", async () => {
+    const page = await open();
+    await page.eval("window.slowFake = 300");
+    await rows(page);
+    const row = await box(page, q('[data-row="Clips"]'));
+    await page.mouse("down", row.left + (row.width * 3) / 96, row.y);
+    await page.mouse("up", row.left + (row.width * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    await page.eval(`${q('[data-row="Text"] button')}.click()`);
+    await page.until(hand("Words"));
+    const start = await versions(page);
+    await page.eval(`${hand("Words")}.focus(); ${hand("Words")}.select()`);
+    await page.text("NEW WORDS");
+    await page.eval(`${title}.scrollIntoView({ block: "center" })`);
+    const at = await box(page, title);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x + 20, at.y - 40);
+    await page.mouse("up", at.x + 20, at.y - 40);
+    await saved(page, start + 1);
+    expect(await value(page, "Words")).toBe("NEW WORDS");
+    await page.until(title);
+    expect((await box(page, title)).y).toBeLessThan(at.y - 20);
+  }, 30_000);
 });

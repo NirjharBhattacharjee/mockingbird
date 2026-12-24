@@ -52,7 +52,9 @@ export function MarkButton(props: {
   // Where it's being dragged or nudged to. The ref is the same, for the timer and the pointer.
   const [to, setTo] = useState<Area>();
   const pending = useRef<Area>(undefined);
-  const drag = useRef<{ grip: Grip; x: number; y: number; far: boolean }>(undefined);
+  // `free`: it could be changed when the drag began. A field typed into just before is left by
+  // that same press, and its save mustn't cost the drag: the drag's change waits behind it.
+  const drag = useRef<{ grip: Grip; x: number; y: number; far: boolean; free: boolean }>(undefined);
   /** The click that ends a drag, or follows the press that selected it, isn't one to let go by. */
   const spent = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -91,7 +93,7 @@ export function MarkButton(props: {
 
   // The outline is the thing's own size. What takes the pointer is at least a finger's width.
   // What can't be changed just now shows where it is, not where a drag had it.
-  const a = inside((!fixed && to) || mark.area);
+  const a = inside(((!fixed || drag.current?.free) && to) || mark.area);
   const w = Math.max(a.w * pic.w, HIT);
   const h = Math.max(a.h * pic.h, HIT);
   const top = (a.y + a.h / 2) * pic.h - h / 2;
@@ -129,7 +131,7 @@ export function MarkButton(props: {
         spent.current = false;
         if (e.button !== 0 || (!selected && e.pointerType !== "mouse")) return;
         const grip = (e.target as HTMLElement).closest("[data-corner]") ? "size" : "move";
-        drag.current = { grip, x: e.clientX, y: e.clientY, far: false };
+        drag.current = { grip, x: e.clientX, y: e.clientY, far: false, free: !fixed };
         // The pointer keeps the mark while it's down, and the arrow keys go to it after.
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.focus();
@@ -146,15 +148,15 @@ export function MarkButton(props: {
         const d = drag.current;
         if (!d) return;
         d.far ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > SLOP;
-        if (d.far && !fixed) show(gone(e, d));
+        if (d.far && d.free) show(gone(e, d));
       }}
       onPointerUp={(e) => {
         const d = drag.current;
         drag.current = undefined;
         if (!d?.far) return;
         spent.current = true;
-        // The agent began, or another change did, mid-drag: nothing is changed and the outline goes back.
-        if (fixed) return show(undefined);
+        // Begun while nothing could be changed. If the agent began mid-drag, `onOps` refuses it.
+        if (!d.free) return show(undefined);
         pending.current = gone(e, d);
         commit();
       }}

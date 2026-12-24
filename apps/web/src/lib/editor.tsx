@@ -76,8 +76,8 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
   const shown = shownOf(video.outputs, render);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Picked>();
-  const change = useChange(video, state.reload, thread.id);
   const working = thread.running || thread.waiting;
+  const change = useChange(video, state.reload, thread.id, working);
   // A video from the last visit may have an old order, so nothing is changed until it's fetched again.
   const off = working || change.busy || !!state.stale;
   /** Where the timeline last sent the player, until the player goes somewhere of its own. */
