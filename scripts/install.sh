@@ -8,12 +8,10 @@
 #
 # That URL is this file as attached to the latest release, so a change merged
 # to main reaches users only when it's released.
-#
 # Or from a clone: ./scripts/install.sh
-#
 # MOCKINGBIRD_DIR   where to clone the code (default ~/mockingbird; ignored
 #                   when run from inside a clone)
-# MOCKINGBIRD_HOME  where models/ goes (default ~/.mockingbird)
+# MOCKINGBIRD_HOME  where models/ goes (default ~/.mockingbird), kept by the command
 # MOCKINGBIRD_CHANNEL  "beta" to also install prereleases (tags like
 #                      v1.2.0-rc.1); "staging" for the head of the staging
 #                      branch, the build being tried before it reaches main;
@@ -22,13 +20,19 @@
 # Everything is inside main, so a download cut short by curl runs nothing.
 main() {
   set -euo pipefail
-
+  # Background steps ignore Ctrl-C: stop them, parents first (#874); with no pgrep, the whole group.
+  reap() { local p kids; kids="$(pgrep -P "$1")" || :; kill "$1" 2>/dev/null || :; for p in $kids; do reap "$p"; done; }
+  trap 'trap "" TERM; if command -v pgrep >/dev/null; then for p in $(pgrep -P $$); do reap "$p"; done; else kill 0; fi; exit 130' INT
+  sq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+  # sq makes one /bin/sh word. A plain update reads the command's home back as text, never running it.
+  local keep='[ -n "${MOCKINGBIRD_HOME:-}" ] || export MOCKINGBIRD_HOME=' old="$HOME/.local/bin/mockingbird"
   local repo_url="https://github.com/NirjharBhattacharjee/mockingbird.git"
-
-  fail() {
-    printf '\n\033[1;31merror:\033[0m %s\n' "$1" >&2
-    exit 1
-  }
+  fail() { printf '\n\033[1;31merror:\033[0m %s\n' "$1" >&2 && exit 1; }
+  if [ -z "${MOCKINGBIRD_HOME:-}" ] && [ -f "$old" ]; then
+    export MOCKINGBIRD_HOME="$(sed -n "s/^.*|| export MOCKINGBIRD_HOME='\(.*\)'\$/\1/p" "$old" | sed "s/'\\\\''/'/g")"
+    [ -z "$MOCKINGBIRD_HOME" ] || [ -d "$MOCKINGBIRD_HOME" ] ||
+      fail "$MOCKINGBIRD_HOME, where mockingbird was installed, isn't there. Plug its drive in, or set MOCKINGBIRD_HOME to another folder, then run this again."
+  fi
 
   # The Go command's release asset for this system: mockingbird-<os>-<arch>.
   local os arch
@@ -53,9 +57,8 @@ main() {
     for tool in git ffmpeg unzip curl; do
       command -v "$tool" >/dev/null 2>&1 || need+=("$tool")
     done
-    if [ ${#need[@]} -gt 0 ]; then
+    [ ${#need[@]} -eq 0 ] ||
       fail "mockingbird needs ${need[*]}. Install them with your package manager (e.g. \`sudo apt install ${need[*]}\`), then run this again."
-    fi
   fi
   local brew_bin=/opt/homebrew/bin/brew
   [ "$arch" = x64 ] && brew_bin=/usr/local/bin/brew
@@ -99,13 +102,19 @@ main() {
     fi
     command -v brew >/dev/null 2>&1 || fail "Homebrew is needed first: see https://brew.sh, then run this again."
     ! command -v bun >/dev/null 2>&1 || bun_ok ||
-      fail "mockingbird needs Bun 1.4.0 or newer, and $(command -v bun) is older. Update it (\`bun upgrade\`, or \`brew upgrade bun\` if Homebrew installed it), then run this again."
+      fail "mockingbird needs Bun 1.4.0 or newer, and $(command -v bun) is older, or doesn't run. Update it (\`bun upgrade\`, or \`brew upgrade bun\` if Homebrew installed it), then run this again."
   fi
 
   # Everything a step prints goes to its own log, not the terminal: steps run
   # side by side, and one shared log could push a failed step's reason out of
   # view. On a failure the end of that step's log is shown.
-  local log_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/logs"
+  # A relative home would move with every folder a step or the command runs in.
+  if [ -n "${MOCKINGBIRD_HOME:-}" ]; then
+    mkdir -p "$MOCKINGBIRD_HOME"
+    MOCKINGBIRD_HOME="$(CDPATH= cd "$MOCKINGBIRD_HOME" && pwd)"
+  fi
+  local mb_home="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}"
+  local log_dir="$mb_home/logs"
   mkdir -p "$log_dir"
   # `models pull` keeps its download progress here, one line, while it runs.
   local progress="$log_dir/install-progress"
@@ -145,18 +154,15 @@ main() {
       wait "$2" || failed+=("$1")
       shift 2
     done
-    if [ ${#failed[@]} -gt 0 ]; then
-      report "${failed[@]}"
-    fi
+    [ ${#failed[@]} -eq 0 ] || report "${failed[@]}"
   }
 
   # Moves a clone to the newest release tag, or to the latest main while there
   # are no releases yet. A clone with local edits is left alone, not overwritten.
   to_latest() {
     local d="$1" tag
-    if [ -n "$(git -C "$d" status --porcelain --untracked-files=no)" ]; then
+    [ -z "$(git -C "$d" status --porcelain --untracked-files=no)" ] ||
       fail "$d has local changes, so it wasn't updated. Commit or discard them, then run this again."
-    fi
     git -C "$d" fetch --quiet --tags origin
     # Staging's command is built per push, as a prerelease tagged staging-<sha>
     # (release.yml), so get_cli finds it by the tag on the commit.
@@ -221,22 +227,20 @@ main() {
     for formula in bun whisper-cpp ffmpeg; do
       command -v "$formula" >/dev/null 2>&1 || brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula")
     done
-    if [ ${#missing[@]} -gt 0 ]; then
-      quietly brew install "${missing[@]}"
-    fi
+    [ ${#missing[@]} -eq 0 ] || quietly brew install "${missing[@]}"
   }
 
   # Bun on Linux: its own release, pinned and checked, into ~/.mockingbird/bin.
   # One on the PATH is used instead, unless it's too old.
   local bun_version=1.4.2
-  local bun_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/bin/bun-$bun_version"
+  local bun_dir="$mb_home/bin/bun-$bun_version"
   linux_bun() {
     bun_ok && return
     [ -x "$bun_dir/bun" ] && return
     # Bun's Linux builds need glibc; on musl (Alpine) the download wouldn't run.
     # ldd exits 1 on musl after printing its banner, so its status is ignored.
     if { ldd --version 2>&1 || true; } | grep -qi musl; then
-      echo "Bun's Linux build needs glibc, and this system uses musl. Install a Bun that runs here (or glibc), put it on the PATH, and run this again." >&2
+      echo "Bun's Linux build needs glibc, and this system uses musl. Install a Bun 1.4 or newer that runs here (or glibc), put it on the PATH, and run this again." >&2
       return 1
     fi
     local zip="bun-linux-x64.zip" sum="36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913"
@@ -278,9 +282,7 @@ main() {
   # contributor's clone left as it is.
   get_code() {
     [ "$dir" != "$here" ] || return 0
-    if [ -z "$before" ]; then
-      quietly git clone "$repo_url" "$dir"
-    fi
+    [ -n "$before" ] || quietly git clone "$repo_url" "$dir"
     quietly to_latest "$dir"
   }
 
@@ -289,7 +291,7 @@ main() {
   # the tools and code take about 1 GB more. Checked before anything is
   # downloaded, so a full disk fails now with the number, not partway through
   # a model. An update already has the models, so it isn't held to this.
-  local models_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/models" first=""
+  local models_dir="$mb_home/models" first=""
   local model=ggml-small-q5_1.bin size="0.2 GB"
   if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then model=ggml-large-v3-q5_0.bin size="1.1 GB"; fi
   if [ ! -f "$models_dir/$model" ]; then
@@ -298,15 +300,12 @@ main() {
     # The disk the models go on, which MOCKINGBIRD_HOME can move off $HOME's.
     mkdir -p "$models_dir"
     free_gb=$(($(df -Pk "$models_dir" | awk 'NR==2 {print $4}') / 1024 / 1024))
-    if [ "$free_gb" -lt 3 ]; then
+    [ "$free_gb" -ge 3 ] ||
       fail "mockingbird needs about 3 GB free on the disk with $models_dir, and it has ${free_gb} GB. Free up some space, then run this again."
-    fi
   fi
 
   printf '\n\033[1;35m==>\033[0m \033[1mInstalling mockingbird\033[0m (details in %s)\n' "$log_dir/install-*.log"
-  if [ -n "$first" ]; then
-    printf '    This takes a few minutes, most of it downloading %s of models.\n' "$size"
-  fi
+  [ -z "$first" ] || printf '    This takes a few minutes, most of it downloading %s of models.\n' "$size"
 
   # The tools and the code don't need each other, so they come down together.
   WORKING="tools and code"
@@ -360,7 +359,6 @@ main() {
     { quietly bun apps/daemon/src/cli.ts models pull chrome || touch "$chrome_failed"; }) &
   await chrome $!
   if [ -e "$chrome_failed" ]; then
-    rm -f "$chrome_failed"
     printf '    \033[1;33m!\033[0m Chrome: not downloaded (%s); captions are plain subtitles until `mockingbird models pull chrome` works\n' "$log_dir/install-chrome.log"
   else
     done_ "Chrome"
@@ -370,24 +368,25 @@ main() {
   # on. Without a binary, the shim runs the engine's TypeScript CLI, as before.
   local bin_dir="$HOME/.local/bin"
   local shim="$bin_dir/mockingbird"
-  local bun_bin run
+  local bun_bin run keep_home=""
+  [ -z "${MOCKINGBIRD_HOME:-}" ] || keep_home="$keep$(sq "$mb_home")"
   bun_bin="$(command -v bun)"
   if [ -x "$cli" ]; then
-    run="exec \"$cli\""
+    run="exec $(sq "$cli")"
     done_ "command: $("$cli" --version)"
   else
-    run="exec \"$bun_bin\" \"$dir/apps/daemon/src/cli.ts\""
+    run="exec $(sq "$bun_bin") $(sq "$dir/apps/daemon/src/cli.ts")"
     done_ "command: the TypeScript one, no prebuilt command for this version"
   fi
   mkdir -p "$bin_dir"
-  # A link left by a manual install would otherwise carry this write into
-  # the binary it points at, and the shim would exec itself.
+  # A manual install's link would carry this write into the binary, and the shim would exec itself.
   rm -f "$shim"
   cat >"$shim" <<SHIM
 #!/bin/sh
 # Written by scripts/install.sh. Re-run it after moving the clone.
 # The Go command finds bun on the PATH.
-export PATH="$(dirname "$bun_bin"):\$PATH"
+export PATH=$(sq "$(dirname "$bun_bin")"):"\$PATH"
+$keep_home
 $run "\$@"
 SHIM
   chmod +x "$shim"
@@ -428,7 +427,6 @@ SHIM
 
   # An update from a version with dictation (v0.3.2 and earlier) removes its
   # background agent and gives the Fn key back (apps/daemon/src/retire.ts).
-  local mb_home="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}"
   if [ -e "$HOME/Library/LaunchAgents/com.mockingbird.agent.plist" ] ||
     [ -e "$mb_home/fn-key.json" ] || [ -e "$mb_home/bin/mockingbird.app" ]; then
     STEP=retire
@@ -437,13 +435,15 @@ SHIM
   fi
 
   printf '\n\033[1;32mAll set.\033[0m mockingbird %s is installed.\n\n' "$(version "$dir")"
-  printf 'Give it to your AI agents:\n\n'
-  printf '    %s setup\n\n' "$cmd"
-  printf 'It adds mockingbird to Claude Code, Cursor, Codex, Gemini CLI and VS Code,\n'
-  printf 'after asking. `%s doctor` checks the install.\n' "$cmd"
-  if [ -n "$in_profile" ]; then
-    printf 'In a new terminal window, plain `mockingbird` works too.\n'
-  fi
+  cat <<NEXT
+Give it to your AI agents:
+
+    $cmd setup
+
+It adds mockingbird to Claude Code, Cursor, Codex, Gemini CLI and VS Code,
+after asking. \`$cmd doctor\` checks the install.
+NEXT
+  [ -z "$in_profile" ] || echo 'In a new terminal window, plain `mockingbird` works too.'
   printf 'To update later, run the install command again.\n\n'
 }
 

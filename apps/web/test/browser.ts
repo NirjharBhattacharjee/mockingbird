@@ -73,6 +73,38 @@ export type Page = {
   shot(path: string): Promise<void>;
 };
 
+type Event = {
+  requestId?: string;
+  request?: { method: string; url: string };
+  response?: { status: number; url: string };
+  type?: string;
+  args?: { value?: unknown; description?: string }[];
+  exceptionDetails?: { text: string; exception?: { description?: string } };
+};
+
+/** Keeps a page's last console errors and the requests it is still waiting on. */
+function heed(method: string, e: Event, errors: string[], pending: Map<string, string>) {
+  const error = (text: string) => errors.push(text.slice(0, 500)) > 10 && errors.shift();
+  const id = e.requestId ?? "";
+  if (method === "Network.requestWillBeSent")
+    pending.set(id, `${e.request?.method} ${e.request?.url.slice(0, 200)}`);
+  if (method === "Network.loadingFinished" || method === "Network.loadingFailed")
+    pending.delete(id);
+  if (method === "Network.responseReceived" && (e.response?.status ?? 0) >= 400)
+    error(`${e.response?.status} from ${e.response?.url}`);
+  if (method === "Runtime.consoleAPICalled" && e.type === "error")
+    error((e.args ?? []).map((a) => a.description ?? String(a.value)).join(" "));
+  if (method === "Runtime.exceptionThrown")
+    error(e.exceptionDetails?.exception?.description ?? e.exceptionDetails?.text ?? "");
+}
+
+/** A page expression: the address, and the text of each panel and dialog on screen. */
+const SEEN = `[location.href + " ready=" + document.documentElement.dataset.ready,
+  ...[...document.querySelectorAll('[role="tabpanel"], [role="dialog"]')]
+    .filter((e) => e.checkVisibility())
+    .map((e) => (e.id || e.getAttribute("role")) + ": " + e.innerText.slice(0, 300)),
+  "body: " + document.body.innerText.slice(0, 600)].join("\\n")`;
+
 export async function launch(): Promise<{
   open(url: string): Promise<Page>;
   close(): Promise<void>;
@@ -107,6 +139,8 @@ export async function launch(): Promise<{
   // A write to a Chrome that just died fails here; its exit, right behind, fails the command.
   input.on("error", () => {});
   let parts: Buffer[] = [];
+  // Each page's events, for what a wait that times out says.
+  const heard = new Map<string, (method: string, params: unknown) => void>();
   output.on("data", (chunk: Buffer) => {
     let at = 0;
     for (let end = chunk.indexOf(0, at); end !== -1; end = chunk.indexOf(0, at)) {
@@ -114,6 +148,7 @@ export async function launch(): Promise<{
       const m = JSON.parse(Buffer.concat(parts).toString());
       parts = [];
       at = end + 1;
+      if (m.method) heard.get(m.sessionId)?.(m.method, m.params);
       waiting.get(m.id)?.(m);
       waiting.delete(m.id);
     }
@@ -151,6 +186,11 @@ export async function launch(): Promise<{
         s,
       );
     await media(false);
+    const errors: string[] = [];
+    const pending = new Map<string, string>();
+    heard.set(s, (method, params) => heed(method, params as Event, errors, pending));
+    await send("Runtime.enable", {}, s);
+    await send("Network.enable", {}, s);
     const page: Page = {
       eval: async <T>(expression: string) => {
         const r = await send<{ result: { value: T }; exceptionDetails?: { text: string } }>(
@@ -164,7 +204,20 @@ export async function launch(): Promise<{
       until: async (expression, timeout = 10_000) => {
         for (const end = Date.now() + timeout; ; await Bun.sleep(20)) {
           if (await page.eval(`!!(${expression})`).catch(() => false)) return;
-          if (Date.now() > end) throw new Error(`timed out waiting for ${expression}`);
+          if (Date.now() <= end) continue;
+          // A page too stuck to answer must not hang the failure that says so.
+          const seen = await Promise.race([
+            page.eval<string>(SEEN).catch((e) => `the page can't be read: ${e.message}`),
+            Bun.sleep(2000).then(() => "the page doesn't answer"),
+          ]);
+          throw new Error(
+            [
+              `timed out waiting for ${expression}`,
+              seen,
+              `console errors: ${errors.join("\n  ") || "none"}`,
+              `requests not finished: ${[...pending.values()].join("\n  ") || "none"}`,
+            ].join("\n"),
+          );
         }
       },
       click: async (text, selector = "button") => {
@@ -234,8 +287,9 @@ export async function launch(): Promise<{
       const exited = new Promise((r) => proc.once("exit", r));
       // Asked to quit, Chrome ends its own GPU and renderer processes. Killed, on Windows they
       // live on a moment and keep the profile locked (EBUSY, #466).
-      await Promise.race([send("Browser.close").catch(() => {}), Bun.sleep(5000)]);
-      const quit = await Promise.race([exited.then(() => true), Bun.sleep(5000).then(() => false)]);
+      // The waits add up to less than the 5 s a test hook gets: a slow quit failed the file (#929).
+      send("Browser.close").catch(() => {});
+      const quit = await Promise.race([exited.then(() => true), Bun.sleep(3000).then(() => false)]);
       if (!quit && process.platform === "win32" && proc.pid !== undefined) {
         await Bun.spawn(["taskkill", "/pid", String(proc.pid), "/T", "/F"]).exited;
       } else if (!quit) proc.kill("SIGKILL");

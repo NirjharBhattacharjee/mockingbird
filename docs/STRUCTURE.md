@@ -35,7 +35,7 @@ domain owns, such as the guide.
 | | normalise, render | screen_normalize, screen_render | moved: `screen/tools.ts`, `screen/render.ts`; `packages/video` | `D/screen/` |
 | Project | edit ops, export | edit, export | moved: `project/tools.ts`, `edit.ts`, `export.ts`; `packages/timeline` | `D/project/` |
 | | versions and threads | (`edit` and `motion` save a version) | `packages/versions`; what changed in words is `packages/timeline/src/changes.ts` | no folder yet |
-| Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `burn.ts`; render draws them, in `render/segmented.ts` and `render/pass.ts`; `packages/captions` | `D/captions/` |
+| Captions | cues from words, style, fonts | captions | moved: `captions/tools.ts`, `cues.ts`, `style.ts`, `burn.ts`; render draws them, in `render/segmented.ts` and `render/pass.ts`, and gives them to ffmpeg as one input, `render/caption-track.ts`; `packages/captions` | `D/captions/` |
 | Effects | catalog, filters, masks, subject mattes | effects | moved: `effects/tools.ts`, `catalog.ts`, `filters.ts`, `masks.ts`, `subject.ts`; `packages/matte` | `D/effects/` |
 | Colour | film grade, reference match, auto-balance, the LUT library and interchange files | color_match, color_lut | new: `colour/tools.ts`, `alone.ts`, `match.ts`, `library.ts` (#560); the grade's maths is `packages/grade`, its effect is in `effects/catalog.ts` | `D/colour/` |
 | Motion | HTML pages, the kit, the sandbox | motion | moved: `motion/tools.ts`, `run.ts`, `kit.ts`, `runner.ts`; `packages/motion` | `D/motion/` |

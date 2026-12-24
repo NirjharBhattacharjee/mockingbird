@@ -195,7 +195,7 @@ PR, on macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 | Unit tests, all packages | `bun test` | yes |
 | Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | not yet — needs local models |
 | Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, macOS and Linux (`web`), not yet required |
-| Claude Desktop bundle: `status` and a render through the `.mcpb`, with ffmpeg | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, macOS, Linux and Windows (`bundle`), not yet required |
+| Claude Desktop bundle: `status` and a render through the `.mcpb`, with ffmpeg | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, Linux and Windows (`bundle`) and, after the merge, macOS (`web`), not yet required |
 | Build smoke test (macOS runner) | `bun build --compile` | not yet — no entry point to compile |
 | Go command: format, vet, tests | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
 
@@ -224,8 +224,8 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 `ci.yml` runs typecheck, lint and `bun test` on macOS (`check`) and the Go
 checks on Linux (`cli`), and both on Linux and Windows (`check-other`,
 `cli-other`, #151).
-A failure in `check-other` or `web`, which runs the page's Chrome tests on
-macOS, Linux and Windows, fails the run (#466); `cli-other` doesn't yet.
+`web` runs the page's Chrome tests on all three. A failure in any job fails
+the run (#928).
 `transcribe-other` also pulls whisper-server on Linux x64, Linux arm64 and
 Windows and runs the whisper-server and transcribe integration tests there
 with `base.en`, and `install.yml` runs both installers on clean runners when

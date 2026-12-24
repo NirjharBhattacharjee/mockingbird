@@ -161,7 +161,7 @@ video's real content, drawn over `path` if one is given. Without a `page`, it's
 `{ title, points: [up to three labels], stat: { value, unit, label } }`, with the limits in its schema (60, 24, 4 and 24 characters), and a look missing one of the ten pieces is told which,
 default `size` 1920x1080. It saves `<name>-board-N.mp4` (or `out`) and
 `…-sheet.jpg`, a 4x3 contact sheet. Pages for the edit import the
-built module by the file URL in the reply. On an M-series Mac, a test
+built module by its path from the page's folder (`./look.look.js` beside it), so they still draw when the folder is copied or moved (#866). On an M-series Mac, a test
 look's board drew in 3.6 s at 1280x720.
 
 ## Music

@@ -1,5 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { ENGINE_CLI } from "./root.ts";
@@ -22,12 +22,63 @@ export type Engine = {
 const START_TIMEOUT_MS = 30_000;
 const TAIL_LINES = 15;
 
-/** An app started from the Finder has a short PATH, so ~/.bun/bin is tried too. */
-function findBun(): string {
+/**
+ * Puts the installers' folders after the user's own PATH entries. An app started from the Finder
+ * gets /usr/bin and little else (#872), and the engine inherits this to find ffmpeg and
+ * whisper-server. `process.env.PATH` itself, because Windows calls the variable `Path` and a
+ * spread copy of the environment would carry both.
+ */
+export function addToolDirs(env = process.env, user = homedir(), platform = process.platform) {
+  const bin = join(env.MOCKINGBIRD_HOME || join(user, ".mockingbird"), "bin");
+  let buns: string[] = [];
+  try {
+    buns = readdirSync(bin)
+      .filter((name) => name.startsWith("bun-"))
+      .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+  } catch {} // no installer has put a Bun there
+  const own = (env.PATH ?? "").split(delimiter).filter(Boolean);
+  const extra = [
+    join(user, ".bun", "bin"),
+    join(user, ".local", "bin"),
+    // On Windows these would name folders on whatever drive is current.
+    ...(platform === "win32" ? [] : ["/opt/homebrew/bin", "/usr/local/bin"]),
+    ...buns.map((name) => join(bin, name)),
+  ];
+  env.PATH = [...own, ...extra.filter((dir) => !own.includes(dir))].join(delimiter);
+}
+
+const version = (bun: string) =>
+  execFileSync(bun, ["--version"], {
+    encoding: "utf8",
+    timeout: 5000,
+    killSignal: "SIGKILL", // one that ignores a polite stop can't hold up the start
+    windowsHide: true,
+  });
+
+/** The first Bun on the PATH that can read bun.lock: 1.4 or newer, as the installers ask (#856). */
+export function findBun(path = process.env.PATH ?? "", versionOf = version): string {
   const exe = process.platform === "win32" ? "bun.exe" : "bun";
-  const dirs = [...(process.env.PATH ?? "").split(delimiter), join(homedir(), ".bun", "bin")];
-  for (const dir of dirs) if (dir && existsSync(join(dir, exe))) return join(dir, exe);
-  throw new Error("Bun isn't installed, or isn't on the PATH.");
+  let old: string | undefined;
+  let slow: string | undefined;
+  for (const dir of path.split(delimiter)) {
+    const bun = join(dir, exe);
+    if (!dir || !existsSync(bun)) continue;
+    try {
+      const [major = 0, minor = 0] = versionOf(bun).split(".").map(Number);
+      if (major > 1 || (major === 1 && minor >= 4)) return bun;
+      old ??= bun;
+    } catch (e) {
+      // It didn't answer, or doesn't run; a later one may.
+      if ((e as NodeJS.ErrnoException).code === "ETIMEDOUT") slow ??= bun;
+    }
+  }
+  if (slow)
+    throw new Error(`${slow} took too long to say its version. Try opening mockingbird again.`);
+  throw new Error(
+    old
+      ? `mockingbird needs Bun 1.4.0 or newer, and ${old} is older.`
+      : "Bun isn't installed, or isn't on the PATH.",
+  );
 }
 
 /** MOCKINGBIRD_ENGINE, a JSON array of argv, replaces the command (the smoke test uses it). */
@@ -59,6 +110,7 @@ export function startEngine(repo: string): Promise<Engine> {
   return new Promise((resolve, reject) => {
     let child: ChildProcess;
     try {
+      addToolDirs();
       const [file, ...args] = command(repo);
       // stdin stays an open pipe, never written to: the engine quits when it closes.
       child = spawn(file as string, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });

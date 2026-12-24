@@ -44,6 +44,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
     }
   });
 
+  // The page before is closed, so a save it still has pending can't write over the next one's.
+  let last: Page | undefined;
   /** The fake's thread `hash` with its video in `shape`, in the side panel or the dock. */
   const open = async (
     shape: string,
@@ -51,7 +53,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Video tab (integratio
     hash = "t2",
     [width, height]: readonly number[] = SIZES[0],
   ) => {
+    await last?.close();
     const page = await chrome.open("about:blank");
+    last = page;
     await page.view({ width, height, dark: process.env.MOCKINGBIRD_THEME === "dark" });
     await page.goto(`http://127.0.0.1:${server.port}/?fake&shape=${shape}#${hash}`);
     await page.until(`document.documentElement.dataset.ready === "true"`);

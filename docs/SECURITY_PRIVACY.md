@@ -155,7 +155,9 @@ failing.
   they're removed.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes `~/.mockingbird`, the code and the
-  command, after offering to copy the dictionary out.
+  command, after offering to copy the dictionary out. A `MOCKINGBIRD_HOME` of
+  your own is left as it is, whole: only the code and the command go, and it says
+  where the folder is and how big.
 
 ## 6. Process & trust boundaries
 
@@ -403,7 +405,7 @@ flowchart LR
 - **The desktop app is a window.** It loads the server's page and nothing
   else, with `contextIsolation` and the sandbox on and `nodeIntegration`
   off. It won't navigate anywhere but the server's address, opens no other
-  window, and refuses every permission a page can ask for. A link to
+  window, and refuses every permission a page can ask for but full screen. A link to
   another site opens in the system's browser. The page gets four things
   from it: a folder picker, a file picker, a dropped file's path, and Show
   in folder (#427), which opens a project's own `renders/` folder only
