@@ -1,7 +1,8 @@
 # Third-party notices
 
-In this repository are four third-party things, each below: three.js, the
-Catppuccin palette, the shadcn/ui components and the YuNet face model. Some of
+The third-party things in this repository are each below: three.js, the
+Catppuccin palette, the shadcn/ui components, the YuNet face model and the
+film and NASA frames in two pictures in the docs. Some of
 `packages/grade` is also ported from color-grade-ai. `mockingbird models pull`,
 `models pull chrome` and `models pull modnet` download the fonts, programs and
 models to `~/.mockingbird/` when you run them, each pinned and checked against
@@ -57,7 +58,32 @@ or winget. mockingbird ships none of them. ffmpeg is LGPL or GPL, depending on
 the build.
 
 `bun run bench:grade`, a developer's benchmark, fetches frames of *Tears of
-Steel*, (CC) Blender Foundation | mango.blender.org, CC-BY 3.0.
+Steel*, (CC) Blender Foundation | mango.blender.org, CC-BY 3.0. `bun run
+eval:blind` fetches clips from Wikimedia Commons; each one's author and licence
+are in [`evals/blind/videos-tuned.tsv`](evals/blind/videos-tuned.tsv) and
+[`videos-unseen.tsv`](evals/blind/videos-unseen.tsv).
+
+## Pictures in the docs
+
+[`match-nasa.png`](docs/assets/colour/match-nasa.png) and
+[`match-fixture.png`](docs/assets/colour/match-fixture.png) each show a frame
+of *Tears of Steel*, (CC) Blender Foundation | mango.blender.org,
+[CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). The first also has
+three frames of an interview from NASA's Astronaut Candidate Adam Fuhrmann
+Resource Reel (jsc2025m000162), public domain. All are changed: cropped or
+scaled, and labelled.
+
+## npm packages
+
+Both installers run `bun install`, which fetches the packages pinned in
+`bun.lock`. Each names its licence in its own folder, nearly all MIT, ISC,
+Apache-2.0 or BSD. `onnxruntime-node` (MIT) runs Silero VAD, MODNet and YuNet.
+React, Radix, Tailwind and the Markdown renderer (`react-markdown`), all MIT,
+and lucide (ISC) end up in the workspace page, which is bundled on your
+computer. One package isn't open source: `@anthropic-ai/claude-agent-sdk`
+(© Anthropic PBC, all rights reserved, under its own terms), as
+[SECURITY_PRIVACY.md section 7](docs/SECURITY_PRIVACY.md#7-supply-chain--install-integrity)
+says.
 
 ## Catppuccin
 

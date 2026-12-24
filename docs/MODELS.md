@@ -118,7 +118,9 @@ transcript and caption is corrected with them
 Names are matched by sound, not spelling, so the different ways Whisper
 writes an unfamiliar name all resolve to it, without touching ordinary words
 that look a little like it. The rules are `correctNames` and `soundOf` in
-[dictionary.ts](../packages/store/src/dictionary.ts).
+[dictionary.ts](../packages/store/src/dictionary.ts). A phrase isn't matched
+across a pause of more than a second, and a changed dictionary shows at once,
+because the word cache keeps words as heard.
 
 The dictionary is never given to Whisper as a prompt: measured, the hint
 fixed one name and bent two others the model had right ("Bhattacharjee" →
@@ -232,8 +234,8 @@ bench:models` when a new model comes out.
 
 Tried and turned down on 2026-10-30
 ([#109](https://github.com/NirjharBhattacharjee/mockingbird/issues/109),
-[PR #124](https://github.com/NirjharBhattacharjee/mockingbird/pull/124), with
-the script). Thirty minutes of reading bought a LoRA on `base.en` 2.3 points
+[PR #124](https://github.com/NirjharBhattacharjee/mockingbird/pull/124); the
+script is in a comment on #109). Thirty minutes of reading bought a LoRA on `base.en` 2.3 points
 of WER for that voice and cost another voice 0.5, three minutes made both
 worse, and shipping it would mean shipping a Python training toolchain.
 `small.en` gained 2.4 points over `base.en` with no training at all. It was one
