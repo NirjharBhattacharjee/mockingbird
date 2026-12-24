@@ -1,3 +1,5 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
 import {
   asSaved,
   git,
@@ -38,6 +40,8 @@ export type History = {
   topTime?: number;
   /** The edit shows a file no version holds, or names one that isn't there yet, so git can't say when this is out of date (#867). */
   loose?: true;
+  /** The files the edit plays by name: one made again is news git doesn't have. */
+  clips?: string[];
   /** How many versions there are, when `list` doesn't hold them all (#568). */
   count?: number;
 };
@@ -82,10 +86,21 @@ export function reading<T>(dir: string, read: () => T): T {
   }
 }
 
+/** What `clips` are on disk in each folder: a render made again under its name shows only here. */
+const onDisk = (clips: string[] = [], dirs: (string | undefined)[]) =>
+  JSON.stringify(
+    dirs.flatMap((dir) =>
+      clips.map((clip) => {
+        const s = dir ? lstatSync(join(dir, clip), { throwIfNoEntry: false }) : undefined;
+        return s && [s.size, s.mtimeMs];
+      }),
+    ),
+  );
+
 /** `limit` is how many versions are listed, unless a call asks for more (#568). */
 export function histories(limit: number, said = state) {
   // ponytail: a deleted thread's entry stays until the server stops; a few hundred bytes each.
-  const kept = new Map<string, { key: string; value: History }>();
+  const kept = new Map<string, { key: string; clips: string; value: History }>();
   return (id: string, dir: string, project?: string, listed = limit): History => {
     // Everything the answer is made from: both folders' latest version and unsaved work, and
     // their linked folders, which git on Windows doesn't tell from plain ones.
@@ -104,12 +119,11 @@ export function histories(limit: number, said = state) {
     };
     const key = now();
     const was = kept.get(id);
-    if (key && was?.key === key) return was.value;
+    const disk = (value: History) => onDisk(value.clips, [dir, project]);
+    if (key && was?.key === key && was.clips === disk(was.value)) return was.value;
     const read = (dirty: boolean, known: Known): History => {
       const walked = walk(dir);
-      let k: ReturnType<typeof keeping> = {
-        keeping: { canKeep: false, current: false },
-      };
+      let k: Pick<History, "keeping" | "clips"> = { keeping: { canKeep: false, current: false } };
       try {
         k = keeping(dir, dirty, { ...known, walked });
       } catch {
@@ -140,7 +154,7 @@ export function histories(limit: number, said = state) {
       // while the answer was read, and it's of the state it's kept under. Not a refusal: what
       // clears one, a link taken away, git doesn't say, nor when a file no version holds changes.
       if (!value.keeping.refused && !value.loose && now() === key) {
-        kept.set(id, { key, value });
+        kept.set(id, { key, clips: disk(value), value });
         return value;
       }
     }

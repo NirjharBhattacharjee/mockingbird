@@ -23,11 +23,17 @@ export const MISSING =
 /** What the keep dialog says of the project's other videos (#987). */
 const OTHERS = "Videos this thread didn't change stay as they are.";
 
-/** What Review says of the videos this thread kept once and the project has another edit of now (#1048). */
-function leaves(left: string[]) {
-  const names = left.map((name) => name || "files outside any video");
-  const all = new Intl.ListFormat("en").format(names);
-  return `The project has a newer edit of ${all}, so keeping leaves that as it is. This thread's own is in its versions.`;
+/** What Review says of the videos this thread kept once that the project has another edit of now, or none (#1048). */
+function leaves({ left = [], gone = [] }: ThreadVideo) {
+  const all = (names: string[]) =>
+    new Intl.ListFormat("en").format(names.map((name) => name || "the files outside any video"));
+  return [
+    left.length && `The project has another edit of ${all(left)}, so keeping leaves that as it is.`,
+    gone.length && `The project no longer has ${all(gone)}, and keeping doesn't bring that back.`,
+    "This thread's own is in its versions.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 type View = "changes" | "history";
@@ -139,10 +145,12 @@ export const Versions = memo(function Versions(props: {
           !video.current &&
           !video.refused && (
             <p className="text-sm text-muted-foreground">
-              {video.against
-                ? "Nothing differs from the video now."
-                : // No `against` at all: keeping isn't possible, so nothing was compared.
-                  "This thread has no edit to keep, so there's nothing to compare."}
+              {video.canKeep
+                ? "The project hasn't got a file this thread's edit plays. Keeping brings it."
+                : video.against
+                  ? "Nothing differs from the video now."
+                  : // No `against` at all: keeping isn't possible, so nothing was compared.
+                    "This thread has no edit to keep, so there's nothing to compare."}
             </p>
           )
         )
@@ -174,9 +182,9 @@ export const Versions = memo(function Versions(props: {
           </Button>
         </div>
       )}
-      {video.left && !video.missing && (
+      {(video.left || video.gone) && !video.missing && (
         <p role="status" className="text-sm text-muted-foreground">
-          {leaves(video.left)}
+          {leaves(video)}
         </p>
       )}
       {video.refused && (

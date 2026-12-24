@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { same } from "./bytes.ts";
-import { must } from "./git.ts";
-import { hadIn, isCopy } from "./had.ts";
-import { hidden, isEdit, on, starts, tooBig, videoOf } from "./holds.ts";
+import { must, unsavedFiles } from "./git.ts";
+import { hadIn, isCopy, treeOf } from "./had.ts";
+import { hidden, isEdit, MOST, on, starts, tooBig, videoOf } from "./holds.ts";
 import { leads, played } from "./made.ts";
 import { linkTo } from "./own.ts";
 import { nameIn, pictures, plays, slashed } from "./plays.ts";
@@ -19,9 +19,10 @@ export type Stay = { name: string; bytes: number; page?: string };
 /**
  * The files of the thread at `dir` that would be lost with it, the biggest first: sources too big
  * for a version (#1070), and what a page needs that keeping can't bring (#1095). Not one the
- * project at `main` has the same of, or that the thread has as it was given. For a keep, `keeping`,
- * not a big one that comes along since the edit plays it; a delete names it, as the thread may
- * never have been kept. Without the project's folder, only the big ones can be told.
+ * project at `main` has the same of, or that the thread has as it was given, though the project has
+ * a newer one: its versions have it. For a keep, `keeping`, not a big one that comes along since the
+ * edit plays it; a delete copies nothing, so it names that, a clip placed in the edit too.
+ * Without the project's folder, only the big ones can be told.
  */
 export function stays(dir: string, main: string, keeping: boolean): Stay[] {
   const had = hadIn(dir);
@@ -38,7 +39,7 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
   const take = there ? taking(dir, main, headOf(main), { dirty: true }) : undefined;
   // What `carry` copies: the project hasn't got it, and nothing's written through a link there.
   const comes = new Set(
-    (take ? played(dir, take.own) : []).flatMap(({ inside }) =>
+    (take && keeping ? played(dir, take.own) : []).flatMap(({ inside }) =>
       existsSync(join(main, inside)) || linkTo(main, inside) || linkTo(dir, inside) ? [] : [inside],
     ),
   );
@@ -46,9 +47,22 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
     // What this keep takes, or an earlier one took: the project's versions have it.
     const inVersions = (video: string) => take.own.has(video) || take.left.has(video);
     const held = new Set([...must(dir, ["ls-files", "-z"]).split("\0"), ...pictures(dir)]);
-    for (const { inside, by, page, whole, sure } of plays(dir, starts(dir), { every: true })) {
+    const [tree, unsaved] = [treeOf(dir, "HEAD"), unsavedFiles(dir)];
+    // A version of the project's holds it, whatever the project has by that name now.
+    const given = (name: string) =>
+      isCopy(dir, had, name) ||
+      (!!had[name]?.id &&
+        had[name].id === tree.get(name) &&
+        !unsaved?.some((u) => u.name === name));
+    for (const { inside, what, by, page, whole, sure } of plays(dir, starts(dir), {
+      every: true,
+    })) {
       const name = nameIn(dir, inside);
-      if (!page || !sure || isCopy(dir, had, name)) continue;
+      const clip = !keeping && what === "clip" && !isEdit(name) && !linkTo(dir, inside);
+      if (clip && bytes(inside) > MOST && !isCopy(dir, had, name) && !inProject(inside)) {
+        found.set(name, { name, bytes: bytes(inside) });
+      }
+      if (!page || !sure || given(name)) continue;
       // Of a video this keep leaves, nothing was going to come. A delete loses it all the same.
       if (keeping && take.left.has(videoOf(slashed(by)))) continue;
       const link = !!linkTo(dir, inside);
@@ -58,7 +72,7 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
         (held.has(name) && !linkTo(main, inside) && inVersions(videoOf(name))) ||
         (!link && inProject(inside));
       if (brought && !whole && !hidden(name)) continue;
-      if (isEdit(name) && !whole) continue;
+      if (isEdit(name) && !whole && !hidden(name)) continue;
       found.set(name, { name, bytes: bytes(inside), page: slashed(by) });
     }
   }

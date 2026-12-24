@@ -164,3 +164,49 @@ test("a big file the edit plays comes with a keep, and is named when the thread 
   // A thread given its copy has nothing of its own in it.
   expect(named(start("two"), dir)).toEqual([[], []]);
 });
+
+test("the project's own older picture isn't said to be only in the thread", () => {
+  const { dir, start } = project((dir) => {
+    write(film(dir, "title.html"), '<img src="logo.png">');
+    write(film(dir, "logo.png"), "the first");
+    add(dir, "title.html");
+  });
+  const [one, two] = [start("one"), start("two")];
+  write(film(two, "logo.png"), "the second");
+  expect(keep(two, "Two")).toBe("Kept: Two");
+  write(join(one, "videos", "Other", "page.html"), "one's");
+  expect(named(one, dir)).toEqual([[], []]);
+  // Changed here too, it's this thread's own: a keep brings it, once it's what is kept.
+  write(film(one, "logo.png"), "one's own");
+  expect(keep(one, "One")).toBe("Kept: One");
+  expect(readFileSync(film(dir, "logo.png"), "utf8")).toBe("one's own");
+});
+
+test("a delete names what only a keep would bring, however it's played, and big sources wherever they are", () => {
+  const { dir, start } = project();
+  const t = start("one");
+  write(film(t, "title.html"), '<img src="big.png"><video src="loop.mp4"></video>');
+  write(film(t, "big.png"), "picture", BIG + 1);
+  write(film(t, "loop.mp4"), "loop", BIG);
+  write(film(t, "clip.mp4"), "clip", BIG + 2);
+  add(t, "title.html");
+  add(t, "clip.mp4");
+  expect(named(t, dir)).toEqual([[], ["clip.mp4", "big.png", "loop.mp4"]]);
+  keep(t, "One");
+  expect(named(t, dir)).toEqual([[], []]);
+  write(film(t, "3d", "scene.blend"), "deep", BIG);
+  write(film(t, "node_modules", "x.bin"), "a tool's", BIG);
+  write(join(t, "videos", "Odd", "project.json"), "{");
+  write(join(t, "videos", "Odd", "odd.blend"), "beside", BIG);
+  const all = ["3d/scene.blend", "videos/Odd/odd.blend"];
+  expect(named(t, dir)).toEqual([all, all]);
+});
+
+test("a hidden style a drawn page loads is named", () => {
+  const { dir, start } = project();
+  const t = start("one");
+  write(film(t, ".own", "a.css"), "a{}");
+  write(film(t, "title.html"), '<link href=".own/a.css">');
+  add(t, "title-motion-1.mp4");
+  expect(named(t, dir)).toEqual([[".own/a.css"], [".own/a.css"]]);
+});

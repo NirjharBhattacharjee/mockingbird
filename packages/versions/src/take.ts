@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Change } from "@mockingbird/timeline/changes";
 import { same } from "./bytes.ts";
+import { again, clipsIn, remade } from "./clips.ts";
 import { changes, type Unsaved } from "./git.ts";
 import { hidden, isEdit, on, videoOf } from "./holds.ts";
 import { keptIn } from "./kept.ts";
@@ -20,6 +21,10 @@ export type Take = {
   also: Set<string>;
   /** Videos the thread kept before and hasn't changed since: the project's stay. */
   left: Set<string>;
+  /** Clips made again since, by name, that the project has the one before of: no version says so. */
+  again: string[];
+  /** Whether any clip no version holds was made since, new ones too. */
+  made: boolean;
   /** Why it can't be kept, in a sentence for the user. */
   refused?: string;
 };
@@ -29,7 +34,8 @@ export type Take = {
  * `project` ("" when it has none): the videos the thread changed since its last keep, or since it
  * started when it has none noted. With nothing changed since, it's those the project had from it
  * then, so a thread can still be kept again after the project went back or another thread
- * replaced them. `dirty` and `now` are as `changedIn` has them, and `wait` names pictures the
+ * replaced them. A clip no version holds, made again, is a change to each video that plays it.
+ * `dirty` and `now` are as `changedIn` has them, and `wait` names pictures the
  * next save takes in.
  */
 export function taking(
@@ -40,27 +46,32 @@ export function taking(
 ): Take {
   const all = changedIn(dir, project, dirty, now);
   const every = new Set([...touched(main, all), ...wait.map(videoOf)]);
-  const kept = every.size || all.size ? keptIn(dir) : undefined;
-  if (!kept) return { own: every, files: all, also: new Set(), left: new Set() };
+  const clips = clipsIn(dir);
+  const kept = every.size || all.size || clips.length ? keptIn(dir) : undefined;
+  const made = remade(dir, main, clips, kept);
+  const newer = made.flatMap((clip) => [...clip.videos]);
+  for (const video of newer) every.add(video);
+  const said = { again: again(main, made), made: made.length > 0 };
+  if (!kept) return { own: every, files: all, also: new Set(), left: new Set(), ...said };
   // A source the thread took away is no change to the project (#988).
   const matters = ([name, status]: [string, string]) =>
     !hidden(name) && (isEdit(name) || !status.includes("D"));
   const since = [...changedIn(dir, kept.id, dirty, now)].filter(matters).map(([name]) => name);
-  const only = new Set([...since, ...wait].map(videoOf));
+  const only = new Set([...[...since, ...wait].map(videoOf), ...newer]);
   const takes = only.size ? only : new Set(kept.videos);
   const own = new Set([...every].filter((video) => takes.has(video)));
   const files = new Map([...all].filter(([name]) => takes.has(videoOf(name))));
   const left = new Set([...every].filter((video) => !own.has(video)));
   const { also, refused } = shared(dir, main, own, all, wait);
   for (const name of also) files.set(name, all.get(name) ?? "A");
-  return { own, files, left, also, ...(refused && { refused }) };
+  return { own, files, left, also, ...said, ...(refused && { refused }) };
 }
 
 /**
  * Of the files the videos in `own` play, those the thread changed that are another video's: the
  * ones the project hasn't got, to bring, or why it can't be kept when the project has another by
  * that name, which its own video plays. A clip no version holds isn't one: `rename` and `carry`
- * see to it.
+ * see to it. What only a page the edit doesn't play loads is never a reason: it comes if it can.
  */
 function shared(
   dir: string,
@@ -72,17 +83,17 @@ function shared(
   const changed = new Set([...all.keys(), ...wait].filter((name) => !own.has(videoOf(name))));
   const also = new Set<string>();
   if (!changed.size || !own.size) return { also };
-  const loaded: string[] = [];
-  const list = played(dir, own, { loads: (inside) => loaded.push(inside) }).filter((p) => !p.drawn);
-  for (const inside of [...list.map((p) => p.inside), ...loaded]) {
+  const loaded: { inside: string; drawn: boolean }[] = [];
+  const list = played(dir, own, { loads: (inside, drawn) => loaded.push({ inside, drawn }) });
+  for (const { inside, drawn } of [...list.filter((p) => !p.drawn), ...loaded]) {
     const name = nameIn(dir, inside);
     if (!changed.has(name) || hidden(name) || !on(join(dir, inside))?.isFile()) continue;
     const its = join(main, inside);
     if (!existsSync(its)) also.add(name);
-    else if (!same(join(dir, inside), its)) {
+    else if (!drawn && !same(join(dir, inside), its)) {
       return {
         also,
-        refused: `This edit can't be kept: it plays "${name}", which belongs to another video, and the project has a newer one. Ask the agent to give this edit a copy under another name, then keep it again.`,
+        refused: `This edit can't be kept: it plays "${name}", which belongs to another video, and the project has another one by that name. Ask the agent to give this edit a copy under another name, then keep it again.`,
       };
     }
   }

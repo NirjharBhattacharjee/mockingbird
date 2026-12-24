@@ -219,12 +219,28 @@ export function lookName(top: string, folder: string, look: string): string | un
  */
 export const sources = (top: string) => beside(top).filter((name) => isSource(join(top, name)));
 
-/** Those that would be sources but for their size (#1070): no version holds one, so nothing brings it to the project. */
+/** Folders that tools fill, which nobody typed. */
+const BUILT = /^(node_modules|target|build|dist|venv|__pycache__)$/;
+
+/**
+ * Those that would be sources but for their size (#1070): no version holds one, so nothing brings
+ * it to the project. In a video's folder, however deep, whatever its project file says.
+ */
 export const tooBig = (top: string) =>
-  beside(top).filter((name) => {
+  [...new Set([...beside(top), ...within(top, "videos")])].filter((name) => {
     const [path, s] = [join(top, name), on(join(top, name))];
     return !!s?.isFile() && s.size > MOST && !NOT_SOURCE.test(path) && !isStream(path);
   });
+
+/** Every file in `folder` and below, but the edit's own types and what's hidden, linked or built. */
+function within(top: string, folder: string): string[] {
+  return entries(join(top, folder)).flatMap((e) => {
+    if (hidden(e.name) || BUILT.test(e.name)) return [];
+    const name = `${folder}/${e.name}`;
+    if (on(join(top, name))?.isDirectory()) return within(top, name);
+    return isEdit(name) ? [] : [name];
+  });
+}
 
 /** Every file where a source can be, but the edit's own types. */
 function beside(top: string): string[] {

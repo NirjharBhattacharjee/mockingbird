@@ -20,9 +20,9 @@ afterEach(() => {
 });
 
 /** What keeping() answers for `dir`: whether to offer keeping, and the version the video is. */
-/** `keeping`'s answer without `top` and its time, the project's latest version, which these don't follow. */
+/** `keeping`'s answer without `top`, its time and `clips`, which these don't follow. */
 const kept = (dir: string) => {
-  const { top, topTime, ...k } = keeping(dir);
+  const { top, topTime, clips, ...k } = keeping(dir);
   return k;
 };
 const says = (dir: string, canKeep: boolean, current: boolean, inVideo?: string) =>

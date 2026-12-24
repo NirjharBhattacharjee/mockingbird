@@ -1,25 +1,29 @@
 import { copyFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "./git.ts";
+import type { Had } from "./had.ts";
 import { gitFolder } from "./holds.ts";
 
 /**
- * What a thread last kept (#1048), noted with its own git files: its version then, `id`, and the
- * videos the project had this thread's copy of once it was done. The next keep takes only the
+ * What a thread last kept (#1048), noted with its own git files: its version then, `id`, the
+ * videos the project had this thread's copy of once it was done, and what each clip of its own
+ * that no version holds was (`clips.ts`). The next keep takes only the
  * videos changed after that, so it never puts back an older copy of one another thread has
  * changed since. A thread with no note, from before this, goes by all it changed since it started.
  */
-export type Kept = { id: string; videos: string[] };
+export type Kept = { id: string; videos: string[]; clips: Had };
 
 const file = (top: string) => join(gitFolder(top), "mockingbird-kept.json");
 
 /** The note of the thread at `top`; none when it can't be read, or names a version the thread hasn't got. */
 export function keptIn(top: string): Kept | undefined {
   try {
-    const { id, videos } = JSON.parse(readFileSync(file(top), "utf8")) as Kept;
+    const { id, videos, clips = {} } = JSON.parse(readFileSync(file(top), "utf8")) as Kept;
     if (!/^[0-9a-f]{40}$/.test(id) || !Array.isArray(videos)) return;
-    if (!videos.every((v) => typeof v === "string")) return;
-    return git(top, ["merge-base", "--is-ancestor", id, "HEAD"]).ok ? { id, videos } : undefined;
+    if (!videos.every((v) => typeof v === "string") || !clips || typeof clips !== "object") return;
+    return git(top, ["merge-base", "--is-ancestor", id, "HEAD"]).ok
+      ? { id, videos, clips }
+      : undefined;
   } catch {
     return;
   }

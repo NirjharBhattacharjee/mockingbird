@@ -77,8 +77,8 @@ export type Look = {
   away?: () => void;
   /** Every page of a video counts, not only those `counts` picks. */
   every?: boolean;
-  /** Hears of each file of the edit's own types that a page loads, which isn't in the list. */
-  loads?: (inside: string) => void;
+  /** Hears of each file of the edit's own types that a page loads, which isn't in the list; `drawn` as `Play` has it. */
+  loads?: (inside: string, drawn: boolean) => void;
 };
 
 /**
@@ -102,7 +102,7 @@ export function plays(top: string, names: string[], look: Look = {}): Play[] {
       if (!all.has(inside)) all.set(inside, { inside, what, by: name, ...rest });
       if (what !== "clip" || !/\.html?$/i.test(inside) || done.has(inside)) continue;
       done.add(inside);
-      for (const p of shown(top, inside, at, find, away, loads)) {
+      for (const p of shown(top, inside, at, find, away, (l) => loads?.(l, false))) {
         const had = pages.get(p.inside);
         pages.set(p.inside, had?.sure && (had.whole || !p.whole) ? had : p);
       }
@@ -114,7 +114,7 @@ export function plays(top: string, names: string[], look: Look = {}): Play[] {
     const page = name.split("/").join(sep);
     if (!name.endsWith(".html") || done.has(page)) continue;
     if (!every && !counts(top, main, name, clips)) continue;
-    for (const p of shown(top, page, at, find, away, loads)) {
+    for (const p of shown(top, page, at, find, away, (l) => loads?.(l, true))) {
       if (!pages.has(p.inside)) pages.set(p.inside, { ...p, drawn: true });
     }
   }

@@ -2,6 +2,7 @@ import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:f
 import { basename, join } from "node:path";
 import { inPlace, type Made, putBack, putFiles } from "./back.ts";
 import { same } from "./bytes.ts";
+import { clipsIn, noteOf } from "./clips.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { on, starts, videoOf } from "./holds.ts";
@@ -36,6 +37,10 @@ export type Keeping = {
    * project's own): keeping leaves the project's, and the thread's is in its versions (#1048).
    */
   left?: string[];
+  /** Videos this thread kept before that the project has none of now, named the same way: keeping doesn't bring them back. */
+  gone?: string[];
+  /** Clips the edit plays that the thread made again under the same name, which no version says. */
+  again?: string[];
   /** Why keeping is refused though the thread has something to keep, in a sentence for the user. */
   refused?: string;
 };
@@ -89,13 +94,21 @@ export type Known = {
  * version, the video now (#666): unsaved work in the project folder isn't in it, so
  * isn't in `against`. A picture no version has taken in yet, which git doesn't call unsaved, is
  * unsaved work too when it's the thread's own. `loose` says the edit shows a file no version holds, or names one that isn't there yet,
- * so git can't say when this answer is out of date (#867).
+ * so git can't say when this answer is out of date (#867). Nor does it say when one of `clips`, the
+ * files the videos play by name, is made again: the caller looks at those itself.
  */
 export function keeping(
   dir: string,
   dirty = unsaved(dir),
   known: Known = {},
-): { keeping: Keeping; inVideo?: string; top?: string; topTime?: number; loose?: true } {
+): {
+  keeping: Keeping;
+  inVideo?: string;
+  top?: string;
+  topTime?: number;
+  loose?: true;
+  clips: string[];
+} {
   const main = known.main ?? threadDir(dir, "");
   let away = false;
   const all = plays(dir, starts(dir), {
@@ -133,7 +146,9 @@ export function keeping(
     v.tree === top || (holds(v) && hasAny(dir, project[0]?.id ?? "", changed()));
   const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
   const mine = dirty ? "" : latest();
-  const none = !dirty && (!mine || project.some((v) => v.id === mine));
+  const clips = all.filter((p) => !p.page).map((p) => p.inside);
+  const unchanged = !dirty && (!mine || project.some((v) => v.id === mine));
+  const none = unchanged && !(clips.length && take().made);
   const taken = new Set(held);
   const loose =
     away ||
@@ -151,9 +166,19 @@ export function keeping(
   const other = () =>
     none || !take().left.size || !project[0] ? [] : [...take().left].filter((v) => differ().has(v));
   const differ = () => apart(dir, main, project[0]?.id ?? "", [latest()])[0] ?? new Set();
-  const left = other();
+  const [left, gone] = [[] as string[], [] as string[]];
+  for (const video of other()) {
+    (hasAny(dir, project[0]?.id ?? "", new Set([video])) ? left : gone).push(video);
+  }
+  const again = none ? [] : take().again;
   const answer = (k: Keeping) => ({
-    keeping: { ...k, ...(left.length && { left }) },
+    keeping: {
+      ...k,
+      ...(left.length && { left }),
+      ...(gone.length && { gone }),
+      ...(k.canKeep && again.length && { again }),
+    },
+    clips,
     ...(here && { inVideo: here }),
     ...(project[0] && { top: project[0].id, topTime: project[0].time }),
     ...(loose && { loose }),
@@ -162,7 +187,7 @@ export function keeping(
   if (none || (!dirty && !changed().size)) return answer({ canKeep: false, current: false });
   // Unsaved work in the project isn't the thread's edit: keeping saves it, then replaces it.
   // Here the walk is made already: a project with a version and no unsaved work.
-  if (!dirty && top && !projectDirty() && holds(log()[0])) {
+  if (!dirty && !take().made && top && !projectDirty() && holds(log()[0])) {
     return answer({ canKeep: false, current: true });
   }
   const last = top && !log().some((v) => holds(v)) ? project[0] : undefined;
@@ -284,7 +309,11 @@ function note(dir: string, main: string): void {
     const [id, now] = [headOf(dir), headOf(main)];
     const others = apart(dir, main, now, [id])[0];
     const all = touched(main, changedIn(dir, now));
-    noteKept(dir, { id, videos: [...all].filter((video) => !others?.has(video)) });
+    noteKept(dir, {
+      id,
+      videos: [...all].filter((video) => !others?.has(video)),
+      clips: noteOf(dir, clipsIn(dir)),
+    });
   } catch (error) {
     // It's kept. Not noted, a picture counts as the thread's own.
     console.error(`mockingbird: keeping, noting what's kept: ${(error as Error).message}`);

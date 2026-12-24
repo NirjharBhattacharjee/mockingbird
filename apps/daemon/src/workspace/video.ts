@@ -64,6 +64,9 @@ function textOf(file: string): string {
   }
 }
 
+/** A video by its name; "" for files outside any. */
+const named = (folder: string) => folder.slice("videos/".length);
+
 export function video(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const tab = colour(ctx, turns);
   const history = histories(SHOWN + 1);
@@ -168,10 +171,14 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
     // What keeping changes in the video, from its version now (#421, #666), and only in the
     // videos this thread changed: keeping leaves the others as they are (#987). Unsaved work is
     // saved by keeping first, so the last version isn't what's kept: no changes said.
+    const again = (k.again ?? []).map((name) => ({
+      text: `"${name}" made again`,
+      kind: "changed" as const,
+    }));
     const from = (v: { id: string; time?: number }) => {
       if (!last) return [];
       const c = dirty ? [] : (said.get(`${t.id} ${v.id}..${last.id}`) ?? []);
-      return pictured(t, c, several, [v, last]);
+      return [...pictured(t, c, several, [v, last]), ...(dirty ? [] : again)];
     };
     const r = k.replaces;
     const replaces = r && { title: r.title, at: r.time * 1000, changes: from(r) };
@@ -188,7 +195,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       looks: [...GRADE_LOOKS],
       canKeep: k.canKeep,
       ...(k.refused && { refused: k.refused }),
-      ...(k.left && { left: k.left.map((v) => v.slice("videos/".length)) }),
+      ...(k.left && { left: k.left.map(named) }),
+      ...(k.gone && { gone: k.gone.map(named) }),
       ...(k.current && { current: true as const }),
       ...(here && { inVideo: here }),
       ...(count !== undefined && count > shown.length && { count }),

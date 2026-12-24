@@ -107,6 +107,20 @@ test("the second thread's keep lists its own video alone, and the project gets b
   expect([left.canKeep, left.left, left.replaces]).toEqual([true, ["Two"], undefined]);
   expect(left.against?.map((c) => c.text).join()).not.toContain("In Two");
 
+  // A clip made again under its name is all that changed, which git doesn't say: the page is told.
+  const title = join(two.dir, "videos", "Film", "title.mp4");
+  writeFileSync(title, "first");
+  edit(film(two.dir, "Film"), [{ op: "add", type: "insert", path: "title.mp4", from: 0, to: 1 }]);
+  saveVersion(two.dir);
+  await post(`/api/threads/${two.id}/keep`, {});
+  expect((await video(two.id)).current).toBe(true);
+  writeFileSync(title, "second");
+  const made = await video(two.id);
+  expect([made.canKeep, made.current]).toEqual([true, undefined]);
+  expect(made.against).toEqual([{ text: '"videos/Film/title.mp4" made again', kind: "changed" }]);
+  await post(`/api/threads/${two.id}/keep`, {});
+  expect((await video(two.id)).current).toBe(true);
+
   // The project's folder of a video becomes a link: both refusals say why, in the same words.
   edit(film(one.dir, "One"), [clip]);
   saveVersion(one.dir);

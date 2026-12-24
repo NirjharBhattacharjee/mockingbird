@@ -22,7 +22,7 @@ import {
 
 /**
  * What the Keep and Delete dialogs say of files that stay in the thread (#1070, #1095), and what
- * Review says of a video the project has newer (#1048), on the real server in the pinned headless
+ * Review says of a video the project has another edit of (#1048), on the real server in the pinned headless
  * Chrome. With MOCKINGBIRD_SHOTS set to a folder, it saves a picture of each there.
  */
 
@@ -110,7 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.click("Delete", '[role="menuitem"]');
     };
 
-    test("both dialogs name the files with their sizes, keep and delete still work, and Review names the newer video", async () => {
+    test("both dialogs name the files with their sizes, keep and delete still work, and Review names the other video", async () => {
       const [one, two] = made as [(typeof made)[0], (typeof made)[0]];
       await says(one.dir, "Intro", "Warm");
       // A page in a folder no version holds a file of, and seven files too big for one.
@@ -147,11 +147,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       saveVersion(one.dir);
       await page.eval("window.old = true; location.reload()");
       await page.until(
-        `!window.old && document.querySelector("#review-panel")?.innerText.includes("newer edit of Intro")`,
+        `!window.old && document.querySelector("#review-panel")?.innerText.includes("another edit of Intro")`,
       );
       const review = await page.eval<string>(`document.querySelector("#review-panel").innerText`);
       expect(review).toContain(
-        "The project has a newer edit of Intro, so keeping leaves that as it is.",
+        "The project has another edit of Intro, so keeping leaves that as it is.",
       );
       expect(review).not.toContain("replaces it");
       expect(review).not.toMatch(GIT_WORDS);

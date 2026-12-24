@@ -285,3 +285,105 @@ test("what B plays of A's comes with B, and A in the project plays what it did",
   expect(() => keep(one, "No")).toThrow(refused);
   expect(readFileSync(at(dir, "A", "card.html"), "utf8")).toBe("three's card");
 });
+
+const insert = (path: string) => ({ op: "add", type: "insert", path, from: 0, to: 1 }) as const;
+/** What the inserts of `name` in the project are, as the video would play them. */
+const drawn = (dir: string, name: string) =>
+  load(fileOf(dir, name)).project.inserts.map((i) => readFileSync(at(dir, name, i.path), "utf8"));
+/** A render made in `video` under the name `clip`: a new file in the old one's place, as `motion` leaves one. */
+function render(dir: string, video: string, text: string, clip = "title.mp4") {
+  writeFileSync(at(dir, video, "part"), text);
+  renameSync(at(dir, video, "part"), at(dir, video, clip));
+}
+/** Thread one has kept A, which plays a render of its own. */
+function rendered() {
+  const p = project();
+  render(p.one, "A", "first");
+  edit(fileOf(p.one, "A"), [insert("title.mp4")]);
+  saveVersion(p.one);
+  keep(p.one, "One");
+  expect(drawn(p.dir, "A")).toEqual(["first"]);
+  return p;
+}
+
+test("a clip rendered again under its name comes with the next keep, whatever else changed", () => {
+  const { dir, one } = rendered();
+  expect(keeping(one).keeping).toEqual({ canKeep: false, current: true });
+  render(one, "A", "second");
+  says(one, "B", "one's");
+  expect(keeping(one).keeping).toEqual({
+    ...{ canKeep: true, current: false, again: ["videos/A/title.mp4"] },
+  });
+  keep(one, "Both");
+  expect([drawn(dir, "A"), said(dir, "B")]).toEqual([["second"], ONE]);
+  // The version before still plays the first.
+  expect(readFileSync(at(dir, "A", "title.mp4"), "utf8")).toBe("first");
+  // By itself it's enough, more than once, and the same bytes again are no change.
+  render(one, "A", "third");
+  render(one, "A", "third", (load(fileOf(one, "A")).project.inserts[0] as { path: string }).path);
+  expect(keeping(one).keeping.canKeep).toBe(true);
+  keep(one, "Third");
+  expect(drawn(dir, "A")).toEqual(["third"]);
+  render(one, "A", "third", (load(fileOf(one, "A")).project.inserts[0] as { path: string }).path);
+  expect(keeping(one).keeping).toEqual({ canKeep: false, current: true });
+});
+
+test("a render is a change to each video that plays it, and never to one another thread keeps", () => {
+  const { dir, one, two } = rendered();
+  says(two, "A", "two's");
+  keep(two, "Two");
+  // Two's A stays while one's render is as it kept it.
+  says(one, "B", "one's");
+  expect(keeping(one).keeping.replaces).toBeUndefined();
+  keep(one, "B");
+  expect(said(dir, "A")).toEqual(TWO);
+  // Made again, it's a change of one's, over two's: said first.
+  edit(fileOf(one, "B"), [insert("../A/title.mp4")]);
+  saveVersion(one);
+  keep(one, "B with it");
+  render(one, "A", "second");
+  const now = keeping(one).keeping;
+  expect([now.canKeep, !!now.replaces]).toEqual([true, true]);
+  keep(one, "Again");
+  expect([drawn(dir, "A"), drawn(dir, "B")]).toEqual([["second"], ["second"]]);
+});
+
+test("a thread that changed nothing but a clip it was given can keep it", () => {
+  const { dir, thread } = rendered();
+  const three = thread("three");
+  expect(keeping(three).keeping).toEqual({ canKeep: false, current: false });
+  render(three, "A", "three's");
+  expect(keeping(three).keeping.canKeep).toBe(true);
+  keep(three, "Three");
+  expect(drawn(dir, "A")).toEqual(["three's"]);
+});
+
+test("a page no video plays never stops a keep", () => {
+  const { dir, one, two } = project();
+  writeFileSync(at(one, "A", "card.css"), "one's");
+  writeFileSync(join(one, "overview.html"), '<link href="videos/A/card.css">');
+  saveVersion(one);
+  keep(one, "One");
+  writeFileSync(at(two, "A", "card.css"), "two's");
+  saveVersion(two);
+  keep(two, "Two");
+  writeFileSync(join(one, "overview.html"), '<link href="videos/A/card.css">More');
+  saveVersion(one);
+  expect(keeping(one).keeping.refused).toBeUndefined();
+  keep(one, "One again");
+  expect(readFileSync(join(dir, "overview.html"), "utf8")).toEndWith("More");
+  expect(readFileSync(at(dir, "A", "card.css"), "utf8")).toBe("two's");
+});
+
+test("a video that's gone from the project is told apart from one it has another edit of", () => {
+  const { dir, one } = project();
+  const start = versions(dir)[0]?.id ?? "";
+  says(one, "New", "one's");
+  says(one, "A", "one's");
+  keep(one, "One");
+  goBack(dir, start);
+  says(one, "B", "one's");
+  expect(keeping(one).keeping).toEqual({
+    ...{ canKeep: true, current: false, left: ["videos/A"], gone: ["videos/New"] },
+  });
+});

@@ -31,6 +31,8 @@ export type ThreadVideo = {
    * outside any video): keeping leaves the project's (#1048).
    */
   left?: string[];
+  /** Those the project has none of any more, named the same way: keeping doesn't bring them back. */
+  gone?: string[];
   /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
   current?: true;
   /** The thread's version the video is now, if one is (#441). */
