@@ -1,9 +1,10 @@
 import "@mockingbird/privacy";
 import { join } from "node:path";
 import { bakeInto } from "@mockingbird/grade/bake";
+import { cancellable } from "@mockingbird/motion/children";
 import { pullChrome } from "./install/chrome.ts";
 import { MODNET_FILE, pullModels } from "./install/download.ts";
-import { modelsCommand, type SaveSetting } from "./install/models-command.ts";
+import { MODELS_USAGE, modelsCommand, type SaveSetting } from "./install/models-command.ts";
 import { pullOne, pullWithProgress } from "./install/pull.ts";
 import { installStatus, printStatus } from "./install/status.ts";
 import { pullWhisper } from "./install/whisper.ts";
@@ -37,7 +38,10 @@ export const COMMANDS: { name: string; summary: string }[] = [
   { name: "mcp", summary: "serve the editing tools to an AI agent over MCP" },
   { name: "projects", summary: "list, make and add projects, and import footage and assets" },
   { name: "workspace", summary: "open the workspace: projects and threads with an agent" },
-  { name: "uninstall", summary: "remove mockingbird and what it installed (asks first)" },
+  {
+    name: "uninstall",
+    summary: "remove mockingbird and what it installed\n(asks first; --yes doesn't)",
+  },
 ];
 
 const USAGE = `Usage: mockingbird <command> [options]
@@ -66,8 +70,24 @@ export const engineStatus = (home = mockingbirdHome(), ...rest: StatusArgs) =>
 export const saveSetting: SaveSetting = (key, value, home, log) =>
   withStore((store) => store.setSetting(key, value), home, log);
 
+/** Commands whose own parser prints their help. Any other gets its lines from COMMANDS. */
+const OWN_HELP = "transcribe record dictionary setup doctor projects workspace".split(" ");
+
 export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> {
-  const [command, ...rest] = argv;
+  const [command, ...given] = argv;
+  let rest = given;
+  // Asked for before anything runs: nothing is removed, downloaded or served (#935).
+  const end = given.indexOf("--");
+  if (given.slice(0, end < 0 ? given.length : end).some((a) => a === "-h" || a === "--help")) {
+    const lines = COMMANDS.filter((c) => c.name.split(" ")[0] === command);
+    if (command && OWN_HELP.includes(command)) rest = ["--help"];
+    else if (lines.length) {
+      // `models` has flags its summaries don't name.
+      if (command === "models") console.log(MODELS_USAGE);
+      else console.log(`Usage: mockingbird ${command}\n${lines[0]?.summary}`);
+      return 0;
+    }
+  }
   switch (command) {
     case undefined:
     case "-h":
@@ -105,8 +125,19 @@ export async function main(argv: string[] = Bun.argv.slice(2)): Promise<number> 
       return modelsCommand(rest, { saveSetting });
     case "dictionary":
       return dictionaryMain(rest);
-    case "transcribe":
-      return transcribeMain(rest);
+    case "transcribe": {
+      // A signal gives whisper-server and ffmpeg a watcher, so they end with
+      // this command however it's ended (#881). The three signals it can catch
+      // abort it too, in case the watcher didn't start, then end it as before.
+      const stop = new AbortController();
+      for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+        process.once(name, () => {
+          stop.abort();
+          process.kill(process.pid, name);
+        });
+      }
+      return cancellable(stop.signal, () => transcribeMain(rest));
+    }
     case "record":
       return recordMain(rest);
     case "uninstall":
