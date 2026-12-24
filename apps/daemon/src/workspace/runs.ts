@@ -125,7 +125,7 @@ export function runs(ctx: Context) {
     const wanted = new Set(ids);
     for (const item of ws.items(thread) as Item[]) {
       if (item.kind === "question" && !item.answer && wanted.has(item.id)) {
-        put(thread, { ...item, answer: { allow: false } });
+        put(thread, { ...item, unanswered: true, answer: { allow: false } });
       }
     }
   };

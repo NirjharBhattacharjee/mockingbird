@@ -121,6 +121,8 @@ export type Item =
       input: Record<string, unknown>;
       /** Missing while it waits. */
       answer?: Answer;
+      /** Stop, or a crash, ended it: the `answer` is what the agent got, not the user's (#1056). */
+      unanswered?: true;
     }
   /** How a turn ended. A turn that finished has one too, so the page knows it's over. */
   | {
