@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
-import { hidden, hideHidden, leaving, linked, sources } from "./holds.ts";
+import { hidden, hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { exec, runSync, type Steps } from "./steps.ts";
 
@@ -281,21 +281,36 @@ export type Unsaved = { status: string; name: string };
 
 /**
  * The files in the project or thread at `dir` whose changes no version has, each with git's two
- * letters for how; undefined when git can't say. Not a new one reached through a linked folder:
- * no save would take it, so it would be unsaved for ever. One a version has does count: the next
- * save takes it out.
+ * letters for how (`asSaved`); undefined when git can't say.
  */
 export function unsavedFiles(dir: string): Unsaved[] | undefined {
   // No index refresh written back, so no `index.lock` taken under a version being saved (#585).
   const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
   const r = git(dir, args);
   if (!r.ok) return;
-  const over = linked(dir);
   // Each entry is two letters and a space before its path.
   const all = r.out.split("\0").filter(Boolean);
-  return all
-    .map((l) => ({ status: l.slice(0, 2), name: l.slice(3) }))
-    .filter((f) => f.status !== "??" || !over(f.name));
+  return asSaved(
+    dir,
+    all.map((l) => ({ status: l.slice(0, 2), name: l.slice(3) })),
+  );
+}
+
+/**
+ * `said`, git's word on what's unsaved in `dir`, put right for what's reached through a linked
+ * folder: git on Windows walks into one, and takes its files for the project's own. A new file
+ * there isn't unsaved: no save would take it, so it would be for ever. One a version has is gone,
+ * whatever git says of it: the next save takes it out. One more git run, but only with such a
+ * folder on disk (#619).
+ */
+export function asSaved(dir: string, said: Unsaved[]): Unsaved[] {
+  const over = linked(dir);
+  const kept = said.filter((f) => f.status !== "??" || !over(f.name));
+  if (!linkedFolders(dir).length) return kept;
+  const tracked = git(dir, ["ls-files", "-z"]).out.split("\0");
+  const gone = new Set(tracked.filter((name) => name && over(name)));
+  const rest = kept.filter((f) => !gone.has(f.name));
+  return [...rest, ...[...gone].map((name) => ({ status: " D", name }))];
 }
 
 /** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */

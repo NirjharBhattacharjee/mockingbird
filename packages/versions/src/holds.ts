@@ -12,6 +12,7 @@ import {
   readFileSync,
   readSync,
   type Stats,
+  statSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { read } from "@mockingbird/timeline/changes";
@@ -111,6 +112,26 @@ export function linked(top: string): (name: string) => string | undefined {
     return seen.get(folder);
   };
   return (name) => over(name.endsWith("/") ? name.slice(0, -1) : dirname(name));
+}
+
+/**
+ * The linked folders in the project or thread at `top`, by name from there, that git may walk
+ * into: not a hidden one, nor one in the library or renders, which no version holds. Read from
+ * the disk, since git on Windows says nothing of a junction.
+ */
+export function linkedFolders(top: string, folder = ""): string[] {
+  return entries(join(top, folder)).flatMap((e) => {
+    if (e.isFile() || hidden(e.name) || (!folder && LIBRARY.has(e.name))) return [];
+    const name = folder ? `${folder}/${e.name}` : e.name;
+    const s = on(join(top, name));
+    if (s?.isDirectory()) return linkedFolders(top, name);
+    if (!s?.isSymbolicLink()) return [];
+    try {
+      return statSync(join(top, name)).isDirectory() ? [name] : [];
+    } catch {
+      return []; // it leads nowhere, so git can't walk in
+    }
+  });
 }
 
 /** Whether a version can hold the file at `path`: regular, not a link, small and readable. */

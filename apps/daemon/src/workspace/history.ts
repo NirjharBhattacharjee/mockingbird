@@ -1,8 +1,9 @@
 import {
+  asSaved,
   type Keeping,
   type Known,
   keeping,
-  linked,
+  linkedFolders,
   type Unsaved,
   unsaved,
   type Version,
@@ -64,14 +65,20 @@ export function histories(limit: number, said = state) {
   // ponytail: a deleted thread's entry stays until the server stops; a few hundred bytes each.
   const kept = new Map<string, { key: string; value: History }>();
   return (id: string, dir: string, project?: string, listed = limit): History => {
-    // Everything the answer is made from: both folders' latest version and unsaved work.
+    // Everything the answer is made from: both folders' latest version and unsaved work, and
+    // their linked folders, which git on Windows doesn't tell from plain ones.
     // What git couldn't say is no state to keep an answer under, so none is kept then.
     let mine: string | undefined;
     let theirs: string | undefined;
     const now = () => {
       const all = [said(dir), project ? said(project) : ""];
       [mine, theirs] = all;
-      return all.includes(undefined) ? undefined : JSON.stringify([dir, project, listed, ...all]);
+      return all.includes(undefined)
+        ? undefined
+        : JSON.stringify([
+            ...[dir, project, listed, ...all],
+            ...[linkedFolders(dir), project && linkedFolders(project)],
+          ]);
     };
     const key = now();
     const was = kept.get(id);
@@ -90,19 +97,19 @@ export function histories(limit: number, said = state) {
       const more = list.length < listed ? undefined : walked.length;
       return { list, dirty, ...k, ...(more !== undefined && { count: more }) };
     };
-    // Unsaved work as those runs said it: any entry that isn't one of their `#` headers, but for
-    // a new file ("? <path>") in a linked folder, which no version takes.
-    const changed = (at: string, state = ""): Unsaved[] => {
-      const over = linked(at);
-      return state
-        .split("\0")
-        .filter((l) => l && !l.startsWith("#") && !(l.startsWith("? ") && over(l.slice(2))))
-        .map((l) =>
-          l.startsWith("? ")
-            ? { status: "??", name: l.slice(2) }
-            : { status: l.slice(2, 4), name: l.replace(/^1 (\S+ ){7}/, "") },
-        );
-    };
+    // Unsaved work as those runs said it: any entry that isn't one of their `#` headers.
+    const changed = (at: string, state = ""): Unsaved[] =>
+      asSaved(
+        at,
+        state
+          .split("\0")
+          .filter((l) => l && !l.startsWith("#"))
+          .map((l) =>
+            l.startsWith("? ")
+              ? { status: "??", name: l.slice(2) }
+              : { status: l.slice(2, 4), name: l.replace(/^1 (\S+ ){7}/, "") },
+          ),
+      );
     if (key) {
       const main = project ? { main: project, mainDirty: changed(project, theirs).length > 0 } : {};
       const files = changed(dir, mine);
