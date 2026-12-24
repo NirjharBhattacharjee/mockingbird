@@ -86,7 +86,9 @@ test("a film with no blue: the backdrop doesn't band and the suit stays blue (#5
   );
   // The backdrop stays black: the film's blacks lift little, if at all.
   expect(read(out).black).toBeLessThan(read(clip).black + LIFT_MAX + 0.01);
-}, 60_000);
+  // Only computing: 12 s here, and over 400 s on a Mac at load 47 (#1119). Bun can't stop a test
+  // that never yields, so the limit only marks a slow one; a wrong result fails as soon as it did.
+}, 600_000);
 
 test("log against Rec.709: tone isn't matched, and the note says why (#574)", () => {
   const clip = pristine();
@@ -94,7 +96,7 @@ test("log against Rec.709: tone isn't matched, and the note says why (#574)", ()
   expect(r.notes.join(" ")).toMatch(/Tone not matched: the reference reads as log/);
   const [before, after] = [read(clip), read(rendered(clip, r))];
   expect(Math.abs(after.median - before.median)).toBeLessThan(0.02);
-}, 60_000);
+}, 600_000);
 
 test("the means count a dark clip's cast, not its level: warming it is closer to a warm film (#574)", () => {
   const read = (means: V3): BalanceRead => ({
@@ -158,7 +160,7 @@ test("by region: skin is followed through the grade, so the face takes the film'
     Math.hypot(r.zones[0].a - film.zones[0].a, r.zones[0].b - film.zones[0].b);
   expect(shadows(now)).toBeLessThan(shadows(was));
   expect(chromaLost(clip.rgb, out.rgb)).toBeLessThan(0.1);
-}, 60_000);
+}, 600_000);
 
 test("by region: the wheels move the backdrop and leave the face (#574)", () => {
   const clip = samplesOf([1, 2, 3, 4].map(interview));
@@ -191,7 +193,7 @@ test("by region: the wheels move the backdrop and leave the face (#574)", () => 
   const off = { ...was, skin: was.skin && { ...was.skin, C: was.skin.C + 0.04 } };
   expect(skinGap(film, off)).toBeGreaterThan(skinGap(film, was));
   expect(regionDistance(film, off)).toBeGreaterThan(regionDistance(film, was));
-}, 60_000);
+}, 600_000);
 
 test("a region read follows each pixel's region as read, wherever the grade takes it (#574)", () => {
   const clip = samplesOf([interview(1)]);

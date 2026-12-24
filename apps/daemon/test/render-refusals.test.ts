@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,9 @@ import { probe } from "../src/inspect/probe.ts";
 import { moving } from "../src/render/camera.ts";
 import { render } from "../src/render/cut.ts";
 import type { Clip } from "../src/render/types.ts";
+
+// These render with ffmpeg, which on a busy Mac can take over Bun's 5 s (#1119).
+setDefaultTimeout(30_000);
 
 // Things render refused that it should take (#902, #903, #904). ffmpeg only, on tiny files.
 describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
