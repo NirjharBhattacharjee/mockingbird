@@ -191,7 +191,8 @@ function* adoptSteps(
     }
     // A thread's folder keeps its versions in its project's, so its `.git` is a file (#443).
     if (isA(join(top, ".git"), "isFile")) {
-      throw new Error(
+      throw new Refuse(
+        400,
         "That folder belongs to one of your threads. Open the project's own folder instead.",
       );
     }

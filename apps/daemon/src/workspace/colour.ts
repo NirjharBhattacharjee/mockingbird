@@ -5,7 +5,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
 import type { ColourInfo, ColourReference, MatchAsk, Matched } from "@mockingbird/wire";
 import { listLuts, pendingLuts } from "../colour/library.ts";
-import { matchFiles } from "../colour/match.ts";
+import { matchFiles, Unreadable } from "../colour/match.ts";
 import { userLuts } from "../guide.ts";
 import { gradeOf } from "./grade.ts";
 import { copyNew, library as footage, kindOf } from "./library.ts";
@@ -208,7 +208,14 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
             luts: pendingLuts(),
             ...(strength !== undefined && { options: { strength } }),
           })
-          .then(({ cube: _, lutPath: __, ...result }): Matched => result),
+          .then(({ cube: _, lutPath: __, ...result }): Matched => result)
+          .catch((error) => {
+            if (!(error instanceof Unreadable)) throw error;
+            // What ffmpeg said holds the whole path: the log gets it, and the user the file's name.
+            console.error(`mockingbird: matching colour: ${error.message}`);
+            const name = error.path === path ? basename(path) : reference.name;
+            throw new Refuse(400, `${name} couldn't be read. Check that it plays, then try again.`);
+          }),
       );
     },
   };

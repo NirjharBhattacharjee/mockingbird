@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent, type Script, scripted } from "@mockingbird/agents";
 import { edit } from "@mockingbird/timeline";
-import { initProject, saveVersion, versions, walk } from "@mockingbird/versions";
+import { initProject, saveVersion, Told, versions, walk } from "@mockingbird/versions";
 import type { Item, State } from "@mockingbird/wire";
 import { adoptProject } from "../src/workspace/adopt.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
@@ -82,6 +82,39 @@ for (const [what, agent] of [
   });
 }
 
+for (const what of ["thread", "project"] as const) {
+  test(`a message waiting for a preview to stop isn't sent once its ${what} is put away (#913)`, async () => {
+    const { call, thread, row, state, project, hand, engine } = await live({
+      agents: [scripted()],
+    });
+    expect((await hand([{ op: "trim", id: "c1", to: 3 }])).status).toBe(200);
+    await until(() => engine.asked.length === 1);
+    const [draft] = engine.asked;
+    if (!draft) throw new Error("no preview");
+    let free = () => {};
+    draft.gone = new Promise((r) => {
+      free = r;
+    });
+    const sent = call(`/api/threads/${thread}/send`, { text: "go" });
+    await until(() => draft.stopped);
+    const at = what === "thread" ? `/api/threads/${thread}` : `/api/projects/${project}`;
+    const put = call(at, { archived: true });
+    await until(async () => {
+      const [p] = (await state()).projects;
+      return !!p?.archived || !!p?.threads.find((t) => t.id === thread)?.archived;
+    });
+    free();
+    expect((await put).status).toBe(200);
+    const no = await sent;
+    expect(no.status).toBe(409);
+    expect(no.json.error).toEndWith(`Bring the ${what} back first.`);
+    expect(await row(thread)).toMatchObject({ running: false, title: "New thread 1" });
+    // Brought back, it takes the message.
+    expect((await call(at, { archived: false })).status).toBe(200);
+    expect((await call(`/api/threads/${thread}/send`, { text: "go" })).status).toBe(200);
+  });
+}
+
 test("a version older than the latest 200 can be gone back to, and one of another project can't (#922)", async () => {
   const { call, thread, dir, file } = await setup();
   edit(file, [{ op: "trim", id: "c1", to: 3 }]);
@@ -136,17 +169,28 @@ test("a message that can't be saved leaves the thread free, and the next one is 
   });
   const row = ws.thread("t");
   if (!row) throw new Error("no thread");
-  // Each of the three writes a send makes, failing as SQLite does on a full disk.
-  for (const write of ["changeThread", "touchThread", "putItem"] as const) {
-    const full = spyOn(ws, write).mockImplementation(() => {
+  const failing = (write: "changeThread" | "touchThread" | "putItem") =>
+    spyOn(ws, write).mockImplementation(() => {
       throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
     });
+  // Each of the writes a send needs, failing as SQLite does on a full disk.
+  for (const write of ["touchThread", "putItem"] as const) {
+    const full = failing(write);
     expect(() => r.send(row, { text: "go" })).toThrow("full");
     full.mockRestore();
     expect(r.running("t")).toBe(false);
     expect(ws.items("t")).toEqual([]);
+    // Nor does a message that wasn't sent name the thread.
+    expect(ws.thread("t")?.title).toBe("New thread 1");
   }
+  // A name that can't be saved doesn't hold up a message that was.
+  const [full, logged] = [
+    failing("changeThread"),
+    spyOn(console, "error").mockImplementation(() => {}),
+  ];
   r.send(row, { text: "go" });
+  full.mockRestore();
+  logged.mockRestore();
   // Two at the same moment still can't both start.
   expect(() => r.send(row, { text: "again" })).toThrow("still working");
   while (r.running("t")) await Bun.sleep(5);
@@ -223,19 +267,40 @@ test("a going back refused for a linked folder names it, whatever it's called (#
   expect(back.json.error).toStartWith(`That version can't be brought back: "videos/git merge" is`);
 });
 
-test("only a refusal is said as it is: never git's words, the system's or a path (#958)", () => {
-  const said = (message: string, code?: string) =>
-    sentence(Object.assign(new Error(message), code && { code }));
-  expect(sentence(new Refuse(400, "git basics.mp4 is used."))).toBe("git basics.mp4 is used.");
-  expect(said("fatal: not a git repository: /Users/me/x")).toContain("mockingbird doctor");
-  expect(said('Executable not found in $PATH: "git"', "ENOENT")).toContain("mockingbird doctor");
-  for (const [message, code] of [
-    ["ENOSPC: no space left on device, write '/Users/me/Git tutorial/a'", "ENOSPC"],
-    ["EACCES: permission denied, open '/Users/me/a'", "EACCES"],
-    ["database is locked", "SQLITE_BUSY"],
-  ] as const) {
-    expect(said(message, code)).toStartWith("Something went wrong on this computer");
+test("only what was written for the user is said as it is, and the rest is logged (#958)", () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(sentence(new Refuse(400, "git basics.mp4 is used."))).toBe("git basics.mp4 is used.");
+    expect(logged).not.toHaveBeenCalled();
+    expect(sentence(new Told("This edit couldn't be kept."))).toBe("This edit couldn't be kept.");
+    const git = Object.assign(new Error('Executable not found in $PATH: "git"'), {
+      code: "ENOENT",
+    });
+    expect(sentence(git)).toContain("mockingbird doctor");
+    for (const error of [
+      Object.assign(new Error("ENOSPC: no space left, write '/Users/me/a'"), { code: "ENOSPC" }),
+      Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" }),
+      new Error("ffprobe couldn't read /Users/me/a.mp4: moov atom not found"),
+      new Error("fatal: not a git repository: /Users/me/x"),
+      "a string",
+    ]) {
+      logged.mockClear();
+      expect(sentence(error)).toStartWith("Something went wrong on this computer");
+      expect(String(logged.mock.calls[0]?.[0])).toContain(
+        error instanceof Error ? error.message : error,
+      );
+    }
+  } finally {
+    logged.mockRestore();
   }
+});
+
+test("an address that can't be read is refused in a plain sentence (#958)", async () => {
+  const { call } = await setup();
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const no = await call("/api/threads/%E0%A4%A/send", { text: "go" });
+  logged.mockRestore();
+  expect(no).toEqual({ status: 400, json: { error: "There's nothing at that address." } });
 });
 
 test("a grade whose LUT is gone is refused with no path (#958)", async () => {

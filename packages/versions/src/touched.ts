@@ -5,6 +5,7 @@ import { changes, git, must, statuses, type Unsaved, unsavedFiles, type Walked }
 import { fits, hidden, isEdit, linked, on } from "./holds.ts";
 import { filesOf } from "./many.ts";
 import { threadDir } from "./threads.ts";
+import { Told } from "./told.ts";
 
 /**
  * Which videos a thread changed (#987). Keeping replaces those and leaves every other video in
@@ -45,7 +46,7 @@ export function changedIn(
   const files = new Map<string, string>();
   if (dirty) {
     const all = now ?? unsavedFiles(dir);
-    if (!all) throw new Error("mockingbird couldn't read this thread's latest changes.");
+    if (!all) throw new Told("mockingbird couldn't read this thread's latest changes.");
     for (const { status, name } of all) files.set(name, status);
   }
   for (const { status, name } of statuses(git(dir, log).out)) {

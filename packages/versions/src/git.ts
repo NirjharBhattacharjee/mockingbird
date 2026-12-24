@@ -5,6 +5,7 @@ import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
 import { hidden, hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { exec, runSync, type Steps } from "./steps.ts";
+import { Told } from "./told.ts";
 
 export { gitRunning };
 
@@ -33,7 +34,7 @@ export function* mustSteps(dir: string, args: string[], stdin?: string): Steps<s
   if (r.ok) return r.out;
   console.error(`mockingbird: git ${args.join(" ")} in ${dir}: ${r.err}`);
   // git's own words ride along as `cause`, for the code that must tell failures apart.
-  throw new Error(
+  throw new Told(
     "mockingbird couldn't keep versions there. Run `mockingbird doctor` to see what's missing.",
     { cause: r.err },
   );
