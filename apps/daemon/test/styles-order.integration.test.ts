@@ -29,6 +29,11 @@ const LINES: [string, (keyof typeof MARK)[]][] = [
   // A name first: the line runs from the left, and the Arabic in it still from the right.
   ["Luna قالت حرب Nova", ["Luna", "حرب", "قالت", "Nova"]],
 ];
+/** Numbers side by side, which have to stay where a browser puts them. */
+const NUMBERS = [
+  ...["قالت ١٢ ٣٤ Luna", "قالت 12 34 Luna", "من 2025 2026 حتى", "קנו 2 3 כרטיסים"],
+  ...["Luna قالت 12 34 Nova", "15 12 2026 قالت", "اتصل 0800 123 456", "قالت 5% 10 $3"],
+];
 
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every style", () => {
   test.each(["title", "label"])(
@@ -92,6 +97,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("mixed lines in every styl
                   if (!at.every((x, i) => (i ? x > at[i - 1] : x > 0))) bad.push(id + " draws " + s + " at " + at);
                 }
               }
+            }
+            // A style that hands the canvas its title whole, in capitals.
+            for (const text of ${JSON.stringify(NUMBERS)}) {
+              said = [];
+              drawn("blueprint", m, text, "left");
+              const [s, way] = said.find(([s]) => /[\\u0590-\\u06FF]/.test(s));
+              const own = plain(text.toUpperCase(), /^[\\d ]*[a-z]/i.test(text) ? "ltr" : "rtl");
+              if (plain(s.toUpperCase(), way).some((p, i) => p !== own[i])) bad.push("the numbers move in " + text);
             }
             if (bad.length) throw new Error("wrong: " + bad.join("; "));
           });

@@ -383,10 +383,11 @@ function fitted(style, look, t, m) {
 
 // plugin/skills/motion-graphics/styles/letters/order.ts
 function inOrder(s, line = s) {
-  if (!RTL.test(line))
+  if (!RTL.test(s))
     return s;
   const [from, to] = direction(line) === "rtl" ? ["⁧", "⁩"] : ["⁦", "⁩"];
-  return `${from}${s.replaceAll(" ", " ")}${to}`;
+  const joined = s.replace(/(?<=\p{N}) (?=\p{N})/gu, " ⁦⁩").replaceAll(" ", " ");
+  return `${from}${joined}${to}`;
 }
 var ordered = (style) => ({
   ...style,
@@ -4905,7 +4906,7 @@ function make14(ctx, t, m) {
     ctx.textBaseline = "middle";
     glow(color);
     ctx.fillText(s, x, y);
-    if (cursor && Math.floor(t * 2.5) % 2 === 0) {
+    if (cursor && !RTL.test(s) && Math.floor(t * 2.5) % 2 === 0) {
       const tw = ctx.measureText(s).width;
       const x0 = align === "center" ? x + tw / 2 : align === "right" ? x : x + tw;
       ctx.fillRect(x0 + 3 * u, y - size * u * 0.42, size * u * 0.55, size * u * 0.84);
@@ -18878,7 +18879,7 @@ function make58(ctx, t, m) {
         ctx.fillStyle = color;
         if (k === 0) {
           ctx.beginPath();
-          ctx.arc(left + ctx.measureText(s.split(/\s/)[0] ?? "").width + size * 0.9 * u, Y(y), o.line?.[0] ? 0 : size * 0.62 * u, 0, Math.PI * 2);
+          ctx.arc(left + ctx.measureText(s.split(/ |(?<=^\p{Cf}.*)\u00A0/u)[0]).width + size * 0.9 * u, Y(y), o.line?.[0] ? 0 : size * 0.62 * u, 0, Math.PI * 2);
           ctx.fill();
         } else
           ctx.fillText(s, left, Y(y));
@@ -27309,7 +27310,7 @@ function make84(ctx, t, m) {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(shown, left, y);
-    if (n <= singles(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
+    if (/^[^\u2066\u2067]/.test(s) && n <= singles(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
       ctx.fillRect(left + ctx.measureText(shown).width + 2 * u, y - size * 0.45 * u, size * 0.5 * u, size * 0.9 * u);
     }
     ctx.restore();

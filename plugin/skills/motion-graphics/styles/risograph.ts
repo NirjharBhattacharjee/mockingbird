@@ -117,7 +117,7 @@ function make(ctx: any, t: number, m: any): Look {
         if (k === 0) {
           ctx.beginPath(); // A yellow sun printed behind the second word.
           ctx.arc(
-            left + ctx.measureText(s.split(/\s/)[0] ?? "").width + size * 0.9 * u,
+            left + ctx.measureText(s.split(/ |(?<=^\p{Cf}.*)\u00A0/u)[0]).width + size * 0.9 * u,
             Y(y),
             o.line?.[0] ? 0 : size * 0.62 * u,
             0,

@@ -44,7 +44,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.restore();
   }
 
-  /** Mono text typed on behind a block cursor. */
+  /** Mono text typed on behind a block cursor, or whole and without one if it's marked by `inOrder`. */
   function typed(
     s: string,
     x: number,
@@ -66,7 +66,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(shown, left, y);
-    if (n <= singles(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
+    if (/^[^\u2066\u2067]/.test(s) && n <= singles(s).length + 6 && Math.floor(t * 4) % 2 === 0) {
       ctx.fillRect(
         left + ctx.measureText(shown).width + 2 * u,
         y - size * 0.45 * u,

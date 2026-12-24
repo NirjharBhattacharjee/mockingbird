@@ -7,12 +7,17 @@ import { direction, type Look, RTL, type Style } from "../look.ts";
 /**
  * `s` marked to run the way `line`, the whole title it's from, does. Its
  * spaces don't break, so a style that places words one by one has only one to
- * place: from the left they'd come out in reverse.
+ * place: from the left they'd come out in reverse. Between two numbers such a
+ * space would make them one, and swap them; an empty isolate after it doesn't.
+ * A line that's all left to right is as it was, whatever title it's from.
  */
 export function inOrder(s: string, line = s) {
-  if (!RTL.test(line)) return s;
+  if (!RTL.test(s)) return s;
   const [from, to] = direction(line) === "rtl" ? ["\u2067", "\u2069"] : ["\u2066", "\u2069"];
-  return `${from}${s.replaceAll(" ", "\u00A0")}${to}`;
+  const joined = s
+    .replace(/(?<=\p{N}) (?=\p{N})/gu, "\u00A0\u2066\u2069")
+    .replaceAll(" ", "\u00A0");
+  return `${from}${joined}${to}`;
 }
 
 /** `style`, reading right in every script. Text that's all left to right reaches it as it was. */
