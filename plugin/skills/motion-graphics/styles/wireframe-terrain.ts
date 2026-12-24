@@ -1,7 +1,6 @@
-// Vector-display 3D: a perspective wire-mesh landscape with hidden lines
-// removed, a wireframe moon, phosphor cyan on deep navy with a soft bloom,
-// and HUD panels whose corner brackets snap on. Labels type out behind a
-// block cursor; shapes trace themselves.
+// Vector-display 3D: a perspective wire-mesh landscape with hidden lines removed, a wireframe moon,
+// phosphor cyan on deep navy with a soft bloom, and HUD panels whose corner brackets snap on.
+// Labels type out behind a block cursor; shapes trace themselves.
 import {
   along,
   alpha,
@@ -11,6 +10,7 @@ import {
   curve,
   ellipse,
   expo,
+  first,
   frame,
   type Look,
   type Pt,
@@ -59,7 +59,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO}`;
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    const shown = s.slice(0, n);
+    const shown = first(s, n);
     ctx.fillStyle = tone === "ink" ? "#E8FBFF" : TONE[tone];
     ctx.shadowColor = TONE[tone];
     ctx.shadowBlur = 8 * u;

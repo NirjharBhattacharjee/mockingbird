@@ -1,12 +1,13 @@
-// A photocopied cut-and-paste zine: black toner on off-white, one fluoro pink
-// printed slightly off register, ransom-note letters cut from mismatched
-// type, torn scraps held down with tape, typed strips, marker scrawls. It
-// steps at 8 frames a second and every scrap slams down with a copier flash.
+// A photocopied cut-and-paste zine: black toner on off-white, off-register fluoro pink, ransom-note
+// letters in mismatched type, torn scraps and tape, typed strips, marker scrawls. It steps at 8
+// frames a second and every scrap slams down with a copier flash.
 import {
   type Align,
   counting,
   curve,
+  first,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -109,7 +110,7 @@ function make(ctx: any, t0: number, m: any): Look {
   ) {
     const { align = "left", seed = 0, pinkEvery = 4 } = o;
     const sz = size * u;
-    const chars = [...s];
+    const chars = graphemes(s);
     const widths = chars.map((ch, i) => {
       ctx.font = `700 ${Math.round(sz * (0.85 + hash(seed + i * 3.1) * 0.3))}px ${FACES[Math.floor(hash(seed + i * 1.7) * FACES.length)]}`;
       return ch === " " ? sz * 0.35 : ctx.measureText(ch).width + sz * 0.22;
@@ -230,11 +231,8 @@ function make(ctx: any, t0: number, m: any): Look {
       const { x = 0.04, y = 0.11, size = 84, at = 0, align = "left" } = o;
       if (t < at) return;
       // A torn pink band slams down, then the cut-out letters pile on two per step.
-      const n = Math.min(s.length, Math.floor((t - at) / 0.0625) + 1);
-      ctx.save();
-      ctx.font = `700 ${Math.round(size * u)}px ${FACES[1]}`;
-      const est = s.length * size * 0.75 * u;
-      ctx.restore();
+      const shown = first(s, Math.floor((t - at) / 0.0625) + 1);
+      const est = graphemes(s).length * size * 0.75 * u;
       const left = align === "center" ? X(x) - est / 2 : align === "right" ? X(x) - est : X(x);
       slammed(left + est / 2, Y(y), at, () => {
         offRegister(() => {
@@ -248,7 +246,7 @@ function make(ctx: any, t0: number, m: any): Look {
         tape(left - 30 * u, Y(y) - size * 0.6 * u, -0.6);
         tape(left + est + 30 * u, Y(y) + size * 0.5 * u, 0.5);
       });
-      ransom(s.slice(0, n), left, Y(y), size, { align: "left", seed: 11 });
+      ransom(shown, left, Y(y), size, { align: "left", seed: 11 });
     },
     label(s, x, y, o = {}) {
       const size = o.size ?? 30;

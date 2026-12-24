@@ -1,7 +1,6 @@
-// A long-exposure light painting in a dark field: every line is a glowing
-// trail left by a moving LED wand, shaky like a hand drew it in the air,
-// with a white-hot core and a spark at the tip. Numbers come from a pixel
-// stick of amber LEDs. Stars overhead, town bokeh on the horizon.
+// A long-exposure light painting in a dark field: every line is a glowing trail left by a moving
+// LED wand, shaky like a hand drew it in the air, with a white-hot core and a spark at the tip.
+// Numbers come from a pixel stick of amber LEDs. Stars overhead, town bokeh on the horizon.
 import {
   along,
   alpha,
@@ -10,6 +9,7 @@ import {
   curve,
   ellipse,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -271,7 +271,7 @@ function make(ctx: any, t: number, m: any): Look {
       const cw = dot * 6;
       // Every character keeps its place: those without an LED glyph (a unit, a
       // minus sign) are written in amber rather than dropped.
-      const chars = value.split("");
+      const chars = graphemes(value);
       const total = chars.length * cw;
       const left = X(x) - total / 2;
       const top = Y(y) - dot * 3.5;

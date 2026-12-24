@@ -1,11 +1,11 @@
-// Counted cross-stitch on cream aida in a wooden hoop: every shape is a grid
-// of floss Xs, top legs all leaning one way, outlined in backstitch. Things
-// fill in cell by cell in chart order with the needle chasing the newest
-// stitch, and lettering is worked in a 3x5 sampler alphabet.
+// Counted cross-stitch on cream aida in a wooden hoop: every shape is a grid of floss Xs, top legs
+// all leaning one way, outlined in backstitch. Things fill in cell by cell in chart order with the
+// needle chasing the newest stitch, and lettering is worked in a 3x5 sampler alphabet.
 import {
   counting,
   curve,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -162,7 +162,7 @@ function make(ctx: any, t: number, m: any): Look {
     const cells: Pt[] = [];
     let cx = snap(x);
     const cy = snap(y);
-    for (const ch of s.toUpperCase()) {
+    for (const ch of graphemes(s.toUpperCase())) {
       const gl = GLYPHS[ch];
       if (gl) {
         for (let r = 0; r < 5; r++)

@@ -1,7 +1,6 @@
-// Plasticine on a clay set: soft waxy lumps with a lit top and a shaded
-// belly, thumbprints, rolled coils for links, pressed-clay letters. Shot on
-// twos, so everything boils a hair between frames, and each piece is popped
-// on with squash and stretch.
+// Plasticine on a clay set: soft waxy lumps with a lit top and a shaded belly, thumbprints, rolled
+// coils for links, pressed-clay letters. Shot on twos, so everything boils a hair between frames,
+// and each piece is popped on with squash and stretch.
 import {
   type Align,
   alpha,
@@ -10,6 +9,7 @@ import {
   curve,
   ellipse,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -164,7 +164,7 @@ function make(ctx: any, t0: number, m: any): Look {
       const [mx, rx, ry] = [cx + w / 2, w / 2 + size * 0.5 * u, size * 0.62 * u];
       popAround(mx, y, at, () => lump(blob(mx, y, rx, ry, x), "#162A2E", mx, y, rx, x));
     }
-    for (const [i, ch] of [...s].entries()) {
+    for (const [i, ch] of graphemes(s).entries()) {
       const cw = ctx.measureText(ch).width;
       const sq = squash(at + i * per);
       if (sq && ch !== " ") {

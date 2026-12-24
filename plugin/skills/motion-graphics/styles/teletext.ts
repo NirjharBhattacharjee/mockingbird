@@ -6,12 +6,14 @@ import {
   counting,
   curve,
   frame,
+  graphemes,
   type Look,
   leftOf,
   type Pt,
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const COL = {
@@ -72,7 +74,8 @@ function make(ctx: any, t: number, m: any): Look {
       const fs = Math.round(rh * 0.9);
       ctx.font = `bold ${fs}px ${MONO}`;
       const adv = ctx.measureText("M").width;
-      const tw = s.length * cw * k;
+      const chars = graphemes(s);
+      const tw = chars.length * cw * k;
       let x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
       x0 = snapX(x0);
       const y0 = snapY(y);
@@ -86,11 +89,11 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       // Spread to the grid: one character per cell.
-      for (let i = 0; i < s.length; i++)
-        ctx.fillText(s[i] as string, (i * cw * k * adv) / (cw * k * 0.96), rh * 0.04);
+      for (const [i, ch] of chars.entries())
+        ctx.fillText(ch, (i * cw * k * adv) / (cw * k * 0.96), rh * 0.04);
       ctx.restore();
     });
-    return s.length * cw * k;
+    return graphemes(s).length * cw * k;
   }
   /** Reveal a mosaic shape top-down, two rows at a time. */
   function landing(at: number, dur: number, y0: number, y1: number, draw: () => void) {
@@ -137,15 +140,15 @@ function make(ctx: any, t: number, m: any): Look {
       c.fillRect(0, row, bw, 6);
       // Capitals can be longer ("ß" is "SS"), so count those.
       const caps = text.toUpperCase();
-      const n = Math.ceil(caps.length * progress(t, at, dur));
       // Anchored by the whole title, so it doesn't slide while it types on.
-      const left = leftOf(X(x), caps.length * cw, o.align);
-      say(caps.slice(0, n), left, (row / 3 + 1) * rh, COL.yellow, true);
+      const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
+      say(typed(caps, progress(t, at, dur)), left, (row / 3 + 1) * rh, COL.yellow, true);
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
-      const left = snapX(leftOf(X(x), text.length * cw, align));
-      spans.push({ l: left, r: left + text.length * cw, y: snapY(Y(y)) });
+      const wide = graphemes(text).length * cw;
+      const left = snapX(leftOf(X(x), wide, align));
+      spans.push({ l: left, r: left + wide, y: snapY(Y(y)) });
       if (t < at) return;
       say(text, X(x), Y(y), TONE[tone === "ink" ? "muted" : tone], false, align);
     },

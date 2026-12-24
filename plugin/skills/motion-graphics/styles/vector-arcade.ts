@@ -1,13 +1,13 @@
-// An XY vector cabinet: hair-thin phosphor beams on pure black with a soft
-// bloom, brighter dots where the beam lingers on a corner, wireframe solids
-// that fly in spinning, and every letter stroked in a home-made line font.
-// The whole picture flickers a little with the load on the beam.
+// An XY vector cabinet: hair-thin phosphor beams on black with a soft bloom, bright dots on corners,
+// wireframe solids that spin in, and letters stroked in a home-made line font. The whole picture
+// flickers a little with the load on the beam.
 import {
   clamp,
   counting,
   curve,
   ellipse,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -132,7 +132,7 @@ function make(ctx: any, t: number, m: any): Look {
   ) {
     const k = (size * u) / 9;
     const adv = 6 * k;
-    const up = s.toUpperCase();
+    const up = graphemes(s.toUpperCase());
     const tw = up.length * adv - 2 * k;
     const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
     const lines: Pt[][] = [];

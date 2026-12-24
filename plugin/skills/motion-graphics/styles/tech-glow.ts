@@ -1,6 +1,5 @@
-// Neon tech explainer: deep indigo space with slow glows and a floor grid,
-// glassy tiles with gradient rims that pop in with overshoot, connectors that
-// trace out and then carry light pulses, gradient numbers with bloom.
+// Neon tech explainer: deep indigo space with slow glows and a floor grid, glassy tiles with
+// gradient rims that pop in, connectors that trace out and carry light pulses, blooming numbers.
 import {
   along,
   alpha,
@@ -10,6 +9,7 @@ import {
   curve,
   expo,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -330,7 +330,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.font = `700 ${Math.round(size * 0.24 * u)}px ${SANS}`;
         ctx.textAlign = "center";
         ctx.fillStyle = GLOW[tone][0];
-        ctx.fillText(`• ${sub.toUpperCase().split("").join(" ")}`, X(x), Y(y) - size * 0.72 * u);
+        ctx.fillText(`• ${graphemes(sub.toUpperCase()).join(" ")}`, X(x), Y(y) - size * 0.72 * u);
       }
       ctx.restore();
     },

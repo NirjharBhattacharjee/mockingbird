@@ -1,7 +1,6 @@
-// Jazz-age gilt on black lacquer: gold rays fan up from the foot of the
-// frame, a stepped double border with fan corners, spaced capitals. Lines
-// inscribe themselves, letters are foil-stamped one at a time, and a glint
-// runs across the gold once a piece lands.
+// Jazz-age gilt on black lacquer: gold rays fan up from the foot of the frame, a stepped double
+// border with fan corners, spaced capitals. Lines inscribe themselves, letters are foil-stamped one
+// at a time, and a glint runs across the gold once a piece lands.
 import {
   alpha,
   arrowhead,
@@ -11,6 +10,7 @@ import {
   easeIn,
   expo,
   frame,
+  graphemes,
   type Look,
   type Pt,
   progress,
@@ -103,7 +103,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     const per = Math.min(0.06, 0.6 / str.length);
-    for (const [i, ch] of [...str].entries()) {
+    for (const [i, ch] of graphemes(str).entries()) {
       const p = progress(t, at + i * per, 0.14);
       const cw = ctx.measureText(ch).width;
       if (p > 0) {

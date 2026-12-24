@@ -1,7 +1,6 @@
-// A forties crime picture as a newsreel: black-and-white only, blind-slat
-// light across a dark wall, a spotlight that warms up, a headline that spins
-// in, dial gauges, white newsreel arrows, rolling odometer numbers and a
-// rubber stamp slammed down, all under grain, flicker and gate weave.
+// A forties crime picture as a newsreel: black-and-white only, blind-slat light across a dark wall,
+// a spotlight that warms up, a headline that spins in, dial gauges, white newsreel arrows, rolling
+// odometer numbers and a rubber stamp slammed down, all under grain, flicker and gate weave.
 import {
   arrowhead,
   clamp,
@@ -10,6 +9,7 @@ import {
   expo,
   frame,
   grain,
+  graphemes,
   hash,
   type Look,
   leftOf,
@@ -270,7 +270,7 @@ function make(ctx: any, t: number, m: any): Look {
       if (a <= 0) return;
       const value = count ? counting(t, at, dur, count) : s;
       const unit = count ? s : "";
-      const chars = value.replace(/,/g, "").split("");
+      const chars = graphemes(value.replace(/,/g, ""));
       const cw = size * 0.66 * u;
       const ch = size * 1.0 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);

@@ -1,7 +1,6 @@
-// Bent-glass neon on an old brick wall after rain: every shape is a tube with
-// a white-hot core and a coloured halo, and each one buzzes on with a
-// stutter. Arrows are chase lights that run toward their target, and the
-// wet pavement at the bottom shivers with the reflection.
+// Bent-glass neon on an old brick wall after rain: every shape is a tube with a white-hot core and
+// a coloured halo, and each one buzzes on with a stutter. Arrows are chase lights that run toward
+// their target, and the wet pavement at the bottom shivers with the reflection.
 import {
   alpha,
   clamp,
@@ -9,6 +8,7 @@ import {
   curve,
   ellipse,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -96,7 +96,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.textAlign = "left";
     const w = ctx.measureText(s).width;
     let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-    for (const [i, ch] of [...s].entries()) {
+    for (const [i, ch] of graphemes(s).entries()) {
       const cw = ctx.measureText(ch).width;
       let a = power(at + i * per, i + size, 0.25);
       // One letter in a long sign never quite settles.
