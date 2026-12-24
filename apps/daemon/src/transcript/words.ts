@@ -172,11 +172,11 @@ export function heardFile(
 ): string {
   const { size, mtimeMs } = statSync(source);
   const key = createHash("sha256")
-    // "3": words placed by DTW and the silences between them.
+    // "4": words placed by DTW and the silences between them, split in scripts without spaces.
     // A silence level is in the key only when one is set, so the default's files stay.
     .update(
       JSON.stringify([
-        ...[3, source, size, mtimeMs, resolve(model), language],
+        ...[4, source, size, mtimeMs, resolve(model), language],
         ...(silence === undefined || silence === DEFAULT_SILENCE_DB ? [] : [silence]),
       ]),
     )

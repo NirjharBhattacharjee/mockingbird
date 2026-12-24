@@ -34,6 +34,23 @@ describe("wordCaptions", () => {
     expect(lines).toEqual(["試しました。", "次"]);
   });
 
+  test("a sentence ends a cue in Hindi, Bangla, Arabic and Urdu, and before a closing quote (#937)", () => {
+    for (const [end, next] of [
+      ["है।", "क्या"],
+      ["रामः॥", "अथ"],
+      ["ভালো।", "আমি"],
+      ["الكاميرا؟", "أنا"],
+      ["ہے۔", "یہ"],
+      ["done.”", "Next"],
+      ["fini.»", "Puis"],
+    ] as const) {
+      const srt = wordCaptions([{ from: 0, to: 2 }], [[w(end, 0, 0.3), w(next, 0.3, 0.6)]], {
+        lit: false,
+      });
+      expect(cues(srt).map((c) => c.split(" ").at(-1))).toEqual([end, next]);
+    }
+  });
+
   test("a cue never shows more than 20 characters a second (#276)", () => {
     // Three long words said in 0.6 s: 30 characters would be 50 a second.
     const srt = wordCaptions(

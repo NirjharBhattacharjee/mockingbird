@@ -43,7 +43,7 @@ The SRT is text; edit it before passing it on.
 for long-form (restrained, about 42 characters a line), `creator` (heavy
 capitals, the spoken word popping) or `pill`. Fields go on top of a preset,
 and `{ look: "<style id>" }` takes an approved motion look's font and accent.
-Chinese and Japanese captions come out a dozen characters a cue with no
+Chinese, Japanese and Thai captions come out a dozen characters a cue with no
 spaces; Arabic and Hebrew read right to left.
 
 ## Place them
