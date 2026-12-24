@@ -6,7 +6,7 @@ import { describe as agentInfo } from "../../apps/daemon/src/workspace/agents.ts
 import { claude } from "../../packages/agents/src/index.ts";
 import { NEST, NESTED } from "./box.ts";
 import { drewWith, pinned } from "./draw.ts";
-import { clipIn } from "./index.ts";
+import { clipIn, isIn } from "./index.ts";
 import { claudeJudge, parse, shuffled } from "./judge.ts";
 import { pick } from "./pictures.ts";
 import { agreed, price, todo } from "./run.ts";
@@ -79,6 +79,13 @@ test("what drew a shot is read from the tools that worked", () => {
       tool("Bash", { command: "blender -b" }, "failed"),
     ]),
   ).toEqual(["Swift", "Metal"]);
+  // At the start of a later line too.
+  expect(
+    drewWith([
+      tool("Write", { file_path: "/x/a", content: "import AppKit\nimport Metal" }),
+      tool("Bash", { command: "cd /x\nblender -b\npython3 a" }),
+    ]),
+  ).toEqual(["Blender", "Metal", "Python"]);
   expect(drewWith([tool("mcp__mockingbird__motion", { script: "/x/a.html" })])).toEqual(["motion"]);
 });
 
@@ -128,6 +135,28 @@ test("each shot has one clip in the test's folder", () => {
   expect(clipIn(clips, "s04")).toEndWith("s04-opus-F.mp4");
   expect(() => clipIn(clips, "s05")).toThrow("has 2 clips");
   expect(() => clipIn(clips, "s06")).toThrow("has 0 clips");
+});
+
+test("a folder is in another by its path, not by how its name starts", () => {
+  const own = join(dir, ".mockingbird");
+  for (const name of [".mockingbird/bin", ".mockingbird-eval", "..x"]) {
+    mkdirSync(join(dir, name), { recursive: true });
+  }
+  const at = [own, join(own, "bin"), join(dir, ".mockingbird-eval"), dir, join(dir, "..x")];
+  expect(at.map((path) => isIn(path, own))).toEqual([true, true, false, false, false]);
+  expect(isIn(dir, join(dir, "gone"))).toBe(false);
+});
+
+test("a shot drawn again is judged again, and a result that can't be read is named", () => {
+  const s = store(join(dir, "again"));
+  s.saveDrawn("after", "s04", drawn);
+  const rows = ["test", "after"];
+  s.saveJudged("s04", 0, { judge: "j", rows, rank: [], why: {}, scores: {} });
+  s.saveDrawn("after", "s04", drawn);
+  expect(s.judged("s04", 0)).toBeUndefined();
+  const file = join(dir, "again/after/s04.json");
+  writeFileSync(file, "{");
+  expect(() => s.drawn("after", "s04")).toThrow(file);
 });
 
 test("a test can't make a real judge", () => {

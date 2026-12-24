@@ -1,8 +1,17 @@
 /** The pictures the judges see of a clip: a sheet of 12 frames, and one frame at full size. */
 import { rmSync } from "node:fs";
 
+/** An agent made the file, so it's read as a video and nothing else: a list of other files isn't one. */
+const VIDEO = [
+  ...["-protocol_whitelist", "file"],
+  ...["-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm"],
+];
+
 async function run(args: string[]): Promise<string> {
-  const proc = Bun.spawn(args, { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(args, {
+    ...{ stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+    ...{ timeout: 5 * 60_000, killSignal: "SIGKILL" },
+  });
   const [out, err] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -16,7 +25,7 @@ export async function frames(clip: string): Promise<{ count: number; fps: number
   const show = "stream=nb_read_frames,avg_frame_rate";
   const args = ["-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", show];
   try {
-    const said = await run(["ffprobe", ...args, "-of", "json", clip]);
+    const said = await run(["ffprobe", ...VIDEO, ...args, "-of", "json", clip]);
     const [stream] = JSON.parse(said).streams ?? [];
     const [a, b] = String(stream?.avg_frame_rate).split("/").map(Number) as [number, number];
     return { count: Number(stream?.nb_read_frames) || 0, fps: a / b || 24 };
@@ -55,7 +64,7 @@ export async function pictures(clip: string, to: string): Promise<void> {
   for (const file of [`${to}.jpg`, `${to}-full.jpg`]) rmSync(file, { force: true });
   const jpg = ["-frames:v", "1", "-update", "1", "-q:v", "2"];
   await run([
-    ...["ffmpeg", "-v", "error", "-nostdin", "-i", clip, "-filter_complex", graph],
+    ...["ffmpeg", "-v", "error", "-nostdin", ...VIDEO, "-i", clip, "-filter_complex", graph],
     ...["-map", "[sheet]", ...jpg, `${to}.jpg`, "-map", "[full]", ...jpg, `${to}-full.jpg`],
   ]);
 }

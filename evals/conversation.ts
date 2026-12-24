@@ -4,7 +4,13 @@
  * asked and collects the clip. It knows nothing of shots or judges.
  */
 import { join } from "node:path";
-import { type Answer, apply, type Item, type ServerMessage } from "../packages/wire/src/index.ts";
+import {
+  type Answer,
+  apply,
+  type Item,
+  type Output,
+  type ServerMessage,
+} from "../packages/wire/src/index.ts";
 
 export type Ask = {
   /** Starts the server: `mockingbird workspace --json`, or a stand-in that prints the same line. */
@@ -22,8 +28,10 @@ export type Ask = {
 
 export type Conversation = {
   items: Item[];
-  /** The newest render that isn't a look board. */
+  /** The newest finished video, or the newest draft when that's all there is; never a look board. */
   clip?: Uint8Array;
+  /** There's a video, and the server didn't give it. */
+  unread?: true;
   minutes: number;
   /** Tools the agent asked to use, and questions for the user: each got a yes, or "You choose". */
   asked: { permissions: number; questions: number };
@@ -37,8 +45,22 @@ export type Conversation = {
 type Question = Extract<Item, { kind: "question" }>;
 const CHOOSE = "You choose.";
 const GONE = "The workspace stopped before the conversation ended.";
-/** How often an agent that stops to ask in plain words is told to choose. */
+/** How often an agent that stops without a finished video is told to choose and go on. */
 const NUDGES = 5;
+/** What's taken from the server at most, and how long it may take: an agent's programs can stand in for it. */
+const [MOST, WAIT_MS] = [500 << 20, 60_000];
+
+/** An answer's bytes, up to `most`. */
+export async function bytesOf(r: Response, most = MOST): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of r.body ?? []) {
+    size += part.length;
+    if (size > most) throw new Error("The workspace sent more than a video can be.");
+    parts.push(part);
+  }
+  return new Uint8Array(Buffer.concat(parts));
+}
 
 /** Yes to a tool; "You choose" to each question for the user. */
 export function answerTo(q: Pick<Question, "tool" | "input">): Answer {
@@ -56,7 +78,10 @@ async function address(server: Bun.Subprocess<"pipe", "pipe", "pipe">, limitMs: 
     const text = new TextDecoder();
     for await (const bytes of server.stdout) {
       said += text.decode(bytes, { stream: true });
-      if (said.includes("\n")) return JSON.parse(said) as { port: number; token: string };
+      if (said.includes("\n")) {
+        const { port, token } = JSON.parse(said);
+        return { port: Number(port), token: String(token) };
+      }
     }
   } finally {
     clearTimeout(late);
@@ -72,12 +97,15 @@ export async function converse(o: Ask): Promise<Conversation> {
   let socket: WebSocket | undefined;
   try {
     const { port, token } = await address(server, 60_000);
-    new Response(server.stderr).text().catch(() => {}); // read, so a full pipe can't hold it up
+    // Read, so a full pipe can't hold it up, and not kept.
+    server.stderr.pipeTo(new WritableStream()).catch(() => {});
     const at = `127.0.0.1:${port}`;
     const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
     const call = async (path: string, body?: object) => {
-      const r = await fetch(`http://${at}${path}`, {
-        headers,
+      const url = new URL(path, `http://${at}`);
+      if (url.host !== at) throw new Error("The workspace named an address that isn't its own.");
+      const r = await fetch(url, {
+        ...{ headers, redirect: "error", signal: AbortSignal.timeout(WAIT_MS) },
         ...(body && { method: "POST", body: JSON.stringify(body) }),
       }).catch(() => {
         throw new Error(GONE);
@@ -155,22 +183,19 @@ export async function converse(o: Ask): Promise<Conversation> {
         });
       }
     };
-    /** Whether the agent's last words ask something. */
-    const asks = () => {
-      const last = items.findLast((i) => i.kind === "text");
-      return last?.kind === "text" && /\?["')*_\s]*$/.test(last.text);
-    };
-    type Output = { url: string; board?: true };
     const newest = async () => {
       const { outputs = [] } = (await (await call(`${thr}/video`)).json()) as {
-        outputs?: Output[];
+        outputs?: Pick<Output, "url" | "board" | "draft">[];
       };
-      return outputs.find((out) => !out.board);
+      const videos = outputs.filter((out) => !out.board);
+      return videos.find((out) => !out.draft) ?? videos[0];
     };
 
     let end = await turn(o.text);
     let out = await newest();
-    for (let n = 0; n < NUDGES && end?.reason === "finished" && !out && asks(); n++) {
+    // Whatever it said: a question can stand anywhere in a message, and a draft isn't the shot.
+    const more = () => end?.reason === "finished" && (!out || out.draft);
+    for (let n = 0; n < NUDGES && more(); n++) {
       asked.questions++;
       end = await turn(CHOOSE);
       out = await newest();
@@ -178,7 +203,11 @@ export async function converse(o: Ask): Promise<Conversation> {
     const minutes = (performance.now() - start) / 60_000;
     const good = end?.reason === "finished";
     const clip =
-      good && out ? new Uint8Array(await (await call(out.url)).arrayBuffer()) : undefined;
+      good && out
+        ? await call(out.url)
+            .then(bytesOf)
+            .catch(() => null)
+        : undefined;
     const usage = await call("/api/agents")
       .then(
         (r) => r.json() as Promise<{ usage?: { models?: { model: string; costUsd?: number }[] } }>,
@@ -188,7 +217,8 @@ export async function converse(o: Ask): Promise<Conversation> {
     const costs = used.flatMap((m) => m.costUsd ?? []);
     return {
       items,
-      clip,
+      clip: clip ?? undefined,
+      ...(clip === null && { unread: true as const }),
       minutes,
       asked,
       models: used.map((m) => m.model),

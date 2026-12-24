@@ -25,6 +25,7 @@ try {
     setup: {
       command: () => [process.execPath, join(import.meta.dir, "fixture-server.ts"), does],
       ...{ agent: "scripted", minutes: Number(process.env.MINUTES ?? 1), sdk: "/none" },
+      settings: { engine: "made up", model: "scripted", effort: "default", sdk: "/none" },
       reads: [join(import.meta.dir, "../.."), dirname(process.execPath), dirname(clip)],
       env: { IN_BOX: mark, CLIP: clip, CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
     },

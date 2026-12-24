@@ -22,6 +22,9 @@ export const POINTS = [
 ];
 export const numbered = POINTS.map((p, i) => `${i + 1}. ${p}`).join("\n");
 
+/** Who judges: the same three as in the test. */
+export const JUDGES = ["claude-opus-5-6", "claude-opus-5-6", "claude-sonnet-5-6"];
+
 export const ROWS = ["before", "after", "after-bar"] as const;
 export type Row = (typeof ROWS)[number];
 

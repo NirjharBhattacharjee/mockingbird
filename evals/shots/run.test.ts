@@ -13,6 +13,8 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { box, boxEnv, closeRoot, openRoot } from "./box.ts";
+import { type AskJudge, judgeShot } from "./judge.ts";
+import { frames } from "./pictures.ts";
 import { SHOTS } from "./shots.ts";
 import { store } from "./store.ts";
 
@@ -88,12 +90,14 @@ describe.skipIf(!here)("eval:shots", () => {
     expect([fail.code, fail.left, die.code, die.left]).toEqual([1, false, 1, false]);
     expect(fail.err).toContain("Please run /login [token]");
     expect(die.err).toContain("stopped before the conversation ended");
+    // Not the settings either: a mistyped one can be put right before the first shot is done.
     for (const out of ["fail", "die"]) expect(existsSync(join(dir, out))).toBe(false);
   }, 60_000);
 
   test("Ctrl+C leaves nothing, and the next run goes on from there", async () => {
     const one = await start("clip", "stop").over();
     expect(one.code).toBe(0);
+    expect(store(join(dir, "stop")).settings("before")?.model).toBe("scripted");
     const file = join(dir, "stop/before/s04.json");
     const { mtimeMs } = statSync(file);
     const two = start("hang", "stop", "before", "s04,s05");
@@ -136,6 +140,27 @@ describe.skipIf(!here)("eval:shots", () => {
     expect(texts.filter((t) => t.includes("Done with [token]"))).toHaveLength(11);
     expect(page).toContain("I saw [token]");
   }, 120_000);
+
+  test("a judge that doesn't answer in time has used up a try", async () => {
+    const s = store(join(dir, "slow"));
+    let asked = 0;
+    const slow = (answers: boolean): AskJudge => {
+      return async () => {
+        if (!answers || !asked++) await new Promise(() => {});
+        return { said: '{"scores":{"A":[5,5,5,5,5]},"rank":["A"],"why":{}}' };
+      };
+    };
+    await judgeShot(s, "s04", 0, clip, slow(true), 100);
+    expect([asked, s.judged("s04", 0)?.rank]).toEqual([2, ["test"]]);
+    await expect(judgeShot(s, "s04", 1, clip, slow(false), 100)).rejects.toThrow("no answer after");
+    expect(roots(process.pid)).toEqual([]);
+  }, 30_000);
+
+  test("a list of files isn't read as a clip", async () => {
+    const list = join(dir, "list.mp4");
+    writeFileSync(list, "ffconcat version 1.0\nfile clip.mp4\n");
+    expect([(await frames(clip)).count, (await frames(list)).count]).toEqual([24, 0]);
+  });
 
   test("the box keeps to its folder and starts nothing outside it", async () => {
     const root = openRoot();
@@ -183,7 +208,8 @@ describe.skipIf(!here)("eval:shots", () => {
       "--row",
       "after",
       "--shots",
-      "s04",
+      "s04,s04",
+      "--changed",
       "--clips",
       clips,
       "--tools",
@@ -201,7 +227,18 @@ describe.skipIf(!here)("eval:shots", () => {
     expect(none.exitCode).toBe(1);
     expect(none.stdout.toString()).toContain("1 shots to draw and 3 judgings");
     expect(none.stderr.toString()).toContain("needs a terminal");
-    const tty = async (answer: string, more: Record<string, string>) => {
+    // An engine nobody could name afterwards.
+    const engine = join(dir, "cli/engine");
+    mkdirSync(join(engine, "node_modules"), { recursive: true });
+    Bun.spawnSync(["git", "init", "-q", engine]);
+    writeFileSync(join(engine, "package.json"), "{}");
+    const own = args.filter((a) => a !== "--changed");
+    const changed = Bun.spawnSync([process.execPath, index, ...own, "--engine", engine], {
+      env: { ...plain, ...token },
+      stdin: "ignore",
+    });
+    expect(changed.stderr.toString()).toContain("changes that aren't committed");
+    const tty = async (answer: string, more: Record<string, string>, early = "") => {
       let said = "";
       const p = Bun.spawn([process.execPath, index, ...args], {
         env: { ...plain, ...token, ...more },
@@ -215,11 +252,14 @@ describe.skipIf(!here)("eval:shots", () => {
           },
         },
       });
+      if (early) p.terminal?.write(early);
       await p.exited;
       p.terminal?.close();
       return said;
     };
     expect(await tty("sure", {})).toContain("Nothing was started.");
+    // Typed before it asked, a yes answers nothing.
+    expect(await tty("no", { NODE_ENV: "test" }, "yes\n")).toContain("Nothing was started.");
     expect(await tty("yes", { NODE_ENV: "test" })).toContain("never started");
     expect(await tty("yes", { CI: "1" })).toContain("never started");
     expect(existsSync(started)).toBe(false);

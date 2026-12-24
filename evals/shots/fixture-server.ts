@@ -29,7 +29,15 @@ function* turn(dir: string, n: number, answers: unknown[]): Iterable<AgentEvent>
   leave();
   if (does === "die") process.kill(process.pid, "SIGKILL");
   if (does === "none") return yield say("I can't draw that.");
-  if (does === "ask" && n === 0) return yield say("Day or night?");
+  if (does === "ask" && n === 0) return yield say("Day or night? Let me know and I'll start.");
+  if (does === "draft" && n === 0) {
+    clip(dir, "shot-draft-1.mp4");
+    return yield say("Shall I render the final?");
+  }
+  if (does === "drafts") {
+    clip(dir, "shot-draft-1.mp4");
+    return yield say("Here's a draft.");
+  }
   if (does === "permission") {
     yield ask("Bash", { command: "swiftc shot.swift" });
     const questions = [{ question: "Which colour?", options: [{ label: "Red" }] }];

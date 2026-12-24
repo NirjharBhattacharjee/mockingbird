@@ -9,10 +9,17 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** What of a mockingbird checkout its engine needs. */
-const ENGINE = ["apps", "packages", "plugin", "node_modules", "package.json", "tsconfig.json"];
+export const ENGINE = [
+  "apps",
+  "packages",
+  "plugin",
+  "node_modules",
+  "package.json",
+  "tsconfig.json",
+];
 /** Where the engine starts a page's Chrome in a sandbox without network, and that line. */
 export const NESTED = "packages/motion/src/sandbox.ts";
 export const NEST = 'if (platform === "darwin") return [SANDBOX, "-p", NO_NETWORK];';
@@ -36,41 +43,59 @@ export function engineIn(root: string, engine: string): string {
   return to;
 }
 
-/** A name in `root` that the box refuses to read. */
-const markOf = (root: string) => join(realpathSync(root), ".box");
+/**
+ * The runner's own files for a run: beside `root`, where the box can't write. The box may read
+ * `ours` and not `mark`, which is true of no other program on the Mac.
+ */
+const kept = (root: string) => {
+  const at = (name: string) => join(dirname(root), name);
+  return { rules: at("box.sb"), mark: at("mark"), ours: at("ours"), start: at("start") };
+};
+/** Where the runner may put a program that starts something in `root`'s box. */
+export const startOf = (root: string) => kept(root).start;
 
 /**
- * What goes in front of a command to run it in the box. `root` is the one
+ * Starts a command in a session of its own, so no terminal is its own: the box's programs can't
+ * type in the one the run was started from. macOS has no `setsid` command.
+ */
+const ALONE = `use POSIX (); POSIX::setsid(); die "It still has a terminal.\\n" if open(my $t, "<", "/dev/tty"); exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\\n";`;
+
+/**
+ * What goes in front of a command to run it in the box. `root`, from `openRoot`, is the one
  * folder it may write to. `reads` are the places it needs that it otherwise
  * can't read, such as those in the home folder.
  */
 export function box(root: string, reads: string[] = []): string[] {
   if (process.platform !== "darwin") throw new Error("eval:shots runs on a Mac only.");
-  const real = realpathSync(root);
-  mkdirSync(join(real, "tmp"), { recursive: true });
   const found = reads
     .filter((path) => existsSync(path))
     .flatMap((path) => [path, realpathSync(path)]);
   const lets = [...new Set(found)].map((path) => `(subpath ${JSON.stringify(path)})`);
   const rules = readFileSync(join(import.meta.dir, "box.sb"), "utf8");
-  const file = join(real, "box.sb");
+  const files = kept(root);
   const allow = lets.length ? `(allow file-read-data\n  ${lets.join("\n  ")})` : "";
   writeFileSync(
-    file,
+    files.rules,
     rules.replace(";READ", () => allow),
   );
-  const cache = Bun.spawnSync(["getconf", "DARWIN_USER_CACHE_DIR"]).stdout.toString().trim();
+  const cache = realpathSync(
+    Bun.spawnSync(["getconf", "DARWIN_USER_CACHE_DIR"]).stdout.toString().trim(),
+  );
+  const names = {
+    ...{ ROOT: root, MARK: files.mark, OURS: files.ours },
+    ...{ METAL: join(cache, "com.apple.metal"), METALFE: join(cache, "com.apple.metalfe") },
+    CLANG: join(cache, "clang"),
+  };
   return [
-    ...["/usr/bin/sandbox-exec", "-D", `ROOT=${real}`, "-D", `CACHE=${realpathSync(cache)}`],
-    ...["-D", `MARK=${markOf(root)}`, "-f", file],
+    ...["/usr/bin/perl", "-e", ALONE, "/usr/bin/sandbox-exec"],
+    ...Object.entries(names).flatMap(([name, path]) => ["-D", `${name}=${path}`]),
+    ...["-f", files.rules],
   ];
 }
 
 /** The parts of the environment that a boxed program starts with: its home and temp folder are in `root`. */
 export function boxEnv(root: string): Record<string, string> {
-  const real = realpathSync(root);
-  const [home, tmp] = [join(real, "user"), join(real, "tmp")];
-  for (const dir of [home, tmp]) mkdirSync(dir, { recursive: true });
+  const [home, tmp] = [join(root, "user"), join(root, "tmp")];
   const { PATH = "", USER = "", LANG = "en_US.UTF-8" } = process.env;
   // zsh writes its here-documents to TMPPREFIX, whatever TMPDIR says.
   return {
@@ -110,20 +135,17 @@ function refusing(): Refuses {
 
 /** The programs running in `root`'s box now, however they were started: a sandbox can't be left. */
 export function boxed(root: string): number[] {
-  const [no, mark] = [refusing(), markOf(root)];
-  const own = `${mark}-own`;
-  // macOS answers for files that exist only.
-  for (const file of [mark, own]) writeFileSync(file, "");
+  const [no, { mark, ours }] = [refusing(), kept(root)];
   const all = Bun.spawnSync(["/bin/ps", "-xo", "pid="]).stdout.toString().split("\n").map(Number);
-  // Another program's sandbox may refuse both; no sandbox refuses neither.
-  return all.filter(
-    (pid) => pid > 0 && no(pid, "file-read-data", mark) && !no(pid, "file-write-data", own),
-  );
+  // Another program's sandbox refuses both, and a program without one neither.
+  const reads = (pid: number, file: string) => !no(pid, "file-read-data", file);
+  return all.filter((pid) => pid > 0 && !reads(pid, mark) && reads(pid, ours));
 }
 
 /** Ends everything in `root`'s box, by PID, and doesn't come back before it's gone. */
 export function endBox(root: string): void {
-  for (let tries = 0; tries < 100; tries++) {
+  // Quickly again and again: one can start another while the first is being ended.
+  for (const from = performance.now(); performance.now() - from < 10_000; ) {
     const left = boxed(root);
     if (!left.length) return;
     for (const pid of left) {
@@ -133,7 +155,7 @@ export function endBox(root: string): void {
         // It ended by itself.
       }
     }
-    Bun.sleepSync(50);
+    Bun.sleepSync(5);
   }
   throw new Error(`These programs of the run wouldn't end: ${boxed(root).join(", ")}`);
 }
@@ -141,17 +163,31 @@ export function endBox(root: string): void {
 /** The folders in use now, so Ctrl+C can clear them. */
 const open = new Set<string>();
 
-/** A new folder for one shot or one judging. */
+/** A new folder for one shot or one judging, inside one with the runner's own files. */
 export function openRoot(): string {
-  const root = realpathSync(mkdtempSync(`/private/tmp/mb-shots-${process.pid}-`));
+  const root = join(mkdtempSync(`/private/tmp/mb-shots-${process.pid}-`), "run");
   open.add(root);
+  // All made before anything runs in the box: after that the runner writes nothing in `root`.
+  for (const dir of ["user", "tmp"]) mkdirSync(join(root, dir), { recursive: true });
+  // They stay, since macOS answers for files that exist only.
+  for (const file of [kept(root).mark, kept(root).ours]) writeFileSync(file, "");
   return root;
 }
 
 /** Ends what still runs in `root`'s box and removes the folder. */
 export function closeRoot(root: string): void {
   endBox(root);
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  // A file can be locked, or a folder closed to its owner. None of these goes through a link.
+  if (existsSync(root)) {
+    for (const how of [
+      ["chflags", "-RP", "0"],
+      ["chmod", "-RPN"],
+      ["chmod", "-RP", "u+rwX"],
+    ]) {
+      Bun.spawnSync([...how, root], { stderr: "ignore" });
+    }
+  }
+  rmSync(dirname(root), { recursive: true, force: true, maxRetries: 5 });
   open.delete(root);
 }
 

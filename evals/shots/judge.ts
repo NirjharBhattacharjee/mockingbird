@@ -3,14 +3,14 @@ import { chmodSync, copyFileSync, mkdirSync, realpathSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { claude } from "../../packages/agents/src/index.ts";
 import { random } from "../../packages/grade/src/stats.ts";
-import { box, boxEnv, closeRoot, openRoot } from "./box.ts";
+import { box, boxEnv, closeRoot, openRoot, startOf } from "./box.ts";
 import { pictures } from "./pictures.ts";
-import { numbered, POINTS, ROWS, SHOTS } from "./shots.ts";
+import { JUDGES, numbered, POINTS, ROWS, SHOTS } from "./shots.ts";
 import type { Judging, Store } from "./store.ts";
 
-/** The same three as in the test. */
-export const JUDGES = ["claude-opus-5-6", "claude-opus-5-6", "claude-sonnet-5-6"];
 const TRIES = 3;
+/** How long one try may take: ten times what a judging in the test did. */
+const LIMIT_MS = 10 * 60_000;
 
 /** Asks one judge, in a folder that holds the pictures and nothing else. */
 export type AskJudge = (o: {
@@ -73,6 +73,7 @@ export async function judgeShot(
   n: number,
   testClip: string,
   ask: AskJudge,
+  limitMs = LIMIT_MS,
 ): Promise<void> {
   const rows = rowsOf(s, shot);
   // A row with no clip isn't shown. It loses: last, with the lowest score.
@@ -83,42 +84,80 @@ export async function judgeShot(
   const order = shuffled(shown, `${shot}/${n}`);
   const letters = order.map((_, i) => String.fromCharCode(65 + i));
   const named = (letter: string) => order[letters.indexOf(letter)] as string;
-  const root = openRoot();
-  try {
-    const dir = join(root, "clips");
-    mkdirSync(dir);
-    for (const [i, row] of order.entries()) {
-      const to = join(dir, letters[i] as string);
-      await pictures(row === "test" ? testClip : s.clip(row, shot), to);
-      mkdirSync(dirname(s.picture(row, shot)), { recursive: true });
-      copyFileSync(`${to}-full.jpg`, s.picture(row, shot));
-    }
-    const model = JUDGES[n] as string;
-    let [costUsd, last] = [0, ""];
-    for (let tries = 0; tries < TRIES; tries++) {
-      const a = await ask({ root, dir, model, text: briefFor(shot, letters) });
+  const model = JUDGES[n] as string;
+  let [costUsd, last] = [0, ""];
+  for (let tries = 0; tries < TRIES; tries++) {
+    const root = openRoot(); // a new one each time: the last judge could change what was in his
+    try {
+      const dir = join(root, "clips");
+      mkdirSync(dir);
+      for (const [i, row] of order.entries()) {
+        const to = join(dir, letters[i] as string);
+        await pictures(row === "test" ? testClip : s.clip(row, shot), to);
+        mkdirSync(dirname(s.picture(row, shot)), { recursive: true });
+        copyFileSync(`${to}-full.jpg`, s.picture(row, shot));
+      }
+      const a = await inTime(ask({ root, dir, model, text: briefFor(shot, letters) }), limitMs);
+      if (!a) {
+        last = `no answer after ${Math.round(limitMs / 60_000)} minutes`;
+        continue;
+      }
       costUsd += a.costUsd ?? 0;
+      let said: Said;
       try {
-        const { scores, rank, why } = parse(a.said, letters);
-        const renamed = <T>(o: Record<string, T>) =>
-          Object.fromEntries(Object.entries(o).map(([letter, v]) => [named(letter), v]));
-        const worst = Object.fromEntries(lost.map((row) => [row, POINTS.map(() => 1)]));
-        s.saveJudged(shot, n, {
-          ...{ judge: model, rows, scores: { ...renamed(scores), ...worst } },
-          ...{ rank: [...rank.map(named), ...lost], why: renamed(why), costUsd },
-        });
-        return;
+        said = parse(a.said, letters);
       } catch (e) {
         last = (e as Error).message;
+        continue;
       }
+      const renamed = <T>(o: Record<string, T>) =>
+        Object.fromEntries(Object.entries(o).map(([letter, v]) => [named(letter), v]));
+      const worst = Object.fromEntries(lost.map((row) => [row, POINTS.map(() => 1)]));
+      s.saveJudged(shot, n, {
+        ...{ judge: model, rows, scores: { ...renamed(said.scores), ...worst } },
+        ...{ rank: [...said.rank.map(named), ...lost], why: renamed(said.why), costUsd },
+      });
+      return;
+    } finally {
+      closeRoot(root);
     }
-    throw new Error(`Judge ${n + 1} gave no answer that can be used for ${shot}: ${last}.`);
+  }
+  throw new Error(`Judge ${n + 1} gave no answer that can be used for ${shot}: ${last}.`);
+}
+
+/** What `answer` gives, or nothing when it takes longer than `ms`. Closing its folder ends it. */
+async function inTime<T>(answer: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: Timer | undefined;
+  const late = new Promise<undefined>((done) => {
+    timer = setTimeout(done, ms);
+  });
+  answer.catch(() => {}); // ended after it was late, it fails
+  try {
+    return await Promise.race([answer, late]);
   } finally {
-    closeRoot(root);
+    clearTimeout(timer);
   }
 }
 
-const quoted = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+/** A text in the start script's language, Perl. */
+const quoted = (s: string) => `'${s.replaceAll(/['\\]/g, "\\$&")}'`;
+
+const TOKEN = "EVAL_SHOTS_TOKEN";
+
+/**
+ * Starts `program` in the box with an environment of its own. The sign-in goes from one
+ * environment to the other, so it's never in a file or among a program's arguments.
+ */
+export function startScript(root: string, program: string): string {
+  const env = { ...boxEnv(root), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_ENTRYPOINT: "sdk-ts" };
+  const pairs = Object.entries(env).map(([k, v]) => `${k} => ${quoted(v)}`);
+  const command = [...box(root, [dirname(realpathSync(program))]), program].map(quoted);
+  return `#!/usr/bin/perl
+%ENV = (${pairs.join(", ")}, CLAUDE_CODE_OAUTH_TOKEN => $ENV{${TOKEN}});
+my @start = (${command.join(", ")}, @ARGV);
+exec { $start[0] } @start or die "$start[0]: $!\\n";
+`;
+}
 
 /** The real judge: the user's own `claude`, in the box, with no to every tool that asks. */
 export function claudeJudge(program: string, token: string): AskJudge {
@@ -126,17 +165,10 @@ export function claudeJudge(program: string, token: string): AskJudge {
     throw new Error("A real judge is never started in CI or by a test.");
   }
   return async ({ root, dir, model, text }) => {
-    const env = Object.entries({ ...boxEnv(root), DISABLE_AUTOUPDATER: "1" });
-    const start = [
-      ...["/usr/bin/env", "-i", ...env.map(([k, v]) => `${k}=${v}`)].map(quoted),
-      // The sign-in comes through the environment, so it's never written to a file.
-      ...['CLAUDE_CODE_OAUTH_TOKEN="$EVAL_SHOTS_TOKEN"', "CLAUDE_CODE_ENTRYPOINT=sdk-ts"],
-      ...[...box(root, [dirname(realpathSync(program))]), program].map(quoted),
-    ];
-    const file = join(root, "claude");
-    writeFileSync(file, `#!/bin/sh\nexec ${start.join(" ")} "$@"\n`);
+    const file = startOf(root);
+    writeFileSync(file, startScript(root, program));
     chmodSync(file, 0o755);
-    process.env.EVAL_SHOTS_TOKEN = token;
+    process.env[TOKEN] = token;
     const session = claude({ program: file }).start({ dir, model });
     const costs = new Map<string, number>();
     let said = "";

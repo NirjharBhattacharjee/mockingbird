@@ -149,13 +149,17 @@ bun run eval:shots --row before --engine <checkout of 2803cb20> \
 | `after-bar` | the same as `after` | the same, plus the five points the judges score |
 
 The model is `claude-opus-5-6`, which drew the test's clips. The effort is the
-workspace's default, as it was in the test. `--model` and `--effort` change them. `--shots s04,s05` draws some of the ten. `--clips` has one video a
-shot, its name starting with the shot's id. They aren't in the repo.
+workspace's default, as it was in the test. `--model` and `--effort` change
+them, and stay the same for a row once its first shot is done.
+`--shots s04,s05` draws some of the ten. `--clips` has one video a shot, its
+name starting with the shot's id. They aren't in the repo.
 
 `--out` gets `table.md`, `sheet.html` (a frame of every clip, and what the
 judges said), the clips, and each conversation. The table has each row's
 score, minutes, questions, what drew each shot, and the engine's commit,
-model, effort and SDK.
+model, effort and SDK. An engine with changes that aren't committed is refused,
+since nobody could tell later what was tested. `--changed` allows it, and the
+table says "with changes".
 
 ### What it costs
 
@@ -167,21 +171,29 @@ and $60. A shot is stopped after 60 minutes and counts as no clip.
 It prints the cost of what's left and starts only on a yes typed in a
 terminal. It never runs in CI. Ctrl+C ends everything it started. The same
 command then goes on from there: a shot or a judging that's done isn't done
-again. A judging is done again only when a new row has joined it.
+again. A judging is done again only when a new row has joined it, or when its
+shot is drawn again: delete the shot's `.json` in the row's folder for that.
+A judge has 10 minutes to answer, three times.
 
 ### What the agent may do
 
 It answers yes to every permission question, and "You choose" to every
-question for the user, and counts both. The agent, and each judge, works in
-a macOS sandbox (`shots/box.sb`), so this is Mac only:
+question for the user, and counts both. When the agent stops without a
+finished video it gets "You choose" too, up to five times, counted as a
+question. If all it ever makes is a draft, the draft is judged.
 
-- It writes to the run's own temporary folder and the Mac's compiler caches,
-  nowhere else.
+The agent, and each judge, works in a macOS sandbox (`shots/box.sb`), so this
+is Mac only:
+
+- It writes to the run's own temporary folder and to what the Metal and clang
+  compilers keep, nowhere else.
 - In the home folder it reads Claude's own program and nothing else. It reads
   the system and what's installed for everyone, such as Homebrew, Xcode's
   tools and the apps in `/Applications`.
 - It can't open an app, control one, or leave a job to run later.
-- The network is open. The agent needs it, and nothing limits it to that.
+- The network is open. The agent needs it, and nothing limits it to that. This
+  Mac's own addresses are included: a server you have running on `127.0.0.1`
+  answers it, so stop what shouldn't.
 
 The engine runs from a copy in the run's folder. macOS can't start a sandbox
 inside another, so in that copy `motion` doesn't start its own around Chrome.

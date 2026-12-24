@@ -6,7 +6,7 @@ import { type Ask, converse } from "../conversation.ts";
 import { box, boxEnv, closeRoot, openRoot } from "./box.ts";
 import { frames } from "./pictures.ts";
 import { promptFor, type Row } from "./shots.ts";
-import { type Drawn, type Store, save } from "./store.ts";
+import { type Drawn, type Settings, type Store, save } from "./store.ts";
 
 export type Setup = Pick<Ask, "agent" | "model" | "minutes"> & {
   /** Starts the server, given the run's folder. */
@@ -20,6 +20,8 @@ export type Setup = Pick<Ask, "agent" | "model" | "minutes"> & {
   /** Added to the environment: the sign-in. */
   env?: Record<string, string>;
   claude?: string;
+  /** What the row is drawn with, written down with its first shot. */
+  settings?: Settings;
 };
 
 /**
@@ -46,12 +48,14 @@ const WAYS: [RegExp, string][] = [
   [/\bWebGL|\bTHREE\b/, "WebGL"],
 ];
 
+/** Every text in what a tool was given, as it is: in JSON a new line is an `n` before the next word. */
+const strings = (o: unknown): string[] =>
+  typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(strings) : [];
+
 /** What drew the shot, from the tools the agent used. */
 export function drewWith(items: Item[]): string[] {
   const tools = items.filter((i) => i.kind === "tool" && i.state === "done");
-  const said = tools
-    .map((i) => (i.kind === "tool" ? JSON.stringify(i.input ?? "") : ""))
-    .join("\n");
+  const said = tools.flatMap((i) => (i.kind === "tool" ? strings(i.input) : [])).join("\n");
   const motion = tools.some((i) => i.kind === "tool" && /__motion$/.test(i.name));
   const ways = WAYS.filter(([sign]) => sign.test(said)).map(([, name]) => name);
   return [...(motion ? ["motion"] : []), ...ways];
@@ -80,6 +84,7 @@ export async function drawShot(s: Store, row: Row, shot: string, o: Setup): Prom
     if (c.end === "failed") throw new Error(`The agent's turn failed: ${c.error}`);
     save(join(s.out, row, `${shot}-items.json`), JSON.stringify(c.items, null, 1));
     let why = c.end === "late" ? `no end after ${o.minutes} minutes` : "it made no video";
+    if (c.unread) why = "its video can't be read";
     if (c.clip) {
       const file = s.clip(row, shot);
       save(file, c.clip);
@@ -96,6 +101,7 @@ export async function drawShot(s: Store, row: Row, shot: string, o: Setup): Prom
         claude: o.claude,
       },
     };
+    if (o.settings) s.settle(row, o.settings);
     s.saveDrawn(row, shot, drawn);
     return drawn;
   } finally {

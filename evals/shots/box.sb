@@ -1,13 +1,15 @@
 (version 1)
 (allow default)
 
-; Writes: the run's folder, and the Mac's compiler caches.
+; Writes: the run's folder, and what the Metal and clang compilers keep. The folder itself stays
+; where it is, so nothing else can be put in its place.
 (deny file-write*)
 (allow file-write*
   (subpath (param "ROOT"))
-  (subpath (param "CACHE"))
-  (subpath "/dev")
-  (regex #"^/private/var/folders/.*/T/xcrun_db"))
+  (subpath (param "METAL"))
+  (subpath (param "METALFE"))
+  (subpath (param "CLANG")))
+(deny file-write-unlink file-write-create (literal (param "ROOT")))
 
 ; Reads: nothing in a home folder, on another drive or in the shared temp folders, but what's let in below.
 (deny file-read-data
@@ -18,11 +20,32 @@
   (subpath "/Library/Keychains"))
 (allow file-read-data
   (subpath (param "ROOT"))
-  (subpath (param "CACHE"))
+  (subpath (param "METAL"))
+  (subpath (param "METALFE"))
+  (subpath (param "CLANG"))
   (regex #"^/private/var/folders/.*/T/xcrun_db"))
 ;READ
-; What tells this box's programs from every other: nothing else on the Mac refuses this one name.
+; What tells this box's programs from every other (`boxed`): it may read one of these and not the other.
+(allow file-read-data (literal (param "OURS")))
 (deny file-read-data (literal (param "MARK")))
+
+; Devices: these by name, and no terminal.
+(deny file-read-data file-write* file-ioctl (subpath "/dev"))
+(allow file-read-data file-write-data file-ioctl
+  (literal "/dev/null")
+  (literal "/dev/zero")
+  (literal "/dev/random")
+  (literal "/dev/urandom")
+  (literal "/dev/dtracehelper")
+  (subpath "/dev/fd"))
+
+; Other programs: their arguments, environment and memory are their own. macOS wants both of the
+; first two for that, and the second with no target.
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
+(deny process-info*)
+(allow process-info* (target same-sandbox))
+(deny mach-priv-task-port)
+(allow mach-priv-task-port (target same-sandbox))
 
 ; Nothing is started outside the box: no app, no Apple Event, no launchd or cron job.
 (deny lsopen)

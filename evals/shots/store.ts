@@ -1,7 +1,7 @@
 /** What a run has done so far, in its `--out` folder, so it can stop and go on. */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ROWS, type Row } from "./shots.ts";
+import { JUDGES, ROWS, type Row } from "./shots.ts";
 
 /** What has to stay the same for the numbers to compare. */
 export type Settings = { engine: string; model: string; effort: string; sdk: string };
@@ -29,7 +29,12 @@ export type Judging = {
 };
 
 export function read<T>(file: string): T | undefined {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : undefined;
+  if (!existsSync(file)) return;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as T;
+  } catch {
+    throw new Error(`${file} can't be read. Delete it, and the same command makes it again.`);
+  }
 }
 let secret = "";
 /** From here on `token` is taken out of everything that's saved or printed: the agent's programs can say it. */
@@ -37,6 +42,11 @@ export const hide = (token: string) => {
   secret = token;
 };
 export const hidden = (text: string) => (secret ? text.replaceAll(secret, "[token]") : text);
+
+/** `hidden`, and nothing that moves a terminal's cursor. */
+export const plain = (text: string) =>
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: taking them out is the point.
+  hidden(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 
 /** Whole or not at all: a stop halfway leaves no half-written file that counts as done. */
 export function save(file: string, data: string | Uint8Array): void {
@@ -56,7 +66,11 @@ export const store = (out: string) => {
     clip: (row: string, shot: string) => join(out, row, `${shot}.mp4`),
     picture: (row: string, shot: string) => join(out, "pictures", `${shot}-${row}.jpg`),
     drawn: (row: string, shot: string) => read<Drawn>(drawnFile(row, shot)),
-    saveDrawn: (row: string, shot: string, d: Drawn) => saveJson(drawnFile(row, shot), d),
+    /** Its judgings go: they were of an earlier clip. */
+    saveDrawn: (row: string, shot: string, d: Drawn) => {
+      for (const n of JUDGES.keys()) rmSync(judgedFile(shot, n), { force: true });
+      saveJson(drawnFile(row, shot), d);
+    },
     judged: (shot: string, n: number) => read<Judging>(judgedFile(shot, n)),
     saveJudged: (shot: string, n: number, j: Judging) => saveJson(judgedFile(shot, n), j),
     settings: (row: string) => read<Settings>(settingsFile(row)),

@@ -1,8 +1,7 @@
 /** The table and the contact sheet of everything done so far. */
 import { existsSync } from "node:fs";
 import { relative } from "node:path";
-import { JUDGES } from "./judge.ts";
-import { ROWS, SHOTS } from "./shots.ts";
+import { JUDGES, ROWS, SHOTS } from "./shots.ts";
 import { type Judging, type Store, save } from "./store.ts";
 
 /** Ten shots can't show a smaller difference (README). */

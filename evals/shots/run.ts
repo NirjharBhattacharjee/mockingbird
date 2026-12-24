@@ -1,8 +1,8 @@
 /** A row's shots, one after the other, then the judging: only what isn't done yet. */
 
 import { drawShot, type Setup } from "./draw.ts";
-import { type AskJudge, JUDGES, judgeShot, rowsOf, unjudged } from "./judge.ts";
-import type { Row } from "./shots.ts";
+import { type AskJudge, judgeShot, rowsOf, unjudged } from "./judge.ts";
+import { JUDGES, type Row } from "./shots.ts";
 import type { Store } from "./store.ts";
 import { saveReport } from "./table.ts";
 

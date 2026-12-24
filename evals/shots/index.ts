@@ -3,23 +3,24 @@
  * command line? (#1025, evals/README.md)
  *
  * `bun run eval:shots --row before|after|after-bar --clips <folder> --tools <folder> --out <folder>
- *  [--engine <checkout>] [--shots s04,s05] [--model claude-opus-5-6] [--effort high]`
+ *  [--engine <checkout>] [--shots s04,s05] [--model claude-opus-5-6] [--effort high] [--changed]`
  *
  * It uses your own Claude sign-in and plan, for hours. It says how much and
  * asks first, and goes on from where it was after a stop. macOS only.
  */
+import { dlopen, FFIType } from "bun:ffi";
 import { existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { workspaceCommand } from "../conversation.ts";
-import { box, boxEnv, clearOnStop, closeRoot, engineIn, openRoot } from "./box.ts";
+import { box, boxEnv, clearOnStop, closeRoot, ENGINE, engineIn, openRoot } from "./box.ts";
 import { pinned } from "./draw.ts";
 import { claudeJudge } from "./judge.ts";
 import { frames } from "./pictures.ts";
 import { agreed, price, run, todo } from "./run.ts";
 import { ROWS, type Row, SHOTS } from "./shots.ts";
-import { hidden, hide, type Settings, store } from "./store.ts";
+import { hide, plain, type Settings, store } from "./store.ts";
 import { saveReport } from "./table.ts";
 
 const MINUTES = 60;
@@ -36,6 +37,22 @@ export function clipIn(folder: string, shot: string): string {
   throw new Error(
     `${folder} has ${found.length} clips whose names start with ${shot}; it needs one.`,
   );
+}
+
+/** Whether `path` is the folder `own` or in it, through links too; not one whose name only starts alike. */
+export function isIn(path: string, own: string): boolean {
+  if (!existsSync(own)) return false;
+  const from = relative(realpathSync.native(own), realpathSync.native(path));
+  return !isAbsolute(from) && from.split(sep)[0] !== "..";
+}
+
+/** Forgets what was typed before the question, which would answer it. */
+function forgetTyped(): void {
+  const { symbols } = dlopen("/usr/lib/libSystem.B.dylib", {
+    tcflush: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  });
+  const TCIFLUSH = 1;
+  symbols.tcflush(0, TCIFLUSH);
 }
 
 /** Whether the box lets a program with Metal in it be built and run: a few seconds now, not an hour in. */
@@ -64,6 +81,7 @@ async function main(): Promise<void> {
       ...{
         model: { type: "string", default: "claude-opus-5-6" },
         effort: { type: "string" },
+        changed: { type: "boolean" },
       },
     },
   });
@@ -74,12 +92,12 @@ async function main(): Promise<void> {
   if (row === "before" && !v.engine)
     throw new Error("The before row needs --engine, an older checkout.");
   const [clips, tools, out] = [resolve(v.clips), resolve(v.tools), resolve(v.out)];
-  const shots = v.shots?.split(",") ?? Object.keys(SHOTS);
+  const shots = [...new Set(v.shots?.split(",") ?? Object.keys(SHOTS))];
   const wrong = shots.filter((shot) => !SHOTS[shot]);
   if (wrong.length) throw new Error(`Not among the ten shots: ${wrong.join(", ")}.`);
   if (!existsSync(join(tools, "bin"))) throw new Error(`${tools} has no bin/ with Chrome in it.`);
   const own = join(homedir(), ".mockingbird");
-  if (existsSync(own) && realpathSync(tools).startsWith(realpathSync(own))) {
+  if (isIn(tools, own)) {
     throw new Error(
       "--tools can't be your own ~/.mockingbird: a run doesn't read it. The README says how to make one.",
     );
@@ -92,9 +110,15 @@ async function main(): Promise<void> {
 
   const engine = realpathSync(v.engine ?? join(import.meta.dir, "../.."));
   if (!existsSync(join(engine, "node_modules"))) throw new Error(`Run bun install in ${engine}.`);
-  const changed = said(["git", "status", "--porcelain", "--untracked-files=no"], engine);
+  // Of what's copied for the run, new files too.
+  const changed = said(["git", "status", "--porcelain", "--", ...ENGINE], engine);
+  if (changed && !v.changed) {
+    throw new Error(
+      `${engine} has changes that aren't committed, so the table couldn't say what was tested. Commit them, or add --changed: the table then says "with changes".`,
+    );
+  }
   const settings: Settings = {
-    engine: said(["git", "rev-parse", "HEAD"], engine) + (changed && ", changed"),
+    engine: said(["git", "rev-parse", "HEAD"], engine) + (changed && ", with changes"),
     ...{ model: v.model, effort: v.effort ?? "default" },
     sdk: process.env.SDKROOT ?? said(["xcrun", "--show-sdk-path"], engine),
   };
@@ -111,6 +135,7 @@ async function main(): Promise<void> {
     "Every permission question gets a yes. The agent keeps to a temporary folder; the network is open.",
   );
   if (!process.stdin.isTTY) throw new Error("It asks before it starts, so it needs a terminal.");
+  forgetTyped();
   if (!agreed(prompt("Start? Type yes:"))) {
     console.log("Nothing was started.");
     return;
@@ -131,7 +156,7 @@ async function main(): Promise<void> {
       minutes: MINUTES,
       tools,
     },
-    ...{ model: pin.model, effort: v.effort, sdk: settings.sdk },
+    ...{ model: pin.model, effort: v.effort, sdk: settings.sdk, settings },
     // A program reads its own file.
     reads: [dirname(process.execPath), dirname(realpathSync(claude))],
     ...{
@@ -143,10 +168,9 @@ async function main(): Promise<void> {
   clearOnStop();
   tryTools(settings.sdk);
   mkdirSync(out, { recursive: true });
-  s.settle(row, settings);
   await run({
     ...{ store: s, row, shots, testClip, setup, ask },
-    log: (line) => console.log(hidden(line)),
+    log: (line) => console.log(plain(line)),
   });
 }
 
@@ -154,7 +178,7 @@ if (import.meta.main) {
   try {
     await main();
   } catch (e) {
-    console.error(hidden((e as Error).message));
+    console.error(plain((e as Error).message));
     process.exit(1);
   }
 }
