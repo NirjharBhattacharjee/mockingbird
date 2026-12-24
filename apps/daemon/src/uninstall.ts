@@ -1,14 +1,4 @@
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  realpathSync,
-  rmdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { retireDictation } from "./retire.ts";
@@ -17,18 +7,18 @@ import { UsageError } from "./transcribe.ts";
 import { formatEntry, readDictionary } from "./transcript/dictionary.ts";
 import { clonePristine, type Git, isHomebrew } from "./uninstall-clone.ts";
 import {
+  byHand,
   homeFolders,
   type Kept,
+  removeEmpty,
   saveCopy,
   sizeOf,
   sortHome,
+  tooBig,
   workspaceOpen,
 } from "./uninstall-home.ts";
-import { removeFromPath } from "./uninstall-path.ts";
-
-/** The lines scripts/install.sh adds to a shell profile, exactly. */
-const PROFILE_LINES =
-  '\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
+import { AGENTS, toolsLeft } from "./uninstall-left.ts";
+import { hasLines, removeFromPath, takeLines } from "./uninstall-path.ts";
 
 /** The first line the installer writes into ~/.local/bin/mockingbird. */
 const SHIM_MARK = "# Written by scripts/install.sh";
@@ -46,8 +36,10 @@ export type UninstallDeps = {
   /** Removes what dictation left (retire.ts): its agent, runner app and Fn setting. */
   retire: () => string[];
   git: Git;
-  /** Takes a folder out of the user's PATH on Windows, and changes nothing else in it. */
-  unpath: (folder: string) => void;
+  /** Takes a folder, however it's spelled, out of the user's PATH on Windows, and nothing else; whether it was there. */
+  unpath: (spellings: string[]) => boolean;
+  /** Whether a model is one the engine downloads by itself, by what's in it. */
+  fetched?: (path: string) => boolean;
   /** Where zsh keeps .zshrc: ZDOTDIR as zsh sees it, or the home folder. */
   zdotdir?: string;
 };
@@ -71,31 +63,6 @@ const isLink = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isS
 
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** What setup put in agents' settings stays: reading them would start every server they list (#933). */
-const AGENTS =
-  "Coding agents you added mockingbird to still list it. For Claude Code, run " +
-  "`claude mcp remove --scope user mockingbird`. For Cursor, Gemini CLI, VS Code or Codex, " +
-  "delete the mockingbird entry from its MCP config.";
-
-/** The tools an install leaves, and how to remove them. */
-const TOOLS: Partial<Record<NodeJS.Platform, string[]>> = {
-  darwin: [
-    "Bun, whisper-cpp and ffmpeg are still installed, since other things use them: " +
-      "`brew uninstall bun whisper-cpp ffmpeg`.",
-    "If you used dictation (v0.3.2 and earlier), System Settings → Privacy & Security may " +
-      "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
-      "in each and click −.",
-  ],
-  win32: [
-    "Git and ffmpeg are still installed, since other things use them: " +
-      "`winget uninstall Git.Git` and `winget uninstall Gyan.FFmpeg`.",
-  ],
-};
-const OTHER_TOOLS = [
-  "ffmpeg, Git and anything else your package manager installed are still there, since other " +
-    "things use them.",
-];
-
 /**
  * `mockingbird uninstall` (#55): what an install put on this computer, after
  * one question. In `~/.mockingbird` only what the engine can fetch or make
@@ -117,13 +84,15 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     return /^y(es)?$/i.test(answer) || (!/^no?$/i.test(answer) && fallback);
   };
 
-  if (workspaceOpen(deps.mockingbirdHome)) {
+  const open = () => {
+    if (!workspaceOpen(deps.mockingbirdHome)) return false;
     log(
       "mockingbird's workspace is open, so nothing was removed. Quit the mockingbird app, or press " +
         "Ctrl+C where `mockingbird workspace` is running, then run this again.",
     );
-    return 1;
-  }
+    return true;
+  };
+  if (open()) return 1;
 
   const usual = usualHome(deps.mockingbirdHome, home);
   const mb = usual ?? deps.mockingbirdHome;
@@ -144,21 +113,36 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
 
   const installerClone = process.env.MOCKINGBIRD_DIR ?? join(home, "mockingbird");
   const shim = join(home, ".local", "bin", "mockingbird");
-  const ownShim = existsSync(shim) && readFileSync(shim, "utf8").includes(SHIM_MARK);
-  const profiles = [
-    join(deps.zdotdir ?? home, ".zshrc"),
-    join(home, ".bash_profile"),
-    join(home, ".bash_login"),
-    join(home, ".profile"),
-  ].filter((p) => existsSync(p) && readFileSync(p, "utf8").includes(PROFILE_LINES));
-  const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
+  let ownShim: boolean;
+  let profiles: string[];
+  let sorted: ReturnType<typeof sortHome>;
+  try {
+    ownShim = existsSync(shim) && readFileSync(shim, "utf8").includes(SHIM_MARK);
+    profiles = [
+      join(deps.zdotdir ?? home, ".zshrc"),
+      ...[".bash_profile", ".bash_login", ".profile"].map((name) => join(home, name)),
+    ].filter(hasLines);
+    sorted = usual ? sortHome(mb, deps.fetched) : { ours: [], theirs: [], other: [] };
+  } catch (error) {
+    log(
+      `Something couldn't be read, so nothing was removed: ${why(error)}. Give yourself ` +
+        "permission to read it, or move it away, then run this again.",
+    );
+    return 1;
+  }
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p; // Not there, or not the user's to look at.
+    }
+  };
   const ownClone =
     !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
   // Windows can't delete a running program: Bun in <home>\bin, and the command in the clone (#878).
   const removeCode = ownClone && !windows;
   const bin = join(mb, "bin");
 
-  const sorted = usual ? sortHome(mb) : { ours: [], theirs: [], other: [] };
   const { ours: found, theirs } = sorted;
   // The clone can be in there too, and it's listed as the code.
   const other = sorted.other.filter((k) => !ownClone || real(k.paths[0]) !== real(root));
@@ -167,8 +151,9 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const runs = windows ? inBin : inBin.filter((p) => basename(p).startsWith("bun-"));
   const ours = found.filter((p) => !runs.includes(p));
 
-  const line = ({ what, paths }: Kept) =>
-    `${what}: ${paths[0]}${isLink(paths[0]) ? ` -> ${readlinkSync(paths[0])}` : ""} (${sizeOf(...paths)})`;
+  const line = ({ what, paths, unread }: Kept) =>
+    `${what}: ${paths[0]}${isLink(paths[0]) ? ` -> ${readlinkSync(paths[0])}` : ""}` +
+    (unread ? "" : ` (${sizeOf(...paths)})`);
   if (theirs.length) log("Your own work, kept where it is unless you say otherwise:");
   for (const kept of theirs) log(`  ${line(kept)}`);
   if (other.length) log("Not touched:");
@@ -181,7 +166,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   if (removeCode) log(`  the code: ${root} (${sizeOf(root)})`);
   if (ownShim) log(`  the mockingbird command: ${shim}`);
   for (const p of profiles) log(`  the PATH line the installer added: ${p}`);
-  if (windows) log(`  the PATH entry the installer added: ${bin}`);
+  if (windows) log(`  ${bin} in your PATH, if it's there`);
   if (!yes && !ask("Remove all of this? [y/N]", false)) {
     log("Nothing was removed.");
     return 0;
@@ -219,6 +204,9 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const remove = (path: string) =>
     attempt(path, () => rmSync(path, { recursive: true, force: true }));
 
+  // It can have been opened while a question waited, and what follows would go from under it.
+  if (open()) return 1;
+
   // Fn's backup is in the folder about to go, so this runs first.
   try {
     for (const did of deps.retire()) log(did);
@@ -241,10 +229,17 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   for (const path of [...deleted.flatMap((k) => k.paths), ...ours]) remove(path);
   if (!failed.length) {
     for (const p of profiles) {
-      attempt(p, () => writeFileSync(p, readFileSync(p, "utf8").replace(PROFILE_LINES, "\n")));
+      attempt(p, () => takeLines(p));
     }
   }
-  if (!failed.length && windows) attempt(`${bin} in your PATH`, () => deps.unpath(bin));
+  // The installer wrote it as MOCKINGBIRD_HOME was spelled, which can be through a junction.
+  const spelled = [mb, deps.mockingbirdHome, real(mb)].map((dir) => join(dir, "bin"));
+  let unpathed = false;
+  if (!failed.length && windows) {
+    attempt(`${bin} in your PATH`, () => {
+      unpathed = deps.unpath([...new Set(spelled)]);
+    });
+  }
   // While anything of it is left, keep the command and the code that runs it,
   // so this can be run again.
   const finish = !failed.length;
@@ -262,8 +257,10 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const left = [...theirs.filter((k) => !deleted.includes(k)), ...other].map(line);
   if (left.length) left.push("Installing mockingbird again finds all of that where it was.");
   if (!usual && existsSync(mb)) {
+    const at = realpathSync(mb);
+    const size = tooBig(at, home) ? "" : ` (${sizeOf(at)})`;
     left.push(
-      `${mb}${isLink(mb) ? `, a link to ${realpathSync(mb)},` : ""} (${sizeOf(realpathSync(mb))}) was left as it is; ` +
+      `${mb}${isLink(mb) ? `, a link to ${at},` : ""}${size} was left as it is; ` +
         "the models and caches in it can be deleted by hand.",
     );
   } else if (usual && isLink(deps.mockingbirdHome)) {
@@ -276,17 +273,24 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   } else if (!ownClone) {
     left.push(
       `The code at ${root} was left alone: it isn't the installer's clone, or it may ` +
-        "hold work of yours (changes, ignored files, a stash or unpushed commits).",
+        "hold work of yours (changes, ignored files, a stash, a worktree or unpushed commits).",
     );
   }
   if (finish && windows) {
-    const folder = usual && existsSync(mb) && readdirSync(mb).join() === "bin" ? mb : bin;
-    left.push(
-      "Windows can't delete a program while it runs, so delete by hand once this has finished: " +
-        [folder, ...(ownClone ? [root] : [])].join(" and "),
-    );
+    const rest = [...byHand(mb, !!usual), ...(ownClone ? [root] : [])];
+    if (rest.length) {
+      left.push(
+        "Windows can't delete a program while it runs, so delete by hand once this has finished: " +
+          new Intl.ListFormat("en").format(rest),
+      );
+    }
+    if (!unpathed)
+      left.push(
+        `${bin} wasn't in your PATH. If another spelling of it is, take that out in Settings → ` +
+          "System → About → Advanced system settings.",
+      );
   }
-  left.push(AGENTS, ...(TOOLS[deps.platform] ?? OTHER_TOOLS));
+  left.push(AGENTS, ...toolsLeft(deps.platform));
 
   log(`\nmockingbird is ${failed.length ? "partly " : ""}uninstalled. Left on this computer:`);
   for (const what of left) log(`  - ${what}`);
@@ -296,19 +300,11 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     log(
       finish
         ? "Delete them by hand."
-        : "If a program is using one, an agent or a render say, close it. Then run this again.",
+        : "If a program is using one, an agent or a render say, close it. If you don't have " +
+            "permission to delete one, change that first. Then run this again.",
     );
   }
   return failed.length ? 1 : 0;
-}
-
-/** Removes a folder with nothing in it; a link, or one with something in it, stays. */
-function removeEmpty(folder: string): void {
-  try {
-    if (!isLink(folder)) rmdirSync(folder);
-  } catch {
-    // Not there, or something in it was kept.
-  }
 }
 
 /** `uninstall` with the real git and du behind it. */
@@ -317,9 +313,13 @@ export function uninstallCommand(args: string[]): Promise<number> {
     throw new UsageError("`mockingbird uninstall` takes only --yes");
   }
   // Undefined for a program that isn't here too: spawnSync throws then, and Linux and Windows have no zsh (#877).
+  // Without the shell's GIT_DIR and the like, which would have git look at another clone.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
   const out = (argv: string[]) => {
     try {
-      const r = Bun.spawnSync(argv, { stderr: "ignore" });
+      const r = Bun.spawnSync(argv, { env, stderr: "ignore" });
       return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
     } catch {
       return undefined;

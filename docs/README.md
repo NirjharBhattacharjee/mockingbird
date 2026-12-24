@@ -101,13 +101,15 @@ mockingbird uninstall
 
 It lists what it will remove, with sizes, and asks first. From
 `~/.mockingbird` it removes only what mockingbird can download or make again:
-the models, Chrome and Bun, the cache, the fonts it fetched, the logs, and
-`data.db` once your dictionary is copied to `~/mockingbird-dictionary.txt`.
-Your own work is listed and stays where it is: conversations, threads and
-their renders, uploads, your own fonts, LUTs and speech models, and
-recordings. Answer no when it asks about keeping them and they're deleted for
-good. Links, projects and files it doesn't know always stay, and so does the
-whole folder when `MOCKINGBIRD_HOME` is one of your own.
+the models it picked itself, Chrome and Bun, the cache, the fonts it fetched,
+the logs, and `data.db` once your dictionary is copied to
+`~/mockingbird-dictionary.txt`. Your own work is listed and stays where it is:
+conversations, threads and their renders, uploads, your own fonts and LUTs,
+recordings, and every speech model you added, one from `models pull <name>`
+too. A model counts as mockingbird's by what's in the file, not by its name.
+Answer no when it asks about keeping them and they're deleted for
+good. Links, projects, files it doesn't know and folders it can't read always
+stay, and so does the whole folder when `MOCKINGBIRD_HOME` is one of your own.
 
 It also removes the command, the PATH line the installer added, and
 `~/mockingbird` if that's the installer's clone with no changes of yours. If
@@ -119,7 +121,7 @@ the words.
 It leaves ffmpeg and the other tools, and doesn't edit your agents' settings:
 it prints how to take mockingbird out of them. A Homebrew install says to run
 `brew uninstall mockingbird`. On Windows a running program can't be deleted,
-so it names the folders to delete by hand.
+so it names what to delete by hand.
 
 By hand: look through `~/.mockingbird` for anything you want to keep
 (`uploads/`, `threads/`, `workspace.db`, `fonts/user/` and `luts/` are yours),

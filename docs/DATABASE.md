@@ -86,7 +86,8 @@ both migrate. Steps are appended, never edited.
 Nothing expires. `mockingbird dictionary remove` deletes a word;
 `mockingbird uninstall` copies the dictionary out unless told not to, then
 deletes `data.db`. If the copy fails, it deletes nothing. `workspace.db` holds
-the conversations, so it stays unless the user says to delete their work.
+the conversations, so it stays unless the user says to delete their work, or
+it holds no conversation and no project.
 
 ## 6. `workspace.db`
 

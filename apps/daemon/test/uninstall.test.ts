@@ -83,7 +83,7 @@ function installed({
       return [];
     },
     git,
-    unpath: (folder) => calls.push(`unpath ${folder}`),
+    unpath: (folders) => !!calls.push(`unpath ${folders}`),
   };
   return { home, mb, clone, deps, calls, logged };
 }
@@ -108,6 +108,20 @@ describe("uninstall", () => {
       "cat puck => Catppuccin\n",
     );
     expect(m.calls).toContain("retire");
+  });
+
+  test("the PATH lines go from a profile, twice too, and no other byte changes", async () => {
+    const m = installed();
+    const lines = '\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
+    // An é in Latin-1, which isn't UTF-8.
+    const before = Buffer.from([...Buffer.from("# caf"), 0xe9, 0x0a]);
+    const after = Buffer.from([0xff, 0x0d, 0x0a]);
+    const file = Buffer.concat([before, Buffer.from(lines), Buffer.from(lines), after]);
+    writeFileSync(join(m.home, ".zshrc"), file);
+    expect(await uninstall(["--yes"], m.deps)).toBe(0);
+    expect(readFileSync(join(m.home, ".zshrc")).toString("hex")).toBe(
+      Buffer.concat([before, Buffer.from("\n\n"), after]).toString("hex"),
+    );
   });
 
   /** Every file and link under `dir`, with what's in it. */
@@ -186,6 +200,53 @@ describe("clonePristine", () => {
   });
 
   // Real git, which is slow on Windows runners: over 5 s once.
+  test("the user's git settings can't hide their work, and neither can a tag or a worktree", () => {
+    const mine = (dir: string) => writeFileSync(join(dir, "notes.md"), "mine");
+    const commit = (dir: string) => {
+      mine(dir);
+      git(["-C", dir, "add", "notes.md"]);
+      git(["-C", dir, "commit", "-q", "-m", "mine"]);
+    };
+    const cases: Record<string, (dir: string) => void> = {
+      "status.showUntrackedFiles": (dir) => {
+        git(["-C", dir, "config", "status.showUntrackedFiles", "no"]);
+        mine(dir);
+      },
+      "core.excludesFile": (dir) => {
+        writeFileSync(join(dir, ".git", "mine"), "*.md\n");
+        git(["-C", dir, "config", "core.excludesFile", join(dir, ".git", "mine")]);
+        mine(dir);
+      },
+      "assume-unchanged": (dir) => {
+        git(["-C", dir, "update-index", "--assume-unchanged", "apps/web/package.json"]);
+        writeFileSync(join(dir, "apps", "web", "package.json"), "mine");
+      },
+      "a local tag": (dir) => {
+        git(["-C", dir, "checkout", "-q", "--detach"]);
+        commit(dir);
+        git(["-C", dir, "tag", "mine"]);
+        git(["-C", dir, "checkout", "-q", "main"]);
+      },
+      "a detached worktree": (dir) => {
+        git(["-C", dir, "worktree", "add", "-q", "--detach", `${dir}-tree`]);
+        commit(`${dir}-tree`);
+      },
+    };
+    for (const [how, change] of Object.entries(cases)) {
+      const dir = fresh();
+      change(dir);
+      expect({ how, pristine: clonePristine(dir, git) }).toEqual({ how, pristine: false });
+    }
+    // A release or staging build no branch has any more is still ours.
+    const old = fresh();
+    commit(old);
+    for (const tag of ["v0.4.2", "staging-0a1b"]) git(["-C", old, "tag", tag]);
+    git(["-C", old, "checkout", "-q", "v0.4.2"]);
+    git(["-C", old, "branch", "-q", "-D", "main"]);
+    expect(clonePristine(old, git)).toBe(true);
+  }, 30_000);
+
+  // Real git, slow on Windows as below.
   test("ignored files, a local commit or a stash are the user's work", () => {
     const ignored = fresh();
     writeFileSync(join(ignored, ".env"), "SECRET=1");
@@ -256,12 +317,21 @@ describe("uninstall stops before losing anything", () => {
     );
   });
 
+  test("a dictionary copy's name taken by a link to nowhere is left, and the next one used", async () => {
+    const m = installed();
+    symlinkSync(join(m.home, "gone"), join(m.home, "mockingbird-dictionary.txt"), "junction");
+    expect(await uninstall(["--yes"], m.deps)).toBe(0);
+    expect(readFileSync(join(m.home, "mockingbird-dictionary-2.txt"), "utf8")).toBe(
+      "cat puck => Catppuccin\n",
+    );
+  });
+
   // A folder that can't be written to keeps what's in it; root and Windows would remove it anyway.
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "if the data folder can't go, the command and code stay to run it again",
     async () => {
       const m = installed();
-      writeFileSync(join(m.mb, "models", "ggml-tiny.bin"), "x");
+      writeFileSync(join(m.mb, "models", "ggml-tiny.bin.part"), "x");
       chmodSync(join(m.mb, "models"), 0o500);
       try {
         expect(await uninstall(["--yes"], m.deps)).toBe(1);

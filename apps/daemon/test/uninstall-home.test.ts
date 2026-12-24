@@ -14,9 +14,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { openStore, openWorkspace } from "@mockingbird/store";
+import { isPinned, sampleOf, sha256Of } from "../src/install/download.ts";
 import { type UninstallDeps, uninstall } from "../src/uninstall.ts";
+import { tooBig } from "../src/uninstall-home.ts";
 import { removeFromPath } from "../src/uninstall-path.ts";
 
 const temp = (what: string) => mkdtempSync(join(tmpdir(), `mockingbird-${what}-`));
@@ -25,11 +27,11 @@ const put = (path: string, text = "x") => {
   writeFileSync(path, text);
 };
 
+/** Finished models the engine picks by itself, known by what's in them. */
+const MODELS = ["models/ggml-large-v3-q5_0.bin", "models/silero_vad.onnx"];
 /** What the engine fetches or makes again. */
 const OURS = [
-  "models/ggml-large-v3-q5_0.bin",
-  "models/ggml-small.en-q5_1.bin",
-  "models/silero_vad.onnx",
+  ...MODELS,
   "models/modnet.onnx.07c308cf0fc7.part",
   "bin/chrome-headless-shell-1.2.3/chrome",
   "bin/bun-1.4.2/bun",
@@ -50,6 +52,8 @@ const THEIRS = [
   "recordings/2026-10-15-1430.m4a",
   "calibration/1.wav",
   "models/ggml-my-own.bin",
+  // An official name, which anybody can give a model of their own.
+  "models/ggml-medium.bin",
 ];
 /** Files nobody thought of. */
 const UNKNOWN = ["taxes.pdf", "cache/new-cache/a", "bin/my-tool", "fonts/Mine.ttf"];
@@ -87,8 +91,10 @@ function used(answer: (question: string) => string | null = () => "y") {
     log: (m) => logged.push(m),
     retire: () => [],
     // A pristine clone, as far as uninstall can tell.
-    git: (args) => (args.includes("for-each-ref") ? "refs/tags/v1" : ""),
-    unpath: (folder) => unpathed.push(folder),
+    git: () => "",
+    unpath: (folders) => !!unpathed.push(...folders),
+    // By name here: the real ones are up to 1 GB.
+    fetched: (path) => MODELS.includes(`models/${basename(path)}`),
   };
   const there = (files: string[]) => files.filter((f) => existsSync(join(mb, f)));
   return { home, mb, root, shim, deps, there, unpathed, said: () => logged.join("\n") };
@@ -116,13 +122,14 @@ describe("the user's work", () => {
     for (const p of [m.root, m.shim]) expect(existsSync(p)).toBe(false);
     const left = m.said().split("uninstalled. Left on this computer:")[1] ?? "";
     for (const what of [
-      /1 conversation, and the list of your projects: .*workspace\.db \(\d+ KB\)/,
+      /1 conversation: .*workspace\.db \(\d+ KB\)/,
       /1 thread, with its edit and renders: .*threads \(1 KB\)/,
       /1 uploaded file: /,
       /1 font of yours: /,
       /1 LUT of yours: /,
       /1 recording: /,
-      /a speech model of yours: .*ggml-my-own\.bin/,
+      /a speech model you added: .*ggml-my-own\.bin/,
+      /a speech model you added: .*ggml-medium\.bin/,
       /not mockingbird's: .*taxes\.pdf/,
       /not mockingbird's: .*new-cache/,
     ]) {
@@ -169,6 +176,78 @@ describe("the user's work", () => {
     for (const dir of ["cache/words/film", "uploads/film"])
       expect(existsSync(join(m.mb, dir, "videos", "v", "project.json"))).toBe(true);
     expect(m.said()).toMatch(/a project: .*words/);
+  });
+
+  test("with workspace.db unreadable, a folder that holds a project still stays", async () => {
+    const m = used((q) => (q.startsWith("Keep your own work") ? "n" : "y"));
+    writeFileSync(join(m.mb, "workspace.db"), "not a database");
+    const film = "cache/words/film/videos/v/project.json";
+    put(join(m.mb, film));
+    // A thread holds the same, and is the user's own work, which they said to delete.
+    put(join(m.mb, "threads/p/t/videos/v/project.json"));
+    expect(await uninstall([], m.deps)).toBe(0);
+    expect(m.there([film, "threads"])).toEqual([film]);
+  });
+
+  test("a workspace with nothing in it isn't listed as the user's work", async () => {
+    const m = used();
+    const ws = openWorkspace(join(m.mb, "workspace.db"));
+    ws.deleteThread("t");
+    ws.close();
+    expect(await uninstall(["--yes"], m.deps)).toBe(0);
+    expect(m.said()).not.toContain("conversation");
+    expect(existsSync(join(m.mb, "workspace.db"))).toBe(false);
+  });
+
+  test("a model is the engine's by what's in it, not by its name and size", async () => {
+    const file = join(temp("models"), "ggml-large-v3-q5_0.bin");
+    const weights = Buffer.alloc(3_000_000, 7);
+    writeFileSync(file, weights);
+    const pin = { name: "", file: basename(file), url: "", sha256: "", bytes: weights.length };
+    const big = { ...pin, sample: sampleOf(file) };
+    const small = { ...pin, sha256: await sha256Of(file) };
+    for (const p of [big, small]) expect(isPinned(file, [p])).toBe(true);
+    expect(isPinned(file)).toBe(false);
+    // Tuned: as long, and other numbers.
+    writeFileSync(file, weights.fill(8, 1_000_000, 2_000_000));
+    for (const p of [big, small]) expect(isPinned(file, [p])).toBe(false);
+  });
+
+  test.skipIf(locked)(
+    "a folder that can't be read is kept and named, and the rest goes",
+    async () => {
+      const m = used();
+      for (const name of ["logs", "recordings"]) chmodSync(join(m.mb, name), 0);
+      try {
+        expect(await uninstall(["--yes"], m.deps)).toBe(0);
+      } finally {
+        for (const name of ["logs", "recordings"]) chmodSync(join(m.mb, name), 0o700);
+      }
+      const kept = ["logs/install-models.log", "recordings/2026-10-15-1430.m4a"];
+      expect(m.there(kept)).toEqual(kept);
+      expect(m.there(MODELS)).toEqual([]);
+      const left = m.said().split("Left on this computer:")[1] ?? "";
+      expect(left).toMatch(/a folder that can't be read: .*logs\n/);
+      expect(left).toMatch(/recordings, in a folder that can't be read: .*recordings\n/);
+    },
+  );
+
+  test.skipIf(locked)("a shell file that can't be read stops it, and says what to do", async () => {
+    const m = used();
+    put(join(m.home, ".zshrc"));
+    chmodSync(join(m.home, ".zshrc"), 0);
+    expect(await uninstall(["--yes"], m.deps)).toBe(1);
+    expect(m.there([...OURS, ...THEIRS])).toEqual([...OURS, ...THEIRS]);
+    expect(m.said()).toMatch(/nothing was removed: .*\.zshrc.*permission to read it/);
+  });
+
+  test("a home that's a whole drive, or holds the user's folder, isn't added up", () => {
+    const home = temp("home");
+    const mine = join(home, "SSD");
+    mkdirSync(mine);
+    expect(tooBig("/", home)).toBe(true);
+    expect(tooBig(realpathSync(home), home)).toBe(true);
+    expect(tooBig(realpathSync(mine), home)).toBe(false);
   });
 
   test.skipIf(locked)("a dictionary that can't be copied out stops it", async () => {
@@ -257,17 +336,70 @@ test("with the workspace open, it removes nothing and says to close it", async (
   expect(m.said()).toContain("Quit the mockingbird app, or press Ctrl+C");
 });
 
+test("a workspace opened while a question waits stops it too", async () => {
+  let ws: ReturnType<typeof openWorkspace> | undefined;
+  const m = used((q) => {
+    if (q.startsWith("Keep your own work")) ws = openWorkspace(join(m.mb, "workspace.db"));
+    return q.startsWith("Keep your own work") ? "n" : "y";
+  });
+  let retired = false;
+  const retire = () => {
+    retired = true;
+    return [];
+  };
+  try {
+    expect(await uninstall([], { ...m.deps, retire })).toBe(1);
+  } finally {
+    ws?.close();
+  }
+  expect(retired).toBe(false);
+  expect(m.there([...OURS, ...THEIRS])).toEqual([...OURS, ...THEIRS]);
+  expect(m.said()).toContain("so nothing was removed. Quit the mockingbird app");
+});
+
 describe("on Windows (#878)", () => {
   test("leaves the running programs, takes bin out of the PATH and names both folders", async () => {
     const m = used();
     expect(await uninstall(["--yes"], { ...m.deps, platform: "win32" })).toBe(0);
     expect(m.there(OURS)).toEqual(OURS.filter((f) => f.startsWith("bin/")));
     expect(existsSync(m.root)).toBe(true);
-    expect(m.unpathed).toEqual([join(m.mb, "bin")]);
-    expect(m.said()).toContain(
-      `by hand once this has finished: ${join(m.mb, "bin")} and ${m.root}`,
-    );
+    expect(m.unpathed).toContain(join(m.mb, "bin"));
+    // The user's own tool is in bin, so only mockingbird's are named.
+    const hand = m.said().split("by hand once this has finished: ")[1]?.split("\n")[0] ?? "";
+    for (const name of ["bun-1.4.2", "chrome-headless-shell-1.2.3"])
+      expect(hand).toContain(join(m.mb, "bin", name));
+    expect(hand).toEndWith(`and ${m.root}`);
+    expect(hand).not.toContain("my-tool");
+    expect(hand).not.toContain(`${join(m.mb, "bin")},`);
     expect(m.said()).not.toMatch(/brew|Mac\b|System Settings/);
+  });
+
+  test("names bin itself when all in it is mockingbird's, and only its own in a home of the user's", async () => {
+    const m = used();
+    rmSync(join(m.mb, "bin/my-tool"));
+    await uninstall(["--yes"], { ...m.deps, platform: "win32" });
+    expect(m.said()).toContain(`finished: ${join(m.mb, "bin")} and ${m.root}`);
+
+    const own = used();
+    const drive = join(own.home, "drive");
+    renameSync(own.mb, drive);
+    await uninstall(["--yes"], { ...own.deps, mockingbirdHome: drive, platform: "win32" });
+    const hand = own.said().split("by hand once this has finished: ")[1]?.split("\n")[0] ?? "";
+    expect(hand).toContain(join(drive, "bin", "bun-1.4.2"));
+    expect(hand).not.toContain(`${join(drive, "bin")} `);
+  });
+
+  test("the PATH entry goes by each way its folder is spelled, and isn't said to be gone when it wasn't there", async () => {
+    const m = used();
+    const link = join(m.home, "mb-link");
+    symlinkSync(m.mb, link, "junction");
+    const deps = { ...m.deps, mockingbirdHome: link, platform: "win32" as const };
+    await uninstall(["--yes"], deps);
+    for (const dir of [m.mb, link]) expect(m.unpathed).toContain(join(dir, "bin"));
+    expect(m.said()).not.toContain("wasn't in your PATH");
+    const none = used();
+    await uninstall(["--yes"], { ...none.deps, platform: "win32", unpath: () => false });
+    expect(none.said()).toContain("bin wasn't in your PATH");
   });
 
   test("a file in use stops it before the PATH changes", async () => {
@@ -285,14 +417,17 @@ describe("on Windows (#878)", () => {
     () => {
       const key = `Software\\mockingbird-test-${process.pid}`;
       const reg = (...args: string[]) => Bun.spawnSync(["reg", ...args]).stdout.toString();
-      const path = "%USERPROFILE%\\go\\bin;;C:\\José\\bin;C:\\Users\\me\\.mockingbird\\bin;C:\\x\\";
+      const path =
+        "%USERPROFILE%\\go\\bin;;C:\\José\\bin;C:\\Users\\me\\.mockingbird\\bin;C:\\mb\\bin;C:\\x\\";
       reg("add", `HKCU\\${key}`, "/v", "Path", "/t", "REG_EXPAND_SZ", "/d", path, "/f");
       try {
-        removeFromPath("c:\\users\\me\\.mockingbird\\bin\\", key);
+        const spelled = ["D:\\none\\bin", "c:\\users\\me\\.mockingbird\\bin\\", "C:/mb/bin"];
+        expect(removeFromPath(spelled, key)).toBe(true);
+        expect(removeFromPath(spelled, key)).toBe(false);
         const after = reg("query", `HKCU\\${key}`, "/v", "Path");
         expect(after).toContain("REG_EXPAND_SZ");
         expect(after).toMatch(/%USERPROFILE%\\go\\bin;;C:\\Jos.+\\bin;C:\\x\\/);
-        expect(after).not.toContain(".mockingbird");
+        expect(after).not.toMatch(/\.mockingbird|C:\\mb/);
       } finally {
         reg("delete", `HKCU\\${key}`, "/f");
       }
@@ -347,7 +482,8 @@ describe("the real command, in a throwaway home", () => {
       for (const c of configs) put(join(m.home, c), "mockingbird");
       const r = run(m, ["--yes"], path);
       expect(r.code).toBe(0);
-      expect(m.there(OURS)).toEqual([]);
+      // The models here only have the names, so the real command keeps what could be the user's.
+      expect(m.there(OURS)).toEqual(MODELS);
       expect(m.there(THEIRS)).toEqual(THEIRS);
       expect(r.said).toContain("claude mcp remove --scope user mockingbird");
       expect(existsSync(ran)).toBe(false);
