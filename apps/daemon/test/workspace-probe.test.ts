@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { Imported, Library, State } from "@mockingbird/wire";
-import { PROBES_AT_ONCE } from "../src/workspace/probe.ts";
+import { keyOf, PROBES_AT_ONCE, tagsOf } from "../src/workspace/probe.ts";
+import { workspaceDb } from "../src/workspace/projects.ts";
 import { cleanup, setup } from "./workspace-setup.ts";
 
 /** How the library listing runs ffprobe (#458, #580). */
@@ -32,7 +33,7 @@ async function start() {
     dirs.push(d);
     return d;
   };
-  return { project, list, add, tmp };
+  return { home: s.home, project, list, add, tmp };
 }
 
 /** A stand-in ffprobe in `bin` that logs when it starts and ends, takes `ms` and exits `code`. */
@@ -113,4 +114,72 @@ test("an imported clip is probed once, not again when it's listed (#580)", async
   expect(await add([take])).toEqual([{ file: take, kind: "footage", name: "take.mp4" }]);
   expect((await list()).items.find((i) => i.name === "take.mp4")?.seconds).toBe(2);
   expect(fake.runs() - before).toBe(1);
+});
+
+test("a length read once is kept for the next start, and only for the file it's of (#943)", async () => {
+  const { home, list, project, tmp } = await start();
+  const bin = tmp();
+  const fake = fakeFfprobe(bin);
+  process.env.PATH = `${bin}${delimiter}${PATH}`;
+  const db = workspaceDb(home);
+  const key = `library-lengths:${project.id}`;
+  const kept = () => JSON.parse(db.setting(key) ?? "{}") as Record<string, number>;
+  const seconds = async (name: string) =>
+    (await list()).items.find((i) => i.name === name)?.seconds;
+  const real = (name: string) => realpathSync.native(join(project.dir, "footage", name));
+
+  expect(await seconds("a.mp4")).toBe(2);
+  expect(kept()).toEqual({ [keyOf(real("a.mp4"))]: 2 });
+
+  // As a start finds it: a file this process hasn't read, its length kept by the one before.
+  const later = join(project.dir, "footage", "b.mp4");
+  writeFileSync(later, "another take");
+  db.setSetting(key, JSON.stringify({ ...kept(), [keyOf(real("b.mp4"))]: 7 }));
+  const before = fake.runs();
+  expect(await seconds("b.mp4")).toBe(7);
+  expect(fake.runs()).toBe(before);
+
+  // Replaced under its name, it's read again, and nothing is left of what it was.
+  writeFileSync(later, "a longer take than the last");
+  expect(await seconds("b.mp4")).toBe(2);
+  expect(kept()).toEqual({ [keyOf(real("a.mp4"))]: 2, [keyOf(real("b.mp4"))]: 2 });
+  rmSync(later);
+  await list();
+  expect(kept()).toEqual({ [keyOf(real("a.mp4"))]: 2 });
+
+  // Damaged, it's only read again and written anew.
+  db.setSetting(key, "{");
+  expect(await seconds("a.mp4")).toBe(2);
+  expect(Object.keys(kept())).toHaveLength(1);
+  db.close();
+});
+
+test("a file that couldn't be read isn't remembered for the next start (#943)", async () => {
+  const { home, list, project, tmp } = await start();
+  const bin = tmp();
+  fakeFfprobe(bin, 0, 1);
+  process.env.PATH = `${bin}${delimiter}${PATH}`;
+  expect((await list()).items[0]?.seconds).toBeUndefined();
+  const db = workspaceDb(home);
+  expect(db.setting(`library-lengths:${project.id}`) ?? "{}").toBe("{}");
+  db.close();
+});
+
+test("a file's colour tags are read once, until it changes or a read fails (#943)", async () => {
+  const { tmp } = await start();
+  const bin = tmp();
+  const file = join(tmp(), "take.mp4");
+  writeFileSync(file, "a take");
+  process.env.PATH = `${bin}${delimiter}${PATH}`;
+  const failing = fakeFfprobe(bin, 0, 1);
+  await expect(tagsOf(file)).rejects.toThrow();
+  await expect(tagsOf(file)).rejects.toThrow();
+  expect(failing.runs()).toBe(2);
+  const fake = fakeFfprobe(bin);
+  await Promise.all([tagsOf(file), tagsOf(file)]);
+  expect(await tagsOf(file)).toEqual({ range: "tv", matrix: "", boxed: false });
+  expect(fake.runs()).toBe(1);
+  writeFileSync(file, "another take, put under its name");
+  await tagsOf(file);
+  expect(fake.runs()).toBe(2);
 });

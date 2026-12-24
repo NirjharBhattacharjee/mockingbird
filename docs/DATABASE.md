@@ -198,6 +198,10 @@ The settings:
 - `picks`: the agent, model and effort picked last in each project, which a
   new thread starts with.
 - `library-at:<project id>`: when each library file came in, by its path.
+- `library-lengths:<project id>`: how long each clip and sound in the library
+  plays, by its path, size and time, so a start doesn't read them all again
+  (#943). A file that couldn't be read isn't there, and each listing keeps only
+  the files it lists.
 - `renders-copied:<project id>`: each finished video copied to the project's
   `renders/`, so one the user removes there isn't copied back.
 - `renders-copied-since`: when that record began. An older video counts as
@@ -205,7 +209,7 @@ The settings:
 
 ```sql
 CREATE TABLE setting (
-  key    TEXT PRIMARY KEY,            -- prefs, picks, library-at:<project id>, renders-copied:<project id>, renders-copied-since
+  key    TEXT PRIMARY KEY,            -- prefs, picks, library-at:<project id>, library-lengths:<project id>, renders-copied:<project id>, renders-copied-since
   value  TEXT NOT NULL                -- JSON object; prefs at most 16 KB, kept whole and never read by the engine
 );
 ```

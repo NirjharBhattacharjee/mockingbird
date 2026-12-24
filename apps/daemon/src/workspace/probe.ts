@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
-import { turns } from "./stills.ts";
+import type { SourceTags } from "@mockingbird/wire";
+import { colourTags, turns } from "./stills.ts";
 
 /** What ffprobe makes of a library file, each file read once (#458, #580). */
 
@@ -35,7 +36,8 @@ const probed = new Map<string, Promise<Probed>>();
 export const PROBES_AT_ONCE = 4;
 const probeTurn = turns(PROBES_AT_ONCE);
 
-function keyOf(path: string): string {
+/** A file as it is now: another put under its name, or a change to it, has another key. */
+export function keyOf(path: string): string {
   const s = statSync(path, { throwIfNoEntry: false });
   return `${path}\0${s?.size}\0${s?.mtimeMs}`;
 }
@@ -59,4 +61,27 @@ export function read(path: string): Promise<Probed> {
 /** A copy just made of a file already read: the listing needn't run ffprobe on it again (#580). */
 export function seed(path: string, seen: Probed): void {
   probed.set(keyOf(realpathSync.native(path)), Promise.resolve(seen));
+}
+
+/** The lengths kept from before this start, by `keyOf`: those files needn't be read again (#943). */
+export function recall(lengths: Record<string, number>): void {
+  for (const [key, seconds] of Object.entries(lengths))
+    if (!probed.has(key)) probed.set(key, Promise.resolve({ streams: true, seconds }));
+}
+
+/** Each file's colour tags, by `keyOf`: ffprobe goes through the whole of a long recording for them. */
+const tagged = new Map<string, Promise<SourceTags>>();
+
+/** `colourTags`, read once for each file (#943). One that failed is read again when it's next asked for. */
+export function tagsOf(path: string): Promise<SourceTags> {
+  const key = keyOf(path);
+  let got = tagged.get(key);
+  if (!got) {
+    got = colourTags(path).catch((error) => {
+      tagged.delete(key);
+      throw error;
+    });
+    tagged.set(key, got);
+  }
+  return got;
 }
