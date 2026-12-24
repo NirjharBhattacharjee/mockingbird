@@ -131,7 +131,7 @@ const LIBRARY = new Set(["footage", "assets", "renders"]);
 /**
  * The name from the project's top of the look `look`, as a project file in the folder `folder`
  * ("" for the top) names it, or undefined where no version can hold it: outside that folder,
- * hidden, through a link, or in the project's library or renders.
+ * hidden, a link or through one, or in the project's library or renders.
  */
 export function lookName(top: string, folder: string, look: string): string | undefined {
   const from = join(top, folder);
@@ -139,8 +139,8 @@ export function lookName(top: string, folder: string, look: string): string | un
   // `..` starts with a dot too, and another drive's path comes back whole.
   if (!at[0] || at.some((p) => p.startsWith(".")) || isAbsolute(at.join(sep))) return;
   if (!folder && LIBRARY.has(at[0])) return;
-  const through = at.slice(0, -1).map((_, i) => join(from, ...at.slice(0, i + 1)));
-  if (through.some((d) => on(d)?.isSymbolicLink())) return;
+  const steps = at.map((_, i) => join(from, ...at.slice(0, i + 1)));
+  if (steps.some((d) => on(d)?.isSymbolicLink())) return;
   return [folder, ...at].filter(Boolean).join("/");
 }
 

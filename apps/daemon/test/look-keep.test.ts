@@ -165,3 +165,31 @@ test("a video already saved with a look outside its folder opens and takes other
   expect(film(one).project.look).toEqual(look);
   expect(film(one).project.texts[0]?.text).toBe("Hello");
 });
+
+test("a look no version can hold stays named as it was saved, through other edits and a keep", async () => {
+  const { dir, thread } = project();
+  const one = thread("one");
+  // Approved before looks were kept, at the thread's top, by its whole path.
+  const look = { file: join(one, "look.ts"), mood: "calm", approved: true, by: "user" as const };
+  writeFileSync(look.file, "export const look = 1;");
+  edit(film(one).file, [{ op: "set", look }]);
+  saveVersion(one);
+  await agent(one).edit([{ op: "set", id: "t1", text: "Hello" }]);
+  expect(film(one).project.look).toEqual(look);
+  keep(one, "One");
+  const { file, project: later } = film(thread("two"));
+  expect(lookCheck(later, file, false)).toBeUndefined();
+  expect(film(dir).project.texts[0]?.text).toBe("Hello");
+});
+
+test("a look given through a link to the project's folder is the one in it", async () => {
+  const { dir, thread } = project();
+  const one = thread("one");
+  const link = join(temp(), "link");
+  symlinkSync(one, link, "junction");
+  writeFileSync(join(one, FILM, "look.ts"), "export const look = 1;");
+  await agent(one).edit([approved(join(link, FILM, "look.ts"))]);
+  expect(film(one).project.look).toMatchObject({ file: "look.ts" });
+  keep(one, "One");
+  expect(existsSync(join(dir, FILM, "look.ts"))).toBe(true);
+});

@@ -1,5 +1,5 @@
 import { existsSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { putBack, putFiles } from "./back.ts";
+import { type Made, putBack, putFiles } from "./back.ts";
 import { must, saveNow, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { carry, rename } from "./made.ts";
 import { headOf, threadDir } from "./threads.ts";
@@ -132,7 +132,7 @@ export function keep(dir: string, title: string): string {
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   const made: string[] = [];
-  const sources: string[] = [];
+  const sources: Made = new Map();
   const folders: string[] = [];
   try {
     // ponytail: the thread's edit of a video replaces the project's whole; joining two edits element by element is a later phase.

@@ -274,3 +274,35 @@ test("a source the project's own copy of is too big for a version isn't offered 
   expect(readFileSync(join(dir, FILM, "planet.cpp")).length).toBe(BIG.length);
   expect(keeping(t).keeping).toEqual({ canKeep: false, current: true });
 });
+
+test("a keep that can't be put back whole still takes away the sources it brought, and only those", () => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return; // every folder can be written
+  const { dir, home } = project();
+  write(dir, `${FILM}/pages/a.html`, "a");
+  saveVersion(dir);
+  const t = newThread(dir, "one", home);
+  for (const n of ["moon.cpp", "sun.cpp"]) write(t, `${FILM}/${n}`, "the thread's");
+  write(t, `${FILM}/pages/a.html`, "changed");
+  change(t);
+  saveVersion(t);
+  const { spawnSync } = Bun;
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const spy = spyOn(Bun, "spawnSync").mockImplementation(((cmd: string[], o: object) => {
+    const r = spawnSync(cmd, o);
+    // One of the files it brought is written again before the keep finds out it failed.
+    if (cmd[2] === dir && cmd.includes("restore") && existsSync(join(dir, FILM, "sun.cpp"))) {
+      write(dir, `${FILM}/sun.cpp`, "written meanwhile");
+    }
+    return r;
+  }) as never);
+  chmodSync(join(dir, FILM, "pages"), 0o555);
+  try {
+    expect(() => keep(t, "One")).toThrow("couldn't be put back as it was");
+  } finally {
+    spy.mockRestore();
+    errors.mockRestore();
+    chmodSync(join(dir, FILM, "pages"), 0o755);
+  }
+  expect(existsSync(join(dir, FILM, "moon.cpp"))).toBe(false);
+  expect(text(dir, `${FILM}/sun.cpp`)).toBe("written meanwhile");
+});

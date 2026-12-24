@@ -1,10 +1,14 @@
-import { rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
 import { hidden, isEdit, on } from "./holds.ts";
 import { runSync } from "./steps.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
+
+/** The sources a change made, each with the id of what it holds. */
+export type Made = Map<string, string>;
 
 /**
  * Puts the files of version `id` that `wants` names into the project or thread at `top`, and
@@ -17,12 +21,18 @@ import { runSync } from "./steps.ts";
 export function putFiles(
   top: string,
   id: string,
-  made: string[],
+  made: Made,
   wants: (name: string) => boolean = () => true,
 ): void {
   const list = (args: string[]) => must(top, args).split("\0").filter(Boolean);
   const tracked = new Set(list(["ls-files", "-z"]));
-  const held = new Set(list(["ls-tree", "-r", "-z", "--name-only", id]));
+  // Each "<mode> <type> <id>\t<path>".
+  const held = new Map(
+    list(["ls-tree", "-r", "-z", id]).map((l) => {
+      const at = l.indexOf("\t");
+      return [l.slice(at + 1), l.slice(0, at).split(" ")[2] ?? ""];
+    }),
+  );
   const at = (name: string) => on(join(top, name));
   // Where the disk takes two letter cases for one name, a file no version holds by this name
   // can be one it holds by the other.
@@ -37,11 +47,11 @@ export function putFiles(
     const same = other === undefined ? undefined : at(other);
     return !same || same.ino !== there.ino || same.dev !== there.dev;
   };
-  const names = [...new Set([...tracked, ...held])].filter(
+  const names = [...new Set([...tracked, ...held.keys()])].filter(
     (n) => !hidden(n) && wants(n) && (tracked.has(n) ? held.has(n) || isEdit(n) : !unheld(n)),
   );
   if (!names.length) return;
-  made.push(...names.filter((n) => !isEdit(n) && !at(n)));
+  for (const n of names) if (!isEdit(n) && !at(n)) made.set(n, held.get(n) ?? "");
   // The names are exact, and too many for a command line.
   const from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   const args = ["restore", `--source=${id}`, "--staged", "--worktree", ...from];
@@ -51,9 +61,30 @@ export function putFiles(
 /**
  * Puts the folder at `top` back as its latest version has it, after a change that failed:
  * everything was saved before it began, so nothing is lost. A source taken in since then,
- * which that version hasn't got, stays on disk, but for those in `made`.
+ * which that version hasn't got, stays on disk, but for those in `made`: they go even when the
+ * rest can't be put back, or the next version would take them in.
  */
-export function putBack(top: string, made: string[]): void {
+export function putBack(top: string, made: Made): void {
+  try {
+    putBackVersion(top);
+  } finally {
+    for (const [name, id] of made) {
+      const file = join(top, name);
+      try {
+        // One written since holds something else, and isn't what was brought.
+        if (blobOf(readFileSync(file)) === id) rmSync(file);
+      } catch {
+        // Never made, or it can't be removed: why the rest failed is what's told.
+      }
+    }
+  }
+}
+
+/** The id git gives a file holding `bytes`. */
+const blobOf = (bytes: Buffer) =>
+  createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
+function putBackVersion(top: string): void {
   const args = ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD"];
   const since = must(top, args)
     .split("\0")
@@ -63,7 +94,6 @@ export function putBack(top: string, made: string[]): void {
     runSync(mustSteps(top, out, since.join("\0")));
   }
   must(top, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
-  for (const name of made) if (since.includes(name)) rmSync(join(top, name), { force: true });
 }
 
 /**
@@ -84,7 +114,7 @@ export function goBack(dir: string, id: string): string {
     log(error);
     throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
   }
-  const made: string[] = [];
+  const made: Made = new Map();
   try {
     // Going back to a version that was itself a going back names what it went back to once.
     const title = must(top, ["log", "-1", "--format=%s", id])
