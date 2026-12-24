@@ -4,16 +4,23 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/** The installers: an old Bun (#856), Ctrl-C (#874), a custom home (#875), errors on Windows (#876). */
+/**
+ * The installers: an old Bun (#856), Ctrl-C (#874, #1045), a custom home (#875), errors on
+ * Windows (#876).
+ */
 
 const SCRIPTS = resolve(import.meta.dir, "../../../scripts");
 const sh = process.platform === "win32" ? test.skip : test;
@@ -46,7 +53,8 @@ echo "${name} $* home=$MOCKINGBIRD_HOME" >>"${log}"
 exit 0`,
     );
   stub(join(bin, "uname"), `[ "$1" = -s ] && echo ${system} || echo x86_64`);
-  for (const name of ["git", "brew", "ffmpeg", "unzip", "curl"]) stub(join(bin, name), "exit 0");
+  for (const name of ["brew", "ffmpeg", "unzip", "curl"]) stub(join(bin, name), "exit 0");
+  stub(join(bin, "git"), `[ "$3" = describe ] && echo v1.0.0; exit 0`);
   bun(join(bin, "bun"), "old", opts.bunVersion ?? "1.3.14");
   // Linux's pinned Bun, already there, so nothing is downloaded.
   bun(join(mb, "bin", "bun-1.4.2", "bun"), "pinned", "1.4.2");
@@ -147,6 +155,167 @@ sh(
     } finally {
       if (pull && running(pull)) process.kill(pull, "SIGKILL");
     }
+  },
+  30_000,
+);
+
+/** `pretend` with the real git, and a small repo on this disk where the installer's would be. */
+function withRepo() {
+  const p = pretend("Darwin", { bunVersion: "1.4.2" });
+  const dir = join(p.home, "mockingbird");
+  const origin = join(p.home, "origin");
+  rmSync(join(p.home, "stubs", "git"));
+  rmSync(dir, { recursive: true });
+  // While `slow` exists, a checkout takes 0.1 s a file and says it has begun.
+  const config = (url: string) =>
+    writeFileSync(
+      join(p.home, ".gitconfig"),
+      `[user]\nname = x\nemail = x@x\n[url "${url}"]\ninsteadOf = https://github.com/NirjharBhattacharjee/mockingbird.git
+[filter "slow"]\nclean = cat\nsmudge = "[ ! -e '${p.home}/slow' ] || { echo >>'${p.home}/begun'; sleep 0.1; }; cat"\n`,
+    );
+  config(origin);
+  const env = { ...p.env, GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (at: string, ...args: string[]) => {
+    const r = Bun.spawnSync(["git", "-C", at, ...args], { env });
+    if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr}`);
+    return `${r.stdout}`.trim();
+  };
+  mkdirSync(origin);
+  git(origin, "init", "--quiet", "--initial-branch=main");
+  writeFileSync(join(origin, ".gitattributes"), "*.txt filter=slow\n");
+  writeFileSync(join(origin, "package.json"), '{ "name": "mockingbird" }');
+  const release = (tag: string) => {
+    // On both sides of package.json, so a clone can be stopped with it and without.
+    for (let n = 0; n < 8; n++) {
+      writeFileSync(join(origin, `${n % 2 ? "a" : "z"}${n}.txt`), `${tag} ${n}\n`);
+    }
+    git(origin, "add", "-A");
+    git(origin, "commit", "--quiet", "-m", tag);
+    git(origin, "tag", tag);
+  };
+  release("v1.0.0");
+  const run = () => {
+    const r = Bun.spawnSync(["bash", p.script], { cwd: p.home, env });
+    return { code: r.exitCode, out: `${r.stdout}${r.stderr}` };
+  };
+  /** Installs, with Ctrl-C (once, or twice) once the checkout has written `files` files. */
+  const interrupted = async (files: number, times = 1) => {
+    writeFileSync(join(p.home, "slow"), "");
+    rmSync(join(p.home, "begun"), { force: true });
+    const child = spawn("bash", [p.script], { cwd: p.home, env, detached: true, stdio: "ignore" });
+    const ended = new Promise<number | null>((r) => child.on("exit", (code) => r(code)));
+    const begun = () =>
+      existsSync(join(p.home, "begun")) ? readFileSync(join(p.home, "begun"), "utf8").length : 0;
+    for (let i = 0; i < 1000 && begun() < files; i++) await Bun.sleep(10);
+    expect(begun()).toBeGreaterThanOrEqual(files);
+    for (let i = 0; i < times; i++) {
+      process.kill(-(child.pid as number), "SIGINT");
+      await Bun.sleep(20);
+    }
+    const code = await ended;
+    rmSync(join(p.home, "slow"));
+    return code;
+  };
+  const unfinished = () => readdirSync(p.home).filter((f) => f.includes("unfinished"));
+  return { ...p, dir, git, release, run, interrupted, unfinished, config };
+}
+
+sh.each([
+  [1, 1],
+  [6, 1],
+  [6, 2],
+])(
+  "Ctrl-C with %i files of the clone written (pressed %i times) leaves nothing, and the next install works (#1045)",
+  async (files, times) => {
+    const p = withRepo();
+    expect(await p.interrupted(files, times)).toBe(130);
+    expect(existsSync(p.dir)).toBe(false);
+    expect(p.unfinished()).toEqual([]);
+    const again = p.run();
+    expect(again.out).toContain("All set.");
+    expect(again.code).toBe(0);
+    expect(p.git(p.dir, "status", "--porcelain")).toBe("");
+    expect(p.unfinished()).toEqual([]);
+  },
+  30_000,
+);
+
+sh.each([1, 2])(
+  "Ctrl-C during an update (pressed %i times) stops the install with the clone whole (#1045)",
+  async (times) => {
+    const p = withRepo();
+    expect(p.run().code).toBe(0);
+    p.release("v1.0.1");
+    writeFileSync(join(p.dir, "mine.md"), "notes");
+    writeFileSync(p.log, "");
+    expect(await p.interrupted(2, times)).toBe(130);
+    // It stopped there: the dependencies weren't installed.
+    expect(readFileSync(p.log, "utf8")).not.toContain("install --frozen-lockfile");
+    expect(p.git(p.dir, "status", "--porcelain")).toBe("?? mine.md");
+    const again = p.run();
+    expect(again.out).toContain("All set.");
+    expect(p.git(p.dir, "describe", "--tags")).toBe("v1.0.1");
+    expect(readFileSync(join(p.dir, "mine.md"), "utf8")).toBe("notes");
+  },
+  30_000,
+);
+
+sh(
+  "a clone with the user's changes is refused and left as it is (#1045)",
+  () => {
+    const p = withRepo();
+    expect(p.run().code).toBe(0);
+    p.release("v1.0.1");
+    writeFileSync(join(p.dir, "a1.txt"), "my own words");
+    rmSync(join(p.dir, "z2.txt"));
+    const r = p.run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("has local changes, so it wasn't updated");
+    expect(r.out).toContain("move that folder away");
+    expect(readFileSync(join(p.dir, "a1.txt"), "utf8")).toBe("my own words");
+    expect(existsSync(join(p.dir, "z2.txt"))).toBe(false);
+    expect(p.git(p.dir, "describe", "--tags")).toBe("v1.0.0");
+    expect(p.unfinished()).toEqual([]);
+  },
+  30_000,
+);
+
+sh(
+  "what's already where the code goes stays, a folder or a link to a missing drive (#1045)",
+  () => {
+    // What an older installer left when it was stopped before package.json.
+    const p = withRepo();
+    mkdirSync(join(p.dir, ".git"), { recursive: true });
+    writeFileSync(join(p.dir, "mine.md"), "notes");
+    const r = p.run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("move that folder away");
+    expect(readdirSync(p.dir).sort()).toEqual([".git", "mine.md"]);
+    // Moved away, as it says, the install works.
+    Bun.spawnSync(["mv", p.dir, `${p.dir}-old`]);
+    expect(p.run().code).toBe(0);
+    expect(readFileSync(join(`${p.dir}-old`, "mine.md"), "utf8")).toBe("notes");
+
+    rmSync(p.dir, { recursive: true });
+    symlinkSync(join(p.home, "unplugged", "code"), p.dir);
+    expect(p.run().code).toBe(1);
+    expect(lstatSync(p.dir).isSymbolicLink()).toBe(true);
+    expect(p.unfinished()).toEqual([]);
+  },
+  30_000,
+);
+
+sh(
+  "a clone that fails by itself says why and leaves nothing (#1045)",
+  () => {
+    const p = withRepo();
+    p.config(join(p.home, "nowhere"));
+    const r = p.run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("code failed");
+    expect(r.out).toContain("nowhere");
+    expect(existsSync(p.dir)).toBe(false);
+    expect(p.unfinished()).toEqual([]);
   },
   30_000,
 );

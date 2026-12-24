@@ -22,7 +22,8 @@ main() {
   set -euo pipefail
   # Background steps ignore Ctrl-C: stop them, parents first (#874); with no pgrep, the whole group.
   reap() { local p kids; kids="$(pgrep -P "$1")" || :; kill "$1" 2>/dev/null || :; for p in $kids; do reap "$p"; done; }
-  trap 'trap "" TERM; if command -v pgrep >/dev/null; then for p in $(pgrep -P $$); do reap "$p"; done; else kill 0; fi; exit 130' INT
+  stop() { trap "" INT TERM; if command -v pgrep >/dev/null; then for p in $(pgrep -P $$); do reap "$p"; done; else kill 0; fi; exit 130; }
+  trap stop INT
   sq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
   # sq makes one /bin/sh word. A plain update reads the command's home back as text, never running it.
   local keep='[ -n "${MOCKINGBIRD_HOME:-}" ] || export MOCKINGBIRD_HOME=' old="$HOME/.local/bin/mockingbird"
@@ -49,9 +50,8 @@ main() {
   sha256_check() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -c - >/dev/null; else shasum -a 256 -c - >/dev/null; fi; }
   bun_ok() { case "$(bun --version 2>/dev/null)" in "" | 0.* | 1.[0-3].*) return 1 ;; esac; } # bun.lock needs 1.4 (#856)
 
-  # Linux has no Homebrew to lean on: git and ffmpeg come from the system's
-  # package manager, Bun from its own release (below), and whisper-server
-  # from `models pull`.
+  # Linux has no Homebrew to lean on: git and ffmpeg come from the system's package manager, Bun
+  # from its own release (below), and whisper-server from `models pull`.
   if [ "$os" = linux ]; then
     local need=() tool
     for tool in git ffmpeg unzip curl; do
@@ -63,9 +63,8 @@ main() {
   local brew_bin=/opt/homebrew/bin/brew
   [ "$arch" = x64 ] && brew_bin=/usr/local/bin/brew
   if [ "$os" = darwin ]; then
-    # Homebrew's own installer, after asking. Its prompts (the Mac password,
-    # "Press RETURN") read the keyboard: under `curl | bash` this script is on
-    # stdin. With no terminal to ask on, the error below stands.
+    # Homebrew's own installer, after asking. Its prompts read the keyboard: under `curl | bash` this
+    # script is on stdin. With no terminal to ask on, the error below stands.
     install_brew() {
       (: </dev/tty) 2>/dev/null || return 0
       id -Gn | grep -qw admin ||
@@ -76,15 +75,13 @@ main() {
       local answer
       read -r answer </dev/tty || answer=n
       case "$answer" in [nN]*) return 0 ;; esac
-      # Downloaded first: a failed download would hand bash an empty script,
-      # which "succeeds".
+      # Downloaded first: a failed download would hand bash an empty script, which "succeeds".
       local brew_script
       brew_script="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" ||
         fail "Couldn't download Homebrew's installer. Check the connection, then run this again."
       /bin/bash -c "$brew_script" </dev/tty ||
         fail "Homebrew's installer stopped; its output is above. Run this again to retry."
-      # Homebrew ends by asking the user to add this to .zprofile, in ZDOTDIR
-      # if zsh has one.
+      # Homebrew ends by asking the user to add this to .zprofile, in ZDOTDIR if zsh has one.
       if [ "$(basename "${SHELL:-}")" = zsh ]; then
         local zprofile
         zprofile="$(zsh -c 'printf %s "${ZDOTDIR:-$HOME}"' 2>/dev/null)/.zprofile" || zprofile="$HOME/.zprofile"
@@ -105,9 +102,7 @@ main() {
       fail "mockingbird needs Bun 1.4.0 or newer, and $(command -v bun) is older, or doesn't run. Update it (\`bun upgrade\`, or \`brew upgrade bun\` if Homebrew installed it), then run this again."
   fi
 
-  # Everything a step prints goes to its own log, not the terminal: steps run
-  # side by side, and one shared log could push a failed step's reason out of
-  # view. On a failure the end of that step's log is shown.
+  # Steps run side by side, so each prints to a log of its own, whose end is shown if it fails.
   # A relative home would move with every folder a step or the command runs in.
   if [ -n "${MOCKINGBIRD_HOME:-}" ]; then
     mkdir -p "$MOCKINGBIRD_HOME"
@@ -131,10 +126,8 @@ main() {
     exit 1
   }
 
-  # Waits for every step running in the background, showing the download
-  # progress, or else a clock, so a long step doesn't look stuck. All of them
-  # finish before any failure is reported, so nothing is left writing files
-  # behind a retry. Arguments are name/pid pairs.
+  # Waits for every background step, showing the download progress or a clock. All finish before any
+  # failure is reported, so nothing is left writing behind a retry. Arguments are name/pid pairs.
   await() {
     local start=$SECONDS line
     if [ -t 1 ]; then
@@ -157,26 +150,12 @@ main() {
     [ ${#failed[@]} -eq 0 ] || report "${failed[@]}"
   }
 
-  # Moves a clone to the newest release tag, or to the latest main while there
-  # are no releases yet. A clone with local edits is left alone, not overwritten.
+  # Moves a clone to the newest release tag, or to the latest main while there are no releases yet.
   to_latest() {
-    local d="$1" tag
-    [ -z "$(git -C "$d" status --porcelain --untracked-files=no)" ] ||
-      fail "$d has local changes, so it wasn't updated. Commit or discard them, then run this again."
-    git -C "$d" fetch --quiet --tags origin
-    # Staging's command is built per push, as a prerelease tagged staging-<sha>
-    # (release.yml), so get_cli finds it by the tag on the commit.
-    if [ "${MOCKINGBIRD_CHANNEL:-}" = staging ]; then
-      git -C "$d" fetch --quiet origin staging
-      git -C "$d" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
-      return
-    fi
-    # Only tags on main: the release workflow refuses any other, so a tag
-    # pushed on a branch was never released or checked. A tag with a "-" is a
-    # prerelease, skipped unless asked for; versionsort.suffix sorts
-    # v1.2.0-rc.1 below v1.2.0, so beta moves on to the release once it's out.
-    tag=""
-    local t
+    local d="$1" t tag=""
+    # Only tags on main: a tag pushed on a branch was never released or checked. One with a "-" is a
+    # prerelease, skipped unless asked for; versionsort.suffix sorts v1.2.0-rc.1 below v1.2.0, so
+    # beta moves on to the release once it's out.
     for t in $(git -C "$d" -c versionsort.suffix=- tag --list 'v*.*.*' --sort=-v:refname); do
       case "$t" in *-*) [ "${MOCKINGBIRD_CHANNEL:-}" = beta ] || continue ;; esac
       if git -C "$d" merge-base --is-ancestor "$t^{commit}" origin/main 2>/dev/null; then
@@ -184,18 +163,29 @@ main() {
         break
       fi
     done
+    # Staging's command is built per push (release.yml): get_cli finds it by its tag, staging-<sha>.
+    [ "${MOCKINGBIRD_CHANNEL:-}" != staging ] || tag=origin/staging
     if [ -n "$tag" ]; then
       git -C "$d" -c advice.detachedHead=false checkout --quiet "$tag"
     else
-      git -C "$d" checkout --quiet main
-      git -C "$d" merge --quiet --ff-only origin/main
+      git -C "$d" checkout --quiet main && git -C "$d" merge --quiet --ff-only origin/main
     fi
+  }
+  # Runs a checkout to its end, in a process group Ctrl-C doesn't reach, then stops if it was
+  # pressed: git answers Ctrl-C itself, and half a checkout looks like the user's edits (#1045).
+  whole() {
+    local late="" pid code
+    trap 'late=1' INT
+    set -m; "$@" & pid=$!; set +m
+    while code=0; wait "$pid" || code=$?; kill -0 "$pid" 2>/dev/null; do :; done
+    trap stop INT
+    [ -z "$late" ] || stop
+    return "$code"
   }
   version() { git -C "$1" describe --tags --always 2>/dev/null || echo unknown; }
 
-  # The Go command for the release a clone is on, from that release's assets
-  # and checked against its checksums.txt. A clone that isn't on a release
-  # tag builds it instead, if Go is installed.
+  # The Go command for the release a clone is on, from that release's assets and checked against its
+  # checksums.txt. A clone that isn't on a release tag builds it instead, if Go is installed.
   get_cli() {
     local d="$1" out="$2" tag tmp
     local asset="mockingbird-$os-$arch"
@@ -262,8 +252,7 @@ main() {
   }
 
   local dir here before=""
-  # Frozen, so bun.lock is never rewritten in a clone this script manages: a
-  # changed lockfile would count as a local edit and block the next update.
+  # Frozen: a rewritten bun.lock would count as a local edit and block the next update.
   local lockfile="--frozen-lockfile"
   here="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")/.." 2>/dev/null && pwd || true)"
   if [ -n "$here" ] && grep -q '"name": "mockingbird"' "$here/package.json" 2>/dev/null; then
@@ -274,23 +263,34 @@ main() {
     dir="${MOCKINGBIRD_DIR:-$HOME/mockingbird}"
     if [ -d "$dir/.git" ] && grep -q '"name": "mockingbird"' "$dir/package.json" 2>/dev/null; then
       before="$(version "$dir")"
-    elif [ -e "$dir" ]; then
-      fail "$dir already exists and isn't a clone of mockingbird. Set MOCKINGBIRD_DIR to use another folder."
+      [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] ||
+        fail "$dir has local changes, so it wasn't updated. Commit or discard them, then run this again. If they aren't yours, an earlier install was stopped partway: move that folder away and run this again."
+    elif [ -e "$dir" ] || [ -L "$dir" ]; then
+      fail "$dir already exists and isn't a clone of mockingbird. Set MOCKINGBIRD_DIR to use another folder. If an earlier install was stopped partway there, move that folder away and run this again."
+    else
+      # A clone is made in a folder of this run's own, then moved into place whole (#1045). Git may
+      # still be stopping when that folder is removed, so a removal that fails is tried again.
+      mkdir -p "$(dirname "$dir")"
+      fresh="$(mktemp -d "$(dirname "$dir")/mockingbird-unfinished.XXXXXX")"
+      trap 'trap "" INT TERM; rm -rf "$fresh" 2>/dev/null || { sleep 1; rm -rf "$fresh"; }' EXIT
     fi
   fi
-  # The code at the latest release: a fresh clone, an update, or a
-  # contributor's clone left as it is.
+  # The code at the latest release: a fresh clone, what an update needs, or a contributor's clone.
   get_code() {
     [ "$dir" != "$here" ] || return 0
-    [ -n "$before" ] || quietly git clone "$repo_url" "$dir"
-    quietly to_latest "$dir"
+    if [ -n "$before" ]; then
+      quietly git -C "$dir" fetch --quiet --tags origin '+refs/heads/*:refs/remotes/origin/*'
+    else
+      quietly git clone "$repo_url" "$fresh/mockingbird"
+      quietly to_latest "$fresh/mockingbird"
+      quietly mv "$fresh/mockingbird" "$dir"
+    fi
   }
 
-  # A first install downloads the default Whisper model (large-v3, 1.1 GB, on
-  # an Apple Silicon Mac; small, 0.2 GB, where it runs on the CPU, #202), and
-  # the tools and code take about 1 GB more. Checked before anything is
-  # downloaded, so a full disk fails now with the number, not partway through
-  # a model. An update already has the models, so it isn't held to this.
+  # A first install downloads the default Whisper model (large-v3, 1.1 GB, on an Apple Silicon Mac;
+  # small, 0.2 GB, where it runs on the CPU, #202), and the tools and code take about 1 GB more.
+  # Checked before anything is downloaded, so a full disk fails now with the number, not partway
+  # through a model. An update already has the models, so it isn't held to this.
   local models_dir="$mb_home/models" first=""
   local model=ggml-small-q5_1.bin size="0.2 GB"
   if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then model=ggml-large-v3-q5_0.bin size="1.1 GB"; fi
@@ -314,6 +314,8 @@ main() {
   (STEP=code && get_code) &
   local code_pid=$!
   await tools "$tools_pid" code "$code_pid"
+  STEP=code
+  [ -z "$before" ] || whole quietly to_latest "$dir" || report code
   if [ "$os" = linux ]; then
     # This shell's PATH, for the steps below; the shim carries it after.
     bun_ok || export PATH="$bun_dir:$PATH"
@@ -349,9 +351,8 @@ main() {
   await models "$models_pid" command "$cli_pid"
   done_ "models"
 
-  # The headless Chrome that captions and motion graphics draw in, and its
-  # fonts. Optional: without it captions are plain subtitles, so a failed
-  # download warns instead of stopping the install.
+  # The headless Chrome that captions and motion graphics draw in, and its fonts. Optional: without
+  # it captions are plain subtitles, so a failed download warns instead of stopping the install.
   local chrome_failed="$log_dir/install-chrome.failed"
   rm -f "$chrome_failed"
   WORKING="Chrome"
@@ -390,9 +391,8 @@ $keep_home
 $run "\$@"
 SHIM
   chmod +x "$shim"
-  # A new Mac doesn't have ~/.local/bin on the PATH, so the install adds it to
-  # the login shell's profile, once. This terminal keeps its old PATH, so the
-  # last lines give the command's full path.
+  # A new Mac doesn't have ~/.local/bin on the PATH, so the install adds it to the login shell's
+  # profile, once. This terminal keeps its old PATH, so the last lines give the command's full path.
   local cmd="mockingbird" profile="" in_profile=""
   case ":$PATH:" in
     *":$bin_dir:"*) ;;

@@ -273,7 +273,8 @@ from ~/Movies/talk.mp4".
 | `Bun's Linux build needs glibc, and this system uses musl` | Alpine and other musl systems aren't supported by the installer. Tell the person and stop. |
 | `whisper.cpp's whisper-server ... doesn't run on this computer` (Linux) | whisper.cpp's Ubuntu build needs glibc 2.34 or newer, so the installer stopped. **(person)** Ask them to `brew install whisper-cpp` or build whisper.cpp, and tell you its path. Run `export MOCKINGBIRD_WHISPER_SERVER=<that path>` in the shell you run step 2 in, then step 2 again there: it finds that one and finishes. Check with `mockingbird status` in the same shell. If the agent's MCP server doesn't get the person's environment, add the variable to its MCP config too. |
 | `Homebrew is needed first` (macOS) | See step 1's `brew` check. |
-| `... has local changes, so it wasn't updated` | The person edited `~/mockingbird`. Ask before discarding anything. Never run `git checkout` or `git reset` there on your own. |
+| `... has local changes, so it wasn't updated` | The person edited `~/mockingbird`, or an install from before 24 December 2026 was stopped partway. Ask which. Never discard anything there, or run `git checkout` or `git reset`, on your own. If the changes aren't theirs, move the folder away and install again. |
+| `... already exists and isn't a clone of mockingbird` | Something else is at `~/mockingbird`, or an old install was stopped partway. Ask, then move it away or set `MOCKINGBIRD_DIR` to another folder. Don't delete it. |
 | `error: <step> failed` (macOS, Linux) | Read `~/.mockingbird/logs/install-<step>.log`. For a network error, run step 2 again. |
 | `Couldn't replace ...mockingbird.exe` (Windows) | An agent has mockingbird running. Ask the person to close that agent, then step 2 again. |
 | `curl: (...)`, or an `Invoke-WebRequest` error, when starting step 2 | The installer didn't download, so nothing ran. Check the network, then step 2 again. |
