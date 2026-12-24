@@ -110,7 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("draft proxies (integratio
     );
 
   // On Windows the file can still be open when the cancelled draft cleans up (#1039).
-  const cancelTest = test.skipIf(process.platform === "win32");
+  const cancelTest = test;
 
   cancelTest(
     "a proxy cancelled mid-way leaves no temp file",

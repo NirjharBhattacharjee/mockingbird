@@ -119,7 +119,7 @@ export async function killTree(pid: number, alone: () => void): Promise<void> {
   const killed = new Promise<boolean>((finish) => {
     spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" })
       .on("error", () => finish(false))
-      .on("exit", (code) => finish(code === 0));
+      .on("exit", (code) => { (globalThis as any).__mark?.(`taskkill exit ${code}`); finish(code === 0); });
   });
   if (!(await Promise.race([killed, Bun.sleep(5000).then(() => false)]))) alone();
 }

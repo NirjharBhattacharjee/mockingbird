@@ -1,0 +1,33 @@
+name: probe
+on:
+  push:
+    branches: [agent/windows-kill-probe]
+permissions:
+  contents: read
+concurrency:
+  group: windows-probe
+  cancel-in-progress: true
+jobs:
+  kill:
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [mid, early, two, tests1, tests2]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run: { shell: bash }
+    env:
+      MOCKINGBIRD_HOME: ${{ github.workspace }}/.mb-home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - run: bun install --frozen-lockfile
+      - run: choco install ffmpeg -y --no-progress > /dev/null
+      - name: ${{ matrix.how }}
+        run: |
+          case "${{ matrix.how }}" in
+            tests*) end=$((SECONDS + 100)); while [ $SECONDS -lt $end ]; do MOCKINGBIRD_INTEGRATION=1 bun test --timeout 20000 apps/daemon/test/render-proxy.integration.test.ts -t 'cancel' 2>&1 | grep -E '^\((pass|fail)|tmp.mp4|EBUSY|EPERM' || true; done ;;
+            *) bun probe.ts "${{ matrix.how }}" 70 ;;
+          esac
