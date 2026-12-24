@@ -8,7 +8,7 @@ import { motionTools } from "../motion/tools.ts";
 import { projectTools, projectTranscript } from "../project/tools.ts";
 import { motion, motionHost, renderTools } from "../render/tools.ts";
 import { screenTools } from "../screen/tools.ts";
-import { transcriptTools } from "../transcript/tools.ts";
+import { noted, transcriptTools } from "../transcript/tools.ts";
 import type { Tool } from "./types.ts";
 
 /** The plugin's playbooks, one job's at a time; built per call, as the plugin's folder is read. */
@@ -68,5 +68,5 @@ export function mcpTools(status: () => Promise<object>, log: (m: string) => void
     ...installTools(status),
     ...dictionary,
     ...screenTools(motion),
-  ];
+  ].map((tool) => ({ ...tool, run: noted(tool.run) }));
 }

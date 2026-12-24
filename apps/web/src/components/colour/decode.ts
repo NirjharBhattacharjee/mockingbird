@@ -71,21 +71,22 @@ function then(a: Affine, b: Affine): Affine {
 /**
  * The 4×4 matrix, column by column as `uniformMatrix4fv` takes it, that turns
  * the browser's RGB of a file with `tags` into the engine's read of it for
- * `input`: BT.709 (BT.2020 for Apple Log), log as video range and Rec.709 as
- * the file says (`inputDecode` in packages/grade/src/bake.ts). A BT.2020 file
- * is left as the browser reads it.
+ * `input`: log as video range and BT.709 (BT.2020 for Apple Log), Rec.709 as
+ * the file says, BT.601 too (`inputDecode` in packages/grade/src/bake.ts, `to709`
+ * in apps/daemon/src/inspect/matrix.ts). A BT.2020 file is left as the browser reads it.
  * ponytail: only range and BT.601 are calibrated; add a clip per tag if another matrix shows a gap.
  */
 export function fixFor(follows: Follows, tags: SourceTags, input: Grade["input"]): number[] {
+  const is601 = tags.matrix === "smpte170m" || tags.matrix === "bt470bg";
   const engine: Read = {
     full: input === "rec709" && tags.range === "pc",
-    k: input === "applelog" ? K.bt2020 : K.bt709,
+    k: input === "applelog" ? K.bt2020 : input === "rec709" && is601 ? K.bt601 : K.bt709,
   };
-  const is601 = tags.matrix === "smpte170m" || tags.matrix === "bt470bg";
   const by = follows[tags.boxed ? "box" : "stream"];
   const browser: Read = {
     full: by.range && tags.range === "pc",
-    k: by.matrix && is601 ? K.bt601 : engine.k,
+    // A browser that doesn't follow the tag reads BT.709, or a file's BT.2020 as that.
+    k: is601 ? (by.matrix ? K.bt601 : K.bt709) : engine.k,
   };
   const { m, o } = then(toYuv(browser), toRgb(engine));
   return [0, 1, 2].flatMap((c) => [m[c], m[c + 3], m[c + 6], 0] as number[]).concat(o, 1);

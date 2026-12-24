@@ -102,7 +102,7 @@ describe("words in scripts without spaces, from raw tokens (#868)", () => {
     expect(th.project.clips).toHaveLength(2);
     // Part of a word isn't one, as in English.
     expect(() => apply(project(), [{ op: "cut_words", text: "迎" }], words(ZH))).toThrow(
-      "isn't said",
+      '"迎" is part of "欢迎" in c1',
     );
   });
 

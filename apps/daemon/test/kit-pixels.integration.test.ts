@@ -264,6 +264,64 @@ mockingbird.draw = async (t) => {
     expect(wrong(plain, got)).toBe("a little");
   }, 60_000);
 
+  /** Where a frame is brighter than `over`: each such pixel's column. */
+  const columns = (f: Uint8Array, over: number) =>
+    [...f.keys()].filter((i) => (f[i] as number) > over).map((i) => i % W);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  /** The night theme at 5 s, when everything is in, with the text and the accent as said. */
+  const at5 = (ink: string, accent: string) =>
+    `kit(ctx, 5, k.m, { ...THEMES.night, ink: "${ink}", accent: "${accent}", onAccent: "#000" })`;
+
+  // Both were laid out from the left, whatever the script (#1134).
+  test.each([
+    ["قمر جميل فوق النهر الهادئ ونجمة بعيدة", "right"],
+    ["על גדת הנהר השקט השארנו את כל הפנסים", "right"],
+    ["The quiet river kept every lantern", "left"],
+  ])(
+    "the quote mark stands where the line starts: %s",
+    async (text, side) => {
+      const quote = `.quote({ text: ${JSON.stringify(text)}, at: -9, out: 99 });`;
+      const [mark, words] = (await frames("quote-mark", [
+        at5("#000", "#fff") + quote,
+        at5("#fff", "#000") + quote,
+      ])) as [Uint8Array, Uint8Array];
+      const xs = columns(mark, 160);
+      expect(xs.length).toBeGreaterThan(200);
+      expect(xs.every((x) => (side === "right" ? x > W / 2 : x < W / 2))).toBe(true);
+      // Latin's first letters reach up into the mark, as they always have.
+      if (side === "right")
+        expect(mark.filter((v, i) => v > 160 && (words[i] as number) > 160).length).toBe(0);
+    },
+    60_000,
+  );
+
+  test.each([
+    ["قمر", "نجمة", "right"],
+    ["Tent", "Flask", "left"],
+  ])(
+    "a checklist runs the way its labels do: %s",
+    async (first, second, side) => {
+      const list = (items: object[]) => `.checklist({ items: ${JSON.stringify(items)}, at: -9 });`;
+      const [chip, boxed, order] = (await frames("checklist", [
+        at5("#fff", "#000") + list([{ label: first }]),
+        at5("#000", "#000") + list([{ label: first }]),
+        at5("#000", "#fff") + list([{ label: first, done: 1 }, { label: second }]),
+      ])) as [Uint8Array, Uint8Array, Uint8Array];
+      // The box is what's lit with the text black; the label is what white text adds.
+      const box = mean(columns(boxed, 140));
+      const label = mean(
+        columns(
+          chip.map((v, i) => Math.max(0, v - (boxed[i] as number))),
+          100,
+        ),
+      );
+      expect(label > box ? "left" : "right").toBe(side);
+      // The first item, done and filled, is where the row starts.
+      expect(mean(columns(order, 200)) < W / 2 ? "left" : "right").toBe(side);
+    },
+    60_000,
+  );
+
   test("Arabic wrapped in a quote runs from the right on every line, a Latin one too", async () => {
     const lines = ["قمر جميل فوق النهر", "Luna Nova 7!", "نجمة بعيدة"];
     const face = "k.font(90, 500, k.theme.serif, true)";

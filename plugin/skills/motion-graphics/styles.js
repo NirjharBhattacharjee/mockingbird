@@ -5881,8 +5881,11 @@ function make17(ctx, t, m) {
         return;
       ctx.fillStyle = CLARET;
       const tick = o.line?.[0] ? 0 : 46 * u * expo(progress(t, at, 0.5));
-      ctx.fillRect(X(x), Y(y) - size * 0.95 * u, tick, 4 * u);
-      write(s, X(x), Y(y), `400 ${Math.round(size * u)}px ${SERIF4}`, INK3, align, p);
+      const font = `400 ${Math.round(size * u)}px ${SERIF4}`;
+      ctx.font = font;
+      const left = leftOf(X(x), ctx.measureText(s).width, align);
+      ctx.fillRect(left, Y(y) - size * 0.95 * u, tick, 4 * u);
+      write(s, X(x), Y(y), font, INK3, align, p);
     },
     label(s, x, y, o = {}) {
       const { size = 30, align = "center", tone = "ink", at = 0 } = o;
@@ -23600,8 +23603,16 @@ function make72(ctx, t, m) {
       ctx.fillStyle = color;
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      for (const [i, ch] of chars.entries())
-        ctx.fillText(ch, i * adv / 0.96, rh * 0.04, adv / 0.96);
+      if (RTL.test(s)) {
+        const room = chars.length * adv / 0.96;
+        ctx.direction = direction(s);
+        ctx.textAlign = align;
+        const from = align === "center" ? room / 2 : align === "right" ? room : 0;
+        ctx.fillText(s, from, rh * 0.04, room);
+      } else {
+        for (const [i, ch] of chars.entries())
+          ctx.fillText(ch, i * adv / 0.96, rh * 0.04, adv / 0.96);
+      }
       ctx.restore();
     });
     return graphemes(s).length * cw * k;
@@ -23645,7 +23656,11 @@ function make72(ctx, t, m) {
       c.fillRect(0, row, bw, 6);
       const caps = text.toUpperCase();
       const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
-      say(typed(caps, progress(t, at, dur)), left, (row / 3 + 1) * rh, COL3.yellow, true);
+      const low = (row / 3 + 1) * rh;
+      if (RTL.test(caps))
+        say(caps, X(x), low, COL3.yellow, true, o.align);
+      else
+        say(typed(caps, progress(t, at, dur)), left, low, COL3.yellow, true);
     },
     titleBox(text, o = {}) {
       const w = graphemes(text.toUpperCase()).length * cw;

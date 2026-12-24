@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { type AsrEngine, startWhisperServer } from "@mockingbird/asr";
 import type { PcmAudio } from "@mockingbird/audio";
 import { callSignal } from "@mockingbird/motion/children";
 import { detectSpeech, SileroVad, type SpeechSegment } from "@mockingbird/vad";
-import { asrChoice, englishOnly, mockingbirdHome, requireFile, SETUP_HINT } from "../runtime.ts";
+import { asrChoice, mockingbirdHome, requireFile, SETUP_HINT } from "../runtime.ts";
 import { type PullDeps, pullFiles } from "./download.ts";
 import { takeLock, unpack } from "./unpack.ts";
 
@@ -147,12 +147,6 @@ export async function startEngines(
   const models = join(mockingbirdHome(env), "models");
   const { whisperModel, language } = asrChoice(log, env);
   const vadModel = requireFile(join(models, "silero_vad.onnx"), "Silero VAD model", SETUP_HINT);
-  if (language !== "en" && englishOnly(whisperModel)) {
-    log(
-      `warning: ${basename(whisperModel)} only knows English, and MOCKINGBIRD_LANGUAGE is ${language}. ` +
-        "Pick another with `mockingbird models use`.",
-    );
-  }
   const vad = await SileroVad.load(vadModel);
   // A cancelled call stops its whisper-server, its requests and its VAD scan (#787).
   const signal = callSignal();
