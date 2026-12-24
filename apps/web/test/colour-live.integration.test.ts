@@ -114,6 +114,38 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
       // its 8-bit YUV and JPEG pulling red and blue down about 1.8.
       expect(diff).toBeLessThanOrEqual(4);
 
+      // With a hue curve, a drag shows the small LUT as it goes and the full one once it's let go (#894).
+      const curve = `document.querySelector('input[aria-label="Hue/sat curve points"]')`;
+      await page.click("Curves", '#dock-panel [role="tab"]');
+      await page.click("Hue/sat", "#dock-panel [aria-label='Secondary curve'] button");
+      await page.until(curve);
+      await page.eval(`${curve}.focus(); ${curve}.select()`);
+      await page.text("0/0.5 0.4/0.7 1/0.5");
+      await page.key("Enter");
+      await page.until(`decodeURIComponent(${LIVE}.dataset.lut).includes("hueSat")`, 20_000);
+      await page.click("Basic", '#dock-panel [role="tab"]');
+      const [x, y, w] = await page.eval<[number, number, number]>(`(() => {
+        const s = document.querySelector('[role="slider"][aria-label="Exposure"]');
+        s.scrollIntoView({ block: "center" });
+        const b = s.getBoundingClientRect();
+        return [b.x, b.y + b.height / 2, b.width];
+      })()`);
+      await page.eval(`window.luts = new Set(); window.seen = setInterval(() => luts.add(${LIVE}?.dataset.lut), 5);
+        window.stills = []; new PerformanceObserver((l) => stills.push(...l.getEntries().map((e) => e.name).filter((n) => n.includes("/still?")))).observe({ type: "resource" })`);
+      await page.mouse("down", x + w * 0.55, y);
+      for (let i = 0; i < 40; i++) {
+        await page.mouse("move", x + w * (0.55 + i / 400), y);
+        await Bun.sleep(25);
+      }
+      await page.mouse("up", x + w * 0.65, y);
+      const small = `[...luts].filter((l) => l?.endsWith("&moving=1"))`;
+      await page.until(`${small}.length > 1`);
+      await page.until(`!${LIVE}.dataset.lut.includes("moving")`, 20_000);
+      // The stills on the way leave nothing kept (#891), and the settled one is asked for whole.
+      await page.until(`stills.length > 1 && !stills.at(-1).includes("moving=1")`, 20_000);
+      expect(await page.eval<boolean>(`stills.some((s) => s.includes("moving=1"))`)).toBe(true);
+      await page.eval("clearInterval(seen)");
+
       // Playing, the live frame takes the still's place and moves with the video.
       await page.eval(`document.querySelector("video").play()`);
       await page.until(`document.querySelector("[data-live]")?.closest(".invisible") === null`);

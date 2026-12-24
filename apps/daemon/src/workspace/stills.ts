@@ -128,7 +128,7 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
  * decoded once, made 16-bit RGB with the YUV matrix and range the grade's
  * filter names, and scaled to half as wide again as the still: a narrower source
- * too, since that's the width `stillGrade` sizes the finishing for (#574).
+ * too, since that's the width `withGrade` sizes the finishing for (#574).
  * It's kept in its own folder, so each new grade of that moment runs only
  * the LUT and the scale, not the seek and the decode.
  */

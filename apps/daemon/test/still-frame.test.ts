@@ -6,7 +6,7 @@ import { still } from "../src/workspace/stills.ts";
 
 /**
  * A graded still's grade sizes its finishing for a frame 1.5 times the still's width
- * (`stillGrade`), so the frame it runs on must be that wide, a narrow source too (#574).
+ * (`withGrade`), so the frame it runs on must be that wide, a narrow source too (#574).
  */
 describe.skipIf(!Bun.which("ffmpeg"))("a graded still's frame (needs ffmpeg)", () => {
   let dir = "";

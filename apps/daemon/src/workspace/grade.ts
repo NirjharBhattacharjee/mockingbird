@@ -1,12 +1,10 @@
-import { basename, join } from "node:path";
-import { checkGrade, GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
-import { graded, gradeLut } from "@mockingbird/grade/bake";
+import { rmSync } from "node:fs";
+import { checkGrade, GRADE_DEFAULTS, type Grade, SMALL } from "@mockingbird/grade";
+import { bakeSoon, graded, gradeLutSoon, passingLut } from "@mockingbird/grade/bake";
 import type { Project } from "@mockingbird/timeline";
 import { mainGrade } from "@mockingbird/timeline/changes";
 import { lutsWith } from "../colour/library.ts";
 import { LOOKS } from "../guide.ts";
-import { CAPS, GRACE, trimSoon } from "../install/cache.ts";
-import { mockingbirdHome } from "../runtime.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -47,36 +45,13 @@ function gradeIn(url: URL): Grade | undefined {
   return r.grade;
 }
 
-/**
- * The still route's `grade` (a grade as JSON) as the filter to put on the
- * frame, or undefined when it has none; a 400 when it isn't a grade.
- */
-export function stillGrade(url: URL): string | undefined {
-  const g = gradeIn(url);
-  if (!g) return;
-  // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
-  const w = Math.round(Number(url.searchParams.get("w") ?? 480));
-  return graded(g, LOOKS, {
-    // A match not kept yet has its LUT with the pending ones.
-    luts: lutsWith(g.lut),
-    width: Math.round((w * 1.5) / 2) * 2,
-    tag: "s",
-  });
-}
+/** Whether a control is still moving: the page asks for the small LUT, and nothing is kept (#891, #894). */
+const moving = (url: URL) => url.searchParams.get("moving") === "1";
 
-/**
- * `GET /api/lut?grade=<JSON>`: the `.cube` the grade bakes to, the very file
- * `render` and the still put through `lut3d`, for the colour tab's live view
- * (docs/COLOUR.md §5). The engine bakes a grade once a process; the file is
- * named by the hash of its text, which is its ETag, so the page asking again
- * for a LUT it has is answered with a 304.
- */
-export function lutOf(req: Request, url: URL): Response {
-  const g = gradeIn(url);
-  if (!g) throw new Refuse(400, "A LUT needs a grade.");
-  let file: string;
+/** What `bake` makes, or a 400 when the grade can't be baked. */
+async function orRefuse<T>(bake: Promise<T>): Promise<T> {
   try {
-    file = gradeLut(g, LOOKS, undefined, lutsWith(g.lut));
+    return await bake;
   } catch (e) {
     // Its own words can hold a path, which goes to the log and never the user.
     console.error(`mockingbird: a grade wasn't baked: ${(e as Error).message}`);
@@ -85,14 +60,55 @@ export function lutOf(req: Request, url: URL): Response {
       "That grade can't be shown. If it uses a LUT, check the LUT is still in your library.",
     );
   }
-  // A drag through the colour tab bakes a LUT a step: hold them to their cap as it goes (#620),
-  // never taking one a render marked used within `GRACE`.
-  trimSoon(join(mockingbirdHome(), "cache", "grades"), CAPS.grades as number, Date.now(), GRACE);
-  const etag = `"${basename(file, ".cube")}"`;
+}
+
+/**
+ * What `make` makes of the still route's `grade` (a grade as JSON) as the
+ * filter to put on the frame, or of undefined when it has none; a 400 when it
+ * isn't a grade. A settled grade's LUT is kept for `render`; one a control is
+ * moving through is removed once the still is made (#891).
+ */
+export async function withGrade<T>(url: URL, make: (filter?: string) => Promise<T>): Promise<T> {
+  const g = gradeIn(url);
+  if (!g) return make();
+  // The still is graded on a kept frame 1.5 times its width (stills.ts), the width finishing's radii go by.
+  const w = Math.round(Number(url.searchParams.get("w") ?? 480));
+  // A match not kept yet has its LUT with the pending ones.
+  const luts = lutsWith(g.lut);
+  const passing = moving(url);
+  const lut = passing
+    ? passingLut((await orRefuse(bakeSoon(g, LOOKS, luts, SMALL))).text)
+    : await orRefuse(gradeLutSoon(g, LOOKS, luts));
+  try {
+    return await make(
+      graded(g, LOOKS, {
+        width: Math.round((w * 1.5) / 2) * 2,
+        tag: "s",
+        lut,
+      }),
+    );
+  } finally {
+    if (passing) rmSync(lut, { force: true });
+  }
+}
+
+/**
+ * `GET /api/lut?grade=<JSON>`: the `.cube` the grade bakes to, the same text
+ * `render` and the still put through `lut3d`, for the colour tab's live view
+ * (docs/COLOUR.md §5); with `&moving=1`, the small one. It comes from memory
+ * and is never written. Its ETag is the hash of its text, which says its size
+ * too, so the page asking again for a LUT it has is answered with a 304.
+ */
+export async function lutOf(req: Request, url: URL): Promise<Response> {
+  const g = gradeIn(url);
+  if (!g) throw new Refuse(400, "A LUT needs a grade.");
+  const size = moving(url) ? SMALL : undefined;
+  const { text, name } = await orRefuse(bakeSoon(g, LOOKS, lutsWith(g.lut), size));
+  const etag = `"${name}"`;
   const headers = { etag, "cache-control": "no-cache" };
   if (req.headers.get("if-none-match") === etag)
     return new Response(null, { status: 304, headers });
-  return new Response(Bun.file(file), {
+  return new Response(text, {
     headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
   });
 }

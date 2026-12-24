@@ -8,7 +8,7 @@
  * Its own entry (`@mockingbird/grade/bake`), apart from the contract, because
  * it writes files: the page imports the contract through `packages/wire`.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -176,6 +176,18 @@ export function gradeLut(g: Grade, looks?: string, dir = bakeDir, luts?: string)
 export async function gradeLutSoon(g: Grade, looks?: string, luts?: string): Promise<string> {
   if (!made.has(recipe(g, looks, luts, sizeOf(g)).key + bakeDir)) await bakeSoon(g, looks, luts);
   return gradeLut(g, looks, bakeDir, luts);
+}
+
+/**
+ * `text` as a file for one still, which its maker removes: a control being
+ * dragged asks for several a second (#891). `.part` has the cache's trim
+ * clear one a crash left.
+ */
+export function passingLut(text: string): string {
+  mkdirSync(bakeDir, { recursive: true });
+  const file = join(bakeDir, `mockingbird-moving.${randomUUID()}.part.cube`);
+  writeFileSync(file, text);
+  return file;
 }
 
 /** A path escaped for a filter graph, as `apps/daemon/src/inspect/probe.ts` escapes one. */
