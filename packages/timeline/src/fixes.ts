@@ -208,9 +208,12 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
       return a <= last && b >= first;
     };
     const was = p.words?.find((f) => on(f) && (f.to === undefined) === !w.parts);
-    // A phrase's fix stays beside one on a word of it, for the clips that hear it whole (#1161).
-    const rest = (p.words ?? []).filter((f) => !on(f) || (!w.parts && f.to !== undefined));
-    const same = dress(raw.word, word).trim() === raw.word.trim();
+    // A phrase's fix and one on a word of it stay beside each other: the phrase's for the clips
+    // that hear it whole, the word's for one cut inside it (#1161, #1165).
+    const rest = (p.words ?? []).filter((f) => !on(f) || (f.to !== undefined) !== !!w.parts);
+    // Back to what was heard is no fix, unless a word's fix is left: without one of its own the
+    // phrase would then come apart to show it.
+    const same = dress(raw.word, word).trim() === raw.word.trim() && !(w.parts && rest.some(on));
     // A fix made again keeps its path and times as first written, so versions see one fix.
     const kept = was && { at: was.at, ...(was.to !== undefined && { to: was.to }) };
     const ms = (t: number) => Math.round(t * 1000) / 1000;
@@ -238,7 +241,8 @@ export function relink(p: Project, a: Record<string, unknown>, what: string) {
 
 /** What changed in the fixed words between two versions, with where each word is said. */
 export function fixChanges(a: Fix[] = [], b: Fix[] = []) {
-  const key = (f: Fix) => `${f.path}\n${f.at}`;
+  // A phrase and its first word start together.
+  const key = (f: Fix) => `${f.path}\n${f.at}${f.to === undefined ? "" : "\nphrase"}`;
   const was = new Map(a.map((f) => [key(f), f]));
   const now = new Map(b.map((f) => [key(f), f]));
   const said = (f: Fix, text: string, verb: string) => ({
