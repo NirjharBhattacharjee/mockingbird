@@ -15,7 +15,7 @@ import {
 } from "@/lib/hand";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
-import { Input, Label } from "../ui/input";
+import { Input, Label, Textarea } from "../ui/input";
 import { FontList } from "./text-style";
 
 /** The rows something can be selected on. */
@@ -140,6 +140,7 @@ export function Inspector(props: {
       {kind === "text" && (
         <Field
           label="Words"
+          lines
           value={bar.text ?? bar.label}
           disabled={locked}
           {...flag("Words")}
@@ -232,12 +233,17 @@ export function Inspector(props: {
   );
 }
 
-/** A field that makes its change when it's left or Enter is pressed. */
+/**
+ * A field that makes its change when it's left or Enter is pressed. In one of
+ * several lines, Shift with Enter starts a new one.
+ */
 function Field(props: {
   label: string;
   /** What a screen reader calls it, when the label alone says too little. */
   name?: string;
   value: string;
+  /** Text that can have line breaks. */
+  lines?: boolean;
   /** A number, such as seconds, a tenth at a time by its arrows. */
   number?: boolean;
   /** The least and most the arrows go to; from 0 up without it. */
@@ -256,35 +262,52 @@ function Field(props: {
     setTyped(undefined);
     props.onCommit(typed);
   };
+  const common = {
+    id,
+    "aria-label": props.name,
+    "aria-invalid": props.invalid,
+    "aria-describedby": props.describedBy,
+    "data-hand": props.name ?? props.label,
+    className: cn(
+      props.number && "w-24 tabular-nums",
+      props.lines ? "max-lg:min-h-10 pointer-coarse:min-h-10" : TOUCH,
+    ),
+    disabled: props.disabled,
+    value: typed ?? props.value,
+    onChange: (e: { target: { value: string } }) => setTyped(e.target.value),
+    onBlur: commit,
+  };
   return (
     <div className={cn("grid gap-1", !props.number && "min-w-0")}>
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
         {props.label}
       </Label>
-      <Input
-        id={id}
-        // Text, not a number field: that drops a decimal comma as it's typed (#423).
-        inputMode={props.number ? "decimal" : undefined}
-        aria-label={props.name}
-        aria-invalid={props.invalid}
-        aria-describedby={props.describedBy}
-        data-hand={props.name ?? props.label}
-        className={cn(props.number && "w-24 tabular-nums", TOUCH)}
-        disabled={props.disabled}
-        value={typed ?? props.value}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
-          // The arrows step a tenth, as a number field's do.
-          const by = props.number && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
-          if (!by) return;
-          const next = stepped(typed ?? props.value, by, props.range ?? [0, Infinity]);
-          if (next === undefined) return;
-          e.preventDefault();
-          setTyped(next);
-        }}
-      />
+      {props.lines ? (
+        <Textarea
+          {...common}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            commit();
+          }}
+        />
+      ) : (
+        <Input
+          {...common}
+          // Text, not a number field: that drops a decimal comma as it's typed (#423).
+          inputMode={props.number ? "decimal" : undefined}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            // The arrows step a tenth, as a number field's do.
+            const by = props.number && { ArrowUp: 0.1, ArrowDown: -0.1 }[e.key];
+            if (!by) return;
+            const next = stepped(typed ?? props.value, by, props.range ?? [0, Infinity]);
+            if (next === undefined) return;
+            e.preventDefault();
+            setTyped(next);
+          }}
+        />
+      )}
     </div>
   );
 }
