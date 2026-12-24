@@ -37,6 +37,9 @@ import { captionWords, wordFixes } from "./words.ts";
 /** Words, once any control character is out of them. */
 const str = (v: unknown): v is string => typeof v === "string" && plainText(v).trim() !== "";
 const UNREAD = "That request couldn't be read. Reload the page and try again.";
+const SETTLED = "This thread is settled, so your message wasn't sent. Bring the thread back first.";
+const ARCHIVED =
+  "This project is archived, so your message wasn't sent. Bring the project back first.";
 
 export function api(
   ctx: Context & { home: string; probe?: Probe; ask: AskEngine; fixLimitMs?: number },
@@ -188,11 +191,14 @@ export function api(
         }
         // The agent renders in the same folder, so a draft made by hand goes first.
         await drafts.stop(t.id);
-        // A delete, or a fixed word, that started while the draft stopped wins.
+        // A delete, a settle or a fixed word that started while the draft stopped wins: no agent
+        // starts in a thread that has left the list (#913).
         gone.check(t.id);
         fixes.check(t.id);
-        findThread(t.id);
-        turns.send(t, { text: s.text, ...(s.files?.length && { files: s.files }) });
+        const now = findThread(t.id);
+        if (now.archivedAt !== undefined) throw new Refuse(409, SETTLED);
+        if (ws.project(now.projectId)?.archivedAt !== undefined) throw new Refuse(409, ARCHIVED);
+        turns.send(now, { text: s.text, ...(s.files?.length && { files: s.files }) });
         return {};
       }
       if (m[2] === "back") return side.back(t, b);
@@ -312,7 +318,6 @@ export function api(
         return Response.json(await change(url.pathname, body));
       } catch (error) {
         const status = error instanceof Refuse ? error.status : 400;
-        if (!(error instanceof Refuse)) console.error(`mockingbird: ${(error as Error).stack}`);
         return Response.json({ error: sentence(error) }, { status });
       }
     },

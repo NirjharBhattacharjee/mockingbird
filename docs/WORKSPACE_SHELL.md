@@ -184,7 +184,8 @@ rail shows the bird alone, as the button that unfolds the list.
 project's settled threads under their project's name, to bring back or
 delete. A project's side chats are never listed there. A thread whose agent is
 working or waiting on a question isn't settled, and its project isn't archived,
-until the agent is stopped (#913).
+until the agent is stopped (#913). A message to a settled thread, or in
+an archived project, is refused until it's brought back.
 
 ## 3. Colour tab
 
