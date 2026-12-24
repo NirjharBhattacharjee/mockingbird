@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fileAt, keepUp, NEAR } from "../src/components/colour/keep-up.ts";
+import { endOf, fileAt, keepUp, NEAR } from "../src/components/colour/keep-up.ts";
 import { tenths } from "../src/components/video/graded.tsx";
 
 const bar = (id: string, start: number, from: number, still = "a") => ({
@@ -12,7 +12,8 @@ const bar = (id: string, start: number, from: number, still = "a") => ({
  * drives it, and says how much of the time its frame was the player's, and how often it sought.
  */
 function played(clips: ReturnType<typeof bar>[], takes: (n: number) => number, rate = 1) {
-  const end = clips.length * 4;
+  const last = clips.at(-1);
+  const end = last ? last.start + last.length : 0;
   let [now, paused, drawn, took, seeks, live] = [clips[0]?.from ?? 0, false, 0, 0.1, 0, 0];
   let aim: number | undefined;
   let busy: { to: number; until: number; from: number } | undefined;
@@ -25,12 +26,13 @@ function played(clips: ReturnType<typeof bar>[], takes: (n: number) => number, r
       busy = undefined;
     } else if (!busy && !paused) now += rate / 60;
     if (!busy) drawn = now;
-    const { at, source } = fileAt(clips, time);
+    const { clip, at, source } = fileAt(clips, time);
     frames++;
     if (Math.abs(drawn - at) <= NEAR) live++;
     if (busy) continue;
     const next = keepUp({
       ...{ time, now, speed: 1, rate, took, aim },
+      end: clip && endOf(clips, clip),
       file: (t) => {
         const f = fileAt(clips, t);
         return f.source === source ? f.at : undefined;
@@ -63,6 +65,15 @@ test.each([0.5, 1.5, 2])("at %px on the speed menu a seek still lands ahead (#11
   const r = played(cuts, () => 0.5, rate);
   expect(r.seeks).toBeLessThanOrEqual(4);
   expect(r.live).toBeGreaterThan(0.6);
+});
+
+test("with transitions between files, one slow seek doesn't hide the view for good (#1132)", () => {
+  // 2.5 s clips, each of its own file and starting 0.3 s before the last one ends.
+  const mixed = [0, 1, 2, 3].map((n) => ({
+    ...bar(`${n}`, n * 2.2, 1 + n * 3, `take${n}`),
+    length: 2.5,
+  }));
+  expect(played(mixed, (n) => (n ? 0.05 : 2)).live).toBeGreaterThan(0.6);
 });
 
 const at = (o: Partial<Parameters<typeof keepUp>[0]>) =>

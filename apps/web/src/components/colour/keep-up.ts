@@ -18,6 +18,12 @@ export function fileAt(clips: readonly Bar[], time: number) {
   return { clip, at, speed, source: clip?.still ? sourceOf(clip.still) : undefined };
 }
 
+/** The moment `clip` stops being the one at the playhead: its end, or earlier where the next overlaps it. */
+export function endOf(clips: readonly Bar[], clip: Bar) {
+  const next = clips[clips.indexOf(clip) + 1];
+  return Math.min(clip.start + clip.length, next?.start ?? Number.POSITIVE_INFINITY);
+}
+
 /** How far from the player's moment, in seconds, a frame may be and still be called live. */
 export const NEAR = 0.3;
 

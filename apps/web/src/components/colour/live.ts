@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { View } from "@/lib/framing";
 import { changed } from "@/lib/grade";
 import { fixFor, follows } from "./decode.ts";
-import { fileAt, keepUp, NEAR } from "./keep-up.ts";
+import { endOf, fileAt, keepUp, NEAR } from "./keep-up.ts";
 import { IDENTITY, type LutView, lutView, parseCube } from "./lut-view.ts";
 
 /**
@@ -76,9 +76,7 @@ export function useLive(
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
     const t = clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / speed;
-    const next = tl?.clips[tl.clips.indexOf(clip) + 1];
-    const end = Math.min(clip.start + clip.length, next?.start ?? Number.POSITIVE_INFINITY);
-    const moment = Math.min(Math.max(t, clip.start), end - 1e-3);
+    const moment = Math.min(Math.max(t, clip.start), endOf(tl?.clips ?? [], clip) - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
 
@@ -179,7 +177,7 @@ export function useLive(
     if (v.seeking) return;
     const next = keepUp({
       ...{ time, now: v.currentTime, speed, rate, took: st.took, aim: st.aim },
-      end: clip && clip.start + clip.length,
+      end: clip && endOf(tl?.clips ?? [], clip),
       file: (t) => {
         const f = fileAt(tl?.clips ?? [], t);
         return f.source === source ? f.at : undefined;
