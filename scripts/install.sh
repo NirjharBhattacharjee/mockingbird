@@ -13,7 +13,7 @@
 #
 # MOCKINGBIRD_DIR   where to clone the code (default ~/mockingbird; ignored
 #                   when run from inside a clone)
-# MOCKINGBIRD_HOME  where models/ goes (default ~/.mockingbird)
+# MOCKINGBIRD_HOME  where models/ goes (default ~/.mockingbird), kept by the command
 # MOCKINGBIRD_CHANNEL  "beta" to also install prereleases (tags like
 #                      v1.2.0-rc.1); "staging" for the head of the staging
 #                      branch, the build being tried before it reaches main;
@@ -106,7 +106,13 @@ main() {
   # Everything a step prints goes to its own log, not the terminal: steps run
   # side by side, and one shared log could push a failed step's reason out of
   # view. On a failure the end of that step's log is shown.
-  local log_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/logs"
+  # A relative home would move with every folder a step or the command runs in.
+  if [ -n "${MOCKINGBIRD_HOME:-}" ]; then
+    mkdir -p "$MOCKINGBIRD_HOME"
+    MOCKINGBIRD_HOME="$(CDPATH= cd "$MOCKINGBIRD_HOME" && pwd)"
+  fi
+  local mb_home="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}"
+  local log_dir="$mb_home/logs"
   mkdir -p "$log_dir"
   # `models pull` keeps its download progress here, one line, while it runs.
   local progress="$log_dir/install-progress"
@@ -225,7 +231,7 @@ main() {
   # Bun on Linux: its own release, pinned and checked, into ~/.mockingbird/bin.
   # One on the PATH is used instead, unless it's too old.
   local bun_version=1.4.2
-  local bun_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/bin/bun-$bun_version"
+  local bun_dir="$mb_home/bin/bun-$bun_version"
   linux_bun() {
     bun_ok && return
     [ -x "$bun_dir/bun" ] && return
@@ -283,7 +289,7 @@ main() {
   # the tools and code take about 1 GB more. Checked before anything is
   # downloaded, so a full disk fails now with the number, not partway through
   # a model. An update already has the models, so it isn't held to this.
-  local models_dir="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}/models" first=""
+  local models_dir="$mb_home/models" first=""
   local model=ggml-small-q5_1.bin size="0.2 GB"
   if [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ]; then model=ggml-large-v3-q5_0.bin size="1.1 GB"; fi
   if [ ! -f "$models_dir/$model" ]; then
@@ -360,7 +366,9 @@ main() {
   # on. Without a binary, the shim runs the engine's TypeScript CLI, as before.
   local bin_dir="$HOME/.local/bin"
   local shim="$bin_dir/mockingbird"
-  local bun_bin run
+  local bun_bin run keep_home=""
+  # The command looks where this install put things; a later MOCKINGBIRD_HOME still wins (#875).
+  [ -z "${MOCKINGBIRD_HOME:-}" ] || keep_home="export MOCKINGBIRD_HOME=\"\${MOCKINGBIRD_HOME:-$mb_home}\""
   bun_bin="$(command -v bun)"
   if [ -x "$cli" ]; then
     run="exec \"$cli\""
@@ -378,6 +386,7 @@ main() {
 # Written by scripts/install.sh. Re-run it after moving the clone.
 # The Go command finds bun on the PATH.
 export PATH="$(dirname "$bun_bin"):\$PATH"
+$keep_home
 $run "\$@"
 SHIM
   chmod +x "$shim"
@@ -418,7 +427,6 @@ SHIM
 
   # An update from a version with dictation (v0.3.2 and earlier) removes its
   # background agent and gives the Fn key back (apps/daemon/src/retire.ts).
-  local mb_home="${MOCKINGBIRD_HOME:-$HOME/.mockingbird}"
   if [ -e "$HOME/Library/LaunchAgents/com.mockingbird.agent.plist" ] ||
     [ -e "$mb_home/fn-key.json" ] || [ -e "$mb_home/bin/mockingbird.app" ]; then
     STEP=retire

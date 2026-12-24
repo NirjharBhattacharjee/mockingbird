@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -137,6 +138,24 @@ sh(
   },
   30_000,
 );
+
+sh("the command keeps the home it was installed with (#875)", () => {
+  // Relative, with a space.
+  const r = install("Darwin", { bunVersion: "1.4.2", mbHome: "big disk/mb" });
+  expect(r.code).toBe(0);
+  const mb = realpathSync(r.mb);
+  const shim = join(r.home, ".local", "bin", "mockingbird");
+  const homeSeen = (env: Record<string, string>) => {
+    const log = join(r.home, "calls");
+    writeFileSync(log, "");
+    Bun.spawnSync([shim, "status"], { cwd: "/", env: { HOME: r.home, ...env } });
+    return readFileSync(log, "utf8").match(/home=(.*)/)?.[1] ?? "";
+  };
+  expect(realpathSync(homeSeen({}))).toBe(mb);
+  expect(homeSeen({ MOCKINGBIRD_HOME: "/elsewhere" })).toBe("/elsewhere");
+  // Every step got the absolute one too, the model download from inside the clone.
+  expect(r.calls).not.toContain("home=big disk");
+});
 
 test("install.ps1 counts a Bun older than 1.4 as none", () => {
   const ps1 = readFileSync(join(SCRIPTS, "install.ps1"), "utf8");
