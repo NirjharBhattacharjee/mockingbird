@@ -147,6 +147,22 @@ test("a sound tag of several words is dropped; a stray bracket takes nothing wit
   expect(texts(["好", "[", "音乐", "播放", "]", "你好"])).toEqual(["好", "你好"]);
   const talk = " one two three four five six seven eight nine".split(/(?= )/);
   expect(texts([" [", "so", ...talk, "]"])).toHaveLength(10);
+  // A stray "[" doesn't reach for the end of the next tag.
+  const stray = texts([" [", "so", " one", " two", " [", "Music", "]", " hi"]);
+  expect(stray.join(" ").replace(/\W+/g, " ").trim()).toBe("so one two hi");
+  const figure = texts([
+    " See",
+    " [",
+    "the",
+    " figure",
+    " here",
+    " [",
+    "Loud",
+    " applause",
+    "]",
+    " ok",
+  ]);
+  expect(figure.join(" ").replace(/\W+/g, " ").trim()).toBe("See the figure here ok");
 });
 
 test("a line ends at a sentence mark in any script (#937)", () => {

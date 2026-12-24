@@ -52,6 +52,15 @@ describe("words in scripts without spaces, from raw tokens (#868)", () => {
     ]);
   });
 
+  test("a number or Latin word after a sentence's end starts the next one", () => {
+    expect(texts(["します", "。", "20", "24", "年"])).toEqual(["します。", "2024年"]);
+    expect(texts(["です", "。", "S", "ony", "の"])).toEqual(["です。", "Sonyの"]);
+    expect(texts(["吗", "？", "100", "%"])).toEqual(["吗？", "100%"]);
+    expect(texts(["好", "。", "」", "¥", "100"])).toEqual(["好。」", "¥100"]);
+    // A point inside a number or a name ends nothing.
+    expect(texts(["是", "3", ".", "14", "用", "node", ".", "js"])).toEqual(["是3.14用node.js"]);
+  });
+
   test("captions come as several short cues without spaces", () => {
     const lines = (tokens: string[]) =>
       wordCaptions([{ from: 0, to: 60 }], [heard(tokens)], { lit: false })
