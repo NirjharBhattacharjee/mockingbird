@@ -259,10 +259,10 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.restore();
     },
     title(s, o = {}) {
-      const { x = 0.04, y = 0.09, size = 64, at = 0, tone = "ink", align = "left" } = o;
-      const dur = o.dur ?? 0.04 * len(s) + 0.2;
-      const r = write(s, X(x), Y(y), size, { at, dur, tone, align });
-      if (r) seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
+      const { x = 0.04, y = 0.09, size = 64, at = 0, dur = 0.04 * len(s) + 0.2 } = o;
+      const r = write(s, X(x), Y(y), size, { ...o, at, dur });
+      if (!r || (o.line && o.line[0] < o.line[1].length - 1)) return;
+      seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
     },
     label(s, x, y, o = {}) {
       write(s, X(x), Y(y), o.size ?? 36, {

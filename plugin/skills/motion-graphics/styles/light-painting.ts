@@ -166,7 +166,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.font = `700 ${Math.round(size * u)}px ${HAND}`;
       const w = ctx.measureText(s).width;
       ctx.restore();
-      const lx = (o.align ?? "left") === "left" ? X(x) : X(x) - w / 2;
+      const lx = X(x) - (o.align === "right" ? w : o.align === "center" ? w / 2 : 0);
       trail(
         curve([lx, Y(y) + size * 0.65 * u], [lx + w, Y(y) + size * 0.6 * u], -0.04, 16),
         at + dur,

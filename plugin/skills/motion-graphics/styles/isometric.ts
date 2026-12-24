@@ -184,7 +184,7 @@ function make(ctx: any, t: number, m: any): Look {
       const tw = ctx.measureText(s).width;
       const left = align === "center" ? X(x) - tw / 2 : align === "right" ? X(x) - tw : X(x);
       ctx.fillStyle = FACES.accent[1];
-      ctx.fillRect(left, Y(y) - size * 0.95 * u, 30 * u * expo(p), 5 * u);
+      ctx.fillRect(left, Y(y) - size * 0.95 * u, o.line?.[0] ? 0 : 30 * u * expo(p), 5 * u);
       ctx.restore();
     },
     label(s, x, y, o = {}) {

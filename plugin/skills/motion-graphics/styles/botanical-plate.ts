@@ -170,7 +170,7 @@ function make(ctx: any, t: number, m: any): Look {
     const { at = 0, size = 28, tone = "ink", align = "left", italic = true } = o;
     const dur = o.dur ?? 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
-    if (p <= 0) return 0;
+    if (p <= 0) return [];
     ctx.save();
     ctx.font = `${italic ? "italic " : ""}500 ${Math.round(size * u)}px ${SERIF}`;
     ctx.textBaseline = "middle";
@@ -182,7 +182,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.fillStyle = TEXT[tone];
     ctx.fillText(s, left, Y(y));
     ctx.restore();
-    return w;
+    return [left, w];
   }
 
   return {
@@ -191,14 +191,14 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.07, y = 0.14, size = 58, at = 0 } = o;
-      const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
+      const [left = 0, w = 0] = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w) return;
       const done = at + (o.dur ?? 0.04 * len(s) + 0.15);
       const yy = Y(y) + size * 0.62 * u;
       cut(
         [
-          [X(x) + w * 0.15, yy],
-          [X(x) + w * 0.85, yy],
+          [left + w * 0.15, yy],
+          [left + w * 0.85, yy],
         ],
         { at: done, dur: 0.3, width: 0.9 },
       );

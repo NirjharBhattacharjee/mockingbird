@@ -3,7 +3,6 @@
 // numbers. The quill writes each line, pigment floods in afterwards, and a glint crosses the gold.
 import {
   along,
-  type Cue,
   counting,
   curve,
   expo,
@@ -153,7 +152,7 @@ function make(ctx: any, t: number, m: any): Look {
     s: string,
     x: number,
     y: number,
-    o: Cue & { size?: number; align?: string; px?: number } = {},
+    o: Parameters<Look["title"]>[1] & { px?: number } = {},
   ) {
     const { at = 0, size = 30, tone = "ink", align = "left" } = o;
     const dur = o.dur ?? 0.05 * graphemes(s).length + 0.1;
@@ -163,8 +162,7 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.font = `700 ${Math.round(size * u)}px ${BOOK}`;
     ctx.textBaseline = "middle";
     const w = ctx.measureText(s).width;
-    const px = o.px ?? X(x);
-    const left = align === "center" ? px - w / 2 : align === "right" ? px - w : px;
+    const left = leftOf(o.px ?? X(x), w, align);
     ctx.beginPath();
     ctx.rect(left - 4 * u, Y(y) - size * u, (w + 8 * u) * p, size * 2 * u);
     ctx.clip();
@@ -203,6 +201,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.05, y = 0.13, size = 70, at = 0 } = o;
       const p = expo(progress(t, at, 0.5));
       if (p <= 0) return;
+      if (o.line?.[0]) return void write(s, x, y, { ...o, at: at + 0.4, size });
       // The initial: a gilded capital on a lapis and rose square.
       const [cap = "", ...rest] = graphemes(s);
       const S = size * 1.7 * u;
