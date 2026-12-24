@@ -59,9 +59,10 @@ export function Conversation(props: {
       className="min-h-0 flex-1 overflow-y-auto"
       onScroll={(e) => {
         const el = e.currentTarget;
-        // Only a scroll up is the user leaving: a smaller window also puts the end out of reach.
+        // Only a scroll that moved is the user leaving: a smaller window puts the end out of reach
+        // without moving.
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) following.current = true;
-        else if (el.scrollTop < top.current) following.current = false;
+        else if (el.scrollTop !== top.current) following.current = false;
         top.current = el.scrollTop;
       }}
     >

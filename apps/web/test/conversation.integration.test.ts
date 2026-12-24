@@ -130,17 +130,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     expect(await page.eval<number>(`${BOX}.scrollTop`)).toBe(0);
   }, 60_000);
 
+  const BOX = `document.querySelector('[role="log"]').parentElement`;
+  const left = `(${BOX}.scrollHeight - ${BOX}.scrollTop - ${BOX}.clientHeight)`;
+  /** The long conversation in a box as tall as the window. */
+  const long = async () => {
+    const page = await chrome.open(`http://127.0.0.1:${server.port}/long`);
+    await page.view({ width: 1000, height: 900 });
+    await page.until("document.documentElement.dataset.drawn");
+    await page.eval(
+      `document.head.append(Object.assign(document.createElement("style"), { textContent: "body { margin: 0 } body > div { display: flex; flex-direction: column; height: 100vh } body > div > div { flex: 1; min-height: 0; overflow-y: auto }" }))`,
+    );
+    return page;
+  };
+
   test.each([false, true])(
     "scrolling up while the window is being dragged keeps its place (reply streaming: %p, #951)",
     async (streaming) => {
-      const page = await chrome.open(`http://127.0.0.1:${server.port}/long`);
-      await page.view({ width: 1000, height: 900 });
-      await page.until("document.documentElement.dataset.drawn");
-      await page.eval(
-        `document.head.append(Object.assign(document.createElement("style"), { textContent: "body { margin: 0 } body > div { display: flex; flex-direction: column; height: 100vh } body > div > div { flex: 1; min-height: 0; overflow-y: auto }" }))`,
-      );
-      const BOX = `document.querySelector('[role="log"]').parentElement`;
-      const left = `(${BOX}.scrollHeight - ${BOX}.scrollTop - ${BOX}.clientHeight)`;
+      const page = await long();
       /** The window's edge dragged from one height to another, a new size every step. */
       const drag = async (from: number, to: number, wheelAt = -1) => {
         for (let n = 0; n <= 20; n++) {
@@ -164,6 +170,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     },
     60_000,
   );
+
+  test("scrolling down into a step just opened keeps its place (#951)", async () => {
+    const page = await long();
+    await page.eval("window.key(1)");
+    await page.until(`${left} < 2`);
+    // As opening a long step does: the end moves away, and nothing scrolls.
+    await page.eval(
+      `document.querySelector('[role="log"]').lastElementChild.style.paddingBottom = "500px"`,
+    );
+    const from = await page.eval<number>(`${BOX}.scrollTop`);
+    await page.wheel(500, 200, 120);
+    await page.until(`${BOX}.scrollTop >= ${from + 119}`);
+    await Bun.sleep(200);
+    await page.eval("window.key(1)");
+    expect(await page.eval<number>(`${BOX}.scrollTop`)).toBeCloseTo(from + 120, 0);
+  }, 60_000);
 
   test.each([
     [800, 600],
