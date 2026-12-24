@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { buildPage, launch, type Page } from "./browser.ts";
-import { hand, PANEL, pick, q, rows, saved, versions } from "./hand-page.ts";
+import { bar, go, hand, PANEL, pick, q, rows, saved, versions } from "./hand-page.ts";
 
 /**
  * Editing by hand where it lost or spoiled a change (#915, #918, #931, #957),
@@ -20,6 +20,9 @@ const click = async (page: Page, expression: string) => {
   await page.mouse("down", at.x, at.y);
   await page.mouse("up", at.x, at.y);
 };
+/** Where the marker is along the Clips row, in %. */
+const marker = (page: Page) =>
+  page.eval<number>(`parseFloat(${q('[data-row="Clips"] > span.bg-destructive')}.style.left)`);
 /** Sends a pointer event of the mouse's id to a clip's handle, `dx` px from its middle. */
 const pointer = (page: Page, type: string, dx: number, o: object = {}) =>
   page.eval(`(() => {
@@ -135,5 +138,40 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     await drag([-60, -3]);
     await saved(page, start + 1);
     await page.until(`Number(${hand("Ends at")}.value) < ${first}`);
+  }, 30_000);
+
+  test("a click before the player has loaded stays (#931)", async () => {
+    const page = await open("#t1");
+    // The first conversation's own video loads before the listener is there.
+    await page.until(`${PANEL}.querySelector("video")?.readyState >= 1`);
+    // The click is made as the picture's size arrives, which is before its metadata does.
+    await page.eval(`document.addEventListener("resize", () => {
+      ${bar("Clips", "Last word")}.click();
+      window.clicked = true;
+    }, { capture: true, once: true })`);
+    await go(page, "Colour pass");
+    await page.until("window.clicked");
+    await page.until(`${PANEL}.querySelector("video").readyState >= 1`);
+    await Bun.sleep(300);
+    // The render is 2 s of a 96 s timeline, so the player stops at its end and the marker doesn't.
+    expect(await marker(page)).toBeGreaterThan(50);
+
+    // Where the timeline sent this video says nothing about a render of another one.
+    const which = `${PANEL}.querySelector('[aria-label="Which video"]')`;
+    await page.eval(`${which}.click()`);
+    await page.until(`document.querySelector('[role="option"]')`);
+    await page.eval(
+      `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText === "Short").click()`,
+    );
+    await page.click("Add from the library", "#review-panel button");
+    const lib = `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.querySelector("[data-group]"))`;
+    const add = `${lib}?.querySelector('button[aria-label$="to the timeline"]')`;
+    await page.until(add);
+    await page.eval(`${add}.click()`);
+    await page.until(`${PANEL}.querySelector("video")?.getAttribute("aria-label") === "Preview"
+      && ${which}.innerText === "Short" && ${q('[data-row="Clips"] button')}`);
+    await page.until(`${PANEL}.querySelector("video").readyState >= 1
+      && !${PANEL}.querySelector('[role="progressbar"]')`);
+    await page.until(`parseFloat(${q('[data-row="Clips"] > span.bg-destructive')}.style.left) < 1`);
   }, 30_000);
 });
