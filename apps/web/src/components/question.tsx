@@ -107,7 +107,8 @@ function Choices(props: {
   /** What's typed under each question's Other (#419). */
   const [typed, setTyped] = useState(was.typed ?? {});
   useEffect(() => {
-    storeDraft(props.draft, props.closed ? "" : JSON.stringify({ picked, typed }));
+    const empty = !Object.keys(picked).length && !Object.keys(typed).length;
+    storeDraft(props.draft, props.closed || empty ? "" : JSON.stringify({ picked, typed }));
   }, [props.draft, props.closed, picked, typed]);
   // One question with one answer goes the moment it's picked; anything more waits for "Send answers".
   const instant = props.choices.length === 1 && !props.choices[0]?.multiSelect;

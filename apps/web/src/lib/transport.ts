@@ -119,9 +119,11 @@ export async function upload(file: File): Promise<string> {
   } catch (e) {
     if ((e as { status?: number }).status !== 0) throw e;
     // No answer can also mean the browser couldn't read the file: a folder, or one moved since.
+    // Read as a stream: a file moved since has a size of 0 in Chrome, so a slice of it reads fine.
     await file
-      .slice(0, 1)
-      .arrayBuffer()
+      .stream()
+      .getReader()
+      .read()
       .catch(() => {
         throw new Error(
           `${file.name} couldn't be read. If it's a folder, drop the files in it instead.`,

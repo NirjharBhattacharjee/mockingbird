@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Script } from "../../../packages/agents/src/index.ts";
@@ -146,11 +146,54 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drops and drafts (integra
     expect(refused).toBe("true none");
   }, 60_000);
 
+  test("a file deleted while it waits its turn is named, not mockingbird gone", async () => {
+    const { page } = await setup();
+    const clips = mkdtempSync(join(root, "turns-"));
+    const [first, second] = ["first.mp4", "second.mp4"].map((n) => join(clips, n)) as [
+      string,
+      string,
+    ];
+    writeFileSync(first, "clip");
+    writeFileSync(second, "clip");
+    // The first upload is held back until the second file is gone from the disk.
+    await page.eval(`(() => {
+      const real = window.fetch;
+      window.fetch = (url, init) => {
+        if (window.go || !String(url).startsWith("/api/uploads?")) return real(url, init);
+        return new Promise((r) => { window.go = r; }).then(() => real(url, init));
+      };
+    })()`);
+    const at = await middle(page, BOX);
+    await page.drag(at.x, at.y, { files: [first, second] });
+    await page.until("window.go");
+    rmSync(second);
+    await page.eval("window.go()");
+    await page.until(`document.body.innerText.includes("second.mp4 couldn't be read")`);
+    expect(await page.eval<string>("document.body.innerText")).not.toContain("isn't running");
+  }, 60_000);
+
+  test("a link is refused anywhere but on a text field", async () => {
+    const { page } = await setup();
+    const over = (selector: string) =>
+      page.eval<boolean>(`(() => {
+        const data = new DataTransfer();
+        data.setData("text/uri-list", "https://example.com/");
+        const e = new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data });
+        document.querySelector("${selector}").dispatchEvent(e);
+        return e.defaultPrevented;
+      })()`);
+    expect(await over("main form button")).toBe(true);
+    expect(await over("main")).toBe(true);
+    expect(await over(BOX)).toBe(false);
+  }, 60_000);
+
   test("half-filled answers survive another thread and a reload, and go once answered", async () => {
     const { page, ids } = await setup();
     await page.type(BOX, "Ask me");
     await page.click("Send", "main button");
     await page.until(CARD);
+    // Nothing picked yet, so nothing is kept.
+    expect(await page.eval(`${STORED}.length`)).toBe(0);
     await page.click("Bright morning");
     await page.click("YouTube");
     await page.eval(`${CARD}.querySelectorAll("input")[1].focus()`);
