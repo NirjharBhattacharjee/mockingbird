@@ -92,7 +92,7 @@ function stagesOf(g: Grade): Stages {
 /**
  * One colour (0-1 RGB as lut3d sees it) through `g`, in the fixed order of
  * docs/COLOUR.md §2: input to scene light, exposure, temperature and tint,
- * the display transform (log inputs only), the CDL, lift, gamma, gain and
+ * the display transform (log inputs only), the CDL, lift, gain, gamma and
  * offset, contrast about the pivot, the tone sliders, curves, film density,
  * the colour wheels, the hue and saturation curves, vibrance, saturation, the
  * clip, the library LUT (`lib`), the look, the colour warps. A setting at its default is skipped, so the
