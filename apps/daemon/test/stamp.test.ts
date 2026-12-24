@@ -48,6 +48,7 @@ test("the ENGINE list covers timeline, audio and the files graph.ts builds with 
     "inspect/probe.ts",
     "inspect/track.ts",
     "render/mix.ts",
+    "render/caption-track.ts",
     "render/cut.ts",
     "render/project.ts",
     "color-grade/luts",

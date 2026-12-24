@@ -49,7 +49,7 @@ export const fitted = (seconds: number, hush = 0) => {
  * over the picture: `inserts` (images or videos, the inputs after the
  * overlays), and `overlays` (text drawn as images, the inputs after the
  * clips), each for its stretch of the finished video in seconds, its middle
- * at `y` of the height. `burn` draws the captions in CAPTIONS over all of it,
+ * at `y` of the height, or its top `top` pixels down (a caption track). `burn` draws the captions in CAPTIONS over all of it,
  * at `captionsY`. `sounds` (the inputs after the inserts) are mixed under the
  * speech, the sound cut to the picture's length unless `whole`, and left
  * for `level` to bring to LUFS. `size` is the finished picture's, `WxH` (a
@@ -78,7 +78,7 @@ export function renderGraph(
     split?: { top: Area; bottom: Area };
     burn?: boolean;
     captionsY?: number;
-    overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean })[];
+    overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean; top?: number })[];
     inserts?: (Omit<Cue, "text"> & Look & { sdr?: string })[];
     /** Adjustment layers: effects on everything under the text for a stretch (#198). */
     adjust?: (Omit<Cue, "text"> & { effects: Effect[] })[];
@@ -181,6 +181,7 @@ export function renderGraph(
     end: number;
     y?: number;
     held?: boolean;
+    top?: number;
     input: number;
     kind: string;
     sdr?: string;
@@ -203,7 +204,10 @@ export function renderGraph(
     if (kind === "text") {
       const at = `main_h*${y}-overlay_h/2`;
       // A text stops at the top and bottom, as its picture does at the sides (#396).
-      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=${layer.held ? `'max(0,min(main_h-overlay_h,${at}))'` : at}:${when}${label(i + 1)}`;
+      const down = layer.held ? `'max(0,min(main_h-overlay_h,${at}))'` : at;
+      // A caption track can outlast the picture, which it mustn't make longer.
+      const row = layer.top === undefined ? down : `${layer.top}:eof_action=pass`;
+      return `${label(i)}[${input}:v]overlay=x=(main_w-overlay_w)/2:y=${row}:${when}${label(i + 1)}`;
     }
     const ctx = { width: W, height: H, fps, length: end - start };
     if (kind === "adjust") {
