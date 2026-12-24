@@ -1,6 +1,5 @@
-// A hand-painted travel poster: a few flat matte colours in stacked bands,
-// dry-brush streaks where the paint runs thin, condensed block capitals, and
-// every shape painted on in one sweep with a ragged dry edge.
+// A hand-painted travel poster: flat matte colours in stacked bands, dry-brush streaks, condensed
+// block capitals, and every shape painted on in one sweep with a ragged dry edge.
 import {
   type Align,
   clamp,
@@ -9,6 +8,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   type Style,
@@ -119,7 +119,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: { at?: number; dur?: number; tone?: Tone; align?: Align },
   ) {
     const { at = 0, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.03 * s.length + 0.2;
+    const dur = o.dur ?? 0.03 * len(s) + 0.2;
     if (t < at) return 0;
     ctx.save();
     ctx.font = `400 ${Math.round(size * u)}px ${BLOCK}`;

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { onClock } from "@mockingbird/audio";
 import { catalog } from "../src/effects/catalog.ts";
 import { checkEffects, effectFilters, pictureSteps } from "../src/effects/filters.ts";
 import { maskSource, maskSteps } from "../src/effects/masks.ts";
@@ -54,7 +55,7 @@ test("a clip's effects go after its framing, on its picture and its sound", () =
   );
   expect(graph).toContain(",trim=end_frame=60,exposure=exposure=1[v0]");
   expect(graph).toContain(
-    "[0:a]asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,atrim=duration=2[a0]",
+    `[0:a:0]${onClock(0)},asetpts=PTS-STARTPTS,highpass=f=80,apad=whole_dur=2,asetpts=N/SR/TB,atrim=duration=2[a0]`,
   );
 });
 
@@ -229,6 +230,12 @@ test("a masked effect is split off, given the mask as alpha and laid back", () =
   expect(() => checkEffects([{ name: "denoise", mask: { shape: "rect" } }], "fx")).toThrow(
     "only a picture effect",
   );
+  // One may hang over the picture's edge, but not be nowhere near it.
+  const over = { shape: "ellipse", x: -0.4, y: -0.2, w: 1.1, h: 1.6 };
+  expect(checkEffects([{ name: "blur", mask: over }], "fx")).toHaveLength(1);
+  expect(() => checkEffects([{ name: "blur", mask: { ...over, x: -1.2 } }], "fx")).toThrow(
+    "mask.x must be from -1 to 2",
+  );
   expect(() =>
     checkEffects([{ name: "blur", mask: { shape: "polygon", points: [[0, 0]] } }], "fx"),
   ).toThrow("at least 3");
@@ -325,7 +332,9 @@ test("a subject mask is checked, and read from its video through the clip's fram
     "movie=filename=/tmp/m.mkv,scale=960:540,setpts=PTS-STARTPTS,setpts=PTS/2,setsar=1,crop=",
   );
   expect(graph).toContain("x='clip(0.4*iw-ow/2,0,iw-ow)'");
-  expect(graph).toContain("trim=duration=2,format=gray,negate,gblur=sigma=10.8");
+  expect(graph).toContain(
+    "trim=duration=2,format=gray,negate,scale=540:960:flags=area,gblur=sigma=5.4,scale=1080:1920",
+  );
   expect(graph).toContain("alphamerge");
 });
 

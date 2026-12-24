@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
@@ -110,11 +111,22 @@ test("in one change adding two pieces of footage, the first renamed while the se
 
 test("footage that can't be read isn't added (#407)", async () => {
   const { hand, file } = await setup();
-  const res = await hand([{ op: "add", name: "a.mp4" }]);
-  expect([res.status, res.json.error]).toEqual([
-    400,
-    "That footage couldn't be read, so it wasn't added. Check it plays.",
-  ]);
+  // An ffprobe of our own that fails on the file: CI's Mac has none installed.
+  const bin = mkdtempSync(join(tmpdir(), "mb-ffprobe-"));
+  if (process.platform === "win32") writeFileSync(join(bin, "ffprobe.cmd"), "@exit /b 1\r\n");
+  else writeFileSync(join(bin, "ffprobe"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = bin;
+  try {
+    const res = await hand([{ op: "add", name: "a.mp4" }]);
+    expect([res.status, res.json.error]).toEqual([
+      400,
+      "That footage couldn't be read, so it wasn't added. Check it plays.",
+    ]);
+  } finally {
+    process.env.PATH = path;
+    rmSync(bin, { recursive: true });
+  }
   expect(load(file).project.clips).toHaveLength(2);
 });
 

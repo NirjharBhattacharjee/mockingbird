@@ -1,8 +1,7 @@
-// A graphite study on toothy cream paper. Each shape is laid in twice: a
-// faint construction pass that overshoots its ends, then a firm contour over
-// it, then hatching sweeps over the shadow side. Graphite skips on the paper
-// grain; a red pencil marks the correction, and the pencil itself follows
-// every stroke.
+// A graphite study on toothy cream paper. Each shape is laid in twice: a faint construction pass
+// that overshoots its ends, then a firm contour over it, then hatching sweeps over the shadow side.
+// Graphite skips on the paper grain; a red pencil marks the correction, and the pencil itself
+// follows every stroke.
 import {
   along,
   type Cue,
@@ -13,6 +12,7 @@ import {
   hash,
   type Look,
   leftOf,
+  len,
   type Pt,
   progress,
   roughen,
@@ -163,7 +163,7 @@ function make(ctx: any, t: number, m: any): Look {
 
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0) return 0;
     ctx.save();
@@ -189,7 +189,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.06, y = 0.12, size = 68, at = 0 } = o;
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w) return;
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       // Under the text where write() put it, whatever the alignment.
       const left = leftOf(X(x), w, o.align ?? "left");
       pencil(

@@ -1,10 +1,11 @@
 # mockingbird — models
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-11-03 (the cleanup model is gone, #135)
+> **Last updated:** 2026-12-24 (YuNet finds the faces for `color_grade`, #1072)
 
 Every model mockingbird runs, runs on the user's computer, loaded from
-`~/.mockingbird/models/`. The thinking about an edit is done by the user's own
+`~/.mockingbird/models/`, but for one small enough to ship with the engine
+(YuNet, §8). The thinking about an edit is done by the user's own
 agent, so mockingbird runs no language model of its own. See
 [SECURITY_PRIVACY.md §3](./SECURITY_PRIVACY.md#3-network-policy) for the
 network guarantee this depends on.
@@ -35,6 +36,7 @@ its eval and its benchmarks, is in git: `git show v0.3.2:docs/MODELS.md`.
 | **Whisper `large-v3`, Q5_0** (Apple Silicon Macs) | speech to text with word times | `whisper.cpp`'s `whisper-server`, a subprocess per call on a free `127.0.0.1` port | 1.08 GB |
 | **Whisper `small`, Q5_1** (Windows, Linux, Intel Macs) | the same, on the CPU | the same | 190 MB |
 | **MODNet**, fp32, only after `models pull modnet` | finds the person in a frame, for a `subject` mask (§10) | `onnxruntime-node`, in-process | 26 MB |
+| **YuNet**, 2023mar, ships with the engine | finds the faces in a frame, for `color_grade` (§8) | `onnxruntime-node`, in-process | 232 KB |
 
 ## 2. Speech detection — Silero VAD
 
@@ -301,19 +303,29 @@ The spike's script is on #109.
 
 ## 8. Acquisition, storage & integrity
 
-- Weights are never bundled. `mockingbird models pull` downloads Whisper
+- Weights are never bundled, with one exception, YuNet (below).
+  `mockingbird models pull` downloads Whisper
   `large-v3` Q5_0 from a pinned Hugging Face commit and Silero VAD v6.2.2
   from GitHub, prints each URL, and checks each against a pinned sha256
   (`MODEL_FILES` in `apps/daemon/src/install/download.ts`). An interrupted download is
   continued, and one that doesn't match is deleted. A 5xx, a 429, a timeout or a
   dropped connection is tried again, three tries in all, 2 and 4 seconds
-  apart; a 404 or a checksum mismatch isn't. `models pull <name or
+  apart, after a 429 20 and 40, or longer if `Retry-After` asks, up to 120
+  seconds of waiting per file; a 404 or a checksum mismatch isn't. `models pull <name or
   URL>` downloads one more model the same way, against the sha256 Hugging
   Face gives or `--sha256` (§5). whisper-server's build is pinned the same
   way (`pinnedWhisper` in `apps/daemon/src/runtime.ts`). `models pull
   modnet` fetches MODNet the same way (`MODNET_FILE`); a plain `models pull`
   doesn't, since only a subject mask needs it.
-- They're plain files in `~/.mockingbird/models/`. `data.db` keeps only file
+- **YuNet ships with the engine**, in `packages/matte/yunet/` with its
+  licence, so grading needs no download. It's OpenCV Zoo's
+  `face_detection_yunet_2023mar.onnx`, 232,589 bytes, sha256
+  `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`.
+  `packages/matte/src/faces.ts` runs it on frames up to 640 pixels a side.
+  It says where a face is and never whose, and what it finds isn't kept. If
+  it can't be loaded, `color_grade` finds people by skin's colour alone and
+  its reply says so (`face_model`).
+- The rest are plain files in `~/.mockingbird/models/`. `data.db` keeps only file
   names: the one chosen for every language (`asr_model`), and one per
   language picked with `--language` (`asr_model.<code>`).
 
@@ -327,6 +339,7 @@ their own terms:
 | `whisper.cpp` | MIT |
 | Whisper weights | MIT (OpenAI) |
 | Silero VAD | MIT |
+| YuNet | MIT (Shiqi Yu; from OpenCV Zoo) |
 | MODNet | Apache-2.0 (ZHKKKe/MODNet; the ONNX export from Xenova/modnet) |
 | ffmpeg | LGPL or GPL depending on the build; mockingbird uses the system's and ships none |
 

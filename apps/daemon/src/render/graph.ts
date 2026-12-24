@@ -1,4 +1,4 @@
-import { tempo } from "@mockingbird/audio";
+import { onClock, TRACK, tempo } from "@mockingbird/audio";
 import type { Cue } from "@mockingbird/captions";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import type { Ctx, Effect } from "../effects/catalog.ts";
@@ -27,7 +27,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
       : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
   const fx = effectFilters(clip.effects, ctx).audio;
-  return `[${i}:a]${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
+  return `[${i}:${TRACK}]${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
 }
 
 /** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */
@@ -35,9 +35,11 @@ export const fitted = (seconds: number, hush = 0) => {
   // atrim reads a duration of 0 as no limit at all.
   if (!(seconds > 0)) throw new Error(`A clip's sound can't last ${seconds} s.`);
   const by = num(Math.abs(hush));
-  const head =
-    by === "0" ? "" : hush > 0 ? `,adelay=${by}s:all=1` : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
-  return `${head},apad=whole_dur=${num(seconds)},atrim=duration=${num(seconds)}`;
+  // In milliseconds: ffmpeg 9.0.2 reads adelay's `0.5s` as half of one (#1036).
+  const delay = `,adelay=${num(hush * 1000)}:all=1`;
+  const head = by === "0" ? "" : hush > 0 ? delay : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
+  // Where a clip has no sound at all, apad's silence has no times, and music over it isn't cut (#879).
+  return `${head},apad=whole_dur=${num(seconds)},asetpts=N/SR/TB,atrim=duration=${num(seconds)}`;
 };
 
 /**

@@ -23,16 +23,21 @@ private reporting instead.
 
 ## Environment
 
-- mockingbird version / commit:
-- macOS version:
+- mockingbird version (`mockingbird --version`) or commit:
+- Operating system and version (macOS, Linux or Windows):
 - Chip (arm64 / x64):
-- ASR/LLM model in use, if relevant (see `docs/MODELS.md`):
+- Agent you were using (Claude Code, Codex, Cursor...), or none:
 
-## Logs / output
+Output of `mockingbird status`:
+
+```
+
+```
+
+## Output of the command that failed
 
 <!--
-Paste relevant output from ~/.mockingbird/logs/ if you have it.
-Please double-check logs don't contain dictated text you don't want to
-share before pasting — see docs/SECURITY_PRIVACY.md §5 on what logs
-should and shouldn't contain.
+Paste the output of the command that failed, and remove file names or
+transcript text you don't want to share. If installing failed, the logs
+are in ~/.mockingbird/logs/.
 -->

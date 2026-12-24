@@ -2,7 +2,7 @@ import type { Rendering, ThreadVideo } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { remember } from "./seen";
 import type { Transport } from "./transport";
-import { refreshes, wait } from "./video";
+import { AGAIN_MS, refreshes, wait } from "./video";
 
 export type VideoState = {
   video?: ThreadVideo;
@@ -64,6 +64,8 @@ export function useVideo(
     // Counts `render` messages, so a fetch that one overtook doesn't put the draft's progress back.
     let heard = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Once in a row: a git that hangs each time would hold the server again and again (#1092).
+    let again = true;
     const load = async () => {
       timer = undefined;
       last = Date.now();
@@ -75,6 +77,7 @@ export function useVideo(
         const video = await t.video(thread, shown.current || undefined);
         if (!current()) return;
         remember(seen, thread, video);
+        again = true;
         set((now) => ({
           thread,
           video,
@@ -83,7 +86,12 @@ export function useVideo(
         }));
       } catch (e) {
         if (!current()) return;
-        if ((e as { status?: number }).status === 404) return set({ thread, missing: true });
+        const { status } = e as { status?: number };
+        if (status === 404) return set({ thread, missing: true });
+        if (status === 503 && again) {
+          again = false;
+          timer ??= setTimeout(load, AGAIN_MS);
+        }
         const error = e instanceof Error ? e.message : String(e);
         set((now) => ({ ...(now.thread === thread ? now : {}), thread, error }));
       }

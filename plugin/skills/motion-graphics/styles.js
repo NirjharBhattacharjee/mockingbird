@@ -12,6 +12,8 @@ function expo(p) {
 var easeIn = (p) => clamp(p) ** 3;
 var graphemes = (text) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
+var RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+var direction = (text) => RTL.test(/\p{L}/u.exec(text)?.[0] ?? "") ? "rtl" : "ltr";
 function alpha(hex, a) {
   if (!hex.startsWith("#"))
     return hex;
@@ -40,8 +42,9 @@ function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10,
 }
 
 // plugin/skills/motion-graphics/styles/look.ts
+var len = (s) => graphemes(s).length;
 var first = (s, n) => graphemes(s).slice(0, n).join("");
-var typed = (s, p) => first(s, Math.ceil(graphemes(s).length * p));
+var typed = (s, p) => first(s, Math.ceil(len(s) * p));
 function frame(m) {
   const W = m.width;
   const H = m.height;
@@ -904,7 +907,7 @@ function make3(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 32, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -924,7 +927,7 @@ function make3(ctx, t, m) {
   }
   function bubble(s, x, y, o = {}) {
     const { at = 0, size = 60, tone = "ink", align = "left", reveal = true } = o;
-    const dur = o.dur ?? 0.06 * s.length + 0.1;
+    const dur = o.dur ?? 0.06 * len(s) + 0.1;
     const p = reveal ? progress(t, at, dur) : t >= at ? 1 : 0;
     if (p <= 0)
       return 0;
@@ -975,7 +978,7 @@ function make3(ctx, t, m) {
       const w = bubble(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.06 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.06 * len(s) + 0.1);
       pen(curve([X(x), Y(y) + size * 0.72 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.01, 16), {
         at: done,
         dur: 0.3,
@@ -1522,7 +1525,7 @@ function make5(ctx, t, m) {
     const { at = 0, size = 30, tone = "ink", align = "left", weight = 700 } = o;
     if (t < at)
       return 0;
-    const dur = o.dur ?? 0.04 * s.length + 0.1;
+    const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const text = s.toUpperCase();
     ctx.save();
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO2}`;
@@ -1581,7 +1584,7 @@ function make5(ctx, t, m) {
       const w = letter(s, x, y, { ...o, size, at, align: o.align ?? "left", weight: 700 });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       const yy = Y(y) + size * 0.7 * u;
       draft([
         [X(x), yy],
@@ -1897,7 +1900,7 @@ function make6(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 28, tone = "ink", align = "left", italic = true } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.15;
+    const dur = o.dur ?? 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -1923,7 +1926,7 @@ function make6(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.15);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.15);
       const yy = Y(y) + size * 0.62 * u;
       cut([
         [X(x) + w * 0.15, yy],
@@ -2234,7 +2237,7 @@ function make7(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -2290,7 +2293,7 @@ function make7(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" }) || 0;
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       line(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.02, 16), {
         at: done,
         dur: 0.35,
@@ -4073,15 +4076,163 @@ var cosmic_default = {
   make: make12
 };
 
-// plugin/skills/motion-graphics/styles/cross-stitch.ts
-var FLOSS = {
-  ink: "#2E3A6E",
-  accent: "#E6A43A",
-  good: "#3E9A8E",
-  bad: "#C8323A",
-  muted: "#8C8A96"
+// plugin/skills/motion-graphics/styles/letters/font.ts
+var FONTS = [
+  [/\p{Script=Bengali}/u, "Noto Sans Bengali"],
+  [/\p{Script=Devanagari}/u, "Noto Sans Devanagari"],
+  [/\p{Script=Arabic}/u, "Noto Sans Arabic"],
+  [/\p{Script=Hebrew}/u, "Noto Sans Hebrew"],
+  [/\p{Script=Tamil}/u, "Noto Sans Tamil"],
+  [/\p{Script=Thai}/u, "Noto Sans Thai"],
+  [/[\p{Script=Hiragana}\p{Script=Katakana}]/u, "Noto Sans JP"],
+  [/\p{Script=Hangul}/u, "Noto Sans KR"],
+  [/\p{Script=Han}/u, "Noto Sans SC"],
+  [/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u, "Noto Color Emoji"]
+];
+function stackFor(s) {
+  const own = FONTS.filter(([script]) => script.test(s)).map(([, name]) => name);
+  if (!own.length || own[0] === "Noto Color Emoji")
+    own.unshift("Noto Sans Bengali");
+  return `${own.map((name) => `"${name}"`).join(", ")}, sans-serif`;
+}
+function pieces(s, table) {
+  if (RTL.test(s))
+    return [{ text: s.toUpperCase(), glyph: undefined }];
+  const out = [];
+  for (const ch of graphemes(s.toUpperCase())) {
+    const glyph = table[ch] ?? table[ch.normalize("NFD")[0]];
+    const last = glyph || !ch.trim() ? -1 : out.findLastIndex((r) => r.text.trim());
+    if (last >= 0 && !out[last]?.glyph) {
+      const text = out.splice(last).map((r) => r.text);
+      out.push({ text: text.join("") + ch });
+    } else
+      out.push({ text: ch, glyph });
+  }
+  return out;
+}
+function inked(s, px, weight) {
+  const g = globalThis;
+  g.__inked ??= new Map;
+  const key = `${weight} ${px} ${s}`;
+  const had = g.__inked.get(key);
+  if (had)
+    return had;
+  const font = `${weight} ${px}px ${stackFor(s)}`;
+  const probe = new OffscreenCanvas(1, 1).getContext("2d");
+  probe.font = font;
+  const w = Math.ceil(probe.measureText(s).width);
+  const wide = w + 2 * px;
+  const c = new OffscreenCanvas(wide, 3 * px).getContext("2d", { willReadFrequently: true });
+  c.font = font;
+  c.direction = direction(s);
+  c.textAlign = "left";
+  c.fillText(s, px, 2 * px);
+  const { data } = c.getImageData(0, 0, wide, 3 * px);
+  const cells = [];
+  for (let i = 0;i < wide * 3 * px; i++)
+    if (data[i * 4 + 3] > 110)
+      cells.push([i % wide - px, Math.floor(i / wide) - 2 * px]);
+  if (g.document?.fonts.status !== "loading")
+    g.__inked.set(key, { cells, w });
+  return { cells, w };
+}
+var cellId = (x, y) => y * 1e5 + x;
+var NEXT = [
+  [0, 1],
+  [0, -1],
+  [-1, 0],
+  [-1, 1],
+  [-1, -1],
+  [1, 1],
+  [1, -1],
+  [1, 0]
+];
+function wander(from, cells, seen) {
+  const line = [from];
+  const back = [from];
+  seen.add(cellId(...from));
+  while (back.length) {
+    const [x, y] = back.at(-1);
+    const step = NEXT.find(([i, j]) => {
+      const id = cellId(x + i, y + j);
+      return cells.has(id) && !seen.has(id);
+    });
+    if (step) {
+      const to = [x + step[0], y + step[1]];
+      seen.add(cellId(...to));
+      back.push(to);
+      line.push(to);
+    } else {
+      back.pop();
+      if (back.length)
+        line.push(back.at(-1));
+    }
+  }
+  return line;
+}
+var foot = (part) => {
+  const low = part.filter((c) => c[1] >= -2);
+  return (low.length ? low : part).reduce((a, c) => (low.length ? c[0] < a[0] || c[0] === a[0] && c[1] > a[1] : c[1] > a[1]) ? c : a);
 };
-var AIDA = "#EAE1CC";
+function nearest(part, word) {
+  const from = new Map(part.map((c) => [cellId(...c), c]));
+  const ring = [...from.values()];
+  for (const c of ring) {
+    const start = from.get(cellId(...c));
+    for (const [i, j] of NEXT) {
+      const to = [c[0] + i, c[1] + j];
+      const id = cellId(...to);
+      if (from.has(id))
+        continue;
+      if (word.has(id))
+        return [start, to];
+      from.set(id, start);
+      ring.push(to);
+    }
+  }
+  return [part[0], part[0]];
+}
+function unbroken(cells) {
+  const had = drawn.get(cells);
+  if (had)
+    return had;
+  const all = new Map(cells.map((c) => [cellId(...c), c]));
+  const seen = new Set;
+  const parts = cells.map((c) => seen.has(cellId(...c)) ? [] : wander(c, all, seen)).filter((p) => p.length).map((p) => {
+    let [x0, x1] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (const [x] of p)
+      [x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
+    return { p, x0, x1 };
+  }).sort((a, b) => a.x0 - b.x0);
+  const words = [];
+  let has = new Set;
+  for (const part of parts) {
+    const word = words.at(-1);
+    if (word && part.x0 <= word.x1) {
+      const [a, b] = nearest(part.p, has);
+      const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      for (let i = 1;i < n; i++) {
+        const c = [Math.round(lerp(a[0], b[0], i / n)), Math.round(lerp(a[1], b[1], i / n))];
+        all.set(cellId(...c), c);
+      }
+      for (const c of part.p)
+        word.p.push(c);
+      word.x1 = Math.max(word.x1, part.x1);
+    } else {
+      words.push(part);
+      has = new Set;
+    }
+    for (const c of part.p)
+      has.add(cellId(...c));
+  }
+  seen.clear();
+  const lines = words.map(({ p }) => wander(foot(p), all, seen));
+  drawn.set(cells, lines);
+  return lines;
+}
+var drawn = new WeakMap;
+
+// plugin/skills/motion-graphics/styles/letters/sampler.ts
 var GLYPHS = {
   A: "010101111101101",
   B: "110101110101110",
@@ -4128,9 +4279,51 @@ var GLYPHS = {
   ":": "000010000010000",
   "'": "010010000000000"
 };
+var LATIN = Object.keys(GLYPHS).filter((c) => /[A-Z]/.test(c));
+var USUAL = LATIN.map((c) => GLYPHS[c]).join("").replaceAll("0", "").length / LATIN.length;
+function textCells(s, k, C) {
+  const cells = [];
+  let cx = 0;
+  let work = 0;
+  let plain = true;
+  for (const { text, glyph } of pieces(s, GLYPHS)) {
+    if (glyph) {
+      for (let r = 0;r < 5; r++)
+        for (let c = 0;c < 3; c++)
+          if (glyph[r * 3 + c] === "1")
+            for (let a = 0;a < k * k; a++, work++)
+              cells.push([cx + (c * k + Math.floor(a / k)) * C, (r * k + a % k) * C]);
+    } else if (text.trim()) {
+      plain = false;
+      const f = C / (k > 1 ? 2 : 3);
+      const word = inked(text, Math.round(8 * k * C / f), 500);
+      for (const [i, j] of word.cells)
+        cells.push([cx + i * f, 5 * k * C + j * f, f]);
+      work += len(text.replace(/\s/g, "")) * USUAL * k * k;
+      cx += Math.ceil(word.w * f / C - 3 * k) * C;
+    }
+    cx += 4 * k * C;
+  }
+  const h = 5 * k * C;
+  let [top, bottom] = [0, h];
+  for (const [, y, f = C] of cells)
+    [top, bottom] = [Math.min(top, y), Math.max(bottom, y + f)];
+  return { cells, work, k, w: cx - k * C, h, top, bottom, plain };
+}
+
+// plugin/skills/motion-graphics/styles/cross-stitch.ts
+var FLOSS = {
+  ink: "#2E3A6E",
+  accent: "#E6A43A",
+  good: "#3E9A8E",
+  bad: "#C8323A",
+  muted: "#8C8A96"
+};
+var AIDA = "#EAE1CC";
 function make13(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const C = Math.max(4, Math.round(9 * u));
+  const cell = C;
   const snap = (v) => Math.round(v / C) * C;
   let needle = null;
   let needleAt = -1;
@@ -4141,8 +4334,8 @@ function make13(ctx, t, m) {
   const hy = H / 2;
   const rx = W * 0.5;
   const ry = H * 0.62;
-  function cross(px, py, color) {
-    const i = 1.2 * u;
+  function cross(px, py, color, C) {
+    const i = 1.2 * u * C / cell;
     ctx.strokeStyle = color;
     ctx.lineWidth = C * 0.34;
     ctx.lineCap = "round";
@@ -4166,12 +4359,12 @@ function make13(ctx, t, m) {
     const p = progress(t, at, dur);
     const n = Math.ceil(order.length * p);
     for (let k = 0;k < n; k++) {
-      const [px, py] = order[k];
-      cross(px, py, color);
+      const [px, py, size = C] = order[k];
+      cross(px, py, color, size);
     }
     if (p < 1 && at >= needleAt) {
       const last = order[Math.max(0, n - 1)];
-      needle = { x: last[0] + C, y: last[1], color };
+      needle = { x: last[0] + (last[2] ?? C), y: last[1], color };
       needleAt = at;
     }
   }
@@ -4206,31 +4399,13 @@ function make13(ctx, t, m) {
     }
     return { holes, done: p >= 1 };
   }
-  function textCells(s, x, y, k) {
-    const cells = [];
-    let cx = snap(x);
-    const cy = snap(y);
-    for (const ch of graphemes(s.toUpperCase())) {
-      const gl = GLYPHS[ch] ?? GLYPHS[ch[0]];
-      if (gl) {
-        for (let r = 0;r < 5; r++)
-          for (let c = 0;c < 3; c++)
-            if (gl[r * 3 + c] === "1")
-              for (let a = 0;a < k; a++)
-                for (let b = 0;b < k; b++)
-                  cells.push([cx + (c * k + a) * C, cy + (r * k + b) * C]);
-      }
-      cx += 4 * k * C;
-    }
-    return { cells, w: cx - snap(x) - k * C, h: 5 * k * C };
-  }
+  const lettered = (s, size) => textCells(s, Math.max(1, Math.round(size * u / (5 * C))), C);
   function letters(s, x, y, size, tone, align, at, dur) {
-    const k = Math.max(1, Math.round(size * u / (5 * C)));
-    const probe = textCells(s, 0, 0, k);
-    const left = align === "center" ? x - probe.w / 2 : align === "right" ? x - probe.w : x;
-    const { cells } = textCells(s, left, y - probe.h / 2, k);
-    stitch(cells, FLOSS[tone], at, dur ?? 0.02 * cells.length / k + 0.2);
-    return probe.w;
+    const { cells, work, k, w, h } = lettered(s, size);
+    const left = snap(leftOf(x, w, align));
+    const top = snap(y - h / 2);
+    const placed = cells.map(([i, j, size]) => [left + i, top + j, size]);
+    stitch(placed, FLOSS[tone], at, dur ?? 0.02 * work / k + 0.2);
   }
   function discCells(cx, cy, r) {
     const cells = [];
@@ -4280,13 +4455,8 @@ function make13(ctx, t, m) {
       const cells = discCells(X(x), Y(y), r * u);
       stitch(cells, FLOSS[tone], at, dur);
       if (t >= at + dur) {
-        const ring = Array.from({ length: 13 }, (_, i) => {
-          const a = i / 12 * Math.PI * 2;
-          return [
-            X(x) + C / 2 + Math.cos(a) * (r * u + C * 0.6),
-            Y(y) + C / 2 + Math.sin(a) * (r * u + C * 0.6)
-          ];
-        });
+        const [c, R] = [C / 2, r * u + C * 0.6];
+        const ring = ellipse(X(x) + c, Y(y) + c, R, R, 12, 0);
         backstitch(ring, "#5A3A2A", at + dur, 0.15, 0.16);
       }
     },
@@ -4337,14 +4507,20 @@ function make13(ctx, t, m) {
       if (t < at)
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const w = letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
-      if (sub)
-        letters(sub, X(x), Y(y) + size * 0.8 * u, size * 0.3, "good", "center", at + 0.3, 0.4);
-      if (sub && t >= at + dur) {
-        const ring = Array.from({ length: 25 }, (_, i) => {
-          const a = i / 24 * Math.PI * 2;
-          return [X(x) + Math.cos(a) * (w / 2 + C * 3), Y(y) + Math.sin(a) * size * 0.75 * u];
-        });
+      letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
+      if (!sub)
+        return;
+      const [num, cap] = [lettered(value, size), lettered(sub, size * 0.3)];
+      let [rx, ry, low] = [num.w / 2 + C * 3, size * 0.75 * u, size * 0.8 * u];
+      if (!num.plain) {
+        ry = Math.max(ry, 1.5 * (Math.max(num.h / 2 - num.top, num.bottom - num.h / 2) + C));
+        rx = Math.max(rx, num.w / 2 / 0.745 + C);
+      }
+      if (!num.plain || !cap.plain)
+        low = Math.max(low, ry + 2 * C + cap.h / 2 - cap.top);
+      letters(sub, X(x), Y(y) + low, size * 0.3, "good", "center", at + 0.3, 0.4);
+      if (t >= at + dur) {
+        const ring = ellipse(X(x), Y(y), rx, ry, 24, 0);
         ctx.save();
         ctx.setLineDash([C * 1.2, C * 0.8]);
         backstitch(ring, FLOSS.bad, at + dur, 0.5, 0.2);
@@ -5413,7 +5589,7 @@ function make17(ctx, t, m) {
     ctx.restore();
   }
   function hand(s, x, y, size, color, align, at) {
-    const dur = 0.04 * s.length + 0.15;
+    const dur = 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -6017,11 +6193,18 @@ function make19(ctx, t, m) {
     const h = size * 0.75 * u;
     const k = h / 6;
     const adv = k * 5.4;
-    const text = graphemes(s.toUpperCase());
-    const w = text.length * adv - k * 1.4;
+    const f = 1.2 * u;
+    const text = pieces(s, GLYPH).map((r) => {
+      const font = !r.glyph && r.text.trim() ? inked(r.text, Math.round(h * 1.6 / f), 400) : null;
+      return { ...r, font };
+    });
+    const rows = text.flatMap((r) => r.font?.cells.map((c) => c[1] * f) ?? []);
+    const wide = (r) => r.font ? r.font.w * f + k * 1.4 - adv : 0;
+    const w = text.length * adv + text.reduce((sum, r) => sum + wide(r), 0) - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + k * 1.5;
+    const [over, under] = rows.reduce(([a, b], r) => [Math.max(a, -h - r), Math.max(b, r)], [0, 0]);
+    const base = y0 + h + under + k * 1.5;
     const pts = [[left, base]];
     const go = (p) => {
       const last = pts.at(-1);
@@ -6033,23 +6216,27 @@ function make19(ctx, t, m) {
         pts.push([p[0], base]);
       pts.push(p);
     };
-    for (const [i, ch] of text.entries()) {
-      const g0 = GLYPH[ch] ?? GLYPH[ch[0]];
-      const ox = left + i * adv;
-      if (!g0)
-        continue;
-      for (const [j, pair] of g0.split(" ").entries()) {
+    let extra = 0;
+    for (const [i, r] of text.entries()) {
+      const ox = left + i * adv + extra;
+      extra += wide(r);
+      for (const [j, pair] of (r.glyph?.split(" ") ?? []).entries()) {
         const p = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
         j ? pts.push(p) : go(p);
       }
+      for (const line of unbroken(r.font?.cells ?? []))
+        for (const [j, [cx, cy]] of line.entries()) {
+          const p = [ox + cx * f, y0 + h + cy * f];
+          j ? pts.push(p) : go(p);
+        }
     }
     go([left + w, base]);
-    return { pts, w, left, h, base };
+    return { pts, w, base, top: y0 - over, over, under };
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
     const g0 = glyphs(s, x, y, size, align);
-    etch(g0.pts, { at, dur: o.dur ?? 0.07 * s.length + 0.15, tone });
+    etch(g0.pts, { at, dur: o.dur ?? 0.07 * len(s) + 0.15, tone });
     return g0;
   }
   function screen() {
@@ -6124,7 +6311,7 @@ function make19(ctx, t, m) {
       if (size >= 80) {
         const pad = 14 * u;
         const bx = X(x) - gw.w / 2 - pad;
-        const by = Y(y) - gw.h / 2 - pad;
+        const by = gw.top - pad;
         const bh = gw.base + pad - by;
         etch([
           [bx, by],
@@ -6134,12 +6321,14 @@ function make19(ctx, t, m) {
           [bx, by]
         ], { at, dur: 0.5 });
       }
-      if (sub)
-        write(sub, x, y - size * 0.75 * u / H, {
-          at: at + 0.3,
-          size: size * 0.3,
-          align: "center"
-        });
+      if (!sub)
+        return;
+      const up = size * 0.75 * u + gw.over + glyphs(sub, x, y, size * 0.3).under;
+      write(sub, x, y - up / H, {
+        at: at + 0.3,
+        size: size * 0.3,
+        align: "center"
+      });
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 30) * u;
@@ -8331,7 +8520,7 @@ function make26(ctx, t, m) {
   }
   function painted(s, x, y, size, o) {
     const { at = 0, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.03 * s.length + 0.2;
+    const dur = o.dur ?? 0.03 * len(s) + 0.2;
     if (t < at)
       return 0;
     ctx.save();
@@ -9030,7 +9219,7 @@ function make28(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 30, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * graphemes(s).length + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -9458,7 +9647,7 @@ function make29(ctx, t, m) {
   }
   function letters(s, x, y, size, o = {}) {
     const { at = 0, tone = "accent", align = "left" } = o;
-    const dur = o.dur ?? 0.03 * s.length + 0.2;
+    const dur = o.dur ?? 0.03 * len(s) + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -11232,7 +11421,7 @@ function make35(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      script(s, X(x), Y(y), size, LIGHT[tone], align, at, o.dur ?? 0.04 * s.length + 0.15);
+      script(s, X(x), Y(y), size, LIGHT[tone], align, at, o.dur ?? 0.04 * len(s) + 0.15);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;
@@ -11559,7 +11748,7 @@ function make36(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 22, tone = "ink", align = "center" } = o;
-      const w = s.length * size * 0.9 * u;
+      const w = len(s) * size * 0.9 * u;
       peeled(X(x) - w / 2, Y(y) - size * u, w, size * 2 * u, at, 0.3, () => caps(s, X(x), Y(y), size, COL[tone], align));
     },
     node(x, y, r, o = {}) {
@@ -12888,7 +13077,7 @@ function make40(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      write(s, X(x), Y(y), size, COL2[tone], at, o.dur ?? 0.04 * s.length + 0.3, align);
+      write(s, X(x), Y(y), size, COL2[tone], at, o.dur ?? 0.04 * len(s) + 0.3, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5, tone = "ink" } = o;
@@ -13534,7 +13723,7 @@ function make42(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
-      const p = progress(t, at, o.dur ?? 0.04 * s.length + 0.1);
+      const p = progress(t, at, o.dur ?? 0.04 * len(s) + 0.1);
       const fill = tone === "good" ? "#2C4C94" : tone === "accent" || tone === "bad" || tone === "ink" ? "#7E1F1A" : "#4A4238";
       ctx.font = `700 ${Math.round(size * u)}px ${SERIF7}`;
       const w = ctx.measureText(s).width + S * 3.5;
@@ -14206,7 +14395,7 @@ function make44(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.1;
+    const dur = o.dur ?? 0.04 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -14237,7 +14426,7 @@ function make44(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.1);
       ink(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.72 * u], -0.01, 12), {
         at: done,
         dur: 0.25,
@@ -15753,11 +15942,11 @@ function make49(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.035, y = 0.08, size = 44, at = 0, dur, align = "left" } = o;
-      write(s.toUpperCase(), X(x), Y(y), size, "ink", at, dur ?? 0.05 * s.length + 0.2, align);
+      write(s.toUpperCase(), X(x), Y(y), size, "ink", at, dur ?? 0.05 * len(s) + 0.2, align);
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 26, tone = "ink", align = "center" } = o;
-      write(s.toUpperCase(), X(x), Y(y), size, tone, at, o.dur ?? 0.03 * s.length + 0.15, align);
+      write(s.toUpperCase(), X(x), Y(y), size, tone, at, o.dur ?? 0.03 * len(s) + 0.15, align);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.3, tone = "ink" } = o;
@@ -16640,7 +16829,7 @@ function make52(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      typeset(s, X(x), Y(y), `italic 400 ${Math.round(size * u)}px ${SERIF10}`, COLOR[tone], align, progress(t, at, o.dur ?? 0.035 * s.length + 0.1));
+      typeset(s, X(x), Y(y), `italic 400 ${Math.round(size * u)}px ${SERIF10}`, COLOR[tone], align, progress(t, at, o.dur ?? 0.035 * graphemes(s).length + 0.1));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "ink" } = o;
@@ -19450,7 +19639,7 @@ function make61(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -19478,7 +19667,7 @@ function make61(ctx, t, m) {
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w)
         return;
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       const left = leftOf(X(x), w, o.align ?? "left");
       pencil(curve([left - 10 * u, Y(y) + size * 0.75 * u], [left + w + 14 * u, Y(y) + size * 0.7 * u], -0.01, 12), {
         at: done,
@@ -20877,13 +21066,13 @@ function make65(ctx, t, m) {
         ctx.restore();
       }
       ctx.restore();
-      const wd = o.dur ?? 0.05 * s.length + 0.2;
+      const wd = o.dur ?? 0.05 * len(s) + 0.2;
       pen(s.toUpperCase(), left + 30 * u, cy - h * 0.05, size, PEN.ink, "left", progress(t, at + 0.2, wd));
       stroke(curve([left + 30 * u, cy + h * 0.28], [left + 30 * u + tw, cy + h * 0.26], -0.03, 12), at + 0.2 + wd, 0.3, PEN.bad, 3);
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 32, tone = "ink", align = "center" } = o;
-      pen(s, X(x), Y(y), size, INK18[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      pen(s, X(x), Y(y), size, INK18[tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, tone = "accent" } = o;
@@ -21127,7 +21316,7 @@ function make66(ctx, t, m) {
   }
   function burn(s, x, y, size, at, o = {}) {
     const { align = "left", color = BURN } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.2;
+    const dur = o.dur ?? 0.04 * graphemes(s).length + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0)
       return 0;
@@ -21575,7 +21764,7 @@ function make67(ctx, t, m) {
   }
   function write(s, x, y, size, o = {}) {
     const { at = 0, tone = "ink", align = "left", italic = true } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.2;
+    const dur = o.dur ?? 0.04 * len(s) + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -21642,7 +21831,7 @@ function make67(ctx, t, m) {
     },
     title(s, o = {}) {
       const { x = 0.04, y = 0.09, size = 64, at = 0, tone = "ink", align = "left" } = o;
-      const dur = o.dur ?? 0.04 * s.length + 0.2;
+      const dur = o.dur ?? 0.04 * len(s) + 0.2;
       const r = write(s, X(x), Y(y), size, { at, dur, tone, align });
       if (r)
         seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
@@ -26113,7 +26302,7 @@ function make81(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      letter(s, X(x), Y(y), size, tone === "good" ? "#24602B" : PAINT3[tone === "accent" ? "ink" : tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      letter(s, X(x), Y(y), size, tone === "good" ? "#24602B" : PAINT3[tone === "accent" ? "ink" : tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5, tone = "accent" } = o;
@@ -26293,7 +26482,7 @@ function make82(ctx, t, m) {
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0)
       return;
@@ -26365,7 +26554,7 @@ function make82(ctx, t, m) {
     title(s, o = {}) {
       const { x = 0.04, y = 0.1, size = 64, at = 0 } = o;
       write(s.toUpperCase(), x, y, { ...o, size, at, align: o.align ?? "left" });
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       ctx.save();
       ctx.font = `700 ${Math.round(size * u)}px ${HAND10}`;
       const w = ctx.measureText(s.toUpperCase()).width / W;
@@ -27272,7 +27461,7 @@ function make85(ctx, t, m) {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      scrawl(s, X(x), Y(y), size, PENCIL2[tone], align, progress(t, at, o.dur ?? 0.04 * s.length + 0.15));
+      scrawl(s, X(x), Y(y), size, PENCIL2[tone], align, progress(t, at, o.dur ?? 0.04 * len(s) + 0.15));
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.5 } = o;
@@ -29003,6 +29192,7 @@ function style(id, ctx, t, m) {
 }
 export {
   roles_default as ROLES,
+  RTL,
   STYLES,
   along,
   alpha,
@@ -29010,6 +29200,7 @@ export {
   clamp,
   counting,
   curve,
+  direction,
   easeIn,
   ellipse,
   expo,
@@ -29019,6 +29210,7 @@ export {
   graphemes,
   hash,
   leftOf,
+  len,
   lerp,
   progress,
   roughen,

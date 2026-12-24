@@ -1,8 +1,7 @@
-// Linocut relief print: a dense black block on cream rice paper, everything
-// cut out of it as tapering white gouge strokes, a red reduction layer for
-// the idea and the correction, salty uneven ink, and the printer's pencil
-// edition number in the margin. Each element is pulled as a proof: it peels
-// on diagonally, and numbers are re-cut on twos.
+// Linocut relief print: a dense black block on cream rice paper, everything cut out of it as
+// tapering white gouge strokes, a red reduction layer for the idea and the correction, salty uneven
+// ink, and the printer's pencil edition number in the margin. Each element is pulled as a proof: it
+// peels on diagonally, and numbers are re-cut on twos.
 import {
   along,
   clamp,
@@ -13,6 +12,7 @@ import {
   hash,
   type Look,
   leftOf,
+  len,
   type Pt,
   roughen,
   type Style,
@@ -221,7 +221,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 22, tone = "ink", align = "center" } = o;
-      const w = s.length * size * 0.9 * u;
+      const w = len(s) * size * 0.9 * u;
       peeled(X(x) - w / 2, Y(y) - size * u, w, size * 2 * u, at, 0.3, () =>
         caps(s, X(x), Y(y), size, COL[tone], align),
       );

@@ -9,10 +9,9 @@ assignees: ""
 <!--
 Before filing: does this conflict with docs/PHILOSOPHY.md §3 (always free,
 open to everyone, local-first, no exceptions)? If it adds a paywall, usage
-cap, telemetry default, required account, or a cloud dependency for core
-dictation, it won't be accepted regardless of how good the idea is
-otherwise — see CONTRIBUTING.md §4 for why it's worth checking before
-writing this up.
+cap, telemetry default, required account, or a cloud dependency, it won't be
+accepted regardless of how good the idea is otherwise — see CONTRIBUTING.md §4
+for why it's worth checking before writing this up.
 -->
 
 ## What's the problem this solves?
@@ -28,5 +27,5 @@ writing this up.
 - [ ] A new model or backend (see `docs/MODELS.md`)
 - [ ] Package boundaries or the stack itself (see `docs/ARCHITECTURE.md §2`–§3)
 
-If any are checked, please open a discussion before a PR — see
-`CONTRIBUTING.md §4`.
+If any are checked, please settle it in this issue before you open
+a PR (see `CONTRIBUTING.md §4`).

@@ -1,6 +1,5 @@
-// Brush and ink on rice paper: soft grey washes, single loaded strokes that
-// thin and break into bristle tracks as the brush runs dry, open circles for
-// things, serif writing that soaks in, and a red seal for emphasis.
+// Brush and ink on rice paper: soft grey washes, single strokes that break into bristle tracks as
+// the brush runs dry, open circles for things, serif writing that soaks in, a red seal for emphasis.
 import {
   type Align,
   along,
@@ -12,6 +11,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -190,7 +190,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: { at?: number; dur?: number; tone?: Tone; align?: Align; italic?: boolean } = {},
   ) {
     const { at = 0, tone = "ink", align = "left", italic = true } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.2;
+    const dur = o.dur ?? 0.04 * len(s) + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0) return;
     ctx.save();
@@ -260,7 +260,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     title(s, o = {}) {
       const { x = 0.04, y = 0.09, size = 64, at = 0, tone = "ink", align = "left" } = o;
-      const dur = o.dur ?? 0.04 * s.length + 0.2;
+      const dur = o.dur ?? 0.04 * len(s) + 0.2;
       const r = write(s, X(x), Y(y), size, { at, dur, tone, align });
       if (r) seal(r.left + r.w + size * 0.5 * u, Y(y) - size * 0.1 * u, size * 0.42 * u, at + dur);
     },

@@ -97,7 +97,9 @@ describe.skipIf(!Bun.which("ffmpeg"))("ranges through ffmpeg (needs ffmpeg)", ()
       const words = await clipWords(long, clips, () => {});
       expect(words[0]?.length).toBeGreaterThan(3);
       const probes = spawned.filter((c) => c.startsWith("ffprobe"));
-      expect(probes).toHaveLength(1);
+      // For what it is, and for where its sound starts (#879): neither again for each stretch.
+      expect(probes.length).toBeGreaterThan(0);
+      expect(new Set(probes).size).toBe(probes.length);
       const decodes = spawned.filter((c) => c.startsWith("ffmpeg"));
       expect(decodes.length).toBeGreaterThan(0);
       for (const d of decodes) expect(d).toMatch(/-to \d/);

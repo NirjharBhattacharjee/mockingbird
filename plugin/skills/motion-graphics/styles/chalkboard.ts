@@ -10,6 +10,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -131,7 +132,7 @@ function make(ctx: any, t: number, m: any): Look {
   /** Chalk lettering revealed left to right behind the stick. */
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
     const { at = 0, size = 40, tone = "ink", align = "left" } = o;
-    const dur = o.dur ?? 0.05 * s.length + 0.1;
+    const dur = o.dur ?? 0.05 * len(s) + 0.1;
     const p = progress(t, at, dur);
     if (p <= 0) return 0;
     ctx.save();
@@ -190,7 +191,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.05, y = 0.11, size = 74, at = 0 } = o;
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" }) || 0;
       if (!w) return;
-      const done = at + (o.dur ?? 0.05 * s.length + 0.1);
+      const done = at + (o.dur ?? 0.05 * len(s) + 0.1);
       line(curve([X(x), Y(y) + size * 0.75 * u], [X(x) + w, Y(y) + size * 0.7 * u], -0.02, 16), {
         at: done,
         dur: 0.35,

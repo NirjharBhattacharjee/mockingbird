@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,10 @@ import {
   stripNonSpeech,
   WhisperServerEngine,
 } from "../src/index.ts";
+
+// Most of these start programs, which on a busy Mac can take over Bun's 5 s (#1119). The ones
+// about promptness check their own time.
+setDefaultTimeout(30_000);
 
 describe("parseVerboseJson", () => {
   test("keeps the language Whisper names when it was asked to detect one", () => {
@@ -239,12 +243,16 @@ describe.skipIf(process.platform === "win32")("startWhisperServer flags", () => 
     writeFileSync(
       binary,
       `#!/bin/sh
+[ "$1" = warm ] && exit
 if [ "$1" = "--help" ]; then ${onHelp}; exit 0; fi
 echo "$@" > "${args}"
 exit 3
 `,
     );
     chmodSync(binary, 0o755);
+    // Run once: a Mac checks a new script before its first run, which can take over a second
+    // on a busy one and isn't the time these tests are about (#1119). A rewrite isn't checked again.
+    Bun.spawnSync([binary, "warm"]);
     return { binary, args: () => readFileSync(args, "utf8") };
   }
 
@@ -275,7 +283,7 @@ exit 3
     const server = fakeServer('sleep 10; echo "  -nlp, --no-language-probabilities"');
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
     expect(server.args()).not.toContain("-nlp");
   });
 
@@ -283,7 +291,7 @@ exit 3
     const server = fakeServer("trap '' TERM; sleep 10");
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
   });
 
   test("a --help that closes its output but keeps running isn't left behind", async () => {
@@ -301,7 +309,9 @@ exit 3
     // Only a --help that finishes is trusted: a partial one falls back to no
     // extra flags, same as one that printed nothing.
     const server = fakeServer('echo "  -nlp, --no-language-probabilities"; sleep 10');
+    const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
+    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
     expect(server.args()).not.toContain("-nlp");
   });
 
@@ -364,7 +374,7 @@ exit 3
       const started = performance.now();
       try {
         await expect(start(binary)).rejects.toThrow(said);
-        expect(performance.now() - started).toBeLessThan(3_000);
+        expect(performance.now() - started).toBeLessThan(6_000); // waiting would take 12 s
       } finally {
         const pid = Number(readFileSync(`${binary}.pid`, "utf8"));
         if (pid > 0) Bun.spawnSync(["kill", "-9", String(pid)]);

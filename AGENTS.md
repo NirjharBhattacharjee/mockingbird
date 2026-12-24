@@ -16,7 +16,7 @@
 ## Workflow
 
 1. **Isolate — `/new-feature`.** Every new feature starts in a fresh Git
-   worktree branched from `origin/main`. Never build on `main`. Worktrees
+   worktree branched from `origin/staging`. Never build on `main`. Worktrees
    live in `.worktrees/` (already gitignored), branch prefix `agent/`.
 2. **Build — `/code-structure`.** Maps onto this repo's existing split
    ([ARCHITECTURE.md §10](./docs/ARCHITECTURE.md#10-repository-layout)):
@@ -167,7 +167,7 @@ This repo tightens them in these ways:
    from a render).
 4. Commit with a clear message, signed off (`git commit -s`, the `dco` CI
    job checks it; run the message through `/unslop`). If this PR is next
-   to merge, rebase onto latest `origin/main` and rerun the checks.
+   to merge, rebase onto latest `origin/staging` and rerun the checks.
 5. Push (`git push -u origin <branch>`; after a rebase of an
    already-pushed branch, `--force-with-lease`).
 6. Open the PR — body explains what changed, how it was tested, before/after

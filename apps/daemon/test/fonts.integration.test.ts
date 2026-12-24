@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { drawCaptions } from "@mockingbird/captions";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces, userFonts } from "../src/install/fonts.ts";
+import { pullFile } from "../src/install/download.ts";
+import { FONT_FILES, fontFaces, userFonts } from "../src/install/fonts.ts";
 
 /**
  * Bengali and CJK drawn with the fonts mockingbird ships (#156). A glyph a
@@ -29,6 +30,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shipped fonts (integratio
     expect(fonts.map((f) => f.family)).toContain("Noto Sans Bengali");
     expect(fonts.map((f) => f.family)).toContain("Noto Sans SC");
   });
+
+  // CI takes the fonts from its cache (#1111), so one is downloaded here, to
+  // notice a pin that no longer matches what the address serves.
+  test("a pinned font still downloads and matches its checksum", async () => {
+    const font = FONT_FILES.find((f) => f.name === "Anton");
+    const dir = mkdtempSync(join(tmpdir(), "fonts-real-"));
+    try {
+      await pullFile(font as (typeof FONT_FILES)[number], dir);
+    } catch (error) {
+      // A 404 or other bytes is the pin's fault. A busy day (429, 5xx) or no network isn't.
+      const { message } = error as Error;
+      if (/HTTP 4(?!08|29)\d\d|expected checksum/.test(message)) throw error;
+      console.warn(`Skipped, the pin wasn't checked: ${message}`);
+    }
+  }, 180_000);
 
   // With the shipped fonts and without, the same text: if they match, the
   // shipped font wasn't used. Where the system has no font for the script
@@ -201,4 +217,56 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shipped fonts (integratio
     expect(warned).toEqual([]);
     keep(out, "styles.mp4");
   }, 300_000);
+
+  // Chrome starts a font only once the one before it in the list has turned out to lack a
+  // letter, so a page drawn again once kept a system font for its first frames (#1060).
+  test("a page's first frame has the fonts of all its text, an emoji's too", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fonts-cold-"));
+    const first = async (name: string, script: string) => {
+      const page = join(dir, `${name}.html`);
+      const out = join(dir, `${name}.mov`);
+      writeFileSync(
+        page,
+        `<!doctype html><meta charset="utf-8"><body style="margin:0"><canvas id="c" width="640" height="200"></canvas><script>
+           const x = document.getElementById("c").getContext("2d");
+           const write = (font, text) => {
+             x.clearRect(0, 0, 640, 200);
+             x.font = "80px " + font;
+             x.fillText(text, 20, 120);
+           };
+           ${script}
+         </script></body>`,
+      );
+      const size = { width: 640, height: 200, fps: 10, duration: 0.1, alpha: true };
+      await renderHtml(page, { chrome: chrome as string, out, ...size, fonts });
+      const args = ["-v", "error", "-i", out, "-f", "framemd5", "-"];
+      return Bun.spawnSync(["ffmpeg", ...args])
+        .stdout.toString()
+        .split("\n")
+        .filter((l) => l && !l.startsWith("#"));
+    };
+    const warm = "for (const f of document.fonts) void f.load();";
+    for (const [name, families, text] of [
+      ["emoji", 'Inter, "Noto Color Emoji", sans-serif', "Hi 🎉"],
+      [
+        "fourth",
+        'Inter, "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Color Emoji", sans-serif',
+        "ভাষা भाषा 🎉",
+      ],
+    ] as const) {
+      const draw = `mockingbird.draw = () => write(${JSON.stringify(families)}, ${JSON.stringify(text)});`;
+      const cold = await first(name, draw);
+      expect(cold).toHaveLength(1);
+      expect(cold).toEqual(await first(`${name}-warm`, warm + draw));
+    }
+    // A page that starts a font of its own on every draw still ends.
+    const endless = `let n = 0;
+      mockingbird.draw = () => {
+        const f = new FontFace("F" + n++, "url(" + ${JSON.stringify(JSON.stringify(fonts[0]?.url))} + ")");
+        document.fonts.add(f);
+        void f.load();
+        if (n > 200) throw new Error("drawn without end");
+      };`;
+    expect(await first("endless", endless)).toHaveLength(1);
+  }, 60_000);
 });

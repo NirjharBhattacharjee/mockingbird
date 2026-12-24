@@ -144,7 +144,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: { align?: string; color?: string; dur?: number } = {},
   ) {
     const { align = "left", color = BURN } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.2;
+    const dur = o.dur ?? 0.04 * graphemes(s).length + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0) return 0;
     ctx.save();

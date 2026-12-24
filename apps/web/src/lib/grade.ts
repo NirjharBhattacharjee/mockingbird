@@ -10,6 +10,7 @@ import {
   type Matched,
 } from "@mockingbird/wire";
 import { decimal } from "./hand";
+import { upload } from "./transport";
 
 /**
  * The colour tab's plain helpers: what a grade differs from the identity in,
@@ -294,13 +295,8 @@ export const colour = {
   },
   /** Sends `file` to the engine and has it kept with the project's references. */
   async reference(thread: string, file: File): Promise<ColourReference> {
-    const up = await ask<{ path: string }>(`/api/uploads?name=${encodeURIComponent(file.name)}`, {
-      method: "POST",
-      // The server takes a file only as plain bytes, whatever kind of file it is.
-      headers: { "content-type": "application/octet-stream" },
-      body: file,
-    });
-    return await post(`/api/threads/${encodeURIComponent(thread)}/colour/reference`, up);
+    const path = await upload(file);
+    return await post(`/api/threads/${encodeURIComponent(thread)}/colour/reference`, { path });
   },
   async match(thread: string, a: MatchAsk): Promise<Matched> {
     return await post(`/api/threads/${encodeURIComponent(thread)}/colour/match`, a);

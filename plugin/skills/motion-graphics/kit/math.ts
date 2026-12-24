@@ -40,6 +40,14 @@ export function presence(t: number, a: number, b = Infinity, fadeIn = 0.45, fade
 export const graphemes = (text: string) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 const SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+/** A letter of a script written from right to left: Arabic, Hebrew and the like. */
+export const RTL =
+  /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
+/** Which way a line of `text` runs: its first letter says, as in a browser's `dir="auto"`. */
+export const direction = (text: string) =>
+  RTL.test(/\p{L}/u.exec(text)?.[0] ?? "") ? "rtl" : "ltr";
+
 /** "#RRGGBB" or "#RGB" with an alpha, as rgba(). */
 export function alpha(hex: string, a: number) {
   if (!hex.startsWith("#")) return hex;

@@ -57,6 +57,9 @@ export const refreshes = (item: Item) =>
 /** How long to wait before the next fetch so there's at most one every `gap` ms. */
 export const wait = (last: number, now: number, gap = 1000) => Math.max(0, last + gap - now);
 
+/** When to ask again by itself for what git took too long to read: the server's rest after that is 30 s (#1092). */
+export const AGAIN_MS = 31_000;
+
 /** Something the user chose (a render, a video), and the newest render when they chose it. */
 export type Choice = { name: string; newest?: string };
 

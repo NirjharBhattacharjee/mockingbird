@@ -1,5 +1,6 @@
 import type { ColourInfo, Grade, Matched } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { unlessFolder } from "@/lib/library";
 import { changed, colour, noPicture, stills } from "./grade";
 
 /**
@@ -217,11 +218,11 @@ export function useColour(thread: string, video: string, clip: string) {
   }, [load]);
 
   /** Sends `file` to be kept with the project and picks it. */
-  const drop = async (file: File) => {
+  const drop = async (file: File, folders: string[] = []) => {
     setBusy("drop");
     setError(undefined);
     try {
-      const r = await colour.reference(thread, file);
+      const r = await unlessFolder(file, folders, () => colour.reference(thread, file));
       await load();
       if (alive.current) setPicked(r.path);
     } catch (e) {

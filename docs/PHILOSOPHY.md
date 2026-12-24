@@ -195,8 +195,6 @@ repository, this section is a direct instruction, not background reading:
 - [MODELS.md](./MODELS.md) — why every model in this system runs on-device,
   at zero cost, with no account required.
 
-A `CODE_OF_CONDUCT.md` and `CONTRIBUTING.md` at the repo root would give
-[§4](#4-for-contributors) real teeth (reporting process, review norms,
-first-issue labeling) — not yet written, tracked here as a gap the same way
-[ARCHITECTURE.md §16](./ARCHITECTURE.md#16-known-gaps)
-tracks open technical decisions.
+There's no `CODE_OF_CONDUCT.md` yet;
+[CONTRIBUTING.md §2](../CONTRIBUTING.md#2-code-of-conduct) has the standard
+everyone here is held to.

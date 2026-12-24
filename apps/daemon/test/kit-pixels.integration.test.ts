@@ -137,11 +137,10 @@ mockingbird.draw = async (t) => {
       ["emoji", "👍🏽 👩‍👩‍👧"],
     ]) {
       const plain = `ctx.font = k.font(150, 900); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText("${text}", k.W / 2, k.H / 2);`;
-      const [, whole, typed] = (await frames(name as string, [
-        plain, // The first frame that asks for a font can be drawn before it's there.
+      const [whole, typed] = (await frames(name as string, [
         plain,
         `k.kinetic({ text: "${text}", at: -9, size: 150, color: "#fff", mode: "glitch" });`,
-      ])) as [Uint8Array, Uint8Array, Uint8Array];
+      ])) as [Uint8Array, Uint8Array];
       const ink = whole.filter((v) => v > 128).length;
       const off = whole.filter((v, i) => Math.abs(v - (typed[i] as number)) > 128).length;
       expect(ink).toBeGreaterThan(500);
@@ -151,5 +150,70 @@ mockingbird.draw = async (t) => {
         off: "a little",
       });
     }
+  }, 60_000);
+
+  // Drawn letter by letter, Arabic's don't join, and the words come out back to front (#1061).
+  test.each([
+    ["Arabic", "قمر جميل فوق النهر"],
+    ["Persian", "پرنده‌ای کنار گل"],
+    ["Urdu", "ٹھنڈی ہوا چلتی ہے"],
+    ["Hebrew", "ירח, מעל הנהר!"],
+    ["Arabic with Latin and digits", "قمر Luna 7 و 2026 نجمة!"],
+    ["Latin with Arabic", "Luna قمر 2026 جميل ok"],
+  ])(
+    "%s has the letters and order of one fillText in every kind of type",
+    async (name, text) => {
+      const line = JSON.stringify(text);
+      // Which way the line runs is its first letter's, as with dir="auto".
+      const way = name.startsWith("Latin") ? "ltr" : "rtl";
+      const plain = (font: string) =>
+        `ctx.font = ${font}; ctx.direction = "${way}"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(${line}, (k.W - ctx.measureText(${line}).width) / 2, k.H / 2);`;
+      const mono = "k.font(150, 500, k.theme.mono)";
+      const [big, ...kinetic] = await frames(`${name}-kinetic`, [
+        plain("k.font(150, 900)"),
+        ...["scatter", "type", "glitch"].map(
+          (mode) =>
+            `k.kinetic({ text: ${line}, at: -30.05, size: 150, color: "#fff", mode: "${mode}" });`,
+        ),
+      ]);
+      const [small, kicker] = await frames(`${name}-kicker`, [
+        plain("k.font(150, 600, k.theme.mono)").replaceAll(line, `${line}.toUpperCase()`),
+        `k.kicker({ text: ${line}, at: -9, y: k.H / 2, size: 150, color: "#fff" });`,
+      ]);
+      const [typed, typewriter] = await frames(`${name}-typed`, [
+        plain(mono),
+        // Its cursor is off at this moment.
+        `ctx.font = ${mono}; const x = (k.W - ctx.measureText(${line}).width) / 2;
+       kit(ctx, 9.6, k.m, THEMES.night).typewriter({ text: ${line}, at: 0, x, y: k.H / 2, size: 150, color: "#fff" });`,
+      ]);
+      for (const [kind, whole, got] of [
+        ["scatter", big, kinetic[0]],
+        ["type", big, kinetic[1]],
+        ["glitch", big, kinetic[2]],
+        ["kicker", small, kicker],
+        ["typewriter", typed, typewriter],
+      ] as [string, Uint8Array, Uint8Array][]) {
+        const ink = whole.filter((v) => v > 128).length;
+        const off = whole.filter((v, i) => Math.abs(v - (got[i] as number)) > 128).length;
+        expect(ink).toBeGreaterThan(500);
+        expect({ kind, off: off / ink < 0.02 ? "a little" : off / ink }).toEqual({
+          kind,
+          off: "a little",
+        });
+      }
+    },
+    60_000,
+  );
+
+  test("Arabic comes on a word at a time, from the right", async () => {
+    const at = (t: number) =>
+      `kit(ctx, ${t}, k.m, THEMES.night).kicker({ text: "قمر جميل فوق النهر", at: 0, y: k.H / 2, size: 90, color: "#fff" });`;
+    // The line at 0.05, 0.14, 0.22 and 5 s: one more of its four words each time.
+    const seen = (await frames("words", [0.05, 0.14, 0.22, 5].map(at))) as Uint8Array[];
+    const left = seen.map((f) =>
+      f.reduce((min, v, i) => (v > 100 ? Math.min(min, i % W) : min), W),
+    );
+    expect(left).toEqual([...left].sort((a, b) => b - a));
+    expect(new Set(left).size).toBe(4);
   }, 60_000);
 });
