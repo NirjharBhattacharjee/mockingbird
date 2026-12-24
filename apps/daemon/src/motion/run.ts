@@ -1,8 +1,11 @@
-import { readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownGroup } from "@mockingbird/audio/children";
 import { parseSrt } from "@mockingbird/captions";
-import { spawn } from "@mockingbird/motion/children";
+import { callSignal, spawn } from "@mockingbird/motion/children";
 import { noNetwork } from "@mockingbird/motion/sandbox";
+import { removeDir } from "@mockingbird/versions";
 import { clock } from "../clock.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { probe } from "../inspect/probe.ts";
@@ -38,17 +41,48 @@ export async function sandboxed(
   onFrame?: (done: number, count: number) => void,
 ): Promise<string> {
   const given = JSON.stringify(onFrame ? { ...options, reportFrames: true } : options);
-  const proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, given], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [said, why, code] = await Promise.all([
-    onFrame ? frameLines(proc.stdout, onFrame) : new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0) throw new Error(why.trim() || `${what} stopped (exit ${code})`);
-  return said;
+  // The runner's temp folder, Chrome's profile with it, is removed from here: a cancel
+  // kills the runner before it can clean up (#940).
+  const temp = mkdtempSync(join(tmpdir(), "mockingbird-motion-"));
+  let proc: ReturnType<typeof spawn> | undefined;
+  try {
+    proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, given], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp },
+    });
+    const [said, why, code] = await Promise.all([
+      onFrame
+        ? frameLines(proc.stdout as ReadableStream<Uint8Array>, onFrame)
+        : new Response(proc.stdout as ReadableStream).text(),
+      new Response(proc.stderr as ReadableStream).text(),
+      proc.exited,
+    ]);
+    if (code !== 0) throw new Error(why.trim() || `${what} stopped (exit ${code})`);
+    return said;
+  } finally {
+    // Still running only if reading it failed.
+    proc?.kill("SIGKILL");
+    await proc?.exited;
+    if (proc && ownGroup(callSignal())) await emptyGroup(proc.pid);
+    // A temp folder left behind mustn't fail the draw.
+    await removeDir(temp, undefined, undefined, true).catch(() => {});
+  }
+}
+
+/**
+ * Ends what's left in the runner's process group and waits until it's empty: its Chrome can
+ * outlive a cancelled runner and still use the profile (#940). Gives up after five seconds, so
+ * a process that won't die never holds the call. On Windows `spawn` has already ended the tree.
+ */
+async function emptyGroup(pid: number): Promise<void> {
+  for (const end = Date.now() + 5000; Date.now() < end; await Bun.sleep(20)) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      return;
+    }
+  }
 }
 
 /** Chrome's path, or the error that says how to get it. */
