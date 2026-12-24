@@ -10,9 +10,8 @@ videos, 5 to 12 minutes each, from one faceless AI-tutorial channel. Only the
 mechanics below came out of that study. None of the channel's footage, music,
 graphics or branding is used.
 
-Run **long-form** for the cut itself, and **look** first as always: offer
-this as one of the three vibes, show the board, and wait for a yes. It also
-fits over a talking head cut with **talking-tutorial** when the speaker never
+Run **long-form** for the cut itself. If the user hasn't said what feel they
+want, this style is one to offer them. It also fits over a talking head cut with **talking-tutorial** when the speaker never
 shows a screen: the scenes give the picture something to change to.
 
 ## The numbers

@@ -201,15 +201,15 @@ there. On Linux and Windows, WebGL is drawn in software.
 
 ## Looks
 
-A look is a style written for one video (#262), so graphics aren't the same
-from one video to the next. The agent reads the transcript, settles a mood
-with the user and writes a module like the ones in
+A look is a style written for one video (#262), for when its graphics should
+belong together. The agent settles a mood with the user and writes a module like the ones in
 `plugin/skills/motion-graphics/styles/`: a default export
 `{ id, name, category, make(ctx, t, m) }` whose `make` returns the ten
 pieces every style draws (surface, title, label, node, box, link, store,
 stat, mark, finish) and anything else the look adds. The module can
 import from `"STYLES"` (every style and the helpers in `styles/look.ts`) and
-from `"KIT"`. The steps are in `guide("look")`: the agent makes three deliberately different looks for each video (safe, bold, strange), each following two constraint cards drawn from the transcript and avoiding a list of default clichés, and the user picks one to refine (#268).
+from `"KIT"`. `guide("look")` covers making one. It sets no
+number of looks and forbids none (#966).
 
 `look(file, page, path, duration, board, size, out)` builds the module with Bun into
 `<name>.look.js` beside it, with what it imports bundled in. A mistake comes back as

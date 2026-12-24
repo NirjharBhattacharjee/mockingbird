@@ -87,9 +87,8 @@ watercolour, neon sign, pixel art, a CRT terminal, risograph, stained
 glass and the rest. `STYLES` lists them by id, each with a name and a
 family.
 
-These are references. For a real edit, the **look** playbook (`guide("look")`)
-has you invent a look for the video from them and get the user's approval
-first. Use a named style as it is only when the user asks for it.
+Use one as it is, or as a reference for a look of the video's own: **look**
+(`guide("look")`) covers writing one.
 
 Every style draws the same pieces, so a scene written once renders in any
 of them:
@@ -220,9 +219,9 @@ reads it, and a plain label can work better than a card.
   is left.
 - **One accent, one display face, one serif.** The serif italic is for the
   turn of phrase ("you will *not* learn"), not decoration.
-- **A sound on every beat, nothing in between.** Music under explanation
-  lowers recall (Mayer's coherence principle, [RESEARCH.md](../../docs/RESEARCH.md));
-  effects on the beats are what make motion feel heavy.
+- **Sound where it does a job.** An effect can make a hit feel heavy. Music or
+  effects under an explanation lower recall (Mayer's coherence principle,
+  [RESEARCH.md](../../docs/RESEARCH.md)).
 - **Keep the apps' furniture clear** in a short: text between about 12%
   and 80% of the height and off the right-hand strip.
 - **Restraint still wins.** One callout at a time, two or three a short.

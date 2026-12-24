@@ -37,15 +37,15 @@ test("a playbook comes with its folder, without its front matter", () => {
 
 test("a section is only that heading's part of the playbook (#356)", () => {
   const whole = guide("look");
-  const part = guide("look", PLUGIN, "settle the MOOD");
+  const part = guide("look", PLUGIN, "find the MOOD");
   expect(part).toStartWith("Playbook: look. Its folder,");
-  expect(part).toContain("## 2. Settle the mood with the user");
+  expect(part).toContain("## Find the mood");
   // It stops at the next heading at its level, and takes its subheadings with it.
-  expect(part).not.toContain("## 3. Invent three looks");
-  expect(guide("look", PLUGIN, "Invent three")).toContain("### Never");
+  expect(part).not.toContain("## What models fall into");
+  expect(guide("motion-graphics", PLUGIN, "Writing your own")).toContain("### Place highlights");
   expect(part.length).toBeLessThan(whole.length / 4);
   expect(() => guide("look", PLUGIN, "nothing like this")).toThrow(
-    'No section "nothing like this" in look. Headings: # Look; ## 1. Read the video;',
+    'No section "nothing like this" in look. Headings: # Look; ## Find the mood;',
   );
 });
 
@@ -128,12 +128,14 @@ test("MCP clients can discover and read the product-demo playbook without media 
       jsonrpc: "2.0",
       id: 4,
       method: "tools/call",
-      params: { name: "guide", arguments: { topic: "look", section: "Never" } },
+      params: { name: "guide", arguments: { topic: "look", section: "models fall" } },
     },
     tools,
   );
   expect(part).toMatchObject({
-    result: { content: [{ type: "text", text: expect.stringContaining("### Never") }] },
+    result: {
+      content: [{ type: "text", text: expect.stringContaining("## What models fall into") }],
+    },
   });
   const whole = await handle(
     {
@@ -160,4 +162,14 @@ test("what every client is told on connect stays short, and gives no order of wo
   const named = [...INSTRUCTIONS.matchAll(/"([a-z-]+)"/g)].map((m) => m[1] as string);
   expect(named.filter((t) => !topics.includes(t))).toEqual([]);
   expect(named.length).toBeGreaterThan(0);
+});
+
+test("the look page is short, and sets no cards, bans or number of looks (#966)", () => {
+  const text = guide("look");
+  expect(text.split(/\s+/).length).toBeLessThan(1200);
+  expect(text).not.toMatch(/constraint card|mod 24|### Never|three looks|every user/i);
+  // One title needs neither a vibe question nor a board, wherever an agent starts.
+  expect(text).toContain("One title, or a style the user named, doesn't need one.");
+  for (const { topic } of playbooks())
+    expect(`${topic}: ${guide(topic)}`).not.toMatch(/three vibes|\*\*look\*\*\s+first/);
 });
