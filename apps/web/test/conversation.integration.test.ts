@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { buildPage, launch } from "./browser.ts";
 
 /**
- * The conversation's redraws (#893) in the pinned headless Chrome. `/long` is
+ * The conversation's redraws and what a screen reader hears of it (#893, #914)
+ * in the pinned headless Chrome. `/long` is
  * conversation-page.tsx.
  */
 
@@ -63,5 +64,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the conversation", () => 
     );
     expect(await page.eval<string>(log)).toContain("Tried again");
     expect(await page.eval<string>(log)).not.toContain("Didn't work");
+  }, 60_000);
+
+  test("the turn's seconds aren't read out as they pass (#914)", async () => {
+    const page = await chrome.open(`http://127.0.0.1:${server.port}/long`);
+    await page.until(`document.querySelector("[data-progress]")`);
+    const line = `document.querySelector("[data-progress]").innerText`;
+    // What changes in the log where a screen reader looks, while the seconds on screen do change.
+    const heard = await page.eval<string[]>(`(async () => {
+      const heard = [];
+      const before = ${line};
+      const seen = new MutationObserver((all) => {
+        for (const m of all)
+          if (!m.target.parentElement?.closest('[aria-hidden="true"]')) heard.push(m.target.textContent);
+      });
+      seen.observe(document.querySelector('[role="log"]'), { subtree: true, childList: true, characterData: true });
+      const end = Date.now() + 10000;
+      while (${line} === before && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+      if (${line} === before) heard.push("the seconds never changed");
+      return heard;
+    })()`);
+    expect(heard).toEqual([]);
+    expect(await page.eval<string>(line)).toMatch(/^Working… \d+ s$/);
   }, 60_000);
 });
