@@ -1,4 +1,4 @@
-import { readsTag, TO_709 } from "../inspect/matrix.ts";
+import { gradedAs, TO_709 } from "../inspect/matrix.ts";
 import { type Ctx, DEFAULT_CTX, EFFECTS, type Effect } from "./catalog.ts";
 import { clearSteps, FROM_RGB, FROM_SOLID_RGB, laidIn } from "./clear.ts";
 import { checkMask, type Mask, maskSteps } from "./masks.ts";
@@ -125,6 +125,13 @@ const NO_RGB = /(^|,)(eq|unsharp|deshake)=/;
 
 const isGrade = (e?: Effect) => e?.name === "grade";
 
+/** What layer `i` starts with, if it reads by the tag and one before it took the picture for log: that one was laid back in the clip's own matrix. */
+export const overLog = (layers: { effects?: Effect[] }[], i: number) =>
+  gradedAs(layers[i]?.effects) === "tag" &&
+  layers.slice(0, i).some((l) => gradedAs(l.effects) === "log")
+    ? `,${TO_709}`
+    : "";
+
 /** Whether any of `effects` is masked, so the picture needs pictureSteps' graph. */
 export const masked = (effects: Effect[] = []) => effects.some((e) => e.mask);
 
@@ -187,7 +194,7 @@ export function pictureSteps(
     // Said again where it's split for a mask: left to itself, ffmpeg takes a BT.601 clip's matrix
     // for it, from under or beside it. A grade before it leaves an RGB picture BT.709 YUV.
     const yuv = !rgb || effects.slice(0, n).some(isGrade);
-    if (readsTag([e]) && yuv && e.mask) chain.push(TO_709);
+    if (gradedAs([e]) === "tag" && yuv && e.mask) chain.push(TO_709);
     if (!e.mask) {
       if (!was) {
         chain.push(b.filter);

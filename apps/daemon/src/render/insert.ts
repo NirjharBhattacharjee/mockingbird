@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { CLEAR, RGB } from "../effects/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
-import { readsTag, to709 } from "../inspect/matrix.ts";
+import { gradedAs, to709 } from "../inspect/matrix.ts";
 import { probe } from "../inspect/probe.ts";
 import type { Insert } from "./types.ts";
 
@@ -19,27 +19,31 @@ export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; deco
  */
 const SEES_THROUGH: Record<string, string> = { vp8: "libvpx", vp9: "libvpx-vp9" };
 
-/** Those of them this ffmpeg has: asked once, and only when a picture needs one. */
-let has: string[] | undefined;
+/** Those of them this ffmpeg has, asked only when a picture needs one, and again until there are some: one can be installed. */
+let has: string[] = [];
 function decoderFor(codec: string): string | undefined {
-  has ??=
-    Bun.spawnSync(["ffmpeg", "-hide_banner", "-decoders"], { stderr: "ignore" })
-      .stdout.toString()
-      .match(/\blibvpx\S*/g) ?? [];
+  if (!has.length)
+    has =
+      Bun.spawnSync(["ffmpeg", "-hide_banner", "-decoders"], { stderr: "ignore" })
+        .stdout.toString()
+        .match(/\blibvpx\S*/g) ?? [];
   return has.find((name) => name === SEES_THROUGH[codec]);
 }
 
-/** `insert` with what its file says of how to read it. A still with no effects needs nothing. */
-export async function read(insert: Insert): Promise<Read> {
+/**
+ * `insert` with what its file says of how to read it. A still with no effects needs nothing. In an
+ * edit that's `bt709`, one with no tag is labelled so too, as the clips are: ffmpeg took it for
+ * BT.601 there, and changed its colours.
+ */
+export async function read(insert: Insert, bt709: boolean): Promise<Read> {
   const still = STILL.test(insert.path);
   const fx = !!insert.effects?.length;
   if (still && !fx) return insert;
   const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
   const decoder = alpha ? decoderFor(codec) : undefined;
-  const graded = insert.effects?.some((e) => e.name === "grade");
   const sdr =
     (still ? undefined : toSdrFor(transfer)) ??
-    (graded && !RGB.test(pix) ? to709(matrix, readsTag(insert.effects)) : undefined);
+    (bt709 && !RGB.test(pix) ? to709(matrix, gradedAs(insert.effects) === "tag") : undefined);
   return {
     ...insert,
     ...(sdr && { sdr }),

@@ -10,7 +10,7 @@ import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
-import { is601, readsTag, TO_709, to709 } from "../inspect/matrix.ts";
+import { gradedAs, is601, TO_709, to709 } from "../inspect/matrix.ts";
 import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
@@ -190,20 +190,19 @@ async function renderCut(
   // a segment of only SDR clips) leaves the whole file untagged. A BT.601 one is made it.
   const hdr = clips.some((c) => of(c).transfer);
   // A grade is BT.709, so the clips it's on, beside or under are read as that, or made it (#1080).
-  const onAll = adjust.some((a) => readsTag(a.effects));
-  const graded = [...clips, ...inserts, ...adjust].some((c) =>
-    c.effects?.some((e) => e.name === "grade"),
-  );
-  const as709 = (c: Clip) => {
-    const reads = onAll || readsTag(c.effects);
-    if (graded && !hdr) return to709(of(c).matrix, reads);
-    const log = !reads && c.effects?.some((e) => e.name === "grade");
-    return hdr ? (is601(of(c).matrix) && !log ? `${TO_709},${BT709}` : BT709) : undefined;
+  const graded = [...clips, ...inserts, ...adjust].some((c) => gradedAs(c.effects));
+  const { starts } = timeline(clips);
+  const as709 = (c: Clip, i: number) => {
+    const from = starts[i] as number;
+    const over = adjust.filter((a) => a.from < from + lengthOf(c) && a.to > from);
+    const as = gradedAs(c.effects, ...over.map((a) => a.effects));
+    if (hdr) return is601(of(c).matrix) && as !== "log" ? `${TO_709},${BT709}` : BT709;
+    return graded ? to709(of(c).matrix, as === "tag") : undefined;
   };
-  const shaped = clips.map((c) => ({
+  const shaped = clips.map((c, i) => ({
     ...c,
     silent: audio && !of(c).audio,
-    sdr: toSdrFor(of(c).transfer) ?? as709(c),
+    sdr: toSdrFor(of(c).transfer) ?? as709(c, i),
   }));
   // A subject mask is made before the graph (MODNet runs outside ffmpeg, #260); sound-only skips it.
   // Said before any mask is made, which can take minutes.
@@ -260,7 +259,7 @@ async function renderCut(
     if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
   }
   const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
-  const placed = await Promise.all(laid.map(read));
+  const placed = await Promise.all(laid.map((i) => read(i, graded || hdr)));
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);
   const bare =
@@ -312,7 +311,7 @@ async function renderCut(
   };
   const look = { audio, size: frameSize, fps: rate, split };
   if (clips.length > CLIPS_PER_PASS) {
-    return await renderBatches(path, cut, look, { ...over, inserts: laid, progress });
+    return await renderBatches(path, cut, look, { ...over, inserts: placed, progress });
   }
   return await onePass(path, cut, { ...over, ...look, inserts: placed, progress, bare, probes });
 }

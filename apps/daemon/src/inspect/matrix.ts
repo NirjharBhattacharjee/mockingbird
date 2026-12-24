@@ -10,9 +10,15 @@ export const is601 = (matrix = "") => matrix === "smpte170m" || matrix === "bt47
 
 type Effects = { name: string; [k: string]: unknown }[] | undefined;
 
-/** Whether `effects` grade a picture that isn't log. */
-export const readsTag = (effects: Effects) =>
-  !!effects?.some((e) => e.name === "grade" && (e.input ?? "rec709") === "rec709");
+/**
+ * What the first grade a picture meets, in its own effects and then in each of those `over` it,
+ * takes it for: "tag" for what its tag says, "log" for a camera's log. Undefined if none grades it.
+ * Only the first one decides: a grade gives BT.709, so any after it reads that.
+ */
+export function gradedAs(...stacks: Effects[]): "tag" | "log" | undefined {
+  const first = stacks.flatMap((s) => s ?? []).find((e) => e.name === "grade");
+  return first && ((first.input ?? "rec709") === "rec709" ? "tag" : "log");
+}
 
 /** A BT.601 picture made BT.709, its range as it was. */
 export const TO_709 = "scale=out_color_matrix=bt709";

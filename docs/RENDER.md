@@ -65,7 +65,8 @@ grade, a BT.601 clip or insert that's graded is made BT.709 first, one with no t
 is labelled the BT.709 it's read as, its pixels left alone, and a solid PNG is
 made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left to
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
-Log footage is read by its curve, whatever its tag. A file with no tag is never
+Log footage is read by its curve, whatever its tag: the first grade a clip meets,
+its own or a layer's over it, says whether it's log. A file with no tag is never
 guessed BT.601 from its size.
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's

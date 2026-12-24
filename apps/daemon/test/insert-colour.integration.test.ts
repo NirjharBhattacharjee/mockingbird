@@ -100,9 +100,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
   };
   const bars = (s: Shot) => BARS.map((_, i) => s(i * 80 + 40));
   const far = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - (b[i] ?? 0))));
-  const near = (got: Shot, want: Shot) => {
+  const near = (got: Shot, want: Shot, most = 6) => {
     const off = bars(got).map((c, i) => far(c, bars(want)[i] ?? []));
-    expect([Math.max(...off) <= 6, off, bars(got)]).toEqual([true, off, bars(got)]);
+    expect(bars(got).map((c, i) => [c, (off[i] as number) <= most])).toEqual(
+      bars(want).map((c, i) => [(off[i] as number) <= most ? (bars(got)[i] as number[]) : c, true]),
+    );
   };
 
   const ways: Record<string, Effect[]> = {
@@ -154,6 +156,77 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
       near(shot(out), want);
     }
   }, 60_000);
+
+  const flatGrade: Effect = { ...grade, exposure: 0.001 };
+  const half = { from: 0, to: 0.2 };
+  const late = { from: 0.2, to: 0.4 };
+  /** The render of `clips` and what's `over` them, at frame 2. */
+  const cutOf = async (clips: Parameters<typeof render>[1], over: object = {}) => {
+    const out = at(`out-${count++}.mp4`);
+    await render(at("grey-none.mp4"), clips, { ...over, out });
+    return shot(out, 2);
+  };
+  const bare = { from: 0, to: 0.4 };
+  const plain = { path: "", ...half };
+  test.each([
+    ["a second insert", [bare], { effects: [flatGrade] }, {}],
+    ["a layer", [bare], undefined, { adjust: [{ ...late, effects: [flatGrade] }] }],
+    ["a layer over it", [bare], undefined, { adjust: [{ ...bare, effects: [flatGrade] }] }],
+    ["the main clip", [{ ...bare, effects: [flatGrade] }], undefined, {}],
+    ["another clip", [half, { ...late, effects: [flatGrade] }], undefined, {}],
+    [
+      "thirty clips",
+      Array.from({ length: 30 }, () => ({ ...half, effects: [flatGrade] })),
+      undefined,
+      {},
+    ],
+  ] as const)(
+    "an untagged insert keeps its colours with a grade on %s (#1080)",
+    async (_, clips, second, more) => {
+      const want = shot(at("bars-709.mp4"));
+      const inserts = [
+        { ...plain, path: at("bars-none.mp4") },
+        ...(second ? [{ path: at("bars-none.mp4"), ...late, effects: [...second.effects] }] : []),
+      ];
+      // In one pass, and from cached segments, which are drawn by code of their own.
+      for (const cache of [false, true]) {
+        const cut = clips.map((c) => ({ ...c })) as Parameters<typeof render>[1];
+        near(await cutOf(cut, { ...more, inserts, cache }), want);
+      }
+    },
+    120_000,
+  );
+
+  test("log footage tagged BT.601 is read by its curve, whatever grades it after (#1080)", async () => {
+    const log: Effect = { name: "grade", input: "slog3" };
+    const path = at("bars-601.mp4");
+    const clip = (...effects: Effect[]) => ({ path, ...bare, effects });
+    const layer = (...effects: Effect[]) => ({ ...bare, effects });
+    const want = await cutOf([clip(log)]);
+    near(await cutOf([clip(log, flatGrade)]), want);
+    near(await cutOf([clip(log)], { adjust: [layer(flatGrade)] }), want);
+    const under = await cutOf([clip()], { adjust: [layer(log)] });
+    near(under, want);
+    near(await cutOf([clip()], { adjust: [layer(log), layer(flatGrade)] }), under, 8); // 8-bit rounding, 3 a layer
+    // The Rec.709 layer is over another clip.
+    const two = [
+      { path, ...half },
+      { path, ...late },
+    ];
+    const adjust = [
+      { ...late, effects: [flatGrade] },
+      { ...half, effects: [log] },
+    ];
+    near(await cutOf(two, { adjust }), want);
+    // Beside HDR, and as an insert.
+    const hdr = { path: at("hlg.mkv"), ...half };
+    near(
+      await cutOf([clip(log), hdr], { adjust: [layer(flatGrade)] }),
+      await cutOf([clip(log), hdr]),
+    );
+    const laid = (...effects: Effect[]) => cutOf([bare], { inserts: [{ path, ...bare, effects }] });
+    near(await laid(log, flatGrade), await laid(log));
+  }, 120_000);
 
   test("a graded still of a BT.601 clip is the render's picture (#1080)", async () => {
     const { shot: want } = await on("bars-709.mp4", undefined, [grade]);
