@@ -66,7 +66,7 @@ export async function sandboxed(
     await proc?.exited;
     if (proc && ownGroup(callSignal())) await emptyGroup(proc.pid);
     // A temp folder left behind mustn't fail the draw.
-    await removeDir(temp).catch(() => {});
+    await removeDir(temp, undefined, undefined, true).catch(() => {});
   }
 }
 

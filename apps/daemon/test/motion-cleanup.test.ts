@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,13 +44,52 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+test("a draw's clean-up tries its folder again", async () => {
+  const real = Bun.spawn;
+  const runner = spyOn(Bun, "spawn").mockImplementation(((cmd: string[], options: object) =>
+    cmd.some((part) => part.endsWith("runner.ts"))
+      ? real([process.execPath, "-e", ""], options)
+      : real(cmd, options)) as typeof Bun.spawn);
+  const rm = fs.rmSync;
+  const refused: string[] = [];
+  const remove = spyOn(fs, "rmSync").mockImplementation((path, options) => {
+    if (String(path).includes("mockingbird-motion-") && refused.length < 2) {
+      refused.push(String(path));
+      throw Object.assign(new Error("not empty"), { code: "ENOTEMPTY" });
+    }
+    rm(path, options);
+  });
+  try {
+    await sandboxed({}, "the page");
+    expect(refused.length).toBe(2);
+    expect(existsSync(refused[0] as string)).toBe(false);
+  } finally {
+    remove.mockRestore();
+    runner.mockRestore();
+  }
+});
+
 test("a folder something is still writing into is tried again", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mb-motion-cleanup-"));
   let tries = 0;
-  await removeDir(dir, (path) => {
+  const remove = (path: string) => {
     if (++tries < 3) throw Object.assign(new Error("not empty"), { code: "ENOTEMPTY" });
     rmSync(path, { recursive: true, force: true });
-  });
+  };
+  await removeDir(dir, remove, undefined, true);
   expect(tries).toBe(3);
   expect(existsSync(dir)).toBe(false);
+  // Any other folder's is said at once.
+  tries = 0;
+  await expect(removeDir(dir, remove)).rejects.toThrow("not empty");
+  expect(tries).toBe(1);
+});
+
+test("who holds a draw's folder isn't looked up, since nobody reads it", async () => {
+  const held = () => {
+    throw Object.assign(new Error("busy"), { code: "EBUSY" });
+  };
+  // The lookup, and what stands for it elsewhere, is added to the error.
+  await expect(removeDir("x", held, 1)).rejects.toThrow("Couldn't delete x");
+  await expect(removeDir("x", held, 1, true)).rejects.toThrow(/^busy$/);
 });

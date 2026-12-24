@@ -186,18 +186,22 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
     test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
       "draws that finish and fail side by side leave no temp folder",
       async () => {
+        const calls: Call[] = [];
         const draw = (name: string, body: string) => {
           const script = join(dir, `${name}.html`);
           writeFileSync(script, `<!doctype html><body>${body}`);
           const out = join(dir, "home", `${name}.mp4`);
           const args = { script, out, size: "320x240", duration: 1 };
-          return callTool({ engine, dir, name: "motion", args }).done;
+          const call = callTool({ engine, dir, name: "motion", args });
+          calls.push(call);
+          return call.done;
         };
         mkdirSync(join(dir, "home"), { recursive: true });
         const [drawn, failed] = await Promise.allSettled([
           draw("fine", "still"),
           draw("broken", '<script>throw new Error("broken page")</script>'),
         ]);
+        await Promise.all(calls.map((call) => call.stop()));
         expect(drawn.status).toBe("fulfilled");
         expect(failed.status).toBe("rejected");
         expect(readdirSync(join(dir, "tmp"))).toEqual([]);
