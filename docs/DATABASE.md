@@ -1,7 +1,7 @@
 # mockingbird — database schema
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-10 (`thread.opened_at` and deleting a thread, #410)
+> **Last updated:** 2026-12-25 (what deleting `workspace.db` loses)
 
 `~/.mockingbird/data.db` is one SQLite file opened with `bun:sqlite`
 (`packages/store`). It holds the user's dictionary and the choices they made
@@ -59,6 +59,7 @@ CREATE TABLE settings (
 | Key | Written by | Value |
 |---|---|---|
 | `asr_model` | `mockingbird models use <file>` | a Whisper file name in `models/`; deleted by `--default` |
+| `asr_model.<language>` | `mockingbird models use <file> --language <code>` | the same, for that language alone |
 
 Rows from dictation (`llm_model`, `vad_threshold`) may still be in an old
 `data.db`. Nothing reads them.
@@ -112,8 +113,9 @@ CREATE TABLE project (
 ```
 
 Read and written by `mockingbird projects` (`apps/daemon/src/workspace/`).
-A project's videos, footage, assets and versions aren't rows: they're the
-files in its folder, so deleting `workspace.db` loses only the list, and
+Deleting `workspace.db` loses the project list, every conversation, the usage
+counts and the page's settings. A project's videos, footage, assets and
+versions aren't rows: they're the files in its folder, so they stay, and
 `mockingbird projects add <folder>` puts a project back. The folder keeps
 the project's `id`, so adding a folder that was moved or renamed updates
 its row's `dir`, and a copy of a folder that's still there gets a new `id`.
@@ -131,7 +133,7 @@ CREATE TABLE thread (
   name         TEXT NOT NULL,         -- the thread's name among the project's, which names its folder
   dir          TEXT NOT NULL,         -- its copy of the edit, ~/.mockingbird/threads/<project>/<name>
   title        TEXT NOT NULL,         -- "New thread <n>", then the first message's first 60 characters
-  agent        TEXT NOT NULL,         -- the agent's id: claude, scripted
+  agent        TEXT NOT NULL,         -- the agent's id: claude, codex, gemini, opencode, scripted
   model        TEXT,                  -- unset: the agent's own default
   effort       TEXT,                  -- low, medium, high, xhigh or max; unset: the agent's default
   session      TEXT,                  -- the agent's session id, to carry the conversation on after a restart
@@ -153,30 +155,13 @@ CREATE TABLE item (
 );
 ```
 
-Deleting a thread removes its row and its items, after its folder and its
-versions are gone. When the project's folder can't be found, the thread's
-own folder under `~/.mockingbird/threads` still goes, and the moved
-project keeps that thread's versions. A thread with nothing left on
-disk is deleted all the same, and a delete cut short (a locked branch)
-finishes on the next try. Its rows in `usage` stay: what the agent used still
-counts, under "A deleted thread".
-
-A project has any number of side chats (#536, #664): each a thread like any
-other, with its own copy of the edit and its own agent session, made each
-time the page asks for one and named by its first message. None is ever
-what a new window opens, so watching one doesn't set its `opened_at`.
-
-The sweep of uploads at the server's start (#588) asks whether any item or
-setting names an upload's folder with `mentions`, a case-blind `instr`,
-never `LIKE`, so the text is never a pattern.
-
-An item is replaced where it stands when it changes (a tool finishing, a
-question answered). Text the agent is still writing is saved at most twice
-a second and when its run of text ends, so a crash loses at most half a
-second of it. Whether a turn is running, or a question waiting, isn't
-stored: it's whatever the running server is doing. When the server starts,
-a turn a crash left without its `end` item gets one with reason `stopped`,
-and a question nobody answered is answered no.
+- Deleting a thread removes its row and its items, not its rows in `usage`:
+  what the agent used still counts, under "A deleted thread". When the
+  project's folder can't be found, the moved project keeps that thread's
+  versions.
+- Text the agent is still writing is saved at most twice a second, so a crash
+  loses at most half a second of it.
+- When the server starts, a turn a crash left open is closed as stopped.
 
 What the agents used is a row per local day, thread, agent and model
 (#394):
@@ -196,27 +181,22 @@ CREATE TABLE usage (
 );
 ```
 
-An agent reports its session's totals, not what a turn used. `thread.usage`
-keeps the last totals, and what a row gets is the new totals less those
-([WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md#what-the-agents-used)). The row and
-`thread.usage` are written in one transaction, so a crash between them
-can't count anything twice. The day is worked out by the engine, not by
-SQLite, so it's the same day the page shows. Usage is reported, never used
-to limit anything ([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
+An agent reports its session's totals, so a row gets the new totals less
+`thread.usage`, written in the same transaction
+([WORKSPACE_AGENTS.md](./WORKSPACE_AGENTS.md#what-the-agents-used)). Usage is
+reported, never used to limit anything
+([PHILOSOPHY.md §3](./PHILOSOPHY.md#3-non-negotiables)).
 
-The page's settings (theme, font, layout) are one row (#536), saved
-through `PATCH /api/prefs`, which sets the names it's given on the row.
-The desktop app starts the engine on a new port each launch and a page's
-own storage is kept per port, so they live here.
-`library-at:<project id>` holds when each of a project's library files came
-in, by its path from the project's folder, so a rename keeps it (#570). A
-file with no entry goes by when its entry last changed. `picks` holds the
-agent, model and effort picked last in each project, which a new thread
-starts with (#570). `renders-copied:<project id>` holds each finished video
-copied to the project's `renders/`, by its thread and its name there, with its
-size and time, so one the user takes out of `renders/` isn't copied back
-(#960). `renders-copied-since` is when the workspace began to keep that: a
-video finished before then was copied at the time, so it counts as copied.
+The settings:
+
+- `prefs`: the page's theme, font and layout.
+- `picks`: the agent, model and effort picked last in each project, which a
+  new thread starts with.
+- `library-at:<project id>`: when each library file came in, by its path.
+- `renders-copied:<project id>`: each finished video copied to the project's
+  `renders/`, so one the user removes there isn't copied back.
+- `renders-copied-since`: when that record began. An older video counts as
+  copied.
 
 ```sql
 CREATE TABLE setting (
