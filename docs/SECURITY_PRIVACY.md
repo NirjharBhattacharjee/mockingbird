@@ -154,10 +154,10 @@ failing.
   workspace's stills stay in `~/.mockingbird/cache/stills/` and `cache/frames/` until
   they're removed.
 - Renders never overwrite an existing file.
-- `mockingbird uninstall` removes `~/.mockingbird`, the code and the
-  command, after offering to copy the dictionary out. A `MOCKINGBIRD_HOME` of
-  your own is left as it is, whole: only the code and the command go, and it says
-  where the folder is and how big.
+- `mockingbird uninstall` removes the code, the command and what it can fetch or make
+  again in `~/.mockingbird`, once the dictionary is copied out. Conversations, threads,
+  uploads, own fonts and own LUTs are listed and stay, unless you say to delete them. A
+  `MOCKINGBIRD_HOME` of your own is left whole, and it says where that is and how big.
 
 ## 6. Process & trust boundaries
 

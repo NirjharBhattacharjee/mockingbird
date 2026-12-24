@@ -99,18 +99,32 @@ curl -fsSL https://github.com/NirjharBhattacharjee/mockingbird/releases/latest/d
 mockingbird uninstall
 ```
 
-It lists what it will remove, with sizes, and asks once. It offers to keep
-your dictionary in `~/mockingbird-dictionary.txt` before deleting
-`~/.mockingbird`, removes the command and the PATH line the installer added,
-and deletes `~/mockingbird` only if it's the installer's clone with no changes
-of yours. A Homebrew install says to run `brew uninstall mockingbird`. It
-never removes the Homebrew tools. `--yes` answers for you: remove
-everything, keep a copy of the words.
+It lists what it will remove, with sizes, and asks first. From
+`~/.mockingbird` it removes only what mockingbird can download or make again:
+the models, Chrome and Bun, the cache, the fonts it fetched, the logs, and
+`data.db` once your dictionary is copied to `~/mockingbird-dictionary.txt`.
+Your own work is listed and stays where it is: conversations, threads and
+their renders, uploads, your own fonts, LUTs and speech models, and
+recordings. Answer no when it asks about keeping them and they're deleted for
+good. Links, projects and files it doesn't know always stay, and so does the
+whole folder when `MOCKINGBIRD_HOME` is one of your own.
 
-By hand: `rm -rf ~/.mockingbird ~/mockingbird ~/.local/bin/mockingbird`
-(after copying out anything you want), then delete the two lines the
-installer added to your shell profile, under `# Added by the mockingbird
-installer`.
+It also removes the command, the PATH line the installer added, and
+`~/mockingbird` if that's the installer's clone with no changes of yours. If
+a file can't be deleted, the command and the code stay, so you can run it
+again. Quit the desktop app and stop `mockingbird workspace` first, or it
+removes nothing. `--yes` answers for you, and keeps your work and a copy of
+the words.
+
+It leaves ffmpeg and the other tools, and doesn't edit your agents' settings:
+it prints how to take mockingbird out of them. A Homebrew install says to run
+`brew uninstall mockingbird`.
+
+By hand: look through `~/.mockingbird` for anything you want to keep
+(`uploads/`, `threads/`, `workspace.db`, `fonts/user/` and `luts/` are yours),
+then delete it, `~/mockingbird` and `~/.local/bin/mockingbird`, and the two
+lines the installer added to your shell profile, under `# Added by the
+mockingbird installer`.
 
 ### Manual install
 
@@ -142,7 +156,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `mockingbird status` | Whether the models, ffmpeg and whisper-server are installed. |
 | `mockingbird projects` | Lists your projects. `new "<name>"` makes a project folder (in `~/Movies/mockingbird`, or `--in <folder>`) with `footage/`, `assets/`, `videos/` and `renders/`. `add <folder>` adds a folder that already holds an edit, as it is. `import <project> <files>` copies footage, sound, pictures or fonts in (`--link` leaves them where they are). `show <project>` lists its videos and library. |
 | `mockingbird workspace` | Serves the workspace on this computer and prints its link: projects, threads and a conversation with your agent. `--port <n>` picks the port. Ctrl+C stops it. |
-| `mockingbird uninstall` | Removes mockingbird, after asking. |
+| `mockingbird uninstall` | Removes mockingbird, after asking. Your own work stays unless you say otherwise. |
 
 Settings, as environment variables:
 

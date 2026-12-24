@@ -84,8 +84,9 @@ both migrate. Steps are appended, never edited.
 ## 5. Retention
 
 Nothing expires. `mockingbird dictionary remove` deletes a word;
-`mockingbird uninstall` offers to copy the dictionary out, then deletes
-`~/.mockingbird`.
+`mockingbird uninstall` copies the dictionary out unless told not to, then
+deletes `data.db`. If the copy fails, it deletes nothing. `workspace.db` holds
+the conversations, so it stays unless the user says to delete their work.
 
 ## 6. `workspace.db`
 

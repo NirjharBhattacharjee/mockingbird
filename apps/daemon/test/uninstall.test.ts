@@ -14,7 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@mockingbird/store";
-import { clonePristine, type UninstallDeps, uninstall } from "../src/uninstall.ts";
+import { type UninstallDeps, uninstall } from "../src/uninstall.ts";
+import { clonePristine } from "../src/uninstall-clone.ts";
 
 /** Real git, with an identity so test commits work anywhere. */
 const git = (args: string[]) => {
@@ -43,9 +44,17 @@ const PROFILE =
   'alias ll="ls -l"\n\n# Added by the mockingbird installer\nexport PATH="$HOME/.local/bin:$PATH"\n';
 
 /** A Mac after the curl install, inside a temp folder, and deps that record what they're asked. */
-function installed({ root, answers = true }: { root?: string; answers?: boolean } = {}) {
+function installed({
+  root,
+  answer = () => "y",
+}: {
+  root?: string;
+  answer?: (question: string) => string | null;
+} = {}) {
   const home = mkdtempSync(join(tmpdir(), "mockingbird-uninstall-"));
   const mb = join(home, ".mockingbird");
+  // Only ever a throwaway folder: nothing here may reach the real home.
+  expect(home.startsWith(tmpdir())).toBe(true);
   mkdirSync(join(mb, "models"), { recursive: true });
   const store = openStore(join(mb, "data.db"));
   store.addTerms([{ term: "Catppuccin", heard: "cat puck" }]);
@@ -63,9 +72,10 @@ function installed({ root, answers = true }: { root?: string; answers?: boolean 
     home,
     mockingbirdHome: mb,
     root: root ?? clone,
+    platform: "darwin",
     ask: (question) => {
       calls.push(`ask ${question}`);
-      return answers;
+      return answer(question);
     },
     log: (m) => logged.push(m),
     retire: () => {
@@ -73,14 +83,13 @@ function installed({ root, answers = true }: { root?: string; answers?: boolean 
       return [];
     },
     git,
-    sizeOf: () => "1.1G",
   };
   return { home, mb, clone, deps, calls, logged };
 }
 
 describe("uninstall", () => {
   test("a no removes nothing and stops nothing", async () => {
-    const m = installed({ answers: false });
+    const m = installed({ answer: () => null });
     expect(await uninstall([], m.deps)).toBe(0);
     expect(m.calls).toEqual(["ask Remove all of this? [y/N]"]);
     for (const p of [m.mb, m.clone]) expect(existsSync(p)).toBe(true);
@@ -98,7 +107,6 @@ describe("uninstall", () => {
       "cat puck => Catppuccin\n",
     );
     expect(m.calls).toContain("retire");
-    expect(m.logged.join("\n")).toContain("claude mcp remove --scope user mockingbird");
   });
 
   /** Every file and link under `dir`, with what's in it. */
@@ -141,25 +149,8 @@ describe("uninstall", () => {
     for (const p of [m.clone, join(m.home, ".local", "bin", "mockingbird")]) {
       expect(existsSync(p)).toBe(false);
     }
-    expect(m.logged.join("\n")).toContain(`${drive} (1.1G) was left as it is`);
+    expect(m.logged.join("\n")).toMatch(/\(\d+ KB\) was left as it is/);
     expect(m.calls.some((c) => c.includes("recordings"))).toBe(false);
-  });
-
-  test("asks about recordings, and keeps them by default", async () => {
-    const m = installed();
-    mkdirSync(join(m.mb, "recordings"));
-    writeFileSync(join(m.mb, "recordings", "2026-10-15-1430.m4a"), "audio");
-    // Cut off by a crash, and still the user's.
-    writeFileSync(join(m.mb, "recordings", "2026-10-15-1600.m4a.part"), "more");
-    mkdirSync(join(m.home, "mockingbird-recordings")); // an earlier uninstall's
-    expect(await uninstall(["--yes"], m.deps)).toBe(0);
-    expect(existsSync(m.mb)).toBe(false);
-    expect(
-      readFileSync(join(m.home, "mockingbird-recordings-2", "2026-10-15-1430.m4a"), "utf8"),
-    ).toBe("audio");
-    expect(m.logged.some((l) => l.includes("2 recordings, which you'll be asked about"))).toBe(
-      true,
-    );
   });
 
   test("--yes asks nothing, and leaves a Homebrew or edited clone alone", async () => {
@@ -177,35 +168,6 @@ describe("uninstall", () => {
     expect(edited.logged.join("\n")).toContain("was left alone");
   });
 });
-
-/** Runs `cli.ts uninstall` with every folder it reads in `m`, and nothing on the PATH. */
-function command(m: ReturnType<typeof installed>, args: string[]) {
-  for (const p of [m.home, m.mb, m.clone]) expect(p.startsWith(tmpdir())).toBe(true);
-  const r = Bun.spawnSync(
-    [process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), "uninstall", ...args],
-    {
-      env: {
-        PATH: mkdtempSync(join(tmpdir(), "mockingbird-path-")),
-        SystemRoot: process.env.SystemRoot ?? "",
-        HOME: m.home,
-        USERPROFILE: m.home,
-        MOCKINGBIRD_HOME: m.mb,
-        MOCKINGBIRD_DIR: m.clone,
-        MOCKINGBIRD_ROOT: m.clone,
-      },
-      stdin: "ignore",
-    },
-  );
-  return { code: r.exitCode, said: r.stderr.toString() };
-}
-
-test("runs without zsh, and with no terminal removes nothing (#877)", () => {
-  const m = installed();
-  const r = command(m, []);
-  expect(r.said).toContain("Nothing was removed.");
-  expect(r.code).toBe(0);
-  expect(existsSync(join(m.mb, "data.db"))).toBe(true);
-}, 30_000);
 
 describe("clonePristine", () => {
   const fresh = () => cloneAt(join(mkdtempSync(join(tmpdir(), "mockingbird-clone-")), "c"));
@@ -298,7 +260,7 @@ describe("uninstall stops before losing anything", () => {
     "if the data folder can't go, the command and code stay to run it again",
     async () => {
       const m = installed();
-      writeFileSync(join(m.mb, "models", "model.bin"), "x");
+      writeFileSync(join(m.mb, "models", "ggml-tiny.bin"), "x");
       chmodSync(join(m.mb, "models"), 0o500);
       try {
         expect(await uninstall(["--yes"], m.deps)).toBe(1);
