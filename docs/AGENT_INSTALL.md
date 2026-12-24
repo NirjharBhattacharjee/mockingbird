@@ -59,7 +59,7 @@ ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
 - **On Linux**, the `brew` line doesn't matter, but there must be no
   `missing:` lines. If there are, **(person)** ask them to install those with
   their package manager (for example `sudo apt install git curl ffmpeg unzip`,
-  which needs their password), then check again.
+  which needs their password), then check again. ffmpeg must be 7.0 or newer.
 - `free:` must be at least 3G (or 3Gi; T or Ti is plenty). If it's less, tell
   the person how much is free and that mockingbird needs about 3 GB, and stop.
 - If the last command printed anything, mockingbird is already installed. See

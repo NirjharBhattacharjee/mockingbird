@@ -84,16 +84,17 @@ const probes = new Map<string, unknown>();
  * file (its path, size and modified time) is unchanged, so installing or
  * upgrading it shows up on the next call. An answer with `kept: false`, like a
  * program that won't start, is never kept: the cause may be fixed without
- * touching the file.
+ * touching the file. `what` keeps two probes of one program apart.
  */
 export async function keptProbe<T>(
   path: string,
   probe: () => Promise<{ value: T; kept: boolean }>,
+  what = "",
 ): Promise<T> {
   let key: string | undefined;
   try {
     const { size, mtimeMs } = statSync(path);
-    key = `${path}\0${size}\0${mtimeMs}`;
+    key = `${path}\0${size}\0${mtimeMs}\0${what}`;
   } catch {}
   if (key !== undefined && probes.has(key)) return probes.get(key) as T;
   const { value, kept } = await probe();

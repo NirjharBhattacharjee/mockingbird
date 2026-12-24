@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { playbooks } from "./guide.ts";
 import { findChrome } from "./install/chrome.ts";
 import { MODEL_FILES } from "./install/download.ts";
+import { ffmpegTooOld } from "./install/ffmpeg-version.ts";
 import { missingFonts } from "./install/fonts.ts";
 import { FFMPEG_NEEDS, ffmpegMissing } from "./install/probes.ts";
 import { findWhisperServer, pinnedWhisper, WHISPER_HELP_MS } from "./install/whisper.ts";
@@ -112,6 +113,23 @@ export function checks(deps: SetupDeps = {}): Check[] {
           : `${ffmpeg} is built without ${encoders.join(", ")}, which render encodes with`,
     fix,
   });
+  const old =
+    ffmpeg && !broken
+      ? ffmpegTooOld(
+          run(["ffmpeg", "-hide_banner", "-version"], 10_000).out,
+          (deps.platform ?? process.platform) as NodeJS.Platform,
+        )
+      : null;
+  if (old) {
+    // Not needed: what works with it today keeps working.
+    list.push({
+      name: "ffmpeg version",
+      needed: false,
+      ok: false,
+      detail: old,
+      fix: hidden ? fix : undefined,
+    });
+  }
   if (ffmpeg && !broken && filters.length) {
     list.push({
       name: "ffmpeg filters",

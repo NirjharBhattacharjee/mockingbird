@@ -54,7 +54,7 @@ a file.
 You need about 3 GB of free space, plus one of these:
 
 - a Mac with [Homebrew](https://brew.sh)
-- Linux with git, curl, ffmpeg and unzip from your package manager
+- Linux with git, curl, ffmpeg (7.0 or newer) and unzip from your package manager
 - Windows x64
 
 The speech model is Whisper `large-v3` on Apple Silicon (1.1 GB) and the
