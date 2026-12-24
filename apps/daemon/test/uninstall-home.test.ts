@@ -1,4 +1,4 @@
-// What `mockingbird uninstall` may delete, and what it keeps (#855 #877 #933).
+// What `mockingbird uninstall` may delete, and what it keeps (#855 #877 #878 #933).
 // Every home here is a throwaway one: never run uninstall on a real one.
 import { describe, expect, test } from "bun:test";
 import {
@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { openStore, openWorkspace } from "@mockingbird/store";
 import { type UninstallDeps, uninstall } from "../src/uninstall.ts";
+import { removeFromPath } from "../src/uninstall-path.ts";
 
 const temp = (what: string) => mkdtempSync(join(tmpdir(), `mockingbird-${what}-`));
 const put = (path: string, text = "x") => {
@@ -76,6 +77,7 @@ function used(answer: (question: string) => string | null = () => "y") {
   });
   ws.close();
   const logged: string[] = [];
+  const unpathed: string[] = [];
   const deps: UninstallDeps = {
     home,
     mockingbirdHome: mb,
@@ -86,9 +88,10 @@ function used(answer: (question: string) => string | null = () => "y") {
     retire: () => [],
     // A pristine clone, as far as uninstall can tell.
     git: (args) => (args.includes("for-each-ref") ? "refs/tags/v1" : ""),
+    unpath: (folder) => unpathed.push(folder),
   };
   const there = (files: string[]) => files.filter((f) => existsSync(join(mb, f)));
-  return { home, mb, root, shim, deps, there, said: () => logged.join("\n") };
+  return { home, mb, root, shim, deps, there, unpathed, said: () => logged.join("\n") };
 }
 
 const locked = process.platform === "win32" || process.getuid?.() === 0;
@@ -254,6 +257,50 @@ test("with the workspace open, it removes nothing and says to close it", async (
   expect(m.said()).toContain("Quit the mockingbird app, or press Ctrl+C");
 });
 
+describe("on Windows (#878)", () => {
+  test("leaves the running programs, takes bin out of the PATH and names both folders", async () => {
+    const m = used();
+    expect(await uninstall(["--yes"], { ...m.deps, platform: "win32" })).toBe(0);
+    expect(m.there(OURS)).toEqual(OURS.filter((f) => f.startsWith("bin/")));
+    expect(existsSync(m.root)).toBe(true);
+    expect(m.unpathed).toEqual([join(m.mb, "bin")]);
+    expect(m.said()).toContain(
+      `by hand once this has finished: ${join(m.mb, "bin")} and ${m.root}`,
+    );
+    expect(m.said()).not.toMatch(/brew|Mac\b|System Settings/);
+  });
+
+  test("a file in use stops it before the PATH changes", async () => {
+    const m = used();
+    const unpath = () => {
+      throw new Error("PowerShell exited with 1");
+    };
+    expect(await uninstall(["--yes"], { ...m.deps, platform: "win32", unpath })).toBe(1);
+    expect(m.said()).toContain("in your PATH: PowerShell exited with 1");
+    expect(m.said()).toContain("run this again");
+  });
+
+  test.skipIf(process.platform !== "win32")(
+    "only the folder leaves the PATH, in a registry key of the test's own",
+    () => {
+      const key = `Software\\mockingbird-test-${process.pid}`;
+      const reg = (...args: string[]) => Bun.spawnSync(["reg", ...args]).stdout.toString();
+      const path = "%USERPROFILE%\\go\\bin;;C:\\José\\bin;C:\\Users\\me\\.mockingbird\\bin;C:\\x\\";
+      reg("add", `HKCU\\${key}`, "/v", "Path", "/t", "REG_EXPAND_SZ", "/d", path, "/f");
+      try {
+        removeFromPath("c:\\users\\me\\.mockingbird\\bin\\", key);
+        const after = reg("query", `HKCU\\${key}`, "/v", "Path");
+        expect(after).toContain("REG_EXPAND_SZ");
+        expect(after).toMatch(/%USERPROFILE%\\go\\bin;;C:\\Jos.+\\bin;C:\\x\\/);
+        expect(after).not.toContain(".mockingbird");
+      } finally {
+        reg("delete", `HKCU\\${key}`, "/f");
+      }
+    },
+    30_000,
+  );
+});
+
 describe("the real command, in a throwaway home", () => {
   /** Runs `cli.ts uninstall` with nothing on the PATH but `path`, and every folder it reads in `m`. */
   const run = (m: ReturnType<typeof used>, args: string[], path = temp("path")) => {
@@ -285,6 +332,7 @@ describe("the real command, in a throwaway home", () => {
     expect(m.there(OURS)).toEqual(OURS);
   }, 30_000);
 
+  // Not on Windows, where --yes would open the real user's PATH.
   test.skipIf(process.platform === "win32")(
     "finishes without zsh or git, and neither starts an agent nor edits its settings (#933)",
     () => {

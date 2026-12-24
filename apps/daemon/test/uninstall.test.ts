@@ -83,6 +83,7 @@ function installed({
       return [];
     },
     git,
+    unpath: (folder) => calls.push(`unpath ${folder}`),
   };
   return { home, mb, clone, deps, calls, logged };
 }

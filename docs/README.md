@@ -118,7 +118,8 @@ the words.
 
 It leaves ffmpeg and the other tools, and doesn't edit your agents' settings:
 it prints how to take mockingbird out of them. A Homebrew install says to run
-`brew uninstall mockingbird`.
+`brew uninstall mockingbird`. On Windows a running program can't be deleted,
+so it names the folders to delete by hand.
 
 By hand: look through `~/.mockingbird` for anything you want to keep
 (`uploads/`, `threads/`, `workspace.db`, `fonts/user/` and `luts/` are yours),

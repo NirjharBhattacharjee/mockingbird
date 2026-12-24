@@ -1,6 +1,7 @@
 import {
   existsSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -23,6 +24,7 @@ import {
   sortHome,
   workspaceOpen,
 } from "./uninstall-home.ts";
+import { removeFromPath } from "./uninstall-path.ts";
 
 /** The lines scripts/install.sh adds to a shell profile, exactly. */
 const PROFILE_LINES =
@@ -44,6 +46,8 @@ export type UninstallDeps = {
   /** Removes what dictation left (retire.ts): its agent, runner app and Fn setting. */
   retire: () => string[];
   git: Git;
+  /** Takes a folder out of the user's PATH on Windows, and changes nothing else in it. */
+  unpath: (folder: string) => void;
   /** Where zsh keeps .zshrc: ZDOTDIR as zsh sees it, or the home folder. */
   zdotdir?: string;
 };
@@ -82,6 +86,10 @@ const TOOLS: Partial<Record<NodeJS.Platform, string[]>> = {
       "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
       "in each and click −.",
   ],
+  win32: [
+    "Git and ffmpeg are still installed, since other things use them: " +
+      "`winget uninstall Git.Git` and `winget uninstall Gyan.FFmpeg`.",
+  ],
 };
 const OTHER_TOOLS = [
   "ffmpeg, Git and anything else your package manager installed are still there, since other " +
@@ -102,6 +110,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const yes = args.includes("--yes");
   const home = deps.home ?? homedir();
   const { log, root } = deps;
+  const windows = deps.platform === "win32";
   // Only a plain yes or no counts; Enter, no terminal or anything else is `fallback`.
   const ask = (question: string, fallback: boolean) => {
     const answer = yes ? "" : (deps.ask(question) ?? "").trim();
@@ -145,6 +154,8 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
   const ownClone =
     !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
+  // Windows can't delete a running program: Bun in <home>\bin, and the command in the clone (#878).
+  const removeCode = ownClone && !windows;
   const bin = join(mb, "bin");
 
   const sorted = usual ? sortHome(mb) : { ours: [], theirs: [], other: [] };
@@ -153,7 +164,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const other = sorted.other.filter((k) => !ownClone || real(k.paths[0]) !== real(root));
   const inBin = found.filter((p) => dirname(p) === bin);
   // The Bun that may be running this goes with the code, not before it.
-  const runs = inBin.filter((p) => basename(p).startsWith("bun-"));
+  const runs = windows ? inBin : inBin.filter((p) => basename(p).startsWith("bun-"));
   const ours = found.filter((p) => !runs.includes(p));
 
   const line = ({ what, paths }: Kept) =>
@@ -163,12 +174,14 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   if (other.length) log("Not touched:");
   for (const kept of other) log(`  ${line(kept)}`);
   log("This removes:");
-  if (found.length) {
-    log(`  what mockingbird downloaded or can make again, in ${mb} (${sizeOf(...found)})`);
+  const going = windows ? ours : found;
+  if (going.length) {
+    log(`  what mockingbird downloaded or can make again, in ${mb} (${sizeOf(...going)})`);
   }
-  if (ownClone) log(`  the code: ${root} (${sizeOf(root)})`);
+  if (removeCode) log(`  the code: ${root} (${sizeOf(root)})`);
   if (ownShim) log(`  the mockingbird command: ${shim}`);
   for (const p of profiles) log(`  the PATH line the installer added: ${p}`);
+  if (windows) log(`  the PATH entry the installer added: ${bin}`);
   if (!yes && !ask("Remove all of this? [y/N]", false)) {
     log("Nothing was removed.");
     return 0;
@@ -231,15 +244,16 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       attempt(p, () => writeFileSync(p, readFileSync(p, "utf8").replace(PROFILE_LINES, "\n")));
     }
   }
+  if (!failed.length && windows) attempt(`${bin} in your PATH`, () => deps.unpath(bin));
   // While anything of it is left, keep the command and the code that runs it,
   // so this can be run again.
   const finish = !failed.length;
-  if (finish) {
+  if (finish && !windows) {
     // Stopped here, the command couldn't run again to finish, so Ctrl-C waits. Every module is loaded.
     const wait = () => {};
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
     for (const s of signals) process.on(s, wait);
-    for (const path of [...(ownClone ? [root] : []), ...runs]) remove(path);
+    for (const path of [...(removeCode ? [root] : []), ...runs]) remove(path);
     if (ownShim) remove(shim);
     for (const s of signals) process.off(s, wait);
   }
@@ -263,6 +277,13 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     left.push(
       `The code at ${root} was left alone: it isn't the installer's clone, or it may ` +
         "hold work of yours (changes, ignored files, a stash or unpushed commits).",
+    );
+  }
+  if (finish && windows) {
+    const folder = usual && existsSync(mb) && readdirSync(mb).join() === "bin" ? mb : bin;
+    left.push(
+      "Windows can't delete a program while it runs, so delete by hand once this has finished: " +
+        [folder, ...(ownClone ? [root] : [])].join(" and "),
     );
   }
   left.push(AGENTS, ...(TOOLS[deps.platform] ?? OTHER_TOOLS));
@@ -314,6 +335,7 @@ export function uninstallCommand(args: string[]): Promise<number> {
     log: (message) => console.error(message),
     retire: () => retireDictation(),
     git: (args) => out(["git", ...args]),
+    unpath: removeFromPath,
     // biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it, not JS.
     zdotdir: out(["zsh", "-c", 'printf %s "${ZDOTDIR:-$HOME}"']),
   });
