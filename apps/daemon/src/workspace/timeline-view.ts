@@ -6,7 +6,6 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
-import { seekable } from "../inspect/stream.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
@@ -51,12 +50,11 @@ function seen(path: string): Promise<Seen | undefined> | undefined {
   const stamp = `${at.size}\0${at.mtimeMs}`;
   const had = rates.get(path);
   if (had?.stamp === stamp) return had.rate;
-  const rate = seekable(path)
-    .then((file) => probe(file))
-    .then(
-      (x) => ({ video: x.video, fps: x.fps, size: x.size, seconds: x.seconds }),
-      () => undefined,
-    );
+  // An MPEG-TS too: its copy (#900) can take a minute to make, and says the same rate.
+  const rate = probe(path).then(
+    (x) => ({ video: x.video, fps: x.fps, size: x.size, seconds: x.seconds }),
+    () => undefined,
+  );
   // A changed file replaces its entry, so there's one per path, not one per version (#612).
   rates.set(path, { stamp, rate });
   return rate;

@@ -133,9 +133,13 @@ const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(wha
 /** In an MPEG-TS's keys: before #900 its stills were of the next keyframe. */
 const copied = (real: string) => (isStream(real) ? ["copy"] : []);
 
-/** What the still `file` of `real` is read from: an MPEG-TS's copy, made only if the still isn't there (#900). "" with none, so there's no picture. */
-const opened = async (home: string, real: string, file = "") =>
-  existsSync(file) ? real : await seekable(real, home).catch(() => "");
+/**
+ * What the still `file` of `real` at `t` is read from: an MPEG-TS's copy, made only if the still
+ * isn't there (#900). "" with none, so there's no picture. The first frame is the same in both, so
+ * a library's thumbnails, all at 0, make no copies.
+ */
+const opened = async (home: string, real: string, t: number, file = "") =>
+  existsSync(file) || !t ? real : await seekable(real, home).catch(() => "");
 
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
@@ -159,7 +163,7 @@ async function frame(
   const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...copied(real)]);
   const folder = join(home, "cache", "frames");
   const file = join(folder, `${key}.mkv`);
-  const read = await opened(home, real, file);
+  const read = await opened(home, real, t, file);
   const { hdr, old } = existsSync(file) ? { hdr: "" } : await sdr(read);
   // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
   const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
@@ -209,7 +213,7 @@ export async function still(
 ): Promise<string | undefined> {
   const made = await stillAt(home, real, t, w, grade, by);
   if (made || !Bun.which("ffmpeg")) return made;
-  const end = await lastFrame(await opened(home, real));
+  const end = await lastFrame(await opened(home, real, t));
   const last =
     end !== undefined && end < t ? await stillAt(home, real, end, w, grade, by) : undefined;
   if (!last) return;
@@ -239,7 +243,7 @@ async function stillAt(
 ): Promise<string | undefined> {
   const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
   if (!grade) {
-    const read = await opened(home, real, file);
+    const read = await opened(home, real, t, file);
     const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(read);
     return make(key, folder, LIMIT, file, (part) => [
       ...["-ss", String(t), "-i", read],

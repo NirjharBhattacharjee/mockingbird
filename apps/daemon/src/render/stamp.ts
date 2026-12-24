@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { PageFont } from "@mockingbird/motion";
 import type { Effect } from "../effects/catalog.ts";
 import { LOOKS, userLuts } from "../guide.ts";
-import { mockingbirdHome } from "../runtime.ts";
+import { isCached } from "../install/cache.ts";
 
 /** What the files a render reads are, for its cache keys (#165): a file changed on disk gets a new key. */
 
@@ -29,7 +29,7 @@ const stampLut = (name: string) => {
 export const stamp = (file: string) => {
   const path = resolve(file);
   // A cached file (a proxy, an overlay) is named by what made it, and `hit` sets its time.
-  if (path.startsWith(resolve(mockingbirdHome(), "cache") + sep)) return path;
+  if (isCached(path)) return path;
   const s = statSync(file);
   return `${path}:${s.size}:${s.mtimeMs}`;
 };

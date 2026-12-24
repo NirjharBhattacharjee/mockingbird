@@ -51,7 +51,7 @@ export class Unreadable extends Error {
 
 /** Says, from what ffprobe found, that there's no picture to read in `source`. */
 async function pictured({ path, from = 0 }: Source): Promise<void> {
-  const { video, seconds } = await probe(path, { grid: false });
+  const { video, seconds } = await probe(await seekable(path), { grid: false });
   if (!video) throw new Unreadable(path, new Error(`${path} has no picture.`), "sound");
   // A still has no length to be past.
   if (seconds > 0.1 && from >= seconds) {

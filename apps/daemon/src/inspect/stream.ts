@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { callSignal, removeFile, spawn } from "@mockingbird/motion/children";
-import { CAPS, GRACE, hit, trimSoon } from "../install/cache.ts";
+import { CAPS, GRACE, hit, hold, trim, trimSoon } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 
 /**
@@ -50,60 +50,65 @@ export function isStream(path: string): boolean {
 
 /** The sound a .mov holds as it is. Others are decoded: a Blu-ray's PCM was copied without a word, and couldn't be read. */
 const SOUND = new Set(["aac", "ac3", "eac3", "mp2", "mp3"]);
-/** The pictures it does. */
+/** The pictures it does. Others (VC-1) go in a Matroska file, whose times are rounded to a millisecond. */
 const PICTURE = new Set(["h264", "hevc", "mpeg2video", "mpeg1video", "mpeg4"]);
 
-/** How far in to look for the tracks: at 60 Mbit a second the first sound can be 10 MB in, past ffmpeg's 5. */
-const AHEAD = ["-probesize", "200M", "-analyzeduration", "20M"];
+/**
+ * How the file is read: as the MPEG-TS it is, and how far in to look for the tracks. At 60 Mbit a
+ * second the first sound can be 10 MB in, past ffmpeg's 5.
+ */
+const READ = ["-probesize", "200M", "-analyzeduration", "20M", "-f", "mpegts"];
+
+/**
+ * A subtitle with nothing to say, at 0. A recording that starts between keyframes loses the packets
+ * before its first, which show nothing, and its zero would move with them: words are heard in the
+ * file itself, and would be off (#900).
+ */
+const ZERO = `data:text/plain;base64,${btoa("1\n00:00:00,000 --> 00:00:00,001\n.\n")}`;
 
 /** Room left on the disk for everything else, in bytes. */
 const SPARE = 1024 ** 3;
 
-/** Copies this process is making now, by their file. */
-const making = new Map<string, Promise<void>>();
+/** Files ffmpeg couldn't copy, by their copy's name, and when: the next few stills don't each try again. */
+const refused = new Map<string, { at: number; error: Error }>();
+const TRY_AGAIN = 60_000;
 
 /**
  * The file to read `path`'s picture from: itself, or for an MPEG-TS its copy under
  * cache/streams, made the first time (6 to 11 s for 4 GB on an M3's disk) and again when the file
- * changes. Two calls that ask together, in this process or another, make it once.
+ * changes. Copies are made one at a time, by all the engines on this computer together, so each
+ * sees the room the last one left and two that want the same one make it once.
  */
 export async function seekable(path: string, home = mockingbirdHome()): Promise<string> {
   if (!isStream(path)) return path;
   const real = realpathSync.native(path);
   const { size, mtimeMs } = statSync(real);
-  const key = createHash("sha256").update(JSON.stringify([1, real, size, mtimeMs]));
+  const key = createHash("sha256").update(JSON.stringify([3, real, size, mtimeMs]));
   const folder = join(home, "cache", "streams");
-  const file = join(folder, `${key.digest("hex").slice(0, 32)}.mov`);
-  while (!hit(file)) {
-    callSignal()?.throwIfAborted();
-    const other = making.get(file);
-    if (other) {
-      // One that failed, or was cancelled with its own call, is made again here.
-      await other.catch(() => {});
-      continue;
-    }
-    const made = alone(file, () => copy(path, file, size));
-    making.set(file, made);
-    try {
-      await made;
-    } finally {
-      making.delete(file);
-    }
-    const now = statSync(real);
-    if (now.size !== size || now.mtimeMs !== mtimeMs) {
-      await removeFile(file);
-      throw new Error(`${path} changed while it was being read. Try again when it's finished.`);
-    }
-    trimSoon(folder, CAPS.streams as number, Date.now(), GRACE);
-  }
+  const file = join(folder, `${key.digest("hex").slice(0, 32)}.copy`);
+  if (hit(file)) return file;
+  await alone(folder, async () => {
+    if (hit(file)) return;
+    const had = refused.get(file);
+    if (had && Date.now() - had.at < TRY_AGAIN) throw had.error;
+    await copy(path, file, size, () => {
+      const now = statSync(real, { throwIfNoEntry: false });
+      if (!now) throw new Error(`${path} was moved or deleted while it was being read.`);
+      if (now.size !== size || now.mtimeMs !== mtimeMs) {
+        throw new Error(`${path} changed while it was being read. Try again when it's finished.`);
+      }
+    });
+  });
+  trimSoon(folder, CAPS.streams as number, Date.now(), GRACE);
   return file;
 }
 
-/** Runs `make` for `file` unless another process is making it: then waits until that one has, or has gone. */
-async function alone(file: string, make: () => Promise<void>): Promise<void> {
-  const lock = `${file}.part`;
-  mkdirSync(join(file, ".."), { recursive: true });
+/** Runs `make` once no other call here or in another engine is making a copy in `folder`. */
+async function alone(folder: string, make: () => Promise<void>): Promise<void> {
+  const lock = join(folder, "one-at-a-time.part");
+  mkdirSync(folder, { recursive: true });
   for (;;) {
+    callSignal()?.throwIfAborted();
     try {
       writeFileSync(lock, String(process.pid), { flag: "wx" });
       break;
@@ -112,20 +117,20 @@ async function alone(file: string, make: () => Promise<void>): Promise<void> {
     }
     if (gone(lock)) rmSync(lock, { force: true });
     else await Bun.sleep(100);
-    callSignal()?.throwIfAborted();
   }
   try {
-    if (!hit(file)) await make();
+    using _ = hold([lock]);
+    await make();
   } finally {
     rmSync(lock, { force: true });
   }
 }
 
 /** Whether the process that holds `lock` has stopped without giving it back. */
-// ponytail: a pid used again within ten minutes of a crash is waited for that long; two copies at once do no harm.
+// ponytail: a pid used again after a crash is waited for until the lock is GRACE old; two copies at once do no harm.
 function gone(lock: string): boolean {
   try {
-    if (Date.now() - statSync(lock).mtimeMs > 10 * 60_000) return true;
+    if (Date.now() - statSync(lock).mtimeMs > GRACE) return true;
     const pid = Number(readFileSync(lock, "utf8"));
     if (pid) process.kill(pid, 0);
     return false;
@@ -135,58 +140,77 @@ function gone(lock: string): boolean {
   }
 }
 
-async function copy(path: string, file: string, size: number): Promise<void> {
-  const [picture, sound] = await codecs(path);
-  if (picture && !PICTURE.has(picture)) {
-    throw new Error(`${path} holds ${picture} video, which can't be cut from there. ${CONVERT}`);
-  }
-  const { bavail, bsize } = statfsSync(join(file, ".."));
-  if (bavail * bsize < size + SPARE) {
+/** Copies `path`, of `size` bytes, to `file`. `same` throws if it isn't the file it was: before anyone can read the copy. */
+async function copy(path: string, file: string, size: number, same: () => void): Promise<void> {
+  const { picture, sound, midway } = await tracks(path);
+  const folder = join(file, "..");
+  const free = () => {
+    const { bavail, bsize } = statfsSync(folder);
+    return bavail * bsize;
+  };
+  // The copies nobody has used for an hour go first, whatever the folder's cap.
+  if (free() < size + SPARE) trim(folder, 0, Date.now(), GRACE);
+  const room = free();
+  if (room < size + SPARE) {
     const gb = (n: number) => `${(n / 1e9).toFixed(1)} GB`;
     throw new Error(
-      `There isn't room on the disk to read ${path}: cutting it at the right frames takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(bavail * bsize)}. Free some space, or convert it to an MP4.`,
+      `There isn't room on the disk to read ${path}: cutting it at the right frames takes a copy of it, which needs ${gb(size + SPARE)} free, and there's ${gb(room)}. Free some space, or convert it to an MP4.`,
     );
   }
+  const mov = !picture || PICTURE.has(picture);
   // One per attempt, so what a cancelled or crashed one left is never taken for a whole copy.
-  const part = `${file.slice(0, -4)}.${process.pid}-${randomUUID()}.part.mov`;
+  const part = `${file}.${process.pid}-${randomUUID()}.part`;
   try {
     const proc = spawn(
       [
         ...["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-protocol_whitelist", "file"],
-        ...[...AHEAD, "-i", path, "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"],
+        ...[...READ, "-i", path],
+        ...(midway ? ["-f", "srt", "-i", ZERO] : []),
+        ...["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy"],
+        ...(midway ? ["-map", "1", "-c:s", mov ? "mov_text" : "srt"] : []),
         ...(sound && !SOUND.has(sound) ? ["-c:a", "pcm_s24le"] : []),
-        part,
+        ...["-f", mov ? "mov" : "matroska", part],
       ],
       { stderr: "pipe" },
     );
     const said = (await new Response(proc.stderr).text()).trim();
     if ((await proc.exited) !== 0) {
       callSignal()?.throwIfAborted();
+      same();
       const why = said.split("\n").slice(-3).join("\n");
-      throw new Error(`ffmpeg couldn't copy ${basename(path)} to cut it. ${CONVERT}\n${why}`);
+      const error = new Error(
+        `ffmpeg couldn't copy ${basename(path)} to cut it. Convert it to an MP4 and use that.\n${why}`,
+      );
+      refused.set(file, { at: Date.now(), error });
+      throw error;
     }
+    same();
     renameSync(part, file);
   } finally {
     await removeFile(part);
   }
 }
 
-const CONVERT = "Convert it to an MP4 and use that.";
-
-/** The codecs of `path`'s first picture and first sound. */
-async function codecs(path: string): Promise<[string?, string?]> {
+/** The codecs of `path`'s first picture and first sound, and whether its picture starts between keyframes. */
+async function tracks(
+  path: string,
+): Promise<{ picture?: string; sound?: string; midway?: boolean }> {
   const proc = spawn(
     [
-      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", ...AHEAD],
-      ...["-show_entries", "stream=codec_type,codec_name", "-of", "json", path],
+      ...["ffprobe", "-v", "error", "-protocol_whitelist", "file", ...READ],
+      ...["-read_intervals", "%+#200", "-show_entries"],
+      ...["stream=codec_type,codec_name:packet=codec_type,flags", "-of", "json", path],
     ],
     { stderr: "ignore" },
   );
   const out = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return [];
-  const { streams = [] } = JSON.parse(out) as {
-    streams?: { codec_type: string; codec_name?: string }[];
+  if ((await proc.exited) !== 0) return {};
+  type Of = { codec_type: string; codec_name?: string; flags?: string };
+  const { streams = [], packets = [] } = JSON.parse(out) as { streams?: Of[]; packets?: Of[] };
+  const first = (list: Of[], type: string) => list.find((s) => s.codec_type === type);
+  return {
+    picture: first(streams, "video")?.codec_name,
+    sound: first(streams, "audio")?.codec_name,
+    midway: first(packets, "video")?.flags?.includes("K") === false,
   };
-  const first = (type: string) => streams.find((s) => s.codec_type === type)?.codec_name;
-  return [first("video"), first("audio")];
 }

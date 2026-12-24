@@ -13,6 +13,7 @@ import { findPauses, measure, pauseReport } from "./pauses.ts";
 import { probe, scopeFilters, sounded } from "./probe.ts";
 import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { extras, scopes } from "./scopes.ts";
+import { seekable } from "./stream.ts";
 import { sync } from "./sync.ts";
 import { track } from "./track.ts";
 
@@ -57,7 +58,8 @@ export const inspectTools: [
     inputSchema: INPUT.scopes,
     run: async (a) => {
       const file = requireFile(resolve(String(a.path)), "File");
-      const info = await probe(file);
+      // An MPEG-TS's copy is what's measured, and as long as its picture (#900).
+      const info = await probe(await seekable(file));
       if (!info.video) throw new Error(`${file} has no video, only audio.`);
       const from = seconds(a.from) ?? 0;
       const g = a.grade === undefined ? undefined : checkGrade(a.grade);
@@ -145,7 +147,7 @@ export const inspectTools: [
     inputSchema: INPUT.track,
     run: async (a) => {
       const path = requireFile(resolve(String(a.path)), "File");
-      const source = await probe(path);
+      const source = await probe(await seekable(path));
       const from = within(a.from, 0, source.seconds, "from", 0);
       // Two minutes at most: every frame is held at 320 wide, about 330 MB for a 9:16 window.
       const end = Math.min(source.seconds, from + 120);

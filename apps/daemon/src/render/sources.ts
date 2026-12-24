@@ -9,8 +9,7 @@ export const sourcesOf = (path: string, clips: Clip[]) => [
 
 /**
  * The file each of `files` is read from, an MPEG-TS's copy or itself (#900),
- * and what each is, by either name. Copies are made one at a time: each checks
- * that the disk has room for it.
+ * and what each is, by either name.
  */
 export async function readSources(files: string[]) {
   const copies = new Map<string, string>();

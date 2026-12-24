@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
+import { mockingbirdHome } from "../runtime.ts";
 
 /**
  * The folders under ~/.mockingbird/cache/ held to a size (#426, #586). Each
@@ -52,6 +53,7 @@ export const CAPS: Record<string, number> = {
  * Every thread runs its own engine process over the one cache: an entry
  * used within this long is never removed, since another render may have
  * found it and not read it yet.
+ * What takes longer holds its files (`hold`).
  * ponytail: a render that finds a segment and joins it more than an hour
  * later, while another process trims a full folder, loses it and fails its
  * join; rendering again makes it anew.
@@ -156,3 +158,13 @@ export function hit(file: string): boolean {
     return existsSync(file); // there, but its time can't be set
   }
 }
+
+/** Keeps `files` marked used until it's disposed of, so no trim removes one that's still read (#900): `using _ = hold(…)`. */
+export function hold(files: string[], every = GRACE / 6): Disposable {
+  const timer = setInterval(() => files.forEach(hit), every);
+  return { [Symbol.dispose]: () => clearInterval(timer) };
+}
+
+/** Whether `path` is one of the cache's own files: named by what made it, and its time set by `hit`. */
+export const isCached = (path: string) =>
+  resolve(path).startsWith(resolve(mockingbirdHome(), "cache") + sep);

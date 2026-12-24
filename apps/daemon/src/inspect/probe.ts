@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { spawn } from "@mockingbird/motion/children";
-import { hit } from "../install/cache.ts";
+import { hit, isCached } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { type Transfer, transferOf } from "./hdr.ts";
 import { runningAt } from "./rate.ts";
@@ -178,8 +178,8 @@ export function onRate(times: number[], rate: number): boolean {
 async function timing(path: string, rate: number): Promise<{ grid?: number; running?: number }> {
   const { size, mtimeMs: at } = statSync(path);
   // A cached file is named by what it was made from, and `hit` sets its time.
-  const mtimeMs = path.startsWith(join(mockingbirdHome(), "cache") + sep) ? 0 : at;
-  const key = createHash("sha256").update(JSON.stringify([3, path, size, mtimeMs, rate]));
+  const mtimeMs = isCached(path) ? 0 : at;
+  const key = createHash("sha256").update(JSON.stringify([4, path, size, mtimeMs, rate]));
   const file = join(mockingbirdHome(), "cache", "grids", key.digest("hex").slice(0, 32));
   const said = (kept: string) =>
     kept === "grid" ? { grid: rate } : { running: Number(kept) || undefined };
@@ -200,7 +200,7 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
   const out = await new Response(proc.stdout).text();
   if ((await proc.exited) !== 0) return {};
   // An MPEG-TS's lines end in a comma, for what else its packets have.
-  const times = out.split("\n").map(Number.parseFloat).filter(Number.isFinite);
+  const times = onOneClock(out.split("\n").map(Number.parseFloat).filter(Number.isFinite));
   const kept = rate && onRate(times, rate) ? "grid" : (runningAt(times) ?? 0).toFixed(3);
   try {
     mkdirSync(dirname(file), { recursive: true });
@@ -209,6 +209,17 @@ async function timing(path: string, rate: number): Promise<{ grid?: number; runn
     // Read again next time.
   }
   return said(kept);
+}
+
+/** `times`, in the order they're stored, of a recording whose clock can start again (#900): one after the other. */
+function onOneClock(times: number[]): number[] {
+  let [ahead, last] = [0, Number.NEGATIVE_INFINITY];
+  return times.map((t) => {
+    // Frames stored ahead of the ones they're shown after are a few back, not a second.
+    if (t + ahead < last - 1) ahead = last - t;
+    last = Math.max(last, t + ahead);
+    return t + ahead;
+  });
 }
 
 /**

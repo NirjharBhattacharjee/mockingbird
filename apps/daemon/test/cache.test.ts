@@ -13,8 +13,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type MaskJob, maskFile } from "../src/effects/subject.ts";
 import { probe } from "../src/inspect/probe.ts";
-import { GRACE, hit, trim, trimCache } from "../src/install/cache.ts";
+import { GRACE, hit, hold, trim, trimCache } from "../src/install/cache.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { mockingbirdHome } from "../src/runtime.ts";
 
@@ -54,6 +55,33 @@ test("a hit marks an entry used, so a trim leaves it", () => {
   expect(hit(join(dir, "none.mkv"))).toBe(false);
   trim(dir, 0, Date.now(), GRACE);
   expect(readdirSync(dir)).toEqual(["a.mkv"]);
+});
+
+test("a file a long render still reads isn't taken, however long ago it was found (#900)", async () => {
+  dir = mkdtempSync(join(tmpdir(), "mb-cache-"));
+  const copy = put(dir, "a.copy", 1000, 0);
+  put(dir, "b.copy", 1000, 2 * HOUR);
+  {
+    using _ = hold([copy], 5);
+    utimesSync(copy, new Date(0), new Date(Date.now() - 2 * HOUR));
+    await Bun.sleep(100);
+    trim(dir, 0, Date.now(), GRACE);
+    expect(readdirSync(dir)).toEqual(["a.copy"]);
+  }
+  utimesSync(copy, new Date(0), new Date(Date.now() - 2 * HOUR));
+  await Bun.sleep(50);
+  trim(dir, 0, Date.now(), GRACE);
+  expect(readdirSync(dir)).toEqual([]);
+});
+
+test("a subject mask of a cached copy is found again, though using the copy sets its time (#900)", () => {
+  dir = join(mockingbirdHome(), "cache", "streams-test");
+  const job = (path: string) =>
+    maskFile({ path, from: 0, to: 1, size: "4x4", fps: 30, prefix: "", home: dir } as MaskJob);
+  const copy = put(dir, "a.copy", 10, 5 * HOUR);
+  const first = job(copy);
+  hit(copy);
+  expect(job(copy)).toBe(first);
 });
 
 test("a segment and its length, an overlay and its sounds, go together", () => {

@@ -112,5 +112,8 @@ export async function renderProject(
     throw error instanceof UnknownField ? new Error(`${error.message}. ${NEWER}`) : error;
   });
   const wrong = laid.warnings.length ? `. Warning: ${laid.warnings.join(" ")}` : "";
-  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
+  const rate = cut.fps
+    ? ""
+    : `; ${fps} frames a second, ${basename(first)}'s (the project sets no fps)`;
+  return `${done}${rate}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
 }

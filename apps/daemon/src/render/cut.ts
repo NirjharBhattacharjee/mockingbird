@@ -12,7 +12,7 @@ import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
 import { gradedAs, is601, TO_709, to709 } from "../inspect/matrix.ts";
 import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
-import { trimCache } from "../install/cache.ts";
+import { hold, isCached, trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, timeline } from "./camera.ts";
@@ -169,6 +169,7 @@ async function renderCut(
   const files = sourcesOf(path, clips);
   // MPEG-TS footage is read from its copy (#900). What's said of it names the file.
   const { copies, probes } = await readSources(files);
+  using _ = hold([...copies.values()].filter(isCached));
   const of = (c: Clip) => probes.get(c.path ?? path) as Awaited<ReturnType<typeof probe>>;
   const source = probes.get(path) as Awaited<ReturnType<typeof probe>>;
   for (const c of clips) {
