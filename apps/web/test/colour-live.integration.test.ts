@@ -124,6 +124,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the colour tab's live vie
         await page.eval<string>(`document.querySelector('[title^="Colour only"]')?.textContent`),
       ).toBe("Live");
 
+      // The player's speed menu (#1132): the live view's video runs at its rate, and what
+      // shows is the player's frame or the player's own picture.
+      await page.eval(`(() => {
+        const p = HTMLMediaElement.prototype;
+        const rate = Object.getOwnPropertyDescriptor(p, "playbackRate");
+        Object.defineProperty(p, "playbackRate", { ...rate, set(v) {
+          if (!this.isConnected) window.liveRate = v;
+          rate.set.call(this, v);
+        } });
+      })()`);
+      for (const speed of [0.5, 1.5, 2]) {
+        await page.eval(`(() => {
+          const v = document.querySelector("video");
+          v.pause(); v.currentTime = 0.2; v.playbackRate = ${speed};
+        })()`);
+        await page.until(`${LIVE}.dataset.at === "0.20"`, 20_000);
+        await page.eval(`document.querySelector("video").play()`);
+        await page.until(`window.liveRate === ${speed}`, 10_000);
+        const off = await page.eval<number>(`new Promise((done) => {
+          let worst = 0, last = 0;
+          const tick = () => {
+            const v = document.querySelector("video"), c = ${LIVE};
+            const d = c.closest(".invisible") ? 0 : Math.abs(c.dataset.at - v.currentTime);
+            // Twice running: a frame drawn just before the page hides it is read once.
+            worst = Math.max(worst, Math.min(d, last));
+            last = d;
+            if (v.currentTime < 3 && !v.paused) requestAnimationFrame(tick);
+            else done(worst);
+          };
+          tick();
+        })`);
+        // 0.3 s (#916), and the frame or two the player's clock is ahead of what's drawn.
+        expect(off).toBeLessThanOrEqual(0.4);
+      }
+      await page.eval(`document.querySelector("video").playbackRate = 1`);
+
       // An insert that fills the frame, from 3 s: the live view steps aside under it.
       await page.eval(`document.querySelector("video").pause()`);
       ffmpeg("-f", "lavfi", "-i", "color=c=navy:size=320x180", "-frames:v", "1", picture());

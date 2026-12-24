@@ -176,6 +176,11 @@ test("a video emptied under its render has nothing to preview (#403)", () => {
 test("a damaged video is named only when there's more than one video", () => {
   expect(damagedSaid("Film", false)).toStartWith("This video's file is damaged");
   expect(damagedSaid("Film", true)).toStartWith("The file of the video Film is damaged");
+  // A newer mockingbird's video isn't damaged, and going back would undo what it saved (#1160).
+  expect(damagedSaid("Film", true, true)).toStartWith(
+    "A newer mockingbird may have made the video Film",
+  );
+  expect(damagedSaid("Film", false, true)).not.toContain("Go back");
 });
 
 test("a version whose one change is its heading says it once (#406)", () => {

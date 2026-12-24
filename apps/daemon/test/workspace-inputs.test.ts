@@ -2,8 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scripted } from "@mockingbird/agents";
-import { load } from "@mockingbird/timeline";
+import { load, NEWER } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
+import { plain } from "../src/workspace/hand-check.ts";
 import { workspaceDb } from "../src/workspace/projects.ts";
 import { cleanup, NOT_PLAIN, setup } from "./workspace-setup.ts";
 
@@ -112,6 +113,24 @@ test("a video whose project file is damaged is named, and its last good version 
   expect((await call(`/api/threads/${thread}/back`, { version: last })).status).toBe(200);
   expect(readFileSync(file, "utf8")).toBe(good);
   expect((await video()).damaged).toBeUndefined();
+});
+
+test("a video a newer mockingbird may have made is told apart from a damaged one (#1160)", async () => {
+  const { file, video, hand } = await setup();
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), soon: 1 }));
+  expect(await video()).toMatchObject({ damaged: ["Film"], newer: ["Film"] });
+  const res = await hand([{ op: "trim", id: "c1", to: 3 }]);
+  expect(res.json).toMatchObject({
+    error: expect.stringContaining("A newer mockingbird may have"),
+  });
+  // The same if the file changed under a page that had it listed.
+  expect(plain(new Error(`p.json: x has no soon. ${NEWER}`))).toContain(
+    "A newer mockingbird may have",
+  );
+  writeFileSync(file, "{ not json");
+  expect((await video()).newer).toEqual([]);
+  const broken = await hand([{ op: "trim", id: "c1", to: 3 }]);
+  expect(broken.json).toMatchObject({ error: "That video isn't in this thread. Reload the page." });
 });
 
 // chmod can't make a file unreadable on Windows, or to root.
