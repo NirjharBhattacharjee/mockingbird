@@ -12,6 +12,8 @@ function expo(p) {
 var easeIn = (p) => clamp(p) ** 3;
 var graphemes = (text) => [...SEGMENTER.segment(text)].map((s) => s.segment);
 var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
+var RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+var direction = (text) => RTL.test(/\p{L}/u.exec(text)?.[0] ?? "") ? "rtl" : "ltr";
 function alpha(hex, a) {
   if (!hex.startsWith("#"))
     return hex;
@@ -4283,7 +4285,6 @@ var cosmic_default = {
 };
 
 // plugin/skills/motion-graphics/styles/letters/font.ts
-var RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 var FONTS = [
   [/\p{Script=Bengali}/u, "Noto Sans Bengali"],
   [/\p{Script=Devanagari}/u, "Noto Sans Devanagari"],
@@ -4325,15 +4326,13 @@ function inked(s, px, weight) {
   if (had)
     return had;
   const font = `${weight} ${px}px ${stackFor(s)}`;
-  g.document?.fonts.load(font, s).catch(() => {});
-  const direction = RTL.test(s.match(/\p{L}/u)?.[0] ?? "") ? "rtl" : "ltr";
   const probe = new OffscreenCanvas(1, 1).getContext("2d");
   probe.font = font;
   const w = Math.ceil(probe.measureText(s).width);
   const wide = w + 2 * px;
   const c = new OffscreenCanvas(wide, 3 * px).getContext("2d", { willReadFrequently: true });
   c.font = font;
-  c.direction = direction;
+  c.direction = direction(s);
   c.textAlign = "left";
   c.fillText(s, px, 2 * px);
   const { data } = c.getImageData(0, 0, wide, 3 * px);
@@ -29413,6 +29412,7 @@ function style(id, ctx, t, m) {
 }
 export {
   roles_default as ROLES,
+  RTL,
   STYLES,
   along,
   alpha,
@@ -29420,6 +29420,7 @@ export {
   clamp,
   counting,
   curve,
+  direction,
   easeIn,
   ellipse,
   expo,

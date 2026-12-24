@@ -72,7 +72,8 @@ const up = (x: number) => Math.ceil(x - 1e-6);
  * first is opened at the frame held there, which `segmented` reads (#1036).
  * So is a clip of a draft's proxy with a `held` frame, though the proxy can
  * have a grid its source hasn't. A clip from before its picture stays whole:
- * its picture is early by that much (#1101), and its pieces' sound wouldn't be.
+ * it holds the first frame until that frame's time (#879), and a piece can't
+ * be opened at a frame that starts after it does.
  */
 export function inPieces<C extends Cuttable>(
   clips: C[],
