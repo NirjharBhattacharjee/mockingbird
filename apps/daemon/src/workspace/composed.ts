@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import { parseSrt, toSrt } from "@mockingbird/captions";
-import { lengthOf, lookGate, type Project } from "@mockingbird/timeline";
+import { lookGate, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
 import { git } from "@mockingbird/versions";
@@ -109,11 +109,11 @@ async function draw(o: Composed): Promise<string | undefined> {
   const cut = got.project;
   const files = [...cut.clips, ...cut.inserts].map((x) => x.path);
   if (cut.look?.file) files.push(cut.look.file);
-  const whole = { full: wholePaths(p, dir), from: got.from };
+  const whole = { full: wholePaths(p, dir), from: got.from, seconds: got.seconds };
   // A caption line can hold another clip's words, at a transition or a J or L cut.
   if (cut.captions) files.push(...whole.full.clips.map((x) => x.path));
   const key = createHash("sha256")
-    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-3"]))
+    .update(JSON.stringify([o.dir, o.version, o.file, o.at, o.w, files.map(stamp), "composed-4"]))
     .digest("hex");
   const folder = join(o.home, "cache", "stills");
   const jpg = join(folder, `${key}.jpg`);
@@ -123,17 +123,15 @@ async function draw(o: Composed): Promise<string | undefined> {
   );
 }
 
+/** The version's whole project, and where in its video the excerpt starts and how long it plays. */
+type Whole = { full: Project; from: number; seconds: number };
+
 /**
  * The captions on screen in the excerpt, as SRT: every line the whole video shows in its
  * stretch, its words all there and timed from the excerpt's start (#635). The excerpt's own
  * words are only those said in its fraction of a second. Undefined when the engine can't say.
  */
-async function lines(
-  o: Composed,
-  temp: string,
-  whole: { full: Project; from: number },
-  length: number,
-): Promise<string | undefined> {
+async function lines(o: Composed, temp: string, whole: Whole): Promise<string | undefined> {
   const project = join(temp, "whole.json");
   writeFileSync(project, JSON.stringify(whole.full));
   try {
@@ -145,13 +143,13 @@ async function lines(
       args,
       limitMs: LIMIT_MS,
     });
-    const end = whole.from + length;
+    const end = whole.from + whole.seconds;
     return toSrt(
       parseSrt(srt)
         .filter((c) => c.end > whole.from && c.start < end)
         .map((c) => ({
           start: Math.max(0, c.start - whole.from),
-          end: Math.min(length, c.end - whole.from),
+          end: Math.min(whole.seconds, c.end - whole.from),
           text: c.text,
         })),
     );
@@ -163,7 +161,7 @@ async function lines(
 async function render(
   o: Composed,
   cut: Project,
-  whole: { full: Project; from: number },
+  whole: Whole,
   folder: string,
   jpg: string,
 ): Promise<string | undefined> {
@@ -179,8 +177,7 @@ async function render(
     }
     const project = join(temp, "frame.json");
     writeFileSync(project, JSON.stringify(cut));
-    const clip = cut.clips[0];
-    const captions = cut.captions && clip ? await lines(o, temp, whole, lengthOf(clip)) : undefined;
+    const captions = cut.captions ? await lines(o, temp, whole) : undefined;
     // The excerpt's own words would be the wrong caption, and kept: no picture this time.
     if (cut.captions && captions === undefined) return;
     if (o.signal?.aborted) return;
@@ -190,10 +187,15 @@ async function render(
     if (!video) return;
     mkdirSync(folder, { recursive: true });
     const part = `${jpg}.${process.pid}.part.jpg`;
+    // The frame on screen at the moment (#1183): the last one that has come by then, each
+    // written over the one before. What's more than a second ahead of it is skipped.
+    const into = Math.max(0, o.at - whole.from);
+    const skipped = Math.max(0, into - 1);
     const out = Bun.spawn(
       [
-        ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", join(temp, video)],
-        ...["-frames:v", "1", "-vf", `scale=${o.w}:-2`, "-q:v", "4", part],
+        ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-copyts"],
+        ...["-ss", `${skipped}`, "-i", join(temp, video), "-fps_mode", "passthrough"],
+        ...["-vf", `trim=end=${into + 0.002},scale=${o.w}:-2`, "-update", "1", "-q:v", "4", part],
       ],
       { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
     );
