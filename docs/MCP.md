@@ -243,8 +243,8 @@ one grade over a whole section, or a masked blur over it.
 `scopes` measures a picture the way a colourist reads the scopes: mean luma
 and its 5th to 95th percentile, the share of pixels in the shadows, mids and
 highlights, crushed blacks and clipped whites, mean saturation, and how far
-skin-coloured pixels sit from the skin-tone line. Each number comes with
-what a graded talking head or a finished film usually shows, so the agent
+skin-coloured pixels sit from the skin-tone line. With `targets: true` each
+number comes with what a graded talking head usually shows. The agent
 grades by measuring: `scopes`, an effect, render, `scopes` again, then
 `frames` to look. The `color-grade` playbook sets out the steps, and the
 reviewer fails a render on colour. Its five looks (`.cube` files) stay for
