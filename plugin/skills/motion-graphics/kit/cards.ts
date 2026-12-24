@@ -137,6 +137,10 @@ export function cards(
     const lines = wrap(text, size, W * 0.72);
     const lineH = size * u * 1.25;
     const top = H / 2 - (lineH * (lines.length - 1)) / 2;
+    // A right-to-left quote is the same card from the right: mark, lines and name (#1134).
+    const rtl = direction(text) === "rtl";
+    const x = rtl ? W * 0.86 : W * 0.14;
+    const align = rtl ? "right" : "left";
     layer(() => {
       backdrop({ opacity: 0.94 * a });
       fade(a);
@@ -145,15 +149,21 @@ export function cards(
       ctx.textBaseline = "alphabetic";
       ctx.shadowColor = alpha(T.accent, 0.6);
       ctx.shadowBlur = 50 * u;
+      if (rtl) {
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+        // Arabic and Hebrew fill their line to the top, so the mark stands clear above it.
+        ctx.translate(0, -size * u * 0.6);
+      }
       ctx.fillText("\u201C", W * 0.14 - 20 * u, top + size * u * 1.3 - (1 - a) * 40 * u);
     });
     title({
       lines: lines.map((l) => [{ text: l, italic: true, weight: 500, family: T.serif }]),
       at: at + 0.15,
       out,
-      x: W * 0.14,
+      x,
       y: top + ((lines.length - 1) * lineH) / 2,
-      align: "left",
+      align,
       size,
       leading: 1.25,
       stagger: 0.035,
@@ -165,9 +175,9 @@ export function cards(
         text: `— ${by}`,
         at: at + 0.6,
         out,
-        x: W * 0.14,
+        x,
         y: top + lines.length * lineH + 20 * u,
-        align: "left",
+        align,
       });
     vignette(0.4 * a);
   }
@@ -202,6 +212,8 @@ export function cards(
       const fit = Math.min(1, (W * 0.92) / total);
       ctx.translate(x, y);
       ctx.scale(fit, fit);
+      // The row runs the way its first label does, and each chip the way its own does.
+      const back = direction(items[0]?.label ?? "") === "rtl";
       let cx = -total / 2;
       const h = size * u * 1.9;
       items.forEach((it, i) => {
@@ -212,8 +224,9 @@ export function cards(
         const done = it.done !== undefined && t >= it.done;
         const dp = done ? expo((t - (it.done as number)) / 0.35) : 0;
         const pulse = done ? Math.max(0, 1 - (t - (it.done as number)) / 0.6) : 0;
+        const rtl = direction(it.label) === "rtl";
         layer(() => {
-          ctx.translate(cx + w / 2, 0);
+          ctx.translate(back ? -cx - w / 2 : cx + w / 2, 0);
           ctx.scale(pin * (1 + 0.12 * pulse), pin * (1 + 0.12 * pulse));
           fade(clamp(pin));
           ctx.shadowColor = done ? alpha(T.accent, 0.9) : "rgba(0,0,0,0.4)";
@@ -227,8 +240,8 @@ export function cards(
           ctx.lineWidth = 2 * u;
           ctx.stroke();
           // The box, then a tick that draws itself.
-          const bx = -w / 2 + pad;
           const bs = size * u * 0.8;
+          const bx = rtl ? w / 2 - pad - bs : -w / 2 + pad;
           ctx.strokeStyle = done ? T.onAccent : "rgba(255,255,255,0.7)";
           ctx.lineWidth = 3.5 * u;
           ctx.beginPath();
@@ -250,7 +263,11 @@ export function cards(
           ctx.fillStyle = done ? T.onAccent : T.ink;
           ctx.textBaseline = "middle";
           ctx.font = font(size, 700);
-          ctx.fillText(it.label, bx + bs + pad * 0.6, 2 * u);
+          if (rtl) {
+            ctx.direction = "rtl";
+            ctx.textAlign = "right";
+          }
+          ctx.fillText(it.label, rtl ? bx - pad * 0.6 : bx + bs + pad * 0.6, 2 * u);
         });
         cx += w + gap;
       });
