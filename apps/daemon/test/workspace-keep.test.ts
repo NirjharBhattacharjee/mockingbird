@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -35,6 +36,8 @@ afterEach(async () => {
 const film = (dir: string, name: string) => join(dir, "videos", name, "project.json");
 const clip = { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 2 };
 
+const graphic = (root: string, file: string) => join(root, "videos", "One", file);
+
 /** A project with a video, Film, on a server, and two threads that have each made one of their own, One and Two. */
 async function shots() {
   const home = temp();
@@ -62,8 +65,13 @@ async function shots() {
   db.close();
   for (const t of threads) {
     edit(film(t.dir, t.name), [clip]);
-    saveVersion(t.dir);
   }
+  // A graphic made by a program of the agent's own, its source beside it (#986, #988).
+  writeFileSync(graphic(threads[0].dir, "planet.mov"), "not really a video either");
+  writeFileSync(graphic(threads[0].dir, "planet.cpp"), "int main() {}");
+  const insert = { op: "add", type: "insert", path: "planet.mov", from: 0, to: 1 };
+  edit(film(threads[0].dir, "One"), [insert]);
+  for (const t of threads) saveVersion(t.dir);
   const video = async (id: string) =>
     (await (await fetch(at(`/api/threads/${id}/video`), { headers })).json()) as ThreadVideo;
   const [one, two] = threads;
@@ -85,6 +93,9 @@ test("the second thread's keep lists its own video alone, and the project gets b
   }
   expect((await video(one.id)).current).toBe(true);
   expect((await video(two.id)).current).toBe(true);
+  for (const file of ["planet.mov", "planet.cpp"]) {
+    expect(existsSync(graphic(folder, file))).toBe(true);
+  }
 
   // The project's folder of a video becomes a link: both refusals say why, in the same words.
   edit(film(one.dir, "One"), [clip]);

@@ -41,7 +41,7 @@ export const inspectTools: [
   {
     name: "scenes",
     description:
-      "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. `from`/`to` (seconds) look at one stretch. `threshold` (0.5-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
+      "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. `from`/`to` (seconds) look at one stretch. `threshold` (0.5-100, default 10) is how different two frames must be: lower also finds a cut that changes the framing within one shot, but a plain jump cut scores below ordinary movement, so count those from your own clips. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
     inputSchema: INPUT.scenes,
     run: (a) =>
       scenes(String(a.path), {
