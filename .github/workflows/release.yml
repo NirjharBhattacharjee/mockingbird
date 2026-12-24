@@ -11,28 +11,32 @@ name: release
 # staging installs. Each staging build gets its own tag, since moving one
 # tag would make `git fetch --tags` fail in every clone that has it; older
 # staging prereleases and their tags are deleted.
+#
+# A pull request that changes this file runs `build` alone, so the files are
+# made and tested but nothing is published. All of it is on Linux, since
+# macOS runners often don't start (#870).
 on:
   push:
     tags: ["v*.*.*"]
     branches: [staging]
+  pull_request:
+    paths: [.github/workflows/release.yml]
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The release's tag: the pushed one, or staging-<sha> for staging.
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('staging-{0}', github.sha) }}
 
 jobs:
-  release:
-    runs-on: macos-15
-    # Each environment only deploys from its own refs (repo settings): v* tags, and the staging branch.
-    environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
-    permissions:
-      contents: write
-    env:
-      # The release's tag: the pushed one, or staging-<sha> for staging.
-      TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('staging-{0}', github.sha) }}
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.pack.outputs.version }}
       sha256: ${{ steps.pack.outputs.sha256 }}
@@ -95,12 +99,40 @@ jobs:
           sha="$(shasum -a 256 "$archive" | cut -d' ' -f1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: |
+            mockingbird-*
+            mockingbird.mcpb
+            install.sh
+            install.ps1
+            checksums.txt
+          if-no-files-found: error
+          retention-days: 3
+
+  # The only job that can write to the repo, and never for a pull request.
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Each environment only deploys from its own refs (repo settings): v* tags, and the staging branch.
+    environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          # There's no checkout here for gh to read the repo from.
+          GH_REPO: ${{ github.repository }}
           # Through the environment, not spliced into the script: the version
           # comes from the tag name, which anyone who can push a tag picks.
-          VERSION: ${{ steps.pack.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         # install.sh is what the README's curl command fetches, from the
         # latest release rather than main, so merging a PR doesn't change what
         # new users run. A prerelease is never "latest".
@@ -123,9 +155,9 @@ jobs:
             while read -r old; do gh release delete "$old" --cleanup-tag --yes; done
 
   homebrew:
-    needs: release
+    needs: [build, publish]
     # Prereleases and staging are for testers who opt in, not for `brew upgrade`.
-    if: ${{ github.ref_type == 'tag' && !contains(needs.release.outputs.version, '-') }}
+    if: ${{ github.ref_type == 'tag' && !contains(needs.build.outputs.version, '-') }}
     runs-on: ubuntu-latest
     steps:
       # The workflow's own token can't write to another repo, so this needs a
@@ -134,8 +166,8 @@ jobs:
       - name: Open a PR bumping the formula
         env:
           GH_TOKEN: ${{ secrets.TAP_TOKEN }}
-          VERSION: ${{ needs.release.outputs.version }}
-          SHA256: ${{ needs.release.outputs.sha256 }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::warning::No TAP_TOKEN secret, so the Homebrew formula wasn't bumped to $VERSION."

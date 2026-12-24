@@ -72,9 +72,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the shell", () => {
     }
   });
 
+  // The page before is closed, so a save it still has pending can't write over the next one's.
+  let last: Page | undefined;
   /** Opens the fake's second thread with nothing saved, or `saved` as the page's settings. */
   const open = async (size = { width: 1440, height: 900 }, saved = "{}") => {
+    await last?.close();
     const page = await chrome.open("about:blank");
+    last = page;
     await page.view(size);
     await page.goto(`http://127.0.0.1:${server.port}/?fake#t2`);
     await page.until(`document.documentElement.dataset.ready === "true"`);

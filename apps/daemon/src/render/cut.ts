@@ -18,6 +18,7 @@ import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
+import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
 import { framesOf, onCuts, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
 import { STILL, segmented } from "./segmented.ts";
@@ -175,12 +176,9 @@ async function renderCut(
         `A J cut needs sound from ${range.from.toFixed(2)}s, before the start of ${c.path ?? path}.`,
       );
     }
-    // A clip past the end would come out short, and captions timed to it would drift.
-    if (from.seconds && range.to > from.seconds) {
-      throw new Error(
-        `A clip ${c.to < range.to ? "with an L cut needs sound until" : "ends at"} ${range.to}s, after the end of ${c.path ?? path} (${from.seconds}s).`,
-      );
-    }
+    // A clip past the end would come out short, and captions timed to it would drift. A hair
+    // past is a rounded time (`pauses`, a project's milliseconds): clamped below (#904).
+    if (tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
@@ -218,6 +216,7 @@ async function renderCut(
     const held = await heldFrom(c.path ?? path, c.from, of(c).zero);
     if (held !== undefined) c.held = held;
   });
+  await inBatches(shaped, 8, (c) => checkLeft(c, c.path ?? path, of(c)));
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
@@ -239,6 +238,12 @@ async function renderCut(
   // On whole frames once, for every kind of render, and what's on a cut with it (#837).
   const cut = place(shaped, rate);
   const snap = onCuts(cut, rate);
+  // Clamped once placed, so no cut or caption after it moves; the last frame and silence fill it.
+  for (const c of cut) {
+    const end = of(c).seconds || Number.POSITIVE_INFINITY;
+    c.to = Math.min(c.to, end);
+    if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
+  }
   const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
   // HDR b-roll too: a video insert is probed for its transfer, a still has none.
   const placed = await Promise.all(

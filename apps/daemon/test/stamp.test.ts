@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LOOKS } from "../src/guide.ts";
-import { codeHash, ENGINE_CODE } from "../src/render/stamp.ts";
+import { codeHash, ENGINE_CODE, stampFolder } from "../src/render/stamp.ts";
 
 test("a changed or added engine file gives a new ENGINE stamp (#772)", () => {
   const dir = mkdtempSync(join(tmpdir(), "mb-engine-"));
@@ -48,10 +49,36 @@ test("the ENGINE list covers timeline, audio and the files graph.ts builds with 
     "inspect/probe.ts",
     "inspect/track.ts",
     "render/mix.ts",
+    "render/caption-track.ts",
     "render/cut.ts",
     "render/project.ts",
     "color-grade/luts",
   ])
     expect(names).toContain(want);
   expect(codeHash(ENGINE_CODE)).toMatch(/^[0-9a-f]{64}$/);
+});
+
+test("files the name filter leaves out don't count towards a folder's 5,000", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-stamp-cap-"));
+  try {
+    mkdirSync(join(dir, "frames"));
+    mkdirSync(join(dir, "lib"));
+    for (let i = 0; i < 5200; i++) writeFileSync(join(dir, "frames", `${i}.png`), "");
+    // A generator and what it imports, listed after the pictures, keyed as music.ts keys them.
+    const key = () => {
+      const hash = createHash("sha256");
+      stampFolder(hash, dir, (f) => /\.m?js$/i.test(f));
+      return hash.digest("hex");
+    };
+    writeFileSync(join(dir, "gen.js"), "");
+    writeFileSync(join(dir, "lib", "h.js"), "");
+    const keys = [key()];
+    writeFileSync(join(dir, "gen.js"), "1");
+    keys.push(key());
+    writeFileSync(join(dir, "lib", "h.js"), "12");
+    keys.push(key());
+    expect(new Set(keys).size).toBe(3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -45,6 +45,8 @@ export async function probe(
   seconds: number;
   side: number;
   size: string;
+  /** Whether it's shown just as it's stored: not turned or mirrored, its pixels square. */
+  asStored: boolean;
   fps: number;
   /** The picture's codec and pixel format, e.g. "h264" and "yuv420p". */
   codec: string;
@@ -60,7 +62,7 @@ export async function probe(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_side_data=rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_side_data=side_data_type,rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -83,7 +85,7 @@ export async function probe(
     avg_frame_rate?: string;
     r_frame_rate?: string;
     start_time?: string;
-    side_data_list?: { rotation?: number }[];
+    side_data_list?: { side_data_type?: string; rotation?: number }[];
   };
   const has = (type: string) => streams.some((s: Stream) => s.codec_type === type);
   const picture: Stream | undefined = streams.find((s: Stream) => s.codec_type === "video");
@@ -93,7 +95,7 @@ export async function probe(
   // ffmpeg turns the picture upright as it decodes, so filters see it turned,
   // with its pixel ratio turned over too. The size is SQUARE's, so every clip matches it.
   const turned = Math.abs(picture?.side_data_list?.find((d) => d.rotation)?.rotation ?? 0) === 90;
-  const [width, height] = turned ? [even(h / sar), w] : [even(w * sar), h];
+  const [width, height] = turned ? [even(h / sar), even(w)] : [even(w * sar), even(h)];
   // "30000/1001"; a still picture or an odd file says "0/0".
   const [fn, fd] = (picture?.avg_frame_rate ?? "0/0").split("/").map(Number);
   const fps = fn && fd ? Number((fn / fd).toFixed(3)) : 30;
@@ -126,6 +128,9 @@ export async function probe(
     zero: Number(format?.start_time) || 0,
     side: Math.min(width, height),
     size: `${width}x${height}`,
+    // Any matrix, not only a rotation: a half turn or a mirror keeps the size (#863).
+    asStored:
+      sar === 1 && !picture?.side_data_list?.some((d) => d.side_data_type === "Display Matrix"),
   };
 }
 

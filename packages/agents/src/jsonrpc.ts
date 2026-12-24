@@ -48,10 +48,55 @@ const MAX_LINE = 64 * 1024 * 1024;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+const POSIX = process.platform !== "win32";
+
+/**
+ * Ends what's left of `pid`'s process group (#959) once the watcher's stdin
+ * closes, which it also does however this process ends. Two seconds to leave,
+ * then SIGTERM, so a tool server of the agent's can stop its own programs,
+ * and SIGKILL four seconds on. It's a shell in a group of its own. Windows
+ * needs none: Bun starts programs there in a job that ends with this one.
+ */
+function watch(pid: number) {
+  if (!POSIX) return;
+  const group = 'read -r _; sleep 2; kill -s TERM -- "-$1" && sleep 4 && kill -s KILL -- "-$1"';
+  try {
+    return Bun.spawn(["/bin/sh", "-c", group, "sh", String(pid)], {
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "ignore",
+      detached: true,
+    });
+  } catch {
+    // No room for one more process: only the program itself is ended.
+  }
+}
+
+/** Kills the program now, and on Windows what it started too: there's no group there for `watch`. */
+function kill(proc: Bun.Subprocess) {
+  if (POSIX || proc.exitCode !== null) return proc.kill(9);
+  try {
+    Bun.spawn(["taskkill", "/pid", String(proc.pid), "/T", "/F"], {
+      stdio: ["ignore", "ignore", "ignore"],
+      onExit: (_, code) => void (code && proc.kill(9)),
+    });
+  } catch {
+    proc.kill(9);
+  }
+}
+
 /** Starts `cmd` in `cwd` and talks to it. Throws if it can't be started. */
 export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
   // What the program logs goes nowhere: it isn't written for the user.
-  const proc = Bun.spawn(cmd, { cwd, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  // It gets a process group of its own, so what it starts can be ended with it and we can't.
+  const proc = Bun.spawn(cmd, {
+    cwd,
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+    detached: POSIX,
+  });
+  const watcher = watch(proc.pid);
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
   let ids = 0;
   let gone = false;
@@ -128,6 +173,12 @@ export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
   })().catch(() => {});
 
   const exited = proc.exited.then(async () => {
+    try {
+      if (watcher) process.kill(-proc.pid, 0);
+      watcher?.stdin.end(); // it left something running
+    } catch {
+      watcher?.kill(9); // nothing is left, and the pid can be another program's from now on
+    }
     // Its last lines may still be on their way. A program it started can hold the pipe open, so not for long.
     await Promise.race([reading, Bun.sleep(200)]);
     gone = true;
@@ -152,8 +203,9 @@ export function connect(cmd: string[], cwd: string, on: Handlers): Peer {
       } catch {
         // Already closed.
       }
+      watcher?.stdin.end();
       // Closing its input lets it save what it has and leave. One still there two seconds on is killed.
-      setTimeout(() => proc.kill(9), 2000).unref();
+      setTimeout(() => kill(proc), 2000).unref();
     },
   };
 }

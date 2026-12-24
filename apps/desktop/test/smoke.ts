@@ -115,6 +115,7 @@ child.on("exit", (code) => {
     : code === 0 &&
       out.includes("READY") &&
       out.includes("SHOW IN FOLDER REFUSED") &&
+      out.includes("FULL SCREEN ALLOWED") &&
       out.includes("FRAME HAS NO BRIDGE") &&
       (!real || (out.includes("LIBRARY DROP") && out.includes("MESSAGE DROP"))) &&
       (!installed || out.includes("SANDBOX ON")) &&
