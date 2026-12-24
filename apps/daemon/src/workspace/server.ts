@@ -6,6 +6,7 @@ import { mockingbirdHome } from "../runtime.ts";
 import { agentsView } from "./agents.ts";
 import { api } from "./api.ts";
 import { admit, changeType, harden, hostsFor, ownOrigin, plain } from "./auth.ts";
+import { noteCopies } from "./copied.ts";
 import { drafts, type StartDraft } from "./draft.ts";
 import { type AskEngine, engineCalls } from "./engine.ts";
 import type { Probe } from "./hand.ts";
@@ -57,6 +58,7 @@ export async function startServer(o: ServerOptions = {}): Promise<Running> {
   const token = randomBytes(32).toString("hex");
   const ws = workspaceDb(home);
   for (const p of ws.projects()) sweep(p.dir);
+  noteCopies(ws);
   // Off the start: reading every project's versions can take a while.
   const swept = sweepUploads(home, ws);
   let server: ReturnType<typeof Bun.serve<undefined>> | undefined;

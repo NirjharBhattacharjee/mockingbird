@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /** The least a mark is across or tall where it's taken hold of, in pixels, so a finger can. */
 const HIT = 40;
 /** A pointer that has gone no further than this, in pixels, made a click and not a drag. */
-const SLOP = 4;
+export const SLOP = 4;
 /** How far one press of an arrow key goes, as a share of the picture. */
 const NUDGE = 0.01;
 /** How long after the last arrow key the change is made, in ms. */
@@ -137,6 +137,11 @@ export function MarkButton(props: {
         spent.current = true;
         props.onPick({ kind: mark.kind, id: mark.id });
       }}
+      // Safari takes the focus off a button right after the press, which would drop the drag
+      // and spend the click. The press has put the focus here itself, so it stays.
+      onMouseDown={(e) => {
+        if (drag.current) e.preventDefault();
+      }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d) return;
@@ -175,7 +180,8 @@ export function MarkButton(props: {
         clearTimeout(timer.current);
         timer.current = setTimeout(commit, PAUSE);
       }}
-      onBlur={commit}
+      // A window switch blurs before the pointer is lost, and a drag is dropped, not saved.
+      onBlur={() => (drag.current ? drop() : commit())}
     >
       <span
         aria-hidden

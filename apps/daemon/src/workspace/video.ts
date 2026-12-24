@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changesMany, goBack, keep, keepChanges, keeping, versions } from "@mockingbird/versions";
+import { changesMany, goBack, keep, keepChanges, keeping, walk } from "@mockingbird/versions";
 import {
   type GoBack,
   GRADE_LOOKS,
@@ -289,7 +289,7 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       idle(t, "going back");
       there(t, "it can't go back");
       const version = (body as Partial<GoBack> | null)?.version;
-      if (typeof version !== "string" || !versions(t.dir).some((v) => v.id === version)) {
+      if (typeof version !== "string" || !walk(t.dir).some((v) => v.id === version)) {
         throw new Refuse(400, "That version isn't one of this thread's. Reload the page.");
       }
       const was = new Map(videosOf(t).map((v) => [v.file, textOf(v.file)]));

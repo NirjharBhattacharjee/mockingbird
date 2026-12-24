@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
+import type { Workspace } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
 import type { Rendering, ServerMessage } from "@mockingbird/wire";
 import { callTool, ENDED } from "./engine.ts";
@@ -105,6 +106,8 @@ export function drafts(
     tell(m: ServerMessage): void;
     /** Where a project's folder is now: it can be moved while a video is made. */
     projectDir(project: string): string | undefined;
+    /** Where the videos already copied to a project are noted. */
+    ws?: Workspace;
     /** Whether an agent's turn runs in the thread now. */
     running(thread: string): boolean;
   },
@@ -192,7 +195,7 @@ export function drafts(
         // The newest preview of each video is all that's kept (#426). Not while the agent
         // works there: its own preview may be on its way. Opening the thread clears them later.
         if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
-        if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell);
+        if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell, ctx.ws);
         say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
         next(thread);
       });

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,9 @@ import { type Script, scripted } from "@mockingbird/agents";
 import { GRADE_DEFAULTS, type MatchResult } from "@mockingbird/grade";
 import type { ColourInfo } from "@mockingbird/wire";
 import { pendingLuts } from "../src/colour/library.ts";
+import { Unreadable } from "../src/colour/match.ts";
 import { colourEngine } from "../src/workspace/colour.ts";
+import { Refuse } from "../src/workspace/runs.ts";
 import { cleanup, ownHome, setup } from "./workspace-setup.ts";
 
 ownHome();
@@ -175,7 +177,7 @@ test("a match that fails says so in the answer, and a request that isn't one is 
   const s = await setup({ first: FIRST });
   const ask = (b: unknown) => s.call(`/api/threads/${s.thread}/colour/match`, b);
   stand(async () => {
-    throw new Error("That reference has no picture in it.");
+    throw new Refuse(400, "That reference has no picture in it.");
   });
   expect((await ask({ video: "Film", clip: "c1", reference: "footage/a.mp4" })).json).toEqual({
     error: "That reference has no picture in it.",
@@ -222,4 +224,34 @@ test("nothing here answers without the token, and a match is refused while the a
   ]);
   expect(asked).toEqual([]);
   await s.call(`/api/threads/${s.thread}/stop`, {});
+});
+
+test("a match that fails names the file that couldn't be read, and never its path or the program's words (#958)", async () => {
+  const s = await setup({ first: FIRST });
+  await put(s, "Sunset.jpg", "pixels");
+  const ask = { video: "Film", clip: "c1", reference: "references/Sunset.jpg" };
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const failing = async (error: (r: (typeof asked)[0]) => Error) => {
+      logged.mockClear();
+      stand(async () => {
+        throw error(asked[0] as (typeof asked)[0]);
+      });
+      return (await s.call(`/api/threads/${s.thread}/colour/match`, ask)).json.error;
+    };
+    const why = (path: string) => new Error(`ffprobe couldn't read ${path}: moov atom not found`);
+    for (const [side, name] of [
+      ["clip", "a.mp4"],
+      ["reference", "Sunset.jpg"],
+    ] as const) {
+      expect(await failing((r) => new Unreadable(r[side].path, why(r[side].path)))).toBe(
+        `${name} couldn't be read. Check that it plays, then try again.`,
+      );
+      expect(String(logged.mock.calls[0]?.[0])).toContain("moov atom not found");
+    }
+    expect(await failing((r) => why(r.clip.path))).toStartWith("Something went wrong on this");
+    expect(String(logged.mock.calls[0]?.[0])).toContain("moov atom not found");
+  } finally {
+    logged.mockRestore();
+  }
 });

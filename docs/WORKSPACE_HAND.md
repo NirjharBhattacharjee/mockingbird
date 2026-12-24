@@ -29,6 +29,10 @@ hand, and a video without captions has none to move. Each of those is
 refused with a sentence saying why. The page sends one change at a time: a
 change made while another is saved waits for it, and the timeline's fields
 stay on meanwhile, so the one a person moved to keeps the keyboard (#424).
+While a field's change is saved the inspector's buttons stay on too, so the
+press that left the field, by pointer or Tab, is made after it (#957); a
+button's own change turns them off until it's in. A text's words can have
+several lines: Enter saves, Shift with Enter starts a new one (#915).
 A refusal doesn't drop the ones waiting behind it. The page shows no change
 before the server's yes, so each was worked out without the one refused,
 and the refusal's sentence stays while they're made (#559).
@@ -37,7 +41,8 @@ anyway, in order. A refusal of one of those is said when that conversation
 is opened again, and a change made there waits for the ones still going
 before it's sent (#429). A clip clicked on the short timeline is selected
 and opens the rows; one dragged along it moves there, and a selected clip,
-text or overlay has ends to drag (#407). A refusal's sentence goes when
+text or overlay has ends to drag (#407); only the main button drags one,
+and a press that slips a few pixels is a click and trims nothing (#918). A refusal's sentence goes when
 something else is selected or the rows are shut, and a selection whose bar
 is gone is let go of, so going back a version doesn't select it again (#416).
 
@@ -87,7 +92,8 @@ hears `render` messages on the socket: started, how far along (from the
 or graphics needs its look approved in the conversation before either is
 made, and the page can't approve one. A finished full render, the page's or
 the agent's, is copied once to the project's `renders/` (where the project
-is when it finishes) under its video's name, and the library is told. A
+is when it finishes) under its video's name, and the library is told. One the
+user removes or moves from there isn't copied back (#960). A
 finished video offers Save a copy (`?download`), or in the desktop app Show
 in folder (`renders/`), which says when there's no copy yet and offers the save.
 

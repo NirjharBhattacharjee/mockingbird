@@ -60,7 +60,7 @@ export function TimelineView(props: {
   const [zoom, setZoom] = useState(1);
   const [notice, say] = useState<string>();
   const scroller = useRef<HTMLDivElement>(null);
-  /** Where a zoom is anchored: the share of the timeline under the pointer, and how far in from the left edge it is. */
+  /** Where a zoom is anchored: the share of the rows under the pointer, and how far in from the left edge it is. */
   const anchor = useRef<{ share: number; inset: number }>(undefined);
   const barsOf = (kind: Kind | typeof CAPTIONS) =>
     !tl ? [] : kind === "clip" ? tl.clips : (ROWS.find((r) => r.kind === kind)?.of(tl) ?? []);
@@ -76,8 +76,11 @@ export function TimelineView(props: {
     const wheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
+      // The share is of a row, not of the whole width, which has the rows' names in it (#957).
+      const row = el.querySelector('[data-row="Clips"]')?.getBoundingClientRect();
+      if (!row?.width) return;
       const inset = e.clientX - el.getBoundingClientRect().left;
-      anchor.current = { share: (el.scrollLeft + inset) / el.scrollWidth, inset };
+      anchor.current = { share: (e.clientX - row.left) / row.width, inset };
       setZoom((z) => Math.min(Math.max(z * Math.exp(-e.deltaY * 0.01), 1), MAX_ZOOM));
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -86,8 +89,11 @@ export function TimelineView(props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the zoom has been drawn.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && anchor.current)
-      el.scrollLeft = anchor.current.share * el.scrollWidth - anchor.current.inset;
+    const row = el?.querySelector('[data-row="Clips"]')?.getBoundingClientRect();
+    if (el && row && anchor.current) {
+      const left = row.left - el.getBoundingClientRect().left + el.scrollLeft;
+      el.scrollLeft = left + anchor.current.share * row.width - anchor.current.inset;
+    }
     anchor.current = undefined;
   }, [zoom]);
   // Zoomed in and playing, the view turns a page as the playhead passes its right edge (#569).

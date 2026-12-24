@@ -7,12 +7,14 @@ import {
   counting,
   curve,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const TONE: Record<Tone, string> = {
@@ -47,21 +49,21 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.shadowColor = color;
       ctx.shadowBlur = glow * u;
     }
-    for (const [c, r, ch] of list) ctx.fillText(ch, c * cw, r * rh);
+    for (const [c, r, ch] of list) ctx.fillText(ch, c * cw, r * rh, cw);
     ctx.restore();
   }
   /** A string laid on the grid, one character per cell. */
   function line(s: string, x: number, y: number, color: string, align = "left", bg?: string) {
-    const c0 = col(
-      align === "center" ? x - (s.length * cw) / 2 : align === "right" ? x - s.length * cw : x,
-    );
+    const chars = graphemes(s);
+    const n = chars.length;
+    const c0 = col(align === "center" ? x - (n * cw) / 2 : align === "right" ? x - n * cw : x);
     const r = row(y);
     if (bg) {
       ctx.fillStyle = bg;
-      ctx.fillRect((c0 - 0.5) * cw - 2 * u, (r - 0.5) * rh, s.length * cw + 4 * u, rh);
+      ctx.fillRect((c0 - 0.5) * cw - 2 * u, (r - 0.5) * rh, n * cw + 4 * u, rh);
     }
     cells(
-      [...s].map((ch, i) => [c0 + i, r, ch] as [number, number, string]),
+      chars.map((ch, i) => [c0 + i, r, ch] as [number, number, string]),
       color,
     );
   }
@@ -173,8 +175,9 @@ function make(ctx: any, t: number, m: any): Look {
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
       if (t < at) return;
-      const n = Math.ceil(text.length * progress(t, at, dur));
-      const s = text.toLowerCase().slice(0, n) + (n < text.length ? "_" : "");
+      const low = text.toLowerCase();
+      const shown = typed(low, progress(t, at, dur));
+      const s = shown + (shown === low ? "" : "_");
       if (tone === "ink" || tone === "muted") line(s, X(x), Y(y), TONE[tone], align);
       else line(s, X(x), Y(y), "#07040C", align, TONE[tone]);
     },

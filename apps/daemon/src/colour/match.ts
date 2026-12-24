@@ -33,6 +33,22 @@ export type MatchRequest = {
   luts?: string;
 };
 
+/** A file `matchFiles` couldn't read, with the whole reason as its message. */
+export class Unreadable extends Error {
+  constructor(
+    readonly path: string,
+    cause: Error,
+  ) {
+    super(cause.message, { cause });
+  }
+}
+
+/** `read`, its failure naming `path`; the system's own, such as no ffmpeg, isn't the file's. */
+const reading = <T>(path: string, read: Promise<T>) =>
+  read.catch((e) => {
+    throw e instanceof Error && !("code" in e) ? new Unreadable(path, e) : e;
+  });
+
 /** Most frames read from the reference and from the clip. */
 const REFERENCE_FRAMES = 60;
 const CLIP_FRAMES = 30;
@@ -66,21 +82,27 @@ async function cuts({ path, from = 0, to }: Source): Promise<number[]> {
 export async function matchFiles(r: MatchRequest): Promise<MatchResult & { lutPath?: string }> {
   const base = r.base ?? GRADE_DEFAULTS;
   const [reference, clip] = await Promise.all([
-    cuts(r.reference).then((c) =>
-      samples(r.reference.path, {
-        from: r.reference.from,
-        to: r.reference.to,
-        frames: REFERENCE_FRAMES,
-        cuts: c,
+    reading(
+      r.reference.path,
+      cuts(r.reference).then((c) =>
+        samples(r.reference.path, {
+          from: r.reference.from,
+          to: r.reference.to,
+          frames: REFERENCE_FRAMES,
+          cuts: c,
+        }),
+      ),
+    ),
+    reading(
+      r.clip.path,
+      samples(r.clip.path, {
+        from: r.clip.from,
+        to: r.clip.to,
+        frames: CLIP_FRAMES,
+        // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
+        filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
       }),
     ),
-    samples(r.clip.path, {
-      from: r.clip.from,
-      to: r.clip.to,
-      frames: CLIP_FRAMES,
-      // 16-bit RGB, as the reference is read: ending on 8-bit 4:2:0 put steps in the fitted LUT.
-      filter: graded(correction(base), LOOKS, { luts: userLuts(), rgb: true }),
-    }),
   ]);
   const result = matchSamples(reference, clip, base, r.options);
   if (!(result.cube && result.grade.lut)) return result;

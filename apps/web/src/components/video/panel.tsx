@@ -74,9 +74,7 @@ function EditorPlayer() {
       onPick={e.pickRender}
       render={e.tl?.clips.length ? e.tl.name : undefined}
       player={e.player}
-      // A new render of the same video opens where the last one was, so a change made there is
-      // seen there. Any other render opens at its start.
-      onLoaded={(same) => (same ? e.seek(e.time) : e.played(e.player.current?.currentTime ?? 0))}
+      onLoaded={e.loaded}
       onTime={e.played}
       onSeeked={e.seeked}
       tl={e.tl}
