@@ -1,7 +1,5 @@
-// An old patent sheet: ruling-pen black lines on aged paper, inked one stroke
-// at a time, outline first and shading after. Heavier shade lines on the
-// lower right, parallel hatching, italic labels on fine leaders, numbers on
-// odometer drums, and the examiner's red pencil for corrections.
+// An old patent sheet: black ruling-pen lines on aged paper, outline first, then heavier shade lines
+// and hatching, italic labels on fine leaders, odometer drums, and the examiner's red pencil.
 import {
   along,
   clamp,
@@ -9,6 +7,7 @@ import {
   curve,
   ellipse,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -17,6 +16,7 @@ import {
   type Style,
   type Tone,
   trace,
+  typed,
 } from "./look.ts";
 
 const PAPER = "#EFE5CC";
@@ -113,7 +113,7 @@ function make(ctx: any, t: number, m: any): Look {
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.textAlign = "left";
     ctx.fillStyle = color;
-    ctx.fillText(s.slice(0, Math.ceil(s.length * clamp(p))), left, y);
+    ctx.fillText(typed(s, clamp(p)), left, y);
     ctx.restore();
     return { left, w };
   }
@@ -356,7 +356,7 @@ function make(ctx: any, t: number, m: any): Look {
       if (t < at) return;
       const value = count ? counting(t, at, dur, count) : s;
       const unit = count ? s : "";
-      const digits = value.split("");
+      const digits = graphemes(value);
       const cw = size * 0.62 * u;
       const ch = size * 1.05 * u;
       const total = digits.length * cw + (unit ? cw * 0.8 : 0);
@@ -390,7 +390,7 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fillStyle = INK;
         const last = i === digits.length - 1;
         const off = last ? frac * ch : 0;
-        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off);
+        ctx.fillText(d, left + cw * 0.45, top + ch / 2 - off, cw * 0.9);
         if (last && frac)
           ctx.fillText(String((Number(d) + 1) % 10), left + cw * 0.45, top + ch * 1.5 - off);
         // Drum shading top and bottom.

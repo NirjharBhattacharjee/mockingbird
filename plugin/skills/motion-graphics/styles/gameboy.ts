@@ -13,6 +13,7 @@ import {
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const SHADE = ["#0F380F", "#306230", "#8BAC0F", "#9BBC0F"];
@@ -104,20 +105,25 @@ function make(ctx: any, t: number, m: any): Look {
       const rise = R((1 - step(progress(t, at, 0.2), 5)) * 20);
       const left = R(leftOf(X(x), tw + 10, o.align));
       panel(left, Y(y) + rise, tw + 10, px + 7);
-      const n = Math.ceil(s.length * progress(t, at + 0.2, dur));
-      if (n > 0) say(s.slice(0, n), left + 5, Y(y) + rise + (px + 7) / 2, px, D0);
+      const run = typed(s, progress(t, at + 0.2, dur));
+      if (run) say(run, left + 5, Y(y) + rise + (px + 7) / 2, px, D0);
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
       if (!shown(at)) return;
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
-      const n = Math.ceil(s.length * progress(t, at, dur));
       const tw = crisp(s, px, D0).width;
       const bx = align === "center" ? X(x) - tw / 2 : align === "right" ? X(x) - tw : X(x);
       if (tone !== "ink" && tone !== "muted") panel(bx - 3, Y(y) - px / 2 - 3, tw + 6, px + 6);
       // On a panel, every tone reads in the darkest shade; D1 on D3 is too faint.
-      say(s.slice(0, n), bx, Y(y), px, tone === "ink" || tone === "muted" ? TONE[tone] : D0);
+      say(
+        typed(s, progress(t, at, dur)),
+        bx,
+        Y(y),
+        px,
+        tone === "ink" || tone === "muted" ? TONE[tone] : D0,
+      );
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "accent" } = o;
