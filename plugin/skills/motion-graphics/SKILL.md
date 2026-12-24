@@ -110,6 +110,9 @@ of them:
 Each takes `{ at, dur, tone }`: when it arrives, how long its entrance
 takes, and its tone (`ink`, `accent`, `good`, `bad`, `muted`), which the
 style turns into its own colours. Positions are 0 to 1 of the frame.
+A `title` too long for the frame shrinks to 36 (pixels at 1080 on the short
+side), then wraps. Give it a `size` and it's drawn at that size, on one line,
+even if it runs off the frame.
 
 Start from [templates/styles.html](./templates/styles.html): it imports
 `page` from `"KIT"` and `style` from `"STYLES"` (motion fills both in),

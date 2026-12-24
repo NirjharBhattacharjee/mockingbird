@@ -151,7 +151,7 @@ var EDGES = {
   "cross-stitch": [0.12, 0.88],
   "crt-terminal": [0.04, 0.96],
   "etch-sketch": [0.04, 0.95],
-  gameboy: [0.14, 0.86],
+  gameboy: [0.14, 0.86, 0.87],
   "mac-1bit": [0.04, 0.96],
   "ms-paint": [0.06, 0.975],
   "napkin-sketch": [0.025, 0.97],
@@ -205,17 +205,19 @@ function split(words, n) {
 var pieces = (text) => text.split(/(?<=\s)/u).flatMap((w) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w) ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment) : [w]);
 function fit(style, m, text, o) {
   const { W, H, u } = frame(m);
-  const [lo, hi] = (EDGES[style.id] ?? [0, 1]).map((x) => x * W);
+  const [from, to, foot = 0.96] = EDGES[style.id] ?? [0, 1];
+  const [lo, hi] = [from * W, to * W];
   const box = (s, more = {}) => seen(style, m, s, { ...o, at: 0, ...more });
   let own = box(text);
   const alone = { lines: [text], y: 0, step: 0 };
-  const left = (o.align ?? "left") === "left";
-  const inside = (b, pad = 0) => !b || (left || b.left >= lo + pad) && b.right <= hi - pad && b.top >= 0;
-  if (own && !inside(own) && inside(own, -0.01 * W))
+  const side = style.id === "win95" ? "left" : o.align ?? "left";
+  const inside = (b, pad = 0) => !b || (side === "left" || b.left >= lo + pad) && (side === "right" || b.right <= hi - pad) && b.top >= 0;
+  if (own && !inside(own) && inside(own, -0.03 * W))
     own = seen(style, m, text, { ...o, at: 0 }, true);
   if (!own || inside(own))
     return alone;
-  const pad = left ? clamp(own.left - lo, 0, 0.08 * W) : 0.04 * W;
+  const room = side === "left" ? own.left - lo : side === "right" ? hi - own.right : 0.04 * W;
+  const pad = clamp(room, 0, 0.08 * W);
   const fits = (s, size) => inside(box(s, { size }), pad);
   const least = box(text, { size: SMALLEST });
   const small = least && least.right - least.left < own.right - own.left ? SMALLEST : undefined;
@@ -233,21 +235,28 @@ function fit(style, m, text, o) {
   let words = pieces(text);
   if (!words.every((w) => fits(w.trim(), small)))
     words = words.flatMap((w) => fits(w.trim(), small) ? [w] : graphemes(w));
-  let lines = [text];
-  for (let n = 2;n <= words.length; n++) {
-    lines = split(words, n);
-    if (lines.every((l) => fits(l, small)))
-      break;
+  const full = [];
+  for (const w of words) {
+    const more = `${full.at(-1) ?? ""}${w}`;
+    if (full.length && fits(more.trim(), small))
+      full[full.length - 1] = more;
+    else
+      full.push(w);
   }
+  const even = split(words, full.length);
+  const lines = even.every((l) => fits(l, small)) ? even : full.map((l) => l.trim());
   const word = words.reduce((a, w) => len(w) > len(a) ? w : a).trim();
   const one = (y) => box(word, { size: small, line: [1, 2], ...y && { y } });
   const [there, quarter, half] = [one(), one(0.25), one(0.5)];
   if (!there || !quarter || !half)
     return { ...alone, size: small };
   const down = (half.bottom - quarter.bottom) / 0.25 || H;
-  const y = o.y ?? 0.5 - (half.bottom - there.bottom) / down;
-  const tall = there.top > 0 ? there.bottom - there.top : 2 * (there.bottom - y * down);
-  return { lines, size: small, y, step: Math.max(tall + 12 * u, 1.2 * SMALLEST * u) / down };
+  const top = o.y ?? 0.5 - (half.bottom - there.bottom) / down;
+  const tall = there.top > 0 ? there.bottom - there.top : 2 * (there.bottom - top * down);
+  const step = Math.max(tall + 12 * u, 1.2 * SMALLEST * u) / down;
+  const under = (there.bottom - foot * H) / down + (lines.length - 1) * step;
+  const y = under > 0 ? Math.max(top - under, Math.min(top, top - there.top / down)) : top;
+  return { lines, size: small, y, step };
 }
 function fitted(style, look, t, m) {
   const { title } = look;

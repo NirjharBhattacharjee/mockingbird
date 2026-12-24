@@ -1,0 +1,143 @@
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { graphemes, type Look, type Style } from "../look.ts";
+import { fitted, SMALLEST } from "./fit.ts";
+
+/** Titles that would run off the frame (#1114), in a style whose letters are all half as wide as they're high. */
+
+const g = globalThis as any;
+const had = g.OffscreenCanvas;
+g.OffscreenCanvas = class {
+  getContext() {
+    return {};
+  }
+};
+afterAll(() => {
+  g.OffscreenCanvas = had;
+});
+
+const m = { width: 1920, height: 1080 };
+let drawn: [string, any][] = [];
+const make = () =>
+  ({
+    title: (text: string, o: any) => drawn.push([text, o]),
+    titleBox(text: string, o: any = {}) {
+      const { x = 0.05, y = 0.1, size = 80, align = "left" } = o;
+      const w = graphemes(text).length * size * 0.5;
+      const left = x * 1920 - (align === "center" ? w / 2 : align === "right" ? w : 0);
+      return { left, right: left + w, top: y * 1080, bottom: y * 1080 + size };
+    },
+  }) as unknown as Look;
+const plain = { id: "plain", make } as unknown as Style;
+const title = (text: string, o?: any, t = 9) => fitted(plain, make(), t, m).title(text, o);
+const right = ([text, o]: [string, any]) => (make() as any).titleBox(text, o).right;
+
+const LONG = "The quick guide to teaching a small machine how to see the whole world";
+const LONGER = `${LONG}, and then how to tell all of its friends about what it saw there`;
+
+beforeEach(() => {
+  drawn = [];
+  g.__fitted = undefined;
+});
+
+test("a title that fits is drawn as it was asked for", () => {
+  const o = { at: 1, tone: "good" };
+  title("How AI learns", o);
+  expect(drawn).toEqual([["How AI learns", o]]);
+  expect(drawn[0]?.[1]).toBe(o);
+});
+
+test("a long one shrinks to the largest size that leaves the same room on both sides", () => {
+  title(LONG);
+  expect(drawn.length).toBe(1);
+  expect(drawn[0]?.[1].size).toBe(49);
+  expect(right(drawn[0] as any)).toBeLessThanOrEqual(0.95 * 1920);
+});
+
+test("one too long for the smallest size wraps, whole words in even lines, one after the other", () => {
+  title(LONGER, { at: 1, tone: "good" });
+  expect(drawn.map(([s]) => s).join(" ")).toBe(LONGER);
+  expect(drawn.length).toBe(2);
+  for (const d of drawn) {
+    expect(d[1]).toMatchObject({ size: SMALLEST, tone: "good" });
+    expect(right(d)).toBeLessThanOrEqual(0.95 * 1920);
+  }
+  const [a, b] = drawn.map(([, o]) => o);
+  expect([a.line, b.line]).toEqual([
+    [0, 2],
+    [1, 2],
+  ]);
+  expect(a.y).toBeCloseTo(0.1);
+  expect((b.y - a.y) * 1080).toBeGreaterThan(SMALLEST);
+  expect(a.at).toBe(1);
+  expect(b.at).toBeGreaterThan(1);
+});
+
+test("a title with a size of its own isn't touched, nor one that hasn't started", () => {
+  title(LONGER, { size: 90 });
+  title(LONGER, { at: 3 }, 2);
+  expect(drawn).toEqual([
+    [LONGER, { size: 90 }],
+    [LONGER, { at: 3 }],
+  ]);
+});
+
+test("the edge a title is aligned to is where it was put; a centred one is held on both sides", () => {
+  title("How AI learns", { align: "right", x: 1.01 });
+  expect(drawn[0]?.[1].size).toBeUndefined();
+  drawn = [];
+  title(LONG, { align: "center", x: 0.5 });
+  const { left, right: end } = (make() as any).titleBox(...(drawn[0] as any));
+  expect(left).toBeGreaterThanOrEqual(0.04 * 1920);
+  expect(end).toBeLessThanOrEqual(0.96 * 1920);
+});
+
+test("a wrapped title near the foot is moved up until its last line shows", () => {
+  title(LONGER, { y: 0.95 });
+  const last = drawn.at(-1) as [string, any];
+  expect((make() as any).titleBox(...last).bottom).toBeLessThanOrEqual(1080);
+});
+
+test("a word longer than a line, and a script without spaces, break between letters", () => {
+  for (const text of [
+    "ভাষা".repeat(80),
+    "दुनिया".repeat(60),
+    "小さな機械に世界の見方を教える".repeat(12),
+  ]) {
+    drawn = [];
+    title(text);
+    expect(drawn.length).toBeGreaterThan(1);
+    expect(drawn.map(([s]) => s).join("")).toBe(text);
+    expect(drawn.flatMap(([s]) => graphemes(s))).toEqual(graphemes(text));
+    for (const d of drawn) expect(right(d)).toBeLessThanOrEqual(0.95 * 1920);
+  }
+});
+
+test("a title is measured once, but again after a font it needs has loaded", () => {
+  const document = g.document;
+  let boxes = 0;
+  const counted = {
+    ...plain,
+    make: () => ({
+      ...make(),
+      titleBox(...a: any[]) {
+        boxes++;
+        return (make() as any).titleBox(...a);
+      },
+    }),
+  } as unknown as Style;
+  const draw = () => {
+    boxes = 0;
+    fitted(counted, make(), 9, m).title(LONG);
+    return boxes;
+  };
+  try {
+    g.document = { fonts: [{ status: "loading" }] };
+    expect(draw()).toBeGreaterThan(0);
+    expect(draw()).toBeGreaterThan(0);
+    g.document = { fonts: [{ status: "loaded" }] };
+    expect(draw()).toBeGreaterThan(0);
+    expect(draw()).toBe(0);
+  } finally {
+    g.document = document;
+  }
+});
