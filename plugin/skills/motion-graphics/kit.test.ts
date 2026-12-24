@@ -240,3 +240,79 @@ test("a shake fades out inside its amount and is gone after it", () => {
   expect(shake(2.1, 2, { seed: 1 }).x).not.toBe(shake(2.1, 2, { seed: 2 }).x);
   expect(cameraAt(2.1, { shakes: [{ at: 2 }] })).toEqual(cameraAt(2.1, { shakes: [{ at: 2 }] }));
 });
+
+// ---- what the pieces draw (#888, #939)
+
+type Call = { name: string; args: any[]; alpha: number; op: string; fill: unknown; shadow: number };
+
+/** A canvas context that only writes down what it's asked to draw. A "1" is 5 wide, anything else 10 a grapheme. */
+function recorder() {
+  const calls: Call[] = [];
+  let state: any = { globalAlpha: 1, globalCompositeOperation: "source-over", shadowBlur: 0 };
+  const saved: any[] = [];
+  const wide = (s: string) =>
+    [...new Intl.Segmenter("en").segment(s)].reduce((w, g) => w + (g.segment === "1" ? 5 : 10), 0);
+  const known: Record<string, (...a: any[]) => unknown> = {
+    save: () => saved.push({ ...state }),
+    restore: () => {
+      state = saved.pop();
+    },
+    measureText: (s: string) => ({ width: wide(s) }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+  };
+  const ctx: any = new Proxy(
+    {},
+    {
+      get: (_, k: string) =>
+        k in known
+          ? known[k]
+          : k in state
+            ? state[k]
+            : (...args: any[]) => {
+                const { globalAlpha: alpha, globalCompositeOperation: op } = state;
+                calls.push({
+                  name: k,
+                  args,
+                  alpha,
+                  op,
+                  fill: state.fillStyle,
+                  shadow: state.shadowBlur,
+                });
+              },
+      set: (_, k: string, v) => {
+        state[k] = v;
+        return true;
+      },
+    },
+  );
+  return { ctx, calls };
+}
+
+/** What `piece` draws at `t` on a 1920x1080 kit. */
+function drawn(t: number, piece: (k: any) => void, name = "fillText", m: any = {}) {
+  const { ctx, calls } = recorder();
+  piece(kit(ctx, t, { width: 1920, height: 1080, frame: 0, ...m }));
+  return calls.filter((c) => c.name === name);
+}
+
+test.each([1, -1])("wipe sweeps in from one side and out of the other (dir %i)", (dir) => {
+  // How far the frame reaches either way along the bands' path, which is tilted by 0.35.
+  const reach = (1920 * Math.cos(0.35) + 1080 * Math.sin(0.35)) / 2;
+  /** The bands as [from, to] in the direction of travel, those that touch the frame. */
+  const bands = (t: number) =>
+    drawn(t, (k) => k.wipe(1, 1, dir), "fillRect")
+      .map(({ args: [x, , w] }) => (dir > 0 ? [x, x + w] : [-x - w, -x]) as [number, number])
+      .filter(([a, b]) => b > a && b > -reach && a < reach);
+  expect(bands(0.501)).toEqual([]);
+  expect(bands(1.499)).toEqual([]);
+  // On the way in the front edge is inside the frame at some point, with nothing ahead of it.
+  const entering = Array.from({ length: 50 }, (_, i) => bands(0.5 + i * 0.01));
+  expect(entering.some((b) => b.length > 0 && b.every(([, to]) => to < 0))).toBe(true);
+  // On the way out the back edge is.
+  const leaving = Array.from({ length: 50 }, (_, i) => bands(1 + i * 0.01));
+  expect(leaving.some((b) => b.length > 0 && b.every(([from]) => from > 0))).toBe(true);
+  // Covered whenever it says it is.
+  for (let t = 0.955; t < 1.05; t += 0.01)
+    expect(bands(t).some(([a, b]) => a <= -reach && b >= reach)).toBe(true);
+});

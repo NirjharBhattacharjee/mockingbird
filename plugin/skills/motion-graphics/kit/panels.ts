@@ -152,15 +152,11 @@ export function panels(
       [T.accent, T.bg[0]].forEach((c, i) => {
         const lead = expo(clamp(p * 2 - i * 0.18));
         const tail = easeIn(clamp(p * 2 - 1 - i * 0.05));
-        const x0 = lerp(-span, span, tail * 0.5) * dir;
-        const x1 = lerp(-span, span, 0.5 + lead * 0.5) * dir;
+        // Both edges cross the whole frame: the front to cover it, then the back to uncover it.
+        const x0 = lerp(-span, span, tail) * dir;
+        const x1 = lerp(-span, span, lead) * dir;
         ctx.fillStyle = c;
-        ctx.fillRect(
-          Math.min(x0, x1) - span * 0.5 * (1 - lead),
-          -span,
-          Math.abs(x1 - x0) + span * 0.5 * (1 - lead),
-          span * 2,
-        );
+        ctx.fillRect(Math.min(x0, x1), -span, Math.abs(x1 - x0), span * 2);
       });
     });
     return p > 0.45 && p < 0.55;
