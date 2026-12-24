@@ -139,8 +139,7 @@ export function cards(
     const top = H / 2 - (lineH * (lines.length - 1)) / 2;
     // A right-to-left quote is the same card from the right: mark, lines and name (#1134).
     const rtl = direction(text) === "rtl";
-    const x = rtl ? W * 0.86 : W * 0.14;
-    const align = rtl ? "right" : "left";
+    const [x, align] = rtl ? [W * 0.86, "right" as const] : [W * 0.14, "left" as const];
     layer(() => {
       backdrop({ opacity: 0.94 * a });
       fade(a);
@@ -150,10 +149,9 @@ export function cards(
       ctx.shadowColor = alpha(T.accent, 0.6);
       ctx.shadowBlur = 50 * u;
       if (rtl) {
-        ctx.translate(W, 0);
+        // Mirrored, and higher: Arabic and Hebrew fill their line to the top.
+        ctx.translate(W, -size * u * 0.6);
         ctx.scale(-1, 1);
-        // Arabic and Hebrew fill their line to the top, so the mark stands clear above it.
-        ctx.translate(0, -size * u * 0.6);
       }
       ctx.fillText("\u201C", W * 0.14 - 20 * u, top + size * u * 1.3 - (1 - a) * 40 * u);
     });

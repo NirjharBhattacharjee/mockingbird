@@ -570,8 +570,7 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
     const lineH = size * u * 1.25;
     const top = H / 2 - lineH * (lines.length - 1) / 2;
     const rtl = direction(text) === "rtl";
-    const x = rtl ? W * 0.86 : W * 0.14;
-    const align = rtl ? "right" : "left";
+    const [x, align] = rtl ? [W * 0.86, "right"] : [W * 0.14, "left"];
     layer(() => {
       backdrop({ opacity: 0.94 * a });
       fade(a);
@@ -581,9 +580,8 @@ function cards({ ctx, t, m, W, H, u, T, font, layer, fade }, { drop }, { backdro
       ctx.shadowColor = alpha(T.accent, 0.6);
       ctx.shadowBlur = 50 * u;
       if (rtl) {
-        ctx.translate(W, 0);
+        ctx.translate(W, -size * u * 0.6);
         ctx.scale(-1, 1);
-        ctx.translate(0, -size * u * 0.6);
       }
       ctx.fillText("“", W * 0.14 - 20 * u, top + size * u * 1.3 - (1 - a) * 40 * u);
     });
