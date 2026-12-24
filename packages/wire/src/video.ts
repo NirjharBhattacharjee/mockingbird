@@ -26,6 +26,13 @@ export type ThreadVideo = {
   canKeep: boolean;
   /** Why this thread's edit can't be kept though it has one (#865), with what to do about it. `canKeep` is false then. */
   refused?: string;
+  /**
+   * Videos this thread kept before that the project has another edit of now, by name ("" for files
+   * outside any video): keeping leaves the project's (#1048).
+   */
+  left?: string[];
+  /** Those the project has none of any more, named the same way: keeping doesn't bring them back. */
+  gone?: string[];
   /** The thread's own edit is the video's current one; or the version keeping replaces, kept from another thread since (#421). */
   current?: true;
   /** The thread's version the video is now, if one is (#441). */
@@ -69,6 +76,13 @@ export type Output = {
   board?: true;
   final?: true;
 };
+
+/**
+ * What's in a thread and stays there when it's kept, or would be lost with it when it's deleted
+ * (#1070, #1095): the biggest few files by their path in the thread, and how many `more` there
+ * are. `page` is the graphic that needs the file to be drawn again.
+ */
+export type Stays = { files: { name: string; bytes: number; page?: string }[]; more?: number };
 
 /** One saved version. `id` is for `GoBack` and for keys, never for the user's eyes. */
 export type VersionInfo = { id: string; at: number; title: string; changes: Changed[] };
