@@ -20,9 +20,12 @@ it against `node_modules/electron/checksums.json`, the sums the `electron`
 package ships. Running `electron` does the same if the binary is missing.
 
 The engine is `bun apps/daemon/src/cli.ts workspace --port 0 --json`, found
-from the repo two folders up. Bun is looked for on the `PATH`, then in
-`~/.bun/bin`. `MOCKINGBIRD_ENGINE` (a JSON array of argv) replaces the whole
-command.
+from the repo two folders up. The app and the engine look for tools on the
+`PATH`, then in `~/.bun/bin`, `~/.local/bin`, `/opt/homebrew/bin`,
+`/usr/local/bin` and the installer's `bin/bun-*` under `~/.mockingbird` (or
+`MOCKINGBIRD_HOME`), since an app opened from the Finder gets a short `PATH`.
+The first Bun there that is 1.4 or newer is used. `MOCKINGBIRD_ENGINE` (a JSON
+array of argv) replaces the whole command.
 
 ## Build the installers
 
@@ -137,7 +140,8 @@ so the page only gets paths a person picked (`test/picks.test.ts` checks it).
   a web link opens in the user's own browser.
 - Folder and file dialogs for the page, as `window.mockingbirdDesktop`
   (the `Desktop` type in `packages/wire`). Only the window's own page may ask.
-- Every permission request (camera, microphone, location) is refused.
+- Full screen is allowed, for the player. Every other permission request
+  (camera, microphone, location) is refused.
 - Quits when the window closes and stops the engine.
 - Keeps nothing of its own between runs: the page's storage is in memory.
 

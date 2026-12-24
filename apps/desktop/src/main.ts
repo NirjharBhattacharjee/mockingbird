@@ -13,6 +13,7 @@ import {
 } from "electron";
 import type { Desktop } from "../../../packages/wire/src/index.ts";
 import { type Engine, startEngine } from "./engine.ts";
+import { lockPermissions } from "./permissions.ts";
 import { standIns } from "./picks.ts";
 import { findRoot } from "./root.ts";
 import { smoke } from "./smoke.ts";
@@ -62,13 +63,6 @@ function buildMenu() {
     { role: "windowMenu" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-}
-
-/** The page may ask for nothing: no camera, microphone, location, notifications. */
-function lockPermissions() {
-  const ses = session.fromPartition(PARTITION);
-  ses.setPermissionRequestHandler((_wc, _permission, done) => done(false));
-  ses.setPermissionCheckHandler(() => false);
 }
 
 function openWindow(url: string): BrowserWindow {
@@ -192,7 +186,7 @@ async function run() {
     if (!quitting && !started.stopping) die(`It stopped.\n\n${started.tail()}`);
   });
   buildMenu();
-  lockPermissions();
+  lockPermissions(session.fromPartition(PARTITION));
   win = openWindow(started.url);
   if (isSmoke) void smoke(win, started, screenshot, picks);
 }
