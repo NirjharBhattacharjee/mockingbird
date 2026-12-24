@@ -94,14 +94,18 @@ export async function frames(
         ? [...readFileSync(list, "utf8").matchAll(/ pts:(\d+)/g)].map((m) => Number(m[1]))
         : [];
       numbers.forEach((n, i) => {
-        renameSync(join(dir, `pass-${i + 1}.jpg`), name(n));
+        const still = join(dir, `pass-${i + 1}.jpg`);
         // A gap in the frames (a variable-rate recording) holds the stills
         // before it, as each one's seek would land on this same frame.
-        for (let k = (made.at(-1) ?? -1) + 1; k < n; k++) {
-          copyFileSync(name(n), name(k));
+        for (let k = (made.at(-1) ?? -1) + 1; k < Math.min(n, times.length); k++) {
+          copyFileSync(still, name(k));
           made.push(k);
         }
-        made.push(n);
+        // ffmpeg can number a still past the last time asked for: it isn't one.
+        if (n < times.length) {
+          renameSync(still, name(n));
+          made.push(n);
+        } else rmSync(still);
       });
       rmSync(list, { force: true });
     } else {
@@ -123,7 +127,9 @@ export async function frames(
   const lines = made.map((i) => `[${label(Math.round((times[i] as number) * 1000))}] ${name(i)}`);
   if (end < stop) {
     const rest = Math.round(end * 1000) / 1000;
-    lines.push(`${MOST} stills, the most in one call; call again with from: ${rest} for the rest.`);
+    lines.push(
+      `${made.length} stills; a call reads at most ${MOST} times, so call again with from: ${rest} for the rest.`,
+    );
   }
   return lines.join("\n");
 }

@@ -15,17 +15,34 @@ const time = (s: number, places = 1) =>
 const BEAT = 300;
 
 /**
- * Where, of `length` seconds, to read the tempo: the BEAT seconds with the
- * least speech, a minute apart, since a recording's first ten minutes can be
- * all talk. The first of those that tie.
+ * Where to read the tempo, in seconds: the BEAT seconds, a minute apart, with
+ * the most sound that isn't speech, since a recording's first ten minutes can
+ * be all talk or silence. The first of those that tie. `speech` is in samples.
  */
-export function beatStart(length: number, speech: [number, number][]): number {
-  const last = Math.max(0, length - BEAT);
-  const spoken = (at: number) =>
-    speech.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, at + BEAT) - Math.max(a, at)), 0);
+export function beatStart(
+  { samples, sampleRate }: { samples: Int16Array; sampleRate: number },
+  speech: [number, number][],
+): number {
+  // For each second, the share of it that's above -50 dBFS and nobody talks over.
+  const free = new Float64Array(Math.ceil(samples.length / sampleRate));
+  const quiet = (32768 * 10 ** (-50 / 20)) ** 2;
+  for (let s = 0; s < free.length; s++) {
+    const second = samples.subarray(s * sampleRate, (s + 1) * sampleRate);
+    let power = 0;
+    for (const v of second) power += v * v;
+    free[s] = power / second.length > quiet ? 1 : 0;
+  }
+  for (const [a, b] of speech) {
+    for (let s = Math.floor(a / sampleRate); s < Math.min(free.length, b / sampleRate); s++) {
+      const talked = Math.min(b, (s + 1) * sampleRate) - Math.max(a, s * sampleRate);
+      free[s] = Math.max(0, (free[s] as number) - talked / sampleRate);
+    }
+  }
+  const last = Math.max(0, Math.floor(samples.length / sampleRate) - BEAT);
+  const score = (at: number) => free.subarray(at, at + BEAT).reduce((n, v) => n + v, 0);
   let best = 0;
   for (let at = 60; at - 60 < last; at += 60) {
-    if (spoken(Math.min(at, last)) < spoken(best)) best = Math.min(at, last);
+    if (score(Math.min(at, last)) > score(best)) best = Math.min(at, last);
   }
   return best;
 }
@@ -105,10 +122,7 @@ export async function audioStats(
   }
 
   const rate = audio.sampleRate;
-  const at = beatStart(
-    seconds,
-    speech.map(([a, b]) => [a / rate, b / rate]),
-  );
+  const at = beatStart(audio, speech);
   const found = beat({
     sampleRate: rate,
     samples: audio.samples.subarray(at * rate, (at + BEAT) * rate),

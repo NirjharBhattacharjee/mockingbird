@@ -55,7 +55,7 @@ export function transcriptTools(
       },
       run: (a, call) => {
         if (a.project !== undefined) {
-          if (a.from !== undefined || a.to !== undefined) {
+          if (a.from != null || a.to != null) {
             throw new Error("`from` and `to` go with a `path`, not a `project`.");
           }
           // A project's words come from the word cache, heard with its transcription or the user's settings.

@@ -61,9 +61,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("inspection tools (integra
     const lines = (await tool("frames")({ path: many, every: 0.04 })).split("\n");
     expect(lines).toHaveLength(201);
     expect(lines.at(-1)).toBe(
-      "200 stills, the most in one call; call again with from: 8 for the rest.",
+      "200 stills; a call reads at most 200 times, so call again with from: 8 for the rest.",
     );
   }, 120_000);
+
+  test("frames drops a still ffmpeg numbers past the last time asked for (#936)", async () => {
+    const film = join(dir, "film.mkv");
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=24", "-t", "6", film);
+    const lines = (await tool("frames")({ path: film, every: 0.05, from: 0.35, to: 5 })).split(
+      "\n",
+    );
+    expect(lines.join("\n")).not.toContain("NaN");
+    expect(lines).toHaveLength(93);
+  }, 60_000);
 
   test("audio_stats reads the tempo from five minutes of a long file, and says which (#938)", async () => {
     expect(await tool("audio_stats")({ path: long })).toContain("read from 0:00.0 to 5:00.0 only");
@@ -78,5 +88,7 @@ test("transcribe refuses from and to with a project (#936)", async () => {
       "`from` and `to` go with a `path`, not a `project`.",
     );
   }
+  // Null is not given, as elsewhere: it gets past the refusal to the missing words.
+  await expect(tool("transcribe")({ project, from: null, to: null })).resolves.toBe("");
   rmSync(project);
 });
