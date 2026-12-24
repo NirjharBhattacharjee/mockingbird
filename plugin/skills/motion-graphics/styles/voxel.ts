@@ -1,6 +1,5 @@
-// Toy voxel diorama: a chunky grass island floating on a warm peach sweep,
-// every object built from three-tone cubes that fall from above and stack
-// with a little bounce. Lettering is blocky pixel type on wooden tags.
+// Toy voxel diorama: a chunky grass island on a warm peach sweep, objects built from three-tone
+// cubes that fall and stack with a little bounce, and blocky pixel type on wooden tags.
 import {
   clamp,
   counting,
@@ -14,6 +13,7 @@ import {
   type Style,
   type Tone,
   trace,
+  typed,
 } from "./look.ts";
 
 /** Top, front and side shade of a cube in each tone. */
@@ -199,9 +199,9 @@ function make(ctx: any, t: number, m: any): Look {
     title(s, o = {}) {
       const { x = 0.03, y = 0.08, size = 34, at = 0, align = "left" } = o;
       // Letters drop in one block at a time.
-      const n = clamp((t - at) / (o.dur ?? 0.9)) * s.length;
-      if (n <= 0) return;
-      const shown = s.toUpperCase().slice(0, Math.ceil(n));
+      const p = clamp((t - at) / (o.dur ?? 0.9));
+      if (p <= 0) return;
+      const shown = typed(s.toUpperCase(), p);
       ctx.save();
       ctx.font = `700 ${8 * Math.max(1, Math.round((size * u) / 8))}px ${MONO}`;
       const full = ctx.measureText(s.toUpperCase()).width * 1.15 + size * u;

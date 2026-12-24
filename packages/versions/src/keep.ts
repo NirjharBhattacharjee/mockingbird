@@ -3,6 +3,7 @@ import { type Made, putBack, putFiles } from "./back.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { carry, rename, strayClip } from "./made.ts";
 import { headOf, threadDir } from "./threads.ts";
+import { Told } from "./told.ts";
 import { alike, changedIn, hasAny, inTheWay, touched, videoOf } from "./touched.ts";
 
 /**
@@ -123,12 +124,12 @@ export function keep(dir: string, title: string): string {
     const files = changedIn(dir, headOf(main), dirty);
     const mine = touched(main, files);
     const why = inTheWay(dir, main, files) ?? strayClip(dir, main, mine);
-    if (why) throw new Error(why);
+    if (why) throw new Told(why);
     return mine;
   };
   const dirty = unsaved(dir);
   if (!own(dirty).size && !dirty) {
-    throw new Error("This thread has no edit of its own to keep.");
+    throw new Told("This thread has no edit of its own to keep.");
   }
   const before = new Map<string, string>();
   try {
@@ -145,9 +146,9 @@ export function keep(dir: string, title: string): string {
       }
     } catch (undo) {
       console.error(`mockingbird: keeping, putting the thread back: ${(undo as Error).message}`);
-      throw new Error("Your latest changes couldn't be saved.");
+      throw new Told("Your latest changes couldn't be saved.");
     }
-    throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
+    throw new Told("Your latest changes couldn't be saved, so nothing was changed.");
   }
   const id = must(dir, ["rev-parse", "HEAD"]).trim();
   // Asked again now it's all saved: on Windows a save can take a linked folder's files out.
@@ -177,7 +178,7 @@ export function keep(dir: string, title: string): string {
       putBack(main, sources);
     } catch (undo) {
       console.error(`mockingbird: keeping, putting the project back: ${(undo as Error).message}`);
-      throw new Error(
+      throw new Told(
         "This edit couldn't be kept, and the project couldn't be put back as it was. Its latest version is still there to go back to.",
       );
     }
@@ -185,6 +186,6 @@ export function keep(dir: string, title: string): string {
     for (const folder of folders.sort((a, b) => b.length - a.length)) {
       remove(folder, () => rmdirSync(folder));
     }
-    throw new Error("This edit couldn't be kept, so nothing was changed.");
+    throw new Told("This edit couldn't be kept, so nothing was changed.");
   }
 }

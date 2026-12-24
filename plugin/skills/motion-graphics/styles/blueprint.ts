@@ -16,6 +16,7 @@ import {
   type Style,
   type Tone,
   trace,
+  typed,
 } from "./look.ts";
 
 const LINE: Record<Tone, string> = {
@@ -147,7 +148,6 @@ function make(ctx: any, t: number, m: any): Look {
     if (t < at) return 0;
     const dur = o.dur ?? 0.04 * s.length + 0.1;
     const text = s.toUpperCase();
-    const n = Math.ceil(text.length * progress(t, at, dur));
     ctx.save();
     ctx.font = `${weight} ${Math.round(size * u)}px ${MONO}`;
     ctx.textBaseline = "middle";
@@ -158,9 +158,9 @@ function make(ctx: any, t: number, m: any): Look {
     ctx.fillStyle = LINE[tone];
     ctx.shadowColor = "rgba(220,235,255,0.55)";
     ctx.shadowBlur = 4 * u;
-    const shown = text.slice(0, n);
+    const shown = typed(text, progress(t, at, dur));
     ctx.fillText(shown, left, Y(y));
-    if (n < text.length) tip = [left + ctx.measureText(shown).width, Y(y)];
+    if (shown !== text) tip = [left + ctx.measureText(shown).width, Y(y)];
     ctx.restore();
     return w;
   }
