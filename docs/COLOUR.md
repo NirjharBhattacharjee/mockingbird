@@ -217,12 +217,12 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
   filter, which names the LUT's hash. A bad grade is a 400.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
-  `lutOf`), answers the `.cube` the grade bakes to, the same file `render`
-  and the still read, a match's LUT that isn't kept yet included (§11). Its
-  ETag is the hash in the file's name, so asking again for a LUT the page
-  has is a 304. The clip's own file comes from the `source` route, the
-  still's address without `t`, under the still's rules and only for a
-  video. The colour tab's live view (§11) plays both.
+  `lutOf`), answers the text of the `.cube` `render` and the still read, a
+  pending match's LUT included (§11), from memory: it writes no file (#891).
+  Its ETag is the text's hash. `&moving=1`, which the page sends while a control
+  moves, gets 33 points for a hue curve's 65 (#894), and a still with it keeps no
+  LUT. The clip's file comes from `source`, the still's address without `t`, for
+  a video only. The live view (§11) plays both.
 
 ## 6. How close the still is
 

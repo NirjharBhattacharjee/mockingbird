@@ -605,7 +605,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "look",
   },
   {
-    "description": "Motion graphics written as code. \`script\` is an HTML page, rendered in a pinned headless Chrome at the video's size, with a transparent background: any HTML, CSS, SVG, fonts and images by relative path. For each frame at \`t\` seconds, every CSS animation, transition and Web Animation is set to \`t\` (stylesheet animations start at 0, so time them with animation-delay; one started later runs from when it started), requestAnimationFrame callbacks run with performance.now() and Date.now() frozen at \`t\`, and \`mockingbird.draw(t, m)\`, if the page sets it, is called and awaited. The global \`mockingbird\` (also \`m\`) has width, height, fps, duration, frame and cues, and is there before the page's own scripts run, so a page can build captions from cues as it loads. Sound: set \`mockingbird.audio = [{ path, at, volume, loop, duck }]\` (paths from the page's folder), mixed in as render's audio is, ducked under any speech if \`duck\`, and brought to -14 LUFS. With \`path\` (usually render's output), the page is laid over each frame of that video, whose sound is kept; or, if the page sets \`mockingbird.drawVideo = true\`, it gets each frame as \`m.video\` (an ImageBitmap) before draw and draws the whole picture itself, e.g. ctx.drawImage(m.video, ...) on a <canvas> to zoom, shake, cut between framings or make a picture-in-picture. setTimeout runs in real time, so don't time anything with it; Math.random is seeded, the same every render. Without \`path\`, give \`size\` and \`duration\`. Saves to \`out\` or <name>-motion-N.mp4 and never overwrites. The page runs in a sandbox with no network access.",
+    "description": "Motion graphics written as code. \`script\` is an HTML page, rendered in a pinned headless Chrome at the video's size, with a transparent background: any HTML, CSS, SVG, fonts and images by relative path. For each frame at \`t\` seconds, every CSS animation, transition and Web Animation is set to \`t\` (stylesheet animations start at 0, so time them with animation-delay; one started later runs from when it started), requestAnimationFrame callbacks run with performance.now() and Date.now() frozen at \`t\`, and \`mockingbird.draw(t, m)\`, if the page sets it, is called and awaited. A page that awaits something before it can draw sets \`mockingbird.ready\` to a promise for all of it, and the first frame waits for that. The global \`mockingbird\` (also \`m\`) has width, height, fps, duration, frame and cues, and is there before the page's own scripts run, so a page can build captions from cues as it loads. Sound: set \`mockingbird.audio = [{ path, at, volume, loop, duck }]\` (paths from the page's folder), mixed in as render's audio is, ducked under any speech if \`duck\`, and brought to -14 LUFS. With \`path\` (usually render's output), the page is laid over each frame of that video, whose sound is kept; or, if the page sets \`mockingbird.drawVideo = true\`, it gets each frame as \`m.video\` (an ImageBitmap) before draw and draws the whole picture itself, e.g. ctx.drawImage(m.video, ...) on a <canvas> to zoom, shake, cut between framings or make a picture-in-picture. setTimeout runs in real time, so don't time anything with it; Math.random is seeded, the same every render. Without \`path\`, give \`size\` and \`duration\`. Saves to \`out\` or <name>-motion-N.mp4 and never overwrites. The page runs in a sandbox with no network access.",
     "inputSchema": {
       "properties": {
         "captions": {
@@ -1151,11 +1151,11 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "music",
   },
   {
-    "description": "Save stills from a video file, one every \`every\` seconds (default 60), and return their paths with [mm:ss] times, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. \`from\`/\`to\` (seconds) take stills from one stretch only.",
+    "description": "Save stills from a video file, one every \`every\` seconds (default 60; 0.04 or more, at most 200 a call), and return their paths with [mm:ss] times, to the hundredth between whole seconds, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. \`from\`/\`to\` (seconds) take stills from one stretch only.",
     "inputSchema": {
       "properties": {
         "every": {
-          "description": "Seconds between stills",
+          "description": "Seconds between stills, 0.04 or more (default 60)",
           "type": "number",
         },
         "from": {
@@ -1179,7 +1179,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "frames",
   },
   {
-    "description": "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. \`from\`/\`to\` (seconds) look at one stretch. \`threshold\` (0.5-100, default 10) is how different two frames must be: lower finds subtler cuts, such as a jump cut within one shot. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
+    "description": "The cuts in a video: each shot change's time ([mm:ss.cc]) and how big a change it is (0-100), plus cuts a minute and seconds a shot. To find the shots in b-roll, a screen recording or multi-camera footage without looking at every frame, or to measure a reference video's pace. \`from\`/\`to\` (seconds) look at one stretch. \`threshold\` (0.5-100, default 10) is how different two frames must be: lower also finds a cut that changes the framing within one shot, but a plain jump cut scores below ordinary movement, so count those from your own clips. Lists at most 100 cuts, the first ones, and says where to call again from for the rest.",
     "inputSchema": {
       "properties": {
         "from": {
@@ -3136,7 +3136,7 @@ exports[`each tool's reply to missing or bad arguments 1`] = `
 `;
 
 exports[`the tools that need no arguments 1`] = `
-"grade (video): The whole grade (docs/COLOUR.md), in a fixed order: input (the camera's log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gamma/gain/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, density, saturation, a library LUT (lut, lutMix), a look and warp (colours moved to others), all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity
+"grade (video): The whole grade (docs/COLOUR.md), in a fixed order: input (the camera's log: "rec709", "slog3", "vlog", "clog3", "logc3", "applelog"), exposure, temperature, tint, ASC CDL, lift/gain/gamma/offset (R, G, B and M for master), contrast, highlights/shadows/whites/blacks, curves, shadow/mid/highlight colour wheels, hue and saturation curves, vibrance, density, saturation, a library LUT (lut, lutMix), a look and warp (colours moved to others), all baked into one LUT; then the finishing (grain, halation, bloom, vignette, diffusion, sharpen) as filters. The curves take up to 16 points "x/y" from 0 to 1, x rising, like "0/0 0.5/0.58 1/1". look: "" or clean, punchy, warm-film, teal-orange, faded. lut: "" or a name from color_lut. Anything left out is the identity
     input: a string, default "rec709"
     curve: a string, default ""
     curveR: a string, default ""
