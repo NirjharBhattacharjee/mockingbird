@@ -8,7 +8,7 @@ export const INPUT = {
     type: "object",
     properties: {
       path,
-      every: { type: "number", description: "Seconds between stills" },
+      every: { type: "number", description: "Seconds between stills, 0.04 or more (default 60)" },
       from: { type: "number", description: "Start, in seconds from the start of the file" },
       to: { type: "number", description: "End, in seconds from the start of the file" },
     },

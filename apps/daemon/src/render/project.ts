@@ -74,7 +74,7 @@ export async function renderProject(
   const on = onClips(place(clips, fps), fps);
   const inserts = cut.inserts.map(on.layer);
   const laid = soundOnly
-    ? { inserts: [], sounds: [] }
+    ? { inserts: [], sounds: [], warnings: [] }
     : await overlays(
         inserts,
         // A split is always drawn tall, as `render` makes it (#896).
@@ -110,5 +110,6 @@ export async function renderProject(
     // An effect's or a mask's unknown field may be a newer version's, as the project file's may (#1160).
     throw error instanceof UnknownField ? new Error(`${error.message}. ${NEWER}`) : error;
   });
-  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${lookNote ? `\n${lookNote}` : ""}`;
+  const wrong = laid.warnings.length ? `. Warning: ${laid.warnings.join(" ")}` : "";
+  return `${done}${levelled && `; ${levelled}`}${soundOnly ? "" : set.warning}${wrong}${lookNote ? `\n${lookNote}` : ""}`;
 }

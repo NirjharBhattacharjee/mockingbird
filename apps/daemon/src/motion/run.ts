@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ownGroup } from "@mockingbird/audio/children";
@@ -116,8 +116,6 @@ export type MotionOptions = {
   fps?: number;
   captions?: string;
   out?: string;
-  /** Draw on the GPU; by default, when the page imports "THREE". */
-  gpu?: boolean;
   /** Folders the page may read besides its own, its fonts' and the plugin's (#312). */
   folders?: string[];
 };
@@ -130,7 +128,7 @@ export type MotionOptions = {
 export function makeMotion(host: Host): Motion {
   return async function motion(
     script: string,
-    { path, size = "1080x1920", duration, fps = 30, captions, out, gpu, folders }: MotionOptions,
+    { path, size = "1080x1920", duration, fps = 30, captions, out, folders }: MotionOptions,
   ): Promise<string> {
     requireFile(script, "Script");
     if (path) requireFile(path, "File");
@@ -187,8 +185,6 @@ export function makeMotion(host: Host): Motion {
       fonts: fontFaces(),
       folders,
       videoFilters,
-      // A three.js page draws on the GPU; 2D pages keep software rendering's exact pixels (#270).
-      gpu: gpu ?? /from "THREE(_ADDONS)?"/.test(readFileSync(script, "utf8")),
     };
     let said: string;
     try {

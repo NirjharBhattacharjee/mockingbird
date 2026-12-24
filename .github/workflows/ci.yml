@@ -346,7 +346,7 @@ jobs:
         with:
           path: ${{ env.MOCKINGBIRD_HOME }}/fonts
           key: ${{ steps.fonts.outputs.cache-primary-key }}
-      - run: MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test
+      - run: MOCKINGBIRD_INTEGRATION=1 bun run test apps/web/test
       # Each runs even when an earlier test failed, so one red test doesn't
       # hide the others, but not when setup failed.
       - if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}

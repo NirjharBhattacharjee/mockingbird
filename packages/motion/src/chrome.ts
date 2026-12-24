@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { requests } from "./busy.ts";
 import { onCancel } from "./children.ts";
 
 /** A headless Chrome, driven over the DevTools protocol. */
@@ -27,12 +28,22 @@ export type Chrome = {
   explain: (error: unknown) => unknown;
   /** Each file URL the gate refused, in order: Chrome sometimes fires no `error` for a refused image (#289). */
   refused: readonly string[];
+  /**
+   * Each error the pages wrote to their console, and each thing WebGL or WebGPU couldn't do for them,
+   * once (#985), and each file they asked for in a script and didn't get: a page goes on without what
+   * failed, so nothing else says so.
+   */
+  problems: readonly string[];
+  loading: (session: string) => boolean; // with Network.enable on: is a request in flight?
 };
 
 /** How Chrome starts for a page. */
 export type Launch = {
-  /** Draw WebGL on the GPU (macOS), for 3D pages. */
-  gpu?: boolean;
+  /**
+   * Draw a page's WebGL on the GPU (macOS). "webgpu" also joins the page's layers
+   * there, which a WebGPU canvas needs and which can change the pixels of the rest.
+   */
+  gpu?: boolean | "webgpu";
   /** The only folders a page may read files from (#312); without it, any file on this computer. */
   folders?: string[];
 };
@@ -46,6 +57,11 @@ type Logged = { type: string; value?: unknown; unserializableValue?: string; des
 /** How much of a page's console an error carries: its last lines, each this long at most. */
 const CONSOLE_LINES = 20;
 const CONSOLE_CHARS = 300;
+
+/** How much of one of a page's problems is kept: a shader's message with its line. */
+const PROBLEM_CHARS = 700;
+/** What Chrome's log says of a WebGL or WebGPU call that failed, and not its hints on speed or on 2D canvases. */
+const GPU_ERROR = /^(\[\.)?WebGL(?!.*\bPerformance\b)|WGSL|\n - While /;
 
 /** Long enough for a heavy page to load, short of a page that never answers. */
 const COMMAND_TIMEOUT_MS = 60_000;
@@ -89,18 +105,23 @@ export async function launchChrome(
       "--mute-audio",
       // Colours as the page wrote them, not as this Mac's display would show them.
       "--force-color-profile=srgb",
-      // WebGL on the Mac's GPU through Metal, for 3D pages (#270): headless Chrome
-      // otherwise draws WebGL in software (SwiftShader), about 6x slower. Only
-      // when asked, so 2D pages keep their exact pixels. If the GPU can't start,
+      // WebGL on the Mac's GPU through Metal (#270): headless Chrome otherwise
+      // draws it in software (SwiftShader), far slower. If the GPU can't start,
       // Chrome gives a page no WebGL at all unless SwiftShader is allowed, so it
       // is: the page draws in software instead of blank. Pages are local and
-      // offline, which is what "unsafe" there warns about.
+      // offline, which is what "unsafe" there warns about. CSS, 2D canvases and
+      // joining the layers stay in software, so a 2D page keeps its exact pixels
+      // and nobody has to say which kind a page is (#984).
       ...(gpu && process.platform === "darwin"
         ? [
             "--use-angle=metal",
             "--enable-gpu",
             "--ignore-gpu-blocklist",
             "--enable-unsafe-swiftshader",
+            "--disable-gpu-rasterization",
+            "--disable-accelerated-2d-canvas",
+            // With this, a WebGPU canvas comes out blank.
+            ...(gpu === "webgpu" ? [] : ["--disable-gpu-compositing"]),
           ]
         : []),
       "--allow-file-access-from-files",
@@ -155,12 +176,23 @@ export async function launchChrome(
   // Each distinct line once: every tab of a render loads the page and logs the same.
   const logged: string[] = [];
   const log = (args: Logged[]) => {
-    const text = args.map((a) => a.value ?? a.unserializableValue ?? a.description ?? a.type);
-    for (const line of text.join(" ").split("\n").slice(-CONSOLE_LINES)) {
+    const text = args
+      .map((a) => a.value ?? a.unserializableValue ?? a.description ?? a.type)
+      .join(" ");
+    for (const line of text.split("\n").slice(-CONSOLE_LINES)) {
       const kept = line.slice(0, CONSOLE_CHARS);
       if (!logged.includes(kept)) logged.push(kept);
     }
     logged.splice(0, logged.length - CONSOLE_LINES);
+    return text;
+  };
+
+  const inFlight = requests();
+  const problems: string[] = [];
+  const problem = (text: string) => {
+    const kept = text.trim().slice(0, PROBLEM_CHARS);
+    if (kept && problems.length < 20 && !problems.some((p) => p.includes(kept)))
+      problems.push(kept);
   };
 
   // A screenshot is one message of a megabyte or more: keep the pieces and join them once.
@@ -179,13 +211,23 @@ export async function launchChrome(
       // A tab just attached: hear its console. This comes before the attach's own
       // answer, so it's on before the page loads.
       if (message.method === "Target.attachedToTarget") {
-        send("Runtime.enable", {}, message.params.sessionId).catch(() => {});
+        for (const domain of ["Runtime.enable", "Log.enable"])
+          send(domain, {}, message.params.sessionId).catch(() => {});
         continue;
       }
       if (message.method === "Runtime.consoleAPICalled") {
-        log(message.params.args);
+        const said = log(message.params.args);
+        if (message.params.type === "error") problem(said);
         continue;
       }
+      if (message.method === "Log.entryAdded") {
+        const { source, level, text, url } = message.params.entry;
+        if (source === "rendering" && GPU_ERROR.test(text)) problem(text);
+        // A picture made in a script, or a fetch: an element's own fails the page.
+        if (source === "network" && level === "error") problem(`couldn't load ${url}`);
+        continue;
+      }
+      inFlight.hear(message);
       const w = waiting.get(message.id);
       if (!w) continue; // another event: nothing here listens for it
       waiting.delete(message.id);
@@ -273,7 +315,7 @@ export async function launchChrome(
     await close();
     throw error;
   }
-  return { send, close, explain, refused };
+  return { send, close, explain, refused, problems, loading: inFlight.busy };
 }
 
 /** A path with its symlinks followed; for one that isn't there, its nearest folder that is. */

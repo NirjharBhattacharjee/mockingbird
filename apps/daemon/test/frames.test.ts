@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fineClock } from "../src/clock.ts";
 import { DENSE, denseLimit, frames, oncePass } from "../src/inspect/frames.ts";
 
 test("close stills come from one pass that numbers each still (#326)", () => {
@@ -37,7 +38,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("frames (integration)", ()
       for (const [i, line] of stills.entries()) {
         const t = 0.35 + i * every;
         const [, label, got] = line.match(/^\[(.+)\] (.+)$/) ?? [];
-        expect(label).toBe(`00:0${Math.floor(t)}`);
+        expect(label).toBe(fineClock(Math.round(t * 1000)));
         const want = join(dir, `seek-${i}.jpg`);
         run(["-ss", String(t), "-i", file, "-frames:v", "1", "-q:v", "5", want]);
         expect(readFileSync(got as string).equals(readFileSync(want))).toBe(true);

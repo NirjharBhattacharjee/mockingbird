@@ -10,7 +10,7 @@ import { frames } from "./frames.ts";
 import { toSdrFor } from "./hdr.ts";
 import { INPUT } from "./inspect.schema.ts";
 import { findPauses, measure, pauseReport } from "./pauses.ts";
-import { probe, scopeFilters } from "./probe.ts";
+import { probe, scopeFilters, sounded } from "./probe.ts";
 import { MIN_THRESHOLD, scenes } from "./scenes.ts";
 import { extras, scopes } from "./scopes.ts";
 import { sync } from "./sync.ts";
@@ -30,10 +30,10 @@ export const inspectTools: [
   {
     name: "frames",
     description:
-      "Save stills from a video file, one every `every` seconds (default 60), and return their paths with [mm:ss] times, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. `from`/`to` (seconds) take stills from one stretch only.",
+      "Save stills from a video file, one every `every` seconds (default 60; 0.04 or more, at most 200 a call), and return their paths with [mm:ss] times, to the hundredth between whole seconds, to see slides and screen shares next to the transcript, or where the speaker is before framing a clip. `from`/`to` (seconds) take stills from one stretch only.",
     inputSchema: INPUT.frames,
     run: (a) =>
-      frames(String(a.path), Math.max(1, Number(a.every ?? 60)), {
+      frames(String(a.path), within(a.every, 0.04, 86400, "every", 60), {
         from: seconds(a.from),
         to: seconds(a.to),
       }),
@@ -78,7 +78,10 @@ export const inspectTools: [
       };
       const report = await scopes(file, info.size, { from, to, every, sdr, targets: !!a.targets });
       const [detail, images] = [!!a.detail, !!a.images];
-      const more = await extras(file, { from, to, every, grade, sdr, reference, detail, images });
+      const asLog = g?.ok && g.grade.input !== "rec709";
+      const more = await extras(file, {
+        ...{ from, to, every, grade, asLog, sdr, reference, detail, images },
+      });
       return [report, ...more].join("\n\n");
     },
   },
@@ -95,12 +98,8 @@ export const inspectTools: [
       if (!(end > from))
         throw new Error(`Nothing to look at from ${from}s: ${file} is ${length}s.`);
       const shortest = within(a.shortest, 0.01, 10, "shortest", 0.25);
-      const found = await findPauses(file, {
-        from,
-        to: end,
-        noise: within(a.noise, -90, 0, "noise", -35),
-        shortest,
-      });
+      const noise = within(a.noise, -90, 0, "noise", -35);
+      const found = await sounded(file, () => findPauses(file, { from, to: end, noise, shortest }));
       return pauseReport(found, from, end, {
         shortest,
         min: within(a.minPause, 0.05, 30, "minPause", 0.4),
