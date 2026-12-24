@@ -305,16 +305,24 @@ are marked stale against the time the project's version was saved (#686). `inVid
 working both are refused with a 409 and a sentence saying to wait, and the
 user asks again once it's done. Keeping also copies into the project folder
 any file the thread made that its edit plays and no version holds, such as
-a motion clip. A name the project has already, with other bytes, isn't
+a motion clip, a LUT an effect names, or a picture, sound, video, font or data
+file that a graphic's page shows (#867). For a page that's what its text
+names in its own folder and below, or what a script, style sheet or data file
+it loads names; a name put together by code can't be found. A new thread gets
+its own copies of a page's files, since a page can't read through a link out
+of its folder, and going back in a thread brings those of that version. A name the project has already, with other bytes, isn't
 replaced: the thread's file gets its own name with 8 hex of its hash
 (`title-motion-1-1a2b3c4d.mp4`) and the kept edit plays that, with any
-words fixed in it, so older versions still play the file they had (#572).
+words fixed in it, so older versions still play the file they had (#572). A
+page, script or style sheet that names the file gets the new name too.
 The same bytes reuse the project's file. If the hash name already holds other
 bytes, the keep is refused and nothing changes. A keep that fails takes away
 what it copied. A keep never leaves out a change without saying so (#865): when a file the
 thread changed is behind a linked folder on either side, or is a source a
 version can't hold, or would go over one, it's refused before anything
-changes. `refused` says which and what to do, in place of `canKeep`, and the
+changes. So is a file the edit plays that isn't in the thread itself (a link),
+and one a page names that is hidden, named by its whole path or of no kind a
+page can show. `refused` says which and what to do, in place of `canKeep`, and the
 route's 409 says the same.
 The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its

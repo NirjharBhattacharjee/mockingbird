@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
 import { hidden, isEdit, linked, on } from "./holds.ts";
 import { runSync } from "./steps.ts";
+import { linkLibrary, threadDir } from "./threads.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
 
@@ -143,6 +144,7 @@ export function goBack(dir: string, id: string): string {
     links = putFiles(top, id, made);
     const but = links.length ? `, but not ${named(links)}, linked to another folder` : "";
     went = saveNow(top, `Went back to: ${title}${but}`);
+    bringFiles(top);
   } catch (error) {
     log(error);
     try {
@@ -162,6 +164,16 @@ export function goBack(dir: string, id: string): string {
   throw new Error(
     `That version can't be brought back: ${named(links)} ${what}, and mockingbird doesn't write through one. ${it} back in place, then go back again.`,
   );
+}
+
+/** Gives the thread at `top` the project's files that the version it went back to plays and it hasn't got (#867). */
+function bringFiles(top: string): void {
+  try {
+    const main = threadDir(top, "");
+    if (resolve(main) !== resolve(top)) linkLibrary(main, top);
+  } catch (error) {
+    console.error(`mockingbird: going back, its files: ${(error as Error).message}`);
+  }
 }
 
 const named = (links: string[]) => links.map((l) => `"${l}"`).join(" and ");

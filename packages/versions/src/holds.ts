@@ -168,6 +168,9 @@ export const projectIn = (path: string) => {
 /** What the top of a project holds that no version does. */
 const LIBRARY = new Set(["footage", "assets", "renders"]);
 
+/** Whether `name`, a path from the project's top, is in its library or renders. */
+export const isLibrary = (name: string) => LIBRARY.has(name.split("/")[0] ?? "");
+
 /**
  * The .json files in the project or thread at `top` a version holds, by name from there. Read
  * from the disk: Review asks on every look, and a git run is what makes that slow (#619).

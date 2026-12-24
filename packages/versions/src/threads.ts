@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { read } from "@mockingbird/timeline/changes";
+import { closeSync, existsSync, mkdirSync, realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { git, must, projectId, projectOf } from "./git.ts";
 import { hidden } from "./holds.ts";
 import { link, unlinkLibrary } from "./links.ts";
+import { copyWhole, linkTo, openOwn } from "./own.ts";
+import { canShow, plays } from "./plays.ts";
 import { removeDir } from "./remove.ts";
 
 /**
@@ -77,23 +78,37 @@ export function linkLibrary(dir: string, thread: string): void {
     }
     link(join(main, name), join(thread, name));
   }
-  // Deeper, link exactly what the thread's project files name: a source kept
-  // beside `videos/intro/project.json` comes along, a render there doesn't.
-  for (const name of must(thread, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean)) {
-    const file = join(thread, name);
-    const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
-    for (const { path } of project
-      ? [...project.clips, ...project.inserts, ...project.audio]
-      : []) {
-      if (!path || isAbsolute(path)) continue;
-      const to = resolve(dirname(file), path);
-      const from = resolve(main, dirname(name), path);
-      const inside = relative(thread, to);
-      if (inside.startsWith("..") || isAbsolute(inside)) continue; // outside the project: not ours to link
-      if (existsSync(to) || !existsSync(from)) continue;
-      mkdirSync(dirname(to), { recursive: true });
-      link(from, to);
+  // Deeper, exactly what the thread's edit plays: a source kept beside
+  // `videos/intro/project.json` comes along, a render there doesn't.
+  const names = must(thread, ["ls-files", "-z", "*.json"]).split("\0").filter(Boolean);
+  for (const { inside, spot } of plays(thread, names, main)) {
+    const [from, to] = [join(main, inside), join(thread, inside)];
+    if (existsSync(to) || !existsSync(from)) continue;
+    if (spot) {
+      bring(main, thread, inside);
+      continue;
     }
+    mkdirSync(dirname(to), { recursive: true });
+    link(from, to);
+  }
+}
+
+/**
+ * Copies the project's file `inside`, which a graphic shows, into `thread`. Not a link: a page
+ * can't read through one out of its own folder (#312), and the thread's is its own to change (#867).
+ */
+function bring(main: string, thread: string, inside: string): void {
+  try {
+    if (linkTo(thread, inside)) return;
+    const fd = openOwn(main, inside);
+    try {
+      if (canShow(fd, inside)) copyWhole(fd, join(thread, inside));
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    // The thread still opens; the graphic that needs this file says it's missing.
+    console.error(`mockingbird: a graphic's file for a thread: ${(error as Error).message}`);
   }
 }
 

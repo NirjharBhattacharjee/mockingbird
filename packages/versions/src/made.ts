@@ -1,35 +1,27 @@
 import {
   closeSync,
-  constants,
   existsSync,
-  fstatSync,
   linkSync,
-  mkdirSync,
-  openSync,
   readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { type Project, save } from "@mockingbird/timeline";
-import { read } from "@mockingbird/timeline/changes";
-import { chunks, hashOf, same } from "./bytes.ts";
+import { hashOf, same } from "./bytes.ts";
 import { must } from "./git.ts";
-import { jsons, linked, on, projectIn } from "./holds.ts";
+import { hidden, isEdit, isLibrary, jsons, on, projectIn } from "./holds.ts";
+import { copyTo, copyWhole, isOpen, linkTo, openOwn } from "./own.ts";
+import { canShow, insideOf, namedIn, type Play, plays, type Spot, textOf } from "./plays.ts";
 import { videoOf } from "./touched.ts";
 
 /**
  * The files keeping a thread carries between its folder and the project's, besides the versions'
  * own: only files that are in the thread, never what a link there leads to.
  */
-
-/** The link that `inside`, a path from the folder `top`, is or is reached through: a symlink, or a junction on Windows. */
-function linkTo(top: string, inside: string): string | undefined {
-  const name = inside.split(sep).join("/");
-  return linked(top)(name) ?? (on(join(top, inside))?.isSymbolicLink() ? name : undefined);
-}
 
 /** Where `path` leads, links followed, whether or not anything is there. */
 function leads(path: string, hops = 40): string {
@@ -45,76 +37,79 @@ function leads(path: string, hops = 40): string {
 }
 
 /** Each file in the thread at `dir`, from its top, that the edit of the videos in `own` plays. */
-function played(dir: string, own: Set<string>): Set<string> {
-  const all = new Set<string>();
-  for (const name of jsons(dir)) {
-    if (!own.has(videoOf(name))) continue;
-    const file = join(dir, name);
-    const project = projectIn(file);
-    for (const { path } of project
-      ? [...project.clips, ...project.inserts, ...project.audio]
-      : []) {
-      if (!path || isAbsolute(path)) continue;
-      const inside = relative(dir, resolve(dirname(file), path));
-      if (inside && !inside.startsWith("..") && !isAbsolute(inside)) all.add(inside);
-    }
-  }
-  return all;
-}
+const played = (dir: string, own: Set<string>): Play[] =>
+  plays(
+    dir,
+    jsons(dir).filter((name) => own.has(videoOf(name))),
+  );
+
+/** Whether keeping can write another name for a file into the text `by`: a version carries what's written. */
+const isOurs = (by: string, own: Set<string>) => {
+  const name = by.split(sep).join("/");
+  return isEdit(name) && !isLibrary(name) && !hidden(name) && own.has(videoOf(name));
+};
 
 /**
- * Why a clip of the thread at `dir` can't be carried to the project at `main`, in a sentence for
- * the user with what to do; undefined when they all can. One that's a link, or behind one, isn't
- * a file in the thread, unless it leads to the project's own by that name: mockingbird's links
- * to the library do. Nor is anything written through a link in the project that leads nowhere.
+ * Why a file that the edit of the thread at `dir` plays can't be carried to the project at `main`,
+ * in a sentence for the user with what to do; undefined when they all can. One that's a link, or
+ * behind one, isn't a file in the thread, unless it leads to the project's own by that name:
+ * mockingbird's links to the library do. Nor is anything written through a link in the project
+ * that leads nowhere. What a page names is taken only when it's of a kind a page can show (#867).
  */
 export function strayClip(dir: string, main: string, own: Set<string>): string | undefined {
-  for (const inside of played(dir, own)) {
+  const no = "This edit can't be kept:";
+  const seen = new Set<string>(); // a file named again in one text is asked of once
+  for (const { inside, what, spot } of played(dir, own)) {
+    const key = [inside, spot?.by, spot?.whole].join("\0");
+    if (seen.has(key)) continue;
+    seen.add(key);
     const [from, to] = [join(dir, inside), join(main, inside)];
     const name = inside.split(sep).join("/");
     if (linkTo(dir, inside)) {
       if (leads(from) === leads(to)) continue;
-      return `This edit can't be kept: the clip "${name}" is a link, or in a linked folder, so it isn't a file in this thread. Ask the agent to put the real file there, then keep it again.`;
+      return `${no} the ${what} "${name}" is a link, or in a linked folder, so it isn't a file in this thread. Ask the agent to put the real file there, then keep it again.`;
     }
-    const link = on(from)?.isFile() ? linkTo(main, inside) : undefined;
+    if (!on(from)?.isFile()) continue;
+    const link = linkTo(main, inside);
     if (link && !existsSync(join(main, link))) {
-      return `This edit can't be kept: "${link}" in the project is a link that leads nowhere, and the clip "${name}" would go there. Remove the link, then keep it again.`;
+      return `${no} "${link}" in the project is a link that leads nowhere, and the ${what} "${name}" would go there. Remove the link, then keep it again.`;
     }
+    if (what === "file" && hidden(name)) {
+      return `${no} the file "${name}" is hidden: its name, or its folder's, starts with a dot. Ask the agent to give it another name, then keep it again.`;
+    }
+    if (!spot) continue;
+    const why = strayShown(dir, main, own, inside, spot);
+    if (why) return `${no} ${why}, then keep it again.`;
   }
 }
 
-/**
- * Opens the file `inside` the thread at `dir` to read. What's open is checked, not only the
- * path: one swapped for a link since `strayClip` looked is an error.
- */
-function openOwn(dir: string, inside: string): number {
-  const path = join(dir, inside);
-  const wrong = () => new Error(`${path} isn't a file in the thread`);
-  if (!on(path)?.isFile()) throw wrong();
-  // Windows has neither flag: there the check below is what stops it.
-  const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = constants;
-  const fd = openSync(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-  if (isOpen(fd, path) && !linkTo(dir, inside)) return fd;
-  closeSync(fd);
-  throw wrong();
-}
-
-/** Whether the open file `fd` is the regular file at `path`. */
-function isOpen(fd: number, path: string): boolean {
-  const [file, there] = [fstatSync(fd), on(path)];
-  return file.isFile() && !!there?.isFile() && file.ino === there.ino;
-}
-
-/** Copies the open file `fd` to `to`, which mustn't be there, not even as a link. `made` hears once it is. */
-function copyOpen(fd: number, to: string, made: () => void): void {
-  const out = openSync(to, "wx", fstatSync(fd).mode & 0o777);
+/** Why the file `inside`, which a graphic names at `spot`, can't be carried, up to what to do. */
+function strayShown(
+  dir: string,
+  main: string,
+  own: Set<string>,
+  inside: string,
+  { by, whole }: Spot,
+): string | undefined {
+  const [name, graphic] = [inside, by].map((path) => path.split(sep).join("/"));
+  if (whole) {
+    return `"${graphic}" names the file "${name}" by its whole path, which goes when this thread does. Ask the agent to name it from the graphic's folder`;
+  }
+  const cant = `the file "${name}", which "${graphic}" names, isn't a picture, a sound, a video, a font or text that a graphic can show, or it can't be read. Ask the agent to put a real one there or take its name out`;
+  let fd: number;
   try {
-    made();
-    for (const chunk of chunks(fd)) {
-      for (let n = 0; n < chunk.length; ) n += writeSync(out, chunk, n);
-    }
+    fd = openOwn(dir, inside);
+  } catch {
+    return cant;
+  }
+  try {
+    if (!canShow(fd, inside)) return cant;
+    const to = join(main, inside);
+    // `rename` gives it a name of its own, but only where a version holds what names it.
+    if (isOurs(by, own) || !existsSync(to) || same(fd, to)) return;
+    return `the project has another file called "${name}", which "${graphic}" names. Ask the agent to give this thread's another name`;
   } finally {
-    closeSync(out);
+    closeSync(fd);
   }
 }
 
@@ -131,7 +126,8 @@ function copyOpen(fd: number, to: string, made: () => void): void {
  * kept edit and the thread's are one, and older project versions keep playing
  * the old file. A name taken by the same bytes is left alone: `carry` reuses
  * that file. A hash name taken by other bytes, in either folder, refuses the
- * keep. Puts each project file's text from before into `before`. Only for `own`, the videos the
+ * keep. What a page names is given its name in the page, or in the script or style sheet that
+ * names it, the same way (#867). Puts the text from before of each file it writes into `before`. Only for `own`, the videos the
  * thread changed (`touched`): the rest of its edit isn't kept.
  */
 export function rename(
@@ -145,50 +141,84 @@ export function rename(
     must(dir, ["ls-files", "-z", "-o", "-i", "--exclude-standard"]).split("\0"),
   );
   const names = must(dir, ["ls-files", "-z", "-c", "-o", "--exclude-standard", "*.json"]);
+  const named = new Map<string, string | undefined>(); // a file named in several places is read once
+  /** The name of its own that `inside` gets, from its top; undefined when it needs none. */
+  const nameFor = (inside: string): string | undefined => {
+    if (!named.has(inside)) named.set(inside, ownName(dir, main, inside));
+    return named.get(inside);
+  };
+  const isOwn = (inside: string) => ignored.has(inside.split(sep).join("/")); // no version holds it
+  // In each page, script or style sheet, where a name ends and what file it is.
+  const texts = new Map<string, Map<number, string>>();
+  for (const { inside, spot } of played(dir, own)) {
+    if (!spot || !isOurs(spot.by, own) || !isOwn(inside) || !nameFor(inside)) continue;
+    texts.set(spot.by, (texts.get(spot.by) ?? new Map()).set(spot.end, inside));
+  }
   const changed = new Map<string, Project>();
-  const hashes = new Map<string, string>(); // a file named by several items is hashed once
   for (const name of new Set(names.split("\0").filter(Boolean))) {
     if (!own.has(videoOf(name))) continue;
     const file = join(dir, name);
-    const project = existsSync(file) ? read(readFileSync(file, "utf8")) : undefined;
-    for (const item of project ? [...project.clips, ...project.inserts, ...project.audio] : []) {
-      if (!item.path || isAbsolute(item.path)) continue;
-      const from = resolve(dirname(file), item.path);
-      const inside = relative(dir, from);
-      if (!ignored.has(inside.split(sep).join("/"))) continue; // a version holds it, or it's outside
-      const to = join(main, inside);
-      // Through a link it's the project's own file: `strayClip` refused any other.
-      if (!existsSync(to) || linkTo(dir, inside) || !on(from)?.isFile()) continue;
-      const fd = openOwn(dir, inside);
-      let named: string;
-      try {
-        if (same(fd, to)) continue;
-        const ext = extname(from);
-        const hash = hashes.get(from) ?? hashOf(fd);
-        hashes.set(from, hash);
-        const full = from.slice(0, from.length - ext.length);
-        const bare = full.replace(/-[0-9a-f]{8}$/, "");
-        const stem = existsSync(join(main, relative(dir, `${bare}${ext}`))) ? bare : full;
-        named = `${stem}-${hash}${ext}`;
-        for (const taken of [named, join(main, relative(dir, named))]) {
-          if (existsSync(taken) && !same(fd, taken)) {
-            throw new Error(`${taken} holds other bytes than ${from}`);
-          }
-        }
-        if (!existsSync(named)) twin(fd, from, named);
-      } finally {
-        closeSync(fd);
-      }
-      item.path = item.path.slice(0, -basename(from).length) + basename(named);
+    const project = projectIn(file);
+    for (const item of project ? namedIn(project) : []) {
+      const inside = insideOf(dir, dirname(name), item.path);
+      const to = inside && isOwn(inside) ? nameFor(inside) : undefined;
+      if (!inside || !to) continue;
+      const path = item.path.slice(0, -basename(inside).length) + basename(to);
+      item.set(path);
       for (const fix of project?.words ?? []) {
-        if (resolve(dirname(file), fix.path) === from) fix.path = item.path;
+        if (resolve(dirname(file), fix.path) === join(dir, inside)) fix.path = path;
       }
       changed.set(file, project as Project);
     }
   }
+  for (const [by, spots] of texts) {
+    const file = join(dir, by);
+    let text = textOf(dir, dir, by);
+    if (text === undefined) throw new Error(`${file} isn't a file in the thread`);
+    before.set(file, text);
+    // From the last, so the places before it stay where they are.
+    for (const [end, inside] of [...spots].sort(([a], [b]) => b - a)) {
+      const [to, ext] = [nameFor(inside) ?? "", extname(inside)];
+      // The hash goes before the ending, so the rest stays as it's escaped there.
+      const had = basename(to).length === basename(inside).length ? 9 : 0;
+      const at = end - ext.length;
+      text = text.slice(0, at - had) + to.slice(0, -ext.length).slice(-9) + text.slice(at);
+    }
+    rmSync(`${file}.tmp`, { force: true });
+    writeFileSync(`${file}.tmp`, text, { flag: "wx" });
+    renameSync(`${file}.tmp`, file); // over a link, never through one
+  }
   for (const [file, project] of changed) {
     before.set(file, readFileSync(file, "utf8"));
     save(file, project);
+  }
+}
+
+/**
+ * The name, from its top, that the thread's file `inside` gets when the project has a different
+ * file by the one it has; undefined when it hasn't. The thread has it by both names then.
+ */
+function ownName(dir: string, main: string, inside: string): string | undefined {
+  const [from, to] = [join(dir, inside), join(main, inside)];
+  // Through a link it's the project's own file: `strayClip` refused any other.
+  if (!existsSync(to) || linkTo(dir, inside) || !on(from)?.isFile()) return;
+  const fd = openOwn(dir, inside);
+  try {
+    if (same(fd, to)) return;
+    const ext = extname(from);
+    const full = from.slice(0, from.length - ext.length);
+    const bare = full.replace(/-[0-9a-f]{8}$/, "");
+    const stem = existsSync(join(main, relative(dir, `${bare}${ext}`))) ? bare : full;
+    const named = `${stem}-${hashOf(fd)}${ext}`;
+    for (const taken of [named, join(main, relative(dir, named))]) {
+      if (existsSync(taken) && !same(fd, taken)) {
+        throw new Error(`${taken} holds other bytes than ${from}`);
+      }
+    }
+    if (!existsSync(named)) twin(fd, from, named);
+    return relative(dir, named);
+  } finally {
+    closeSync(fd);
   }
 }
 
@@ -197,15 +227,7 @@ function twin(fd: number, from: string, named: string): void {
   try {
     linkSync(from, named);
   } catch {
-    let made = false;
-    try {
-      copyOpen(fd, named, () => {
-        made = true;
-      });
-    } catch (error) {
-      if (made) rmSync(named, { force: true }); // part of a file would block the next keep
-      throw error;
-    }
+    copyWhole(fd, named); // part of a file would block the next keep
     return;
   }
   if (isOpen(fd, named)) return;
@@ -216,7 +238,7 @@ function twin(fd: number, from: string, named: string): void {
 /**
  * Copies into the project folder the files the thread's edit plays that no
  * version holds and the project doesn't have: a motion render made in the
- * thread and laid over the video. Without them the kept edit would name
+ * thread and laid over the video, a picture its page shows (#867). Without them the kept edit would name
  * files that only the thread has. A name the project has is skipped: by now
  * `rename` has made it the same file, or the keep was refused. Adds each file
  * and folder it makes to `made` and `folders`, so a keep that fails can take
@@ -229,16 +251,15 @@ export function carry(
   made: string[],
   folders: string[],
 ): void {
-  for (const inside of played(dir, own)) {
+  for (const { inside, spot } of played(dir, own)) {
     const to = join(main, inside);
     // Through a link it's the project's own file: `strayClip` refused any other.
     if (existsSync(to) || linkTo(dir, inside) || !on(join(dir, inside))?.isFile()) continue;
     const fd = openOwn(dir, inside);
     try {
-      for (let d = dirname(to); !existsSync(d); d = dirname(d)) folders.push(d);
-      mkdirSync(dirname(to), { recursive: true });
-      // Before its bytes: a copy cut short by a full disk is taken away too.
-      copyOpen(fd, to, () => made.push(to));
+      // What's open is what's copied, so that's what is asked.
+      if (spot && !canShow(fd, inside)) throw new Error(`${inside} isn't what a page can show`);
+      copyTo(fd, to, made, folders);
     } finally {
       closeSync(fd);
     }
