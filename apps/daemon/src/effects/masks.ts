@@ -5,6 +5,7 @@ import { type Ctx, even, f } from "./catalog.ts";
  * Where a picture effect applies, when not the whole frame (#198): a
  * rectangle, an ellipse or a polygon, in 0-1 of the width and height,
  * softened by `feather` (0-1 of the width), outside it with `invert`. A
+ * rectangle or ellipse may hang over the picture's edge. A
  * rectangle or ellipse with `end` moves to that box over the clip. A
  * `subject` mask is the person in the frame, found by MODNet (#260).
  */
@@ -36,8 +37,7 @@ export function maskSteps(m: Mask, ctx: Ctx, out: string, tag: string): string[]
   if (m.shape === "subject") {
     if (!m.source)
       throw new Error("A subject mask goes on a clip's effects, not a layer or insert's.");
-    const soft = m.feather ? `,gblur=sigma=${f(m.feather * ctx.width)}` : "";
-    return [`${m.source},format=gray${m.invert ? ",negate" : ""}${soft}${out}`];
+    return [`${m.source},format=gray${m.invert ? ",negate" : ""}${soft(m, ctx)}${out}`];
   }
   if (!m.path?.length) {
     if (moves(m)) return [`${maskSource(m, ctx)}${out}`];
@@ -56,16 +56,29 @@ export function maskSteps(m: Mask, ctx: Ctx, out: string, tag: string): string[]
   const pw = even((m.w ?? 0.2) * W);
   const ph = even((m.h ?? 0.2) * H);
   const d = f(Math.max(length, 1 / fps));
+  // Drawn on one frame, which overlay holds.
   const round =
     m.shape === "ellipse"
-      ? ",format=gray,geq=lum='255*lte(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2),1)'"
+      ? ",format=gray,trim=end_frame=1,geq=lum='255*lte(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2),1)'"
       : "";
-  const soft = m.feather ? `,gblur=sigma=${f(m.feather * W)}` : "";
   return [
     `color=c=white:s=${pw}x${ph}:r=${fps}:d=${d}${round},format=yuv420p[${tag}ms]`,
     `color=c=black:s=${W}x${H}:r=${fps}:d=${d},format=yuv420p[${tag}mb]`,
-    `[${tag}mb][${tag}ms]overlay=x='${along(m.path, "x", at, W)}':y='${along(m.path, "y", at, H)}':shortest=1,format=gray${m.invert ? ",negate" : ""}${soft}${out}`,
+    `[${tag}mb][${tag}ms]overlay=x='${along(m.path, "x", at, W)}':y='${along(m.path, "y", at, H)}',format=gray${m.invert ? ",negate" : ""}${soft(m, ctx)}${out}`,
   ];
+}
+
+/**
+ * The blur that softens `m`, for a mask that's made anew on every frame. A
+ * wide one is done on a smaller picture: there's no detail in it to lose, and
+ * at full size it took 60 ms of a 1080p frame.
+ */
+function soft({ feather }: Mask, { width: W, height: H }: Ctx): string {
+  if (!feather) return "";
+  const k = [8, 4, 2].find((v) => feather * W >= 4 * v) ?? 1;
+  const blur = `gblur=sigma=${f((feather * W) / k)}`;
+  if (k === 1) return `,${blur}`;
+  return `,scale=${Math.ceil(W / k)}:${Math.ceil(H / k)}:flags=area,${blur},scale=${W}:${H}`;
 }
 
 const black = ({ width, height, fps, length }: Ctx) =>
@@ -166,7 +179,12 @@ export function checkMask(v: unknown, at: string): void {
       throw new Error(`${what} must be from ${lo} to ${hi}; got ${JSON.stringify(n)}`);
     }
   };
-  for (const k of ["x", "y", "w", "h"]) unit(m[k], `${at}.${k}`);
+  // It may hang over the picture's edge, as a tracked path may: a window of light on a face near one.
+  const box = (o: Record<string, unknown>, what: string) => {
+    for (const k of ["x", "y"]) unit(o[k], `${what}.${k}`, -1, 2);
+    for (const k of ["w", "h"]) unit(o[k], `${what}.${k}`, 0, 2);
+  };
+  box(m, at);
   unit(m.feather, `${at}.feather`, 0, 0.5);
   if (m.invert !== undefined && typeof m.invert !== "boolean")
     throw new Error(`${at}.invert must be true or false`);
@@ -191,10 +209,9 @@ export function checkMask(v: unknown, at: string): void {
   } else if (m.end !== undefined) {
     if (typeof m.end !== "object" || m.end === null)
       throw new Error(`${at}.end must be { x, y, w, h }`);
-    for (const k of ["x", "y", "w", "h"]) {
-      const n = (m.end as Record<string, unknown>)[k];
-      if (n === undefined) throw new Error(`${at}.end needs ${k}`);
-      unit(n, `${at}.end.${k}`);
-    }
+    const end = m.end as Record<string, unknown>;
+    for (const k of ["x", "y", "w", "h"])
+      if (end[k] === undefined) throw new Error(`${at}.end needs ${k}`);
+    box(end, `${at}.end`);
   }
 }

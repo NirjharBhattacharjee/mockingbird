@@ -93,8 +93,8 @@ function vignette(f: FinishSettings, l: (s: string) => string): string {
   const dark = f.vignette < 0;
   const gain = `pow(1${dark ? "-" : "+"}${n(Math.abs(f.vignette))}*ld(5)*ld(5)*(3-2*ld(5)),${n(1 / GAMMA)})`;
   const mask = [
-    "st(0,(2*X+1)/W-1)",
-    "st(1,(2*Y+1)/H-1)",
+    `st(0,(2*X+1)/W-${n(2 * f.vignetteX)})`,
+    `st(1,(2*Y+1)/H-${n(2 * f.vignetteY)})`,
     "st(2,sqrt((ld(0)*ld(0)+ld(1)*ld(1))/2))",
     "st(3,hypot(ld(0)*W,ld(1)*H)/hypot(W,H))",
     "st(4,max(abs(ld(0)),abs(ld(1))))",

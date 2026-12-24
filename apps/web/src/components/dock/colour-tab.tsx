@@ -106,10 +106,9 @@ function Grading(props: { picture?: boolean }) {
   const { playing } = useViewer();
   const held = useRef(e.time);
   if (!playing) held.current = e.time;
-  const at = Math.round(held.current * 10) / 10;
   const still = clip.still && stillAt(clip.still, sourceAt(clip, held.current));
   // Nothing is asked for while it plays: each clip it crosses would be a request.
-  const preview = usePreview(playing ? undefined : still, at, g, clip.id);
+  const preview = usePreview(playing ? undefined : still, held.current, g, clip.id);
   const [compare, setCompare] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [against, setAgainst] = useState<"shot" | "reference">("shot");

@@ -61,6 +61,21 @@ test("a mask with a path moves a drawn box with overlay", () => {
   expect(steps[2]?.endsWith("[m]")).toBe(true);
 });
 
+test("a soft mask on a path is drawn once, and softened small when it's wide (#__PATH__)", () => {
+  const path = [
+    { at: 0, x: -0.2, y: 0 },
+    { at: 2, x: 0.5, y: 0.5 },
+  ];
+  const ctx = { width: 1920, height: 1080, fps: 30, length: 2 };
+  const steps = (feather: number) =>
+    maskSteps({ shape: "ellipse", w: 0.6, h: 0.9, feather, path }, ctx, "[m]", "c0");
+  expect(steps(0.08)[0]).toContain("trim=end_frame=1,geq=");
+  expect(steps(0.08)[2]).toEndWith(
+    "format=gray,scale=240:135:flags=area,gblur=sigma=19.2,scale=1920:1080[m]",
+  );
+  expect(steps(0.002)[2]).toEndWith("format=gray,gblur=sigma=3.84[m]");
+});
+
 test("a masked path reads source time on a sped-up clip, and labels stay apart (#257)", () => {
   const mask = {
     shape: "rect" as const,

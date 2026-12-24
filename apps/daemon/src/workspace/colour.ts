@@ -34,6 +34,14 @@ const NOT_ONE = "Drop a picture or a video.";
 const UNREAD = "That request couldn't be read. Reload the page and try again.";
 const GONE = "That reference isn't in this project any more. Pick it again.";
 
+/** What's wrong with the file `name`, and what to do about it. */
+const unmatched = (name: string, why: Unreadable["why"]) =>
+  why === "sound"
+    ? `${name} is only sound, so there's no colour in it to match. Pick one that has a picture.`
+    : why === "past"
+      ? `This part of the timeline starts after ${name} ends. Move its start earlier, then try again.`
+      : `${name} couldn't be read. Check that it plays, then try again.`;
+
 const encode = encodeURIComponent;
 
 /** Pictures and footage a match can be made against: dropped ones, then the library's. */
@@ -214,7 +222,7 @@ export function colour(ctx: Context & { home: string }, turns: Runs) {
             // What ffmpeg said holds the whole path: the log gets it, and the user the file's name.
             console.error(`mockingbird: matching colour: ${error.message}`);
             const name = error.path === path ? basename(path) : reference.name;
-            throw new Refuse(400, `${name} couldn't be read. Check that it plays, then try again.`);
+            throw new Refuse(400, unmatched(name, error.why));
           }),
       );
     },

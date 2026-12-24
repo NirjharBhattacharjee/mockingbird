@@ -5,8 +5,7 @@ import { join } from "node:path";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { listLuts } from "../src/colour/library.ts";
-import { matchFiles, Unreadable } from "../src/colour/match.ts";
-import { colourTools } from "../src/colour/tools.ts";
+import { matchFiles, type Source, Unreadable } from "../src/colour/match.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 
 const CLIP = join(import.meta.dir, "..", "..", "..", "bench", "fixtures", "clip.mp4");
@@ -63,6 +62,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     }
   });
 
+  test("footage that's only sound, or ends before the clip starts, is told apart (#1109)", async () => {
+    const sound = join(dir, "sound.mp4");
+    ffmpeg("-f", "lavfi", "-i", "sine=duration=1", "-c:a", "aac", sound);
+    const why = (reference: Source, clip: Source) =>
+      matchFiles({ reference, clip }).catch((e) => [e.path, e.why]);
+    expect(await why({ path: CLIP }, { path: sound })).toEqual([sound, "sound"]);
+    expect(await why({ path: sound }, { path: CLIP })).toEqual([sound, "sound"]);
+    expect(await why({ path: CLIP }, { path: CLIP, from: 60, to: 61 })).toEqual([CLIP, "past"]);
+    // Sound that outlasts the picture: the file goes on, but there are no frames there.
+    const long = join(dir, "long.mp4");
+    ffmpeg(
+      ...["-f", "lavfi", "-i", "testsrc=duration=1:size=64x64"],
+      ...["-f", "lavfi", "-i", "sine=duration=3", "-c:a", "aac", long],
+    );
+    expect(await why({ path: CLIP }, { path: long, from: 2 })).toEqual([long, "past"]);
+  });
+
   test("a graded copy of the clip as reference: one LUT saved, the grade returned, the clip brought close", async () => {
     const r = await matchFiles({
       reference: { path: reference("teal-orange") },
@@ -90,37 +106,5 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     expect(r.grade.exposure).toBe(0.2);
     expect(r.grade.lut).toMatch(/^match-/);
     expect(r.after.sw).toBeLessThan(r.before.sw);
-  }, 120_000);
-
-  test("without a reference it grades like film; with film off it only balances, a tungsten cast coming out as a cooler temperature (#575)", async () => {
-    const warm = join(dir, "warm.mp4");
-    ffmpeg(
-      "-i",
-      CLIP,
-      "-an",
-      "-vf",
-      "colorchannelmixer=rr=1.22:bb=0.78",
-      "-c:v",
-      "libx264",
-      "-crf",
-      "12",
-      warm,
-    );
-    const tool = colourTools.find((t) => t.name === "color_match") as (typeof colourTools)[number];
-    const run = async (args: Record<string, unknown>) =>
-      JSON.parse(
-        String(await tool.run({ clip: { path: warm }, base: { exposure: 0.1 }, ...args })),
-      );
-    const film = await run({});
-    expect(film).toMatchObject({ film: "natural", effect: { name: "grade", exposure: 0.1 } });
-    expect(film.effect.curve).toStartWith("0/0 ");
-    expect(film.effect.look).toBeUndefined();
-    expect(film.after.length).toBeGreaterThan(3);
-    const out = await run({ film: "off" });
-    expect(out).toMatchObject({ film: "off", effect: { name: "grade" } });
-    expect(out.effect.temperature).toBeLessThan(0);
-    expect(out.footage).toStartWith("footage: Rec.709");
-    const total = (words: string[]) => Number(words.at(-1)?.split(" ").at(-1));
-    expect(total(out.after)).toBeLessThan(total(out.before));
   }, 120_000);
 });

@@ -23,7 +23,7 @@ import { copyRender } from "./copy.ts";
 import { CAPTIONS, renderGraph, soundOf } from "./graph.ts";
 import { opening, type Read } from "./insert.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
-import type { Sound } from "./mix.ts";
+import { onTime, type Sound, soundFiles } from "./mix.ts";
 import { canBurn, outputFor, srtFor } from "./output.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { ENCODING, type Fraction, outTimes, PROGRESS } from "./progress.ts";
@@ -79,7 +79,7 @@ export async function onePass(
     texts,
     inserts,
     adjust,
-    sounds,
+    sounds: given,
     out,
     named,
     kind,
@@ -114,6 +114,7 @@ export async function onePass(
     probes: Map<string, Awaited<ReturnType<typeof probe>>>;
   },
 ): Promise<string> {
+  const sounds = await onTime(given);
   const text = captions?.trim();
   const cues = text ? parseSrt(text) : [];
 
@@ -167,7 +168,7 @@ export async function onePass(
       ...trackInputs(tracks),
       ...(images ?? []).slice(cues.length).flatMap((image) => ["-i", image]),
       ...opening(inserts),
-      ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
+      ...soundFiles(sounds),
     ];
     const hasSound = audio || sounds.length > 0;
     if (soundOnly && !hasSound) throw new Error("This edit has no sound to render on its own.");

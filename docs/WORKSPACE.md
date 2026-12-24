@@ -127,7 +127,7 @@ in a rendered video.
 | What | Where |
 |---|---|
 | A project's footage, assets, renders | the project folder: `footage/`, `assets/`, `renders/` |
-| A video's edit: `project.json`, its pages, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
+| A video's edit: `project.json`, its pages and the pictures they show, its look, the source of its graphics | the project folder, `videos/<name>/`, the only part that's versioned |
 | Versions | a git repository inside the project folder |
 | Threads | `~/.mockingbird/threads/<project>/<thread>/`, one git worktree each |
 | Projects, threads, conversations, usage | `~/.mockingbird/workspace.db` |
@@ -151,7 +151,30 @@ own folder; in a thread `edit` refuses to set a look outside it, which no
 version would hold (#865). mockingbird keeps a source and never builds or runs
 it. A source that grows past 5 MB, or can't be read, leaves the next version.
 Going back and keeping never take a source off the disk, even one that version
-or thread hasn't got: it may be from before versions held them. Nothing hidden is ever in
+or thread hasn't got: it may be from before versions held them.
+
+A version also holds the files a graphic's page shows (#867): pictures, sounds,
+video, fonts, 3D and data of any kind that the page, or a script, style sheet
+or data file it loads, names in the page's folder and below. The same goes for a LUT in the
+video's folder that an effect names. A file goes in up to 5 MB, and a video's files up to 50 MB
+together, the smallest first and then by name, so it's always the same ones. One save
+takes in 50 MB at most, and the next saves the rest. What's in `footage/`,
+`assets/` and `renders/` stays out, and a name put together by code can't be found.
+The rules are in `packages/versions/src/plays.ts`. A project from before this
+takes them in at its next save, and going back to a version that never knew of
+a picture leaves it on disk. A picture on disk that no version holds is saved
+in one before going back or keeping puts another over it. When a version's page shows
+a file that version doesn't hold and that changed since, the title says so:
+`Went back to: Intro, with "loop.mp4" as it is now`. It says the same of a file it holds
+when one too big for a version is in its place, which stays. When nothing else would
+change there's no new version to say it in, so going back is refused with that sentence.
+History says such a file "grew too big for a version", not that it was removed. Each
+changed picture is stored whole: 50 changes of a 2 MB one take 100 MB. Nothing clears
+that while the project is there.
+
+A new thread has the pictures its version holds, and gets copies of the files
+its pages show that no version does: a page can't read through a link out of
+its folder. Nothing hidden is ever in
 a version: no name starting with a dot, and nothing in a folder named so,
 however deep and whatever its type. A project made before these rules takes
 them up at its next version: hidden files leave its versions and stay on disk,
@@ -322,7 +345,18 @@ bytes, the keep is refused and nothing changes. A keep that fails takes away
 what it copied. A keep never leaves out a change without saying so (#865): when a file the
 thread changed is behind a linked folder on either side, or is a source a
 version can't hold, or would go over one, it's refused before anything
-changes. `refused` says which and what to do, in place of `canKeep`, and the
+changes. So is a file the edit plays that isn't in the thread itself (a link),
+and one a page names that is hidden or named by its whole path. So is one a page
+shows that the project hasn't got, where its folder there is a link: a version
+can't hold a file behind one, so going back could never bring it.
+A picture a page shows is kept as the edit is, since versions hold it, and no
+page is changed (#867). One the thread left as it was given stays the
+project's when the user has put a newer one there since, and the title says
+so: `Kept: Intro, with the project's newer "logo.png"`. When both changed it,
+the thread's is kept and the project's is in the version before. A file no
+version can hold, over 5 MB say, is copied when the project hasn't got it. If the
+project has a different one by that name, keeping is refused until the
+thread's has another name, also when that's all the thread changed. `refused` says which and what to do, in place of `canKeep`, and the
 route's 409 says the same.
 The agent is told to make every change in the project
 file and to render that file, because a render of a footage file on its

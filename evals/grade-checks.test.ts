@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gradePixel, parseCube } from "../packages/grade/src/bake.ts";
-import { filmGrade } from "../packages/grade/src/film.ts";
+import { type FilmLight, filmGrade } from "../packages/grade/src/film.ts";
 import { GRADE_DEFAULTS, type Grade } from "../packages/grade/src/index.ts";
 import type { V3 } from "../packages/grade/src/inputs.ts";
 import { random } from "../packages/grade/src/stats.ts";
@@ -36,11 +36,11 @@ const through = (px: V3[], g: Partial<Grade>) => {
   const look = all.look && parseCube(readFileSync(join(LUTS, `${all.look}.cube`), "utf8"));
   return px.map((c) => gradePixel(c, all, look || undefined));
 };
-const film = (px: V3[]) =>
-  through(
-    px,
-    filmGrade({ rgb: Float32Array.from(px.flat()), width: px.length, height: 1, shots: [0] }).grade,
-  );
+/** The camera was set wrong here, which only somebody who sees the picture can say: `white`. */
+const film = (px: V3[], light: FilmLight = "white") => {
+  const s = { rgb: Float32Array.from(px.flat()), width: px.length, height: 1, shots: [0] };
+  return through(px, filmGrade(s, undefined, "natural", 1, light).grade);
+};
 const failed = (after: V3[]) =>
   gradeChecks(room, after, face)
     .filter((c) => c.ok === false)
@@ -103,6 +103,7 @@ describe("the grade checks", () => {
     const green = room.map(([a, b, c]) => [a * 0.92, b * 1.05, c * 0.92] as V3);
     const filter = (px: V3[]) => through(px, { look: "teal-orange" });
     expect(recovered(room, green, filter)).toBeLessThan(0.15);
-    expect(recovered(room, green, film)).toBeGreaterThan(0.3);
+    expect(recovered(room, green, (px) => film(px, "auto"))).toBeGreaterThan(0.15);
+    expect(recovered(room, green, film)).toBeGreaterThan(0.4);
   });
 });

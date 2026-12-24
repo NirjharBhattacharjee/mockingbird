@@ -2,17 +2,11 @@ import { join } from "node:path";
 import type { Change } from "@mockingbird/timeline/changes";
 import { same } from "./bytes.ts";
 import { changes, git, must, statuses, type Unsaved, unsavedFiles, type Walked } from "./git.ts";
-import { fits, hidden, isEdit, linked, on } from "./holds.ts";
+import { type Had, hadIn, isOlder } from "./had.ts";
+import { fits, hidden, isEdit, linked, on, videoOf } from "./holds.ts";
 import { filesOf } from "./many.ts";
 import { threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
-
-/**
- * Which videos a thread changed (#987). Keeping replaces those and leaves every other video in
- * the project as it is. It goes by folder, since a video's project file and its pages belong
- * together: `videos/<name>/` is one, and everything outside those is one more, named "".
- */
-export const videoOf = (name: string) => /^videos\/[^/]+(?=\/)/.exec(name)?.[0] ?? "";
 
 /**
  * Whether keeping carries a file's change, given its status, to the project at `main`. Not a
@@ -120,17 +114,31 @@ export function keepChanges(
   main = threadDir(dir, ""),
 ): Change[] {
   const own = touched(main, changedIn(dir, project === "root" ? "" : project));
+  const older = olderIn(dir, project, mine);
   return changes(
     dir,
     project,
     mine,
-    (name, status) => own.has(videoOf(name)) && carries(main, name, status),
+    (name, status) => own.has(videoOf(name)) && !older.has(name) && carries(main, name, status),
   );
+}
+
+/**
+ * The pictures and sources the thread at `dir` still has in its version `mine` as it was given
+ * them, where the project has put another in place since, by its version `project`: keeping leaves
+ * the project's (#867).
+ */
+export function olderIn(dir: string, project: string, mine: string): Set<string> {
+  const had = hadIn(dir);
+  if (project === "root" || !Object.keys(had).length) return new Set();
+  const files = filesOf(dir, [[project, mine]])[0] ?? [];
+  return new Set(files.filter((f) => isOlder(had, f.name, f.was, f.now)).map((f) => f.name));
 }
 
 /**
  * Of the thread's versions `log`, those with the project's latest edit, `project`, of the
  * videos in `own`: keeping one would change nothing. One git run however many there are.
+ * `had` is what the thread was given (`hadIn`).
  */
 export function alike(
   dir: string,
@@ -138,11 +146,17 @@ export function alike(
   project: Walked,
   log: Walked[],
   own: Set<string>,
+  had: Had = hadIn(dir),
 ): Set<string> {
   const pairs = log.map((v): [string, string] => [project.id, v.id]);
   const files = pairs.length ? filesOf(dir, pairs) : [];
   const differs = (i: number) =>
-    files[i]?.some((f) => own.has(videoOf(f.name)) && carries(main, f.name, f.status));
+    files[i]?.some(
+      (f) =>
+        own.has(videoOf(f.name)) &&
+        !isOlder(had, f.name, f.was, f.now) &&
+        carries(main, f.name, f.status),
+    );
   return new Set(own.size ? log.filter((_, i) => !differs(i)).map((v) => v.id) : []);
 }
 

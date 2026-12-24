@@ -18,7 +18,7 @@ import { renderGraph } from "./graph.ts";
 import { opening, type Read } from "./insert.ts";
 import { level, levelledNote, speechGain } from "./loudness.ts";
 import { misfit } from "./misfit.ts";
-import { mixGraph, type Sound } from "./mix.ts";
+import { mixGraph, onTime, type Sound, soundFiles } from "./mix.ts";
 import { outputFor } from "./output.ts";
 import { pieceRuns, readHeld } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
@@ -317,13 +317,13 @@ export async function segmented(
       const gain = audio && sounds.length ? await speechGain(["-i", joined], ["[0:a]"]) : 0;
       const graph = [
         ...(audio ? ["[0:a]anull[speech]"] : []),
-        ...mixGraph(sounds, { speech: audio, length, first: 1, gain }),
+        ...mixGraph(await onTime(sounds), { speech: audio, length, first: 1, gain }),
       ].join(";");
       await ffmpeg(
         [
           "-i",
           joined,
-          ...sounds.flatMap((s) => [...(s.loop ? ["-stream_loop", "-1"] : []), "-i", s.path]),
+          ...soundFiles(sounds),
           ...["-filter_complex", graph, "-map", "0:v", "-map", "[a]"],
           ...["-c:v", "copy", "-c:a", "pcm_f32le", unlevelled],
         ],
