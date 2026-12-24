@@ -35,8 +35,9 @@ export const fitted = (seconds: number, hush = 0) => {
   // atrim reads a duration of 0 as no limit at all.
   if (!(seconds > 0)) throw new Error(`A clip's sound can't last ${seconds} s.`);
   const by = num(Math.abs(hush));
-  const head =
-    by === "0" ? "" : hush > 0 ? `,adelay=${by}s:all=1` : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
+  // In milliseconds: ffmpeg 9.0.2 reads adelay's `0.5s` as half of one (#1036).
+  const delay = `,adelay=${num(hush * 1000)}:all=1`;
+  const head = by === "0" ? "" : hush > 0 ? delay : `,atrim=start=${by},asetpts=PTS-STARTPTS`;
   // Where a clip has no sound at all, apad's silence has no times, and music over it isn't cut (#879).
   return `${head},apad=whole_dur=${num(seconds)},asetpts=N/SR/TB,atrim=duration=${num(seconds)}`;
 };

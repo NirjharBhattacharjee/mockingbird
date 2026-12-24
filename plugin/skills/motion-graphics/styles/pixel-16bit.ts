@@ -15,6 +15,7 @@ import {
   progress,
   type Style,
   type Tone,
+  typed,
 } from "./look.ts";
 
 const DARK = "#0B0E2A";
@@ -198,13 +199,13 @@ function make(ctx: any, t: number, m: any): Look {
       if (!shown(at)) return;
       const px = Math.max(9, R(size * u));
       const s = text.toUpperCase();
-      const n = Math.ceil(s.length * progress(t, at + 0.12, dur));
       const full_ = crisp(s, px, WHITE).width;
       const open = step(progress(t, at, 0.12), 3);
       const bh = px + 8;
       const left = leftOf(X(x), full_ + 12, o.align);
       windowAt(left, Y(y) + (bh * (1 - open)) / 2, full_ + 12, bh * open);
-      if (open >= 1 && n > 0) say(s.slice(0, n), left + 6, Y(y) + bh / 2, px, WHITE);
+      const run = typed(s, progress(t, at + 0.12, dur));
+      if (open >= 1 && run) say(run, left + 6, Y(y) + bh / 2, px, WHITE);
     },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
@@ -229,8 +230,7 @@ function make(ctx: any, t: number, m: any): Look {
         c.fillStyle = fill;
         c.fillRect(bx + g, by + g, tw + 8 - 2 * g, px + 6 - 2 * g);
       }
-      const n = Math.ceil(s.length * progress(t, at, dur));
-      say(s.slice(0, n), bx + 4, by + px / 2 + 3, px, col, "left", false);
+      say(typed(s, progress(t, at, dur)), bx + 4, by + px / 2 + 3, px, col, "left", false);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;

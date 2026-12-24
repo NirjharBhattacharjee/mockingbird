@@ -23,6 +23,7 @@ export { initProject, initSteps } from "./init.ts";
 export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";
 export { eachObject } from "./objects.ts";
+export { removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";
 export { repoKey, runAsync, runInRepo, runSync, type Steps } from "./steps.ts";
 export {
@@ -36,4 +37,5 @@ export {
   threadDir,
   threads,
 } from "./threads.ts";
+export { Told } from "./told.ts";
 export { keepChanges } from "./touched.ts";

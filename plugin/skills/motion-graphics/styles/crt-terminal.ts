@@ -6,7 +6,9 @@
 import {
   counting,
   curve,
+  first,
   frame,
+  graphemes,
   type Look,
   leftOf,
   type Pt,
@@ -101,7 +103,7 @@ function make(ctx: any, t: number, m: any): Look {
     return out;
   }
   const chars = (s: string, at: number, cps = 28) =>
-    s.slice(0, Math.max(0, Math.floor((t - at) * cps)));
+    first(s, Math.max(0, Math.floor((t - at) * cps)));
 
   return {
     surface() {
@@ -138,7 +140,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.035, y = 0.06, size = 60, at = 0 } = o;
       if (t < at) return;
       const s = chars(`> ${text}`, at, 22);
-      const typing = s.length < text.length + 2;
+      const typing = graphemes(s).length < graphemes(text).length + 2;
       // Anchored by the whole line, so it doesn't slide while it types on.
       ctx.font = `${Math.round(size * u)}px ${MONO}`;
       const left = leftOf(X(x), ctx.measureText(`> ${text}`).width, o.align);
@@ -161,7 +163,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { at = 0, size = 34, tone = "ink", align = "center" } = o;
       if (t < at) return;
       const s = chars(tone === "bad" ? `! ${text}` : text, at);
-      say(s, X(x), Y(y), size, GLOW[tone], align, s.length < text.length);
+      say(s, X(x), Y(y), size, GLOW[tone], align, graphemes(s).length < graphemes(text).length);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.25, tone = "accent" } = o;

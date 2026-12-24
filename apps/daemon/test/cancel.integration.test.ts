@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -118,6 +119,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         writeFileSync(page, '<!doctype html><body style="margin:0;background:#123">moving</body>');
         // Motion reports no progress: cancel once Chrome has drawn for half a second.
         let timer: Timer | undefined;
+        // Seen while drawing, so the check below looks where Chrome's profile really is (#940).
+        let profile = false;
         const result = await cancel(
           "motion",
           { script: page, size: "1080x1920", duration: 600 },
@@ -125,13 +128,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
             let started = 0;
             timer = setInterval(() => {
               if (!started && left().some((p) => /chrome/i.test(p))) started = performance.now();
-              if (started && performance.now() - started > 500) stop();
+              if (started && performance.now() - started > 500) {
+                profile ||= readdirSync(join(dir, "tmp"), { recursive: true }).some((f) =>
+                  String(f).includes("mockingbird-chrome-"),
+                );
+                stop();
+              }
             }, 50);
             return () => {};
           },
         );
         clearInterval(timer);
         expect(result.asked).toBeGreaterThan(0);
+        expect(profile).toBe(true);
         expect(result.reply).toBeUndefined();
         expect(left()).toEqual([]);
         expect(result.gone).toBeLessThan(1000);
@@ -142,13 +151,123 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
       120_000,
     );
 
+    /** The real engine, as the workspace starts it: its own environment has this test's TMPDIR. */
+    const engine = {
+      command: process.execPath,
+      args: [join(import.meta.dir, "../src/cli.ts"), "mcp"],
+    };
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "an engine stopped mid-draw leaves no temp folder",
+      async () => {
+        const page = join(dir, "page.html");
+        writeFileSync(page, "<!doctype html><body>moving</body>");
+        const call = callTool({
+          engine,
+          dir,
+          name: "motion",
+          args: { script: page, size: "1080x1920", duration: 600 },
+        });
+        const done = call.done.catch((error: Error) => error.message);
+        const until = performance.now() + 30_000;
+        while (!left().some((p) => /chrome/i.test(p)) && performance.now() < until) {
+          await Bun.sleep(50);
+        }
+        await Bun.sleep(500);
+        await call.stop();
+        expect(await done).toBe(ENDED);
+        expect(left()).toEqual([]);
+        expect(outputs()).toEqual([]);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      60_000,
+    );
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "draws that finish and fail side by side leave no temp folder",
+      async () => {
+        const calls: Call[] = [];
+        const draw = (name: string, body: string) => {
+          const script = join(dir, `${name}.html`);
+          writeFileSync(script, `<!doctype html><body>${body}`);
+          const out = join(dir, "home", `${name}.mp4`);
+          const args = { script, out, size: "320x240", duration: 1 };
+          const call = callTool({ engine, dir, name: "motion", args });
+          calls.push(call);
+          return call.done;
+        };
+        mkdirSync(join(dir, "home"), { recursive: true });
+        const [drawn, failed] = await Promise.allSettled([
+          draw("fine", "still"),
+          draw("broken", '<script>throw new Error("broken page")</script>'),
+        ]);
+        await Promise.all(calls.map((call) => call.stop()));
+        expect(drawn.status).toBe("fulfilled");
+        expect(failed.status).toBe("rejected");
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      60_000,
+    );
+
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a profile that can't be removed at once is removed by trying again",
+      async () => {
+        const chrome = await launchChrome(process.env.MOCKINGBIRD_CHROME as string);
+        const real = fs.rmSync;
+        let refused = 0;
+        const remove = spyOn(fs, "rmSync").mockImplementation((path, options) => {
+          if (String(path).includes("mockingbird-chrome-") && refused++ < 2) {
+            throw Object.assign(new Error("ENOTEMPTY"), { code: "ENOTEMPTY" });
+          }
+          real(path, options);
+        });
+        await chrome.close();
+        remove.mockRestore();
+        expect(refused).toBeGreaterThan(2);
+        expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+      },
+      60_000,
+    );
+
+    // A look board and a music bed draw through the same runner as `motion` (#940).
+    test.skipIf(!(process.env.MOCKINGBIRD_CHROME || findChrome()))(
+      "a look board and a music bed cancelled mid-way leave no temp folder",
+      async () => {
+        const look = join(dir, "home", "a.look.js");
+        mkdirSync(join(dir, "home"), { recursive: true });
+        // The shipped generator, where its imports are.
+        const bed = join(import.meta.dir, "../../../plugin/skills/music/generators/lofi.js");
+        writeFileSync(
+          look,
+          `export default { make: () => new Proxy({}, { get: () => () => {} }) };`,
+        );
+        for (const [name, args] of [
+          ["look", { file: look, duration: 60, size: "1920x1080" }],
+          ["music", { script: bed, duration: 7200, out: join(dir, "home", "bed.wav") }],
+        ] as const) {
+          let timer: Timer | undefined;
+          const { reply, asked } = await cancel(name, args, (stop) => {
+            let started = 0;
+            timer = setInterval(() => {
+              if (!started && left().some((p) => /chrome/i.test(p))) started = performance.now();
+              if (started && performance.now() - started > 500) stop();
+            }, 50);
+            return () => {};
+          });
+          clearInterval(timer);
+          // A call that ended before the cancel says why here.
+          expect(asked, JSON.stringify(reply)).toBeGreaterThan(0);
+          expect(reply).toBeUndefined();
+          expect(left()).toEqual([]);
+          expect(readdirSync(join(dir, "tmp"))).toEqual([]);
+        }
+      },
+      120_000,
+    );
+
     test("a workspace call stopped mid-render leaves no engine, ffmpeg, MP4 or temp folder", async () => {
       // The real engine, as the workspace starts it. Its ffmpeg is in a
       // process group of its own, so only the engine cancelling the call reaches it.
-      const engine = {
-        command: process.execPath,
-        args: [join(import.meta.dir, "../src/cli.ts"), "mcp"],
-      };
       let call: Call | undefined;
       const heard = new Promise<void>((started) => {
         call = callTool({

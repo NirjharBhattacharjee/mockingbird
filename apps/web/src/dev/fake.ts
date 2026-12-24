@@ -123,6 +123,9 @@ export function fake(
     const t = find(id);
     if (t.running || t.waiting) throw new Error("Wait for the agent to finish first.");
   };
+  const stopFirst = (t: Thread, before: string) => {
+    if (t.running || t.waiting) throw new Error(`Stop the agent before ${before}.`);
+  };
   const change = (id: string, c: Partial<Thread>) => {
     Object.assign(find(id), c, { updatedAt: Date.now() });
     emit({ type: "state", state: snapshot() });
@@ -176,6 +179,11 @@ export function fake(
       return { project: id };
     },
     changeProject: async (id, c) => {
+      if (c.archived) {
+        for (const t of projects.find((p) => p.id === id)?.threads ?? []) {
+          stopFirst(t, "archiving this project");
+        }
+      }
       Object.assign(projects.find((p) => p.id === id) ?? {}, c);
       emit({ type: "state", state: snapshot() });
     },
@@ -218,6 +226,7 @@ export function fake(
       return { thread: id };
     },
     changeThread: async (id, { model, effort, ...c }) => {
+      if (c.archived) stopFirst(find(id), "settling this thread");
       const to: Partial<Thread> = c;
       // null is back to the agent's default. A setting the change doesn't name stays as it is.
       if (model !== undefined) to.model = model ?? undefined;
@@ -226,7 +235,7 @@ export function fake(
     },
     deleteThread: async (id) => {
       const t = find(id);
-      if (t.running || t.waiting) throw new Error("Stop the agent before deleting this thread.");
+      stopFirst(t, "deleting this thread");
       for (const p of projects) p.threads = p.threads.filter((t) => t.id !== id);
       items.delete(id);
       emit({ type: "state", state: snapshot() });

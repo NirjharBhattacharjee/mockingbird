@@ -24,7 +24,7 @@ test("it opens the file at 0 with no seek, which would go past the sound before 
   expect(opened({ from: 5, to: 6, held: 4.9 }).from).toBeCloseTo(4.899, 6);
 });
 
-test("in pieces, only the one from before the picture holds its first frame", () => {
+test("a clip from before the picture isn't cut in pieces, so its first frame is held once", () => {
   const clip: Shaped = {
     from: 0,
     to: 40,
@@ -33,9 +33,7 @@ test("in pieces, only the one from before the picture holds its first frame", ()
     frames: 1200,
     heard: { from: 0, to: 1200 },
   };
-  const pieces = inPieces([clip], 30, () => grid);
-  expect(pieces.map((p) => ("held" in p ? p.held : "none"))).toEqual([0.7, "none", "none", "none"]);
-  expect(pieces.reduce((n, p) => n + (p.frames ?? 0), 0)).toBe(1200);
+  expect(inPieces([clip], 30, () => grid)).toEqual([clip]);
 });
 
 test("a sound is put on its own clock, and a looped one isn't, or its joins would be gaps", () => {

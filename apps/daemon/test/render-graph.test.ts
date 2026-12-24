@@ -311,6 +311,10 @@ test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {
   expect(fitted(1, 1.7763568394002505e-15)).toBe(
     ",apad=whole_dur=1,asetpts=N/SR/TB,atrim=duration=1",
   );
+  // In milliseconds: ffmpeg 9.0.2 reads `0.016667s` as 0.016667 of one.
+  expect(fitted(0.4, 1 / 60)).toBe(
+    ",adelay=16.666667:all=1,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
+  );
   expect(fitted(0.4, -1 / 60)).toBe(
     ",atrim=start=0.016667,asetpts=PTS-STARTPTS,apad=whole_dur=0.4,asetpts=N/SR/TB,atrim=duration=0.4",
   );
