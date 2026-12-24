@@ -39,14 +39,8 @@ Both come out at −14 LUFS, the loudness the platforms play at.
 
 You need mockingbird installed on macOS, Linux or Windows. Its installers
 are in [mockingbird's README](https://github.com/NirjharBhattacharjee/mockingbird#-install):
-`install.sh` for macOS and Linux, `install.ps1` for Windows. On an Apple
-silicon Mac, Homebrew works too:
-
-```sh
-brew install nirjharbhattacharjee/mockingbird/mockingbird
-mockingbird models pull         # the speech model, once
-mockingbird models pull chrome  # the Chrome that motion and captions draw in
-```
+`install.sh` for macOS and Linux, `install.ps1` for Windows. An Apple silicon
+Mac can use Homebrew instead.
 
 Then in Claude Code:
 

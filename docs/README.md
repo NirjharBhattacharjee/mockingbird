@@ -176,7 +176,7 @@ Settings, as environment variables:
 |---|---|
 | The agent can't find `mockingbird` | Give its MCP config the full path: `command -v mockingbird` prints it. |
 | `Whisper model not found` | `mockingbird models pull`. |
-| `whisper-server not ready` | `brew install whisper-cpp`; `mockingbird status` checks. |
+| `whisper-server not ready` | `mockingbird doctor` names the fix for your system. |
 | A long file stops partway | The agent cut the call off. In Claude Code, raise `MCP_TOOL_TIMEOUT` (ms). |
 | A name comes out wrong | `mockingbird dictionary add "<the right spelling>"`, or `"<what it writes> => <the right spelling>"`. |
 | `command not found: bun` | Open a new terminal window. |
@@ -221,7 +221,8 @@ Unblock-File mockingbird-windows-x64.exe
 ## Privacy
 
 - Your footage is read where it is and never uploaded by mockingbird. The
-  only downloads are `mockingbird models pull`.
+  only downloads are `mockingbird models pull` and `mockingbird setup`, which
+  asks first.
 - **The agent decides where results go.** A transcript returned to a cloud
   model goes to that model's provider. See [MCP.md](./MCP.md#where-your-text-goes).
 - Stills from `frames` go to a temp folder; renders go beside the source and

@@ -153,6 +153,7 @@ export const EFFECTS: Record<string, Entry> = {
       return `format=yuva420p,chromakey=color=0x${hex}:similarity=${f(p.similarity as number)}:blend=${f(p.blend as number)}${spill}`;
     },
   },
+  // deshake, not vidstab: Homebrew's ffmpeg 9 has no vidstab.
   stabilize: {
     kind: "video",
     about:

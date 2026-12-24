@@ -78,7 +78,8 @@ Chrome build for Linux on ARM yet, so there it warns and carries on: set
 `MOCKINGBIRD_CHROME` to a Chrome that runs, for motion graphics. Captions
 fall back to ffmpeg without one.
 
-It's all safe to run again. You can also install with Homebrew:
+It's all safe to run again. On an Apple Silicon Mac, you can also install
+with Homebrew:
 
 ```sh
 brew install nirjharbhattacharjee/mockingbird/mockingbird
@@ -134,17 +135,9 @@ also install them as a [plugin](plugin/README.md):
 
 ### If your computer blocks it
 
-The release binaries aren't signed by Apple or Microsoft yet. The install
-commands and Homebrew never trigger a warning. A binary you download in a
-browser does, and here's how to let it run:
-
-- **macOS** says `zsh: killed`, or "Apple cannot check it" from Finder. Run
-  `xattr -d com.apple.quarantine mockingbird-darwin-arm64`.
-- **Windows** says "Windows protected your PC". Choose **More info**, then
-  **Run anyway**. Or run `Unblock-File mockingbird-windows-x64.exe` in
-  PowerShell.
-
-Each binary's sha256 is in the release's `checksums.txt`.
+The release binaries aren't signed by Apple or Microsoft yet, so one you
+download in a browser is blocked until you
+[let it run](docs/README.md#apple-could-not-verify-mockingbird).
 
 ### Update or remove
 
