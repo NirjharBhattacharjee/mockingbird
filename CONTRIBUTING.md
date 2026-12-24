@@ -216,7 +216,7 @@ any change that touches `packages/{audio,vad,asr,captions,motion}` or a tool.
 
 ### On Linux and Windows
 
-`ci.yml` runs typecheck, lint and `bun test` on macOS (`check`), and on Linux
+`ci.yml` runs typecheck, lint and `bun run test` on macOS (`check`), and on Linux
 and Windows (`check-other`). The Go checks run on Linux (`cli`) and Windows
 (`cli-other`). `web` runs the page's Chrome tests on Linux and Windows, and on
 macOS after the merge. A failure in any job fails the run (#928).
@@ -233,7 +233,7 @@ signals skip on Windows, such as:
 A test that needs ffmpeg skips where ffmpeg isn't on the `PATH`.
 
 The integration tests (`MOCKINGBIRD_INTEGRATION=1`: VAD, whisper-server,
-ffmpeg renders, the transcribe CLI) skip in the `bun test` jobs, since they
+ffmpeg renders, the transcribe CLI) skip in the `bun run test` jobs, since they
 need local models. `transcribe-other` runs the whisper-server and transcribe
 CLI ones on Linux and Windows, with base.en, and `edit-windows` runs the
 render, motion and music ones on Windows. `web` and `bundle` run a few more.
