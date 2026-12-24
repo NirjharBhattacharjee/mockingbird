@@ -185,12 +185,14 @@ macOS, Linux and Windows (see [below](#on-linux-and-windows)).
 | Install (deterministic) | `bun install --frozen-lockfile` | yes |
 | Typecheck, all workspaces | `bun run typecheck` | yes |
 | Lint + format check (Biome), file size | `bun run lint` (`bun run format` fixes) | yes |
-| Unit tests, all packages | `bun test` | yes |
+| Unit tests, all packages | `bun run test` | yes |
 | Integration tests: real VAD, whisper-server and ffmpeg on fixtures | `bun run test:integration` | in part, see [below](#on-linux-and-windows) |
 | Workspace page tests: the built page in the pinned Chrome | `MOCKINGBIRD_INTEGRATION=1 bun test apps/web/test` | yes, Linux and Windows and, after the merge, macOS (`web`), not yet required |
 | Claude Desktop bundle: `status` and a render through the `.mcpb`, with ffmpeg | `MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts` | yes, Linux and Windows (`bundle`) and, after the merge, macOS (`web`), not yet required |
 | Build smoke test | `bun build --compile` | not yet: onnxruntime's library isn't embedded |
 | Go command: format, vet, tests | `cd apps/cli && gofmt -l . && go vet ./... && go test -race ./...` | yes |
+
+`bun run test` gives each test 20 s; a plain `bun test` keeps Bun's 5 s, which a busy machine can pass.
 
 The page tests need only `ffmpeg` and the pinned Chrome (`mockingbird models
 pull chrome`). The whole of `bun run test:integration` also needs, locally:
