@@ -1,14 +1,13 @@
 import { basename, dirname, extname } from "node:path";
 import {
   apply,
-  edit,
   hasGraphics,
   load,
   lookBy,
   needsYes,
   type Project,
   type ProjectLook,
-  sayYes,
+  saveYes,
 } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { portableLook, threadOf } from "./thread.ts";
@@ -106,7 +105,12 @@ export async function confirmLook(file: string, ops: unknown[], ask?: Ask): Prom
     const kept = same(was, now) && project.look?.by === "user";
     by = kept ? "user" : await askUser(file, next as ProjectLook, ask);
   } else if (project.look?.by === "user") {
-    const back = ops.some((o) => setsLook(o) && (!o.look || o.look.approved === false));
+    const { skipped } = project.look;
+    const back = ops.some(
+      (o) =>
+        setsLook(o) &&
+        (!o.look || o.look.approved === false || (skipped && o.look.skipped === false)),
+    );
     if (!back) by = "user";
   }
   return ops.map((o) => (setsLook(o) && o.look ? { ...o, look: { ...o.look, by } } : o));
@@ -125,9 +129,8 @@ export async function finalYes(
   const { look } = project;
   if (!hasGraphics(project) || look?.by === "user") return;
   if ((await askUser(file, { ...look, approved: true }, ask, true)) === "user") {
-    // Read again: the project can have changed while the user was asked.
-    edit(file, sayYes(load(file).project));
-    saveVersion(dirname(file));
+    // Read again: the project can have changed, or gone, while the user was asked.
+    if (saveYes(file)) saveVersion(dirname(file));
     return;
   }
   if (needsYes(project)) {

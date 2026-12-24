@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { type Script, scripted } from "@mockingbird/agents";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
@@ -563,7 +563,15 @@ test("asking for the full video is the user's yes to its graphics, saved once (#
   };
   expect(await render(false)).toBeUndefined();
   const before = (await video()).versions.length;
+  // Their preview is still of the video as it is: a yes changes nothing in the picture.
+  const preview = join(dirname(file), "project-draft-1.webm");
+  writeFileSync(preview, "x");
+  const stale = async () => (await video()).outputs.map((o) => o.stale ?? false);
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  utimesSync(preview, 1_700_000_001, 1_700_000_001);
+  expect(await stale()).toEqual([false]);
   expect(await render(true)).toEqual({ approved: true, by: "user" });
+  expect(await stale()).toEqual([false]);
   expect(await render(true)).toEqual({ approved: true, by: "user" });
   expect((await video()).versions.length).toBe(before + 1);
 });

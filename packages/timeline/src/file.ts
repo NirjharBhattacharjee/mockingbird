@@ -1,6 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
-import { apply, check, type Gaps, outline, type Project, type Words } from "./index.ts";
+import { apply, check, type Gaps, outline, type Project, sayYes, type Words } from "./index.ts";
 import { NEWER, UnknownField } from "./read.ts";
 import { checkFonts } from "./text.ts";
 
@@ -72,4 +81,24 @@ export function edit(file: string, ops: unknown[], words?: Words, gaps?: Gaps): 
   checkFonts(file, project, next);
   if (ops.length || created) save(file, next);
   return [...(created ? [`Made ${file}.`] : []), ...read, ...notes, outline(next, file)].join("\n");
+}
+
+/**
+ * Saves the user's yes to the graphics of the project in `file` (#964), and whether it was new.
+ * The file keeps its time: a yes changes nothing in the picture, and the workspace calls a
+ * render older than its project file out of date (#403).
+ */
+export function saveYes(file: string): boolean {
+  const was = statSync(file, { throwIfNoEntry: false });
+  const { project, created } = load(file);
+  if (!was || created) {
+    throw new Error(`The project ${file} is gone, so nothing was saved or rendered.`);
+  }
+  const ops = sayYes(project);
+  if (!ops.length) return false;
+  save(file, apply(project, ops).project);
+  try {
+    utimesSync(file, was.atimeMs / 1000, was.mtimeMs / 1000);
+  } catch {} // its time can't be set: older renders say they're from before the last change
+  return true;
 }

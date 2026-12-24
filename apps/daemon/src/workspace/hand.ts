@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
-import { apply, edit, load, sayYes } from "@mockingbird/timeline";
+import { apply, load, saveYes } from "@mockingbird/timeline";
 import { saveVersion } from "@mockingbird/versions";
 import { probeVideoMetadata } from "@mockingbird/video";
 import type { HandEdit, RenderDraft } from "@mockingbird/wire";
@@ -178,9 +178,7 @@ export function hand(
       if (full) {
         // Asking for the full video is the user's yes to its titles and graphics (#964).
         try {
-          const yes = sayYes(load(v.file).project);
-          if (yes.length) {
-            edit(v.file, yes);
+          if (saveYes(v.file)) {
             saveVersion(t.dir);
             ctx.changed();
           }

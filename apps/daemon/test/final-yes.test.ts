@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { load, type ProjectLook, save } from "@mockingbird/timeline";
@@ -10,11 +19,14 @@ import type { Call } from "../src/mcp/types.ts";
 let dir = "";
 let project = "";
 let asked: string[] = [];
+/** What happens while the question is open. */
+let whileAsked = () => {};
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "mb-final-yes-"));
   mkdirSync(join(dir, "Talk"));
   project = join(dir, "Talk", "project.json");
   asked = [];
+  whileAsked = () => {};
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -30,6 +42,7 @@ type Answer = "accept" | "decline" | "cancel";
 const run = async (name: string, args: Record<string, unknown>, answer?: Answer) => {
   const ask = async (question: string) => {
     asked.push(question);
+    whileAsked();
     return answer as Answer;
   };
   const call = { progress: () => {}, ...(answer && { ask }) } as unknown as Call;
@@ -145,4 +158,32 @@ test("an older project with its look settled renders, with and without the look'
   expect(asked).toEqual([]);
   expect(existsSync(project)).toBe(true);
   expect(readdirSync(join(dir, "Talk"))).toEqual(["project.json"]);
+});
+
+test("a project gone while the question is open is said to be, and isn't made again", async () => {
+  for (const gone of [() => project, () => join(dir, "Talk")]) {
+    mkdirSync(join(dir, "Talk"), { recursive: true });
+    await make();
+    whileAsked = () => rmSync(gone(), { recursive: true });
+    expect(await why({}, "accept")).toContain("is gone, so nothing was saved or rendered");
+    whileAsked = () => {};
+    expect(existsSync(project)).toBe(false);
+  }
+});
+
+test("a yes leaves the project file's time, so the draft they said yes to isn't out of date", async () => {
+  await make();
+  utimesSync(project, 1_700_000_000, 1_700_000_000);
+  past(await why({}, "accept"));
+  expect(look()?.by).toBe("user");
+  expect(statSync(project).mtimeMs).toBe(1_700_000_000_000);
+});
+
+test('taking back a confirmed "don\'t ask" takes the yes with it', async () => {
+  await make();
+  await edit([{ op: "set", look: { skipped: true } }], "accept");
+  expect(look()?.by).toBe("user");
+  await edit([{ op: "set", look: { skipped: false } }], "decline");
+  expect(look()?.by).toBeUndefined();
+  expect(await why({}, "decline")).toContain("said no");
 });
