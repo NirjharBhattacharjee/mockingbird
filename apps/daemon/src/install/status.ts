@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { findAsrModel, mockingbirdHome, savedModelFor, spokenLanguage } from "../runtime.ts";
 import { OLD_PLUGIN_FIX, oldPlugin } from "../setup-tools.ts";
 import { findChrome } from "./chrome.ts";
+import { ffmpegTooOldAsync } from "./ffmpeg-version.ts";
 import { missingFonts } from "./fonts.ts";
 import { ffmpegMissingAsync, keptProbe } from "./probes.ts";
 import { findWhisperServer, noAnswer, pinnedWhisper, wontStart } from "./whisper.ts";
@@ -68,6 +69,10 @@ export async function installStatus(
     // An unreadable data.db shows as an empty dictionary here; transcribe says why.
   }
   const ffmpeg = which("ffmpeg");
+  // Asked together with the listings, so status waits no longer for it.
+  const [ffmpegMissing, ffmpegTooOld] = ffmpeg
+    ? await Promise.all([missing(ffmpeg), ffmpegTooOldAsync(ffmpeg)])
+    : [[], null];
   const asr = activeModel(home, env);
   // Chrome and every pinned font: without one, a style draws in a fallback (#276).
   const chromeMissing = [
@@ -82,7 +87,9 @@ export async function installStatus(
     vadModel: existsSync(join(home, "models", "silero_vad.onnx")),
     ffmpeg: ffmpeg !== null,
     /** What the system's ffmpeg was built without, of what the engine uses. */
-    ffmpegMissing: ffmpeg !== null ? await missing(ffmpeg) : [],
+    ffmpegMissing,
+    /** Set when the ffmpeg found is older than mockingbird needs: its version and how to get a newer one. */
+    ffmpegTooOld,
     whisperServer: serverPath !== null && serverError === null,
     /** Why the whisper-server found won't start, if it won't. */
     whisperServerError: slow ? null : serverError,
@@ -117,6 +124,8 @@ export function printStatus(s: Awaited<ReturnType<typeof installStatus>>): numbe
     ? `installed, but built without ${s.ffmpegMissing.join(", ")}: install a full build (${getFfmpeg})`
     : yes(s.ffmpeg, getFfmpeg);
   console.log(`ffmpeg:              ${ffmpegLine}`);
+  // A warning only: the exit code doesn't change.
+  if (s.ffmpegTooOld) console.log(`ffmpeg version:      ${s.ffmpegTooOld}`);
   const getWhisper = pinnedWhisper() ? "`mockingbird models pull`" : "`brew install whisper-cpp`";
   const whisperLine = s.whisperServerPending
     ? `installed, but ${s.whisperServerPending}`

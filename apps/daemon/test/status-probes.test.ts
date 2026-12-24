@@ -47,13 +47,13 @@ unix("status probes ffmpeg and whisper-server once per process (#338)", async ()
   const second = await engineStatus(home, which, env);
   expect(first).toMatchObject({ ffmpeg: true, ffmpegMissing: [], whisperServer: true });
   expect(second).toEqual(first);
-  // `-encoders` and `-filters`, then `--help`: each once, not once per call.
-  expect(ran(log, "ffmpeg")).toBe(2);
+  // `-encoders`, `-filters` and `-version`, then `--help`: each once, not once per call.
+  expect(ran(log, "ffmpeg")).toBe(3);
   expect(ran(log, "whisper-server")).toBe(1);
   // Upgrading the file runs the probe again.
   writeFileSync(ffmpeg, `${readFileSync(ffmpeg, "utf8")}# a newer build\n`);
   await engineStatus(home, which, env);
-  expect(ran(log, "ffmpeg")).toBe(4);
+  expect(ran(log, "ffmpeg")).toBe(6);
 });
 
 unix(
