@@ -1,4 +1,4 @@
-import { type Grid, heldFrom, probe } from "../inspect/probe.ts";
+import { type Grid, heldFrom, ON_TIME, probe } from "../inspect/probe.ts";
 import type { Placed } from "./place.ts";
 
 /**
@@ -182,7 +182,8 @@ export async function readHeld(
     if (!c.piece || !("held" in c) || c.held !== undefined) continue;
     const file = c.path ?? path;
     c.held = await heldFrom(file, c.from, (await probe(file, { grid: false })).zero);
-    if (c.held === undefined) return false;
+    // One from after its start isn't on screen there: the picture starts late (#879).
+    if (c.held === undefined || c.held > c.from + ON_TIME) return false;
   }
   return true;
 }

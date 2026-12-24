@@ -5,6 +5,7 @@
  * exact one, well inside a frame.
  */
 
+import { onClock, soundInput, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 
 /** Envelope hop, in seconds: 10 ms. */
@@ -19,21 +20,24 @@ async function samples(
   from: number,
   seconds: number,
 ): Promise<Float32Array> {
+  const { input, cut, after } = await soundInput(path, { from, to: from + seconds });
   const proc = spawn(
     [
+      ...["ffmpeg", "-nostdin", "-v", "error", ...input],
       ...[
-        "ffmpeg",
-        "-nostdin",
-        "-v",
-        "error",
-        "-ss",
-        String(from),
-        "-t",
-        String(seconds),
-        "-i",
-        path,
+        "-map",
+        `0:${TRACK}`,
+        "-af",
+        `${cut}aresample=${rate},aformat=channel_layouts=mono,${onClock()}`,
+        "-ac",
+        "1",
+        "-ar",
+        String(rate),
+        "-f",
+        "f32le",
+        "-",
       ],
-      ...["-map", "0:a:0", "-ac", "1", "-ar", String(rate), "-f", "f32le", "-"],
+      ...after,
     ],
     { stderr: "pipe" },
   );
@@ -49,28 +53,43 @@ async function samples(
 /**
  * Log energy per `hop` samples, with its running mean taken off and scaled
  * to unit variance: what two microphones in one room share, whatever their
- * gain and tone.
+ * gain and tone. A second or more with no sound at all, as before sound that
+ * starts late or in a gap, says nothing about the room: it's 0, the mean, and
+ * counts towards neither, or it would outweigh the speech (#879).
  */
 export function envelope(x: Float32Array, hop: number): Float32Array {
   const n = Math.floor(x.length / hop);
   const e = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
+  const w = Math.round(1 / HOP);
+  let empty = 0;
+  for (let i = 0; i <= n; i++) {
     let s = 0;
-    for (let j = i * hop; j < (i + 1) * hop; j++) s += (x[j] as number) ** 2;
-    e[i] = Math.log10(s / hop + 1e-10);
+    for (let j = i * hop; i < n && j < (i + 1) * hop; j++) s += (x[j] as number) ** 2;
+    if (i < n && !s) empty++;
+    else {
+      if (empty >= w) e.fill(Number.NaN, i - empty, i);
+      empty = 0;
+    }
+    if (i < n) e[i] = Math.log10(s / hop + 1e-10);
   }
   // Take off the mean over the last second, so slow level changes don't line up by themselves.
-  const w = Math.round(1 / HOP);
   const out = new Float32Array(n);
-  let sum = 0;
+  let [sum, heard, all, sq] = [0, 0, 0, 0];
+  const count = (v: number | undefined, by: 1 | -1) => {
+    if (v === undefined || Number.isNaN(v)) return;
+    sum += by * v;
+    heard += by;
+  };
   for (let i = 0; i < n; i++) {
-    sum += e[i] as number;
-    if (i >= w) sum -= e[i - w] as number;
-    out[i] = (e[i] as number) - sum / Math.min(i + 1, w);
+    const v = e[i] as number;
+    count(v, 1);
+    count(e[i - w], -1);
+    if (Number.isNaN(v)) continue;
+    out[i] = v - sum / heard;
+    sq += (out[i] as number) ** 2;
+    all++;
   }
-  let sq = 0;
-  for (const v of out) sq += v * v;
-  const sd = Math.sqrt(sq / Math.max(n, 1)) || 1;
+  const sd = Math.sqrt(sq / Math.max(all, 1)) || 1;
   for (let i = 0; i < n; i++) out[i] = (out[i] as number) / sd;
   return out;
 }

@@ -19,3 +19,21 @@ test("sync finds where one recording's sound sits in another's (#200)", () => {
   expect(lag).toBe(37);
   expect(score).toBeGreaterThan(0.8);
 });
+
+test("a stretch with no sound in it doesn't outweigh the sound around it (#879)", () => {
+  const rate = 1000;
+  // A room: noise that gets louder and softer, never the same way twice.
+  let x = 7;
+  const room = Float32Array.from({ length: 30 * rate }, (_, i) => {
+    x = (x * 48271) % 2147483647;
+    return (x / 2147483647 - 0.5) * (0.05 + Number((i / rate) ** 2 % 3.7 < 1.3));
+  });
+  const from = 3 * rate;
+  const other = room.slice(from);
+  other.fill(0, 0, 10 * rate);
+  const [a, b] = [envelope(room, 10), envelope(other, 10)];
+  expect(b.slice(0, 1000).every((v) => v === 0)).toBe(true);
+  const { lag, score } = bestLag(a, b, 1500);
+  expect(lag).toBe(300);
+  expect(score).toBeGreaterThan(0.6);
+});

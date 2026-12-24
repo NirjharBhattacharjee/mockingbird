@@ -128,13 +128,34 @@ export type PullFileDeps = {
 /** A failed download that trying again won't fix: a 4xx, or the wrong bytes. */
 class FinalError extends Error {}
 
+/** A failed download worth trying again, with the wait the server asked for, if it did. */
+class PassingError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfter: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Retry-After as seconds from now: a number of them, or a date. 0 if absent or unreadable. */
+function retryAfter(header: string | null): number {
+  if (!header) return 0;
+  const seconds = /^\d+$/.test(header) ? Number(header) : (Date.parse(header) - Date.now()) / 1000;
+  return Math.max(0, Math.ceil(seconds || 0));
+}
+
 const TRIES = 3;
+/** The most seconds one file's download waits between its tries, in all. */
+const MAX_WAIT = 120;
 
 /**
  * Downloads one model into `dir`, unless a file with the right checksum is
  * already there. Returns whether it downloaded anything. A 5xx, a 429, a
  * timeout or a dropped connection is tried again (#214), continuing from what
- * arrived; a 404 or a checksum mismatch isn't.
+ * arrived; a 404 or a checksum mismatch isn't. The wait is what Retry-After
+ * asks for, and after a 429 at least 20 then 40 s (#1111).
  */
 export async function pullFile(
   model: ModelFile,
@@ -142,15 +163,25 @@ export async function pullFile(
   deps: PullFileDeps = {},
 ): Promise<boolean> {
   const { log = () => {}, wait = Bun.sleep } = deps;
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = 1, waited = 0; ; attempt++) {
     try {
       return await pullOnce(model, dir, deps);
     } catch (error) {
       if (error instanceof FinalError || attempt === TRIES) throw error;
-      const seconds = 2 * attempt;
-      log(
-        `${error instanceof Error ? error.message : String(error)}; trying again in ${seconds} s`,
-      );
+      const { status, retryAfter: asked } =
+        error instanceof PassingError ? error : { status: 0, retryAfter: 0 };
+      const seconds = Math.max(asked, (status === 429 ? 20 : 2) * attempt);
+      const message = error instanceof Error ? error.message : String(error);
+      // Trying sooner than the server asked would be refused again.
+      if (waited + seconds > MAX_WAIT) {
+        // A header of hundreds of digits reads as Infinity, which isn't worth saying.
+        const away = Number.isFinite(seconds) ? `the next try is ${seconds} s away, and ` : "";
+        throw new Error(
+          `${message}; ${away}a download waits ${MAX_WAIT} s at most. Run this again later.`,
+        );
+      }
+      waited += seconds;
+      log(`${message}; trying again in ${seconds} s`);
       await wait(seconds * 1000);
     }
   }
@@ -203,7 +234,12 @@ async function pullOnce(
     const message = `couldn't download ${model.file}: HTTP ${response.status}`;
     // A 5xx, 429 (too many requests) or 408 (timed out) can pass; another 4xx won't.
     const passing = response.status >= 500 || response.status === 429 || response.status === 408;
-    throw passing ? new Error(message) : new FinalError(message);
+    if (!passing) throw new FinalError(message);
+    throw new PassingError(
+      message,
+      response.status,
+      retryAfter(response.headers.get("retry-after")),
+    );
   }
   // 206 is the rest of the file; a server that ignores the range sends all of it.
   const from = response.status === 206 ? have : 0;

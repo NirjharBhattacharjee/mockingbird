@@ -6,6 +6,8 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { graphemes } from "./kit/math.ts";
 import { STYLES } from "./styles/index.ts";
+import { pieces, stackFor, unbroken } from "./styles/letters/font.ts";
+import { textCells } from "./styles/letters/sampler.ts";
 
 // Every Indic letter here carries a sign and every emoji is several code
 // points, so any one of them coming apart draws something that isn't in the list.
@@ -32,13 +34,14 @@ function fake(name = ""): any {
     strokeText: (s: unknown) => check(s, "draws"),
     measureText: (s: string) => {
       check(s, "measures");
-      return { width: s.length * 10 };
+      return { width: graphemes(s).length * 10 };
     },
-    getImageData: (_x: number, _y: number, w: number, h: number) => ({
-      width: w,
-      height: h,
-      data: new Uint8ClampedArray(Math.max(0, w * h) * 4),
-    }),
+    getImageData: (_x: number, _y: number, w: number, h: number) => {
+      const data = new Uint8ClampedArray(Math.max(0, w * h) * 4);
+      // One short stroke, so a letter read back from a font has something to it.
+      data.fill(255, 0, 40);
+      return { width: w, height: h, data };
+    },
     createImageData: (w: number, h: number) => own.getImageData?.call(null, 0, 0, w, h),
     [Symbol.toPrimitive]: () => 0,
   };
@@ -49,6 +52,7 @@ function fake(name = ""): any {
     },
     set: (_, key, value) => {
       own[key] = value;
+      if (["string", "number"].includes(typeof value)) calls.push([`${String(key)}=`, [value]]);
       return true;
     },
     apply: (_, __, args) => {
@@ -127,7 +131,8 @@ function onFake(run: () => void) {
 }
 
 const M = { width: 1920, height: 1080, fps: 30, duration: 10 };
-const look = (id: string, t: number) => (STYLES[id] as (typeof STYLES)[string]).make(fake(), t, M);
+const look = (id: string, t: number, m = M) =>
+  (STYLES[id] as (typeof STYLES)[string]).make(fake(), t, m);
 
 test.each(Object.keys(STYLES))("%s never takes a letter or an emoji apart", (id) => {
   bad.clear();
@@ -146,7 +151,7 @@ test.each(Object.keys(STYLES))("%s never takes a letter or an emoji apart", (id)
 // an index into the text can't be seen on the canvas. It's read in the source.
 test("no style walks its text by index", () => {
   const found = Object.keys(STYLES).filter((id) =>
-    /\b(s|str|text|value|caps|title|label|sub)\[(i|j|k|n)\]/.test(
+    /(\b(s|str|text|value|caps|title|label|sub)|to(Upper|Lower)Case\(\))\[(i|j|k|n)\]/.test(
       readFileSync(`${import.meta.dir}/styles/${id}.ts`, "utf8"),
     ),
   );
@@ -163,6 +168,59 @@ test.each(["cross-stitch", "etch-sketch"])("%s keeps a letter that has an accent
     return JSON.stringify(calls);
   };
   expect(drawn("CAFE\u0301 cre\u0300me")).toBe(drawn("CAFE creme"));
+  expect(drawn("CAF\u00C9 cr\u00E8me")).toBe(drawn("CAFE creme"));
+  // A letter outside the table is drawn too, in any script.
+  for (const letter of ["ক্ষ", "क्या", "Ж", "€", "&"]) expect(drawn(letter)).not.toBe(drawn(" "));
+});
+
+test("letters a glyph table lacks go to the font a phrase at a time", () => {
+  expect(pieces("Tea é চা ক্ষেত!", { T: "t", E: "e", A: "a", "!": "x" })).toEqual([
+    { text: "T", glyph: "t" },
+    { text: "E", glyph: "e" },
+    { text: "A", glyph: "a" },
+    { text: " " },
+    { text: "É", glyph: "e" },
+    { text: " " },
+    { text: "চা ক্ষেত" },
+    { text: "!", glyph: "x" },
+  ]);
+  // Laid left to right in pieces, a right-to-left text would come out back to front.
+  for (const text of ["שלום, עולם!", "مرحبا 2026 بالعالم"])
+    expect(pieces(text, { ",": "c", "!": "x", "2": "2", "0": "0", "6": "6" })).toEqual([
+      { text, glyph: undefined },
+    ]);
+});
+
+test("a text asks for its own scripts' fonts, and no others", () => {
+  expect(stackFor("मशीन")).toBe('"Noto Sans Devanagari", sans-serif');
+  expect(stackFor("日本語の")).toBe('"Noto Sans JP", "Noto Sans SC", sans-serif');
+  expect(stackFor("עולם 🎉")).toBe('"Noto Sans Hebrew", "Noto Color Emoji", sans-serif');
+  expect(stackFor("€")).toBe('"Noto Sans Bengali", sans-serif');
+});
+
+test("a line that never lifts covers every cell in single steps", () => {
+  // A bar with a leg, a dot over it, and a letter apart.
+  const letter = [0, 1, 2, 3].map((x) => [x, -4] as [number, number]);
+  const cells: [number, number][] = [...letter, [1, -3], [1, -2], [1, -1], [2, -8], [9, -1]];
+  const lines = unbroken(cells);
+  expect(lines.length).toBe(2);
+  expect(lines[0]?.[0]).toEqual([1, -1]);
+  const walked = new Set(lines.flat().map(String));
+  for (const c of cells) expect(walked.has(String(c))).toBe(true);
+  for (const line of lines)
+    for (const [i, [x, y]] of line.slice(1).entries()) {
+      const [a, b] = line[i] as [number, number];
+      expect(Math.max(Math.abs(x - a), Math.abs(y - b))).toBe(1);
+    }
+});
+
+test("cross-stitch works a word from a font as fast as a Latin one", () => {
+  onFake(() => {
+    const latin = textCells("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 2, 9).work;
+    expect(textCells("ক্ষ".repeat(26), 2, 9).work).toBeCloseTo(latin);
+    // The spaces between words are no work in either.
+    expect(textCells(`${"ক্ষ".repeat(13)} ${"ক্ষ ".repeat(13)}`, 2, 9).work).toBeCloseTo(latin);
+  });
 });
 
 test.each(["ascii-render", "teletext", "vector-arcade", "light-painting"])(
@@ -184,25 +242,37 @@ test.each(["ascii-render", "teletext", "vector-arcade", "light-painting"])(
   },
 );
 
-// "€" is one code unit and no style has a glyph for it; an emoji is several.
-test.each(["art-deco", "claymation", "neon-sign", "voxel", "vector-arcade", "wireframe-terrain"])(
-  "%s brings a title in at the same pace whatever its letters",
+/** Pixels by their count: writing out a whole frame of them takes seconds. */
+const brief = (_: string, v: unknown) => (ArrayBuffer.isView(v) ? v.byteLength : v);
+
+// Every drawing call of a title, a label and a stat in letters of several code
+// units must come at the same moment as with letters of one. "中" is one, has no
+// capital, and is in no style's glyph table.
+test.each(Object.keys(STYLES))(
+  "%s brings a text in at the same pace whatever its letters",
   (id) => {
     const frames = (letter: string) => {
-      const out: number[][] = [];
+      const s = `${letter.repeat(3)} `.repeat(4);
+      const out: string[] = [];
       onFake(() => {
-        for (let t = 0; t <= 2; t += 0.02) {
+        for (let t = 0; t <= 2; t += 0.1) {
           calls = [];
-          look(id, t).title(letter.repeat(10));
-          out.push(
-            calls
-              .filter(([name]) => name === "fillText")
-              .map(([, [s]]) => graphemes(String(s)).length),
-          );
+          const l = look(id, t, { ...M, width: 480, height: 270 });
+          l.title(s);
+          l.label(s, 0.5, 0.5);
+          l.stat("7", 0.5, 0.8, { sub: s });
+          l.finish();
+          // The fonts asked for go by the script, so they're left out.
+          const said = JSON.stringify(calls, brief).replace(/\\"Noto [^"]*", /g, "");
+          out.push(String(Bun.hash(said.replaceAll(letter, "中"))));
         }
       });
       return out;
     };
-    expect(frames("👨‍👩‍👧")).toEqual(frames("€"));
+    const one = frames("中");
+    for (const letter of ["👨‍👩‍👧", "ষ্টা"]) {
+      const other = frames(letter);
+      expect(other.findIndex((f, i) => f !== one[i])).toBe(-1);
+    }
   },
 );

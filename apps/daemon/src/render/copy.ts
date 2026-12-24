@@ -1,10 +1,11 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { onClock, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { copyKeys } from "../inspect/keys.ts";
 import type { probe } from "../inspect/probe.ts";
 import { CLIPS_PER_PASS, inBatches } from "./batch.ts";
-import { frameAt, seekClips } from "./camera.ts";
+import { frameAt, num, opened, seekClips } from "./camera.ts";
 import { fitted, renderGraph } from "./graph.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { framesOf, type Placed } from "./place.ts";
@@ -61,7 +62,7 @@ export function pieces(
  */
 export async function copyRender(
   path: string,
-  clips: (Shaped & Placed)[],
+  given: (Shaped & Placed)[],
   dir: string,
   unlevelled: string,
   {
@@ -81,7 +82,7 @@ export async function copyRender(
   },
 ): Promise<boolean> {
   // ponytail: copies from the first source only, so its parameter sets are the only 0s; one per source if mixed edits need it.
-  const from = clips[0]?.path ?? path;
+  const from = given[0]?.path ?? path;
   const p = probes.get(from);
   // An HDR stretch copied as it is would land in an SDR file unconverted.
   if (
@@ -95,6 +96,8 @@ export async function copyRender(
   ) {
     return false;
   }
+  // Before the picture's first frame, a piece holds that frame anyway: see `pieces`.
+  const clips = given.map((c) => ((c.held ?? 0) > c.from ? { ...c, held: undefined } : c));
   const can = (c: Clip) => (c.path ?? path) === from && (c.zoom ?? 1) === 1 && !c.moves?.length;
   // The source's own rate, for every time in it: `fps` is rounded, 29.97 for 30000/1001. Minutes
   // in, no frame was on its grid, and a piece's time was past its first frame (#905).
@@ -176,11 +179,12 @@ export async function copyRender(
   writeFileSync(list, files.map((f) => `file '${f}'`).join("\n"));
   // The sound over the same whole frames, with the sounds mixed under it. The frames can
   // start before the clip or run on past it by half of one, and what's there was cut: silence.
-  const cut = clips.map((c) => {
+  // Opened with what `given` holds, or sound from before the picture is seeked past (#879).
+  const cut = clips.map((c, i) => {
     const [first, end] = [frameAt(c.from, rate) / rate, frameAt(c.to, rate) / rate];
     const from = c.from - first > 1e-3 ? c.from : first;
     const to = end - c.to > 1e-3 ? c.to : end;
-    return { ...c, from, to, hush: from - first, seconds: c.frames / fps };
+    return { ...c, held: given[i]?.held, from, to, hush: from - first, seconds: c.frames / fps };
   });
   const hasSound = audio || sounds.length > 0;
   const sound = join(dir, "sound.mkv");
@@ -190,7 +194,7 @@ export async function copyRender(
           ...cut.map((c, i) =>
             c.silent
               ? `aevalsrc=0:c=stereo:s=48000:d=${c.seconds}[a${i}]`
-              : `[${i}:a]asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}[a${i}]`,
+              : `[${i}:${TRACK}]${onClock(i)},atrim=start=${num(c.from - opened(c).from)},asetpts=PTS-STARTPTS${fitted(c.seconds, c.hush)}[a${i}]`,
           ),
           `${cut.map((_, i) => `[a${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[speech]`,
         ]

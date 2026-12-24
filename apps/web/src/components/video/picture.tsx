@@ -48,6 +48,8 @@ export function Picture(props: {
   disabled: boolean;
   onPick: (to?: Picked) => void;
   onOps: (ops: HandOp[]) => void;
+  /** A mark is being dragged, or has been let go. */
+  onHold: (held: boolean) => void;
 }) {
   // Where the picture is inside the player, which shows it whole with bars beside or above it.
   const [pic, setPic] = useState<Area & { foot: number }>();
@@ -95,6 +97,7 @@ export function Picture(props: {
           disabled={props.disabled}
           onPick={props.onPick}
           onOps={props.onOps}
+          onHold={props.onHold}
         />
       ))}
     </div>

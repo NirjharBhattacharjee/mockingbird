@@ -1,7 +1,6 @@
-// A hand-coloured copperplate from a naturalist's folio: foxed rag paper
-// with a pressed plate mark, fine engraved line-work with hatching that
-// follows each form, italic captions, and loose transparent watercolour
-// washes that bleed in a beat after the lines are engraved.
+// A hand-coloured copperplate from a naturalist's folio: foxed rag paper with a pressed plate mark,
+// fine engraved line-work with hatching that follows each form, italic captions, and loose
+// transparent watercolour washes that bleed in a beat after the lines are engraved.
 import {
   along,
   type Cue,
@@ -12,6 +11,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   type Style,
@@ -168,7 +168,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: Cue & { size?: number; align?: string; italic?: boolean } = {},
   ) {
     const { at = 0, size = 28, tone = "ink", align = "left", italic = true } = o;
-    const dur = o.dur ?? 0.04 * s.length + 0.15;
+    const dur = o.dur ?? 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0) return 0;
     ctx.save();
@@ -193,7 +193,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.07, y = 0.14, size = 58, at = 0 } = o;
       const w = write(s, x, y, { ...o, size, at, align: o.align ?? "left" });
       if (!w) return;
-      const done = at + (o.dur ?? 0.04 * s.length + 0.15);
+      const done = at + (o.dur ?? 0.04 * len(s) + 0.15);
       const yy = Y(y) + size * 0.62 * u;
       cut(
         [

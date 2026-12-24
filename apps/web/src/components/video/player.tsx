@@ -57,6 +57,8 @@ export function Player(props: {
   const last = useRef<string>(undefined);
   // Which button was pressed: until the server says, that's the one on its way.
   const [full, setFull] = useState(false);
+  /** A mark in the picture is being dragged. */
+  const [held, setHeld] = useState(false);
   // Asked for and not yet heard of counts as on its way, so the button can't be pressed twice.
   const making: Rendering | undefined =
     state.rendering ??
@@ -210,8 +212,9 @@ export function Player(props: {
             shape={ratio(shape)}
           />
           {/* Over a render older than the timeline, the marks would be of things it doesn't show
-            (#569), so they wait for the draft on its way. With none coming, they show again. */}
-          {of && !graded.graded && !(shown.stale && making?.video === of.name) && (
+            (#569), so they wait for the draft on its way. With none coming, they show again.
+            One being dragged stays until it's let go: a save may land mid-drag (#1104). */}
+          {of && !graded.graded && (held || !(shown.stale && making?.video === of.name)) && (
             <Picture
               player={props.player}
               render={shown.url + shown.name}
@@ -221,6 +224,7 @@ export function Player(props: {
               disabled={hand.off}
               onPick={(to) => hand.pick(of.name, to)}
               onOps={(ops) => hand.edit(of.name, ops)}
+              onHold={setHeld}
             />
           )}
         </div>

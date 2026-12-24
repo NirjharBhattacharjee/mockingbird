@@ -1,8 +1,7 @@
-// Watercolour in a sketchbook: transparent pigment glazed in ragged
-// layers on cold-press paper, edges darker where the water pooled, a faint
-// pencil sketch under each wash. Washes flood out from their pencil lines,
-// lettering and arrows are loaded round-brush strokes, and an alizarin
-// circle does the emphasis.
+// Watercolour in a sketchbook: transparent pigment glazed in ragged layers on cold-press paper,
+// edges darker where the water pooled, a faint pencil sketch under each wash. Washes flood out from
+// their pencil lines, lettering and arrows are loaded round-brush strokes, and an alizarin circle
+// does the emphasis.
 import {
   along,
   alpha,
@@ -14,6 +13,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -198,7 +198,7 @@ function make(ctx: any, t: number, m: any): Look {
         size,
         tone === "good" ? "#24602B" : PAINT[tone === "accent" ? "ink" : tone], // deeper green: it sits on a grey-blue wash
         align,
-        progress(t, at, o.dur ?? 0.04 * s.length + 0.15),
+        progress(t, at, o.dur ?? 0.04 * len(s) + 0.15),
       );
     },
     node(x, y, r, o = {}) {

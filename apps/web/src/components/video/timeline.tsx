@@ -59,6 +59,7 @@ export function TimelineView(props: {
   const empty = !tl || !(tl.length > 0);
   const [zoom, setZoom] = useState(1);
   const [notice, say] = useState<string>();
+  const lost = useState<Record<string, string | undefined>>({});
   const scroller = useRef<HTMLDivElement>(null);
   /** Where a zoom is anchored: the share of the rows under the pointer, and how far in from the left edge it is. */
   const anchor = useRef<{ share: number; inset: number }>(undefined);
@@ -313,6 +314,7 @@ export function TimelineView(props: {
               disabled={off}
               locked={working}
               onOps={edit}
+              lost={lost}
             />
           ) : picked?.kind === CAPTIONS && captions ? (
             <CaptionWords

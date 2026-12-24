@@ -1,13 +1,18 @@
 // Counted cross-stitch on cream aida in a wooden hoop: every shape is a grid of floss Xs, top legs
 // all leaning one way, outlined in backstitch. Things fill in cell by cell in chart order with the
-// needle chasing the newest stitch, and lettering is worked in a 3x5 sampler alphabet.
+// needle chasing the newest stitch, and lettering is worked in a 3x5 sampler alphabet, or for a
+// letter it lacks in finer stitches from a font.
+
+import { type Stitch, textCells } from "./letters/sampler.ts";
 import {
+  type Align,
   counting,
   curve,
+  ellipse,
   frame,
-  graphemes,
   hash,
   type Look,
+  leftOf,
   type Pt,
   progress,
   type Style,
@@ -23,58 +28,11 @@ const FLOSS: Record<Tone, string> = {
 };
 const AIDA = "#EAE1CC";
 
-// A 3x5 sampler alphabet: five rows of three cells each.
-const GLYPHS: Record<string, string> = {
-  A: "010101111101101",
-  B: "110101110101110",
-  C: "011100100100011",
-  D: "110101101101110",
-  E: "111100110100111",
-  F: "111100110100100",
-  G: "011100101101011",
-  H: "101101111101101",
-  I: "111010010010111",
-  J: "001001001101010",
-  K: "101101110101101",
-  L: "100100100100111",
-  M: "101111111101101",
-  N: "110101101101101",
-  O: "010101101101010",
-  P: "110101110100100",
-  Q: "010101101111011",
-  R: "110101110101101",
-  S: "011100010001110",
-  T: "111010010010010",
-  U: "101101101101111",
-  V: "101101101101010",
-  W: "101101111111101",
-  X: "101101010101101",
-  Y: "101101010010010",
-  Z: "111001010100111",
-  "0": "111101101101111",
-  "1": "010110010010111",
-  "2": "110001010100111",
-  "3": "110001010001110",
-  "4": "101101111001001",
-  "5": "111100110001110",
-  "6": "011100111101111",
-  "7": "111001010010010",
-  "8": "111101111101111",
-  "9": "111101111001110",
-  "%": "101001010100101",
-  "?": "110001010000010",
-  ",": "000000000010100",
-  ".": "000000000000010",
-  "!": "010010010000010",
-  "-": "000000111000000",
-  ":": "000010000010000",
-  "'": "010010000000000",
-};
-
 function make(ctx: any, t: number, m: any): Look {
   const { W, H, u, X, Y } = frame(m);
   // The aida grid: every stitch lands on one of these cells.
   const C = Math.max(4, Math.round(9 * u));
+  const cell = C;
   const snap = (v: number) => Math.round(v / C) * C;
   let needle: { x: number; y: number; color: string } | null = null;
   let needleAt = -1;
@@ -88,8 +46,8 @@ function make(ctx: any, t: number, m: any): Look {
   const ry = H * 0.62;
 
   /** One X stitch in cell (cx, cy) pixel corner, with a little twist and sheen. */
-  function cross(px: number, py: number, color: string) {
-    const i = 1.2 * u;
+  function cross(px: number, py: number, color: string, C: number) {
+    const i = (1.2 * u * C) / cell;
     ctx.strokeStyle = color;
     ctx.lineWidth = C * 0.34;
     ctx.lineCap = "round";
@@ -109,18 +67,18 @@ function make(ctx: any, t: number, m: any): Look {
   }
 
   /** Stitch a list of cells in chart order from `at` over `dur`; the needle follows the newest. */
-  function stitch(cells: Pt[], color: string, at: number, dur: number) {
+  function stitch(cells: Stitch[], color: string, at: number, dur: number) {
     if (t < at || !cells.length) return;
     const order = [...cells].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
     const p = progress(t, at, dur);
     const n = Math.ceil(order.length * p);
     for (let k = 0; k < n; k++) {
-      const [px, py] = order[k] as Pt;
-      cross(px, py, color);
+      const [px, py, size = C] = order[k] as Stitch;
+      cross(px, py, color, size);
     }
     if (p < 1 && at >= needleAt) {
-      const last = order[Math.max(0, n - 1)] as Pt;
-      needle = { x: last[0] + C, y: last[1], color };
+      const last = order[Math.max(0, n - 1)] as Stitch;
+      needle = { x: last[0] + (last[2] ?? C), y: last[1], color };
       needleAt = at;
     }
   }
@@ -157,43 +115,26 @@ function make(ctx: any, t: number, m: any): Look {
     return { holes, done: p >= 1 };
   }
 
-  /** The cells of a string in the sampler alphabet, `k` stitches per glyph cell, at pixel (x, y) top-left. */
-  function textCells(s: string, x: number, y: number, k: number) {
-    const cells: Pt[] = [];
-    let cx = snap(x);
-    const cy = snap(y);
-    for (const ch of graphemes(s.toUpperCase())) {
-      const gl = GLYPHS[ch] ?? GLYPHS[ch[0] as string]; // or its base, without the accent
-      if (gl) {
-        for (let r = 0; r < 5; r++)
-          for (let c = 0; c < 3; c++)
-            if (gl[r * 3 + c] === "1")
-              for (let a = 0; a < k; a++)
-                for (let b = 0; b < k; b++)
-                  cells.push([cx + (c * k + a) * C, cy + (r * k + b) * C]);
-      }
-      cx += 4 * k * C;
-    }
-    return { cells, w: cx - snap(x) - k * C, h: 5 * k * C };
-  }
+  /** Lettering sized near `size` units, from its own corner. */
+  const lettered = (s: string, size: number) =>
+    textCells(s, Math.max(1, Math.round((size * u) / (5 * C))), C);
 
-  /** Lettering sized near `size` units, aligned at (x, y) centre-left/centre/right, stitched in. */
+  /** Lettering aligned at (x, y) centre-left/centre/right, stitched in. */
   function letters(
     s: string,
     x: number,
     y: number,
     size: number,
     tone: Tone,
-    align: string,
+    align: Align,
     at: number,
     dur?: number,
   ) {
-    const k = Math.max(1, Math.round((size * u) / (5 * C)));
-    const probe = textCells(s, 0, 0, k);
-    const left = align === "center" ? x - probe.w / 2 : align === "right" ? x - probe.w : x;
-    const { cells } = textCells(s, left, y - probe.h / 2, k);
-    stitch(cells, FLOSS[tone], at, dur ?? (0.02 * cells.length) / k + 0.2);
-    return probe.w;
+    const { cells, work, k, w, h } = lettered(s, size);
+    const left = snap(leftOf(x, w, align));
+    const top = snap(y - h / 2);
+    const placed = cells.map(([i, j, size]): Stitch => [left + i, top + j, size]);
+    stitch(placed, FLOSS[tone], at, dur ?? (0.02 * work) / k + 0.2);
   }
 
   /** Cells inside a circle. */
@@ -254,13 +195,8 @@ function make(ctx: any, t: number, m: any): Look {
       stitch(cells, FLOSS[tone], at, dur);
       if (t >= at + dur) {
         // A backstitch ring round the finished motif.
-        const ring = Array.from({ length: 13 }, (_, i) => {
-          const a = (i / 12) * Math.PI * 2;
-          return [
-            X(x) + C / 2 + Math.cos(a) * (r * u + C * 0.6),
-            Y(y) + C / 2 + Math.sin(a) * (r * u + C * 0.6),
-          ] as Pt;
-        });
+        const [c, R] = [C / 2, r * u + C * 0.6];
+        const ring = ellipse(X(x) + c, Y(y) + c, R, R, 12, 0);
         backstitch(ring, "#5A3A2A", at + dur, 0.15, 0.16);
       }
     },
@@ -329,14 +265,20 @@ function make(ctx: any, t: number, m: any): Look {
       if (t < at) return;
       const value = count ? counting(t, at, dur, count) + s : s;
       // Re-stitched as it counts: the digits appear at once, the last one still being worked.
-      const w = letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
-      if (sub)
-        letters(sub, X(x), Y(y) + size * 0.8 * u, size * 0.3, "good", "center", at + 0.3, 0.4);
-      if (sub && t >= at + dur) {
-        const ring = Array.from({ length: 25 }, (_, i) => {
-          const a = (i / 24) * Math.PI * 2;
-          return [X(x) + Math.cos(a) * (w / 2 + C * 3), Y(y) + Math.sin(a) * size * 0.75 * u] as Pt;
-        });
+      letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
+      if (!sub) return;
+      const [num, cap] = [lettered(value, size), lettered(sub, size * 0.3)];
+      let [rx, ry, low] = [num.w / 2 + C * 3, size * 0.75 * u, size * 0.8 * u];
+      if (!num.plain) {
+        // Letters from a font reach further, so the ring goes round their corners.
+        ry = Math.max(ry, 1.5 * (Math.max(num.h / 2 - num.top, num.bottom - num.h / 2) + C));
+        rx = Math.max(rx, num.w / 2 / 0.745 + C);
+      }
+      // They need the caption lower too, clear of the ring.
+      if (!num.plain || !cap.plain) low = Math.max(low, ry + 2 * C + cap.h / 2 - cap.top);
+      letters(sub, X(x), Y(y) + low, size * 0.3, "good", "center", at + 0.3, 0.4);
+      if (t >= at + dur) {
+        const ring = ellipse(X(x), Y(y), rx, ry, 24, 0);
         ctx.save();
         ctx.setLineDash([C * 1.2, C * 0.8]);
         backstitch(ring, FLOSS.bad, at + dur, 0.5, 0.2);
