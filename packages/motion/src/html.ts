@@ -131,9 +131,10 @@ export async function renderHtml(
     const png = ["-reinit_filter", "0", "-f", "image2pipe", "-framerate", `${fps}`, "-c:v", "png"];
     const inputs = [...(video ? ["-i", video] : []), ...png, "-i", "-"];
     // The page over the video, or over black, so a half-transparent pixel blends as it shows.
+    // The video's last frame stays when its sound or the page outlasts it (#886).
     const under =
       video && !drawsVideo
-        ? `[0:v]${pre}fps=${fps},scale=${width}:${height},setsar=1[under]`
+        ? `[0:v]${pre}fps=${fps},scale=${width}:${height},setsar=1,tpad=stop_mode=clone:stop=-1[under]`
         : `color=c=black:s=${width}x${height}:r=${fps}[under]`;
     // The page's RGB turned to YUV with BT.709's matrix, and the file tagged BT.709,
     // so players don't guess the colours (#252).
@@ -145,7 +146,9 @@ export async function renderHtml(
     const codec = alpha
       ? ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"]
       : ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p"];
-    const sound = video && audio ? ["-map", "0:a", "-c:a", "aac", "-b:a", "160k", "-shortest"] : [];
+    // Cut to the page's length, not to the shorter of picture and sound (#886).
+    const sound =
+      video && audio ? ["-map", "0:a", "-c:a", "aac", "-b:a", "160k", "-t", `${total / fps}`] : [];
     encoder = Bun.spawn(
       [
         ...["ffmpeg", "-nostdin", "-loglevel", "error", "-y", ...inputs],
@@ -207,23 +210,29 @@ export async function renderHtml(
       pending.push(shot);
     };
     while (next < Math.min(count, tabs.length * 2)) schedule();
-    while (drawn < count) {
+    // ffmpeg may end early, on a full disk say: stop drawing for it (#886).
+    while (drawn < count && encoder.exitCode === null) {
       const frame = await (pending.shift() as Promise<Buffer>);
       if (next < count) schedule();
-      encoder.stdin.write(frame);
-      await encoder.stdin.flush();
+      try {
+        encoder.stdin.write(frame);
+        await encoder.stdin.flush();
+      } catch {
+        break; // a broken pipe: ffmpeg's own reason is below
+      }
       drawn++;
       onFrame?.(drawn, count);
     }
-    // A page that failed after its last frame was captured fails the render too.
-    for (const tab of tabs) await onClock(browser, tab, "done()", total - 1, fps);
-    await encoder.stdin.end();
-    if ((await encoder.exited) !== 0) {
+    try {
+      await encoder.stdin.end();
+    } catch {} // the same broken pipe
+    if ((await encoder.exited) !== 0 || drawn < count) {
+      const why = (await new Response(encoder.stderr).text()).trim();
       throw new Error(
-        `ffmpeg couldn't encode ${out}: ${(await new Response(encoder.stderr).text()).trim()}`,
+        `ffmpeg couldn't encode ${out}: ${why || `it stopped after ${drawn} of ${count} frames`}`,
       );
     }
-    // And once more for anything that failed while ffmpeg finished.
+    // A page that failed after its last frame was captured fails the render too.
     // The fonts each tab's text was drawn in, and each one it lacked, once (#276).
     const used = new Set<string>();
     const warned = new Set<string>();

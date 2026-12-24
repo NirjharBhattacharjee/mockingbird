@@ -67,4 +67,73 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       },
       60_000,
     );
-});
+
+    // Picture and sound, in seconds: sound far shorter, a little shorter, and longer.
+    const lengths = [
+      [5, 2],
+      [5, 4.8],
+      [2, 5],
+    ] as const;
+    test.each(
+      (["drawn", "under"] as const).flatMap((mode) =>
+        lengths.map(([p, s]) => [mode, p, s] as const),
+      ),
+    )(
+      "%s: %d s of picture with %d s of sound comes out whole (#886)",
+      async (mode, picture, sound) => {
+        const video = join(dir, `${picture}-${sound}.mp4`);
+        ffmpeg(
+          ...["-f", "lavfi", "-i", `color=blue:s=96x32:r=10:d=${picture}`],
+          ...["-f", "lavfi", "-i", `sine=d=${sound}`, "-pix_fmt", "yuv420p", video],
+        );
+        const duration = Math.max(picture, sound);
+        const out = join(dir, `${mode}-${picture}-${sound}.mp4`);
+        expect(
+          await renderHtml(page(mode), {
+            ...size,
+            chrome: chrome(),
+            out,
+            duration,
+            video,
+            audio: true,
+          }),
+        ).toBe(duration * 10);
+        const raw = Bun.spawnSync([
+          ...["ffmpeg", "-v", "error", "-i", out, "-map", "0:v", "-f", "rawvideo"],
+          ...["-pix_fmt", "rgb24", "-"],
+        ]).stdout;
+        expect(raw.length / (96 * 32 * 3)).toBe(duration * 10);
+        expect(raw[raw.length - 1]).toBeGreaterThan(200); // still the video's blue at the end
+        const heard = Bun.spawnSync([
+          ...["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries"],
+          ...["stream=duration", "-of", "csv=p=0", out],
+        ]).stdout.toString();
+        expect(Math.abs(Number.parseFloat(heard) - sound)).toBeLessThan(0.1);
+      },
+      60_000,
+    );
+
+    test.each(["drawn", "under"] as const)(
+      "%s: when ffmpeg ends early, drawing stops and its reason is shown (#886)",
+      async (mode) => {
+        const video = join(dir, "early.mp4");
+        ffmpeg("-f", "lavfi", "-i", "color=blue:s=96x32:r=10:d=60", "-pix_fmt", "yuv420p", video);
+        let drawn = 0;
+        await expect(
+          renderHtml(page(mode), {
+            ...size,
+            chrome: chrome(),
+            out: join(dir, "no-such-folder", "out.mp4"),
+            duration: 60,
+            video,
+            onFrame: (done) => {
+              drawn = done;
+            },
+          }),
+        ).rejects.toThrow(/ffmpeg couldn't encode .*No such file or directory/s);
+        expect(drawn).toBeLessThan(300);
+      },
+      60_000,
+    );
+  },
+);
