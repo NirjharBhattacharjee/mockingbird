@@ -13,6 +13,7 @@ import {
   leftOf,
   type Pt,
   progress,
+  RTL,
   type Style,
   type Tone,
   trace,
@@ -201,7 +202,7 @@ function make(ctx: any, t: number, m: any): Look {
       const { x = 0.05, y = 0.13, size = 70, at = 0 } = o;
       const p = expo(progress(t, at, 0.5));
       if (p <= 0) return;
-      if (o.line?.[0]) return void write(s, x, y, { ...o, at: at + 0.4, size });
+      if (o.line?.[0] || RTL.test(s)) return void write(s, x, y, { ...o, at: at + 0.4, size });
       // The initial: a gilded capital on a lapis and rose square.
       const [cap = "", ...rest] = graphemes(s);
       const S = size * 1.7 * u;

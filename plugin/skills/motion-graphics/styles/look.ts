@@ -2,7 +2,7 @@
 // pick a style by name and the same title, nodes, boxes, links, numbers and
 // marks come out in its look, with its own entrances. Positions are 0-1 of
 // the frame; sizes are units (a pixel at 1080 on the short side).
-import { clamp, graphemes, hash, lerp } from "../kit/math.ts";
+import { clamp, graphemes, hash, lerp, RTL } from "../kit/math.ts";
 import type { Box, Line } from "./letters/fit.ts";
 
 export {
@@ -23,8 +23,17 @@ export {
 
 /** How many letters `s` has, as a reader counts them: for how long a text takes to arrive. */
 export const len = (s: string) => graphemes(s).length;
-/** The first `n` characters of `s` as a reader sees them. */
-export const first = (s: string, n: number) => graphemes(s).slice(0, n).join("");
+/**
+ * The first `n` characters of `s` as a reader sees them. Right to left it comes
+ * whole: typed on, it would grow from the wrong end.
+ */
+export const first = (s: string, n: number) =>
+  RTL.test(s) && n >= 1 ? s : graphemes(s).slice(0, n).join("");
+/**
+ * The letters of `s` for a style that places each by itself, left to right.
+ * Arabic's join and run the other way, so a line with any in it is one piece.
+ */
+export const singles = (s: string) => (RTL.test(s) ? [s] : graphemes(s));
 /** `s` typed as far as `p`, 0-1. */
 export const typed = (s: string, p: number) => first(s, Math.ceil(len(s) * p));
 

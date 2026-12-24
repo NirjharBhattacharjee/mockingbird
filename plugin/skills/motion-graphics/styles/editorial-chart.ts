@@ -7,6 +7,7 @@ import {
   arrowhead,
   counting,
   curve,
+  direction,
   ellipse,
   expo,
   frame,
@@ -132,10 +133,16 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.fillStyle = CLARET;
       const tick = o.line?.[0] ? 0 : 46 * u * expo(progress(t, at, 0.5));
       const font = `400 ${Math.round(size * u)}px ${SERIF}`;
-      // At the title's left end, however it's aligned (#1125).
+      // Over the title's start, however it's aligned (#1125) and whichever way it runs (#1158).
       ctx.font = font;
-      const left = leftOf(X(x), ctx.measureText(s).width, align);
-      ctx.fillRect(left, Y(y) - size * 0.95 * u, tick, 4 * u);
+      const w = ctx.measureText(s).width;
+      const left = leftOf(X(x), w, align);
+      ctx.fillRect(
+        direction(s) === "rtl" ? left + w - tick : left,
+        Y(y) - size * 0.95 * u,
+        tick,
+        4 * u,
+      );
       write(s, X(x), Y(y), font, INK, align, p);
     },
     label(s, x, y, o = {}) {

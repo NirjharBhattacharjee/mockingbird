@@ -6,12 +6,12 @@ import {
   counting,
   curve,
   frame,
-  graphemes,
   hash,
   type Look,
   leftOf,
   type Pt,
   type Style,
+  singles,
   type Tone,
   trace,
 } from "./look.ts";
@@ -146,7 +146,7 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.save();
       ctx.font = `400 ${Math.round(size * u)}px ${WOOD}`;
       const gap = size * 0.02 * u;
-      const chars = graphemes(text);
+      const chars = singles(text);
       const full = chars.reduce((s, ch) => s + ctx.measureText(ch).width + gap, 0) - gap;
       let cx = leftOf(X(x), full, o.align);
       const step = dur / chars.length;
