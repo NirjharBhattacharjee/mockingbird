@@ -1,8 +1,9 @@
 # evals
 
 Checks on what mockingbird makes. Development only: nothing in `apps/` or
-`packages/` imports this folder, and nothing here calls the network or an AI
-model. Speech is heard by the same local Whisper the engine uses.
+`packages/` imports this folder, and nothing here calls an AI model. Speech
+is heard by the same local Whisper the engine uses. Only `eval:blind` uses
+the network: it fetches openly licensed clips when you run it.
 
 Topic numbers are chapters of Chip Huyen's *AI Engineering* (AIE).
 
@@ -61,10 +62,65 @@ fails unless the film's colourist passes and every planted bad grade
 doesn't. The bars, the numbers and what the checks can't see are in
 [COLOUR_FILM.md](../docs/COLOUR_FILM.md).
 
+## `eval:blind`: which grade would you pick?
+
+The checks can pass a grade nobody would choose. So this shows a judge the
+same still graded several ways, shuffled and lettered, and asks for the
+order they'd deliver them in.
+
+```sh
+bun run eval:blind sheets <folder> [--test unseen-4] [--versions "camera apple natural warm old=<commit>"] [--limit n]
+bun run eval:blind score <folder> [--us natural] [--keep <test>]
+bun run eval:blind score
+```
+
+`sheets` takes three seconds of each video at 30% and 65% of its length,
+grades them, and writes one sheet a clip, a brief for every 25 sheets
+(`judge-1.md`) and the key to the letters. Give each brief to a judge who
+hasn't seen the key: a person, or an agent that can look at pictures. They
+write `answers-1.json` beside it. `score` turns the answers into the share
+of stills on which one version beats each other one, its average place, and
+how often it was good enough to deliver. The ranges are 95%, over videos
+rather than stills, since two stills of one video aren't two opinions.
+`--keep` adds the answers to `blind/results.tsv`, and `score` with no folder
+counts those again.
+
+A version is `camera` (nothing done), `apple` (Apple's auto-enhance, on a
+Mac), a film of `color_grade` (`natural`, `warm`, `moody`, `crisp`), run on a
+whole project as an agent would, or `name=<commit>`, the grade that commit's
+own code makes.
+
+| File | What |
+|---|---|
+| `blind/videos-unseen.tsv` | videos used for one test each and never to tune with |
+| `blind/videos-tuned.tsv` | the ones the engine was tuned on: a score there proves nothing |
+| `blind/results.tsv` | every answer so far on the unseen ones |
+
+All of them are from Wikimedia Commons, with the author, licence and file
+name of each in the lists. The clips aren't in the repo: they're fetched one at a
+time into `MOCKINGBIRD_BENCH_COLOUR` (`~/.cache/mockingbird-bench/colour`).
+Commons asks a fast reader to stop now and then; run it again ten minutes
+later and it goes on from there. **Once you've looked at how a test went and
+changed the engine for it, its videos are tuning ones.** Add new ones for
+the next test.
+
+`bun evals/blind/faults.ts` plants a cast, or too little light, in 40 of the
+clips already fetched and prints how much of it `color_grade` takes out, left
+on `auto` and told `light: "white"`.
+
+The judges so far were Claude Sonnet 5.6 agents. Two of them agree on which
+of two versions is better 76% of the time, and 87% when the versions are
+three or more places apart. They rank a feature film's own colourist low
+when the film has a strong tint, so this says which grade suits ordinary
+footage, not which is art. The results are in
+[COLOUR_BENCH.md](../docs/COLOUR_BENCH.md).
+
 ## Tests
 
 - `grade-checks.test.ts`: planted bad grades on a made-up picture, one for
   each check. Runs in CI.
+- `blind/score.test.ts`: how answers are counted, and that the kept ones
+  read back. Runs in CI.
 - `checks.test.ts`: the parsers and verdicts, no ffmpeg. Runs in CI.
 - `output.integration.test.ts`: plants faults in a synthetic short made with
   ffmpeg from `bench/fixtures/hello.wav` (a black second, 5 s of the sound
