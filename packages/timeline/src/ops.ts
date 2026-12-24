@@ -189,7 +189,7 @@ export function step(
       cutWords(p, a, what, notes, words && heard(p, words), gaps);
       return;
     case "fix_word":
-      return fixWord(p, a, what, words);
+      return fixWord(p, a, what, notes, words);
     case "relink":
       return relink(p, a, what);
     default:

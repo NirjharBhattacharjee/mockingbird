@@ -115,21 +115,31 @@ export function places(said: Spoken, query: string[], scope?: Set<string>) {
   return found;
 }
 
-/** That `query` is only a part of one word, such as a name the dictionary fixed, if it is: how a refusal ends. */
+/**
+ * That `query` is said only with a part of one word, such as a name the
+ * dictionary fixed: inside it, over an edge of it, or as the words it was. How
+ * a refusal ends, or undefined.
+ */
 export function partOf(said: Spoken, query: string[], scope?: Set<string>): string | undefined {
-  const holds = (text: string) => {
-    const all = plainWords(text);
-    return all.some((_, i) => query.every((q, k) => all[i + k] === q));
-  };
-  const s = said.find(
-    ({ clip, word: { word, parts } }) =>
-      (!scope || scope.has(clip.id)) &&
-      (holds(word) || (parts && holds(parts.map((w) => w.word).join(" ")))),
-  );
-  return (
-    s &&
-    `is part of "${s.word.word.trim()}" in ${s.clip.id}, which is cut or fixed whole: give all of it`
-  );
+  // As the cut reads, then with each name as the words it was (#1161).
+  for (const was of [false, true]) {
+    const tokens = said.flatMap((s) => {
+      const name = was && s.word.parts;
+      const all = plainWords(name ? name.map((w) => w.word).join(" ") : s.word.word);
+      return all.map((t, k) => ({ t, s, inside: !!name, first: !k, last: k === all.length - 1 }));
+    });
+    for (let at = 0; at + query.length <= tokens.length; at++) {
+      const run = tokens.slice(at, at + query.length);
+      if (!run.every((r, k) => r.t === query[k] && (!scope || scope.has(r.s.clip.id)))) continue;
+      const cut =
+        run.find((r) => r.inside) ??
+        (run[0]?.first ? undefined : run[0]) ??
+        (run.at(-1)?.last ? undefined : run.at(-1));
+      if (cut) {
+        return `is part of "${cut.s.word.word.trim()}" in ${cut.s.clip.id}, which is cut or fixed whole: give all of it`;
+      }
+    }
+  }
 }
 
 /**
@@ -290,6 +300,7 @@ export function cutWords(
   const first = (begins[0] as { first: number }).first;
   // The first place `to` is said from there on, so a range can run across clips.
   const stop = places(said, end).find((at) => at.first >= first);
-  if (stop === undefined) fail(`${what}: "${a.to}" isn't said after "${a.from}"`);
+  if (stop === undefined)
+    fail(`${what}: "${a.to}" ${partOf(said.slice(first), end) ?? `isn't said after "${a.from}"`}`);
   cutSaid(p, said, first, (stop as { last: number }).last, notes, gaps, undefined, reach);
 }

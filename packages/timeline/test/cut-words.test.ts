@@ -197,6 +197,20 @@ describe("cut_words", () => {
     );
   });
 
+  test("a quote over a name's edge, or ending inside it, says which name it is part of (#1161)", () => {
+    const word = (w: string, start: number) => ({ word: ` ${w}`, start, end: start + 0.3 });
+    const [cat, puck] = [word("cat", 0.4), word("puck", 0.8)];
+    const name = { word: " Blender", start: 0.4, end: 1.1, parts: [cat, puck] };
+    const heard = () => [word("open", 0), name, word("by", 1.2)];
+    const p = check({ version: 1, clips: [{ id: "c1", path: "a.mp4", from: 0, to: 10 }] });
+    for (const op of [{ text: "puck by" }, { text: "open cat" }, { from: "open", to: "cat" }]) {
+      expect(() => apply(p, [{ op: "cut_words", ...op }], heard)).toThrow(
+        'is part of "Blender" in c1, which is cut or fixed whole',
+      );
+    }
+    expect(() => apply(p, [{ op: "cut_words", text: "puck open" }], heard)).toThrow("isn't said");
+  });
+
   test("two edges in one long silence keep Whisper's times, not a stretch of the silence (#235)", () => {
     const heard = () => [
       { word: " a", start: 1.0, end: 1.2 },

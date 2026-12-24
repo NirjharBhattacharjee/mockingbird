@@ -153,7 +153,13 @@ export const fixList = (v: unknown): Fix[] => {
  * the finished video, reads `word` from now on. Fixing it back to what was
  * heard drops the fix.
  */
-export function fixWord(p: Project, a: Record<string, unknown>, what: string, words?: Words) {
+export function fixWord(
+  p: Project,
+  a: Record<string, unknown>,
+  what: string,
+  notes: string[],
+  words?: Words,
+) {
   obj(a, what, ["text", "clip", "at", "all", "word"]);
   if (!words) return fail(`${what}: fix_word needs the transcript, which only the engine has`);
   const word = written(a.word, `${what}.word`);
@@ -208,6 +214,11 @@ export function fixWord(p: Project, a: Record<string, unknown>, what: string, wo
     };
     const was = p.words?.find((f) => on(f) && (f.to === undefined) === !w.parts);
     const rest = (p.words ?? []).filter((f) => !on(f));
+    // A fix on a phrase can't stay beside one on a word of it: say which goes (#1161).
+    for (const f of w.parts ? [] : (p.words ?? []).filter((f) => f.to !== undefined && on(f))) {
+      const alone = `a fix on "${raw.word.trim()}" alone can't stay beside it`;
+      notes.push(`fix_word: dropped "${f.word}", saved for the words together: ${alone}`);
+    }
     const same = dress(raw.word, word).trim() === raw.word.trim();
     // A fix made again keeps its path and times as first written, so versions see one fix.
     const kept = was && { at: was.at, ...(was.to !== undefined && { to: was.to }) };
