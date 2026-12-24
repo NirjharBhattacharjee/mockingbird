@@ -1,4 +1,13 @@
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Workspace, WorkspaceProject } from "@mockingbird/store";
@@ -17,6 +26,7 @@ import {
   saveSteps,
 } from "@mockingbird/versions";
 import { isA, undo, videos } from "./projects.ts";
+import { denied, UNREADABLE_FOLDER } from "./refuse.ts";
 import { Refuse } from "./runs.ts";
 
 /**
@@ -73,15 +83,22 @@ async function inQueue(ws: Workspace, folder: string): Promise<WorkspaceProject>
   throw new Refuse(409, `${folder} is being opened another way. Try again once that's done.`);
 }
 
-/** The folder the user picked, with `~` read as the home folder. Throws when it isn't one. */
+/** The folder the user picked, with `~` read as the home folder. Throws when it isn't one that can be read. */
 function place(typed: string): string {
   // The page's dialog takes a path as it's typed, and no shell has read its `~` as the home folder.
   // Joined, so on Windows the rest takes the home folder's separators.
   const folder = /^~(?=$|[/\\])/.test(typed) ? join(homedir(), typed.slice(1)) : typed;
-  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
-    throw new Refuse(400, `${folder} isn't a folder.`);
+  try {
+    if (statSync(folder).isDirectory()) {
+      // Listed as well as asked: Windows and a Mac's privacy settings refuse only the listing.
+      accessSync(folder, constants.R_OK | constants.X_OK);
+      readdirSync(folder);
+      return folder;
+    }
+  } catch (error) {
+    if (denied((error as NodeJS.ErrnoException).code)) throw new Refuse(400, UNREADABLE_FOLDER);
   }
-  return folder;
+  throw new Refuse(400, `${folder} isn't a folder.`);
 }
 
 /** Opening an archived project's folder again is how the user gets it back. */
