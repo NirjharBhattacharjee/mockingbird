@@ -192,8 +192,8 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
 
 - **`render`** asks the catalog for each clip's filter, as for every effect.
   A graded clip's graph has one `lut3d`.
-- **`color_match` without a reference** fits a film grade to a clip ([COLOUR_FILM.md](./COLOUR_FILM.md)),
-  or with `film: "off"` only balances it ([COLOUR_BALANCE.md](./COLOUR_BALANCE.md)).
+- **`color_grade`** fits a film grade to every clip of a project, or to one
+  ([COLOUR_FILM.md](./COLOUR_FILM.md)); with `film: "off"` it only puts the camera's faults right.
 - **`scopes`** takes `grade`, the effect's settings without its name, and
   measures the picture through it, to check a grade before it's saved.
 - **The agent** writes `{op: "set", id, effects: [...]}` with `edit`. `set`
