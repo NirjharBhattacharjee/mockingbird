@@ -98,7 +98,7 @@ sh("on Linux an old Bun is passed over for the pinned one, in the shim too", () 
   expect(r.calls).toContain("pinned install --frozen-lockfile");
   expect(r.calls).not.toContain("old ");
   const shim = readFileSync(join(r.home, ".local", "bin", "mockingbird"), "utf8");
-  expect(shim).toContain(`export PATH="${join(r.mb, "bin", "bun-1.4.2")}:$PATH"`);
+  expect(shim).toContain(`export PATH='${join(r.mb, "bin", "bun-1.4.2")}':"$PATH"`);
 });
 
 sh("a Bun that prints no version isn't called just older, and musl is told the version", () => {
@@ -108,11 +108,13 @@ sh("a Bun that prints no version isn't called just older, and musl is told the v
 });
 
 sh(
-  "Ctrl-C stops the model download too (#874)",
+  "Ctrl-C stops the model download too, with 130, and leaves a calling script running (#874)",
   async () => {
     const p = pretend("Darwin", { bunVersion: "1.4.2", env: { PULL_HANGS: "1" } });
     // Its own process group, as a terminal gives it: Ctrl-C signals the group.
-    const run = spawn("bash", [p.script], {
+    const status = join(p.home, "status");
+    const caller = `trap : INT; bash '${p.script}'; echo $? >'${status}'`;
+    const run = spawn("bash", ["-c", caller], {
       cwd: p.home,
       env: p.env,
       detached: true,
@@ -138,6 +140,10 @@ sh(
       pull = Number(readFileSync(pidFile, "utf8"));
       process.kill(-(run.pid as number), "SIGINT");
       expect(await until(() => !running(pull))).toBe(true);
+      expect(await until(() => existsSync(status) && readFileSync(status, "utf8") !== "")).toBe(
+        true,
+      );
+      expect(readFileSync(status, "utf8")).toBe("130\n");
     } finally {
       if (pull && running(pull)) process.kill(pull, "SIGKILL");
     }
@@ -162,6 +168,30 @@ sh("the command keeps the home it was installed with (#875)", () => {
   // Every step got the absolute one too, the model download from inside the clone.
   expect(r.calls).not.toContain("home=big disk");
 });
+
+sh(
+  "a home with shell characters stays text, and a plain update keeps it (#875)",
+  () => {
+    const name = "o'd } $HOME `false` $(touch pwned) x";
+    const p = pretend("Linux", { mbHome: name });
+    const run = (env: Record<string, string>) =>
+      Bun.spawnSync(["bash", p.script], { cwd: p.home, env });
+    expect(run(p.env).exitCode).toBe(0);
+    const { MOCKINGBIRD_HOME: _, ...plain } = p.env as Record<string, string>;
+    writeFileSync(p.log, "");
+    expect(run(plain).exitCode).toBe(0);
+    const mb = realpathSync(p.mb);
+    expect(readFileSync(p.log, "utf8")).toContain(`home=${mb}\n`);
+    writeFileSync(p.log, "");
+    const shim = join(p.home, ".local", "bin", "mockingbird");
+    Bun.spawnSync([shim, "status"], { cwd: p.home, env: { HOME: p.home } });
+    // The pinned Bun, from inside that home, ran with it.
+    expect(readFileSync(p.log, "utf8")).toMatch(/^pinned .*status/);
+    expect(readFileSync(p.log, "utf8")).toContain(`home=${mb}\n`);
+    expect(existsSync(join(p.home, "pwned"))).toBe(false);
+  },
+  30_000,
+);
 
 // Runs where there's a PowerShell (CI's runners have one).
 const powershell = Bun.which("pwsh") ?? Bun.which("powershell");

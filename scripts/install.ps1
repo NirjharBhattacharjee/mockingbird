@@ -169,7 +169,9 @@ if (-not (Test-Path $cli) -and (Get-Command go -ErrorAction SilentlyContinue)) {
 # `mockingbird` on the PATH: a shim in ~\.mockingbird\bin that puts Bun on
 # the PATH and runs the command, or the TypeScript CLI without one.
 $binDir = Join-Path $mbHome "bin"
-$run = if (Test-Path $cli) { "`"$cli`" %*" } else { "`"$bun`" `"$dir\apps\daemon\src\cli.ts`" %*" }
+# A % in a path would be read as a variable's, so it's doubled.
+function Bat($path) { "$path".Replace("%", "%%") }
+$run = if (Test-Path $cli) { "`"$(Bat $cli)`" %*" } else { "`"$(Bat $bun)`" `"$(Bat $dir)\apps\daemon\src\cli.ts`" %*" }
 # cmd.exe reads a batch file in the console's code page, so a letter outside
 # it (a user name in another script) breaks a path written out, and a chcp
 # inside the file makes cmd misread the lines after it. So paths are written
@@ -180,9 +182,9 @@ $shim = @"
 @echo off
 rem Written by scripts\install.ps1. Run it again after moving the clone.
 if not defined MOCKINGBIRD_HOME for %%i in ("%~dp0..") do set "MOCKINGBIRD_HOME=%%~fi"
-set "PATH=$(Split-Path -Parent $bun);%PATH%"
+set "PATH=$(Bat (Split-Path -Parent $bun));%PATH%"
 $run
-"@.Replace("$binDir\", "%~dp0").Replace("$HOME\", "%USERPROFILE%\")
+"@.Replace("$(Bat $binDir)\", "%~dp0").Replace("$(Bat $HOME)\", "%USERPROFILE%\")
 [IO.File]::WriteAllText((Join-Path $binDir "mockingbird.cmd"), $shim, (New-Object Text.UTF8Encoding $false))
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not (($userPath -split ";") -contains $binDir)) {

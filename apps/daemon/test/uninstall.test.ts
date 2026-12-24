@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@mockingbird/store";
@@ -85,6 +92,45 @@ describe("uninstall", () => {
       "cat puck => Catppuccin\n",
     );
     expect(m.calls).toContain("retire");
+  });
+
+  test("a home of the user's own loses only what mockingbird made there (#875)", async () => {
+    const m = installed();
+    const drive = join(m.home, "SSD");
+    const put = (...path: string[]) => {
+      mkdirSync(join(drive, ...path, ".."), { recursive: true });
+      writeFileSync(join(drive, ...path), "x");
+      return join(drive, ...path);
+    };
+    const theirs = [
+      put("footage", "wedding.mov"),
+      put("models", "mine.safetensors"),
+      put("bin", "my-script"),
+      put("cache", "other-app", "file"),
+      put("fonts", "user", "Mine.ttf"),
+      put("recordings", "gig.wav"),
+    ];
+    const ours = [
+      put("models", "ggml-small-q5_1.bin"),
+      put("bin", "bun-1.4.2", "bun"),
+      put("cache", "segments", "a.mp4"),
+      put("logs", "install-code.log"),
+      put("workspace.db"),
+    ];
+    renameSync(join(m.mb, "data.db"), join(drive, "data.db"));
+    expect(await uninstall(["--yes"], { ...m.deps, mockingbirdHome: drive })).toBe(0);
+    for (const file of theirs) expect(existsSync(file)).toBe(true);
+    for (const file of [...ours, join(drive, "data.db"), join(drive, "logs")]) {
+      expect(existsSync(file)).toBe(false);
+    }
+    expect(m.logged.join("\n")).toContain("still holds files that aren't mockingbird's");
+
+    // With nothing of theirs in it, the folder goes too.
+    const empty = installed();
+    const own = join(empty.home, "elsewhere");
+    renameSync(empty.mb, own);
+    expect(await uninstall(["--yes"], { ...empty.deps, mockingbirdHome: own })).toBe(0);
+    expect(existsSync(own)).toBe(false);
   });
 
   test("asks about recordings, and keeps them by default", async () => {

@@ -22,15 +22,17 @@
 # Everything is inside main, so a download cut short by curl runs nothing.
 main() {
   set -euo pipefail
-  # The background steps ignore Ctrl-C, so it stops the whole process group (#874).
-  trap 'trap - TERM; kill 0' INT
-
+  # Background steps ignore Ctrl-C: stop them, parents first (#874); with no pgrep, the whole group.
+  reap() { local p kids; kids="$(pgrep -P "$1")" || :; kill "$1" 2>/dev/null || :; for p in $kids; do reap "$p"; done; }
+  trap 'trap "" TERM; if command -v pgrep >/dev/null; then for p in $(pgrep -P $$); do reap "$p"; done; else kill 0; fi; exit 130' INT
+  sq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+  # sq makes one /bin/sh word. A plain update reads the command's home back as text, never running it.
+  local keep='[ -n "${MOCKINGBIRD_HOME:-}" ] || export MOCKINGBIRD_HOME=' old="$HOME/.local/bin/mockingbird"
+  [ -n "${MOCKINGBIRD_HOME:-}" ] || [ ! -f "$old" ] ||
+    export MOCKINGBIRD_HOME="$(sed -n "s/^.*|| export MOCKINGBIRD_HOME='\(.*\)'\$/\1/p" "$old" | sed "s/'\\\\''/'/g")"
   local repo_url="https://github.com/NirjharBhattacharjee/mockingbird.git"
 
-  fail() {
-    printf '\n\033[1;31merror:\033[0m %s\n' "$1" >&2
-    exit 1
-  }
+  fail() { printf '\n\033[1;31merror:\033[0m %s\n' "$1" >&2 && exit 1; }
 
   # The Go command's release asset for this system: mockingbird-<os>-<arch>.
   local os arch
@@ -367,25 +369,23 @@ main() {
   local bin_dir="$HOME/.local/bin"
   local shim="$bin_dir/mockingbird"
   local bun_bin run keep_home=""
-  # The command looks where this install put things; a later MOCKINGBIRD_HOME still wins (#875).
-  [ -z "${MOCKINGBIRD_HOME:-}" ] || keep_home="export MOCKINGBIRD_HOME=\"\${MOCKINGBIRD_HOME:-$mb_home}\""
+  [ -z "${MOCKINGBIRD_HOME:-}" ] || keep_home="$keep$(sq "$mb_home")"
   bun_bin="$(command -v bun)"
   if [ -x "$cli" ]; then
-    run="exec \"$cli\""
+    run="exec $(sq "$cli")"
     done_ "command: $("$cli" --version)"
   else
-    run="exec \"$bun_bin\" \"$dir/apps/daemon/src/cli.ts\""
+    run="exec $(sq "$bun_bin") $(sq "$dir/apps/daemon/src/cli.ts")"
     done_ "command: the TypeScript one, no prebuilt command for this version"
   fi
   mkdir -p "$bin_dir"
-  # A link left by a manual install would otherwise carry this write into
-  # the binary it points at, and the shim would exec itself.
+  # A manual install's link would carry this write into the binary, and the shim would exec itself.
   rm -f "$shim"
   cat >"$shim" <<SHIM
 #!/bin/sh
 # Written by scripts/install.sh. Re-run it after moving the clone.
 # The Go command finds bun on the PATH.
-export PATH="$(dirname "$bun_bin"):\$PATH"
+export PATH=$(sq "$(dirname "$bun_bin")"):"\$PATH"
 $keep_home
 $run "\$@"
 SHIM

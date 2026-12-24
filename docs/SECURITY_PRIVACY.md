@@ -155,7 +155,9 @@ failing.
   they're removed.
 - Renders never overwrite an existing file.
 - `mockingbird uninstall` removes `~/.mockingbird`, the code and the
-  command, after offering to copy the dictionary out.
+  command, after offering to copy the dictionary out. With a
+  `MOCKINGBIRD_HOME` of your own, only the files and folders mockingbird makes
+  in it are removed, and the folder itself only if that leaves it empty.
 
 ## 6. Process & trust boundaries
 

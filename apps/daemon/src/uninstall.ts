@@ -1,14 +1,18 @@
 import {
   existsSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { FONT_FILES } from "./install/fonts.ts";
 import { retireDictation } from "./retire.ts";
 import { mockingbirdHome } from "./runtime.ts";
 import { UsageError } from "./transcribe.ts";
@@ -20,6 +24,60 @@ const PROFILE_LINES =
 
 /** The first line the installer writes into ~/.local/bin/mockingbird. */
 const SHIM_MARK = "# Written by scripts/install.sh";
+
+/**
+ * What mockingbird makes in its home, by name. A home of the user's choosing can be a drive or a
+ * folder with their own files in it (#875), so only these are removed there. With a test, the
+ * folder is kept and only what matches inside it goes.
+ */
+const MADE: [name: string, inside?: (file: string) => boolean][] = [
+  ...["data.db", "data.db-wal", "data.db-shm", "workspace.db", "workspace.db-wal"].map(
+    (n): [string] => [n],
+  ),
+  ["workspace.db-shm"],
+  ["dictionary.txt"],
+  ["dictionary.txt.imported"],
+  ["fn-key.json"],
+  ["calibration"],
+  ["luts"],
+  ["luts-pending"],
+  ["uploads"],
+  ["threads"],
+  [
+    "bin",
+    (f) => /^(bun-|chrome-headless-shell-|whisper-cpp-|mockingbird(\.(cmd|exe|app))?$)/.test(f),
+  ],
+  [
+    "cache",
+    (f) =>
+      /^(captions|frames|grades|grids|masks|music|overlays|proxies|segments|segments-draft|stills|words)$/.test(
+        f,
+      ),
+  ],
+  // `fonts/user` holds the fonts the user put there.
+  ["fonts", (f) => f === "licences" || FONT_FILES.some((font) => f.startsWith(font.file))],
+  ["logs", (f) => /^(install-.*\.log|install-progress|agent\.log)$/.test(f)],
+  ["models", (f) => /^(ggml-|silero_vad\.onnx|modnet\.onnx)/.test(f)],
+  ["recordings", (f) => /\.m4a(\.part)?$/.test(f)],
+];
+
+/** Removes what's in `MADE` from the home, and then a folder or the home only if that emptied it. */
+function removeMade(mb: string) {
+  const ifEmpty = (dir: string) => {
+    if (existsSync(dir) && !lstatSync(dir).isSymbolicLink() && readdirSync(dir).length === 0)
+      rmdirSync(dir);
+  };
+  const remove = (path: string) => rmSync(path, { recursive: true, force: true });
+  for (const [name, inside] of MADE) {
+    const path = join(mb, name);
+    if (!inside) remove(path);
+    else if (existsSync(path) && statSync(path).isDirectory()) {
+      for (const file of readdirSync(path)) if (inside(file)) remove(join(path, file));
+      ifEmpty(path);
+    }
+  }
+  ifEmpty(mb);
+}
 
 export type UninstallDeps = {
   home?: string;
@@ -109,7 +167,10 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   const removeCode =
     !isHomebrew(root) && real(root) === real(installerClone) && clonePristine(root, deps.git);
 
-  const items: [string, string][] = [["models and your dictionary", mb]];
+  const usual = resolve(mb) === resolve(home, ".mockingbird");
+  const items: [string, string][] = [
+    [usual ? "models and your dictionary" : "mockingbird's own files, and no others, in", mb],
+  ];
   // Recordings (#89), from the dictation-era recorder, are kept unless the
   // user says otherwise, asked below.
   const recordings = join(mb, "recordings");
@@ -122,7 +183,8 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
   for (const p of profiles) items.push(["the PATH line the installer added", p]);
   log("This removes:");
   for (const [what, path] of items) {
-    const size = deps.sizeOf(path);
+    // A home of the user's own can hold far more than will go.
+    const size = path === mb && !usual ? "" : deps.sizeOf(path);
     log(`  ${what}: ${path}${size ? ` (${size})` : ""}`);
   }
   if (!yes && !deps.ask("Remove all of this? [y/N]", false)) {
@@ -180,7 +242,9 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
     if (dataSafe) log(`Your recordings are in ${kept}.`);
   }
   // A copy that couldn't be written means the originals stay.
-  const mbGone = dataSafe && attempt(mb, () => rmSync(mb, { recursive: true, force: true }));
+  const mbGone =
+    dataSafe &&
+    attempt(mb, () => (usual ? rmSync(mb, { recursive: true, force: true }) : removeMade(mb)));
   if (!dataSafe) {
     failed.push(`${mb} was kept, since your words or recordings couldn't be copied out of it`);
   }
@@ -200,6 +264,7 @@ export async function uninstall(args: string[], deps: UninstallDeps): Promise<nu
       "still list mockingbird under Microphone, Accessibility and Input Monitoring. Select it " +
       "in each and click −.",
   ];
+  if (mbGone && existsSync(mb)) kept.push(`${mb} still holds files that aren't mockingbird's.`);
   if (isHomebrew(root)) {
     kept.push("The code and the command came from Homebrew: `brew uninstall mockingbird`.");
   } else if (!removeCode || !mbGone) {
