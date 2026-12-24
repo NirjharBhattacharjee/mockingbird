@@ -178,10 +178,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || !chrome)(
           );
         };
         // Lengths rounded up to the ms, each of which ffmpeg gives a frame more than it should.
-        const third = { from: 1, to: 4.567 };
+        const short = { from: 1, to: 2.567 };
         for (const [clips, cut] of [
           [[{ from: 1, to: 11.567 }], 10.567],
-          [[third, third, third], 10.701],
+          // The last long enough to end a segment (#890).
+          [[short, short, { from: 1, to: 8.567 }], 10.701],
         ] as const) {
           const at = { path: ramp, from: cut, to: cut + 1 };
           for (const insert of [

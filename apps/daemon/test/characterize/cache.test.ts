@@ -61,8 +61,9 @@ test("speech cut into chunks, and words into timed lines", () => {
 });
 
 test("where a render is cut into cached segments", () => {
-  // Eight 3.5 s clips: they start at 0, 3.5, 7, 10.5, …, so a plain cut splits at 10.5 s and 21 s.
-  const clips = Array.from({ length: 8 }, (_, i) => s(i * 10, i * 10 + 3.5));
+  // The third and sixth are long enough to end a segment (#890), so a plain cut splits at 10.5 s and 21 s.
+  const lengths = [1.4, 2.1, 7, 1.4, 2.1, 7, 3.5, 3.5];
+  const clips = lengths.map((length, i) => s(i * 10, i * 10 + length));
   const plain = segments(place(clips, 25), [], 25);
   expect(plain).toMatchSnapshot();
   // Each input below sits on one of those edges, so it moves the split.
