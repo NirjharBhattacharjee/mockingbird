@@ -6,7 +6,7 @@ import { hadIn, isCopy } from "./had.ts";
 import { hideHidden, leaving, linked, linkedFolders, sources } from "./holds.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { pictures, thisTime } from "./plays.ts";
-import { counted, fileChanges, isText } from "./said.ts";
+import { counted, fileChanges, isText, statusOf } from "./said.ts";
 import { exec, runSync, type Steps } from "./steps.ts";
 import { Told } from "./told.ts";
 
@@ -102,7 +102,7 @@ export function changes(
   return counted(
     files.flatMap(({ status, name }) => {
       if (!only(name, status)) return [];
-      if (!isText(name)) return fileChanges(status, name);
+      if (!isText(name)) return fileChanges(statusOf(dir, status, name), name);
       return fileChanges(status, name, show(dir, a, name), show(dir, to, name));
     }),
   );
@@ -162,7 +162,9 @@ function* staged(dir: string): Steps<Change[] | undefined> {
   const read = files.filter((f) => isText(f.name)).flatMap((f) => [f.was, f.now]);
   const text = yield* blobSteps(dir, [...new Set(read.filter(Boolean))]);
   return counted(
-    files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now))),
+    files.flatMap((f) =>
+      fileChanges(statusOf(dir, f.status, f.name), f.name, text.get(f.was), text.get(f.now)),
+    ),
   );
 }
 

@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { type Change, describe, read, type Shot } from "@mockingbird/timeline/changes";
-import { hidden } from "./holds.ts";
+import { hidden, isEdit, MOST, on } from "./holds.ts";
 
 /** What changed in a file, in words. */
 
@@ -28,12 +28,23 @@ function called(name: string, isProject: boolean): string {
 export const isText = (name: string) => name.endsWith(".json");
 
 /**
+ * git's letter for a change in the folder at `top`, or "big" for a file it says is deleted that's
+ * still on disk, too big for a version now: nobody removed that one. ponytail: read from the disk
+ * as it is, so a version that did remove a file says "big" too once a big one is in its place.
+ */
+export function statusOf(top: string, status: string, name: string): string {
+  if (status !== "D" || isEdit(name)) return status;
+  const s = on(join(top, name));
+  return s?.isFile() && s.size > MOST ? "big" : status;
+}
+
+/**
  * What changed in one file, given its text before and after (undefined where it isn't there):
  * a project file's changes in words, any other file by name. At least one line, but for a hidden file. A
  * change's frames name their source from the project folder, wherever under it the file is.
  * A hidden file says nothing: versions from before it was left out can hold one, and it
  * leaving them isn't the user's change. Only a .json's text is read, so only it needs giving.
- * `changes` and `changesMany` both say it this way, so the two can't drift apart.
+ * `status` is `statusOf`'s. `changes` and `changesMany` both say it this way, so the two can't drift apart.
  */
 export function fileChanges(
   status: string,
@@ -62,6 +73,9 @@ export function fileChanges(
     return [{ text: `The project file was ${was ? "damaged" : "repaired"}`, file: name }];
   }
   const done = status === "A" ? "added" : status === "D" ? "removed" : "changed";
+  if (status === "big") {
+    return [{ text: `${called(name, false)} grew too big for a version`, status: "changed" }];
+  }
   // Not in `what`, which a version's title is counted from: it says the file by name (#686).
   return [{ text: `${called(name, !!isProject)} ${done}`, status: done }];
 }

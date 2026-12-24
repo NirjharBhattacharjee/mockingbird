@@ -1,7 +1,7 @@
 import type { Change } from "@mockingbird/timeline/changes";
 import { blobs, type RawFile, rawFile, run } from "./blobs.ts";
 import { changes, checkId } from "./git.ts";
-import { counted, fileChanges, isText } from "./said.ts";
+import { counted, fileChanges, isText, statusOf } from "./said.ts";
 
 /** Each pair's changed files with their blobs before and after, from one `diff-tree`. */
 export function filesOf(dir: string, pairs: [string, string][]): RawFile[][] {
@@ -70,7 +70,9 @@ function together(dir: string, pairs: [string, string][]): Change[][] {
     const text = blobs(dir, [...ids]);
     return all.map((files) =>
       counted(
-        files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now))),
+        files.flatMap((f) =>
+          fileChanges(statusOf(dir, f.status, f.name), f.name, text.get(f.was), text.get(f.now)),
+        ),
       ),
     );
   } catch (error) {

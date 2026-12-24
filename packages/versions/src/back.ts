@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
-import { treeOf } from "./had.ts";
+import { hadIn, isCopy, treeOf } from "./had.ts";
 import { fits, hidden, isEdit, isLibrary, jsons, linked, on } from "./holds.ts";
 import { nameIn, plays } from "./plays.ts";
 import { runSync } from "./steps.ts";
@@ -141,7 +141,9 @@ function putBackVersion(top: string): void {
  * Puts the project back as it was at version `id`, as a new version, so
  * nothing in between is lost. What's unsaved is saved first; if that fails,
  * nothing is changed. A linked folder is left as it is and the new version's title says so;
- * when nothing else would change, it's refused. Throws only sentences for the user.
+ * when nothing else would change, it's refused. So is going back to a version the project is at
+ * already but for files `asNow` names: no new version's title could say so. Throws only sentences
+ * for the user.
  */
 export function goBack(dir: string, id: string): string {
   checkId(id);
@@ -186,7 +188,11 @@ export function goBack(dir: string, id: string): string {
     }
     throw new Told("That version couldn't be brought back, so nothing was changed.");
   }
-  if (went || !links.length) return went ?? `Already at that version${now}.`;
+  if (went) return went;
+  if (!links.length) {
+    if (now) throw new Told(`Already at that version${now}.`);
+    return "Already at that version.";
+  }
   const what = links.length > 1 ? "are links to other folders" : "is a link to another folder";
   const it =
     links.length > 1 ? "Remove them, or put the real folders" : "Remove it, or put the real folder";
@@ -211,17 +217,34 @@ function asNow(top: string, id: string, time: number): string {
   const since = plays(top, jsons(top)).flatMap(({ inside, what, page }) => {
     const name = nameIn(top, inside);
     if ((!page && what !== "file") || held.has(name) || hidden(name) || isLibrary(name)) return [];
-    const s = on(join(top, inside));
-    // Its bytes' time can be older than its coming here: a copy keeps the one it had. A second
-    // over: a version's time is in whole ones.
-    const at = Math.max(s?.mtimeMs ?? 0, s?.ctimeMs ?? 0);
-    return s?.isFile() && at > (time + 1) * 1000 ? [name] : [];
+    return changedSince(top, id, time, name) ? [name] : [];
   });
   const names = [...new Set([...stayed, ...since].map((name) => basename(name)))];
   if (!names.length) return "";
   const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
   const list = `${named(names.slice(0, 3))}${more}`;
   return `, with ${list} as ${names.length > 1 ? "they are" : "it is"} now`;
+}
+
+/**
+ * Whether the file `name` in the folder at `top`, which version `id` of `time` doesn't hold,
+ * changed since. Its bytes' time can be older than its coming here, as a copy keeps the one it
+ * had, so when it came counts too. That time moves with a new permission as well: a file that
+ * still holds what the first version to have it did hasn't changed since that one, and nor has
+ * the copy a thread was given.
+ */
+function changedSince(top: string, id: string, time: number, name: string): boolean {
+  const s = on(join(top, name));
+  // A second over: a version's time is in whole ones.
+  const after = (at: number, than: number) => at > (than + 1) * 1000;
+  if (!s?.isFile() || !after(Math.max(s.mtimeMs, s.ctimeMs), time)) return false;
+  const range = ["--format=%ct", "--raw", "--no-abbrev", "--no-renames", `${id}..HEAD`];
+  const args = ["--literal-pathspecs", "log", "--reverse", "--diff-filter=A", ...range];
+  // "<time>", an empty line, then ":<modes> <no id> <its id> A\t<name>".
+  const [first = "", , file = ""] = must(top, [...args, "--", name]).split("\n");
+  const same = !!first && file.split(" ")[3] === idAt(join(top, name));
+  const counts = (at: number) => after(at, time) && !(same && after(at, Number(first)));
+  return counts(s.mtimeMs) || (counts(s.ctimeMs) && !isCopy(top, hadIn(top), name));
 }
 
 /** Gives the thread at `top` the project's files that the pages of the version it went back to show and it hasn't got (#867). */

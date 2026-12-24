@@ -165,10 +165,12 @@ takes them in at its next save, and going back to a version that never knew of
 a picture leaves it on disk. A picture on disk that no version holds is saved
 in one before going back or keeping puts another over it. When a version's page shows
 a file that version doesn't hold and that changed since, the title says so:
-`Went back to: Intro, with "loop.mp4" as it is now`. It says the same of a picture it holds
-when a file too big for a version is in its place, which stays. Each changed picture is stored whole:
-50 changes of a 2 MB one take 100 MB. Nothing clears that while the
-project is there.
+`Went back to: Intro, with "loop.mp4" as it is now`. It says the same of a file it holds
+when one too big for a version is in its place, which stays. When nothing else would
+change there's no new version to say it in, so going back is refused with that sentence.
+History says such a file "grew too big for a version", not that it was removed. Each
+changed picture is stored whole: 50 changes of a 2 MB one take 100 MB. Nothing clears
+that while the project is there.
 
 A new thread has the pictures its version holds, and gets copies of the files
 its pages show that no version does: a page can't read through a link out of

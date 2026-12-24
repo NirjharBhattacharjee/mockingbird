@@ -46,9 +46,9 @@ const played = (dir: string, own: Set<string>): Play[] =>
  * in a sentence for the user with what to do; undefined when they all can. One that's a link, or
  * behind one, isn't a file in the thread, unless it leads to the project's own by that name:
  * mockingbird's links to the library do. Nor is anything written through a link in the project
- * that leads nowhere, nor a file that isn't a clip through any link there: a version can't hold
- * one behind a link, so going back could never bring it. Of a video the thread didn't change, only a file no version holds is asked
- * of: nothing else would say that one changed (#867).
+ * that leads nowhere, nor a file a page shows, where its folder there is a link: a version can't
+ * hold it, so going back could never bring it. Of a video the thread didn't change, only a file
+ * no version holds is asked of: nothing else would say that one changed (#867).
  */
 export function strayClip(
   dir: string,

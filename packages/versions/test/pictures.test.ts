@@ -1,5 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,6 +19,7 @@ import { edit } from "@mockingbird/timeline";
 import { git } from "../src/git.ts";
 import {
   changes,
+  changesMany,
   goBack,
   initProject,
   keep,
@@ -268,7 +270,14 @@ test("going back says when a file no version can hold stays in the place of the 
     const old = latest(top);
     big(film(top, "logo.png"), FIVE + 1, "the user's");
     // Nothing else changed, so there's no new version to say it in.
-    expect(goBack(top, old)).toBe('Already at that version, with "logo.png" as it is now.');
+    expect(() => goBack(top, old)).toThrow(
+      'Already at that version, with "logo.png" as it is now.',
+    );
+    // It's there, so it isn't "removed".
+    const said = "A picture of video Film grew too big for a version";
+    expect(versions(top)[0]?.title).toBe(said);
+    expect(changes(top, old, latest(top)).map((c) => c.text)).toEqual([said]);
+    expect(changesMany(top, [[old, latest(top)]])[0]?.map((c) => c.text)).toEqual([said]);
     more(top);
     saveVersion(top);
     expect(goBack(top, old)).toMatch(/^Went back to: .*, with "logo.png" as it is now$/);
@@ -289,6 +298,24 @@ test("going back to a version that never knew of a picture says it changed, what
   more(dir);
   saveVersion(dir);
   expect(goBack(dir, old)).toEndWith(', with "logo.png" as it is now');
+});
+
+test("going back names no picture that only got new times: new permissions, or a thread's copy", () => {
+  const { dir, start } = older();
+  const old = latest(dir);
+  Bun.sleepSync(2100); // a version's time is in whole seconds
+  const t = start("one"); // from before versions held pictures, so it's given a copy now
+  more(dir);
+  saveVersion(dir);
+  Bun.sleepSync(2100);
+  chmodSync(film(dir, "logo.png"), 0o600);
+  utimesSync(film(dir, "logo.png"), Date.now() / 1000, Date.now() / 1000);
+  for (const top of [dir, t]) {
+    more(top, "again");
+    saveVersion(top);
+    expect(goBack(top, old)).toStartWith("Went back to: ");
+    expect(versions(top)[0]?.title).not.toContain("as it is now");
+  }
 });
 
 test("a page's bytes are never changed, and accents and other letters find their picture", () => {
