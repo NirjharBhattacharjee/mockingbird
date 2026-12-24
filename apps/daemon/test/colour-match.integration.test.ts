@@ -71,6 +71,13 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     expect(await why({ path: CLIP }, { path: sound })).toEqual([sound, "sound"]);
     expect(await why({ path: sound }, { path: CLIP })).toEqual([sound, "sound"]);
     expect(await why({ path: CLIP }, { path: CLIP, from: 60, to: 61 })).toEqual([CLIP, "past"]);
+    // Sound that outlasts the picture: the file goes on, but there are no frames there.
+    const long = join(dir, "long.mp4");
+    ffmpeg(
+      ...["-f", "lavfi", "-i", "testsrc=duration=1:size=64x64"],
+      ...["-f", "lavfi", "-i", "sine=duration=3", "-c:a", "aac", long],
+    );
+    expect(await why({ path: CLIP }, { path: long, from: 2 })).toEqual([long, "past"]);
   });
 
   test("a graded copy of the clip as reference: one LUT saved, the grade returned, the clip brought close", async () => {

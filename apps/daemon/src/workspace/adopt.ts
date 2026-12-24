@@ -13,6 +13,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import type { Workspace, WorkspaceProject } from "@mockingbird/store";
 import { load, save } from "@mockingbird/timeline";
 import {
+  holdsMore,
   initSteps,
   kept,
   ownCopySteps,
@@ -24,6 +25,7 @@ import {
   runSync,
   type Steps,
   saveSteps,
+  shared,
 } from "@mockingbird/versions";
 import { isA, undo, videos } from "./projects.ts";
 import { denied, UNREADABLE_FOLDER } from "./refuse.ts";
@@ -88,17 +90,38 @@ function place(typed: string): string {
   // The page's dialog takes a path as it's typed, and no shell has read its `~` as the home folder.
   // Joined, so on Windows the rest takes the home folder's separators.
   const folder = /^~(?=$|[/\\])/.test(typed) ? join(homedir(), typed.slice(1)) : typed;
+  let refused = false;
   try {
     if (statSync(folder).isDirectory()) {
+      // Before the listing: on a Mac, listing Desktop or Documents asks the user for access.
+      // Only its parent is resolved: resolving the folder itself would open it.
+      refused = shared(join(realpathSync.native(dirname(folder)), basename(folder)));
+      if (refused) throw new Refuse(400, holdsMore(folder));
       // Listed as well as asked: Windows and a Mac's privacy settings refuse only the listing.
       accessSync(folder, constants.R_OK | constants.X_OK);
       readdirSync(folder);
       return folder;
     }
   } catch (error) {
+    if (refused) throw error;
     if (denied((error as NodeJS.ErrnoException).code)) throw new Refuse(400, UNREADABLE_FOLDER);
   }
   throw new Refuse(400, `${folder} isn't a folder.`);
+}
+
+/** `videos`, a folder inside `top` that can't be read named: the user picked `top`, not it. */
+function listed(top: string) {
+  try {
+    return videos(top);
+  } catch (error) {
+    const { code, path } = error as NodeJS.ErrnoException;
+    if (!denied(code) || !path || path === top) throw error;
+    const inner = relative(top, path);
+    throw new Refuse(
+      400,
+      `The ${inner} folder inside it can't be read. Allow mockingbird to open it, or pick another folder.`,
+    );
+  }
 }
 
 /** Opening an archived project's folder again is how the user gets it back. */
@@ -225,7 +248,7 @@ function* adoptSteps(
     }
     if (!fresh) was = kept(top);
     if (twin) id = yield* ownCopySteps(top);
-    for (const { file } of videos(top)) anchor(file, top, anchored);
+    for (const { file } of listed(top)) anchor(file, top, anchored);
     yield* saveSteps(top, "Added to mockingbird");
     saved = true; // What's staged is now the version just saved: putting it back unstages it.
     const added = ws.addProject({ id, name: basename(top), dir: top });

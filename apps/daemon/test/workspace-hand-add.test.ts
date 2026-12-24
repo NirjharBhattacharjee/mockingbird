@@ -134,3 +134,20 @@ test("a thread with no video gets one for the footage added to it, by a plain na
   const made = load(join(dir, "videos", "Lisbon", "project.json")).project;
   expect(made.clips[0]).toMatchObject({ path: CLIP, from: 0, to: 6 });
 });
+
+test("with ffprobe missing, adding footage says so, not that the file is bad (#1109)", async () => {
+  const gone: Probe = async () => {
+    throw new Error("ffprobe is unavailable. Install it locally and try again.");
+  };
+  const { hand } = await setup({ probe: gone });
+  const path = process.env.PATH;
+  // An empty PATH: ffprobe isn't found, whatever this computer has.
+  process.env.PATH = "";
+  try {
+    const res = await hand([{ op: "add", name: "a.mp4" }]);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toStartWith("ffmpeg is missing from this computer");
+  } finally {
+    process.env.PATH = path;
+  }
+});

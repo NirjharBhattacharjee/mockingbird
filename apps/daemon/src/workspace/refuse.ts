@@ -8,6 +8,9 @@ import { Told } from "@mockingbird/versions";
 export const UNREADABLE_FOLDER =
   "That folder can't be read. Allow mockingbird to open it, or pick another one.";
 
+export const NO_FFMPEG =
+  "ffmpeg is missing from this computer, so that wasn't done. Run `mockingbird doctor` to see how to install it.";
+
 /** The codes a Mac and Linux (EACCES) and Windows (EPERM) refuse a read with. */
 export const denied = (code?: string) => code === "EACCES" || code === "EPERM";
 
@@ -22,7 +25,7 @@ function blocked(path: string): boolean {
 function known(error: unknown): string | undefined {
   const { code, path, syscall } = (error ?? {}) as NodeJS.ErrnoException;
   if (code === "ENOENT" && (path === "ffmpeg" || path === "ffprobe")) {
-    return "ffmpeg is missing from this computer, so that wasn't done. Run `mockingbird doctor` to see how to install it.";
+    return NO_FFMPEG;
   }
   if (denied(code) && (syscall === "scandir" || syscall === "realpath")) return UNREADABLE_FOLDER;
   // A Mac and Windows name this differently (EEXIST, ENOTDIR, ENOENT), so the disk is asked.

@@ -66,7 +66,9 @@ async function pictured({ path, from = 0 }: Source): Promise<void> {
 const reading = <T>(path: string, read: Promise<T>) =>
   read.catch((e) => {
     const own = e instanceof Unreadable || !(e instanceof Error) || "code" in e;
-    throw own ? e : new Unreadable(path, e);
+    if (own) throw e;
+    // ffprobe read it, so a stretch with no frames starts at or after its last one.
+    throw new Unreadable(path, e, e.message.startsWith("No frames in ") ? "past" : undefined);
   });
 
 /** Most frames read from the reference and from the clip. */
