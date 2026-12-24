@@ -62,6 +62,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a page's setup (#985)", (
         return `<script type="module" src="main.js"></script>`;
       },
     ],
+    [
+      "in a file that one imports, by another name",
+      () => {
+        const code = `const { mockingbird: mb } = window; ${wait(300)} ${paint("mb.draw")}`;
+        writeFileSync(join(dir, "slow.js"), code);
+        writeFileSync(join(dir, "imports.js"), `import("./slow.js");`);
+        return `<script type="module" src="imports.js"></script>`;
+      },
+    ],
+    [
+      "in the callback of a loader",
+      () => {
+        writeFileSync(join(dir, "model.json"), JSON.stringify(Array(200_000).fill(0.123456789)));
+        return `<script>
+          const loader = { load: (url, done) => { fetch(url).then((r) => r.json()).then((m) => setTimeout(done, 400, m)); } };
+          loader.load("model.json", (model) => { ${paint()} });</script>`;
+      },
+    ],
+    [
+      "in a request's callback",
+      () => `<script>const r = new XMLHttpRequest(); r.open("GET", "model.json");
+        r.onload = () => { ${paint()} }; setTimeout(() => r.send(), 200);</script>`,
+    ],
+    [
+      "once a worker answers",
+      () => {
+        const busy = `onmessage = (e) => { if (e.data) { const end = Date.now() + 800; while (Date.now() < end); postMessage(1); } };`;
+        writeFileSync(join(dir, "decoder.js"), busy);
+        return `<script>const w = new Worker("decoder.js"); w.postMessage(0); w.postMessage(1);
+          w.onmessage = () => { ${paint()} };</script>`;
+      },
+    ],
+    [
+      "after a string that looks like a comment",
+      () => module(`const p = "img//t/*.png"; ${wait(300)} ${paint()}`),
+    ],
   ])(
     "slow, %s: drawn from the first frame, with its sound",
     async (name, html) => {
@@ -71,16 +107,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a page's setup (#985)", (
     60_000,
   );
 
-  test("a draw nothing said was coming fails, and says what to write", async () => {
-    // By a name the page's script doesn't give away.
-    const html = module(wait(400) + paint(`mockingbird["draw"]`));
+  test("a draw that comes after the first frame fails, and says what to write", async () => {
+    // An animation frame is the first frame, so what one starts can't be waited for.
+    const html = `<script>requestAnimationFrame(async () => { ${wait(400)} ${paint()} });</script>`;
     await expect(draw(page("late", html), { duration: 60 })).rejects.toThrow(
       /set mockingbird\.draw after .* mockingbird\.ready = /,
     );
   }, 60_000);
 
   test("a clip that ends before it's drawn warns that it never moved", async () => {
-    const html = module(wait(20_000) + paint(`mockingbird["draw"]`));
+    const html = module(wait(20_000) + paint());
     const { shown, warnings } = await draw(page("ended", html));
     expect(shown).toBe("........");
     expect(warnings).toEqual([expect.stringContaining("the page never moved")]);
@@ -98,20 +134,9 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a page's setup (#985)", (
     expect(warnings).toEqual([expect.stringContaining("mockingbird.audio after its first frame")]);
   }, 60_000);
 
-  test("the wait is for mockingbird's draw, not another's, and short when a frame may set it", async () => {
-    const took = async (name: string, script: string) => {
-      const from = performance.now();
-      const { shown } = await draw(page(name, `<script>${script}</script>`));
-      return [shown, performance.now() - from] as const;
-    };
-    const [, other] = await took("other", `const ball = {}; ball.draw = () => {};`);
-    expect(other).toBeLessThan(10_000);
-    const [shown, frame] = await took(
-      "in a frame",
-      `const m = mockingbird; requestAnimationFrame(() => { ${paint("m.draw")} });`,
-    );
-    expect(shown).toBe("wwwwwwww");
-    expect(frame).toBeLessThan(15_000);
+  test("a draw set in the first animation frame draws that frame", async () => {
+    const html = `<script>requestAnimationFrame(() => { ${paint()} });</script>`;
+    expect((await draw(page("in a frame", html))).shown).toBe("wwwwwwww");
   }, 60_000);
 
   test.each([
@@ -124,8 +149,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a page's setup (#985)", (
       "a branch not taken, with a frame loop",
       `const loop = () => requestAnimationFrame(loop); loop(); if (mockingbird.width > 9999) mockingbird.draw = () => {};`,
     ],
+    ["nothing, with an interval", `setInterval(() => {}, 50);`],
+    ["nothing, with a timer far off", `setTimeout(() => {}, 60_000);`],
+    ["another object", `const ball = {}; ball.draw = () => {};`],
   ])(
-    "a page that only names draw in %s starts at once",
+    "a page that sets no draw, and names it in %s, starts at once",
     async (name, script) => {
       const css = `<style>div{height:32px;background:#fff;animation:a 1s}@keyframes a{to{transform:scale(.2)}}</style><div></div>`;
       const waited: number[] = [];

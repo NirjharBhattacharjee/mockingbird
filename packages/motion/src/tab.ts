@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { settled } from "./busy.ts";
 import type { Chrome } from "./chrome.ts";
 
 export type Tab = {
@@ -41,12 +42,22 @@ export async function openTab(
   await chrome.send("Animation.enable", {}, session);
   await chrome.send("Animation.setPlaybackRate", { playbackRate: 0 }, session);
   await chrome.send("Page.addScriptToEvaluateOnNewDocument", { source: clock }, session);
+  // Not waited for: Chrome takes commands in order, and a page whose `draw` is there needs neither.
+  const hear = (on: "enable" | "disable") => {
+    chrome.send(`Network.${on}`, {}, session).catch(() => {});
+  };
+  hear("enable");
   const { errorText } = await chrome.send<{ errorText?: string }>(
     "Page.navigate",
     { url: pathToFileURL(page).href },
     session,
   );
   if (errorText) throw new Error(`Chrome couldn't open ${page}: ${errorText}`);
+  await settled(
+    () => evaluate(chrome, session, "__mockingbird.look()"),
+    () => chrome.loading(session),
+  );
+  hear("disable");
   const ready = await evaluate(chrome, session, "__mockingbird.ready()");
   const { errors, audio, drawVideo, everyFrame } = ready as Tab & { errors: string[] };
   const failed = errors[0] ?? (chrome.refused[0] && `couldn't load ${chrome.refused[0]}`);

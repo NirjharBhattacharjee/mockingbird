@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { requests } from "./busy.ts";
 import { onCancel } from "./children.ts";
 
 /** A headless Chrome, driven over the DevTools protocol. */
@@ -33,6 +34,7 @@ export type Chrome = {
    * failed, so nothing else says so.
    */
   problems: readonly string[];
+  loading: (session: string) => boolean; // with Network.enable on: is a request in flight?
 };
 
 /** How Chrome starts for a page. */
@@ -185,6 +187,7 @@ export async function launchChrome(
     return text;
   };
 
+  const inFlight = requests();
   const problems: string[] = [];
   const problem = (text: string) => {
     const kept = text.trim().slice(0, PROBLEM_CHARS);
@@ -224,6 +227,7 @@ export async function launchChrome(
         if (source === "network" && level === "error") problem(`couldn't load ${url}`);
         continue;
       }
+      inFlight.hear(message);
       const w = waiting.get(message.id);
       if (!w) continue; // another event: nothing here listens for it
       waiting.delete(message.id);
@@ -311,7 +315,7 @@ export async function launchChrome(
     await close();
     throw error;
   }
-  return { send, close, explain, refused, problems };
+  return { send, close, explain, refused, problems, loading: inFlight.busy };
 }
 
 /** A path with its symlinks followed; for one that isn't there, its nearest folder that is. */

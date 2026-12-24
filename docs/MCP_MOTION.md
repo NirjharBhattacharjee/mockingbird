@@ -143,14 +143,16 @@ there. On Linux and Windows, WebGL is drawn in software.
 
   If it rejects, the render fails with its message. `mockingbird.audio`,
   `drawVideo` and `everyFrame` are read once it's done. Don't wait for an
-  animation frame in it: none runs until the first frame. A module that awaits
-  at its top level and then sets `mockingbird.draw` works without `ready`:
-  mockingbird sees the assignment in its script and waits up to 10 s. It only looks
-  in the page and the files its `<script src>` names, so setup in a file that one
-  imports, or under a name such as `const { mockingbird: mb } = window`, needs
-  `ready`. If `draw`
-  still turns up after frame 0, the render fails, since the frames before it are
-  blank.
+  animation frame in it: none runs until the first frame.
+
+  A page without `ready` that hasn't set `mockingbird.draw` when it has loaded is
+  waited for while it works: a request in flight, a timer due, a decode or a compile
+  under way, a worker that owes an answer. The first frame comes once it has set
+  `draw`, or has been quiet for 0.3 s, or after 10 s. So a module's own `await` and a
+  loader's callback work without `ready`. A page with a script that never sets `draw`,
+  such as one moved by CSS, starts 0.3 s later for it, or 10 s later if a worker it
+  posts to never answers or its timers keep setting new ones. If `draw` still turns up
+  after frame 0, the render fails, since the frames before it are blank.
 - **What the result warns about.** A page is drawn all the same when it writes to
   `console.error`, when a picture or file its script asked for doesn't load, when a
   WebGL or WebGPU call fails, such as a shader that doesn't compile, when one of the three settings above is changed after the
