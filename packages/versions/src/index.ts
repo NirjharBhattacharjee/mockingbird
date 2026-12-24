@@ -27,7 +27,17 @@ export { eachObject } from "./objects.ts";
 export { removeDir } from "./remove.ts";
 export { savedHolding } from "./saved.ts";
 export { type Stay, stays } from "./stays.ts";
-export { repoKey, runAsync, runInRepo, runSync, type Steps, TooSlow, within } from "./steps.ts";
+export {
+  askAgain,
+  askOnce,
+  repoKey,
+  runAsync,
+  runInRepo,
+  runSync,
+  type Steps,
+  TooSlow,
+  within,
+} from "./steps.ts";
 export { keepChanges } from "./take.ts";
 export {
   libraryFolders,

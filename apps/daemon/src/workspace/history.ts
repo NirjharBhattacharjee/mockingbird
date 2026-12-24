@@ -1,6 +1,8 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import {
+  askAgain,
+  askOnce,
   asSaved,
   git,
   type Keeping,
@@ -78,7 +80,7 @@ export function reading<T>(dir: string, read: () => T): T {
   if (Date.now() < (resting.get(dir) ?? 0)) throw new Refuse(503, SLOW);
   resting.delete(dir);
   try {
-    return within(LIMIT_MS, read);
+    return within(LIMIT_MS, () => askOnce(read));
   } catch (error) {
     if (!(error instanceof TooSlow)) throw error;
     resting.set(dir, Date.now() + REST_MS);
@@ -153,12 +155,14 @@ export function histories(limit: number, said = state) {
       // Kept only if git says the same again: then the agent's own engine changed nothing
       // while the answer was read, and it's of the state it's kept under. Not a refusal: what
       // clears one, a link taken away, git doesn't say, nor when a file no version holds changes.
-      if (!value.keeping.refused && !value.loose && now() === key) {
-        kept.set(id, { key, clips: disk(value), value });
+      if (now() === key) {
+        const stands = !value.keeping.refused && !value.loose;
+        if (stands) kept.set(id, { key, clips: disk(value), value });
         return value;
       }
     }
     // git couldn't say, or the files changed meanwhile: read afresh, and keep nothing.
+    askAgain();
     return read(unsaved(dir), {});
   };
 }

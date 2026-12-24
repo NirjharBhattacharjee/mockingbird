@@ -228,7 +228,9 @@ for 100 ms (#559). Reading them afresh takes one `git status` of each
 folder before and after, one `git log` of each folder's history (#619), and one more of
 the files the thread's own versions changed (#987). Once the project has a
 version the thread hasn't, one `diff-tree` says how each version differs from
-it in those videos, and one `ls-tree` whether it has them. Each of
+it in those videos, and one `ls-tree` whether it has them. What several steps
+of one answer, or of a keep, ask of git's history is asked once (`askOnce`, #1150), and
+a save drops what it changed; what's on disk is asked every time. Each of
 these reads has 10 seconds, since the server answers nobody while git runs
 (#1092). One that takes longer is ended and none after it is started: the page
 says the versions took too long to read, git isn't asked about that thread for

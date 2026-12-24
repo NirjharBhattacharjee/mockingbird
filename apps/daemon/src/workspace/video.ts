@@ -2,7 +2,15 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { WorkspaceThread } from "@mockingbird/store";
 import { type Change, read } from "@mockingbird/timeline/changes";
-import { changesMany, goBack, keep, keepChanges, keeping, walk } from "@mockingbird/versions";
+import {
+  askOnce,
+  changesMany,
+  goBack,
+  keep,
+  keepChanges,
+  keeping,
+  walk,
+} from "@mockingbird/versions";
 import {
   type GoBack,
   GRADE_LOOKS,
@@ -321,11 +329,13 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
       idle(t, "keeping this edit");
       there(t, "there's nothing to keep");
       // Refused in words before the package's own guard, which would be logged as a crash.
-      const k = keeping(t.dir).keeping;
-      if (k.refused) throw new Refuse(409, k.refused);
-      if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
-      if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
-      keep(t.dir, t.title);
+      askOnce(() => {
+        const k = keeping(t.dir).keeping;
+        if (k.refused) throw new Refuse(409, k.refused);
+        if (k.current) throw new Refuse(409, "This thread's edit is the video's current one.");
+        if (!k.canKeep) throw new Refuse(409, "This thread has no edit of its own to keep.");
+        keep(t.dir, t.title);
+      });
       ctx.changed();
       return {};
     },

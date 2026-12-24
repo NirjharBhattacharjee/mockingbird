@@ -32,7 +32,11 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-test("the second thread's keep lists its own video alone, and the project gets both", async () => {
+const film = (dir: string, name: string) => join(dir, "videos", name, "project.json");
+const clip = { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 2 };
+
+/** A project with a video, Film, on a server, and two threads that have each made one of their own, One and Two. */
+async function shots() {
   const home = temp();
   process.env.MOCKINGBIRD_PROJECTS = temp();
   const r = await startServer({ home, port: 0, agents: [scripted()] });
@@ -47,8 +51,6 @@ test("the second thread's keep lists its own video alone, and the project gets b
   const folder = join(temp(), "Shots");
   mkdirSync(join(folder, "footage"), { recursive: true });
   writeFileSync(join(folder, "footage", "a.mp4"), "not really a video");
-  const film = (dir: string, name: string) => join(dir, "videos", name, "project.json");
-  const clip = { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 2 };
   edit(film(folder, "Film"), [clip]);
   const { project } = await post("/api/projects", { folder });
   const db = workspaceDb(home);
@@ -65,6 +67,11 @@ test("the second thread's keep lists its own video alone, and the project gets b
   const video = async (id: string) =>
     (await (await fetch(at(`/api/threads/${id}/video`), { headers })).json()) as ThreadVideo;
   const [one, two] = threads;
+  return { at, headers, post, video, folder, one, two };
+}
+
+test("the second thread's keep lists its own video alone, and the project gets both", async () => {
+  const { at, headers, post, video, folder, one, two } = await shots();
   await post(`/api/threads/${one.id}/keep`, {});
   const v = await video(two.id);
   expect(v.canKeep).toBe(true);
@@ -78,6 +85,31 @@ test("the second thread's keep lists its own video alone, and the project gets b
   }
   expect((await video(one.id)).current).toBe(true);
   expect((await video(two.id)).current).toBe(true);
+
+  // The project's folder of a video becomes a link: both refusals say why, in the same words.
+  edit(film(one.dir, "One"), [clip]);
+  saveVersion(one.dir);
+  const away = join(temp(), "One");
+  renameSync(join(folder, "videos", "One"), away);
+  symlinkSync(away, join(folder, "videos", "One"), "junction");
+  const { canKeep, current, against, refused } = await video(one.id);
+  expect([canKeep, current, against]).toEqual([false, undefined, undefined]);
+  expect(refused).toContain('the folder "videos/One" in the project is a link to another folder');
+  const no = await fetch(at(`/api/threads/${one.id}/keep`), {
+    method: "POST",
+    headers,
+    body: "{}",
+  });
+  expect([no.status, await no.json()]).toEqual([409, { error: refused }]);
+  // Put right on disk, where git has nothing new to say: the page is told at once.
+  rmSync(join(folder, "videos", "One"));
+  expect((await video(one.id)).canKeep).toBe(true);
+}, 20_000);
+
+test("the page is told what stays in a thread, what a keep leaves and which clip was made again", async () => {
+  const { at, headers, post, video, one, two } = await shots();
+  await post(`/api/threads/${one.id}/keep`, {});
+  await post(`/api/threads/${two.id}/keep`, {});
 
   // A big file made in a thread is named before a keep and a delete, a few of them at most (#1070).
   const stays = async (what: string) =>
@@ -120,23 +152,4 @@ test("the second thread's keep lists its own video alone, and the project gets b
   expect(made.against).toEqual([{ text: '"videos/Film/title.mp4" made again', kind: "changed" }]);
   await post(`/api/threads/${two.id}/keep`, {});
   expect((await video(two.id)).current).toBe(true);
-
-  // The project's folder of a video becomes a link: both refusals say why, in the same words.
-  edit(film(one.dir, "One"), [clip]);
-  saveVersion(one.dir);
-  const away = join(temp(), "One");
-  renameSync(join(folder, "videos", "One"), away);
-  symlinkSync(away, join(folder, "videos", "One"), "junction");
-  const { canKeep, current, against, refused } = await video(one.id);
-  expect([canKeep, current, against]).toEqual([false, undefined, undefined]);
-  expect(refused).toContain('the folder "videos/One" in the project is a link to another folder');
-  const no = await fetch(at(`/api/threads/${one.id}/keep`), {
-    method: "POST",
-    headers,
-    body: "{}",
-  });
-  expect([no.status, await no.json()]).toEqual([409, { error: refused }]);
-  // Put right on disk, where git has nothing new to say: the page is told at once.
-  rmSync(join(folder, "videos", "One"));
-  expect((await video(one.id)).canKeep).toBe(true);
 }, 20_000);

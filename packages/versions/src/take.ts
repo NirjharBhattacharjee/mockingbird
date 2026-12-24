@@ -3,11 +3,13 @@ import { join } from "node:path";
 import type { Change } from "@mockingbird/timeline/changes";
 import { same } from "./bytes.ts";
 import { again, clipsIn, remade } from "./clips.ts";
-import { changes, type Unsaved } from "./git.ts";
+import { type Unsaved, unsavedFiles } from "./git.ts";
 import { hidden, isEdit, on, videoOf } from "./holds.ts";
 import { keptIn } from "./kept.ts";
 import { played } from "./made.ts";
+import { filesOf, inWords } from "./many.ts";
 import { nameIn } from "./plays.ts";
+import { askOnce } from "./steps.ts";
 import { threadDir } from "./threads.ts";
 import { carries, changedIn, olderIn, touched } from "./touched.ts";
 
@@ -44,6 +46,7 @@ export function taking(
   project: string,
   { dirty = false, now, wait = [] }: { dirty?: boolean; now?: Unsaved[]; wait?: string[] } = {},
 ): Take {
+  if (dirty) now ??= unsavedFiles(dir);
   const all = changedIn(dir, project, dirty, now);
   const every = new Set([...touched(main, all), ...wait.map(videoOf)]);
   const clips = clipsIn(dir);
@@ -102,7 +105,7 @@ function shared(
 
 /**
  * What keeping the thread at `dir` would change in the project, from the project's latest
- * version `project` ("root" when it has none) to the thread's, `mine`, in `changes`' words.
+ * version `project` ("root" when it has none) to the thread's, `mine`, in `fileChanges`' words.
  * `main` is the project's folder.
  */
 export function keepChanges(
@@ -111,8 +114,13 @@ export function keepChanges(
   mine: string,
   main = threadDir(dir, ""),
 ): Change[] {
-  const { own, also } = taking(dir, main, project === "root" ? "" : project);
-  const older = olderIn(dir, project, mine);
-  const takes = (name: string) => also.has(name) || (own.has(videoOf(name)) && !older.has(name));
-  return changes(dir, project, mine, (name, how) => takes(name) && carries(main, name, how));
+  return askOnce(() => {
+    const { own, also } = taking(dir, main, project === "root" ? "" : project);
+    const older = olderIn(dir, project, mine);
+    const takes = (name: string) => also.has(name) || (own.has(videoOf(name)) && !older.has(name));
+    const files = (filesOf(dir, [[project, mine]])[0] ?? []).filter(
+      (f) => takes(f.name) && carries(main, f.name, f.status),
+    );
+    return inWords(dir, [files])[0] ?? [];
+  });
 }

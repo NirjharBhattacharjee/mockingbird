@@ -7,6 +7,7 @@ import { hidden, isEdit, MOST, on, starts, tooBig, videoOf } from "./holds.ts";
 import { leads, played } from "./made.ts";
 import { linkTo } from "./own.ts";
 import { nameIn, pictures, plays, slashed } from "./plays.ts";
+import { askOnce } from "./steps.ts";
 import { taking } from "./take.ts";
 import { headOf } from "./threads.ts";
 
@@ -24,7 +25,10 @@ export type Stay = { name: string; bytes: number; page?: string };
  * edit plays it; a delete copies nothing, so it names that, a clip placed in the edit too.
  * Without the project's folder, only the big ones can be told.
  */
-export function stays(dir: string, main: string, keeping: boolean): Stay[] {
+export const stays = (dir: string, main: string, keeping: boolean): Stay[] =>
+  askOnce(() => staying(dir, main, keeping));
+
+function staying(dir: string, main: string, keeping: boolean): Stay[] {
   const had = hadIn(dir);
   const inProject = (inside: string) => {
     try {
@@ -36,7 +40,8 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
   const bytes = (inside: string) => on(join(dir, inside))?.size ?? 0;
   const found = new Map<string, Stay>();
   const there = existsSync(main);
-  const take = there ? taking(dir, main, headOf(main), { dirty: true }) : undefined;
+  const now = there ? unsavedFiles(dir) : undefined;
+  const take = there ? taking(dir, main, headOf(main), { dirty: true, now }) : undefined;
   // What `carry` copies, by name: the project hasn't got it, and nothing's written through a link there.
   const comes = new Set(
     (take && keeping ? played(dir, take.own) : []).flatMap(({ inside }) =>
@@ -49,13 +54,11 @@ export function stays(dir: string, main: string, keeping: boolean): Stay[] {
     // What this keep takes, or an earlier one took: the project's versions have it.
     const inVersions = (video: string) => take.own.has(video) || take.left.has(video);
     const held = new Set([...must(dir, ["ls-files", "-z"]).split("\0"), ...pictures(dir)]);
-    const [tree, unsaved] = [treeOf(dir, "HEAD"), unsavedFiles(dir)];
+    const tree = treeOf(dir, "HEAD");
     // A version of the project's holds it, whatever the project has by that name now.
     const given = (name: string) =>
       isCopy(dir, had, name) ||
-      (!!had[name]?.id &&
-        had[name].id === tree.get(name) &&
-        !unsaved?.some((u) => u.name === name));
+      (!!had[name]?.id && had[name].id === tree.get(name) && !now?.some((u) => u.name === name));
     for (const { inside, what, by, page, whole, sure } of plays(dir, starts(dir), {
       every: true,
     })) {

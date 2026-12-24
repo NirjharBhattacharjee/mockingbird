@@ -3,12 +3,22 @@ import { basename, join } from "node:path";
 import { inPlace, type Made, putBack, putFiles } from "./back.ts";
 import { same } from "./bytes.ts";
 import { isAnothers, noteOf } from "./clips.ts";
-import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
+import {
+  must,
+  saveNow,
+  type Unsaved,
+  unsaved,
+  unsavedFiles,
+  type Version,
+  type Walked,
+  walk,
+} from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
 import { on, starts, videoOf } from "./holds.ts";
 import { noteKept } from "./kept.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
+import { askOnce } from "./steps.ts";
 import { type Take, taking } from "./take.ts";
 import { headOf, threadDir } from "./threads.ts";
 import { Told } from "./told.ts";
@@ -97,18 +107,22 @@ export type Known = {
  * so git can't say when this answer is out of date (#867). Nor does it say when one of `clips`, the
  * files the videos play by name, is made again: the caller looks at those itself.
  */
-export function keeping(
-  dir: string,
-  dirty = unsaved(dir),
-  known: Known = {},
-): {
+export const keeping = (dir: string, dirty?: boolean, known: Known = {}): Judged =>
+  askOnce(() => {
+    const files = known.files ?? (dirty === undefined ? unsavedFiles(dir) : undefined);
+    return judged(dir, dirty ?? !!files?.length, { ...known, files });
+  });
+
+type Judged = {
   keeping: Keeping;
   inVideo?: string;
   top?: string;
   topTime?: number;
   loose?: true;
   clips: string[];
-} {
+};
+
+function judged(dir: string, dirty: boolean, known: Known): Judged {
   const main = known.main ?? threadDir(dir, "");
   let away = false;
   const all = plays(dir, starts(dir), {
@@ -210,18 +224,21 @@ export function keeping(
  * (`inTheWay`, `strayClip`). Both folders' unsaved work is saved first; if that fails, nothing
  * is changed.
  */
-export function keep(dir: string, title: string): string {
+export const keep = (dir: string, title: string): string => askOnce(() => keepNow(dir, title));
+
+function keepNow(dir: string, title: string): string {
   const main = threadDir(dir, "");
   // Keeping it would only put back an edit the project has moved on from.
-  const take = (dirty = false, wait: string[] = []) => {
-    const t = taking(dir, main, headOf(main), { dirty, wait });
+  const take = (dirty = false, wait: string[] = [], now?: Unsaved[]) => {
+    const t = taking(dir, main, headOf(main), { dirty, wait, now });
     const why = inTheWay(dir, main, t.files) ?? t.refused ?? strayClip(dir, main, t.own);
     if (why) throw new Told(why);
     return t;
   };
   const wait = waiting(dir);
-  const dirty = unsaved(dir) || wait.length > 0;
-  if (!take(dirty, wait).own.size && !dirty) {
+  const now = unsavedFiles(dir);
+  const dirty = !!now?.length || wait.length > 0;
+  if (!take(dirty, wait, now).own.size && !dirty) {
     throw new Told("This thread has no edit of its own to keep.");
   }
   const before = new Map<string, string>();
