@@ -1,4 +1,5 @@
-import { readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSrt } from "@mockingbird/captions";
 import { spawn } from "@mockingbird/motion/children";
@@ -38,17 +39,36 @@ export async function sandboxed(
   onFrame?: (done: number, count: number) => void,
 ): Promise<string> {
   const given = JSON.stringify(onFrame ? { ...options, reportFrames: true } : options);
-  const proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, given], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [said, why, code] = await Promise.all([
-    onFrame ? frameLines(proc.stdout, onFrame) : new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  if (code !== 0) throw new Error(why.trim() || `${what} stopped (exit ${code})`);
-  return said;
+  // The runner's temp folder, Chrome's profile with it, is removed from here: a cancel
+  // kills the runner before it can clean up (#940).
+  const temp = mkdtempSync(join(tmpdir(), "mockingbird-motion-"));
+  let proc: ReturnType<typeof spawn> | undefined;
+  try {
+    proc = spawn([...noNetwork(), process.execPath, MOTION_RUNNER, given], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp },
+    });
+    const [said, why, code] = await Promise.all([
+      onFrame
+        ? frameLines(proc.stdout as ReadableStream<Uint8Array>, onFrame)
+        : new Response(proc.stdout as ReadableStream).text(),
+      new Response(proc.stderr as ReadableStream).text(),
+      proc.exited,
+    ]);
+    if (code !== 0) throw new Error(why.trim() || `${what} stopped (exit ${code})`);
+    return said;
+  } finally {
+    // Still running only if reading it failed.
+    proc?.kill("SIGKILL");
+    await proc?.exited;
+    // On Windows, Chrome's processes hold the profile for a moment after they're killed.
+    try {
+      rmSync(temp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    } catch {
+      // A temp folder left behind mustn't fail the draw.
+    }
+  }
 }
 
 /** Chrome's path, or the error that says how to get it. */
