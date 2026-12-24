@@ -86,7 +86,9 @@ test("a film with no blue: the backdrop doesn't band and the suit stays blue (#5
   );
   // The backdrop stays black: the film's blacks lift little, if at all.
   expect(read(out).black).toBeLessThan(read(clip).black + LIFT_MAX + 0.01);
-}, 60_000);
+  // Only computing: 12 s here, and over 400 s on a Mac at load 47 (#1119). Bun can't stop a test
+  // that never yields, so the limit only marks a slow one; a wrong result fails as soon as it did.
+}, 600_000);
 
 test("log against Rec.709: tone isn't matched, and the note says why (#574)", () => {
   const clip = pristine();
