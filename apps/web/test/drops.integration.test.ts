@@ -2,18 +2,50 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Script } from "../../../packages/agents/src/index.ts";
 import type { Running } from "../../daemon/src/workspace/server.ts";
 import { buildPage, launch, type Page, removeDir } from "./browser.ts";
 
 /**
- * Things dragged onto the page (#911), on the real server with the scripted
- * agent, in the pinned headless Chrome.
+ * Things dragged onto the page (#911), and a half-filled answer to the agent's
+ * questions (#912), on the real server with the scripted agent, in the pinned
+ * headless Chrome.
  */
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "web-drops-")));
 afterAll(() => removeDir(root));
 
+const ASK = {
+  questions: [
+    {
+      question: "Which mood?",
+      header: "Mood",
+      multiSelect: false,
+      options: [{ label: "Bright morning" }, { label: "Quiet night" }],
+    },
+    {
+      question: "Where will it go?",
+      header: "Where",
+      multiSelect: true,
+      options: [{ label: "YouTube" }, { label: "Instagram" }],
+    },
+  ],
+};
+
+const script: Script = function* () {
+  yield { type: "question", id: "q1", title: "Two things", tool: "AskUserQuestion", input: ASK };
+  yield { type: "text", id: "t1", delta: "Thanks." };
+};
+
 const BOX = "#message";
+const CARD = `[...document.querySelectorAll('[aria-label="A question for you"]')].at(-1)`;
+/** The newest card's picks and typed texts. */
+const HALF = `(() => { const c = ${CARD}; return [
+  [...c.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent),
+  [...c.querySelectorAll('input')].map((i) => i.value),
+]; })()`;
+const STORED = `Object.keys(sessionStorage).filter((k) => k.includes(":question:"))`;
+
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drops and drafts (integration)", () => {
   let chrome: Awaited<ReturnType<typeof launch>>;
   let dist: string;
@@ -34,7 +66,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drops and drafts (integra
     const { scripted } = await import("../../../packages/agents/src/index.ts");
     const home = mkdtempSync(join(root, "home-"));
     process.env.MOCKINGBIRD_PROJECTS = join(home, "projects");
-    const s = await startServer({ home, port: 0, agents: [scripted()], page: dist });
+    const s = await startServer({ home, port: 0, agents: [scripted(script)], page: dist });
     server = s;
     const call = async (path: string, body: unknown) => {
       const res = await fetch(`http://127.0.0.1:${s.port}${path}`, {
@@ -112,5 +144,45 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("drops and drafts (integra
       return e.defaultPrevented + " " + data.dropEffect;
     })()`);
     expect(refused).toBe("true none");
+  }, 60_000);
+
+  test("half-filled answers survive another thread and a reload, and go once answered", async () => {
+    const { page, ids } = await setup();
+    await page.type(BOX, "Ask me");
+    await page.click("Send", "main button");
+    await page.until(CARD);
+    await page.click("Bright morning");
+    await page.click("YouTube");
+    await page.eval(`${CARD}.querySelectorAll("input")[1].focus()`);
+    await page.text("Our own website");
+    const half = [
+      ["Bright morning", "YouTube"],
+      ["", "Our own website"],
+    ];
+    expect(await page.eval(HALF)).toEqual(half);
+
+    await page.eval(`location.hash = "${ids[1]}"`);
+    await page.until(`!${CARD}`);
+    await page.eval(`location.hash = "${ids[0]}"`);
+    await page.until(CARD);
+    expect(await page.eval(HALF)).toEqual(half);
+
+    await page.eval("window.old = true; location.reload()");
+    await page.until(`!window.old && ${CARD}`);
+    expect(await page.eval(HALF)).toEqual(half);
+
+    await page.click("Send answers");
+    await page.until(`document.body.innerText.includes("Thanks.")`);
+    await page.until(`${STORED}.length === 0`);
+
+    // The next question, the same words again, starts empty.
+    await page.type(BOX, "Again");
+    await page.click("Send", "main button");
+    await page.until(`document.querySelectorAll('[aria-label="A question for you"]').length === 2`);
+    expect(await page.eval(HALF)).toEqual([[], ["", ""]]);
+    await page.click("Bright morning");
+    await page.until(`${STORED}.length === 1`);
+    await page.click("Put aside");
+    await page.until(`${STORED}.length === 0`);
   }, 60_000);
 });
