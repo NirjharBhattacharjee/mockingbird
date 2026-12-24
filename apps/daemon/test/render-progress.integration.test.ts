@@ -19,7 +19,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
   const savedChrome = process.env.MOCKINGBIRD_CHROME;
   /**
    * A phone's video, as an iPhone writes one: 30 frames a second on a 1/600 s
-   * clock, two in five a tick late, so ffprobe says 30/1 against 30.0013 (#622).
+   * clock, two in five a tick late, so ffprobe says 30/1 against 30.0013 (#851).
    * `drop` leaves out the frame at 20 s, where a piece starts.
    */
   const makePhone = (file: string, drop = false) => {
@@ -139,13 +139,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
     );
   /** Each frame of `a` against the same frame of `b`, by number: the least alike, in dB. */
   const leastAlike = (a: string, b: string) => {
-    const log = join(dir, "psnr.log");
     const by = (i: number) => `[${i}:v]setpts=N/(30*TB)[${"ab"[i]}]`;
-    Bun.spawnSync([
-      ...["ffmpeg", "-nostdin", "-v", "error", "-i", a, "-i", b, "-lavfi"],
-      ...[`${by(0)};${by(1)};[a][b]psnr=stats_file=${log}`, "-f", "null", "-"],
-    ]);
-    const db = readFileSync(log, "utf8")
+    // Run in the folder, since a Windows path's colon would end the filter's option.
+    Bun.spawnSync(
+      [
+        ...["ffmpeg", "-nostdin", "-v", "error", "-i", a, "-i", b, "-lavfi"],
+        ...[`${by(0)};${by(1)};[a][b]psnr=stats_file=psnr.log`, "-f", "null", "-"],
+      ],
+      { cwd: dir },
+    );
+    const db = readFileSync(join(dir, "psnr.log"), "utf8")
       .trim()
       .split("\n")
       .map((l) => Number(/psnr_avg:(\S+)/.exec(l)?.[1]?.replace("inf", "99")));
@@ -163,17 +166,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("render progress (integrat
     return { said, whole, pieces, a: picture(whole), b: picture(pieces) };
   };
 
-  test("a phone's video, its frames a tick off 30 a second, renders in pieces, frame for frame the whole (#622)", async () => {
-    expect((await probe(phone)).grid?.rate).toBe(30);
-    expect((await probe(phone)).fps).toBe(30);
-    // A frame missing where a piece would start moves every frame after it: it stays whole.
+  test("a phone's video, its frames a tick off 30 a second, renders in one piece, frame for frame the cut (#851)", async () => {
+    // Off the grid, so the frame on screen at a piece's start could be the one before: it stays whole.
+    expect((await probe(phone)).grid).toBeUndefined();
+    // So does one with a frame missing where a piece would start, which moves every frame after it.
     expect((await probe(dropped)).grid).toBeUndefined();
     const { said, whole, pieces, a, b } = await both("phone", phone, { from: 3.4, to: 31.75 });
-    expect(said).toContain("0 of 3 segments reused");
+    expect(said).toContain("0 of 1 segments reused");
     expect(b.frames).toBe(a.frames);
     expect(leastAlike(whole, pieces)).toBeGreaterThan(35);
-    // Its first frame a tick late, and a frame at `to`: a cut keeps that one, which
-    // starts after the sound ends; its pieces are as long as the sound.
+    // Its first frame a tick late, and a frame at `to`: the cut is as long as the sound.
     const late = await both("late", phone, { from: 3.3, to: 31.7 });
     expect(late.b.frames).toBe(852);
   }, 60_000);

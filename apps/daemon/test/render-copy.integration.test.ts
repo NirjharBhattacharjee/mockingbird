@@ -110,7 +110,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a plain cut's picture (in
       ])
         .toString()
         .trim()
-        .split("\n")
+        .split(/\r?\n/) // ffprobe ends its lines with \r\n on Windows
         .map((l) => l.replace(/,+$/, "")),
     );
 
