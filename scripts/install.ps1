@@ -19,7 +19,8 @@ $ProgressPreference = "SilentlyContinue" # Invoke-WebRequest is many times slowe
 
 function Fail($message) {
   Write-Host "`nerror: $message" -ForegroundColor Red
-  exit 1
+  # Not `exit`: under `irm | iex` that ends the session, and the window with the message (#876).
+  throw $message
 }
 function Done($message) { Write-Host "    $([char]0x2713) $message" -ForegroundColor Green }
 # A native command's failure doesn't stop a script by itself.

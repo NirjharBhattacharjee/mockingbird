@@ -157,6 +157,26 @@ sh("the command keeps the home it was installed with (#875)", () => {
   expect(r.calls).not.toContain("home=big disk");
 });
 
+// Runs where there's a PowerShell (CI's runners have one).
+const powershell = Bun.which("pwsh") ?? Bun.which("powershell");
+test("install.ps1's errors don't end an `irm | iex` session (#876)", () => {
+  const ps1 = join(SCRIPTS, "install.ps1");
+  expect(readFileSync(ps1, "utf8")).not.toMatch(/^\s*exit\b/m);
+  if (!powershell) return;
+  // Fails on the processor check, before anything is made or downloaded.
+  const r = Bun.spawnSync(
+    [
+      powershell,
+      "-NoProfile",
+      "-Command",
+      `try { Get-Content -Raw '${ps1}' | iex } catch {}; 'still here'`,
+    ],
+    { env: { ...process.env, PROCESSOR_ARCHITECTURE: "ARM64" } },
+  );
+  expect(`${r.stdout}`).toContain("error: mockingbird on Windows needs");
+  expect(`${r.stdout}`).toContain("still here");
+}, 60_000);
+
 test("install.ps1 counts a Bun older than 1.4 as none", () => {
   const ps1 = readFileSync(join(SCRIPTS, "install.ps1"), "utf8");
   const old = new RegExp(ps1.match(/--version\) -match '([^']+)'/)?.[1] ?? "(?!)");
