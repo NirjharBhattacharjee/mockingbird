@@ -127,7 +127,8 @@ export function video(ctx: Context & { home: string }, turns: Runs, drafts: Draf
         return {
           // From the thread's folder, so two videos' renders of one file name stay apart.
           name: o.name,
-          url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
+          // `v`: draft names are used again, and a browser replays what it loaded for an address (#859).
+          url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}&v=${o.at}`,
           at: o.at,
           bytes: o.bytes,
           ...kind,

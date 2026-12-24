@@ -32,7 +32,7 @@ import type { WordFixes } from "./words.ts";
 
 export type { Probe };
 
-/** The most operations one change may carry. */
+/** The most operations one change may carry, or one a clip in a video with more clips (#861). */
 export const MAX_OPS = 50;
 
 const NO_VIDEO = "That video isn't in this thread. Reload the page.";
@@ -120,9 +120,6 @@ export function hand(
       const b = body as Partial<HandEdit> | null;
       const raw: unknown = b?.ops;
       if (!Array.isArray(raw) || raw.length === 0) throw new Refuse(400, UNREAD);
-      if (raw.length > MAX_OPS) {
-        throw new Refuse(400, "That's too many changes at once. Make a few at a time.");
-      }
       const v = videoOf(
         t,
         b?.video,
@@ -130,6 +127,9 @@ export function hand(
       );
       try {
         const { project } = load(v.file);
+        if (raw.length > Math.max(MAX_OPS, project.clips.length)) {
+          throw new Refuse(400, "That's too many changes at once. Make a few at a time.");
+        }
         const ops: unknown[] = [];
         const checks: (() => void)[] = [];
         for (const op of raw.map((x) => handOp(x, project, t))) {

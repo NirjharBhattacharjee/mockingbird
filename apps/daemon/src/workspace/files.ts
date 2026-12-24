@@ -134,7 +134,7 @@ export function files(ctx: Context & { home: string }) {
               name: `${t.id}/${o.name}`,
               title: titleOf(o.name),
               from: t.title,
-              url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}`,
+              url: `/api/threads/${enc(t.id)}/output?name=${enc(o.name)}&v=${o.at}`,
               thumb: `/api/threads/${enc(t.id)}/still?file=${enc(o.name)}&t=0`,
               at: o.at,
               bytes: o.bytes,
