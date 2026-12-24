@@ -127,6 +127,50 @@ test("joins Whisper's tokens into words with their times in the file, dropping n
   ]);
 });
 
+test("a sound tag of several words is dropped; a stray bracket takes nothing with it (#937)", () => {
+  const texts = (tokens: string[]) =>
+    timedWords(
+      tokens.map((word, i) => ({ word, startMs: i, endMs: i + 1, probability: 1 })),
+      0,
+    ).map((w) => w.word);
+  expect(texts([" [", "Music", " playing", "]", " Hello", " there", "."])).toEqual([
+    "Hello",
+    "there.",
+  ]);
+  expect(
+    texts([" So", " [", "Music", " playing", " in", " the", " background", "].", " Hi"]),
+  ).toEqual(["So", "Hi"]);
+  expect(
+    texts([" [", "Applause", " and", " music", "]", " [", "Audience", " laughs", "]"]),
+  ).toEqual([]);
+  expect(texts([" [", "Music", " playing", "]", "Hello"])).toEqual(["Hello"]);
+  expect(texts(["好", "[", "音乐", "播放", "]", "你好"])).toEqual(["好", "你好"]);
+  const talk = " one two three four five six seven eight nine".split(/(?= )/);
+  expect(texts([" [", "so", ...talk, "]"])).toHaveLength(10);
+  // A stray "[" doesn't reach for the end of the next tag.
+  const stray = texts([" [", "so", " one", " two", " [", "Music", "]", " hi"]);
+  expect(stray.join(" ").replace(/\W+/g, " ").trim()).toBe("so one two hi");
+  const figure = texts([
+    " See",
+    " [",
+    "the",
+    " figure",
+    " here",
+    " [",
+    "Loud",
+    " applause",
+    "]",
+    " ok",
+  ]);
+  expect(figure.join(" ").replace(/\W+/g, " ").trim()).toBe("See the figure here ok");
+});
+
+test("a line ends at a sentence mark in any script (#937)", () => {
+  const w = (word: string, startMs: number) => ({ word, startMs, endMs: startMs, probability: 1 });
+  for (const mark of ["।", "॥", "؟", "۔", "。", "！", "？", ".”"])
+    expect(timedLines([w(" a", 0), w(mark, 21_000), w(" b", 22_000)], 0)).toHaveLength(2);
+});
+
 test("words are placed by their DTW points and the silences, not Whisper's drifting times", () => {
   // The talk at 1:35 (#160), heard in a 30-second window: Whisper's times run
   // about 0.5 s early; DTW's points and silencedetect's pauses are measured.

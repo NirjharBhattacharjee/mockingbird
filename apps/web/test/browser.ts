@@ -272,7 +272,14 @@ export async function launch(): Promise<{
         await media(dark);
       },
       goto: async (to) => {
-        await send("Page.navigate", { url: to }, s);
+        for (let tries = 1; ; tries++) {
+          const { errorText } = await send<{ errorText?: string }>("Page.navigate", { url: to }, s);
+          if (!errorText) return;
+          // A CI machine's network can change mid-load (#1068). Any other error is the page's own.
+          if (errorText !== "net::ERR_NETWORK_CHANGED" || tries === 5)
+            throw new Error(`${to.replace(/[?#].*/, "")} didn't load: ${errorText}`);
+          await Bun.sleep(200);
+        }
       },
       close: async () => {
         await send("Target.closeTarget", { targetId }).catch(() => {});

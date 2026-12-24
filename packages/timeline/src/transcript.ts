@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import type { Gaps, Words } from "./cut-words.ts";
-import { wordsIn } from "./cut-words.ts";
+import { SENTENCE_END, wordsIn } from "./cut-words.ts";
 import { heard } from "./fixes.ts";
 import { step } from "./ops.ts";
 import { short, stamp, starts } from "./outline.ts";
@@ -25,7 +25,7 @@ export function transcript(p: Project, file: string, words: Words): string {
     for (const w of said) {
       if (!line.length) when = start + (Math.max(w.start, c.from) - c.from) / (c.speed ?? 1);
       line.push(w.word.trim());
-      if (/[.?!]["')\]]?$/.test(w.word) || line.length >= 25) {
+      if (SENTENCE_END.test(w.word) || line.length >= 25) {
         lines.push(`    [${stamp(when)}] ${line.join(" ")}`);
         line = [];
       }

@@ -42,13 +42,35 @@ const MARGIN = 0.2;
 /** A cut_words op's `margin` and `snap`, in seconds; SNAP and MARGIN unless it gives them. */
 type Reach = { margin: number; snap: number };
 
-/** A word for matching: no case, no punctuation, and ’ the same as ' ("I’m" is "i'm"). */
+/**
+ * A word for matching: no case, no punctuation, and ’ the same as ' ("I’m" is
+ * "i'm"). A script's own marks stay, since they tell words apart (Thai มา and
+ * ม้า, Hindi का and की). Marks any script can take, such as Arabic's optional
+ * vowels, go.
+ */
 const plain = (w: string) =>
   w
+    .normalize("NFC")
     .toLocaleLowerCase()
     .replace(/’/g, "'")
-    .replace(/[^\p{L}\p{N}']/gu, "");
-export const plainWords = (text: string) => text.split(/\s+/).map(plain).filter(Boolean);
+    .replace(/[^\p{L}\p{N}\p{M}']|\p{sc=Inherited}/gu, "");
+
+/** Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer, Burmese) and Chinese and Japanese punctuation. */
+export const SPACELESS =
+  /[\u3000-\u30ff\uff00-\uffef\p{sc=Han}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+/** A word that ends a sentence: its mark, Hindi, Bangla, Arabic, Urdu, Chinese and Japanese ones too, and a closing quote or bracket. */
+export const SENTENCE_END = /[.?!।॥؟۔。！？]["'”’»)\]」』]?$/;
+const EACH_SPACELESS = new RegExp(SPACELESS, "gu");
+
+/**
+ * `text` as words to match. A script without spaces is matched a character at
+ * a time, so a quote finds its words however the transcript split them.
+ */
+export const plainWords = (text: string) =>
+  text
+    .split(/\s+/)
+    .flatMap((w) => plain(w).replace(EACH_SPACELESS, " $& ").split(" "))
+    .filter(Boolean);
 
 /** Every word said in the cut, in order, with its clip. */
 export function spoken(p: Project, words: Words) {
