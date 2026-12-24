@@ -21,6 +21,7 @@
     "bench:grade": "bun bench/grade.ts",
     "eval:output": "bun evals/output.ts",
     "eval:blind": "bun evals/blind/index.ts",
+    "eval:shots": "bun evals/shots/index.ts",
     "kit": "bun build plugin/skills/motion-graphics/kit.ts --target=browser --outfile plugin/skills/motion-graphics/kit.js && bun build plugin/skills/motion-graphics/styles/index.ts --target=browser --outfile plugin/skills/motion-graphics/styles.js",
     "styles": "bun scripts/styles-index.ts && bun run kit",
     "build:web": "bun apps/web/build.ts",
