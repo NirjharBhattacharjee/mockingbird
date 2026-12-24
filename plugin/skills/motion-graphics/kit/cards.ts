@@ -4,7 +4,17 @@
 import type { atmosphere } from "./atmosphere.ts";
 import type { Core } from "./core.ts";
 import type { light } from "./light.ts";
-import { alpha, clamp, easeIn, expo, type Line, lerp, presence, spring } from "./math.ts";
+import {
+  alpha,
+  clamp,
+  direction,
+  easeIn,
+  expo,
+  type Line,
+  lerp,
+  presence,
+  spring,
+} from "./math.ts";
 import { beneath, picture } from "./page.ts";
 import type { type } from "./type.ts";
 
@@ -148,6 +158,7 @@ export function cards(
       leading: 1.25,
       stagger: 0.035,
       style: "blur",
+      way: direction(text),
     });
     if (by)
       kicker({
