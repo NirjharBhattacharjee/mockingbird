@@ -82,6 +82,53 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("a project's render (integ
     120_000,
   );
 
+  test("a text, an insert and an adjustment shorter than a frame are each on one frame (#1089)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-short-"));
+    try {
+      const make = (file: string, colour: string) =>
+        Bun.spawnSync([
+          ...["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i"],
+          ...[`color=${colour}:size=320x240:rate=30:duration=5`, "-pix_fmt", "yuv420p"],
+          join(dir, file),
+        ]);
+      make("grey.mp4", "0x606060");
+      make("white.mp4", "white");
+      const tool = (name: string) =>
+        mcpTools(
+          async () => ({}),
+          () => {},
+        ).find((t) => t.name === name) as { run: (a: Record<string, unknown>) => Promise<string> };
+      const project = join(dir, "edit.json");
+      const effects = [{ name: "color", exposure: 1 }];
+      await tool("edit").run({
+        project,
+        ops: [
+          { op: "add", type: "clip", path: "grey.mp4", from: 0, to: 4 },
+          { op: "add", type: "insert", path: "white.mp4", from: 1.001, to: 1.012 },
+          { op: "add", type: "adjust", effects, from: 2.001, to: 2.012 },
+          { op: "add", type: "text", text: "WWWWWWWW", from: 3.001, to: 3.012 },
+          { op: "set", look: { skipped: true } },
+        ],
+      });
+      await tool("render").run({ project, draft: true });
+      const [w, h] = [80, 60];
+      const all = Bun.spawnSync([
+        ...["ffmpeg", "-v", "error", "-i", join(dir, "edit-draft-1.mp4"), "-vf"],
+        ...[`scale=${w}:${h}:flags=area,format=gray`, "-f", "rawvideo", "-"],
+      ]).stdout;
+      expect(all.length / (w * h)).toBe(120);
+      const changed = Array.from({ length: 120 }, (_, n) => n).filter((n) => {
+        const frame = all.subarray(n * w * h, (n + 1) * w * h);
+        return frame.some((v, k) => Math.abs(v - (all[k] as number)) > 20);
+      });
+      // Without a Chrome a text can be drawn another way, or be a subtitle.
+      expect(changed.filter((n) => n !== 90)).toEqual([30, 60]);
+      if (findChrome()) expect(changed).toContain(90);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test("a project joins a wide clip and a silent tall one into its size, with what's on them", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mb-project-"));
     try {

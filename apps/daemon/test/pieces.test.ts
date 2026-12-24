@@ -5,9 +5,9 @@ import { place } from "../src/render/place.ts";
 
 const spans = (clips: { from: number; to: number; frames?: number }[]) =>
   clips.map((c) => [+c.from.toFixed(4), +c.to.toFixed(4), c.frames]);
-type Span = { from: number; to: number; hush?: number };
+type Span = { from: number; to: number; sound?: { from: number; to: number } };
 const at25 = { rate: 25, start: 0 };
-const cut = <C extends { from: number; to: number; hush?: number }>(clips: C[], grid = at25) =>
+const cut = <C extends Span>(clips: C[], grid = at25) =>
   inPieces(place(clips, Number(grid.rate.toFixed(3))), Number(grid.rate.toFixed(3)), () => grid);
 
 test("a long steady clip is cut half a frame before each 10 s, no piece under 5 s (#567)", () => {
@@ -19,9 +19,14 @@ test("a long steady clip is cut half a frame before each 10 s, no piece under 5 
   ]);
   // Trimming the start keeps the pieces after it, so the cache still has them.
   expect(spans(cut([{ from: 6, to: 34 }])).slice(1)).toEqual([[19.98, 34, 350]]);
-  // By a quarter of a frame too, their sound with them.
-  const last = (from: number) => ({ ...cut([{ from, to: 34 }]).at(-1), at: 0, heard: 0 });
-  expect({ ...last(3.03), frames: 0 }).toEqual({ ...last(3), frames: 0 });
+  // By any part of a frame too, their sound with them.
+  const last = (from: number) => ({
+    ...cut([{ from, to: 34 }]).at(-1),
+    at: 0,
+    heard: 0,
+    frames: 0,
+  });
+  for (const from of [3.001, 3.01, 3.02, 3.03, 3.039]) expect(last(from)).toEqual(last(3));
   // Too short to cut: it keeps the frames its pieces would have (#622).
   expect(spans(cut([{ from: 0, to: 12 }]))).toEqual([[0, 12, 300]]);
 });
@@ -40,7 +45,7 @@ test("each piece keeps the frames the whole clip has there, at 29.97 too", () =>
   for (const p of pieces.slice(1)) expect((p.from * ntsc.rate) % 1).toBeCloseTo(0.5, 6);
 });
 
-test("the last piece takes the frames left of the clip's, and the first makes up the sound (#837)", () => {
+test("the last piece takes the frames left of the clip's, and the sound starts with the picture (#837)", () => {
   // 30.008 s is 750 frames, from source frame 1.
   const pieces = cut<Span>([{ from: 0.004, to: 30.012 }]);
   expect(spans(pieces)).toEqual([
@@ -48,17 +53,14 @@ test("the last piece takes the frames left of the clip's, and the first makes up
     [9.98, 19.98, 250],
     [19.98, 30.012, 251],
   ]);
-  // 249 frames are 9.96 s, and its sound up to frame 249's time is 9.956 s: 4 ms of silence comes first.
-  // The ones after it have as much sound as picture, so nothing's added or lost in the middle of a word.
-  expect(pieces[0]?.hush).toBeCloseTo(0.004, 6);
-  expect(pieces[1]).not.toHaveProperty("hush");
-  expect(pieces[2]).not.toHaveProperty("hush");
-  // From just before a frame, its sound is longer than its picture: as much of its start is left out.
-  expect(cut<Span>([{ from: 0.036, to: 30 }])[0]?.hush).toBeCloseTo(-0.004, 6);
-  // From a frame, each cut is where one pass has it, and there's nothing to make up (#1091).
-  const on = cut<Span & { sound?: Span }>([{ from: 3, to: 30 }]);
-  expect(on[0]).not.toHaveProperty("hush");
-  expect(on.map((p) => p.sound?.from)).toEqual([3, 10, 20]);
+  // Each piece's sound starts on its first frame's own time, so it has as much sound as picture
+  // and nothing's added or lost in the middle of a word. Frame 1 is at 0.04 s.
+  const heard = (from: number) =>
+    cut<Span>([{ from, to: 30.012 }]).map((p) => Number(p.sound?.from.toFixed(6)));
+  expect(heard(0.004)).toEqual([0.04, 10, 20]);
+  expect(heard(0.036)).toEqual([0.04, 10, 20]);
+  // From a frame, the sound is where one pass has it (#1091).
+  expect(heard(3)).toEqual([3, 10, 20]);
 });
 
 test("a picture on a steady rate to the millisecond is on it; one with a frame missing or a tick off isn't (#622, #851)", () => {

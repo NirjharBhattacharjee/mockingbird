@@ -34,7 +34,7 @@ export type Area = { x: number; y: number; w: number; h: number };
  * `sdr`, the filters that bring an HDR source's picture to SDR, or label an
  * SDR clip BT.709 to match in an edit with HDR in it (#252).
  */
-/** `at`, `frames` and `heard`: its place in the finished video, see place (#837). `piece` and `hush`: see inPieces (#567). */
+/** `at`, `frames` and `heard`: its place in the finished video, see place (#837). `piece`: see inPieces (#567). */
 export type Shaped = Clip & {
   silent?: boolean;
   sdr?: string;
@@ -42,7 +42,6 @@ export type Shaped = Clip & {
   frames?: number;
   heard?: { from: number; to: number };
   piece?: boolean;
-  hush?: number;
 };
 
 /** Text drawn over a stretch of the finished video, its middle at `x` and `y` of the picture; `fontFile` is a library font's file (#396). */

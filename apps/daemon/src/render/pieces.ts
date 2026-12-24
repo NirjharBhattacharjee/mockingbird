@@ -35,8 +35,6 @@ type Cuttable = {
   piece?: boolean;
   /** Off a grid, when the frame on screen at its start begins; there but undefined on a piece, until it's read. */
   held?: number;
-  /** Seconds of silence before the first piece's sound, or, below 0, how much of its start is left out. */
-  hush?: number;
 };
 
 const steady = (c: Cuttable) =>
@@ -59,12 +57,12 @@ const up = (x: number) => Math.ceil(x - 1e-6);
  * half way between two frames, where it can't land on the wrong side of one,
  * and the last piece takes what the others leave of the clip's `frames`.
  *
- * The sound is cut on a frame's own time, where a clip that starts on a frame
- * has it in one pass (#1091): the frame the next piece starts with, or the one
- * before for a clip that starts just after a frame. So the cuts after the first
- * stay put when its start is trimmed by part of a frame. What that leaves, half
- * a frame at most, is made up at the clip's start and not in the middle of a
- * word (`hush`, #837).
+ * The sound is cut on the time of the frame the next piece starts with, where a
+ * clip that starts on a frame has it in one pass (#1091). So no cut moves when a
+ * clip's start is trimmed, by whole frames or part of one. A clip that starts
+ * between two frames has its sound from its first frame on, as it has its
+ * picture: what's left out is less than a frame, at its start and not in the
+ * middle of a word (#837).
  *
  * A source with a grid (`gridOf`) has to be at the output rate `fps`: at any
  * other rate a piece's frames are chosen from its own start, and they'd differ
@@ -106,9 +104,7 @@ export function inPieces<C extends Cuttable>(
     // Half a frame before its first frame, as at every cut: the input opens sooner, for the sound.
     let from = off ? c.from : Math.max(0, grid.start + (first - 0.5) / grid.rate);
     let start = first;
-    // How far from a frame's time to its cut's sound, in frames: see above. Off a grid it's the picture's cut.
-    const back = first - frame(c.from) > 0.5 + 1e-6 ? 1 : 0;
-    let heard = c.from;
+    let heard = off ? c.from : Math.max(c.from, grid.start + first / grid.rate);
     for (let k = Math.floor(c.from / every) + 1; k * every <= c.to - every / 2; k++) {
       // The frame that starts the next piece, and half a frame before it.
       const next = Math.round(frame(k * every));
@@ -117,12 +113,10 @@ export function inPieces<C extends Cuttable>(
         ? Number((grid.start + next / grid.rate).toFixed(6))
         : grid.start + (next - 0.5) / grid.rate;
       if (at - from < every / 2) continue;
-      const cut = off ? at : grid.start + (next - back) / grid.rate;
-      const hush = (next - start) / grid.rate - (cut - heard);
-      const head = !out.length && Math.abs(hush) > 1e-6 && { hush };
+      const cut = off ? at : grid.start + next / grid.rate;
       // Read a little past the cut, or it can end a sample short, and the silence there clicks (#1036).
       const sound = { from: heard, to: cut + SPARE };
-      out.push({ ...c, from, to: at, sound, ...piece(start, next), ...head, ...held(out.length) });
+      out.push({ ...c, from, to: at, sound, ...piece(start, next), ...held(out.length) });
       [from, start, heard] = [at, next, cut];
     }
     if (!out.length) return [c];

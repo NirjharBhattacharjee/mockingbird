@@ -27,7 +27,7 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   // A piece takes its sound's place from the frames of the half second before it, not from one.
   // At a file's start there are none, and `onClock` doesn't fill so short a gap as this would leave.
   const own =
-    clip.piece && heard.from - from > 0.1
+    clip.piece && heard.from - from > 0.02
       ? `${STEADIED},atrim=start=${num(heard.from - from)},`
       : "";
   const acut =

@@ -198,3 +198,89 @@ test("a layer that starts or ends on a cut does so on the cut's frame (#837)", (
   // Off a cut, it's the nearest frame.
   expect(on({ from: 3.01, to: 3.02 })).toEqual({ from: 3, to: 91 / 30 });
 });
+
+/** The clips with a J or L cut of up to 0.3 s at every other one. */
+const led = (clips: Shaped[]) => {
+  for (let i = 2; i < clips.length; i += 2) {
+    const [a, b] = [clips[i - 1] as Shaped, clips[i] as Shaped];
+    const by = (((i * 37) % 250) + 50) * (i % 4 ? 0.001 : -0.001);
+    a.sound = { from: a.sound?.from ?? a.from, to: a.to + by };
+    b.sound = { from: b.from + by, to: b.to };
+  }
+  return clips;
+};
+
+test("a J or L cut's sound stays within half a frame of its own picture (#1089)", () => {
+  for (const fps of RATES) {
+    for (let seed = 1; seed < 20; seed++) {
+      for (const c of place(led(random(120, seed, 1, 5)), fps)) {
+        const lead = c.sound ? (c.from - c.sound.from) * fps : 0;
+        expect(Math.abs(c.heard.from + lead - c.at)).toBeLessThanOrEqual(0.5 + 1e-5);
+      }
+    }
+  }
+});
+
+test("a layer too short to reach a frame is on one, and on its own clip's", () => {
+  const cut = place(
+    [
+      { from: 0, to: 2 },
+      { from: 5, to: 7 },
+    ],
+    30,
+  );
+  const on = (from: number, to: number) => {
+    const l = onClips(cut, 30).layer({ from, to });
+    return [Math.round(l.from * 30), Math.round(l.to * 30)];
+  };
+  expect(on(1.001, 1.012)).toEqual([30, 31]);
+  // Up to a cut and from it: the last frame before it, and the first after.
+  expect(on(1.99, 2)).toEqual([59, 60]);
+  expect(on(2, 2.01)).toEqual([60, 61]);
+  expect(on(3.99, 4)).toEqual([119, 120]);
+  // One from after the end isn't brought back into the picture.
+  expect(on(4.5, 4.51)).toEqual([135, 136]);
+});
+
+test("in a transition a caption is within a frame of its word, whichever clip says it (#1089)", () => {
+  for (const fps of RATES) {
+    for (let seed = 1; seed < 10; seed++) {
+      const clips = random(120, seed, 1, 5).map((c, i) => ({
+        ...c,
+        ...(i % 3 === 1 && { transition: { type: "fade", duration: 0.35 } }),
+      }));
+      const { starts } = timeline(clips);
+      const cut = place(clips, fps);
+      const on = onClips(cut, fps);
+      for (const [i, c] of cut.entries()) {
+        if (!c.transition) continue;
+        const t = Math.round(((starts[i] as number) + 0.17) * 1000) / 1000;
+        const [cue] = parseSrt(
+          on.captions(toSrt([{ start: t, end: t + 2, text: "so" }])) as string,
+        );
+        for (const k of [i - 1, i]) {
+          const said =
+            (cut[k] as (typeof cut)[number]).heard.from + (t - (starts[k] as number)) * fps;
+          expect(Math.abs(frameAt(cue?.start as number, fps) - said)).toBeLessThanOrEqual(
+            1 + 0.0015 * fps,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("a draft's proxy, whose times are counted from another start, has the same cuts", () => {
+  for (let seed = 1; seed < 200; seed++) {
+    // At twice the speed, each lasts half a millisecond more than a whole number of them.
+    const clips = random(120, seed, 2, 6).map(({ from, to }) => ({
+      ...{ from, to: from + (2 * Math.floor((to - from) * 500) + 1) / 1000, speed: 2 },
+    }));
+    const proxy = clips.map((c, i) => {
+      const by = Math.max(0, c.from - 0.001 - (((i * 7919) % 30) * Math.PI) / 3000);
+      return { ...c, from: c.from - by, to: c.to - by };
+    });
+    const at = (c: Shaped[]) => place(c, 29.97).map((p) => p.at);
+    expect(at(proxy)).toEqual(at(clips));
+  }
+});

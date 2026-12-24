@@ -126,7 +126,7 @@ export function renderGraph(
     const heard = (clip.heard.to - clip.heard.from) / fps;
     const a = clip.silent
       ? `aevalsrc=0:c=stereo:s=48000:d=${num(heard)}[a${i}]`
-      : `${soundOf(clip, i, ctx)}${fitted(heard, clip.hush)}[a${i}]`;
+      : `${soundOf(clip, i, ctx)}${fitted(heard)}[a${i}]`;
     return `${v};${a}`;
   });
   const inputs = clips.map((_, i) => (audio ? `[v${i}][a${i}]` : `[v${i}]`)).join("");

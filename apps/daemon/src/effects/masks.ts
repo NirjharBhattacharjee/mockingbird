@@ -49,13 +49,13 @@ export function maskSteps(m: Mask, ctx: Ctx, out: string, tag: string): string[]
       `[${tag}mb][${tag}ms]blend=all_mode=addition${out}`,
     ];
   }
-  const { width: W, height: H, fps, length, speed = 1 } = ctx;
+  const { width: W, height: H, fps, speed = 1 } = ctx;
   // The path is timed in the source; at a speed, output time t is source time t*speed.
   // Unrounded, as setpts has it: at 0.250049x a rounded speed puts the mask 44 px behind by 470 s.
   const at = speed === 1 ? "t" : `(t*${speed})`;
   const pw = even((m.w ?? 0.2) * W);
   const ph = even((m.h ?? 0.2) * H);
-  const d = f(Math.max(length, 1 / fps));
+  const d = lasting(ctx);
   // Drawn on one frame, which overlay holds.
   const round =
     m.shape === "ellipse"
@@ -81,8 +81,14 @@ function soft({ feather }: Mask, { width: W, height: H }: Ctx): string {
   return `,scale=${Math.ceil(W / k)}:${Math.ceil(H / k)}:flags=area,${blur},scale=${W}:${H}`;
 }
 
-const black = ({ width, height, fps, length }: Ctx) =>
-  `color=c=black:s=${width}x${height}:r=${fps}:d=${f(length)},format=gray`;
+/**
+ * How long a mask's source runs: half a frame short of the clip, which gives as many frames as the
+ * clip has. Its own length, rounded up, gave one more, and what followed the clip was a frame late.
+ */
+const lasting = ({ fps, length }: Ctx) => f(Math.max(length - 0.5 / fps, 0.5 / fps));
+
+const black = (ctx: Ctx) =>
+  `color=c=black:s=${ctx.width}x${ctx.height}:r=${ctx.fps}:d=${lasting(ctx)},format=gray`;
 
 /** Whether a rect or ellipse goes somewhere over the clip: an `end` that isn't its start. */
 const moves = (m: Mask) =>

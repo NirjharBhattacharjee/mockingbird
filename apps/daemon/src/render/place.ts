@@ -26,7 +26,8 @@ function stirred(n: number): number {
  * long as each other have none. The first clip always is one.
  */
 function fixed(clips: Shaped[]): number[] {
-  const lengths = clips.map((c) => Math.round(lengthOf(c) * 1000));
+  // A hair's leeway: on a draft's proxy a length of half a millisecond (speed 2) comes out a hair shorter.
+  const lengths = clips.map((c) => Math.round(lengthOf(c) * 1000 + 1e-6));
   const order = lengths.map(stirred);
   let end = 0;
   const ends = lengths.map((l) => (end += l));
@@ -91,8 +92,8 @@ function frames(clips: Shaped[], fps: number): (t: number) => number {
  * `clips` with their places. Each edge is on the frame `frames` gives its
  * time, rather than each clip's length being rounded, so a cut is at most a
  * frame from its time however many clips come before it (#837). A clip gets
- * one frame at least. A J or L cut's sound has its own edges, and without one
- * it has its picture's.
+ * one frame at least. A J or L cut's sound has its own edges, counted from its
+ * picture's so the two stay in step, and without one it has its picture's.
  */
 export function place<C extends Shaped>(clips: C[], fps: number): (C & Placed)[] {
   const { starts } = timeline(clips);
@@ -107,8 +108,8 @@ export function place<C extends Shaped>(clips: C[], fps: number): (C & Placed)[]
     const speed = c.speed ?? 1;
     const lead = c.sound ? (c.from - c.sound.from) / speed : 0;
     const tail = c.sound ? (c.sound.to - c.to) / speed : 0;
-    const from = before && lead ? frame(start - lead) : at;
-    const to = tail ? frame(start + lengthOf(c) + tail) : until;
+    const from = before ? at - frameAt(lead, fps) : at;
+    const to = until + frameAt(tail, fps);
     // Where nothing overlaps, one sound ends where the next starts.
     if (before && !c.transition) before.heard.to = Math.max(from, before.heard.from + 1);
     const first = before && !c.transition ? before.heard.to : from;
@@ -169,15 +170,26 @@ export function onClips(clips: (Shaped & Placed)[], fps: number, done = false) {
     );
     const s = spans[i] as (typeof spans)[number];
     // To the millisecond too, or the same word would round another way after a cut was moved.
-    const on = s.at + frameAt(Math.round((t - s.from) * 1000) / 1000, fps);
+    const inside = (c: typeof s) => c.at + (Math.round((t - c.from) * 1000) / 1000) * fps;
+    // In a transition it can be on either clip, so half way between where the two have it.
+    const before = spans[i - 1];
+    const both = before && t < before.to - 1e-3;
+    const on = Math.round((both ? (inside(before) + inside(s)) / 2 : inside(s)) + 1e-6);
     return Math.min(on, spans[i + 1]?.at ?? on);
   };
-  const on = (t: number, spans: typeof seen) => (done ? t : frame(t, spans) / fps);
+  const on = (t: number, spans: typeof seen) => frame(t, spans) / fps;
   return {
-    layer: <T extends { from: number; to: number }>(l: T): T => ({
-      ...l,
-      ...{ from: on(l.from, seen), to: on(l.to, seen) },
-    }),
+    /** One too short to reach a frame is on one all the same, and on its own clip's. */
+    layer: <T extends { from: number; to: number }>(l: T): T => {
+      if (done) return l;
+      let [from, to] = [frame(l.from, seen), frame(l.to, seen)];
+      if (from >= to && l.from < l.to) {
+        const under = seen.findLast((c) => c.from <= l.from + 1e-3);
+        if (under && l.from < under.to) from = Math.min(from, under.end - 1);
+        to = from + 1;
+      }
+      return { ...l, from: from / fps, to: to / fps };
+    },
     captions: (srt: string | undefined) =>
       done || !srt?.trim()
         ? srt
