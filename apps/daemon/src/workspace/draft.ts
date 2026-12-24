@@ -4,8 +4,9 @@ import { dirname, join } from "node:path";
 import type { ToolServer } from "@mockingbird/agents";
 import type { Workspace } from "@mockingbird/store";
 import { load } from "@mockingbird/timeline";
-import type { Rendering, ServerMessage } from "@mockingbird/wire";
+import { goneSaid, type Rendering, type ServerMessage } from "@mockingbird/wire";
 import { callTool, ENDED } from "./engine.ts";
+import { goneFrom } from "./gone.ts";
 import { NO_FFMPEG } from "./refuse.ts";
 import { older, publish, remove, renders } from "./renders.ts";
 
@@ -77,23 +78,53 @@ export const engineDraft: StartDraft = ({ engine, dir, file, full, progress }) =
   };
 };
 
-/** Why a draft failed, for the user: the engine's own words are written for an agent. */
-function why(error: unknown, full?: boolean): string {
+/** The files the project in `file` uses that are gone; none when it can't be read, which is said elsewhere. */
+function goneIn(file: string): string[] {
+  try {
+    return goneFrom(load(file).project, file);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Why a draft of the project in `file` failed, for the user: the engine's own words are written
+ * for an agent. `gone` when it's that a file it uses can't be found.
+ */
+function why(error: unknown, file: string, full?: boolean): { error: string; gone?: true } {
   const message = error instanceof Error ? error.message : String(error);
   const said = (s: string) => (full ? s.replace(/the preview/gi, "The full video") : s);
-  if (message === ENDED) return said(DIED);
+  if (message === ENDED) return { error: said(DIED) };
   if (/hasn't approved a look/.test(message)) {
-    return `This video has titles or graphics, and their look needs your yes first. Ask the agent to show you the look in the conversation, say yes there, then make the ${full ? "video" : "preview"} again.`;
+    return {
+      error: `This video has titles or graphics, and their look needs your yes first. Ask the agent to show you the look in the conversation, say yes there, then make the ${full ? "video" : "preview"} again.`,
+    };
   }
   if (/has no clips yet/.test(message)) {
-    return `This video has no clips yet, so there's nothing to ${full ? "render" : "preview"}.`;
+    return {
+      error: `This video has no clips yet, so there's nothing to ${full ? "render" : "preview"}.`,
+    };
   }
   // Bun's words for a program that isn't there.
-  if (/^Executable not found in \$PATH: "ff(mpeg|probe)"/.test(message)) return NO_FFMPEG;
+  if (/^Executable not found in \$PATH: "ff(mpeg|probe)"/.test(message))
+    return { error: NO_FFMPEG };
   console.error(`mockingbird: a draft failed: ${message}`);
-  return said(
-    "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.",
-  );
+  // The disk is asked, not the message, which names one file at most, and by its path (#909).
+  const gone = goneIn(file);
+  if (gone.length) {
+    const [it, was] = gone.length > 1 ? ["them", "they were"] : ["it", "it was"];
+    return {
+      error: said(
+        `The preview couldn't be made. ${goneSaid(gone)} Put ${it} back where ${was}, then try again.`,
+      ),
+      gone: true,
+    };
+  }
+  return {
+    error: said(
+      "The preview couldn't be made. Ask the agent to render the video, and it can say what went wrong.",
+    ),
+  };
 }
 
 /** The least time between two messages saying how far along a draft is, in ms. */
@@ -158,7 +189,7 @@ export function drafts(
       return;
     }
     const whole = full && { full: true as const };
-    const say = (m: { fraction?: number; done?: true; error?: string }) =>
+    const say = (m: { fraction?: number; done?: true; error?: string; gone?: true }) =>
       ctx.publish(thread, {
         ...{ type: "render", thread, video: video.name, ...whole },
         ...(mine.queued && !m.done && { queued: true }),
@@ -199,7 +230,7 @@ export function drafts(
         // works there: its own preview may be on its way. Opening the thread clears them later.
         if (!failed && !ctx.running(thread)) remove(dir, older(renders(dir)));
         if (!failed && full) publish(dir, full.project, ctx.projectDir, ctx.tell, ctx.ws);
-        say({ done: true, ...(failed && { error: why(failed.error, !!full) }) });
+        say({ done: true, ...(failed && why(failed.error, video.file, !!full)) });
         next(thread);
       });
   }

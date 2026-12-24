@@ -2,7 +2,7 @@ import type { Rendering, ThreadVideo } from "@mockingbird/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { remember } from "./seen";
 import type { Transport } from "./transport";
-import { AGAIN_MS, refreshes, wait } from "./video";
+import { AGAIN_MS, goneOn, refreshes, wait } from "./video";
 
 export type VideoState = {
   video?: ThreadVideo;
@@ -19,6 +19,8 @@ export type VideoState = {
   stale?: boolean;
   /** Why the last draft failed, until another starts. */
   failed?: string;
+  /** The video that draft was of, when it failed for a file that can't be found: over once they're all back (#909). */
+  lost?: string;
   /** Fetches again at once, after a change the page made. */
   reload: () => void;
   /** Lists the next older versions too (#568), until the thread changes. */
@@ -27,6 +29,10 @@ export type VideoState = {
 
 /** Each thread's video as it was last fetched, shown at once when it's opened again (#570). */
 const seen = new Map<string, ThreadVideo>();
+
+/** Whether every file of the video `name` is there again. */
+const found = (video: ThreadVideo, name?: string) =>
+  !!name && !video.timelines.some((tl) => tl.name === name && goneOn(tl).length > 0);
 
 /** How many more versions each `older` lists: the server's own first page. */
 const PAGE = 30;
@@ -82,7 +88,8 @@ export function useVideo(
           thread,
           video,
           rendering: heard === before || now.thread !== thread ? video.rendering : now.rendering,
-          failed: now.thread === thread ? now.failed : undefined,
+          ...(now.thread === thread &&
+            !found(video, now.lost) && { failed: now.failed, lost: now.lost }),
         }));
       } catch (e) {
         if (!current()) return;
@@ -129,12 +136,17 @@ export function useVideo(
         thread,
         rendering,
         failed: m.error,
+        lost: m.gone && m.video,
       }));
       if (m.fraction === undefined) soon.current();
     });
+    // Back from the Finder or another app: a file may have been moved, deleted or put back (#909).
+    const back = () => soon.current();
+    window.addEventListener("focus", back);
     return () => {
       alive = false;
       clearTimeout(timer);
+      window.removeEventListener("focus", back);
       off();
     };
   }, [t, thread, project]);

@@ -6,6 +6,7 @@ import type { WorkspaceThread } from "@mockingbird/store";
 import { CAPTIONS_Y, lengthOf, type Project, starts } from "@mockingbird/timeline";
 import type { Timeline } from "@mockingbird/wire";
 import { probe } from "../inspect/probe.ts";
+import { goneName, share } from "./gone.ts";
 import { gradeOf } from "./grade.ts";
 import { captioned } from "./words.ts";
 
@@ -28,10 +29,6 @@ export function signedStill(thread: string, file: string, k: string): boolean {
   const got = Buffer.from(k);
   return got.length === want.length && timingSafeEqual(got, want);
 }
-
-/** A network share (`\\server\share` on Windows), never looked at: that would be a call out. */
-const share = (full: string) =>
-  process.platform === "win32" && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(full);
 
 /** What a probe of a file found, with its size and time changed then: one probe per file version, the last kept. */
 type Seen = { video: boolean; fps: number; size: string; seconds: number };
@@ -113,6 +110,10 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
   const base = dirname(file);
   // Texts, inserts and sounds tied to a clip are timed from that clip's start.
   const origin = (clip?: string) => (clip === undefined ? 0 : (at.get(clip) ?? 0));
+  const lost = (path?: string) => {
+    const missing = path && goneName(base, path);
+    return missing ? { missing } : {};
+  };
   return {
     name,
     length,
@@ -124,6 +125,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         length: lengthOf(c),
         label: basename(c.path, extname(c.path)),
         still: stillOf(t, base, c.path, c.from),
+        ...lost(c.path),
         from: c.from,
         to: c.to,
         ...(c.speed !== undefined && c.speed !== 1 && { speed: c.speed }),
@@ -156,6 +158,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
       origin: origin(x.clip),
       // A page is drawn by the motion tool, not read by ffmpeg.
       still: /\.html?$/i.test(x.path) ? undefined : stillOf(t, base, x.path, 0),
+      ...lost(x.path),
       // Where it sits in the picture, without the points a box that follows something has.
       ...(x.box && { box: { x: x.box.x, y: x.box.y, w: x.box.w, h: x.box.h } }),
       ...(x.box?.path && { follows: true as const }),
@@ -168,6 +171,7 @@ export function timeline(t: WorkspaceThread, name: string, file: string, p: Proj
         // To the video's end until withRate reads the file's length (#721).
         length: s.generator?.length ?? Math.max(0, length - start),
         label: s.path ? basename(s.path) : "music",
+        ...lost(s.path),
         from: s.at,
         origin: origin(s.clip),
       };

@@ -50,7 +50,7 @@ export type * from "./agents.ts";
 export type * from "./captions.ts";
 export type * from "./library.ts";
 export { kindOf } from "./library.ts";
-export { folderName } from "./names.ts";
+export { folderName, goneSaid } from "./names.ts";
 export type * from "./video.ts";
 export type { Answer, Effort };
 
@@ -195,7 +195,8 @@ export type ServerMessage =
    * A draft, or the `full` video, rendered for the page (#384). The first message has no
    * `fraction`, the ones after say how far along it is from 0 to 1, and the last has `done`,
    * with `error` (a sentence for the user) when it failed. A change by hand starts a draft,
-   * restarting one on its way. On a message without `fraction` the page asks for the video again.
+   * restarting one on its way. `gone` when the error is that a file the video uses can't be found
+   * (#909), which is over once they're back. On a message without `fraction` the page asks for the video again.
    */
   | {
       type: "render";
@@ -206,6 +207,7 @@ export type ServerMessage =
       queued?: true;
       done?: true;
       error?: string;
+      gone?: true;
     }
   /** A project's library has a file it didn't have (#392): a page showing it asks for it again. */
   | { type: "library"; project: string };

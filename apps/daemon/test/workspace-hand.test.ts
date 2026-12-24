@@ -5,7 +5,7 @@ import { type Script, scripted } from "@mockingbird/agents";
 import { load } from "@mockingbird/timeline";
 import type { State } from "@mockingbird/wire";
 import { MAX_OPS } from "../src/workspace/hand.ts";
-import { CLIP, cleanup, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
+import { CLIP, cleanup, FIRST, NOT_PLAIN, setup, until } from "./workspace-setup.ts";
 
 // Each test starts a workspace, its server and git, which on a busy Mac can take over Bun's 5 s (#1119).
 setDefaultTimeout(30_000);
@@ -330,7 +330,9 @@ test("a change by hand and a draft wait for the agent, and need the token", asyn
 });
 
 test("a draft says it started, how far along it is, and that it's done", async () => {
-  const { thread, dir, file, draft, video, renders, engine } = await setup();
+  const { thread, dir, file, draft, video, renders, engine } = await setup({
+    first: FIRST.slice(0, 2),
+  });
   expect((await draft("Other")).json).toEqual({
     error: "That video isn't in this thread. Reload the page.",
   });

@@ -382,7 +382,7 @@ test("renders are served whole or in part, and nothing else is", async () => {
     get(`/api/threads/${thread}/still?file=${encodeURIComponent(file)}&t=0`);
   expect((await still("../Film/footage/a.mp4")).status).toBe(400);
   expect((await still(join(dir, "footage", "a.mp4"))).status).toBe(400);
-  expect((await still("footage/none.mp4")).status).toBe(400);
+  expect((await still("footage/none.mp4")).status).toBe(410); // gone, which the page says (#909)
   // A link in the thread's folder to a file outside it and its project isn't followed.
   const elsewhere = join(temp(), "private.mp4");
   writeFileSync(elsewhere, "someone else's");

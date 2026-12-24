@@ -1,0 +1,117 @@
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { goneSaid, type ThreadVideo } from "@mockingbird/wire";
+import { FOLDER_GONE } from "../src/workspace/projects.ts";
+import { NO_FFMPEG } from "../src/workspace/refuse.ts";
+import { cleanup, FIRST, setup, until } from "./workspace-setup.ts";
+
+/** A file a video uses, its project's folder or ffmpeg, gone: each is named (#909, #950). */
+
+setDefaultTimeout(20_000);
+afterEach(cleanup);
+
+/** The project's folder, with the picture and the sound `FIRST` uses in it. */
+async function start(first?: unknown[]) {
+  const s = await setup({ first });
+  const footage = realpathSync.native(join(s.dir, "footage"));
+  const project = dirname(footage);
+  mkdirSync(join(project, "assets"), { recursive: true });
+  const get = (path: string) =>
+    fetch(s.base + path, { headers: { authorization: `Bearer ${s.r.token}` } });
+  /** Asks for a preview and lets it fail with `error`: the last message about it. */
+  const fails = async (error: string) => {
+    const n = s.engine.asked.length;
+    const said = s.renders().length;
+    expect((await s.draft()).json).toEqual({});
+    await until(() => s.engine.asked.length > n);
+    s.engine.asked.at(-1)?.fail(new Error(error));
+    await until(() =>
+      s
+        .renders()
+        .slice(said)
+        .some((m) => m.done),
+    );
+    const { error: words, gone } = s.renders().at(-1) ?? {};
+    return { words, gone };
+  };
+  return { ...s, footage, project, get, fails };
+}
+
+const bars = (v: ThreadVideo) =>
+  v.timelines.flatMap((t) => [...t.clips, ...t.inserts, ...t.sound].map((b) => b.missing));
+
+const CLIP = { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 4 };
+
+test("a clip's file that's gone is named on the timeline, in Render and by its still, until it's back", async () => {
+  const s = await start([CLIP, { ...CLIP, from: 5, to: 8 }]);
+  expect(bars(await s.video())).toEqual([undefined, undefined]);
+  const still = (await s.video()).timelines[0]?.clips[0]?.still ?? "";
+  expect(still).not.toBe("");
+
+  const file = join(s.footage, "a.mp4");
+  renameSync(file, `${file}.away`);
+  const [clip] = (await s.video()).timelines[0]?.clips ?? [];
+  expect([clip?.missing, clip?.still]).toEqual(["a.mp4", undefined]);
+  // Two clips of one file: it's named once, never by its path.
+  const said = "ffprobe couldn't read /x/a.mp4: No such file or directory";
+  expect(await s.fails(said)).toEqual({
+    words:
+      "The preview couldn't be made. a.mp4 can't be found. Put it back where it was, then try again.",
+    gone: true,
+  });
+  const res = await s.get(still);
+  expect([res.status, await res.json()]).toEqual([410, { error: "a.mp4 can't be found." }]);
+
+  renameSync(`${file}.away`, file);
+  expect(bars(await s.video())).toEqual([undefined, undefined]);
+  // There but damaged: not said to be gone.
+  const damaged = await s.fails("ffprobe couldn't read /x/a.mp4: moov atom not found");
+  expect(damaged.words).toStartWith("The preview couldn't be made. Ask the agent");
+  expect(damaged.gone).toBeUndefined();
+});
+
+test("a picture and a sound that are gone are named too, and several files stay one short line", async () => {
+  const s = await start(FIRST);
+  expect(bars(await s.video())).toEqual([undefined, undefined, "pic.png", "pop.wav"]);
+  rmSync(join(s.footage, "a.mp4"));
+  expect((await s.fails("anything")).words).toBe(
+    "The preview couldn't be made. a.mp4, pic.png and 1 more file can't be found. Put them back where they were, then try again.",
+  );
+  expect(goneSaid(["a", "b", "a"])).toBe("a and b can't be found.");
+  expect(goneSaid(["a", "b", "c", "d"])).toBe("a, b and 2 more files can't be found.");
+});
+
+test("a moved project folder is said as that: no empty history, and no render that fails", async () => {
+  const s = await start([CLIP]);
+  const still = (await s.video()).timelines[0]?.clips[0]?.still ?? "";
+  expect((await s.video()).away).toBeUndefined();
+  renameSync(s.project, `${s.project} moved`);
+  expect((await s.video()).away).toBe(true);
+  const render = await s.draft();
+  expect([render.status, render.json.error]).toEqual([409, FOLDER_GONE]);
+  expect(s.engine.asked).toHaveLength(0);
+  const res = await s.get(still);
+  expect([res.status, await res.json()]).toEqual([410, { error: FOLDER_GONE }]);
+  renameSync(`${s.project} moved`, s.project);
+  expect((await s.video()).away).toBeUndefined();
+});
+
+test("a missing ffmpeg or ffprobe is named by Render and by a still, with how to get it (#950)", async () => {
+  const s = await start([CLIP]);
+  for (const program of ["ffmpeg", "ffprobe"]) {
+    const said = await s.fails(`Executable not found in $PATH: "${program}"`);
+    expect(said).toEqual({ words: NO_FFMPEG, gone: undefined });
+  }
+  expect(NO_FFMPEG).toContain("`mockingbird setup`");
+  writeFileSync(join(s.footage, "a.mp4"), "another take");
+  const still = (await s.video()).timelines[0]?.clips[0]?.still ?? "";
+  const path = process.env.PATH;
+  process.env.PATH = "";
+  try {
+    const res = await s.get(still);
+    expect([res.status, await res.json()]).toEqual([501, { error: NO_FFMPEG }]);
+  } finally {
+    process.env.PATH = path;
+  }
+});

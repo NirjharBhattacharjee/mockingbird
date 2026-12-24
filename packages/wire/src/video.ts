@@ -150,6 +150,8 @@ export type Bar = {
   length: number;
   label: string;
   still?: string;
+  /** The name of its file when that can't be found (#909). It has no `still` then. */
+  missing?: string;
   from?: number;
   to?: number;
   speed?: number;

@@ -1,11 +1,12 @@
-import type {
-  Bar,
-  Changed,
-  Item,
-  Output,
-  ThreadVideo,
-  Timeline,
-  VersionInfo,
+import {
+  type Bar,
+  type Changed,
+  goneSaid,
+  type Item,
+  type Output,
+  type ThreadVideo,
+  type Timeline,
+  type VersionInfo,
 } from "@mockingbird/wire";
 
 /** The pure parts of the video panel, kept apart so they're tested without a browser. */
@@ -130,6 +131,16 @@ export const damagedSaid = (name: string, several: boolean, newer = false) =>
 /** What the page says of a project whose folder can't be found (#950). */
 export const AWAY =
   "This project's folder can't be found. Its versions and footage are in it, so they show again once it's found. Until then, new edits aren't saved as versions.";
+
+/** The names of the files on a timeline that can't be found (#909). */
+export const goneOn = (tl: Timeline) =>
+  [...tl.clips, ...tl.inserts, ...tl.sound].flatMap((b) => b.missing ?? []);
+
+/** What the timeline says of the files on it that can't be found, however many bars use them (#909). */
+export function missingSaid(names: string[]): string {
+  const many = new Set(names).size > 1;
+  return `${goneSaid(names)} ${many ? "They" : "It"} may have been moved, renamed or deleted. Put ${many ? "them back where they were" : "it back where it was"} to use ${many ? "them" : "it"} again.`;
+}
 
 /** What the versions say when the thread holds changes no version has (#428, #415). */
 export const UNSAVED =

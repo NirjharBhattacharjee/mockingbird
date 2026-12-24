@@ -12,3 +12,11 @@ export const folderName = (name: string) =>
     .replace(REFUSED, " ")
     .replace(/\s+/g, " ")
     .replace(/^[.\s]+|[.\s]+$/g, "");
+
+/** Which files can't be found (#909), by name: one or two named, any more counted, so it stays one short line. */
+export function goneSaid(names: string[]): string {
+  const [a, b, ...more] = new Set(names);
+  const files = more.length === 1 ? "1 more file" : `${more.length} more files`;
+  const all = more.length ? `${a}, ${b} and ${files}` : b ? `${a} and ${b}` : a;
+  return `${all} can't be found.`;
+}

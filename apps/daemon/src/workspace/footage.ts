@@ -1,10 +1,12 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, sep } from "node:path";
+import { basename, isAbsolute, join, sep } from "node:path";
 import type { Workspace, WorkspaceThread } from "@mockingbird/store";
+import { goneSaid } from "@mockingbird/wire";
+import { FOLDER_GONE } from "./projects.ts";
 import { Refuse } from "./refuse.ts";
 import { signedStill } from "./timeline-view.ts";
 
-/** The files the still, source and output routes may read for a thread. */
+/** The files the still, source and output routes may read for a thread, and what's said when one is gone. */
 
 /** `file` from the thread's folder, refused when it could name anything outside it. */
 export function within(dir: string, file: string | null): string {
@@ -39,7 +41,12 @@ export function footage(ws: Workspace, t: WorkspaceThread, url: URL): string {
     }
     if (!statSync(real).isFile()) throw new Error();
     return real;
-  } catch {
-    throw new Refuse(400, "That file isn't part of this thread's video.");
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      throw new Refuse(400, "That file isn't part of this thread's video.");
+    }
+    // Its own status, so the page says it's gone and not that it has no picture (#909).
+    throw new Refuse(410, away(ws, t) ? FOLDER_GONE : goneSaid([basename(path)]));
   }
 }

@@ -127,10 +127,15 @@ export const stills = {
 /**
  * Whether a failed still means the clip has no picture to take one from (an
  * audio file, an empty or missing one, not a video): the engine's 404 for no
- * frame and its 400 for a file that isn't there. Any other failure may pass.
+ * frame, its 400 for a file it won't read, and its 410 for one that's gone.
+ * Any other failure may pass.
  */
-export const noPicture = (e: unknown) =>
-  [400, 404].includes((e as { status?: number } | undefined)?.status ?? 0);
+export const noPicture = (e: unknown) => [400, 404, 410].includes(statusOf(e));
+
+/** Whether it failed because the clip's file can't be found, which the engine names (#909). */
+export const isGone = (e: unknown) => statusOf(e) === 410;
+
+const statusOf = (e: unknown) => (e as { status?: number } | undefined)?.status ?? 0;
 
 const WHEELS = ["lift", "gamma", "gain", "offset"] as const;
 export type WheelName = (typeof WHEELS)[number];
