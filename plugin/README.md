@@ -93,18 +93,22 @@ so Claude doesn't see every tool twice.
 
 ## Privacy
 
-Your video is cut and rendered on your computer and never uploaded. Claude reads
-the transcript and the stills it looks at, which go to Anthropic like anything
-else you show Claude. See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
+Your video is cut and rendered on your computer and never uploaded. Your agent
+reads the transcript and the stills it looks at, and they go to that agent's
+provider (Anthropic, for Claude) like anything else you show it. Don't use this
+on footage you wouldn't show your agent. See
+[SECURITY_PRIVACY.md](../docs/SECURITY_PRIVACY.md).
+
+## Plugin or engine
+
+Anything another editor could reuse, such as a new render option or faster
+transcription, goes in the engine. Anything that's an editing opinion goes in
+the plugin. The plugin depends on neither Remotion nor HyperFrames.
 
 ## Docs
 
-- [ARCHITECTURE.md](./docs/ARCHITECTURE.md): how the plugin and mockingbird
-  split the work.
 - [RESEARCH.md](./docs/RESEARCH.md): what the research says about hooks,
   cutting, captions and long-form attention, and how strong each piece is.
-- [REVERSE-ENGINEERING.md](./docs/REVERSE-ENGINEERING.md): the numbers taken
-  from Remotion's TikTok template and auto-editor.
 - [STYLE-STUDY.md](./docs/STYLE-STUDY.md): twenty professional edits
   watched frame by frame and measured, and what the motion kit takes from
   them.
