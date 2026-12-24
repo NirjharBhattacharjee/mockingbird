@@ -13,7 +13,7 @@ import type { Clip } from "../src/render/types.ts";
  * Frame for frame, a clip of a phone's video is what was on screen at each
  * moment of it (#851). The source is HEVC with B-frames on a 600 timescale,
  * each frame up to 4 ms either side of its place, and draws its own number
- * in eight stripes.
+ * in sixteen stripes.
  */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
   "a phone's jittered video (integration)",
@@ -35,8 +35,8 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       rmSync(dir, { recursive: true, force: true });
     });
 
-    /** Each frame's number, in eight stripes. */
-    const STRIPES = "255*mod(floor(N/pow(2,floor(X*8/W))),2)";
+    /** Each frame's number, in sixteen stripes. */
+    const STRIPES = "255*mod(floor(N/pow(2,floor(X*16/W))),2)";
     /** 8 s at 30 a second, `size` (over 1080 lines is proxied in a draft), with a tone. */
     const phone = (size: string) => {
       const file = join(dir, `phone-${size}.mov`);
@@ -66,11 +66,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     /** Each frame's number, read from its stripes. */
     const numbers = (file: string) => {
       const raw = ffmpeg(
-        ...["-i", file, "-vf", "scale=8:1:flags=area,format=gray", "-fps_mode", "passthrough"],
+        ...["-i", file, "-vf", "scale=16:1:flags=area,format=gray", "-fps_mode", "passthrough"],
         ...["-f", "rawvideo", "-"],
       );
-      return Array.from({ length: raw.length / 8 }, (_, i) =>
-        [...raw.subarray(i * 8, i * 8 + 8)].reduce((n, v, b) => n | (v > 128 ? 1 << b : 0), 0),
+      return Array.from({ length: raw.length / 16 }, (_, i) =>
+        [...raw.subarray(i * 16, i * 16 + 16)].reduce((n, v, b) => n | (v > 128 ? 1 << b : 0), 0),
       );
     };
     /** Each frame's time in `file`. */
@@ -83,11 +83,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
     };
 
     /** How many of `out`'s frames aren't the source's on screen at their time, of how many. */
-    const wrong = (file: string, clips: Clip[], out: string) => {
+    const wrong = (file: string, clips: Clip[], out: string, fps = 30) => {
       const [at, shown] = [frameTimes(file), numbers(file)];
       const onScreen = (t: number) => shown[at.findLastIndex((s) => s <= t + ON_TIME)];
-      const want = place(clips, 30).flatMap((c) =>
-        Array.from({ length: c.frames }, (_, k) => onScreen(c.from + (k * (c.speed ?? 1)) / 30)),
+      const want = place(clips, fps).flatMap((c) =>
+        Array.from({ length: c.frames }, (_, k) => onScreen(c.from + (k * (c.speed ?? 1)) / fps)),
       );
       const got = numbers(out);
       expect(got).toHaveLength(want.length);
@@ -173,6 +173,64 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         await render(file, clips, { fps: 30, out });
         expect(wrong(file, clips, out)).toBe(0);
       }, 60_000);
+    }
+
+    // 32 s of numbered frames, each at `at` seconds, with a tone from 0 s.
+    const tick = "lt(mod(N*7919,5),2)/600";
+    for (const [name, ext, rate, at] of [
+      ["a tick off 30", "mov", 30, `N/30+${tick}`],
+      ["a tick off 29.97", "mp4", 29.97, `N*1001/30000+${tick}`],
+      ["a tick off 59.94", "mov", 59.94, `N*1001/60000+${tick}`],
+      ["24 a second, then 30", "mp4", 30, "if(lt(N,360),N/24,15+(N-360)/30)"],
+      ["24 a second, then 30, as Matroska", "mkv", 24, "if(lt(N,360),N/24,15+(N-360)/30)"],
+      ["one frame missing where a piece starts", "mp4", 30, "(N+gte(N,402))/30"],
+      ["nothing for 12 s, over a whole piece", "mkv", 30, "N/30+12*gte(N,250)"],
+      ["a picture that starts late", "mov", 30, `0.3+N/30+${tick}`],
+    ] as const) {
+      test(`in pieces, every frame is the one on screen: ${name} (.${ext}, #1036)`, async () => {
+        const file = join(dir, `pieces.${ext}`);
+        const n = Math.ceil(32 * Math.max(rate, 30));
+        const pic = `color=black:s=160x120:r=${rate}:d=45,geq=lum='${STRIPES}':cb=128:cr=128`;
+        ffmpeg(
+          ...["-f", "lavfi", "-i", pic, "-f", "lavfi", "-i", "sine=d=32:sample_rate=48000"],
+          ...["-vf", `settb=1/90000,setpts='round((${at})*90000)'`, "-frames:v", String(n)],
+          ...["-fps_mode", "passthrough", "-enc_time_base", "1/90000"],
+          ...(ext === "mkv" ? [] : ["-video_track_timescale", "90000"]),
+          ...["-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-pix_fmt", "yuv420p"],
+          ...["-c:a", "aac", "-y", file],
+        );
+        expect((await probe(file)).grid).toBeUndefined();
+        const draft = (to: number, out: string, cache = true) => {
+          rmSync(out, { force: true });
+          return render(file, [{ from: 0.417, to }], { cache, draft: true, fps: rate, out });
+        };
+        const [out, whole] = [join(dir, `pieces-${ext}.mp4`), join(dir, `whole-${ext}.mp4`)];
+        expect(await draft(31.3, out)).toContain("0 of 3 segments reused");
+        expect(wrong(file, [{ from: 0.417, to: 31.3 }], out, rate)).toBe(0);
+        await draft(31.3, whole, false);
+        expect(numbers(out)).toEqual(numbers(whole));
+        // The tone carries on through the joins: a sample of silence in it clicks. Matroska times
+        // its sound to the millisecond, so its pieces can meet a fraction of one off.
+        if (ext !== "mkv") {
+          const af = "highpass=f=2000,highpass=f=2000,atrim=1:30,astats";
+          const said = Bun.spawnSync([
+            "ffmpeg",
+            "-nostdin",
+            "-i",
+            out,
+            "-af",
+            af,
+            "-f",
+            "null",
+            "-",
+          ]);
+          const peak = /Peak level dB: (\S+)/.exec(said.stderr.toString())?.[1];
+          expect(Number(peak)).toBeLessThan(-35);
+        }
+        // A trim of the end draws only the last piece again.
+        expect(await draft(30.3, out)).toContain("2 of 3 segments reused");
+        expect(wrong(file, [{ from: 0.417, to: 30.3 }], out, rate)).toBe(0);
+      }, 120_000);
     }
 
     test("the frame on screen at a time is found past B-frames", async () => {

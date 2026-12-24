@@ -12,6 +12,9 @@ import type { Grid } from "../inspect/probe.ts";
 /** How long a piece runs, in seconds of the source. */
 export const PIECE_SECONDS = 10;
 
+/** How much sound a piece reads past its end, in seconds, for `fitted` to cut to length. */
+const SPARE = 0.05;
+
 /** Effects that do the same to every frame, so a clip in pieces looks as it does whole. */
 const STEADY = new Set(["grade", "color", "lut", "vignette", "sharpen", "blur", "crop", "gain"]);
 
@@ -21,7 +24,7 @@ type Cuttable = {
   speed?: number;
   moves?: unknown[];
   transition?: unknown;
-  sound?: unknown;
+  sound?: { from: number; to: number };
   effects?: { name: string; mask?: unknown }[];
   /** Its place in the finished video, in frames: see `place`. */
   at?: number;
@@ -29,6 +32,8 @@ type Cuttable = {
   heard?: { from: number; to: number };
   /** One of the pieces of a clip, each a segment of its own. */
   piece?: boolean;
+  /** Off a grid, when the frame on screen at its start begins; there but undefined on a piece, until it's read. */
+  held?: number;
   /** Seconds of silence before the first piece's sound, or, below 0, how much of its start is left out. */
   hush?: number;
 };
@@ -58,9 +63,12 @@ const up = (x: number) => Math.ceil(x - 1e-6);
  * which is made up at its start, where the clip was cut anyway and not in
  * the middle of a word (`hush`, #837).
  *
- * Only for a source whose frames are on a grid (`gridOf`) at the output rate
- * `fps`: at any other rate a piece's frames are chosen from its own start,
- * and they'd differ from the whole's.
+ * A source with a grid (`gridOf`) has to be at the output rate `fps`: at any
+ * other rate a piece's frames are chosen from its own start, and they'd differ
+ * from the whole's. One without a grid (a phone's, a screen recorder's) shows
+ * the frame on screen at each output frame's time, counted from the clip's
+ * `held` one. So it's cut right on an output frame, and each piece after the
+ * first is opened at the frame held there, which `segmented` reads (#1036).
  */
 export function inPieces<C extends Cuttable>(
   clips: C[],
@@ -69,7 +77,9 @@ export function inPieces<C extends Cuttable>(
   every = PIECE_SECONDS,
 ): C[] {
   return clips.flatMap((c) => {
-    const grid = gridOf(c);
+    const own = gridOf(c);
+    const off = !own && c.held !== undefined;
+    const grid = off ? { rate: fps, start: c.from } : own;
     // probe rounds fps to 3 places: 29.97 for 30000/1001.
     if (!steady(c) || !c.frames || !grid || Math.abs(grid.rate - fps) > 5e-4) return [c];
     const frame = (t: number) => (t - grid.start) * grid.rate;
@@ -81,20 +91,28 @@ export function inPieces<C extends Cuttable>(
       const at = base + a;
       return { at, frames: b - a, heard: { from: at, to: base + b }, piece: true };
     };
+    // Only the first opens where the clip does.
+    const held = (n: number) => off && n > 0 && { held: undefined };
     const out: C[] = [];
     let from = c.from;
     let start = first;
     for (let k = Math.floor(c.from / every) + 1; k * every <= c.to - every / 2; k++) {
       // The frame that starts the next piece, and half a frame before it.
       const next = Math.round(frame(k * every));
-      const at = grid.start + (next - 0.5) / grid.rate;
+      // Off a grid to the microsecond, as ffmpeg has it: a start trimmed by whole frames then keeps the cut.
+      const at = off
+        ? Number((grid.start + next / grid.rate).toFixed(6))
+        : grid.start + (next - 0.5) / grid.rate;
       if (at - from < every / 2) continue;
       const hush = (next - start) / grid.rate - (at - from);
-      out.push({ ...c, from, to: at, ...piece(start, next), ...(!out.length && { hush }) });
+      const head = !out.length && !off && { hush };
+      // Read a little past the cut, or it can end a sample short, and the silence there clicks (#1036).
+      const sound = { from, to: at + SPARE };
+      out.push({ ...c, from, to: at, sound, ...piece(start, next), ...head, ...held(out.length) });
       [from, start] = [at, next];
     }
     if (!out.length) return [c];
-    out.push({ ...c, from, to: c.to, ...piece(start, end) });
+    out.push({ ...c, from, to: c.to, ...piece(start, end), ...held(out.length) });
     // The clip's own sound edges, which a J cut after it moves off its picture's.
     const [head, tail] = [out[0] as C, out.at(-1) as C];
     if (c.heard && head.heard && tail.heard) {

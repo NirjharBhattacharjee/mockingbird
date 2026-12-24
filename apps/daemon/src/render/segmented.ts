@@ -7,7 +7,7 @@ import { noNetwork } from "@mockingbird/motion/sandbox";
 import { captionFonts, unloaded } from "../captions/burn.ts";
 import { fineClock } from "../clock.ts";
 import type { Effect } from "../effects/catalog.ts";
-import type { Grid } from "../inspect/probe.ts";
+import { type Grid, heldFrom, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
@@ -211,6 +211,13 @@ export async function segmented(
         reused++;
         encoded((from + frames) / fps);
         continue;
+      }
+      // A piece off a grid opens at the frame on screen at its start (#1036). Read only now, as
+      // the source and that start, both in the key, settle it.
+      for (const c of part) {
+        if (!c.piece || !("held" in c) || c.held !== undefined) continue;
+        const file = c.path ?? path;
+        c.held = await heldFrom(file, c.from, (await probe(file, { grid: false })).zero);
       }
       // Its own temp name, so two renders of the same segment don't write one file.
       const tmp = join(cache, `${key}.${process.pid}-${randomUUID()}.part.mkv`);

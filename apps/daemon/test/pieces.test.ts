@@ -83,6 +83,24 @@ test("a clip stays whole where pieces can't have its frames", () => {
   expect(inPieces([{ from: 0, to: 60 }], 30, () => at25)).toHaveLength(1);
 });
 
+test("off a grid, a clip is cut on its own output frames, each piece to open at the frame held there (#1036)", () => {
+  const off = (from: number, to: number) =>
+    inPieces(place([{ from, to, held: from - 0.01 }], 30), 30, () => undefined);
+  const pieces = off(3.417, 34);
+  expect(spans(pieces)).toEqual([
+    [3.417, 9.9837, 197],
+    [9.9837, 19.9837, 300],
+    [19.9837, 34, 420],
+  ]);
+  // The first opens where the clip does; the others' held frames are read when they're drawn.
+  expect(pieces.every((p) => "held" in p)).toBe(true);
+  expect(pieces.map((p) => p.held?.toFixed(3) ?? "unread")).toEqual(["3.407", "unread", "unread"]);
+  // A start trimmed by whole frames keeps the cuts, to the last digit.
+  expect(off(5.417, 34).at(-1)?.from).toBe(pieces.at(-1)?.from as number);
+  // With no frame held at its start, there's nothing to time the pieces from.
+  expect(inPieces([{ from: 0, to: 60, held: undefined }], 30, () => undefined)).toHaveLength(1);
+});
+
 test("a clip that would render differently in pieces stays whole", () => {
   const long = { from: 0, to: 60 };
   for (const c of [
