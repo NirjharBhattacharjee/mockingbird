@@ -39,6 +39,7 @@ runs commands in Git Bash on Windows), save each block as a `.ps1` file in
 uname -sm
 command -v brew || ls /opt/homebrew/bin/brew /usr/local/bin/brew 2>/dev/null
 for t in git curl ffmpeg unzip; do command -v "$t" >/dev/null || echo "missing: $t"; done
+ffmpeg -version 2>/dev/null | head -n 1
 df -h "$HOME" | awk 'NR==2 {print "free:", $4}'
 ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
 ```
@@ -60,6 +61,12 @@ ls -l ~/.local/bin/mockingbird 2>/dev/null && ~/.local/bin/mockingbird status
   `missing:` lines. If there are, **(person)** ask them to install those with
   their package manager (for example `sudo apt install git curl ffmpeg unzip`,
   which needs their password), then check again.
+- **On Linux**, the `ffmpeg version` line should say 7.0 or newer. An older one
+  (Ubuntu 24.04's is 6.1) still installs and runs, with a warning, but some
+  renders can hang or come out wrong. Tell the person, and that a newer release
+  of their distribution (Ubuntu 26.04 LTS has 8.0 and Debian 13 has 7.1) or a
+  build from <https://ffmpeg.org/download.html> fixes it. Then carry on; don't
+  wait for them to upgrade.
 - `free:` must be at least 3G (or 3Gi; T or Ti is plenty). If it's less, tell
   the person how much is free and that mockingbird needs about 3 GB, and stop.
 - If the last command printed anything, mockingbird is already installed. See
@@ -273,7 +280,8 @@ from ~/Movies/talk.mp4".
 | `Bun's Linux build needs glibc, and this system uses musl` | Alpine and other musl systems aren't supported by the installer. Tell the person and stop. |
 | `whisper.cpp's whisper-server ... doesn't run on this computer` (Linux) | whisper.cpp's Ubuntu build needs glibc 2.34 or newer, so the installer stopped. **(person)** Ask them to `brew install whisper-cpp` or build whisper.cpp, and tell you its path. Run `export MOCKINGBIRD_WHISPER_SERVER=<that path>` in the shell you run step 2 in, then step 2 again there: it finds that one and finishes. Check with `mockingbird status` in the same shell. If the agent's MCP server doesn't get the person's environment, add the variable to its MCP config too. |
 | `Homebrew is needed first` (macOS) | See step 1's `brew` check. |
-| `... has local changes, so it wasn't updated` | The person edited `~/mockingbird`. Ask before discarding anything. Never run `git checkout` or `git reset` there on your own. |
+| `... has local changes, so it wasn't updated` | The person edited `~/mockingbird`, or an install from before 24 December 2026 was stopped partway. Ask which. Never discard anything there, or run `git checkout` or `git reset`, on your own. If the changes aren't theirs, move the folder away and install again. |
+| `... already exists and isn't a clone of mockingbird` | Something else is at `~/mockingbird`, or an old install was stopped partway. Ask, then move it away or set `MOCKINGBIRD_DIR` to another folder. Don't delete it. |
 | `error: <step> failed` (macOS, Linux) | Read `~/.mockingbird/logs/install-<step>.log`. For a network error, run step 2 again. |
 | `Couldn't replace ...mockingbird.exe` (Windows) | An agent has mockingbird running. Ask the person to close that agent, then step 2 again. |
 | `curl: (...)`, or an `Invoke-WebRequest` error, when starting step 2 | The installer didn't download, so nothing ran. Check the network, then step 2 again. |

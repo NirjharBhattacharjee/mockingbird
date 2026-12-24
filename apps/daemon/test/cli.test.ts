@@ -71,6 +71,7 @@ test("engineStatus says what's installed", async () => {
     vadModel: false,
     ffmpeg: false,
     ffmpegMissing: [],
+    ffmpegTooOld: null,
     whisperServer: false,
     whisperServerError: null,
     whisperServerPending: null,
