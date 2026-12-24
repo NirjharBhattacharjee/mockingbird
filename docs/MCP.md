@@ -365,9 +365,7 @@ reported 19.1 dB under the voice; on the kick alone, 96.0 BPM and clipping.
   `captions`, `sync`, `pauses`, `audio_stats`, `render` and a music file,
   so a word's time is where the picture has it. A looped music file has it
   once, before the first time round (#1117). Gaps of 20 ms or less are closed
-  up. A clock that runs slightly off is followed by playing the sound up to
-  0.75% slower, not with short silences. Nothing is ever cut to make
-  timestamps fit. Where the
+  up. Nothing is ever cut to make timestamps fit. Where the
   sound starts first, a clip from before the picture holds its first frame.
   `audio_stats` leaves a second or more with no sound at all out of the noise
   floor and the level between phrases. For a range with no sound in it,

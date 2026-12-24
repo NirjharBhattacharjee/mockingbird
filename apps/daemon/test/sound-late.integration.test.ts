@@ -100,18 +100,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
     expect(await findPauses(at("gap.mp4"), { from: 20, to: 21 })).toEqual([]);
   });
 
-  test("a clock that runs a little off leaves no holes, and doesn't drift", () => {
-    // 20 ms every 40 s: half a thousandth, ten times what a recorder's is.
-    const slow = ["-c:a", "pcm_s16le", "-bsf:a", "setts=ts='TS*1.0005'"];
-    ffmpeg("-f", "lavfi", "-i", "sine=f=440:r=48000:d=100", ...slow, at("slow.nut"));
-    const raw = ffmpeg("-i", at("slow.nut"), "-af", onClock(), "-ac", "1", "-f", "f32le", "-");
-    const samples = new Float32Array(new Uint8Array(raw).buffer);
-    let [quiet, longest] = [0, 0];
-    for (const v of samples) {
-      quiet = Math.abs(v) < 1e-4 ? quiet + 1 : 0;
-      longest = Math.max(longest, quiet);
+  test("sound after a gap or a late start is at its own time, whatever the gap's length", () => {
+    const tone = ["-f", "lavfi", "-i", "sine=f=1000:r=48000:d=6"];
+    for (const [name, silent, back] of [
+      ["starts at 2.027 s", "lt(t,2.027)", 2.027],
+      ["a 25 ms hole", "between(t,3,3.025)", 3.025],
+      ["a gap of 1.52 s", "between(t,2,3.52)", 3.52],
+    ] as const) {
+      const cut = `asetnsamples=n=48,aselect='not(${silent})'`;
+      ffmpeg(...tone, "-af", cut, "-c:a", "pcm_s16le", at("cut.nut"));
+      const as = ["-af", onClock(), "-ac", "1", "-f", "f32le", "-"];
+      const raw = ffmpeg("-copyts", "-i", at("cut.nut"), ...as);
+      const samples = new Float32Array(new Uint8Array(raw).buffer);
+      // Where the sound comes back: after the last 5 ms or more of silence.
+      let [quiet, onset] = [0, 0];
+      for (const [i, v] of samples.entries()) {
+        if (v && quiet > 240) onset = i;
+        quiet = v ? 0 : quiet + 1;
+      }
+      near(name, [onset / 48000, samples.length / 48000], [back, 6], 0.005);
     }
-    expect(longest).toBeLessThan(48);
-    expect(samples.length / 48000).toBeCloseTo(100.04, 2);
   });
 });
