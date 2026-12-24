@@ -68,6 +68,13 @@ itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0
 Log footage is read by its curve, whatever its tag. A file with no tag is never
 guessed BT.601 from its size.
 
+**See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's
+transparency, so one that says it has some (`alpha_mode`) is opened with
+`libvpx-vp9` or `libvpx` (#1083, `render/insert.ts`). Without them in
+this ffmpeg it's drawn solid, and what `render` returns says so. Every other
+file keeps its decoder. A masked effect lasts as long as the insert's own
+file, not its place in the cut (#1071).
+
 **Stream copy (#166).** When nothing is drawn over the picture (no
 captions, text or inserts), there's no split or draft, and no clip has a
 transition, a J or L cut or a speed, `render` copies what it can instead

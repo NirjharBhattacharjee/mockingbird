@@ -17,7 +17,7 @@ import { mockingbirdHome, requireFile } from "../runtime.ts";
 import { CLIPS_PER_PASS, inBatches, joinBatches } from "./batch.ts";
 import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
-import { read } from "./insert.ts";
+import { read, solidNote } from "./insert.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
 import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
@@ -134,6 +134,7 @@ export async function render(...args: Parameters<typeof renderCut>): Promise<str
   return (
     said +
     duckNote(ducked && (ducked.ducking ?? DUCK)) +
+    (o.soundOnly ? "" : await solidNote(o.inserts)) +
     captionFontWarning(o.captions, o.captionStyle ?? captionStyle(undefined))
   );
 }

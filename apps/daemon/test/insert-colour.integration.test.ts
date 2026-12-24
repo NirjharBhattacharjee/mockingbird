@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GRADE_DEFAULTS } from "@mockingbird/grade";
@@ -50,6 +50,27 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
     const hlg = "color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc:range=tv";
     const vf = `scale=out_color_matrix=bt2020,format=yuv420p10le,setparams=${hlg}`;
     made(flat("0x808080"), "-vf", vf, "-c:v", "ffv1", at("hlg.mkv"));
+    // A tan box with nothing round it.
+    const box = "between(X,120,279)*between(Y,40,139)";
+    const clear = `color=c=0xC89664:s=${W}x${H}:r=30:d=0.4,format=rgba,geq=r=200:g=150:b=100:a='255*${box}'`;
+    const vpx = [
+      "-pix_fmt",
+      "yuva420p",
+      "-b:v",
+      "2M",
+      "-auto-alt-ref",
+      "0",
+      "-colorspace",
+      "bt709",
+    ];
+    const as709 = ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p"];
+    made(clear, ...as709, "-c:v", "libvpx-vp9", ...vpx, at("vp9.webm"));
+    made(clear, ...as709, "-c:v", "libvpx", ...vpx, at("vp8.webm"));
+    made(
+      `${flat("black")},${bars}`,
+      ...["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"],
+      ...["-c:v", "libvpx-vp9", "-b:v", "2M", "-colorspace", "bt709", at("solid.webm")],
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -142,4 +163,57 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("how a file's own colours 
       near(shot(jpg as string, 0), want);
     }
   });
+
+  const TAN = [200, 150, 100];
+  const left = { shape: "rect", x: 0, y: 0, w: 0.5, h: 1 };
+  for (const file of ["vp9.webm", "vp8.webm"]) {
+    test(`a see-through ${file} shows the picture behind it (#1083)`, async () => {
+      for (const effects of [
+        [],
+        [grade],
+        [{ ...grade, mask: left }],
+        [{ name: "blur", radius: 1, mask: left }],
+      ] as Effect[][]) {
+        const { shot: got, said } = await on("grey-709.mp4", file, effects);
+        const what = `${file} ${JSON.stringify(effects)}`;
+        for (const x of [20, 380])
+          expect([what, far(got(x), [48, 48, 48]) < 4]).toEqual([what, true]);
+        // The subject's own colour, on its side the grade isn't on.
+        const plain = effects[0]?.name === "grade" && !effects[0].mask;
+        if (!plain) expect([what, far(got(260), TAN) < 8]).toEqual([what, true]);
+        else expect(got(260)[0]).toBeGreaterThan(210);
+        expect(said).not.toContain("see-through");
+      }
+    }, 60_000);
+  }
+
+  test("a VP9 insert that isn't see-through is drawn as it was (#1083)", async () => {
+    near((await on("grey-709.mp4", "solid.webm", [])).shot, shot(at("bars-709.mp4")));
+  });
+
+  // A shell script stands in for ffmpeg: Windows has none.
+  test.skipIf(process.platform === "win32")(
+    "an ffmpeg without libvpx still renders, and says the transparency was left out (#1083)",
+    async () => {
+      const bin = at("bin");
+      mkdirSync(bin);
+      const real = Bun.which("ffmpeg") as string;
+      const script = `#!/bin/sh\ncase "$*" in *-decoders*) "${real}" "$@" | grep -v libvpx ;; *) exec "${real}" "$@" ;; esac\n`;
+      writeFileSync(join(bin, "ffmpeg"), script);
+      chmodSync(join(bin, "ffmpeg"), 0o755);
+      const cut = join(import.meta.dir, "../src/render/cut.ts");
+      const code = `const { render } = await import(${JSON.stringify(cut)});
+        console.log(await render(${JSON.stringify(at("grey-709.mp4"))}, [{ from: 0, to: 0.4 }], {
+          inserts: [{ path: ${JSON.stringify(at("vp9.webm"))}, from: 0, to: 0.4 }],
+          out: ${JSON.stringify(at("without.mp4"))},
+        }));`;
+      const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+      const said = run([process.execPath, "-e", code], env).toString();
+      expect(said).toContain('"vp9.webm" is see-through in places, which this ffmpeg can\'t read');
+      const got = shot(at("without.mp4"));
+      expect(far(got(200), TAN)).toBeLessThan(8);
+      expect(got(20)).not.toEqual([48, 48, 48]);
+    },
+    60_000,
+  );
 });

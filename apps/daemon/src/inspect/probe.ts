@@ -53,6 +53,8 @@ export async function probe(
   pix: string;
   /** Its YUV matrix's tag as ffprobe names it, "" for none. */
   matrix: string;
+  /** Whether a WebM's VP8 or VP9 picture is see-through, which its pixel format doesn't say (#1083). */
+  alpha: boolean;
   /** Its HDR transfer, or undefined for SDR. */
   transfer?: Transfer;
   /** Its frames' grid, for a picture at one rate throughout: see Grid. */
@@ -64,7 +66,7 @@ export async function probe(
     [
       "ffprobe",
       ...["-v", "error", "-show_entries"],
-      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_side_data=side_data_type,rotation:format=duration,start_time",
+      "stream=codec_type,codec_name,pix_fmt,color_transfer,color_space,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:stream_tags=alpha_mode:stream_side_data=side_data_type,rotation:format=duration,start_time",
       ...["-of", "json", path],
     ],
     { stderr: "pipe" },
@@ -82,6 +84,7 @@ export async function probe(
     pix_fmt?: string;
     color_transfer?: string;
     color_space?: string;
+    tags?: Record<string, string>;
     width?: number;
     height?: number;
     sample_aspect_ratio?: string;
@@ -125,6 +128,8 @@ export async function probe(
     codec: picture?.codec_name ?? "",
     pix: picture?.pix_fmt ?? "",
     matrix: picture?.color_space ?? "",
+    // Its only tag asked for, in capitals in some files.
+    alpha: Object.values(picture?.tags ?? {}).includes("1"),
     transfer: transferOf(picture?.color_transfer),
     video: has("video"),
     audio: has("audio"),

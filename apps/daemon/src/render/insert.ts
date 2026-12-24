@@ -1,23 +1,41 @@
+import { basename } from "node:path";
 import { CLEAR, RGB } from "../effects/clear.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { readsTag, to709 } from "../inspect/matrix.ts";
 import { probe } from "../inspect/probe.ts";
 import type { Insert } from "./types.ts";
 
-/** How an insert's file is read (#252, #887, #1080). */
+/** How an insert's file is read (#252, #887, #1080, #1083). */
 
 /** Files ffmpeg reads as one still picture, which then has to be repeated to last. */
 export const STILL = /\.(png|jpe?g|webp|heic|bmp|tiff?)$/i;
 
-/** An insert as the graph takes it: `sdr`, its first filters; whether it's see-through and RGB. */
-export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean };
+/** An insert as the graph takes it: `sdr`, its first filters; whether it's see-through and RGB; the decoder it needs. */
+export type Read = Insert & { sdr?: string; clear?: boolean; rgb?: boolean; decoder?: string };
+
+/**
+ * The decoders that read VP8's and VP9's transparency: ffmpeg's own leave it out, so the picture
+ * came out solid black there (#1083).
+ */
+const SEES_THROUGH: Record<string, string> = { vp8: "libvpx", vp9: "libvpx-vp9" };
+
+/** Those of them this ffmpeg has: asked once, and only when a picture needs one. */
+let has: string[] | undefined;
+function decoderFor(codec: string): string | undefined {
+  has ??=
+    Bun.spawnSync(["ffmpeg", "-hide_banner", "-decoders"], { stderr: "ignore" })
+      .stdout.toString()
+      .match(/\blibvpx\S*/g) ?? [];
+  return has.find((name) => name === SEES_THROUGH[codec]);
+}
 
 /** `insert` with what its file says of how to read it. A still with no effects needs nothing. */
 export async function read(insert: Insert): Promise<Read> {
   const still = STILL.test(insert.path);
   const fx = !!insert.effects?.length;
   if (still && !fx) return insert;
-  const { transfer, pix, matrix } = await probe(insert.path, { grid: false });
+  const { transfer, pix, matrix, codec, alpha } = await probe(insert.path, { grid: false });
+  const decoder = alpha ? decoderFor(codec) : undefined;
   const graded = insert.effects?.some((e) => e.name === "grade");
   const sdr =
     (still ? undefined : toSdrFor(transfer)) ??
@@ -26,11 +44,29 @@ export async function read(insert: Insert): Promise<Read> {
     ...insert,
     ...(sdr && { sdr }),
     // Whether it can be see-through, which its effects keep (#887).
-    ...(fx && CLEAR.test(pix) && { clear: true }),
+    ...(fx && (CLEAR.test(pix) || decoder) && { clear: true }),
     ...(RGB.test(pix) && { rgb: true }),
+    ...(decoder && { decoder }),
   };
 }
 
 /** The ffmpeg arguments that open each of `inserts`. */
-export const opening = (inserts: { path: string }[]) =>
-  inserts.flatMap(({ path }) => [...(STILL.test(path) ? ["-loop", "1"] : []), ...["-i", path]]);
+export const opening = (inserts: { path: string; decoder?: string }[]) =>
+  inserts.flatMap(({ path, decoder }) => [
+    ...(STILL.test(path) ? ["-loop", "1"] : []),
+    ...(decoder ? ["-c:v", decoder] : []),
+    ...["-i", path],
+  ]);
+
+/** What `render` adds when an insert's transparency was left out, or "". */
+export async function solidNote(inserts: Insert[] = []): Promise<string> {
+  const files = [...new Set(inserts.map((i) => i.path))].filter((f) => /\.(webm|mkv)$/i.test(f));
+  const solid: string[] = [];
+  for (const f of files) {
+    const { alpha, codec } = await probe(f, { grid: false });
+    if (alpha && !decoderFor(codec)) solid.push(`"${basename(f)}"`);
+  }
+  if (!solid.length) return "";
+  const [is, it] = solid.length > 1 ? ["are", "they're"] : ["is", "it's"];
+  return `. ${solid.join(" and ")} ${is} see-through in places, which this ffmpeg can't read (it has no libvpx), so ${it} drawn solid. Install an ffmpeg with libvpx, or make the clip a ProRes 4444 .mov.`;
+}
