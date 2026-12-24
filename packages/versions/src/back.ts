@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
-import { hidden, isEdit, on } from "./holds.ts";
+import { hidden, isEdit, linked, on } from "./holds.ts";
 import { runSync } from "./steps.ts";
+import { videoLinked } from "./touched.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
 
@@ -15,7 +16,9 @@ export type Made = Map<string, string>;
  * takes away those of the edit's own types it hasn't got: a source stays on disk (`holds.ts`),
  * since the version may be from before versions held them. Call it once `top` is saved, so what
  * goes is in a version. A file on disk that no version holds is left alone: a source past the
- * size limit, a link, or a hidden file an old version had. Adds each source it makes to
+ * size limit, a link, or a hidden file an old version had. Nothing is written or taken away
+ * through a linked folder; when that's a video's whole folder it throws before changing
+ * anything, since the video couldn't be put back. Adds each source it makes to
  * `made`, for `putBack`.
  */
 export function putFiles(
@@ -47,8 +50,12 @@ export function putFiles(
     const same = other === undefined ? undefined : at(other);
     return !same || same.ino !== there.ino || same.dev !== there.dev;
   };
-  const names = [...new Set([...tracked, ...held.keys()])].filter(
-    (n) => !hidden(n) && wants(n) && (tracked.has(n) ? held.has(n) || isEdit(n) : !unheld(n)),
+  const over = linked(top);
+  const wanted = [...new Set([...tracked, ...held.keys()])].filter((n) => !hidden(n) && wants(n));
+  const lost = wanted.find((n) => held.has(n) && isEdit(n) && over(n) && videoLinked(top, n));
+  if (lost) throw new Error(`${over(lost)} is a link to another folder`);
+  const names = wanted.filter(
+    (n) => !over(n) && (tracked.has(n) ? held.has(n) || isEdit(n) : !unheld(n)),
   );
   if (!names.length) return;
   for (const n of names) if (!isEdit(n) && !at(n)) made.set(n, held.get(n) ?? "");
@@ -93,6 +100,8 @@ function putBackVersion(top: string): void {
     const out = ["update-index", "-z", "--force-remove", "--stdin"];
     runSync(mustSteps(top, out, since.join("\0")));
   }
+  // Of a version with no files, git says there's nothing by that name.
+  if (!must(top, ["ls-files"]) && !must(top, ["ls-tree", "--name-only", "HEAD"])) return;
   must(top, ["restore", "--source=HEAD", "--staged", "--worktree", "--", "."]);
 }
 

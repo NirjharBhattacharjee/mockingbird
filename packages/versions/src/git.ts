@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Change, describe, read, type Shot, titleOf } from "@mockingbird/timeline/changes";
 import { blobSteps, type RawFile, rawFile } from "./blobs.ts";
-import { hidden, hideHidden, leaving, sources } from "./holds.ts";
+import { hidden, hideHidden, leaving, linked, sources } from "./holds.ts";
 import { gitRunning, type Ps, unlock } from "./lock.ts";
 import { exec, runSync, type Steps } from "./steps.ts";
 
@@ -208,14 +208,23 @@ function* staged(dir: string): Steps<Change[] | undefined> {
   return files.flatMap((f) => fileChanges(f.status, f.name, text.get(f.was), text.get(f.now)));
 }
 
+/** Takes `names` out of the next version, and leaves them on disk. */
+function* takeOut(top: string, names: string[]): Steps<void> {
+  if (!names.length) return;
+  yield* mustSteps(top, ["update-index", "-z", "--force-remove", "--stdin"], names.join("\0"));
+}
+
 /** Puts what a version holds, and nothing else, in the next one (`holds.ts`). */
 function* stage(top: string): Steps<void> {
   hideHidden(top);
-  const out = leaving(top, (yield* mustSteps(top, ["ls-files", "-z"])).split("\0").filter(Boolean));
-  if (out.length) {
-    yield* mustSteps(top, ["update-index", "-z", "--force-remove", "--stdin"], out.join("\0"));
-  }
+  // What the latest version holds, and what `add` would take.
+  const list = yield* mustSteps(top, ["ls-files", "-z", "-c", "-o", "--exclude-standard"]);
+  const names = list.split("\0").filter(Boolean);
+  const over = linked(top);
+  const away = names.filter(over).map((n) => n.replace(/\/$/, ""));
+  yield* takeOut(top, [...leaving(top, names), ...away]);
   yield* mustSteps(top, ["add", "-A"]);
+  yield* takeOut(top, away); // git took them again where it walks into a linked folder
   const found = sources(top);
   if (!found.length) return;
   if (yield* addSources(top, found)) return;
@@ -267,12 +276,24 @@ export function saveVersion(dir: string, note?: string): string | undefined {
   }
 }
 
-/** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
-export function unsaved(dir: string): boolean {
+/**
+ * The files in the project or thread at `dir` whose changes no version has, each with git's two
+ * letters for how; undefined when git can't say. Not what's reached through a linked folder: no
+ * save would take it, so it would be unsaved for ever.
+ */
+export function unsavedFiles(dir: string): { status: string; name: string }[] | undefined {
   // No index refresh written back, so no `index.lock` taken under a version being saved (#585).
-  const r = git(dir, ["--no-optional-locks", "status", "--porcelain"]);
-  return r.ok && r.out.trim() !== "";
+  const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
+  const r = git(dir, args);
+  if (!r.ok) return;
+  const over = linked(dir);
+  // Each entry is two letters and a space before its path.
+  const all = r.out.split("\0").filter(Boolean);
+  return all.map((l) => ({ status: l.slice(0, 2), name: l.slice(3) })).filter((f) => !over(f.name));
 }
+
+/** Whether `dir` holds changes no version has: a save that failed, or a file changed outside mockingbird. */
+export const unsaved = (dir: string): boolean => !!unsavedFiles(dir)?.length;
 
 export type Version = { id: string; time: number; title: string };
 

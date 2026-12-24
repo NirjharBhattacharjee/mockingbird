@@ -156,7 +156,10 @@ a version: no name starting with a dot, and nothing in a folder named so,
 however deep and whatever its type. A project made before these rules takes
 them up at its next version: hidden files leave its versions and stay on disk,
 and its earlier versions aren't rewritten. Going back never writes over a
-hidden file, or over a file on disk that no version holds. The rules are in
+hidden file, or over a file on disk that no version holds. Nothing reached
+through a linked folder (a junction on Windows) is in a version, whatever its
+type, and no version is written through one: going back leaves it as it is,
+and when it's a video's whole folder, going back and keeping are refused. The rules are in
 `packages/versions/src/holds.ts`.
 
 Threads live outside `.git` because an agent refuses to edit files under it

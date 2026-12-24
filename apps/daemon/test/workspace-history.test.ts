@@ -1,5 +1,12 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { edit } from "@mockingbird/timeline";
@@ -122,4 +129,20 @@ test("a fresh answer is seven git runs at most, with unsaved work in both folder
   } finally {
     runs.mockRestore();
   }
+});
+
+test("a file in a linked folder isn't unsaved work, as git on Windows says it is (#865)", () => {
+  const project = join(temp(), "Film");
+  const file = join(project, "videos", "Film", "project.json");
+  edit(file, [{ op: "add", type: "clip", path: "a.mp4", from: 0, to: 2 }]);
+  initProject(project);
+  saveVersion(project);
+  symlinkSync(temp(), join(project, "videos", "Away"), "junction");
+  const said = (entry: string) => (dir: string) => `${state(dir)}${entry}\0`;
+  const dirty = (entry: string) => histories(31, said(entry))("main", project).dirty;
+  const ids = `${"0".repeat(40)} ${"0".repeat(40)}`;
+  expect(dirty("? videos/Away/project.json")).toBe(false);
+  expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Away/my page.html`)).toBe(false);
+  expect(dirty("? videos/Film/my page.html")).toBe(true);
+  expect(dirty(`1 .M N... 100644 100644 100644 ${ids} videos/Film/my page.html`)).toBe(true);
 });

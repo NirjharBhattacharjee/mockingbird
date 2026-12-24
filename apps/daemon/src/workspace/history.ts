@@ -2,6 +2,7 @@ import {
   type Keeping,
   type Known,
   keeping,
+  linked,
   unsaved,
   type Version,
   walk,
@@ -39,7 +40,17 @@ export type History = {
  */
 export function state(dir: string): string | undefined {
   const r = Bun.spawnSync(
-    ["git", "--no-optional-locks", "-C", dir, "status", "--porcelain=v2", "--branch"],
+    [
+      "git",
+      "--no-optional-locks",
+      "-C",
+      dir,
+      "status",
+      "--porcelain=v2",
+      "--branch",
+      "-uall",
+      "-z",
+    ],
     { stdin: "ignore", stderr: "ignore" },
   );
   const out = r.stdout.toString();
@@ -77,11 +88,16 @@ export function histories(limit: number, said = state) {
       const more = list.length < listed ? undefined : walked.length;
       return { list, dirty, ...k, ...(more !== undefined && { count: more }) };
     };
-    // Unsaved work as those runs said it: any line that isn't one of their `#` headers.
-    const changed = (state?: string) => /^[^#\n]/m.test(state ?? "");
+    // Unsaved work as those runs said it: any entry that isn't one of their `#` headers, but for
+    // what's in a linked folder, which no version takes. The path is an entry's last field.
+    const changed = (at: string, state = "") => {
+      const over = linked(at);
+      const files = state.split("\0").filter((l) => l && !l.startsWith("#"));
+      return files.some((l) => !over(l.replace(/^(\? |1 (\S+ ){7})/, "")));
+    };
     if (key) {
-      const main = project ? { main: project, mainDirty: changed(theirs) } : {};
-      const value = read(changed(mine), main);
+      const main = project ? { main: project, mainDirty: changed(project, theirs) } : {};
+      const value = read(changed(dir, mine), main);
       // Kept only if git says the same again: then the agent's own engine changed nothing
       // while the answer was read, and it's of the state it's kept under.
       if (now() === key) {

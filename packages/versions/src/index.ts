@@ -16,7 +16,7 @@ export {
   type Walked,
   walk,
 } from "./git.ts";
-export { lookName } from "./holds.ts";
+export { linked, lookName } from "./holds.ts";
 export { initProject, initSteps } from "./init.ts";
 export { type Keeping, type Known, keep, keeping } from "./keep.ts";
 export { changesMany } from "./many.ts";

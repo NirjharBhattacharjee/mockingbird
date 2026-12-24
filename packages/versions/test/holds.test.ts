@@ -2,6 +2,7 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import {
   appendFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -136,6 +137,7 @@ test("a huge file, a link, media, a hidden file and a folder's files are in no v
   expect(held(dir)).toEqual(film);
   expect([...everHeld(dir)].filter(Boolean).sort()).toEqual(film);
   expect(existsSync(join(t, FILM, ".env"))).toBe(true); // left on disk
+  expect(unsaved(t)).toBe(false);
 });
 
 test("a source beside no video isn't taken in, and one git is told to ignore is", () => {
@@ -229,11 +231,20 @@ test("a source linked into a thread from the project's top is still the project'
   const t = newThread(dir, "one", home);
   write(dir, "planet.cpp", "the only copy"); // in no version yet, so it's linked
   linkLibrary(dir, t);
-  expect(lstatSync(join(t, "planet.cpp")).isSymbolicLink()).toBe(process.platform !== "win32");
-  edit(join(t, "short.json"), [{ op: "add", type: "text", text: "more", from: 0, to: 1 }]);
-  keep(t, "One");
-  expect(text(dir, "planet.cpp")).toBe("the only copy");
-  expect(lstatSync(join(dir, "planet.cpp")).isFile()).toBe(true);
+  const at = join(t, "planet.cpp");
+  // A symlink, or a hard link on a Windows that allows no symlinks.
+  expect(lstatSync(at).isSymbolicLink() || lstatSync(at).nlink === 2).toBe(true);
+  for (const kind of ["as it was linked", "a hard link"]) {
+    if (kind === "a hard link") {
+      rmSync(at);
+      linkSync(join(dir, "planet.cpp"), at);
+    }
+    edit(join(t, "short.json"), [{ op: "add", type: "text", text: kind, from: 0, to: 1 }]);
+    keep(t, "One");
+    expect(text(dir, "planet.cpp")).toBe("the only copy");
+    expect(lstatSync(join(dir, "planet.cpp")).isFile()).toBe(true);
+    expect(text(dir, "short.json")).toContain(kind);
+  }
 });
 
 test("going back brings that version's source, and never writes over a file no version holds", () => {

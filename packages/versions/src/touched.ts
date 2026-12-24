@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { Change } from "@mockingbird/timeline/changes";
-import { changes, git, must, statuses, type Walked } from "./git.ts";
-import { fits, hidden, isEdit, on } from "./holds.ts";
+import { changes, git, must, statuses, unsavedFiles, type Walked } from "./git.ts";
+import { fits, hidden, isEdit, linked, on } from "./holds.ts";
 import { filesOf } from "./many.ts";
 import { threadDir } from "./threads.ts";
 
@@ -12,14 +12,23 @@ import { threadDir } from "./threads.ts";
  */
 export const videoOf = (name: string) => /^videos\/[^/]+(?=\/)/.exec(name)?.[0] ?? "";
 
+/** Whether the folder of the video that `name` is of is reached through a link in the project at `top`. */
+export function videoLinked(top: string, name: string): boolean {
+  const video = videoOf(name);
+  return !!video && !!linked(top)(`${video}/`);
+}
+
 /**
  * Whether keeping carries a file's change, given its status, to the project at `main`. Not a
  * hidden file's, and not a source's going: the project's stays, whether the thread deleted its
  * own, it grew too big, or it never had one (#988). Nor a source over one of the project's that
- * no version can hold. Everything that says what keeping does asks this.
+ * no version can hold, or anything that would be written through a linked folder; a video whose
+ * whole folder is one counts, so keeping it is refused, not said to be done. Everything that
+ * says what keeping does asks this.
  */
 function carries(main: string, name: string, status: string): boolean {
   if (hidden(name)) return false;
+  if (linked(main)(name)) return isEdit(name) && videoLinked(main, name);
   if (isEdit(name)) return true;
   const file = join(main, name);
   return !status.includes("D") && (!on(file) || fits(file));
@@ -36,11 +45,9 @@ export function touched(dir: string, main: string, project: string, dirty = fals
   // The newest change to each file is what the thread has now.
   const files = new Map<string, string>();
   if (dirty) {
-    const args = ["--no-optional-locks", "status", "--porcelain", "--no-renames", "-uall", "-z"];
-    // Each entry is two letters and a space before its path.
-    for (const line of must(dir, args).split("\0").filter(Boolean)) {
-      files.set(line.slice(3), line.slice(0, 2));
-    }
+    const now = unsavedFiles(dir);
+    if (!now) throw new Error("mockingbird couldn't read this thread's latest changes.");
+    for (const { status, name } of now) files.set(name, status);
   }
   for (const { status, name } of statuses(git(dir, log).out)) {
     if (!files.has(name)) files.set(name, status);

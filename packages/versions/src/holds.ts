@@ -22,10 +22,12 @@ import { read } from "@mockingbird/timeline/changes";
  * - the source of what an agent made: any other file directly beside a video's project file, up
  *   to 5 MB, that isn't a link, media, a picture, a sound, a font or an export. The look's
  *   `.ts` is one, anywhere in the video's folder;
- * - never a hidden file, or anything in a hidden folder, however deep and whatever its type.
+ * - never a hidden file, or anything in a hidden folder, however deep and whatever its type;
+ * - never what's reached through a linked folder, whatever its type: it's kept somewhere else.
  *
- * git's exclude file says the first and the last. It can't say the second (a size, a neighbour),
- * so `sources` finds those and a save adds them by name.
+ * git's exclude file says the first and the third. It can't say the second (a size, a neighbour),
+ * so `sources` finds those and a save adds them by name. Nor the last: Git for Windows takes a
+ * junction for a plain folder and walks in, so `linked` finds those.
  *
  * A source leaves the versions, never the disk: neither going back nor keeping takes one away,
  * so a thread that hasn't got one the project has changes nothing by it (#988).
@@ -92,6 +94,23 @@ export function on(path: string): Stats | undefined {
   } catch {
     return;
   }
+}
+
+/**
+ * Says which linked folder a file in the project at `top`, named from there, is reached through,
+ * if any: a symlink, or a junction on Windows. A folder git lists as one, ending in `/`, can be
+ * the link itself. Each folder is looked at once.
+ */
+export function linked(top: string): (name: string) => string | undefined {
+  const seen = new Map<string, string | undefined>([[".", undefined]]);
+  const over = (folder: string): string | undefined => {
+    if (!seen.has(folder)) {
+      const link = on(join(top, folder))?.isSymbolicLink() ? folder : undefined;
+      seen.set(folder, over(dirname(folder)) ?? link);
+    }
+    return seen.get(folder);
+  };
+  return (name) => over(name.endsWith("/") ? name.slice(0, -1) : dirname(name));
 }
 
 /** Whether a version can hold the file at `path`: regular, not a link, small and readable. */
