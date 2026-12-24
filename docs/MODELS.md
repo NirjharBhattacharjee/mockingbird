@@ -1,7 +1,7 @@
 # mockingbird — models
 
 > **Owner:** bhattacharjeenirjhar26@gmail.com
-> **Last updated:** 2026-12-25 (shorter notes, #1021)
+> **Last updated:** 2026-12-25 (shorter notes; licences are in NOTICE.md, #1021, #1022)
 
 Every model mockingbird runs, runs on the user's computer, loaded from
 `~/.mockingbird/models/`, but for one small enough to ship with the engine
@@ -273,20 +273,13 @@ adapter without Python.
 
 ## 9. Licensing
 
-mockingbird's code is [MIT](../LICENSE). The models and tools it runs have
-their own terms:
+[NOTICE.md](../NOTICE.md#models-and-downloads) lists every model and download
+with its licence. mockingbird uses the system's ffmpeg and ships none; its
+licence is LGPL or GPL, depending on the build. Check a model's card before
+adding it to `MODEL_FILES`: weights and the code that runs them often carry
+different licenses.
 
-| Component | License |
-|---|---|
-| `whisper.cpp` | MIT |
-| Whisper weights | MIT (OpenAI) |
-| Silero VAD | MIT |
-| YuNet | MIT (Shiqi Yu; from OpenCV Zoo) |
-| MODNet | Apache-2.0 (ZHKKKe/MODNet; the ONNX export from Xenova/modnet) |
-| ffmpeg | LGPL or GPL depending on the build; mockingbird uses the system's and ships none |
-
-Check a model's card before adding it to `MODEL_FILES`: weights and the code
-that runs them often carry different licenses.
+---
 
 ## 10. Subject masks — MODNet
 
