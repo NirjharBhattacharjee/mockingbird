@@ -10,9 +10,10 @@ on:
 # A newer push to a PR cancels the run it replaces, queued macOS jobs
 # included. Each push to main or staging has its own group and finishes.
 #
-# The account runs 5 macOS jobs at once, and agents push several PRs at a
-# time, so a PR run has one macOS job (`check`). The macOS legs of desktop,
-# web and bundle run on the push to staging after the merge.
+# About one macOS job in twenty never gets a machine, and the run is red for
+# it (#870). So a PR run has one macOS job (`check`), and a push to staging or
+# main two: `check`, and `web`, whose macOS leg also runs the desktop, bundle
+# and Go tests.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -60,12 +61,13 @@ jobs:
 
   # The workspace's desktop window (#378): the app starts, loads the page its
   # engine serves, and the engine stops with it. First against a stub engine,
-  # then against the real one with the scripted agent. Not required yet.
+  # then against the real one with the scripted agent. `web` runs it on macOS.
+  # Not required yet.
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     continue-on-error: true
@@ -265,7 +267,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -301,6 +303,35 @@ jobs:
       # An engine killed mid-call leaves no ffmpeg or Chrome (#827); no whisper-server here, so no transcribe.
       - if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os != 'Windows' }}
         run: MOCKINGBIRD_INTEGRATION=1 bun test apps/daemon/test/engine-killed.integration.test.ts
+      # On macOS, what `bundle`, `desktop`, `cli` and `cli-other` run on the
+      # other systems, so that they don't each need a macOS machine.
+      - name: Claude Desktop bundle (macOS)
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        run: MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts
+      - name: Desktop window (macOS)
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        run: |
+          bun run build:web
+          cd apps/desktop
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run fetch-electron
+          bun run smoke -- --screenshot smoke-stub.png
+          bun test/smoke.ts --real --screenshot smoke-real.png
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        with:
+          go-version-file: apps/cli/go.mod
+          cache-dependency-path: apps/cli/go.mod
+      - name: Go command (macOS)
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && runner.os == 'macOS' }}
+        run: cd apps/cli && go test ./...
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        with:
+          name: desktop-smoke-${{ matrix.os }}
+          path: apps/desktop/smoke-*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -310,13 +341,13 @@ jobs:
 
   # The Claude Desktop bundle (#524, docs/MCPB.md §7): packed, unpacked and
   # started with Desktop's own loader, then `status` and one `render` from
-  # clips through it, with ffmpeg and no model. Not required yet: macOS
-  # runners queue for a long time on this repo.
+  # clips through it, with ffmpeg and no model. `web` runs it on macOS. Not
+  # required yet.
   bundle:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["macos-15","ubuntu-latest","windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     timeout-minutes: 20
@@ -337,8 +368,6 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
-      - if: runner.os == 'macOS'
-        run: brew install ffmpeg
       - run: MOCKINGBIRD_INTEGRATION=1 bun test scripts/mcpb.integration.test.ts
 
   # On Linux: the Go command has no macOS-only code, and macOS runners are
