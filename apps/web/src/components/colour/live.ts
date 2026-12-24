@@ -202,12 +202,14 @@ export function useLive(
   const input = grade?.input;
   const lut = grade && `/api/lut?grade=${encodeURIComponent(JSON.stringify(changed(grade)))}`;
   // The file's time back to the timeline's, so a move is where the render has it at that
-  // frame, kept inside the clip so a frame at a cut never takes the next clip's framing.
+  // frame, held before the next clip starts (in a transition, before this one ends).
   place.current = (v) => {
     if (!clip || !v.videoHeight) return;
     const t =
       clip.start + ((s.current.media ?? v.currentTime) - (clip.from ?? 0)) / (clip.speed ?? 1);
-    const moment = Math.min(Math.max(t, clip.start), clip.start + clip.length - 1e-3);
+    const next = tl?.clips[tl.clips.indexOf(clip) + 1];
+    const end = Math.min(clip.start + clip.length, next?.start ?? Number.POSITIVE_INFINITY);
+    const moment = Math.min(Math.max(t, clip.start), end - 1e-3);
     return viewsAt?.(moment, v.videoWidth / v.videoHeight);
   };
 
