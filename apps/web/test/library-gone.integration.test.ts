@@ -60,6 +60,20 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
     expect(await page.eval<number>("window.asked.upload")).toBe(0);
   }, 30_000);
 
+  test("only dragged files are taken: text dragged over it isn't (#911)", async () => {
+    await open();
+    const taken = (set: string) =>
+      page.eval<boolean>(`(() => {
+        const dataTransfer = new DataTransfer();
+        ${set};
+        const over = new DragEvent("dragover", { dataTransfer, bubbles: true, cancelable: true });
+        ${LIB}.querySelector("[data-drop]").dispatchEvent(over);
+        return over.defaultPrevented;
+      })()`);
+    expect(await taken(`dataTransfer.setData("text/plain", "words")`)).toBe(false);
+    expect(await taken(`dataTransfer.items.add(new File(["x"], "a.mp4"))`)).toBe(true);
+  }, 30_000);
+
   const tiles = () =>
     page.eval<number>(`${LIB}.querySelectorAll('[data-group="Footage"] li').length`);
 
