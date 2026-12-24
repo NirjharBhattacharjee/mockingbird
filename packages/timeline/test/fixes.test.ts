@@ -280,6 +280,16 @@ describe("a phrase the dictionary made one word (#885)", () => {
     expect(read(p, [longer, word("now", 1.2)])).toBe("open Blender, now");
   });
 
+  test("fixing half of a fixed phrase in a clip cut inside it keeps the phrase's fix where it's whole (#1161)", () => {
+    const base = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
+    const cut = { id: "c9", path: "a.mp4", from: 0, to: 0.8 };
+    const clips = [{ id: "c1", path: "a.mp4", from: 0, to: 10 }, cut];
+    const p = check({ ...base, clips });
+    const said = (op: Record<string, unknown>) => read(edit(p, whole, op), whole);
+    expect(said({ text: "cat", clip: "c9", word: "bat" })).toBe("open Blender, now open bat");
+    expect(said({ text: "cat", clip: "c9", word: "cat" })).toBe("open Blender, now open cat");
+  });
+
   test("a fix's end is checked, and a change of it alone is a change", () => {
     const p = edit(talk(), whole, { text: "Catppuccin", word: "Blender" });
     expect(() => check({ ...p, words: [{ path: "a.mp4", at: 1, to: 0.5, word: "x" }] })).toThrow(
