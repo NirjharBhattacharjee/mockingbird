@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces } from "../src/install/fonts.ts";
 import { KIT_URL, STYLES_URL } from "../src/motion/kit.ts";
+import { pinnedFonts } from "./pinned-fonts.ts";
 
 /**
  * cross-stitch and etch-sketch draw a letter their alphabets lack from a font's pixels (#1097).
@@ -35,7 +35,7 @@ async function frames(
   const [width = 960, height = 540] = size;
   const chrome = findChrome();
   if (!chrome) throw new Error("no Chrome: run `mockingbird models pull chrome`");
-  await renderHtml(html, { chrome, out, width, height, fps: 10, duration, fonts: fontFaces() });
+  await renderHtml(html, { chrome, out, width, height, fps: 10, duration, fonts: pinnedFonts() });
   const r = Bun.spawnSync(["ffmpeg", "-v", "error", "-i", out, "-f", "framemd5", "-"]);
   return r.stdout
     .toString()
