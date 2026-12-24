@@ -273,6 +273,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Hald CLUT (integration)",
 
   test("a PNG that isn't a Hald CLUT is refused", async () => {
     await expect(lut?.run({ op: "hald", path: join(home, "x.jpg") })).rejects.toThrow(".png");
+    mkdirSync(join(home, "hald"), { recursive: true });
     const frame = join(home, "hald", "frame.png");
     const proc = Bun.spawn([
       "ffmpeg",
@@ -288,5 +289,5 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("Hald CLUT (integration)",
     ]);
     await proc.exited;
     await expect(lut?.run({ op: "import", path: frame })).rejects.toThrow("isn't a Hald CLUT");
-  });
+  }, 30_000);
 });

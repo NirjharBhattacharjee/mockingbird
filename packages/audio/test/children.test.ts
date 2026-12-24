@@ -124,7 +124,7 @@ describe.skipIf(process.platform === "win32")(
     test("outside a call it still returns, and the engine's own group is left alone", async () => {
       const { ms, left } = await timed("sleep 8");
       expect(left).toBe(true); // it shares our group, so Ctrl-C still reaches it
-      expect(ms).toBeLessThan(6000); // waiting for the child would take 8 s
+      expect(ms).toBeLessThan(2900); // 3 s is SIGKILL after the grace
     }, 15_000);
   },
 );

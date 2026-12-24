@@ -283,7 +283,7 @@ exit 3
     const server = fakeServer('sleep 10; echo "  -nlp, --no-language-probabilities"');
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(6_000); // waiting for it would take 10 s
+    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
     expect(server.args()).not.toContain("-nlp");
   });
 
@@ -291,7 +291,7 @@ exit 3
     const server = fakeServer("trap '' TERM; sleep 10");
     const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
-    expect(performance.now() - started).toBeLessThan(6_000); // waiting for it would take 10 s
+    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
   });
 
   test("a --help that closes its output but keeps running isn't left behind", async () => {
@@ -309,7 +309,9 @@ exit 3
     // Only a --help that finishes is trusted: a partial one falls back to no
     // extra flags, same as one that printed nothing.
     const server = fakeServer('echo "  -nlp, --no-language-probabilities"; sleep 10');
+    const started = performance.now();
     await expect(start(server.binary, 200)).rejects.toThrow("exited with 3");
+    expect(performance.now() - started).toBeLessThan(4_500); // the default limit is 5 s
     expect(server.args()).not.toContain("-nlp");
   });
 
