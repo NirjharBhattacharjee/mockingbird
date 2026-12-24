@@ -35,6 +35,8 @@ export type Editor = {
   seek: (seconds: number) => void;
   played: (seconds: number) => void;
   seeked: (v: HTMLVideoElement) => void;
+  /** A render is ready to play; `same` when it's of the video the last one was of. */
+  loaded: (same: boolean) => void;
   pickRender: (name: string) => void;
 };
 
@@ -99,6 +101,19 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
     if (past && sent.current !== undefined && sent.current > v.currentTime) return;
     played(v.currentTime);
   };
+  // Where the timeline sent the last render says nothing about another one, picked or not (#931).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the render changes.
+  useEffect(() => {
+    sent.current = undefined;
+  }, [shown?.url, shown?.name]);
+  // A new render of the same video opens where the last one was, so a change made there is seen
+  // there, and so does one clicked on the timeline before it could play. Any other opens at its start.
+  // `sent` and not `time`, which a click made just now may not be in yet.
+  const loaded = (same: boolean) => {
+    const to = sent.current ?? (same ? time : undefined);
+    if (to === undefined) played(player.current?.currentTime ?? 0);
+    else seek(to);
+  };
   const tl = timelineOf(video, shown, chosen);
   // The library adds footage to the video showing here.
   const showing = tl?.name;
@@ -162,6 +177,7 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
           seek,
           played,
           seeked,
+          loaded,
           pickRender,
         }
       }
