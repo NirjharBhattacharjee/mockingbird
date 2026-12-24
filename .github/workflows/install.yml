@@ -12,6 +12,7 @@ on:
       - apps/daemon/src/install/**
       - apps/cli/**
       - .github/workflows/install.yml
+      - .github/actions/apt/**
   workflow_dispatch:
 
 permissions:
@@ -31,7 +32,9 @@ jobs:
           go-version-file: apps/cli/go.mod
           cache-dependency-path: apps/cli/go.mod
       # What a user installs first; the script says so if it's missing.
-      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg unzip
+      - uses: ./.github/actions/apt
+        with:
+          packages: ffmpeg unzip
       - run: ./scripts/install.sh
       - run: ~/.local/bin/mockingbird status
       - run: ~/.local/bin/mockingbird --version

@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -71,6 +72,17 @@ test("the shared files read through, and nothing else is there", () => {
   expect(readFileSync(join(home, "bin", "chrome", "lib", "y"), "utf8")).toBe("lib");
   expect(readFileSync(join(home, "fonts", "f.ttf"), "utf8")).toBe("font");
   expect(readdirSync(home).sort()).toEqual(["bin", "fonts", "models"]);
+});
+
+test("fonts are copies, since a page may not read a link out of the home (#1038)", () => {
+  const real = fakeReal();
+  const before = snapshot(real);
+  const home = temp();
+  shareInto(real, home);
+  const font = join(home, "fonts", "f.ttf");
+  expect(realpathSync(font)).toBe(join(realpathSync(home), "fonts", "f.ttf"));
+  writeFileSync(font, "scribbled");
+  expect(snapshot(real)).toEqual(before);
 });
 
 test("a download still on its way in isn't shared, so resuming it can't append to the real one", () => {
