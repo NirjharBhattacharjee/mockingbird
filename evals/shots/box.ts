@@ -112,11 +112,18 @@ export function boxEnv(root: string): Record<string, string> {
   };
 }
 
-type Refuses = (pid: number, operation: string, path: string) => boolean;
+type Refuses = (pid: number, operation: string, name?: string, kind?: number) => boolean;
 let refuses: Refuses | undefined;
 
-/** Asks macOS whether a program's sandbox refuses `operation` on `path`. */
-function refusing(): Refuses {
+/** What a name given to `refusing` is: a path, or a service's. */
+const PATH = 1;
+export const SERVICE = 2;
+
+/**
+ * Asks macOS whether a program's sandbox refuses `operation`, on `name` when there's one. It only
+ * asks: nothing is done, or noted in the log.
+ */
+export function refusing(): Refuses {
   if (refuses) return refuses;
   // `int sandbox_check(pid_t, const char *operation, int filter, ...)`: on Apple silicon what
   // comes after the dots goes on the stack, so five unused arguments fill the registers first.
@@ -130,9 +137,12 @@ function refusing(): Refuses {
   });
   const text = (s: string) => Buffer.from(`${s}\0`);
   const call = symbols.sandbox_check as unknown as (...args: unknown[]) => number;
-  const PATH = 1;
-  refuses = (pid, operation, path) =>
-    call(pid, text(operation), PATH, ...Array(pads).fill(0), text(path)) === 1;
+  const QUIET = 0x40000000;
+  refuses = (pid, operation, name, kind = name ? PATH : 0) =>
+    call(
+      ...[pid, text(operation), kind | QUIET, ...Array(pads).fill(0)],
+      name ? text(name) : null,
+    ) === 1;
   return refuses;
 }
 
@@ -196,17 +206,26 @@ export function closeRoot(root: string): void {
   open.delete(root);
 }
 
-/** On Ctrl+C, a closed terminal or a `kill`, nothing is left behind: no program and no folder. */
-export function clearOnStop(): void {
+/**
+ * On Ctrl+C, a closed terminal or a `kill`, nothing is left behind: no program and no folder.
+ * Gives a way to stop listening.
+ */
+export function clearOnStop(): () => void {
+  const undo: (() => void)[] = [];
   for (const [signal, code] of [
     ["SIGINT", 130],
     ["SIGTERM", 143],
     ["SIGHUP", 129],
   ] as const) {
-    process.on(signal, () => {
+    const stop = () => {
       for (const root of open) closeRoot(root);
       console.error("\nStopped. What's done is kept: the same command goes on from here.");
       process.exit(code);
-    });
+    };
+    process.on(signal, stop);
+    undo.push(() => process.off(signal, stop));
   }
+  return () => {
+    for (const off of undo) off();
+  };
 }

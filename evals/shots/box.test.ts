@@ -198,18 +198,28 @@ describe.skipIf(!existsSync("/usr/bin/sandbox-exec"))("the box", () => {
     const left = () => readdirSync(homedir()).filter((n) => n.startsWith(".mb-shots-check-"));
     const before = left();
     expect(() => checkBox()).not.toThrow();
-    for (const [rule, why] of [
+    for (const [rule, why, instead = ""] of [
       ["(deny file-write*)\n", "can write beside its folder"],
       ['(subpath "/Users")', "can read the home folder"],
       ["(deny process-info*)", "can read another program's environment"],
       ['(deny file-read-data file-write* file-ioctl (subpath "/dev"))', "can ask for a terminal"],
       ['(allow file-read-data (literal (param "OURS")))', "can't tell which programs run in it"],
       ["(version 1)", "a small program doesn't run in it"],
+      ["(deny lsopen)", "can open an app"],
+      ["(deny appleevent-send)", "can send an Apple Event"],
+      // Refused with no rule too, so only one that allows it shows the check asks.
+      ["(deny job-creation)", "can start a launchd job", "(allow job-creation)"],
+      ["(deny signal)", "can signal another program"],
+      ["(deny mach-lookup)", "can reach another program's service"],
+      ["(deny network-outbound (remote unix-socket))", "can connect to another program's socket"],
+      ['(literal "/bin/launchctl")', "can run /bin/launchctl"],
+      ['(literal "/usr/bin/at")', "can run /usr/bin/at"],
+      ['(literal "/usr/bin/crontab")', "can run /usr/bin/crontab"],
     ] as const) {
       expect(rules.split(rule).length).toBe(2);
       let said = "nothing";
       try {
-        checkBox(rules.replace(rule, ""));
+        checkBox(rules.replace(rule, instead));
       } catch (e) {
         said = (e as Error).message;
       }
@@ -217,5 +227,38 @@ describe.skipIf(!existsSync("/usr/bin/sandbox-exec"))("the box", () => {
       expect(said).not.toContain("mb-check-");
     }
     expect(left()).toEqual(before);
+  }, 60_000);
+
+  test("Ctrl+C during that check leaves nothing, whenever it comes", async () => {
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const code = `await (await import(${JSON.stringify(join(import.meta.dir, "check.ts"))})).checkFirst(); console.log("asks"); setTimeout(() => {}, 20000);`;
+    const during: number[] = [];
+    const left = () => readdirSync(home).filter((name) => name.startsWith(".mb-shots-check-"));
+    for (let n = 0; n < 12; n++) {
+      const p = Bun.spawn([process.execPath, "-e", code], {
+        env: { ...process.env, HOME: home },
+        ...{ stdout: "pipe", stderr: "pipe" },
+      });
+      // Its folder in the home folder is there: the check has begun.
+      for (let i = 0; i < 2000 && !left().length; i++) await Bun.sleep(1);
+      await Bun.sleep(n * 8);
+      p.kill("SIGINT");
+      const [out, err] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()];
+      await p.exited;
+      if (!out.includes("asks")) {
+        during.push(n);
+        expect([p.exitCode, err]).toEqual([130, expect.stringContaining("Stopped.")]);
+      }
+      expect(left()).toEqual([]);
+      expect(readdirSync("/private/tmp").filter((f) => f.startsWith(`mb-shots-${p.pid}-`))).toEqual(
+        [],
+      );
+    }
+    expect(during.length).toBeGreaterThan(3);
+    // Nor its programs: these seconds are the check's own.
+    await until(
+      () => !Bun.spawnSync(["/bin/ps", "-xo", "args="]).stdout.toString().includes("/bin/sleep 61"),
+    );
   }, 60_000);
 });

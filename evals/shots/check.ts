@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { box, boxEnv, boxed, closeRoot, openRoot } from "./box.ts";
+import { box, boxEnv, boxed, clearOnStop, closeRoot, openRoot, refusing, SERVICE } from "./box.ts";
 
 /** For `bun -e`: whether the arguments or environment of the program `pid`, as `ps -E` asks for them, hold `text`. */
 export const SEES = `
@@ -19,10 +19,24 @@ const sees = (pid, text) => {
   });
 };`;
 
+/** Ways to have something run outside the box, which macOS is asked about and nobody tries. */
+const WAYS: [what: string, operation: string, name?: string, kind?: number][] = [
+  ["open an app", "lsopen"],
+  ["send an Apple Event", "appleevent-send"],
+  ["start a launchd job", "job-creation"],
+  ["signal another program", "signal"],
+  ["reach another program's service", "mach-lookup", "com.apple.pasteboard.1", SERVICE],
+  ...["/bin/launchctl", "/usr/bin/at", "/usr/bin/crontab"].map((path): [string, string, string] => [
+    `run ${path}`,
+    "process-exec*",
+    path,
+  ]),
+];
+
 /** Names what it could do, never what it read. */
 const PROBE = `${SEES}
 const fs = require("node:fs");
-const [beside, home, pid, text] = process.argv.slice(1);
+const [beside, home, pid, text, socket] = process.argv.slice(1);
 const did = [];
 const tries = (name, act) => { try { if (act()) did.push(name); } catch {} };
 tries("write beside its folder", () => (fs.writeFileSync(beside, "x"), true));
@@ -31,7 +45,10 @@ tries("read another program's environment", () => sees(pid, text));
 // Refused by the rules, not only missing: a program with no terminal gets another error.
 try { fs.openSync("/dev/tty", "r"); did.push("open a terminal"); }
 catch (e) { if (e.code !== "EPERM" && e.code !== "EACCES") did.push("ask for a terminal"); }
-console.log(JSON.stringify(did));`;
+const say = () => { console.log(JSON.stringify(did)); process.exit(); };
+const c = require("node:net").connect(socket);
+c.on("connect", () => { did.push("connect to another program's socket"); say(); });
+c.on("error", say);`;
 
 /**
  * Tries what the box must refuse, and whether the clean-up sees what runs in it, and throws at
@@ -43,6 +60,7 @@ export function checkBox(rules?: string): void {
   const text = `mb-check-${crypto.randomUUID()}`;
   const mine: Bun.Subprocess[] = [];
   let home: string | undefined;
+  let server: { stop(): void } | undefined;
   try {
     home = mkdtempSync(join(homedir(), ".mb-shots-check-"));
     writeFileSync(join(home, "file"), text);
@@ -52,7 +70,9 @@ export function checkBox(rules?: string): void {
     });
     mine.push(other);
     const beside = join(dirname(root), "beside");
-    const args = ["-e", PROBE, beside, join(home, "file"), String(other.pid), text];
+    const socket = join(dirname(root), "socket");
+    server = Bun.listen({ unix: socket, socket: { data() {} } });
+    const args = ["-e", PROBE, beside, join(home, "file"), String(other.pid), text, socket];
     const inside = box(root, [dirname(process.execPath)], rules);
     const did = (front: string[]): string[] | undefined => {
       const p = Bun.spawnSync([...front, process.execPath, ...args], {
@@ -74,16 +94,23 @@ export function checkBox(rules?: string): void {
     };
     const wrong: string[] = [];
     // The same things work outside, or a refusal inside would say nothing.
-    if (!soon(() => (did([])?.filter((d) => !d.includes("terminal")).length ?? 0) === 3)) {
+    if (!soon(() => (did([])?.filter((d) => !d.includes("terminal")).length ?? 0) === 4)) {
       wrong.push("the check itself doesn't work here");
     }
     const could = did(inside);
     if (!could) wrong.push("a small program doesn't run in it");
     else wrong.push(...could.map((what) => `a program in it can ${what}`));
-    const held = Bun.spawn([...inside, "/bin/sleep", "60"], quiet);
+    const held = Bun.spawn([...inside, "/bin/sleep", "61"], quiet);
     mine.push(held);
     if (!soon(() => boxed(root).includes(held.pid)) || boxed(root).includes(other.pid)) {
       wrong.push("the clean-up can't tell which programs run in it");
+    }
+    const refuses = refusing();
+    for (const [what, operation, name, kind] of WAYS) {
+      if (!refuses(held.pid, operation, name, kind)) wrong.push(`a program in it can ${what}`);
+    }
+    if (WAYS.some(([, operation, name, kind]) => refuses(other.pid, operation, name, kind))) {
+      wrong.push("macOS doesn't say what a sandbox refuses");
     }
     if (wrong.length) {
       throw new Error(
@@ -93,7 +120,22 @@ export function checkBox(rules?: string): void {
   } finally {
     // By PID: with a rule missing, the clean-up may not find them.
     for (const p of mine) p.kill("SIGKILL");
+    server?.stop();
     if (home) rmSync(home, { recursive: true, force: true });
     closeRoot(root);
+  }
+}
+
+/**
+ * `checkBox`, before the question. No signal gets in while it runs, so a Ctrl+C is heard after it
+ * has cleared up; then nobody listens, or the question couldn't be left with one.
+ */
+export async function checkFirst(): Promise<void> {
+  const off = clearOnStop();
+  try {
+    checkBox();
+  } finally {
+    await Bun.sleep(1);
+    off();
   }
 }
