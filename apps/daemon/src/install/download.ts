@@ -174,8 +174,10 @@ export async function pullFile(
       const message = error instanceof Error ? error.message : String(error);
       // Trying sooner than the server asked would be refused again.
       if (waited + seconds > MAX_WAIT) {
+        // A header of hundreds of digits reads as Infinity, which isn't worth saying.
+        const away = Number.isFinite(seconds) ? `the next try is ${seconds} s away, and ` : "";
         throw new Error(
-          `${message}; the next try is ${seconds} s away, and a download waits ${MAX_WAIT} s at most. Run this again later.`,
+          `${message}; ${away}a download waits ${MAX_WAIT} s at most. Run this again later.`,
         );
       }
       waited += seconds;

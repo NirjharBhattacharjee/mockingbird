@@ -316,6 +316,9 @@ describe("after a 429", () => {
     const { calls, waits, error } = await refused("999999999");
     expect([calls, waits]).toEqual([1, []]);
     expect(error).toContain("waits 120 s at most");
+    const endless = (await refused("9".repeat(400))).error;
+    expect(endless).toContain("waits 120 s at most");
+    expect(endless).not.toContain("Infinity");
   });
 
   test("an unreadable or past Retry-After counts as none", async () => {

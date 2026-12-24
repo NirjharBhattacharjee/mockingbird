@@ -193,8 +193,13 @@ jobs:
           path: ${{ env.MOCKINGBIRD_HOME }}/fonts
           key: fonts-${{ runner.os }}-${{ hashFiles('apps/daemon/src/install/*fonts.ts') }}
       - run: bun apps/daemon/src/cli.ts models pull chrome
-      # Saved straight after the pull, so a failed or cancelled test doesn't lose it.
-      - if: steps.fonts.outputs.cache-hit != 'true'
+      # Saved straight after the pull, so a failed or cancelled test doesn't
+      # lose it. Only a whole one: a key is never overwritten.
+      - id: whole
+        if: steps.fonts.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bun scripts/fonts-whole.ts
+      - if: steps.whole.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.MOCKINGBIRD_HOME }}/fonts
@@ -332,8 +337,13 @@ jobs:
           key: fonts-${{ runner.os }}-${{ hashFiles('apps/daemon/src/install/*fonts.ts') }}
       - id: chrome
         run: bun apps/daemon/src/cli.ts models pull chrome
-      # Saved straight after the pull, so a failed or cancelled test doesn't lose it.
-      - if: steps.fonts.outputs.cache-hit != 'true'
+      # Saved straight after the pull, so a failed or cancelled test doesn't
+      # lose it. Only a whole one: a key is never overwritten.
+      - id: whole
+        if: steps.fonts.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bun scripts/fonts-whole.ts
+      - if: steps.whole.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.MOCKINGBIRD_HOME }}/fonts
