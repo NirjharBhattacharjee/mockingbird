@@ -217,4 +217,56 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shipped fonts (integratio
     expect(warned).toEqual([]);
     keep(out, "styles.mp4");
   }, 300_000);
+
+  // Chrome starts a font only once the one before it in the list has turned out to lack a
+  // letter, so a page drawn again once kept a system font for its first frames (#1060).
+  test("a page's first frame has the fonts of all its text, an emoji's too", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fonts-cold-"));
+    const first = async (name: string, script: string) => {
+      const page = join(dir, `${name}.html`);
+      const out = join(dir, `${name}.mov`);
+      writeFileSync(
+        page,
+        `<!doctype html><meta charset="utf-8"><body style="margin:0"><canvas id="c" width="640" height="200"></canvas><script>
+           const x = document.getElementById("c").getContext("2d");
+           const write = (font, text) => {
+             x.clearRect(0, 0, 640, 200);
+             x.font = "80px " + font;
+             x.fillText(text, 20, 120);
+           };
+           ${script}
+         </script></body>`,
+      );
+      const size = { width: 640, height: 200, fps: 10, duration: 0.1, alpha: true };
+      await renderHtml(page, { chrome: chrome as string, out, ...size, fonts });
+      const args = ["-v", "error", "-i", out, "-f", "framemd5", "-"];
+      return Bun.spawnSync(["ffmpeg", ...args])
+        .stdout.toString()
+        .split("\n")
+        .filter((l) => l && !l.startsWith("#"));
+    };
+    const warm = "for (const f of document.fonts) void f.load();";
+    for (const [name, families, text] of [
+      ["emoji", 'Inter, "Noto Color Emoji", sans-serif', "Hi 🎉"],
+      [
+        "fourth",
+        'Inter, "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Color Emoji", sans-serif',
+        "ভাষা भाषा 🎉",
+      ],
+    ] as const) {
+      const draw = `mockingbird.draw = () => write(${JSON.stringify(families)}, ${JSON.stringify(text)});`;
+      const cold = await first(name, draw);
+      expect(cold).toHaveLength(1);
+      expect(cold).toEqual(await first(`${name}-warm`, warm + draw));
+    }
+    // A page that starts a font of its own on every draw still ends.
+    const endless = `let n = 0;
+      mockingbird.draw = () => {
+        const f = new FontFace("F" + n++, "url(" + ${JSON.stringify(JSON.stringify(fonts[0]?.url))} + ")");
+        document.fonts.add(f);
+        void f.load();
+        if (n > 200) throw new Error("drawn without end");
+      };`;
+    expect(await first("endless", endless)).toHaveLength(1);
+  }, 60_000);
 });
