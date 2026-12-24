@@ -33,6 +33,38 @@ const git = (dir: string, args: string[], stdin?: string) => {
   return r.stdout.toString().trim();
 };
 
+test("a version older than the latest 200 can be gone back to, and one of another project can't (#922)", async () => {
+  const { call, thread, dir, file } = await setup();
+  edit(file, [{ op: "trim", id: "c1", to: 3 }]);
+  saveVersion(dir);
+  const old = versions(dir).at(-1)?.id;
+  // 210 more versions of the same edit, made in one go: a save each would take a minute.
+  const [tree, head, ref] = [
+    git(dir, ["rev-parse", "HEAD^{tree}"]),
+    git(dir, ["rev-parse", "HEAD"]),
+    git(dir, ["symbolic-ref", "HEAD"]),
+  ];
+  let stream = "";
+  for (let i = 0; i < 210; i++) {
+    stream += `commit ${ref}\ncommitter mockingbird <mockingbird@localhost> ${1_800_000_000 + i} +0000\ndata 1\nx\n${i ? "" : `from ${head}\n`}M 040000 ${tree} \n\n`;
+  }
+  git(dir, ["fast-import", "--quiet"], stream);
+  expect(versions(dir).some((v) => v.id === old)).toBe(false);
+  expect(walk(dir).some((v) => v.id === old)).toBe(true);
+  expect(await call(`/api/threads/${thread}/back`, { version: old })).toEqual({
+    status: 200,
+    json: {},
+  });
+
+  const other = temp();
+  initProject(other);
+  writeFileSync(join(other, "a.json"), "{}");
+  saveVersion(other);
+  expect((await call(`/api/threads/${thread}/back`, { version: walk(other)[0]?.id })).status).toBe(
+    400,
+  );
+});
+
 test("a refusal is said whole, whatever name it quotes (#958)", async () => {
   const { call } = await setup();
   for (const name of ["Git course", "Merge", "Film two"]) {
