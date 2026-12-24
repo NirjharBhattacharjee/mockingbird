@@ -145,7 +145,7 @@ export async function overlays(
       ]),
     );
     const html = readFileSync(page, "utf8");
-    stampFolder(hash, dirname(page), drawnFrom(html));
+    stampFolder(hash, dirname(page), undefined, drawnFrom(html));
     // The kit and the styles live in the plugin, not beside the page: a rebuilt
     // kit.js or styles.js has to change the key of every page that imports it.
     const motionDir = join(PLUGIN, "skills", "motion-graphics");

@@ -37,14 +37,16 @@ export const stamp = (file: string) => {
 /**
  * Every file under `dir` that's kept, by path, size and time, into a cache
  * key: a page's image in assets/, or lib/harmony.js a generator imports,
- * changes the key when it changes. `choose` is given all their paths and says
- * which to keep. Hidden entries (a kit copy being rendered, a temp file) and
+ * changes the key when it changes. `keep` says by name which files are listed
+ * at all. `choose` is then given the listed paths and says which of those go
+ * into the key. Hidden entries (a kit copy being rendered, a temp file) and
  * node_modules are left out.
  */
 // ponytail: at most 5,000 files, so a page kept in a big folder can't stall a render; past that the rest go unnoticed.
 export function stampFolder(
   hash: Hash,
   dir: string,
+  keep: (name: string) => boolean = () => true,
   choose: (files: string[]) => (name: string, path: string) => boolean = () => () => true,
 ) {
   const found: { name: string; path: string; size: number; mtimeMs: number }[] = [];
@@ -55,13 +57,14 @@ export function stampFolder(
       // A link to nothing has no size or time to go by.
       const s = statSync(full, { throwIfNoEntry: false });
       if (s?.isDirectory()) walk(full);
-      else if (s?.isFile()) found.push({ name: f, path: full, size: s.size, mtimeMs: s.mtimeMs });
+      else if (s?.isFile() && keep(f))
+        found.push({ name: f, path: full, size: s.size, mtimeMs: s.mtimeMs });
     }
   };
   walk(dir);
-  const keep = choose(found.map((f) => f.path));
+  const chosen = choose(found.map((f) => f.path));
   for (const f of found) {
-    if (keep(f.name, f.path)) hash.update(`${relative(dir, f.path)}:${f.size}:${f.mtimeMs}\n`);
+    if (chosen(f.name, f.path)) hash.update(`${relative(dir, f.path)}:${f.size}:${f.mtimeMs}\n`);
   }
 }
 

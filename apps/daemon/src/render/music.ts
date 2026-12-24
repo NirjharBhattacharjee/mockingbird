@@ -115,7 +115,7 @@ export async function beds(
     };
     // The generator imports its neighbours (lib.js, lib/harmony.js), so all of them are in the key.
     const hash = createHash("sha256").update(JSON.stringify([2, params, BED_CODE]));
-    stampFolder(hash, dirname(script), () => (f) => /\.m?js$/i.test(f));
+    stampFolder(hash, dirname(script), (f) => /\.m?js$/i.test(f));
     hash.update(basename(script));
     const wav = join(mockingbirdHome(), "cache", "music", `${hash.digest("hex").slice(0, 32)}.wav`);
     if (hit(wav)) {
