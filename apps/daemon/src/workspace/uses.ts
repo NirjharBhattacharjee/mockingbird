@@ -1,8 +1,8 @@
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { findFont, libraryFonts } from "@mockingbird/captions";
 import { read } from "@mockingbird/timeline/changes";
-import { savedHolding } from "@mockingbird/versions";
+import { oneFile, savedHolding } from "@mockingbird/versions";
 import { videos } from "./projects.ts";
 
 /**
@@ -20,12 +20,10 @@ import { videos } from "./projects.ts";
 function naming(dir: string, path: string) {
   // lstat, not stat: a link in the library is its own entry, and a clip naming the file it points at doesn't use it.
   // A file removed or renamed since it was asked about (another page, the user's own hand) is used by nothing.
-  const want = lstatSync(join(dir, path), { bigint: true, throwIfNoEntry: false });
   const base = basename(path).toLowerCase();
   const reaches = (p: string | undefined) => {
     try {
-      const s = p === undefined ? undefined : lstatSync(p, { bigint: true, throwIfNoEntry: false });
-      return !!want && s?.ino === want.ino && s.dev === want.dev;
+      return p !== undefined && oneFile(join(dir, path), p);
     } catch {
       return false; // a string that isn't a path the disk can look up
     }

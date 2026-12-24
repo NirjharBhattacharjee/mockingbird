@@ -44,7 +44,7 @@ const hashes = new Map<string, Promise<string>>();
  * another: one that says 0 for the inode or the change time (#619).
  */
 function keyOf(file: string): string | undefined {
-  const s = statSync(file);
+  const s = statSync(file, { bigint: true });
   if (!s.ino || !s.ctimeMs) return;
   return [realpathSync(file), s.ino, s.ctimeMs, s.mtimeMs, s.size].join("\0");
 }
@@ -222,11 +222,12 @@ export async function importFile(
       }
     }
     // The file there is read a while: another page may remove or replace it meanwhile.
-    const was = lstatSync(to, { throwIfNoEntry: false });
+    const was = lstatSync(to, { bigint: true, throwIfNoEntry: false });
     const match = await same(from, to).catch(() => false);
-    const now = lstatSync(to, { throwIfNoEntry: false });
+    const now = lstatSync(to, { bigint: true, throwIfNoEntry: false });
     if (!now) continue; // gone: the name is free again
-    if (match && now.ino === was?.ino && now.mtimeMs === was.mtimeMs) {
+    // The size too: on a drive that gives every file the id 0, the id says nothing.
+    if (match && now.ino === was?.ino && now.mtimeNs === was.mtimeNs && now.size === was.size) {
       return { kind, path: relative(dir, to) };
     }
     to = join(folder, `${name}-${n}${ext}`);
