@@ -6,6 +6,7 @@ import { on } from "./holds.ts";
 
 /** A file a text names, from the top. `link`: it's one, or behind one. `whole`: named by its full path. `sure`: named as a file, not in a sentence. */
 export type Found = { inside: string; link: boolean; whole: boolean; sure: boolean };
+type Hit = Omit<Found, "sure">;
 
 /** One spelling for a name the disk may take in several: letter case, and accents written apart. */
 const folded = (name: string) => name.normalize("NFC").toLowerCase();
@@ -94,19 +95,22 @@ export function namesIn(
   find: ReturnType<typeof finder>,
 ): Found[] {
   const all = new Map<string, Found>();
-  const tried = new Map<string, Omit<Found, "sure"> | undefined>(); // a script says one name many times
+  const tried = new Map<string, Hit[]>(); // a script says one name many times
   const look = (name: string) => {
-    if (!tried.has(name)) tried.set(name, there(name, at, home, folders, find));
-    return tried.get(name);
+    const hits = tried.get(name) ?? there(name, at, home, folders, find);
+    tried.set(name, hits);
+    return hits;
   };
-  const take = (hit: Omit<Found, "sure">, start: number) => {
+  const take = (hits: Hit[], start: number) => {
     const sure = /["'`(=]/.test(text[start - 1] ?? "");
-    const had = all.get(hit.inside);
-    all.set(hit.inside, {
-      ...hit,
-      whole: hit.whole || !!had?.whole,
-      sure: sure || !!had?.sure,
-    });
+    for (const hit of hits) {
+      const had = all.get(hit.inside);
+      all.set(hit.inside, {
+        ...hit,
+        whole: hit.whole || !!had?.whole,
+        sure: sure || !!had?.sure,
+      });
+    }
   };
   for (const m of text.matchAll(/\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,12}(?![\w-])/gi)) {
     const end = m.index + m[0].length;
@@ -118,45 +122,50 @@ export function namesIn(
     let quote = end - 1;
     while (quote >= from && !QUOTE.test(text[quote] ?? "")) quote--;
     if (quote >= from && text[quote - 1] !== "\\") {
-      const hit = look(text.slice(quote + 1, end));
-      if (hit) {
-        take(hit, quote + 1);
+      const hits = look(text.slice(quote + 1, end));
+      if (hits.length) {
+        take(hits, quote + 1);
         continue;
       }
     }
     // Else the longest that's there: a name can hold spaces, commas and brackets.
     const opens = known ? BEFORE : QUOTE;
-    let best: [Omit<Found, "sure">, number] | undefined;
+    let best: [Hit[], number] | undefined;
     for (let i = end - 1, tries = 0; i >= from && tries < STARTS; i--) {
       const first = i === 0 || text[i - 1] === "\n";
       if (!first && !opens.test(text[i - 1] ?? "")) continue;
       tries++;
-      const hit = look(text.slice(i, end));
-      if (hit) best = [hit, i];
+      const hits = look(text.slice(i, end));
+      if (hits.length) best = [hits, i];
     }
     if (best) take(...best);
   }
   return [...all.values()];
 }
 
-/** The file in `home` or below that `name` is, as a page or a file it loads writes it; undefined when there's none. */
+/**
+ * The files in `home` or below that `name` is, as a page or a file it loads writes it: the one in
+ * each of `folders` that has it, since the text doesn't say which of them it's read from.
+ */
 function there(
   name: string,
   at: string,
   home: string,
   folders: string[],
   find: ReturnType<typeof finder>,
-): Omit<Found, "sure"> | undefined {
+): Hit[] {
   const other = plain(name);
   for (const path of other === name ? [name] : [name, other]) {
-    for (const folder of folders) {
+    const hits = folders.flatMap((folder) => {
       const full = resolve(at, folder, path);
       const below = relative(resolve(at, home), full);
-      if (!below || below.split(sep)[0] === ".." || isAbsolute(below)) continue;
+      if (!below || below.split(sep)[0] === ".." || isAbsolute(below)) return [];
       const hit = find(relative(at, full));
-      if (hit) return { ...hit, whole: isAbsolute(path) };
-    }
+      return hit ? [{ ...hit, whole: isAbsolute(path) }] : [];
+    });
+    if (hits.length) return hits;
   }
+  return [];
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };

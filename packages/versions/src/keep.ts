@@ -33,10 +33,17 @@ export type Keeping = {
   refused?: string;
 };
 
-/** The pictures and other files the thread at `dir` shows that versions will hold and don't yet: a save takes 50 MB of them. */
-function waiting(dir: string): boolean {
-  const [held, had] = [new Set(must(dir, ["ls-files", "-z"]).split("\0")), hadIn(dir)];
-  return pictures(dir).some((name) => !held.has(name) && !isCopy(dir, had, name));
+/** Of `names`, the pictures and other files the thread at `dir` shows, those versions will hold and don't yet. */
+function untaken(dir: string, names: string[]): string[] {
+  if (!names.length) return names;
+  const held = new Set(must(dir, ["ls-files", "-z"]).split("\0"));
+  return names.filter((name) => !held.has(name));
+}
+
+/** Whether any of `names`, `untaken` ones, is the thread's own, so its next save has it to take: 50 MB of them each. */
+function waiting(dir: string, names = untaken(dir, pictures(dir))): boolean {
+  const had = hadIn(dir);
+  return names.some((name) => !isCopy(dir, had, name));
 }
 
 /** Of the thread's `older` files and the copies it was given, by name, those the project has another in place of. */
@@ -73,8 +80,9 @@ export type Known = {
  * walked once, and the thread's only when an answer needs it and `known` hasn't
  * got it (#585, #619). `top` is the project's latest
  * version, the video now (#666): unsaved work in the project folder isn't in it, so
- * isn't in `against`. `loose` says a page shows a file no version holds, so git can't say when
- * this answer is out of date (#867).
+ * isn't in `against`. A picture no version has taken in yet, which git doesn't call unsaved, is
+ * unsaved work too when it's the thread's own. `loose` says a page shows a file no version holds,
+ * so git can't say when this answer is out of date (#867).
  */
 export function keeping(
   dir: string,
@@ -82,6 +90,10 @@ export function keeping(
   known: Known = {},
 ): { keeping: Keeping; inVideo?: string; top?: string; topTime?: number; loose?: true } {
   const main = known.main ?? threadDir(dir, "");
+  const all = plays(dir, jsons(dir));
+  const held = pictures(dir, all);
+  const wait = untaken(dir, held);
+  dirty ||= waiting(dir, wait);
   // The project's versions: its latest edit, and whether the thread's latest is among them.
   const project = walk(main);
   const top = project[0]?.tree ?? "";
@@ -109,9 +121,9 @@ export function keeping(
   const latest = () => (walked ? (walked[0]?.id ?? "") : headOf(dir));
   const mine = dirty ? "" : latest();
   const none = !dirty && (!mine || project.some((v) => v.id === mine));
-  const all = plays(dir, jsons(dir));
-  const held = new Set(pictures(dir, all));
-  const loose = all.some(({ inside, page }) => page && !held.has(nameIn(dir, inside)));
+  const taken = new Set(held);
+  const loose =
+    wait.length > 0 || all.some(({ inside, page }) => page && !taken.has(nameIn(dir, inside)));
   const refused =
     (none ? undefined : inTheWay(dir, main, mineNow())) ??
     strayClip(dir, main, none ? new Set() : changed(), all);

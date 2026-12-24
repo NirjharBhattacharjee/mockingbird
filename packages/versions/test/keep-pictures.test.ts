@@ -9,6 +9,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -298,6 +299,28 @@ describe("Keep takes only files that are in the thread", () => {
     refused(dir, t, `"videos/Film picture/pics" in the project is a link that leads nowhere`);
     expect(readdirSync(away)).toEqual([]);
   });
+
+  both(
+    "a file a page shows isn't put behind a link in the project, where no version can hold it",
+    () => {
+      const { dir, t, away } = graphic('<img src="pics/logo.png"><video src="pics/loop.mp4">');
+      write(film(t, "pics", "logo.png"), png("logo"));
+      write(film(t, "pics", "loop.mp4"), "");
+      truncateSync(film(t, "pics", "loop.mp4"), (5 << 20) + 1);
+      expect(keep(t, "One")).toBe("Kept: One");
+      // The project's folder is moved elsewhere and linked, and has lost the big file there.
+      rmSync(film(dir, "pics"), { recursive: true });
+      symlinkSync(away, film(dir, "pics"), "junction");
+      write(join(away, "logo.png"), png("logo"));
+      write(film(t, "title.html"), `${text(film(t, "title.html"))}<p>more</p>`);
+      refused(dir, t, `the folder "videos/Film picture/pics" in the project is a link`);
+      expect(readdirSync(away)).toEqual(["logo.png"]);
+      // What's there already, the same, is no reason to refuse.
+      write(film(t, "title.html"), '<img src="pics/logo.png"><p>more</p>');
+      expect(keep(t, "One")).toBe("Kept: One");
+      expect(readdirSync(away)).toEqual(["logo.png"]);
+    },
+  );
 
   test("a hidden file and a whole path are refused by name, and a file of any kind is kept", () => {
     const { dir, t } = graphic("");

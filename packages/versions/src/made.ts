@@ -46,7 +46,8 @@ const played = (dir: string, own: Set<string>): Play[] =>
  * in a sentence for the user with what to do; undefined when they all can. One that's a link, or
  * behind one, isn't a file in the thread, unless it leads to the project's own by that name:
  * mockingbird's links to the library do. Nor is anything written through a link in the project
- * that leads nowhere. Of a video the thread didn't change, only a file no version holds is asked
+ * that leads nowhere, nor a file that isn't a clip through any link there: a version can't hold
+ * one behind a link, so going back could never bring it. Of a video the thread didn't change, only a file no version holds is asked
  * of: nothing else would say that one changed (#867).
  */
 export function strayClip(
@@ -56,6 +57,7 @@ export function strayClip(
   all = plays(dir, jsons(dir)),
 ): string | undefined {
   const no = "This edit can't be kept:";
+  const clips = new Set(all.flatMap(({ inside, what }) => (what === "clip" ? [inside] : [])));
   for (const { inside, what, by, page, whole, sure } of all) {
     if (!own.has(videoOf(slashed(by)))) continue;
     const [from, to] = [join(dir, inside), join(main, inside)];
@@ -68,6 +70,9 @@ export function strayClip(
     const link = linkTo(main, inside);
     if (link && !existsSync(join(main, link))) {
       return `${no} "${link}" in the project is a link that leads nowhere, and the ${what} "${name}" would go there. Remove the link, then keep it again.`;
+    }
+    if (link && !clips.has(inside) && !existsSync(to)) {
+      return `${no} the folder "${link}" in the project is a link to another folder. A version can't hold the file "${name}" there, so going back could never bring it. Remove the link, or put the real folder back in its place, then keep it again.`;
     }
     if (what === "file" && sure && hidden(name)) {
       return `${no} the file "${name}" is hidden: its name, or its folder's, starts with a dot. Ask the agent to give it another name, then keep it again.`;

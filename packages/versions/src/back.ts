@@ -159,6 +159,7 @@ export function goBack(dir: string, id: string): string {
   const made: Made = new Map();
   let links: string[] = [];
   let went: string | undefined;
+  let now = "";
   try {
     // Going back to a version that was itself a going back names what it went back to once.
     const [time = "0", ...said] = must(top, ["log", "-1", "--format=%ct%x09%s", id]).split("\t");
@@ -170,7 +171,8 @@ export function goBack(dir: string, id: string): string {
     if (over.length) saveNow(top, undefined, undefined, over);
     links = putFiles(top, id, made);
     const but = links.length ? `, but not ${named(links)}, linked to another folder` : "";
-    went = saveNow(top, `Went back to: ${title}${but}${asNow(top, id, Number(time))}`);
+    now = asNow(top, id, Number(time));
+    went = saveNow(top, `Went back to: ${title}${but}${now}`);
     bringFiles(top);
   } catch (error) {
     log(error);
@@ -184,7 +186,7 @@ export function goBack(dir: string, id: string): string {
     }
     throw new Told("That version couldn't be brought back, so nothing was changed.");
   }
-  if (went || !links.length) return went ?? "Already at that version.";
+  if (went || !links.length) return went ?? `Already at that version${now}.`;
   const what = links.length > 1 ? "are links to other folders" : "is a link to another folder";
   const it =
     links.length > 1 ? "Remove them, or put the real folders" : "Remove it, or put the real folder";
@@ -194,20 +196,28 @@ export function goBack(dir: string, id: string): string {
 }
 
 /**
- * What to say of the files the pages of version `id` show, now it's back in the folder at `top`,
- * that it doesn't hold and that changed since it was saved at `time`: too big, or from before
- * versions held them (#867). "" when there are none.
+ * What to say, now version `id` is back in the folder at `top`, of the files that aren't as they
+ * were in it (#867): those it holds where one no version can hold is in the way, and those its
+ * pages show that it doesn't hold and that changed since it was saved at `time`, too big or from
+ * before versions held them. "" when there are none.
  */
 function asNow(top: string, id: string, time: number): string {
   const held = treeOf(top, id);
+  const over = linked(top); // what's behind a link is said by the link
+  const stayed = [...held.keys()].filter((name) => {
+    const path = join(top, name);
+    return !isEdit(name) && !hidden(name) && !over(name) && !!on(path) && !fits(path);
+  });
   const since = plays(top, jsons(top)).flatMap(({ inside, what, page }) => {
     const name = nameIn(top, inside);
     if ((!page && what !== "file") || held.has(name) || hidden(name) || isLibrary(name)) return [];
     const s = on(join(top, inside));
-    // A second over: a version's time is in whole ones.
-    return s?.isFile() && s.mtimeMs > (time + 1) * 1000 ? [basename(name)] : [];
+    // Its bytes' time can be older than its coming here: a copy keeps the one it had. A second
+    // over: a version's time is in whole ones.
+    const at = Math.max(s?.mtimeMs ?? 0, s?.ctimeMs ?? 0);
+    return s?.isFile() && at > (time + 1) * 1000 ? [name] : [];
   });
-  const names = [...new Set(since)];
+  const names = [...new Set([...stayed, ...since].map((name) => basename(name)))];
   if (!names.length) return "";
   const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
   const list = `${named(names.slice(0, 3))}${more}`;

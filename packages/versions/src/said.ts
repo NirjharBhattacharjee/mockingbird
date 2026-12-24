@@ -72,8 +72,8 @@ export function counted(list: Change[]): Change[] {
   for (const { text } of list) same.set(text, (same.get(text) ?? 0) + 1);
   return list.flatMap((c) => {
     const n = same.get(c.text) ?? 0;
-    if (n < 2 || !c.text.startsWith("A picture ")) return [c];
-    same.set(c.text, 0);
+    if (n === 1 || !c.text.startsWith("A picture ")) return [c];
+    same.set(c.text, 0); // said once: the rest say nothing
     return n ? [{ ...c, text: c.text.replace("A picture", `${n} pictures`) }] : [];
   });
 }

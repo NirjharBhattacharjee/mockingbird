@@ -158,8 +158,12 @@ test("a project from before this opens, goes back and keeps as it did, and its n
 test("a picture changed in a thread of a project from before this is kept, with no other edit", () => {
   const { dir, start } = older();
   const t = start("one");
+  // Git calls the picture neither saved nor unsaved, so an answer isn't to be held on to.
+  expect(keeping(t)).toMatchObject({ keeping: { canKeep: false }, loose: true });
   write(film(t, "logo.png"), "2 is longer");
+  expect(keeping(t).keeping).toEqual({ canKeep: true, current: false });
   expect(keep(t, "One")).toBe("Kept: One");
+  expect(keeping(t).keeping).toEqual({ canKeep: false, current: true });
   expect(text(film(dir, "logo.png"))).toBe("2 is longer");
   // The project's, in no version till then, was saved in one first.
   goBack(dir, versions(dir)[1]?.id ?? "");
@@ -202,10 +206,26 @@ test("what goes past the limits is the same every time: the smallest first, 50 M
   more(dir);
   saveVersion(dir);
   expect(held(dir)).toEqual([...ten, "title.html"]);
-  // Counted, not one line each.
-  expect(changes(dir, "root", latest(dir)).map((c) => c.text)).toContain(
-    "10 pictures of video Film added",
+  // Counted, not one line each, in the version's title too.
+  const said = () => changes(dir, versions(dir)[1]?.id ?? "", latest(dir)).map((c) => c.text);
+  for (const n of ten) big(film(dir, n), n === "a.png" || n === "l.png" ? FIVE - 1 : FIVE, "new");
+  expect(saveVersion(dir)).toBe("10 pictures of video Film changed");
+  expect(said()).toEqual(["10 pictures of video Film changed"]);
+  // One is said as one, and each kind of change once. Two more fit in the room two leave.
+  write(film(dir, "a.png"), "newer");
+  rmSync(film(dir, "b.png"));
+  rmSync(film(dir, "c.png"));
+  write(
+    film(dir, "title.html"),
+    text(film(dir, "title.html")).replace(/<img src="[bc].png">/g, ""),
   );
+  saveVersion(dir);
+  expect(said().sort()).toEqual([
+    "2 pictures of video Film added",
+    "2 pictures of video Film removed",
+    "A graphic of video Film changed",
+    "A picture of video Film changed",
+  ]);
 });
 
 test("a file too big for a version is said to the user when it changed", () => {
@@ -240,6 +260,37 @@ test("a file too big for a version is said to the user when it changed", () => {
   expect(text(film(dir, "mine.mp4")).slice(0, 3)).toBe("two");
 });
 
+test("going back says when a file no version can hold stays in the place of the version's", () => {
+  const { dir, start } = project();
+  saveVersion(dir);
+  const t = start("one");
+  for (const top of [dir, t]) {
+    const old = latest(top);
+    big(film(top, "logo.png"), FIVE + 1, "the user's");
+    // Nothing else changed, so there's no new version to say it in.
+    expect(goBack(top, old)).toBe('Already at that version, with "logo.png" as it is now.');
+    more(top);
+    saveVersion(top);
+    expect(goBack(top, old)).toMatch(/^Went back to: .*, with "logo.png" as it is now$/);
+    expect(text(film(top, "logo.png")).slice(0, 10)).toBe("the user's");
+  }
+});
+
+test("going back to a version that never knew of a picture says it changed, whatever its date", () => {
+  const { dir } = older();
+  const old = latest(dir);
+  more(dir);
+  saveVersion(dir);
+  // Unchanged, it's as it was.
+  expect(goBack(dir, old)).not.toContain("as it is now");
+  Bun.sleepSync(2100); // a version's time is in whole seconds
+  write(film(dir, "logo.png"), "from a camera");
+  utimesSync(film(dir, "logo.png"), 1e9, 1e9);
+  more(dir);
+  saveVersion(dir);
+  expect(goBack(dir, old)).toEndWith(', with "logo.png" as it is now');
+});
+
 test("a page's bytes are never changed, and accents and other letters find their picture", () => {
   const latin = "<meta charset=latin1><img src='logo.png'><p>Caf\xe9. Here's logo.png</p>";
   const { dir, start } = project(latin);
@@ -269,6 +320,22 @@ test("a page that reads project.json keeps its LUT, and a script's helper can ch
   write(film(t, "util.mjs"), "2");
   expect(keep(t, "One")).toBe("Kept: One");
   expect([text(film(dir, "util.mjs")), text(film(dir, "a.cube"))]).toEqual(["2", "LUT"]);
+});
+
+test("a script's import and the page's own file by the same name are both held, kept and given", () => {
+  const { dir, start } = project('<script type="module" src="js/main.mjs"></script>', {
+    "config.mjs": "the page's",
+    "js/main.mjs": 'import "./config.mjs"',
+    "js/config.mjs": "1",
+  });
+  saveVersion(dir);
+  expect(held(dir)).toEqual(["config.mjs", "js/config.mjs", "js/main.mjs", "title.html"]);
+  const t = start("one");
+  expect(text(film(t, "js", "config.mjs"))).toBe("1");
+  write(film(t, "js", "config.mjs"), "2");
+  expect(keep(t, "One")).toBe("Kept: One");
+  const both = ["config.mjs", join("js", "config.mjs")].map((name) => text(film(dir, name)));
+  expect(both).toEqual(["the page's", "2"]);
 });
 
 test("a new thread has real files for a page to read, also at the project's top and for a picture that's an insert", () => {
