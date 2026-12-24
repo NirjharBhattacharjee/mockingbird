@@ -1,4 +1,4 @@
-import type { Grid } from "../inspect/probe.ts";
+import { type Grid, heldFrom, probe } from "../inspect/probe.ts";
 import type { Placed } from "./place.ts";
 
 /**
@@ -70,6 +70,9 @@ const up = (x: number) => Math.ceil(x - 1e-6);
  * the frame on screen at each output frame's time, counted from the clip's
  * `held` one. So it's cut right on an output frame, and each piece after the
  * first is opened at the frame held there, which `segmented` reads (#1036).
+ * So is a clip of a draft's proxy with a `held` frame, though the proxy can
+ * have a grid its source hasn't. A clip from before its picture stays whole:
+ * its picture is early by that much (#1101), and its pieces' sound wouldn't be.
  */
 export function inPieces<C extends Cuttable>(
   clips: C[],
@@ -79,12 +82,13 @@ export function inPieces<C extends Cuttable>(
 ): C[] {
   return clips.flatMap((c) => {
     const own = gridOf(c);
-    const off = !own && c.held !== undefined;
+    const off = c.held !== undefined;
     const grid = off ? { rate: fps, start: c.from } : own;
     // probe rounds fps to 3 places: 29.97 for 30000/1001.
     if (!steady(c) || !c.frames || !grid || Math.abs(grid.rate - fps) > 5e-4) return [c];
     const frame = (t: number) => (t - grid.start) * grid.rate;
     const first = up(frame(c.from));
+    if (first < 0 || (c.held ?? 0) > c.from + 1e-3) return [c]; // from before its picture
     const end = first + c.frames;
     const base = (c.at ?? 0) - first;
     // The piece from source frame `a` up to `b`, in its place.
@@ -114,6 +118,8 @@ export function inPieces<C extends Cuttable>(
     }
     if (!out.length) return [c];
     out.push({ ...c, from, to: c.to, ...piece(start, end), ...held(out.length) });
+    // A proxy's clip says no frame is held with `held` there but undefined: on a grid, none is to be read.
+    if (!off) for (const p of out) delete p.held;
     // The clip's own sound edges, which a J cut after it moves off its picture's.
     const [head, tail] = [out[0] as C, out.at(-1) as C];
     if (c.heard && head.heard && tail.heard) {
@@ -152,9 +158,31 @@ export function pieceRuns<C extends Cuttable & Placed>(
       }
       const c = whole[of] as C;
       const heard = { from: before.heard.from, to: p.heard.to };
-      const joined = { ...before, to: p.to, frames: before.frames + p.frames, heard };
+      // The sound each reads past its cut, or all of the joined clip's after the first would be silent.
+      const end = (p.sound ?? p).to;
+      const sound = before.sound && { sound: { ...before.sound, to: end } };
+      const joined = { ...before, ...sound, to: p.to, frames: before.frames + p.frames, heard };
       clips[clips.length - 1] = joined.from === c.from && joined.to === c.to ? c : joined;
     }
     return { clips, first };
   });
+}
+
+/**
+ * Reads the frame each piece off a grid opens at, the one on screen at its
+ * start (#1036), into `held`. Only for a segment about to be drawn: the source
+ * and that start, both in its key, settle it. False if one can't be found:
+ * drawn from the next frame instead, the piece would be kept under that key.
+ */
+export async function readHeld(
+  pieces: { from: number; path?: string; piece?: boolean; held?: number }[],
+  path: string,
+): Promise<boolean> {
+  for (const c of pieces) {
+    if (!c.piece || !("held" in c) || c.held !== undefined) continue;
+    const file = c.path ?? path;
+    c.held = await heldFrom(file, c.from, (await probe(file, { grid: false })).zero);
+    if (c.held === undefined) return false;
+  }
+  return true;
 }

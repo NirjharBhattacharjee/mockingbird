@@ -1,13 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { captionStyle } from "@mockingbird/captions";
 import { heldFrom, ON_TIME, probe } from "../src/inspect/probe.ts";
 import { mcpTools } from "../src/mcp/tools.ts";
 import { render } from "../src/render/cut.ts";
+import { inPieces, readHeld } from "../src/render/pieces.ts";
 import { place } from "../src/render/place.ts";
 import { renderProject } from "../src/render/project.ts";
-import type { Clip } from "../src/render/types.ts";
+import { proxied } from "../src/render/proxy.ts";
+import { segmented } from "../src/render/segmented.ts";
+import type { Clip, Shaped } from "../src/render/types.ts";
 
 /**
  * Frame for frame, a clip of a phone's video is what was on screen at each
@@ -232,6 +236,90 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
         expect(wrong(file, [{ from: 0.417, to: 30.3 }], out, rate)).toBe(0);
       }, 120_000);
     }
+
+    /** `frames` numbered frames, each at `at` seconds, with a rising tone from 0 s: the same sound never comes twice. */
+    const rising = (name: string, at: string, frames: number, size = "160:120") => {
+      const file = join(dir, name);
+      const pic = `color=black:s=160x120:r=30:d=45,geq=lum='${STRIPES}':cb=128:cr=128`;
+      const tone = "aevalsrc='0.5*sin(2*PI*(200+20*t)*t)':s=48000:d=27";
+      ffmpeg(
+        ...["-f", "lavfi", "-i", pic, "-f", "lavfi", "-i", tone, "-frames:v", String(frames)],
+        ...["-vf", `scale=${size}:flags=neighbor,settb=1/90000,setpts='round((${at})*90000)'`],
+        ...["-fps_mode", "passthrough", "-enc_time_base", "1/90000"],
+        ...["-video_track_timescale", "90000", "-c:v", "libx264", "-preset", "ultrafast"],
+        ...["-pix_fmt", "yuv420p", "-c:a", "aac", "-y", file],
+      );
+      return file;
+    };
+    /** Drafts `clip` in cached pieces and in one pass: how many frames differ, and the most a sample does, `late` s on. */
+    const against = async (clip: Clip, late = 0) => {
+      const [out, whole] = [join(dir, "pieces-out.mp4"), join(dir, "whole-out.mp4")];
+      for (const [file, cache] of [
+        [out, true],
+        [whole, false],
+      ] as const) {
+        rmSync(file, { force: true });
+        await render(clip.path as string, [clip], { cache, draft: true, fps: 30, out: file });
+      }
+      const [a, b] = [numbers(out), numbers(whole)];
+      expect(a).toHaveLength(b.length);
+      const sound = (file: string) => {
+        const raw = ffmpeg("-i", file, "-map", "0:a", "-ac", "1", "-f", "f32le", "-");
+        return new Float32Array(new Uint8Array(raw).buffer);
+      };
+      const [x, y] = [sound(out), sound(whole)];
+      const lag = Math.round(late * 48000);
+      let most = 0;
+      // Not the last tenth of a second: the two can end a few samples apart.
+      for (let i = 0; i < y.length - 4800; i++) {
+        if (i + lag < 0) continue;
+        most = Math.max(most, Math.abs((x[i + lag] ?? 0) - (y[i] as number)));
+      }
+      return { frames: a.filter((n, i) => n !== b[i]).length, most };
+    };
+
+    test("a draft through a proxy on a steady rate, of a source that isn't, matches one pass (#1036)", async () => {
+      // 30 a second for 25 s and then 24, its picture 0.8 s late: only the proxy's stretch is steady.
+      const at = "0.8+if(lt(N,750),N/30,25+(N-750)/24)";
+      const path = rising("steady-start.mp4", at, 770, "1440:1100");
+      expect((await probe(path)).grid).toBeUndefined();
+      for (const from of [0, 1, 1.017]) {
+        const [clip] = await proxied([{ path, from, to: 24 }]);
+        const { grid } = await probe(clip?.path as string);
+        expect(grid).toBeDefined();
+        // A sample of rounding is 0.07 to 0.14 of this tone; 6 ms of it is 0.78.
+        // Cut on the proxy's grid, all its sound is shifted by the first piece's `hush`: no more after a join.
+        const [first] = inPieces(place([clip as Clip], 30), 30, () => grid);
+        const { frames, most } = await against(clip as Clip, (first as Shaped).hush);
+        expect([from, frames, most < 0.2 || most]).toEqual([from, 0, true]);
+      }
+    }, 120_000);
+
+    test("no sound is heard twice in a clip from before its picture (#1036)", async () => {
+      const path = rising("late.mp4", `0.3+N/30+${tick}`, 780);
+      const { frames, most } = await against({ path, from: 0, to: 25 });
+      expect(frames).toBe(0);
+      expect(most).toBeLessThan(0.05);
+    }, 60_000);
+
+    test("a piece whose held frame can't be found isn't kept: it's one pass instead (#1036)", async () => {
+      // No picture until 20 s, so none at the second piece's start.
+      const path = rising("nothing.mp4", `20+N/30+${tick}`, 60);
+      const cache = join(dir, "home", "cache", "segments");
+      const kept = () => (existsSync(cache) ? readdirSync(cache).length : 0);
+      const pieces = [{ from: 10, to: 20, piece: true, held: undefined }];
+      expect(await readHeld(pieces, path)).toBe(false);
+      const before = kept();
+      const clips = place([{ from: 0, to: 25, held: 0 }], 30);
+      const said = await segmented(path, clips, {
+        ...{ audio: true, size: "160x120", fps: 30, cues: [], captionsY: 0.7, kind: "short" },
+        ...{ style: captionStyle(undefined), texts: [], inserts: [], adjust: [], sounds: [] },
+        ...{ out: join(dir, "nothing-out.mp4"), named: "nothing", check: async () => undefined },
+      });
+      expect(said).toBeUndefined();
+      // Only the first piece, which its clip's own frame opens.
+      expect(kept() - before).toBe(1);
+    }, 60_000);
 
     test("the frame on screen at a time is found past B-frames", async () => {
       const file = phone("160x120");
