@@ -141,9 +141,21 @@ function make(ctx: any, t: number, m: any): Look {
       write("Ready", win.x + 10, win.y + win.h - 12.5, 0);
     },
     title(text, o = {}) {
-      const { at = 0, dur = 0.5 } = o;
+      const { at = 0, dur = 0.5, line = [0, 1] } = o;
       if (t < at) return;
-      write(typed(text, progress(t, at, dur)), win.x + 8, win.y + 12, 0, HI, "left", true);
+      // A title of several lines makes its bar deeper.
+      const y = win.y + 12 + line[0] * 13;
+      c.fillStyle = NAVY;
+      if (line[0]) c.fillRect(win.x + 3, y - 4, win.w - 6, 13);
+      write(typed(text, progress(t, at, dur)), win.x + 8, y, 0, HI, "left", true);
+    },
+    titleBox(text) {
+      c.font = `bold ${px(0)}px ${FONT}`;
+      const k = full.H / h;
+      const left = (win.x + 8) * k;
+      // The bar's close button takes its right end.
+      const right = left + (c.measureText(text).width + 26) * k;
+      return { left, right, top: win.y * k, bottom: (win.y + 21) * k };
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;

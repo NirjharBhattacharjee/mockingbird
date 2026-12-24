@@ -146,13 +146,27 @@ function make(ctx: any, t: number, m: any): Look {
       c.strokeRect(R(win.x) + 11.5, R(win.y) + 5.5, 10, 9);
     },
     title(text, o = {}) {
-      const { at = 0, dur = 0.6 } = o;
+      const { at = 0, dur = 0.6, line = [0, 1] } = o;
       if (t < at) return;
       c.font = font(44);
       const tw = c.measureText(text).width;
+      const y = win.y + line[0] * 14;
+      if (line[0]) {
+        // A title of several lines makes its bar deeper.
+        c.fillStyle = "#000";
+        c.fillRect(R(win.x) + 1, R(y) + 5, R(win.w) - 2, 15);
+      }
       c.fillStyle = "#fff";
-      c.fillRect(R(w / 2 - tw / 2 - 8), R(win.y) + 2, R(tw + 16), 16);
-      write(typed(text, progress(t, at, dur)), w / 2 - tw / 2, win.y + 10, 44);
+      if (line[0]) c.fillRect(R(win.x) + 1, R(y) + 5, R(win.w) - 2, 14);
+      c.fillRect(R(w / 2 - tw / 2 - 8), R(y) + 2, R(tw + 16), 16);
+      write(typed(text, progress(t, at, dur)), w / 2 - tw / 2, y + 10, 44);
+    },
+    titleBox(text) {
+      c.font = font(44);
+      const k = full.H / h;
+      const tw = c.measureText(text).width + 16;
+      const left = ((w - tw) / 2) * k;
+      return { left, right: left + tw * k, top: win.y * k, bottom: (win.y + 20) * k };
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 40, tone = "ink", align = "center" } = o;

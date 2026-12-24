@@ -144,6 +144,148 @@ function text(ctx, s, x, y, font, color, align = "left") {
   ctx.fillText(s, x, y);
 }
 
+// plugin/skills/motion-graphics/styles/letters/fit.ts
+var SMALLEST = 36;
+var EDGES = {
+  chalkboard: [0.015, 0.985],
+  "cross-stitch": [0.12, 0.88],
+  "crt-terminal": [0.04, 0.96],
+  "etch-sketch": [0.04, 0.95],
+  gameboy: [0.14, 0.86],
+  "mac-1bit": [0.04, 0.96],
+  "ms-paint": [0.06, 0.975],
+  "napkin-sketch": [0.025, 0.97],
+  win95: [0, 0.98]
+};
+var PACE = 0.025;
+var SETTLED = 1000;
+function seen(style, m, text, o, exact = false) {
+  const { W, H } = frame(m);
+  const q = exact ? 1 : Math.min(1, 270 / Math.min(W, H));
+  const [w, h] = [Math.ceil(3 * W * q), Math.ceil(2 * H * q)];
+  const c = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
+  const look = style.make(c, SETTLED, m);
+  if (look.titleBox)
+    return look.titleBox(text, o);
+  Object.defineProperty(c, "shadowColor", { set() {} });
+  c.scale(q, q);
+  c.translate(W, H / 2);
+  look.title(text, o);
+  const ink = new Uint32Array(c.getImageData(0, 0, w, h).data.buffer);
+  const faint = exact ? 128 : 40;
+  let [x0, x1, y0, y1] = [w, 0, h, 0];
+  for (let y = 0, i = 0;y < h; y++)
+    for (let x = 0;x < w; x++, i++)
+      if (ink[i] >>> 24 >= faint) {
+        if (x < x0)
+          x0 = x;
+        if (x >= x1)
+          x1 = x + 1;
+        if (y < y0)
+          y0 = y;
+        y1 = y + 1;
+      }
+  if (!x1)
+    return null;
+  return { left: x0 / q - W, right: x1 / q - W, top: y0 / q - H / 2, bottom: y1 / q - H / 2 };
+}
+function split(words, n) {
+  const lines = [];
+  let rest = words;
+  for (let k = n;k > 1; k--) {
+    const all = rest.reduce((sum, w) => sum + len(w), 0);
+    let [i, had] = [0, 0];
+    while (i < rest.length - k + 1 && (i === 0 || had + len(rest[i]) / 2 < all / k))
+      had += len(rest[i++]);
+    lines.push(rest.slice(0, i).join(""));
+    rest = rest.slice(i);
+  }
+  return [...lines, rest.join("")].map((l) => l.trim());
+}
+var pieces = (text) => text.split(/(?<=\s)/u).flatMap((w) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(w) ? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(w)].map((s) => s.segment) : [w]);
+function fit(style, m, text, o) {
+  const { W, H, u } = frame(m);
+  const [lo, hi] = (EDGES[style.id] ?? [0, 1]).map((x) => x * W);
+  const box = (s, more = {}) => seen(style, m, s, { ...o, at: 0, ...more });
+  let own = box(text);
+  const alone = { lines: [text], y: 0, step: 0 };
+  const left = (o.align ?? "left") === "left";
+  const inside = (b, pad = 0) => !b || (left || b.left >= lo + pad) && b.right <= hi - pad && b.top >= 0;
+  if (own && !inside(own) && inside(own, -0.01 * W))
+    own = seen(style, m, text, { ...o, at: 0 }, true);
+  if (!own || inside(own))
+    return alone;
+  const pad = left ? clamp(own.left - lo, 0, 0.08 * W) : 0.04 * W;
+  const fits = (s, size) => inside(box(s, { size }), pad);
+  const least = box(text, { size: SMALLEST });
+  const small = least && least.right - least.left < own.right - own.left ? SMALLEST : undefined;
+  if (small && fits(text, small)) {
+    let [ok, over] = [small, 200];
+    while (over - ok > 1) {
+      const size = Math.floor((ok + over) / 2);
+      if (fits(text, size))
+        ok = size;
+      else
+        over = size;
+    }
+    return { ...alone, size: ok };
+  }
+  let words = pieces(text);
+  if (!words.every((w) => fits(w.trim(), small)))
+    words = words.flatMap((w) => fits(w.trim(), small) ? [w] : graphemes(w));
+  let lines = [text];
+  for (let n = 2;n <= words.length; n++) {
+    lines = split(words, n);
+    if (lines.every((l) => fits(l, small)))
+      break;
+  }
+  const word = words.reduce((a, w) => len(w) > len(a) ? w : a).trim();
+  const one = (y) => box(word, { size: small, line: [1, 2], ...y && { y } });
+  const [there, quarter, half] = [one(), one(0.25), one(0.5)];
+  if (!there || !quarter || !half)
+    return { ...alone, size: small };
+  const down = (half.bottom - quarter.bottom) / 0.25 || H;
+  const y = o.y ?? 0.5 - (half.bottom - there.bottom) / down;
+  const tall = there.top > 0 ? there.bottom - there.top : 2 * (there.bottom - y * down);
+  return { lines, size: small, y, step: Math.max(tall + 12 * u, 1.2 * SMALLEST * u) / down };
+}
+function fitted(style, look, t, m) {
+  const { title } = look;
+  return {
+    ...look,
+    title(text, o = {}) {
+      if (o.size !== undefined || t < (o.at ?? 0))
+        return title(text, o);
+      const g = globalThis;
+      g.__fitted ??= new Map;
+      const key = JSON.stringify([style.id, m.width, m.height, text, o.x, o.y, o.align]);
+      let f = g.__fitted.get(key);
+      if (!f) {
+        f = fit(style, m, text, o);
+        const loading = [...g.document?.fonts ?? []].some((font) => font.status === "loading");
+        if (!loading)
+          g.__fitted.set(key, f);
+      }
+      if (f.lines.length === 1)
+        return title(text, f.size ? { ...o, size: f.size } : o);
+      let at = o.at ?? 0;
+      const all = len(text);
+      for (const [i, line] of f.lines.entries()) {
+        const dur = o.dur && o.dur * len(line) / all;
+        title(line, {
+          ...o,
+          size: f.size,
+          y: f.y + i * f.step,
+          at,
+          dur,
+          line: [i, f.lines.length]
+        });
+        at += dur ?? PACE * len(line);
+      }
+    }
+  };
+}
+
 // plugin/skills/motion-graphics/styles/art-deco.ts
 var LACQUER = "#0E0C0A";
 var GOLD = "#CDA85C";
@@ -4094,7 +4236,7 @@ function stackFor(s) {
     own.unshift("Noto Sans Bengali");
   return `${own.map((name) => `"${name}"`).join(", ")}, sans-serif`;
 }
-function pieces(s, table) {
+function pieces2(s, table) {
   if (RTL.test(s))
     return [{ text: s.toUpperCase(), glyph: undefined }];
   const out = [];
@@ -4287,7 +4429,7 @@ function textCells(s, k, C) {
   let cx = 0;
   let work = 0;
   let plain = true;
-  for (const { text, glyph } of pieces(s, GLYPHS)) {
+  for (const { text, glyph } of pieces2(s, GLYPHS)) {
     if (glyph) {
       for (let r = 0;r < 5; r++)
         for (let c = 0;c < 3; c++)
@@ -6195,7 +6337,7 @@ function make19(ctx, t, m) {
     const k = h / 6;
     const adv = k * 5.4;
     const f = 1.2 * u;
-    const text = pieces(s, GLYPH).map((r) => {
+    const text = pieces2(s, GLYPH).map((r) => {
       const font = !r.glyph && r.text.trim() ? inked(r.text, Math.round(h * 1.6 / f), 400) : null;
       return { ...r, font };
     });
@@ -7866,12 +8008,37 @@ var flow_field_default = {
   make: make23
 };
 
+// plugin/skills/motion-graphics/styles/letters/crisp.ts
+function crisp(cache, s, px, color) {
+  const key = `${s}|${px}|${color}`;
+  const had = cache.get(key);
+  if (had)
+    return had;
+  if (cache.size > 600)
+    cache.clear();
+  const font = `bold ${px}px "Inter", "Noto Color Emoji", sans-serif`;
+  const probe = new OffscreenCanvas(4, 4).getContext("2d");
+  probe.font = font;
+  const img = new OffscreenCanvas(Math.ceil(probe.measureText(s).width) + 2, Math.ceil(px * 1.5));
+  const x = img.getContext("2d", { willReadFrequently: true });
+  x.font = font;
+  x.fillStyle = color;
+  x.textBaseline = "middle";
+  x.fillText(s, 1, img.height / 2);
+  const d = x.getImageData(0, 0, img.width, img.height);
+  for (let i = 3;i < d.data.length; i += 4)
+    d.data[i] = d.data[i] > 100 ? 255 : 0;
+  x.putImageData(d, 0, 0);
+  if (globalThis.document?.fonts.status !== "loading")
+    cache.set(key, img);
+  return img;
+}
+
 // plugin/skills/motion-graphics/styles/gameboy.ts
 var SHADE = ["#0F380F", "#306230", "#8BAC0F", "#9BBC0F"];
 var [D0, D1, D2, D3] = SHADE;
 var RGB = SHADE.map((h) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)));
 var TONE8 = { ink: D0, accent: D0, good: D0, bad: D1, muted: D1 };
-var FONT = '"Inter", "Noto Color Emoji", sans-serif';
 var step = (p, n) => Math.floor(clamp(p) * n) / n;
 function make24(ctx, t, m) {
   const full = frame(m);
@@ -7891,31 +8058,9 @@ function make24(ctx, t, m) {
   const c = st.buf.getContext("2d", { willReadFrequently: true });
   const { u, X, Y } = frame({ width: w, height: h });
   const R = Math.round;
-  function crisp(s, px, color) {
-    const key = `${s}|${px}|${color}`;
-    let img = st.text.get(key);
-    if (!img) {
-      if (st.text.size > 600)
-        st.text.clear();
-      const font = `bold ${px}px ${FONT}`;
-      const probe = new OffscreenCanvas(4, 4).getContext("2d");
-      probe.font = font;
-      img = new OffscreenCanvas(Math.ceil(probe.measureText(s).width) + 2, Math.ceil(px * 1.5));
-      const x = img.getContext("2d", { willReadFrequently: true });
-      x.font = font;
-      x.fillStyle = color;
-      x.textBaseline = "middle";
-      x.fillText(s, 1, img.height / 2);
-      const d = x.getImageData(0, 0, img.width, img.height);
-      for (let i = 3;i < d.data.length; i += 4)
-        d.data[i] = d.data[i] > 100 ? 255 : 0;
-      x.putImageData(d, 0, 0);
-      st.text.set(key, img);
-    }
-    return img;
-  }
+  const crisp2 = (s, px, color) => crisp(st.text, s, px, color);
   function say(s, x, y, px, color, align = "left") {
-    const img = crisp(s, px, color);
+    const img = crisp2(s, px, color);
     const ox = align === "center" ? img.width / 2 : align === "right" ? img.width : 0;
     c.drawImage(img, R(x - ox), R(y - img.height / 2));
     return img.width;
@@ -7953,7 +8098,7 @@ function make24(ctx, t, m) {
         return;
       const px = Math.max(9, R(size * u));
       const s = text.toUpperCase();
-      const tw = crisp(s, px, D0).width;
+      const tw = crisp2(s, px, D0).width;
       const rise = R((1 - step(progress(t, at, 0.2), 5)) * 20);
       const left = R(leftOf(X(x), tw + 10, o.align));
       panel(left, Y(y) + rise, tw + 10, px + 7);
@@ -7961,13 +8106,21 @@ function make24(ctx, t, m) {
       if (run)
         say(run, left + 5, Y(y) + rise + (px + 7) / 2, px, D0);
     },
+    titleBox(text, o = {}) {
+      const px = Math.max(9, R((o.size ?? 54) * u));
+      const tw = crisp2(text.toUpperCase(), px, D0).width + 10;
+      const k = sh / h;
+      const left = sx + leftOf(X(o.x ?? 0.035), tw, o.align) * k;
+      const top = sy + Y(o.y ?? 0.06) * k;
+      return { left, right: left + tw * k, top, bottom: top + (px + 7) * k };
+    },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
       if (!shown(at))
         return;
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
-      const tw = crisp(s, px, D0).width;
+      const tw = crisp2(s, px, D0).width;
       const bx = align === "center" ? X(x) - tw / 2 : align === "right" ? X(x) - tw : X(x);
       if (tone !== "ink" && tone !== "muted")
         panel(bx - 3, Y(y) - px / 2 - 3, tw + 6, px + 6);
@@ -8064,7 +8217,7 @@ function make24(ctx, t, m) {
       const done = progress(t, at, dur) >= 1 && (t - at - dur) % 1 < 0.5 && tone === "accent";
       const yy = Y(y) - (sub ? px * 0.3 : 0);
       if (done) {
-        const tw = crisp(s, px, D3).width;
+        const tw = crisp2(s, px, D3).width;
         c.fillStyle = D0;
         c.fillRect(R(X(x) - tw / 2 - 3), R(yy - px * 0.7), tw + 6, R(px * 1.4));
         say(s, X(x), yy, px, D3, "center");
@@ -9228,8 +9381,7 @@ function make28(ctx, t, m) {
     ctx.font = `700 ${Math.round(size * u)}px ${BOOK}`;
     ctx.textBaseline = "middle";
     const w = ctx.measureText(s).width;
-    const px = o.px ?? X(x);
-    const left = align === "center" ? px - w / 2 : align === "right" ? px - w : px;
+    const left = leftOf(o.px ?? X(x), w, align);
     ctx.beginPath();
     ctx.rect(left - 4 * u, Y(y) - size * u, (w + 8 * u) * p, size * 2 * u);
     ctx.clip();
@@ -9267,6 +9419,8 @@ function make28(ctx, t, m) {
       const p = expo(progress(t, at, 0.5));
       if (p <= 0)
         return;
+      if (o.line?.[0])
+        return void write(s, x, y, { ...o, at: at + 0.4, size });
       const [cap = "", ...rest] = graphemes(s);
       const S = size * 1.7 * u;
       ctx.font = `700 ${Math.round(size * u)}px ${BOOK}`;
@@ -12310,7 +12464,7 @@ var low_poly_default = {
 };
 
 // plugin/skills/motion-graphics/styles/mac-1bit.ts
-var FONT2 = '"Inter", "Noto Color Emoji", sans-serif';
+var FONT = '"Inter", "Noto Color Emoji", sans-serif';
 var PAT = {
   grey: [170, 85, 170, 85, 170, 85, 170, 85],
   light: [136, 0, 34, 0, 136, 0, 34, 0],
@@ -12363,7 +12517,7 @@ function make38(ctx, t, m) {
       pointer = [x, y];
     }
   };
-  const font = (size, bold = true) => `${bold ? "bold " : ""}${Math.max(10, R(size * u))}px ${FONT2}`;
+  const font = (size, bold = true) => `${bold ? "bold " : ""}${Math.max(10, R(size * u))}px ${FONT}`;
   function write(s, x, y, size, align = "left", bold = true, color = "#000") {
     c.font = font(size, bold);
     c.fillStyle = color;
@@ -12429,14 +12583,28 @@ function make38(ctx, t, m) {
       c.strokeRect(R(win.x) + 11.5, R(win.y) + 5.5, 10, 9);
     },
     title(text, o = {}) {
-      const { at = 0, dur = 0.6 } = o;
+      const { at = 0, dur = 0.6, line = [0, 1] } = o;
       if (t < at)
         return;
       c.font = font(44);
       const tw = c.measureText(text).width;
+      const y = win.y + line[0] * 14;
+      if (line[0]) {
+        c.fillStyle = "#000";
+        c.fillRect(R(win.x) + 1, R(y) + 5, R(win.w) - 2, 15);
+      }
       c.fillStyle = "#fff";
-      c.fillRect(R(w / 2 - tw / 2 - 8), R(win.y) + 2, R(tw + 16), 16);
-      write(typed(text, progress(t, at, dur)), w / 2 - tw / 2, win.y + 10, 44);
+      if (line[0])
+        c.fillRect(R(win.x) + 1, R(y) + 5, R(win.w) - 2, 14);
+      c.fillRect(R(w / 2 - tw / 2 - 8), R(y) + 2, R(tw + 16), 16);
+      write(typed(text, progress(t, at, dur)), w / 2 - tw / 2, y + 10, 44);
+    },
+    titleBox(text) {
+      c.font = font(44);
+      const k = full.H / h;
+      const tw = c.measureText(text).width + 16;
+      const left = (w - tw) / 2 * k;
+      return { left, right: left + tw * k, top: win.y * k, bottom: (win.y + 20) * k };
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 40, tone = "ink", align = "center" } = o;
@@ -13919,36 +14087,7 @@ var FILL6 = {
 };
 var HAND5 = '"Comic Neue", "Noto Color Emoji", cursive';
 var UI = "'Inter', 'Noto Color Emoji', sans-serif";
-var SWATCH = [
-  "#000000",
-  "#808080",
-  "#800000",
-  "#808000",
-  "#008000",
-  "#008080",
-  "#000080",
-  "#800080",
-  "#808040",
-  "#004040",
-  "#0080FF",
-  "#004080",
-  "#8000FF",
-  "#804000",
-  "#FFFFFF",
-  "#C0C0C0",
-  "#FF0000",
-  "#FFFF00",
-  "#00FF00",
-  "#00FFFF",
-  "#0000FF",
-  "#FF00FF",
-  "#FFFF80",
-  "#00FF80",
-  "#80FFFF",
-  "#8080FF",
-  "#FF0080",
-  "#FF8040"
-];
+var SWATCH = "000000 808080 800000 808000 008000 008080 000080 800080 808040 004040 0080FF 004080 8000FF 804000 " + "FFFFFF C0C0C0 FF0000 FFFF00 00FF00 00FFFF 0000FF FF00FF FFFF80 00FF80 80FFFF 8080FF FF0080 FF8040";
 function make43(ctx, t, m) {
   const full = frame(m);
   const { W, H } = full;
@@ -13984,16 +14123,14 @@ function make43(ctx, t, m) {
     c.lineWidth = width;
     c.lineCap = "round";
     c.lineJoin = "round";
-    c.beginPath();
-    for (const [i, [x, y]] of pts.entries())
-      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    trace(c, pts);
     c.stroke();
   }
   const upTo = (pts, p) => pts.slice(0, Math.max(2, Math.round(pts.length * clamp(p))));
   function keyed(s, x, y, size, color, at, dur, align = "left", box = true) {
     c.font = `${Math.round(size * u)}px ${HAND5}`;
     const tw = c.measureText(s).width;
-    const x0 = align === "center" ? x - tw / 2 : align === "right" ? x - tw : x;
+    const x0 = leftOf(x, tw, align);
     const shown = typed(s, progress(t, at, dur));
     c.fillStyle = color;
     c.textAlign = "left";
@@ -14033,6 +14170,14 @@ function make43(ctx, t, m) {
       if (t < at)
         return;
       keyed(text, X(x), Y(y), size, "#000080", at, dur, o.align);
+    },
+    titleBox(text, o = {}) {
+      const { x = 0.02, y = 0.07, size = 46 } = o;
+      c.font = `${Math.round(size * u)}px ${HAND5}`;
+      const tw = c.measureText(text).width;
+      const left = cx0 + leftOf(X(x), tw, o.align) * S;
+      const [mid, half] = [cy0 + Y(y) * S, size * u * S * 0.6];
+      return { left, right: left + tw * S, top: mid - half, bottom: mid + half };
     },
     label(text, x, y, o = {}) {
       const { at = 0, dur = 0.4, size = 36, tone = "ink", align = "center" } = o;
@@ -14235,11 +14380,11 @@ function make43(ctx, t, m) {
       ctx.fillRect(6 * U + sw * 0.8, py + sw * 0.8, sw * 0.9, sw * 0.9);
       ctx.fillStyle = "#000";
       ctx.fillRect(6 * U + sw * 0.3, py + sw * 0.3, sw * 0.9, sw * 0.9);
-      SWATCH.forEach((col, i) => {
+      SWATCH.split(" ").forEach((col, i) => {
         const x = 10 * U + sw * 2.2 + i % 14 * sw;
         const y = py + Math.floor(i / 14) * sw;
         bevel(x, y, sw - U, sw - U, true);
-        ctx.fillStyle = col;
+        ctx.fillStyle = `#${col}`;
         ctx.fillRect(x + 2 * U, y + 2 * U, sw - 5 * U, sw - 5 * U);
       });
       const sy = H - tb * 0.95;
@@ -14256,14 +14401,15 @@ function make43(ctx, t, m) {
         ctx.strokeStyle = "#000";
         ctx.lineWidth = 1.5 * U;
         ctx.beginPath();
-        ctx.moveTo(px - 10 * U, pyy);
-        ctx.lineTo(px - 3 * U, pyy);
-        ctx.moveTo(px + 3 * U, pyy);
-        ctx.lineTo(px + 10 * U, pyy);
-        ctx.moveTo(px, pyy - 10 * U);
-        ctx.lineTo(px, pyy - 3 * U);
-        ctx.moveTo(px, pyy + 3 * U);
-        ctx.lineTo(px, pyy + 10 * U);
+        for (const [i, j] of [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1]
+        ]) {
+          ctx.moveTo(px + 3 * i * U, pyy + 3 * j * U);
+          ctx.lineTo(px + 10 * i * U, pyy + 10 * j * U);
+        }
         ctx.stroke();
       }
     }
@@ -17044,7 +17190,6 @@ var SKY = [
   "#B44A8E",
   "#D86A84"
 ];
-var FONT3 = '"Inter", "Noto Color Emoji", sans-serif';
 var step2 = (p, n) => Math.floor(clamp(p) * n) / n;
 function make53(ctx, t, m) {
   const full = frame(m);
@@ -17070,38 +17215,14 @@ function make53(ctx, t, m) {
   const tags = [];
   const marks = [];
   const hit = (x0, x1, y0, y1) => tags.find((q) => x0 < q[1] + 1 && x1 > q[0] - 1 && y0 < q[3] + 1 && y1 > q[2]);
-  function crisp(s, px, color) {
-    const key = `${s}|${px}|${color}`;
-    let img = store_.text.get(key);
-    if (!img) {
-      if (store_.text.size > 600)
-        store_.text.clear();
-      const font = `bold ${px}px ${FONT3}`;
-      const probe = new OffscreenCanvas(4, 4).getContext("2d");
-      probe.font = font;
-      const tw = Math.ceil(probe.measureText(s).width) + 2;
-      img = new OffscreenCanvas(tw, Math.ceil(px * 1.5));
-      const x = img.getContext("2d", { willReadFrequently: true });
-      x.font = font;
-      x.fillStyle = color;
-      x.textBaseline = "middle";
-      x.fillText(s, 1, img.height / 2);
-      const d = x.getImageData(0, 0, img.width, img.height);
-      for (let i = 3;i < d.data.length; i += 4)
-        d.data[i] = d.data[i] > 100 ? 255 : 0;
-      x.putImageData(d, 0, 0);
-      if (g.document?.fonts.status !== "loading")
-        store_.text.set(key, img);
-    }
-    return img;
-  }
+  const crisp2 = (s, px, color) => crisp(store_.text, s, px, color);
   function say(s, x, y, px, color, align = "left", outline = true) {
-    const img = crisp(s, px, color);
+    const img = crisp2(s, px, color);
     const ox = align === "center" ? img.width / 2 : align === "right" ? img.width : 0;
     const x0 = R(x - ox);
     const y0 = R(y - img.height / 2);
     if (outline) {
-      const sh = crisp(s, px, DARK);
+      const sh = crisp2(s, px, DARK);
       for (const d of [-1, 1]) {
         c.drawImage(sh, x0 + d, y0);
         c.drawImage(sh, x0, y0 + d);
@@ -17192,7 +17313,7 @@ function make53(ctx, t, m) {
         return;
       const px = Math.max(9, R(size * u));
       const s = text.toUpperCase();
-      const full_ = crisp(s, px, WHITE2).width;
+      const full_ = crisp2(s, px, WHITE2).width;
       const open = step2(progress(t, at, 0.12), 3);
       const bh = px + 8;
       const left = leftOf(X(x), full_ + 12, o.align);
@@ -17201,11 +17322,19 @@ function make53(ctx, t, m) {
       if (open >= 1 && run)
         say(run, left + 6, Y(y) + bh / 2, px, WHITE2);
     },
+    titleBox(text, o = {}) {
+      const px = Math.max(9, R((o.size ?? 54) * u));
+      const tw = crisp2(text.toUpperCase(), px, WHITE2).width + 14;
+      const k = full.H / h;
+      const left = (leftOf(X(o.x ?? 0.035), tw - 2, o.align) - 1) * k;
+      const top = (Y(o.y ?? 0.06) - 1) * k;
+      return { left, right: left + tw * k, top, bottom: top + (px + 10) * k };
+    },
     label(text, x, y, o = {}) {
       const { size = 44, at = 0, dur = 0.3, tone = "ink", align = "center" } = o;
       const px = Math.max(8, R(size * u));
       const s = text.toUpperCase();
-      const tw = crisp(s, px, WHITE2).width;
+      const tw = crisp2(s, px, WHITE2).width;
       const bx = R(align === "center" ? X(x) - tw / 2 - 4 : align === "right" ? X(x) - tw - 8 : X(x));
       let by = R(Y(y) - px / 2 - 3);
       const box = () => hit(bx, bx + tw + 8, by, by + px + 6);
@@ -20322,12 +20451,10 @@ function make63(ctx, t, m) {
       ctx.lineWidth = 0.8 * u;
       ctx.strokeRect(bx + 5 * u, by + 5 * u, Math.max(0, bw - 10 * u), bh - 10 * u);
       ctx.restore();
-      engrave("CERTIFICATE OF THE EXPLAINER RESERVE · SERIES A", x, y - size * 1.15 * u / H, {
-        at: at + 0.2,
-        size: 14,
-        tone: "muted",
-        spacing: 0.1
-      });
+      const from = o.line?.[0] ? "" : "CERTIFICATE OF THE EXPLAINER RESERVE · SERIES A";
+      const over = { at: at + 0.2, size: 14, tone: "muted", spacing: 0.1 };
+      if (from)
+        engrave(from, x, y - size * 1.15 * u / H, over);
       engrave(s.toUpperCase(), x, y, { ...o, at: at + 0.25, size, dur: o.dur ?? 0.6 });
     },
     label(s, x, y, o = {}) {
@@ -23417,6 +23544,12 @@ function make72(ctx, t, m) {
       const caps = text.toUpperCase();
       const left = leftOf(X(x), graphemes(caps).length * cw, o.align);
       say(typed(caps, progress(t, at, dur)), left, (row / 3 + 1) * rh, COL3.yellow, true);
+    },
+    titleBox(text, o = {}) {
+      const w = graphemes(text.toUpperCase()).length * cw;
+      const left = snapX(leftOf(X(o.x ?? 0.035), w, o.align));
+      const top = Math.floor(Y(o.y ?? 0.06) / rh) * rh;
+      return { left, right: left + w, top, bottom: top + 2 * rh };
     },
     label(text, x, y, o = {}) {
       const { at = 0, tone = "ink", align = "center" } = o;
@@ -26704,7 +26837,7 @@ var TONE19 = {
   bad: "#C00000",
   muted: "#808080"
 };
-var FONT4 = '"Inter", "Noto Color Emoji", sans-serif';
+var FONT2 = '"Inter", "Noto Color Emoji", sans-serif';
 function make83(ctx, t, m) {
   const full = frame(m);
   const h = 360;
@@ -26727,7 +26860,7 @@ function make83(ctx, t, m) {
   };
   const px = (size) => Math.max(10, R(size * u));
   function write(s, x, y, size, color = DK, align = "left", bold = false) {
-    c.font = `${bold ? "bold " : ""}${px(size)}px ${FONT4}`;
+    c.font = `${bold ? "bold " : ""}${px(size)}px ${FONT2}`;
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = "middle";
@@ -26800,10 +26933,21 @@ function make83(ctx, t, m) {
       write("Ready", win.x + 10, win.y + win.h - 12.5, 0);
     },
     title(text, o = {}) {
-      const { at = 0, dur = 0.5 } = o;
+      const { at = 0, dur = 0.5, line = [0, 1] } = o;
       if (t < at)
         return;
-      write(typed(text, progress(t, at, dur)), win.x + 8, win.y + 12, 0, HI, "left", true);
+      const y = win.y + 12 + line[0] * 13;
+      c.fillStyle = NAVY8;
+      if (line[0])
+        c.fillRect(win.x + 3, y - 4, win.w - 6, 13);
+      write(typed(text, progress(t, at, dur)), win.x + 8, y, 0, HI, "left", true);
+    },
+    titleBox(text) {
+      c.font = `bold ${px(0)}px ${FONT2}`;
+      const k = full.H / h;
+      const left = (win.x + 8) * k;
+      const right = left + (c.measureText(text).width + 26) * k;
+      return { left, right, top: win.y * k, bottom: (win.y + 21) * k };
     },
     label(text, x, y, o = {}) {
       const { at = 0, size = 38, tone = "ink", align = "center" } = o;
@@ -26900,7 +27044,7 @@ function make83(ctx, t, m) {
       const s = count ? counting(t, at, dur, count) + text : text;
       const big = size * 1.05;
       if (sub) {
-        c.font = `bold ${px(big)}px ${FONT4}`;
+        c.font = `bold ${px(big)}px ${FONT2}`;
         const tw = Math.max(c.measureText(s).width, 60) + 20;
         bevel(X(x) - tw / 2, Y(y) - px(big) * 0.9, tw, px(big) * 2, false, NAVY8);
         write(s, X(x), Y(y) - px(big) * 0.15, big, HI, "center", true);
@@ -29189,7 +29333,7 @@ function style(id, ctx, t, m) {
   const s = STYLES[id];
   if (!s)
     throw new Error(`No style "${id}". Styles: ${Object.keys(STYLES).join(", ")}`);
-  return s.make(ctx, t, m);
+  return fitted(s, s.make(ctx, t, m), t, m);
 }
 export {
   roles_default as ROLES,

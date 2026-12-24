@@ -279,12 +279,10 @@ function make(ctx: any, t: number, m: any): Look {
       ctx.lineWidth = 0.8 * u;
       ctx.strokeRect(bx + 5 * u, by + 5 * u, Math.max(0, bw - 10 * u), bh - 10 * u);
       ctx.restore();
-      engrave("CERTIFICATE OF THE EXPLAINER RESERVE · SERIES A", x, y - (size * 1.15 * u) / H, {
-        at: at + 0.2,
-        size: 14,
-        tone: "muted",
-        spacing: 0.1,
-      });
+      // What it's from goes over the first line only.
+      const from = o.line?.[0] ? "" : "CERTIFICATE OF THE EXPLAINER RESERVE · SERIES A";
+      const over = { at: at + 0.2, size: 14, tone: "muted" as const, spacing: 0.1 };
+      if (from) engrave(from, x, y - (size * 1.15 * u) / H, over);
       engrave(s.toUpperCase(), x, y, { ...o, at: at + 0.25, size, dur: o.dur ?? 0.6 });
     },
     label(s, x, y, o = {}) {
