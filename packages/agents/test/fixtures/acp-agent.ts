@@ -17,7 +17,8 @@ import { join } from "node:path";
  * that says so in words, `--refused` one whose provider has ended the client, and
  * `--refusal=<words>` one that refuses a new session with those words.
  * `--late` plays the old conversation back after a load has answered, as Gemini
- * CLI's code does, and `--endless` never stops playing it. `--parent=<file>`
+ * CLI's code does, and `--endless` never stops playing it. `--chatty` answers a
+ * load, then lists its commands again and again. `--parent=<file>`
  * starts itself again as a child, as Gemini CLI does, and `--hang=<file>` is
  * that child: it says nothing, doesn't leave when its input closes, and writes
  * its pid to the file.
@@ -221,11 +222,16 @@ for await (const line of console) {
       (async () => {
         for (let i = 0; i < 4 || flags.has("--endless"); i++) {
           await Bun.sleep(30);
-          say(sessionId, "an old answer");
+          say(sessionId, "an old answer", { messageId: "old" });
           update(sessionId, { sessionUpdate: "tool_call", toolCallId: `old${i}`, title: "old" });
         }
       })();
       continue;
+    }
+    if (flags.has("--chatty")) {
+      const { sessionId } = params;
+      const u = { sessionUpdate: "available_commands_update", availableCommands: [] };
+      setInterval(() => update(sessionId, u), 60);
     }
     // A load plays the old conversation back before it answers.
     update(params.sessionId, {

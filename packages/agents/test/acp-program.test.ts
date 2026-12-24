@@ -15,8 +15,8 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const start = (flag: string, resume?: string) =>
-  acp({ id: "fake", name: "Fake", command: process.execPath, args: [FAKE, flag] }).start({
+const start = (flag: string, resume?: string, wait?: number) =>
+  acp({ id: "fake", name: "Fake", command: process.execPath, args: [FAKE, flag], wait }).start({
     dir: import.meta.dir,
     resume,
   });
@@ -44,14 +44,31 @@ const until = async (done: () => boolean, ms: number) => {
 const pidIn = async (file: string) => {
   const read = () => (existsSync(file) ? Number(readFileSync(file, "utf8")) : 0);
   await until(() => read() > 0, 10_000);
-  left.add(read());
-  return read();
+  const pid = read();
+  // Never 0, which would name the tests' own process group.
+  if (!(pid > 0)) throw new Error(`no pid in ${file}`);
+  left.add(pid);
+  return pid;
 };
 
 test("a conversation played back after the load has answered isn't part of the new reply", async () => {
   const events = await all(start("--late", "ses_old").send({ text: "echo" }));
   expect(said(events)).not.toContain("an old answer");
   expect(events.filter((e) => e.type === "tool")).toEqual([]);
+  expect(JSON.parse(said(events)).text).toBe("echo");
+});
+
+test("an agent that keeps sending something else after a load gets the message", async () => {
+  const events = await all(start("--chatty", "ses_old").send({ text: "echo" }));
+  expect(JSON.parse(said(events)).text).toBe("echo");
+});
+
+test("a playback that never ends holds the message only up to the limit", async () => {
+  const at = performance.now();
+  const events = await all(start("--endless", "ses_old", 400).send({ text: "echo" }));
+  expect(performance.now() - at).toBeGreaterThan(400);
+  expect(events.at(-1)).toEqual({ type: "done", reason: "finished" });
+  // The rest of a message that had begun before the limit is still known for an old one.
   expect(JSON.parse(said(events)).text).toBe("echo");
 });
 
@@ -81,6 +98,7 @@ test("stopping an agent that runs as parent and child ends both, and nothing of 
   expect(alive(pid)).toBe(true);
   // A program of the engine's own, in the engine's process group.
   const ours = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"]);
+  left.add(ours.pid);
   session.stop();
   expect((await events).at(-1)).toEqual({ type: "done", reason: "stopped" });
   expect(await until(() => !alive(pid), 6000)).toBe(true);

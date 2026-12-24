@@ -64,8 +64,10 @@ the protocol is one more line there. This is what the driver does:
   ended the turn two seconds later is closed, which ends it.
 - **Ending the program.** Its input closes, and it's killed if it's still
   there two seconds later. On macOS and Linux it has a process group of its
-  own, so what it started is ended too: SIGTERM after those two seconds,
-  SIGKILL four seconds on. A small shell does that, and it still does when
+  own, so what it started is ended too, unless it runs in a group of its
+  own: SIGTERM after those two seconds, SIGKILL four seconds on. Gemini CLI
+  and OpenCode are closed after every turn, so for them this happens at the
+  end of each turn. A small shell does that, and it still does when
   the engine quits or is killed (#959). On Windows the whole tree is
   killed. Codex is ended the same way.
 - **Carrying a conversation on.** An agent that can load a session (Gemini
@@ -73,7 +75,8 @@ the protocol is one more line there. This is what the driver does:
   turn starts the program, loads the conversation and ends the program, so
   nothing is left running between turns. Gemini CLI's code answers a load
   before it has played the old conversation back, so the message waits
-  until the agent has been quiet for 100 ms (#920). An agent that can't load keeps
+  until the agent has sent nothing of it for 100 ms, and for 10 seconds at
+  most (#920). An agent that can't load keeps
   its program between turns, because the conversation lives nowhere else,
   until the thread changes agent or the workspace closes. If the agent no
   longer has the conversation, the turn starts a new one. OpenCode says

@@ -1,3 +1,4 @@
+import { playback } from "./acp-playback.ts";
 import { connect, type Handlers, type Obj, obj, type Peer, RpcError, str } from "./jsonrpc.ts";
 import {
   type Agent,
@@ -80,15 +81,20 @@ export function acpEvents(update: unknown, s: Seen): AgentEvent[] {
 /** The protocol's codes for "sign in first" and "there's no such thing". */
 const AUTH = -32000;
 const NOT_FOUND = -32002;
-/** How long an agent has to be quiet after a load for its playback to be over, in ms. */
-const QUIET = 100;
 const CANCELLED = { outcome: { outcome: "cancelled" } };
 
 /**
  * An agent that speaks the protocol. `command` is looked up on the PATH each
  * turn, so an agent installed while mockingbird is open works straight away.
+ * `wait` is the longest a message waits for the old conversation to be played back, in ms.
  */
-export function acp(o: { id: string; name: string; command: string; args?: string[] }): Agent {
+export function acp(o: {
+  id: string;
+  name: string;
+  command: string;
+  args?: string[];
+  wait?: number;
+}): Agent {
   /** Why a turn failed, as a sentence the user can act on. `started` is whether the session was open. */
   const why = (e: unknown, started: boolean): string => {
     if (!(e instanceof RpcError)) {
@@ -122,9 +128,7 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
       /** A new session hasn't had its instructions yet. */
       let fresh = false;
       /** A load plays the old conversation back as updates, which were shown when they happened. */
-      let replaying = false;
-      /** When the last update of a load came. */
-      let played = 0;
+      const old = playback(o.wait);
       let asked = 0;
       let turn: { out: ReturnType<typeof channel<AgentEvent>>; seen: Seen } | undefined;
       let stopped = false;
@@ -177,8 +181,8 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
       const on: Handlers = {
         notify(method, params) {
           const p = obj(params);
-          if (replaying) played = performance.now();
-          if (method !== "session/update" || replaying || !turn || p.sessionId !== session) return;
+          if (method !== "session/update" || p.sessionId !== session) return;
+          if (old.has(obj(p.update)) || !turn) return;
           for (const e of acpEvents(p.update, turn.seen)) turn.out.push(e);
         },
         request: (method, params) =>
@@ -215,7 +219,7 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
             })),
           };
           if (session && canLoad) {
-            replaying = true;
+            old.begin();
             try {
               // An agent that no longer has the conversation doesn't always say so: OpenCode
               // answers "internal error", as it would for a passing fault. So a load that fails
@@ -223,13 +227,7 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
               for (let tries = 0; ; tries++) {
                 try {
                   await p.request("session/load", { sessionId: session, ...place });
-                  // Gemini CLI answers before it has played everything back (#920).
-                  // ponytail: a pause longer than QUIET ends the wait early; the protocol has no end mark.
-                  played = performance.now();
-                  for (let left = QUIET; left > 0 && !stopped; ) {
-                    await Bun.sleep(left);
-                    left = played + QUIET - performance.now();
-                  }
+                  await old.over(() => stopped);
                   return p;
                 } catch (e) {
                   if (!(e instanceof RpcError) || e.code === AUTH) throw e;
@@ -237,7 +235,7 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
                 }
               }
             } finally {
-              replaying = false;
+              old.end();
             }
           }
           session = str(obj(await p.request("session/new", place)).sessionId);
