@@ -214,11 +214,12 @@ function asNow(top: string, id: string, time: number): string {
     const path = join(top, name);
     return !isEdit(name) && !hidden(name) && !over(name) && !!on(path) && !fits(path);
   });
-  const since = plays(top, jsons(top)).flatMap(({ inside, what, page }) => {
+  const others = plays(top, jsons(top)).flatMap(({ inside, what, page }) => {
     const name = nameIn(top, inside);
     if ((!page && what !== "file") || held.has(name) || hidden(name) || isLibrary(name)) return [];
-    return changedSince(top, id, time, name) ? [name] : [];
+    return [name];
   });
+  const since = changedSince(top, id, time, others);
   const names = [...new Set([...stayed, ...since].map((name) => basename(name)))];
   if (!names.length) return "";
   const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
@@ -227,24 +228,48 @@ function asNow(top: string, id: string, time: number): string {
 }
 
 /**
- * Whether the file `name` in the folder at `top`, which version `id` of `time` doesn't hold,
- * changed since. Its bytes' time can be older than its coming here, as a copy keeps the one it
+ * Of `names`, files in the folder at `top` that version `id` of `time` doesn't hold, those that
+ * changed since. A file's bytes can be older than its coming here, as a copy keeps the time it
  * had, so when it came counts too. That time moves with a new permission as well: a file that
  * still holds what the first version to have it did hasn't changed since that one, and nor has
- * the copy a thread was given.
+ * the copy a thread was given. One git run however many there are.
  */
-function changedSince(top: string, id: string, time: number, name: string): boolean {
-  const s = on(join(top, name));
+function changedSince(top: string, id: string, time: number, names: string[]): string[] {
   // A second over: a version's time is in whole ones.
   const after = (at: number, than: number) => at > (than + 1) * 1000;
-  if (!s?.isFile() || !after(Math.max(s.mtimeMs, s.ctimeMs), time)) return false;
-  const range = ["--format=%ct", "--raw", "--no-abbrev", "--no-renames", `${id}..HEAD`];
-  const args = ["--literal-pathspecs", "log", "--reverse", "--diff-filter=A", ...range];
-  // "<time>", an empty line, then ":<modes> <no id> <its id> A\t<name>".
-  const [first = "", , file = ""] = must(top, [...args, "--", name]).split("\n");
-  const same = !!first && file.split(" ")[3] === idAt(join(top, name));
-  const counts = (at: number) => after(at, time) && !(same && after(at, Number(first)));
-  return counts(s.mtimeMs) || (counts(s.ctimeMs) && !isCopy(top, hadIn(top), name));
+  const newer = names.flatMap((name) => {
+    const s = on(join(top, name));
+    return s?.isFile() && after(Math.max(s.mtimeMs, s.ctimeMs), time) ? [{ name, s }] : [];
+  });
+  if (!newer.length) return [];
+  const [had, first] = [hadIn(top), firstHeld(top, id)];
+  return newer.flatMap(({ name, s }) => {
+    const was = first.get(name);
+    const same = !!was && was.id === idAt(join(top, name));
+    const counts = (at: number) => after(at, time) && !(same && after(at, was.time));
+    const changed = counts(s.mtimeMs) || (counts(s.ctimeMs) && !isCopy(top, had, name));
+    return changed ? [name] : [];
+  });
+}
+
+/** Each file a version after `id` was the first to hold: when that was, and git's id of what it held. */
+function firstHeld(top: string, id: string): Map<string, { time: number; id: string }> {
+  const how = ["--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=A"];
+  const out = must(top, ["log", "--reverse", "--format=%ct", ...how, `${id}..HEAD`]);
+  const first = new Map<string, { time: number; id: string }>();
+  // A version's time, then ":<modes> <no id> <its id> A" and a name for each file it added.
+  const tokens = out.split("\0").map((t) => t.replace(/^\n/, ""));
+  let time = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i] ?? "";
+    if (!t.startsWith(":")) {
+      if (t) time = Number(t);
+      continue;
+    }
+    const name = tokens[++i] ?? "";
+    if (!first.has(name)) first.set(name, { time, id: t.split(" ")[3] ?? "" });
+  }
+  return first;
 }
 
 /** Gives the thread at `top` the project's files that the pages of the version it went back to show and it hasn't got (#867). */

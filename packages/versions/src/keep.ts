@@ -4,7 +4,7 @@ import { inPlace, type Made, putBack, putFiles } from "./back.ts";
 import { same } from "./bytes.ts";
 import { must, saveNow, type Unsaved, unsaved, type Version, type Walked, walk } from "./git.ts";
 import { copied, hadIn, isCopy, noteAlike, noteHad } from "./had.ts";
-import { jsons, videoOf } from "./holds.ts";
+import { jsons, on, videoOf } from "./holds.ts";
 import { beyond, carry, rename, strayClip } from "./made.ts";
 import { nameIn, pictures, plays } from "./plays.ts";
 import { headOf, threadDir } from "./threads.ts";
@@ -81,7 +81,7 @@ export type Known = {
  * got it (#585, #619). `top` is the project's latest
  * version, the video now (#666): unsaved work in the project folder isn't in it, so
  * isn't in `against`. A picture no version has taken in yet, which git doesn't call unsaved, is
- * unsaved work too when it's the thread's own. `loose` says a page shows a file no version holds,
+ * unsaved work too when it's the thread's own. `loose` says the edit shows a file no version holds, or names one that isn't there yet,
  * so git can't say when this answer is out of date (#867).
  */
 export function keeping(
@@ -90,7 +90,10 @@ export function keeping(
   known: Known = {},
 ): { keeping: Keeping; inVideo?: string; top?: string; topTime?: number; loose?: true } {
   const main = known.main ?? threadDir(dir, "");
-  const all = plays(dir, jsons(dir));
+  let away = false;
+  const all = plays(dir, jsons(dir), dir, () => {
+    away = true;
+  });
   const held = pictures(dir, all);
   const wait = untaken(dir, held);
   dirty ||= waiting(dir, wait);
@@ -123,7 +126,11 @@ export function keeping(
   const none = !dirty && (!mine || project.some((v) => v.id === mine));
   const taken = new Set(held);
   const loose =
-    wait.length > 0 || all.some(({ inside, page }) => page && !taken.has(nameIn(dir, inside)));
+    away ||
+    wait.length > 0 ||
+    all.some(({ inside, what, page }) =>
+      page ? !taken.has(nameIn(dir, inside)) : what === "file" && !on(join(dir, inside)),
+    );
   const refused =
     (none ? undefined : inTheWay(dir, main, mineNow())) ??
     strayClip(dir, main, none ? new Set() : changed(), all);

@@ -1,4 +1,4 @@
-import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -316,6 +316,26 @@ test("going back names no picture that only got new times: new permissions, or a
     expect(goBack(top, old)).toStartWith("Went back to: ");
     expect(versions(top)[0]?.title).not.toContain("as it is now");
   }
+});
+
+test("going back runs git as often with thirty new pictures as with three", () => {
+  const runs = (count: number) => {
+    const names = [...Array(count).keys()].map((n) => `${n}.png`);
+    const files = Object.fromEntries(names.map((name) => [name, name]));
+    const { dir } = older(names.map((name) => `<img src="${name}">`).join(""), files);
+    const old = latest(dir);
+    more(dir);
+    saveVersion(dir); // the first to hold them
+    // Newer than the version gone back to, so each is asked of.
+    for (const name of names) utimesSync(film(dir, name), 4e9, 4e9);
+    const spawned = spyOn(Bun, "spawnSync");
+    goBack(dir, old);
+    const n = spawned.mock.calls.length;
+    spawned.mockRestore();
+    expect(n).toBeGreaterThan(0);
+    return n;
+  };
+  expect(runs(30)).toBe(runs(3));
 });
 
 test("a page's bytes are never changed, and accents and other letters find their picture", () => {

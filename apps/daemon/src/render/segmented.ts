@@ -19,7 +19,7 @@ import { level, levelledNote, speechGain } from "./loudness.ts";
 import { misfit } from "./misfit.ts";
 import { mixGraph, type Sound } from "./mix.ts";
 import { outputFor } from "./output.ts";
-import { pieceRuns } from "./pieces.ts";
+import { pieceRuns, readHeld } from "./pieces.ts";
 import { framesOf, type Placed } from "./place.ts";
 import { DRAWING, ENCODING, type Fraction, part } from "./progress.ts";
 import { ffmpeg, graphFile } from "./run.ts";
@@ -212,6 +212,10 @@ export async function segmented(
         reused++;
         encoded((from + frames) / fps);
         continue;
+      }
+      if (!(await readHeld(part, path))) {
+        console.error(`${named}: a piece's first frame wasn't found, rendering in one pass`);
+        return undefined;
       }
       // Its own temp name, so two renders of the same segment don't write one file.
       const tmp = join(cache, `${key}.${process.pid}-${randomUUID()}.part.mkv`);

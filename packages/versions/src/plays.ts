@@ -59,9 +59,9 @@ export type Play = {
  * Each file that the project files `names` in the thread or project at `top` play. A file both
  * placed in the video and shown by a page is there once for each. What a page names is told from
  * other text by being there: in `at`, the project when `top` is a thread that hasn't got its
- * files yet.
+ * files yet. `away` is called when a page names one that isn't there (`namesIn`).
  */
-export function plays(top: string, names: string[], at = top): Play[] {
+export function plays(top: string, names: string[], at = top, away?: () => void): Play[] {
   const all = new Map<string, Play>();
   const pages = new Map<string, Play>();
   const find = finder(at);
@@ -76,7 +76,7 @@ export function plays(top: string, names: string[], at = top): Play[] {
       }
       if (what !== "clip" || !/\.html?$/i.test(inside) || done.has(inside)) continue;
       done.add(inside);
-      for (const p of shown(top, inside, at, find)) {
+      for (const p of shown(top, inside, at, find, away)) {
         const had = pages.get(p.inside);
         pages.set(p.inside, had?.sure && (had.whole || !p.whole) ? had : p);
       }
@@ -121,7 +121,13 @@ export function nameIn(top: string, inside: string): string {
  * it loads does. A name built up by code can't be found. A project file it reads is no list of
  * its files (`namedIn` has those).
  */
-function shown(top: string, page: string, at: string, find: ReturnType<typeof finder>): Play[] {
+function shown(
+  top: string,
+  page: string,
+  at: string,
+  find: ReturnType<typeof finder>,
+  away?: () => void,
+): Play[] {
   const found: Play[] = [];
   const home = dirname(page);
   const texts = new Set([page]);
@@ -131,7 +137,14 @@ function shown(top: string, page: string, at: string, find: ReturnType<typeof fi
     if (!text) continue;
     // A script's `fetch` goes from the page, its `import` from its own folder.
     const own = /\.(css|svg|gltf)$/i.test(by) ? [dirname(by)] : [home, dirname(by)];
-    for (const { inside, link, whole, sure } of namesIn(text, at, home, [...new Set(own)], find)) {
+    for (const { inside, link, whole, sure } of namesIn(
+      text,
+      at,
+      home,
+      [...new Set(own)],
+      find,
+      away,
+    )) {
       if (!link && NAMES.test(inside)) texts.add(inside);
       const name = slashed(inside);
       const held = isEdit(name) && !isLibrary(name) && !hidden(name) && !link;

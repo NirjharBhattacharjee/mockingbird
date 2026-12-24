@@ -1,6 +1,6 @@
 import { type Dirent, readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { on } from "./holds.ts";
+import { hidden, isEdit, on } from "./holds.ts";
 
 /** Finding the files a page, a script, a style sheet or data names (#867): the text says a name, the disk says whether it's one. */
 
@@ -85,7 +85,8 @@ const STARTS = 40;
 /**
  * The files `text` names, each path in it taken from one of `folders` (from the finder's top at
  * `at`) and only in `home` or below. ponytail: at most 40 starts are tried for a name that isn't
- * a whole string, so one with more spaces and commas than that is missed.
+ * a whole string, so one with more spaces and commas than that is missed. `away` is told of a name
+ * that could be a file's there but isn't one yet, and that git won't tell of when it is.
  */
 export function namesIn(
   text: string,
@@ -93,6 +94,7 @@ export function namesIn(
   home: string,
   folders: string[],
   find: ReturnType<typeof finder>,
+  away?: () => void,
 ): Found[] {
   const all = new Map<string, Found>();
   const tried = new Map<string, Hit[]>(); // a script says one name many times
@@ -139,6 +141,11 @@ export function namesIn(
       if (hits.length) best = [hits, i];
     }
     if (best) take(...best);
+    else if (known && away) {
+      // As a name is written: a whole string, `url(late.png)` or `src=late.png`.
+      const start = text.slice(from, end).search(/[^"'`(=]*$/) + from;
+      if (start > from && couldBe(text.slice(start, end), at, home, folders)) away();
+    }
   }
   return [...all.values()];
 }
@@ -166,6 +173,17 @@ function there(
     if (hits.length) return hits;
   }
   return [];
+}
+
+/** Whether `name`, which is no file now, could be one a version would hold in `home` or below, and not one of the edit's own types. */
+function couldBe(name: string, at: string, home: string, folders: string[]): boolean {
+  // On the web, data in the page, or the page's own text after a tag.
+  if (/^\s*([a-z][\w+.-]+:|\/\/)|[<>{};]/i.test(name)) return false;
+  return folders.some((folder) => {
+    const below = relative(resolve(at, home), resolve(at, folder, plain(name)));
+    const said = below.split(sep).join("/");
+    return !!below && !isAbsolute(below) && !hidden(said) && !isEdit(said);
+  });
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
