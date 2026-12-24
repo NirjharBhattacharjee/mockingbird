@@ -1,7 +1,5 @@
-// A forties crime picture as a newsreel: black-and-white only, blind-slat
-// light across a dark wall, a spotlight that warms up, a headline that spins
-// in, dial gauges, white newsreel arrows, rolling odometer numbers and a
-// rubber stamp slammed down, all under grain, flicker and gate weave.
+// A forties crime newsreel, black-and-white only: blind-slat light, a warming spotlight, a spinning
+// headline, dials, white arrows, rolling odometer numbers, a slammed stamp, grain, flicker, weave.
 import {
   arrowhead,
   clamp,
@@ -10,6 +8,7 @@ import {
   expo,
   frame,
   grain,
+  graphemes,
   hash,
   type Look,
   leftOf,
@@ -270,7 +269,7 @@ function make(ctx: any, t: number, m: any): Look {
       if (a <= 0) return;
       const value = count ? counting(t, at, dur, count) : s;
       const unit = count ? s : "";
-      const chars = value.replace(/,/g, "").split("");
+      const chars = graphemes(value.replace(/,/g, ""));
       const cw = size * 0.66 * u;
       const ch = size * 1.0 * u;
       const total = chars.length * cw + (unit ? size * 0.7 * u : 0);
@@ -289,7 +288,8 @@ function make(ctx: any, t: number, m: any): Look {
         ctx.fillRect(left - 2 * u, top - 2 * u, cw * 0.92 + 4 * u, ch + 4 * u);
         ctx.fillStyle = wg;
         ctx.fillRect(left, top, cw * 0.92, ch);
-        caps(d, left + cw * 0.46, top + ch / 2, size * 0.82, "#F2F2F2");
+        caps("", 0, 0, size * 0.82, "#F2F2F2"); // the type
+        ctx.fillText(d.toUpperCase(), left + cw * 0.46, top + ch / 2, cw * 0.9);
         left += cw;
       }
       if (unit) caps(unit, left + size * 0.3 * u, top + ch / 2, size * 0.75, "#F2F2F2");

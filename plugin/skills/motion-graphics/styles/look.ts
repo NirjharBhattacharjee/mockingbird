@@ -2,9 +2,17 @@
 // pick a style by name and the same title, nodes, boxes, links, numbers and
 // marks come out in its look, with its own entrances. Positions are 0-1 of
 // the frame; sizes are units (a pixel at 1080 on the short side).
-import { clamp, hash, lerp } from "../kit/math.ts";
+import { clamp, graphemes, hash, lerp } from "../kit/math.ts";
 
-export { alpha, clamp, easeIn, expo, hash, lerp, spring } from "../kit/math.ts";
+export { alpha, clamp, easeIn, expo, graphemes, hash, lerp, spring } from "../kit/math.ts";
+
+// Text is never cut with `slice` or spread into `[...text]`: that takes an emoji
+// or a Bangla or Hindi letter apart. `styles-letters.test.ts` checks.
+
+/** The first `n` characters of `s` as a reader sees them. */
+export const first = (s: string, n: number) => graphemes(s).slice(0, n).join("");
+/** `s` typed as far as `p`, 0-1. */
+export const typed = (s: string, p: number) => first(s, Math.ceil(graphemes(s).length * p));
 
 /** What an element is in the explanation; each style picks its colour for it. */
 export type Tone = "ink" | "accent" | "good" | "bad" | "muted";

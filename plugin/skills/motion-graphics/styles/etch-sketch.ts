@@ -10,6 +10,7 @@ import {
   curve,
   ellipse,
   frame,
+  graphemes,
   hash,
   type Look,
   type Pt,
@@ -103,7 +104,7 @@ function make(ctx: any, t: number, m: any): Look {
     const h = size * 0.75 * u;
     const k = h / 6;
     const adv = k * 5.4;
-    const text = s.toUpperCase();
+    const text = graphemes(s.toUpperCase());
     const w = text.length * adv - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
@@ -117,8 +118,8 @@ function make(ctx: any, t: number, m: any): Look {
       if (last[0] !== p[0]) pts.push([p[0], base]);
       pts.push(p);
     };
-    for (const [i, ch] of [...text].entries()) {
-      const g0 = GLYPH[ch];
+    for (const [i, ch] of text.entries()) {
+      const g0 = GLYPH[ch] ?? GLYPH[ch[0] as string]; // or its base, without the accent
       const ox = left + i * adv;
       if (!g0) continue;
       for (const [j, pair] of g0.split(" ").entries()) {

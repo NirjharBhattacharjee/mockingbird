@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GRADE_DEFAULTS, type Grade } from "@mockingbird/grade";
 import { graded } from "@mockingbird/grade/bake";
 import { listLuts } from "../src/colour/library.ts";
-import { matchFiles } from "../src/colour/match.ts";
+import { matchFiles, Unreadable } from "../src/colour/match.ts";
 import { colourTools } from "../src/colour/tools.ts";
 import { LOOKS, userLuts } from "../src/guide.ts";
 
@@ -45,6 +45,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("colour match (integration
     );
     return out;
   };
+
+  test("a file that can't be read is named by the error, with what ffprobe said (#958)", async () => {
+    const broken = join(dir, "broken.mp4");
+    writeFileSync(broken, "not really a video");
+    for (const [reference, clip] of [
+      [broken, CLIP],
+      [CLIP, broken],
+    ] as const) {
+      const error = await matchFiles({
+        reference: { path: reference },
+        clip: { path: clip },
+      }).catch((e) => e);
+      expect(error).toBeInstanceOf(Unreadable);
+      expect(error.path).toBe(broken);
+      expect(error.message).toContain(`couldn't read ${broken}`);
+    }
+  });
 
   test("a graded copy of the clip as reference: one LUT saved, the grade returned, the clip brought close", async () => {
     const r = await matchFiles({
