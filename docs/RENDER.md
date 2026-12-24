@@ -118,9 +118,17 @@ own clip's. Zooms, moves and effects are timed inside their clip already.
 
 A J or L cut's sound is placed from its own clip's picture, so the two are never
 more than half a frame apart. The clip before it then gains or loses the
-difference: up to a frame and a half of silence at its end, or of its sound.
+difference: up to a frame and a half, too much or too little for its sound. Too much is
+cut off. Where there's too little, silence just before a word can be heard as a hole in the
+room tone, so there the sound runs on past its end, by exactly what's missing (`past`), and
+fades: 19 dB down a third of the way in, and never over 20. So the room tone goes on, quieter,
+and a word that was cut out right after the clip stays far under the speech: measured with a
+tone as loud as the speech, it came out 13 to 20 dB under it. On a 60-clip edit at 25 frames a
+second over room tone at -42 dB, the longest hole at a J or L cut went from 38 ms (19 when each
+sound was placed by itself) to none. Where the file has no more sound, it's silent. A draft's
+proxy of a clip with a J or L cut goes on for 0.1 s past its sound, to have it.
 
-A clip shows no frame and plays no sound from outside its `from` and `to`:
+Apart from that, a clip shows no frame and plays no sound from outside its `from` and `to`:
 where rounding makes it longer, by less than a frame, its last frame is held
 and its sound is silent. A clip shorter than one frame is refused, by `render` and, when the project sets `fps`, by `edit`. The clip's
 sound isn't stretched, and a caption is placed from the clip its word is heard in, so at normal

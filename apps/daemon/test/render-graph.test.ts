@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { onClock } from "@mockingbird/audio";
-import { num, seekClips } from "../src/render/camera.ts";
+import { num, opened, seekClips } from "../src/render/camera.ts";
 import { fitted, soundOf } from "../src/render/clip-sound.ts";
 import { renderGraph } from "../src/render/graph.ts";
 
@@ -305,6 +305,12 @@ test("the speech is measured as the render hears it, gain and J cut included (#2
   expect(soundOf(clip, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
     `[0:a:0]${onClock(0)},atrim=start=0:duration=2.5,asetpts=PTS-STARTPTS,atempo=2,volume=15dB`,
   );
+  // What it runs on by at a J or L cut is more of the source, faded once it's at its speed (#1089).
+  expect(soundOf({ ...clip, past: 0.08 }, 0, { width: 1, height: 1, fps: 30, length: 1 })).toBe(
+    `[0:a:0]${onClock(0)},atrim=start=0:duration=2.58,asetpts=PTS-STARTPTS,atempo=2,` +
+      "afade=t=out:st=1.25:d=0.04:curve=exp:silence=0.1,volume=15dB",
+  );
+  expect(opened({ ...clip, past: 0.08 })).toEqual({ from: 1.5, to: 4.08 });
 });
 
 test("a time in a graph has no exponent, which ffmpeg rejects (#837)", () => {

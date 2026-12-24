@@ -94,6 +94,8 @@ function frames(clips: Shaped[], fps: number): (t: number) => number {
  * frame from its time however many clips come before it (#837). A clip gets
  * one frame at least. A J or L cut's sound has its own edges, counted from its
  * picture's so the two stay in step, and without one it has its picture's.
+ * That can leave the clip before a cut like it up to a frame and a half short
+ * of sound, which runs on past its end (`past`) by just that much.
  */
 export function place<C extends Shaped>(clips: C[], fps: number): (C & Placed)[] {
   const { starts } = timeline(clips);
@@ -117,6 +119,14 @@ export function place<C extends Shaped>(clips: C[], fps: number): (C & Placed)[]
       ...c,
       ...{ at, frames: until - at, heard: { from: first, to: Math.max(to, first + 1) } },
     });
+  }
+  for (const [i, c] of placed.entries()) {
+    const next = placed[i + 1];
+    // At a J or L cut alone: any other keeps silence there, as a word may be cut out right after it.
+    if (!c.sound || !next?.sound || next.sound.from === next.from || next.transition) continue;
+    const speed = c.speed ?? 1;
+    const short = ((c.heard.to - c.heard.from) / fps) * speed - (c.sound.to - c.sound.from);
+    if (short > 1e-6) c.past = Math.round(short * 1e6) / 1e6;
   }
   return placed;
 }

@@ -22,7 +22,7 @@ const MARK_SECONDS = 7;
  * its name, so a project moved to another folder is cut the same.
  */
 // ponytail: the same stretch of one file many times over all marks or none does; then segments end by length alone, as before #890.
-function marks({ at, frames, heard, held, piece, sdr, path, ...own }: Shaped & Placed) {
+function marks({ at, frames, heard, past, held, piece, sdr, path, ...own }: Shaped & Placed) {
   const said = JSON.stringify([basename(path ?? ""), own]);
   const share = createHash("sha256").update(said).digest().readUInt32BE() / 2 ** 32;
   return share * MARK_SECONDS < lengthOf(own);

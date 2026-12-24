@@ -17,13 +17,20 @@ const STEADIED = (() => {
 })();
 
 /**
+ * How a clip's sound runs on past its end: 19 dB down a third of the way in, so
+ * the start of a word that was cut out isn't made out, and never over 20, so room tone doesn't stop.
+ */
+const FADED = "curve=exp:silence=0.1";
+
+/**
  * Clip `i`'s sound as the render hears it, from input `i`: its own stretch
- * (a J or L cut's), its speed and its sound effects. speechGain measures
+ * (a J or L cut's) and what it runs on by, its speed and its sound effects. speechGain measures
  * this, so a `gain` effect (a project's `level`) isn't lifted twice.
  */
 export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
   const heard = clip.sound ?? clip;
   const from = opened(clip).from;
+  const past = clip.past ?? 0;
   // A piece takes its sound's place from the frames of the half second before it, not from one.
   // At a file's start there are none, and `onClock` doesn't fill so short a gap as this would leave.
   const own =
@@ -32,11 +39,15 @@ export function soundOf(clip: Shaped, i: number, ctx: Ctx): string {
       : "";
   const acut =
     clip.piece || clip.sound || clip.held !== undefined
-      ? `atrim=start=${num(heard.from - from)}:duration=${num(heard.to - heard.from)},`
+      ? `atrim=start=${num(heard.from - from)}:duration=${num(heard.to - heard.from + past)},`
       : "";
   const speed = clip.speed && clip.speed !== 1 ? `,${tempo(clip.speed)}` : "";
+  const by = clip.speed ?? 1;
+  const faded = past
+    ? `,afade=t=out:st=${num((heard.to - heard.from) / by)}:d=${num(past / by)}:${FADED}`
+    : "";
   const fx = effectFilters(clip.effects, ctx).audio;
-  return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${fx ? `,${fx}` : ""}`;
+  return `[${i}:${TRACK}]${own}${onClock(i)},${acut}asetpts=PTS-STARTPTS${speed}${faded}${fx ? `,${fx}` : ""}`;
 }
 
 /** What makes a clip's sound exactly `seconds` long, its place in the finished video: silence after it, or its end cut. */

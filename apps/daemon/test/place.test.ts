@@ -210,6 +210,25 @@ const led = (clips: Shaped[]) => {
   return clips;
 };
 
+test("the sound before a J or L cut runs on by just what its place is short of (#1089)", () => {
+  let most = 0;
+  for (const fps of RATES) {
+    const cut = place(led(random(400, 11, 1, 5)), fps);
+    for (const [i, c] of cut.entries()) {
+      const next = cut[i + 1];
+      const own = c.sound ?? c;
+      const short = (c.heard.to - c.heard.from) / fps - (own.to - own.from);
+      const moved = next?.sound && next.sound.from !== next.from;
+      if (moved && short > 1e-6) expect(c.past).toBeCloseTo(short, 5);
+      else expect(c.past).toBeUndefined();
+      most = Math.max(most, (c.past ?? 0) * fps);
+    }
+  }
+  expect(most).toBeGreaterThan(1);
+  // A proxy goes on for 0.1 s past the sound's end: more than this at any rate from 15 a second.
+  expect(most).toBeLessThan(1.5);
+});
+
 test("a J or L cut's sound stays within half a frame of its own picture (#1089)", () => {
   for (const fps of RATES) {
     for (let seed = 1; seed < 20; seed++) {
