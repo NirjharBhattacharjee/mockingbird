@@ -296,7 +296,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
   }, 30_000);
 
   test("a project is renamed, archived after saying what that does, and brought back (#410)", async () => {
-    const page = await open({ width: 1280, height: 820 }, "#t4");
+    const page = await open({ width: 1280, height: 820 }, "#t6");
     await menu(page, "More for Podcast episode 12", "Rename project");
     await page.eval(`document.querySelector('[role="dialog"] input').select()`);
     await page.text("Episode 12");
@@ -309,6 +309,19 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the page (integration)", 
     expect(said).toContain("Its folder and everything in it stay on this computer.");
     expect(said).toContain("Bring it back from Archived projects");
     await shot(page, "archive-confirm");
+    await page.click("Archive", '[role="dialog"] button');
+    // Its open thread waits on a question, which would be out of sight (#913).
+    const alert = `document.querySelector('[role="dialog"] [role="alert"]')`;
+    await page.until(alert);
+    expect(await page.eval<string>(`${alert}.innerText`)).toBe(
+      "Stop the agent before archiving this project.",
+    );
+    await page.key("Escape");
+    await page.until(`!document.querySelector('[role="dialog"]')`);
+    await page.click("Stop");
+    await page.until(`document.body.innerText.includes("Stopped.")`);
+    await menu(page, "More for Episode 12", "Archive project");
+    await dialog(page);
     await page.click("Archive", '[role="dialog"] button');
     await page.until(`!document.querySelector('section[aria-label="Episode 12"]')`);
     // Its open thread closed with it.

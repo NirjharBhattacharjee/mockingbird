@@ -9,6 +9,7 @@ import {
   curve,
   ellipse,
   expo,
+  first,
   frame,
   hash,
   type Look,
@@ -88,7 +89,7 @@ function make(ctx: any, t: number, m: any): Look {
     const w = ctx.measureText(s).width;
     const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
     ctx.textAlign = "left";
-    ctx.fillText(s.slice(0, n), left, y);
+    ctx.fillText(first(s, n), left, y);
     ctx.restore();
   }
 

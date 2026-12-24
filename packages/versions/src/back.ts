@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { checkId, must, mustSteps, projectOf, saveNow } from "./git.ts";
 import { hidden, isEdit, linked, on } from "./holds.ts";
 import { runSync } from "./steps.ts";
+import { Told } from "./told.ts";
 
 /** Putting a version's files back in a folder: going back to it, or keeping a thread's in the project. */
 
@@ -122,7 +123,7 @@ function putBackVersion(top: string): void {
 export function goBack(dir: string, id: string): string {
   checkId(id);
   const top = projectOf(dir);
-  if (!top) throw new Error("This folder isn't a project.");
+  if (!top) throw new Told("This folder isn't a project.");
   // The full reason can name a path or be git's own words: it goes to the log, not the user.
   const log = (error: unknown) =>
     console.error(`mockingbird: going back: ${(error as Error).message}`);
@@ -130,7 +131,7 @@ export function goBack(dir: string, id: string): string {
     saveNow(top);
   } catch (error) {
     log(error);
-    throw new Error("Your latest changes couldn't be saved, so nothing was changed.");
+    throw new Told("Your latest changes couldn't be saved, so nothing was changed.");
   }
   const made: Made = new Map();
   let links: string[] = [];
@@ -149,17 +150,17 @@ export function goBack(dir: string, id: string): string {
       putBack(top, made);
     } catch (undo) {
       log(undo);
-      throw new Error(
+      throw new Told(
         "That version couldn't be brought back, and the project couldn't be put back as it was. Its latest version is still there to go back to.",
       );
     }
-    throw new Error("That version couldn't be brought back, so nothing was changed.");
+    throw new Told("That version couldn't be brought back, so nothing was changed.");
   }
   if (went || !links.length) return went ?? "Already at that version.";
   const what = links.length > 1 ? "are links to other folders" : "is a link to another folder";
   const it =
     links.length > 1 ? "Remove them, or put the real folders" : "Remove it, or put the real folder";
-  throw new Error(
+  throw new Told(
     `That version can't be brought back: ${named(links)} ${what}, and mockingbird doesn't write through one. ${it} back in place, then go back again.`,
   );
 }

@@ -7,6 +7,13 @@ import { threadsHome } from "./projects.ts";
 import { copiesDone } from "./renders.ts";
 import { type Context, Refuse, type Runs } from "./runs.ts";
 
+/** Refuses while the agent works in the thread `id` or waits on a question there: one busy check for deleting and settling (#913). */
+export function stopFirst(turns: Runs, id: string, before: string): void {
+  if (turns.running(id) || turns.waiting(id)) {
+    throw new Refuse(409, `Stop the agent before ${before}.`);
+  }
+}
+
 const real = (path: string) => (existsSync(path) ? realpathSync.native(path) : path);
 
 /**
@@ -15,11 +22,7 @@ const real = (path: string) => (existsSync(path) ? realpathSync.native(path) : p
  */
 export function deleter(ctx: Context & { home: string }, turns: Runs, drafts: Drafts) {
   const deleting = new Set<string>();
-  const busy = (id: string) => {
-    if (turns.running(id) || turns.waiting(id)) {
-      throw new Refuse(409, "Stop the agent before deleting this thread.");
-    }
-  };
+  const busy = (id: string) => stopFirst(turns, id, "deleting this thread");
 
   return {
     /** Refuses a change to a thread that's being deleted. */
