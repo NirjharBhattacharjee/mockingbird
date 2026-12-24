@@ -59,14 +59,12 @@ style draws:
 
 The exact options are in `../motion-graphics/styles/look.ts`. Every piece takes
 `at` (when it arrives, in seconds), `dur` and `tone` (`ink`, `accent`, `good`,
-`bad`, `muted`), and draws nothing before `at`. A look can have more: a
-`lowerThird`, a `transition`, a mascot, weather. Pages can call any method it
-returns.
+`bad`, `muted`), and draws nothing before `at`. A look can return more, such as a
+`lowerThird` or a `transition`, for pages to call.
 
 `"STYLES"` exports helpers (`frame`, `progress`, `spring`, `expo`, `curve`,
 `ellipse`, `trace`, `arrowhead`, `roughen`, `counting`, `grain`, `vignette`,
-`hash`, `alpha`) and the 86 styles as `STYLES`. They show how things are drawn,
-such as chalk dust or a tapering brush stroke, and a look can borrow one piece:
+`hash`, `alpha`) and the 86 styles as `STYLES`. They show how things are drawn, and a look can borrow one piece:
 `STYLES["comic"].make(ctx, t, m).mark(...)`. `"KIT"` gives the motion kit.
 
 What makes a look work:
@@ -74,7 +72,7 @@ What makes a look work:
 - **Text that reads.** Labels of 28 units or more, about 4.5:1 contrast against
   what's behind them, and nothing important under a bright spot.
 - **The same frame every time, quickly.** `hash` in place of `Math.random`, no
-  network and no files to load. An expensive texture can be cached in an
+  network and no files to load. Cache an expensive texture in an
   `OffscreenCanvas` on `globalThis`, keyed by size.
 - **Any shape of video.** Positions are 0 to 1 of the frame and sizes are units,
   so it draws at 1920x1080 and 1080x1920.
@@ -129,8 +127,7 @@ them.
 
 The yes stays when the look changes. If you've redrawn it into something they
 haven't seen, set the look again with `"approved": false` to take the old yes
-back.
-Send its `file` and `mood` too: a set replaces the whole look.
+back. Send its `file` and `mood` too: a set replaces the whole look.
 
 ## Edit with it
 
