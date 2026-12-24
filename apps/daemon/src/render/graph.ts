@@ -245,18 +245,20 @@ export function renderGraph(
     const moved = moves?.length
       ? `,${moving({ from: 0, to: end - start, moves }, shape, fps, trimmed)}`
       : "";
+    const blended = blend && blend !== "normal";
     const steps = [
       `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
       ...pictureSteps(
         effects,
         `[ib${i}]`,
         `[ie${i}]`,
-        { ...ctx, width: bw, height: bh, clear: !!layer.clear },
+        // A blend mode covers the whole frame and drops what's see-through, so there's none to keep.
+        { ...ctx, width: bw, height: bh, clear: blended ? undefined : !!layer.clear },
         `i${i}`,
       ),
       `[ie${i}]${placed}[i${i}]`,
     ];
-    if (blend && blend !== "normal") {
+    if (blended) {
       // Blended in RGB, since a mode like screen on YUV's colour planes shifts the hue.
       return [
         ...steps,

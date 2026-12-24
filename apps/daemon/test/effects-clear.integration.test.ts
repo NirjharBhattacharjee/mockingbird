@@ -37,6 +37,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
     const shown = TAN.map((c, i) => `${"rgb"[i]}='${c}*gt(${EDGE},0)'`).join(":");
     const soft = `${flat("black")},format=rgba,geq=${shown}:a='255*${EDGE}'`;
     made(soft.replace(`255*${EDGE}`, `255*gt(${EDGE},0)`), "-frames:v", "1", at("logo.png"));
+    made(`${soft},format=rgb24`, "-frames:v", "1", at("solid.png"));
     made(soft, ...prores, at("clip.mov"));
     // A subject that shakes, with the detail stabilize needs to see it by.
     const shaken = (w: number, h: number) =>
@@ -57,11 +58,16 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
 
   let count = 0;
   /** The last frame of `insert` over blue, through `effects`, as a function giving a pixel. */
-  const over = async (insert: string, effects: Effect[], size = `${W}x${H}`): Promise<Shot> => {
+  const over = async (
+    insert: string,
+    effects: Effect[],
+    size = `${W}x${H}`,
+    how = {},
+  ): Promise<Shot> => {
     const out = at(`out-${count++}.mp4`);
     const [w = W] = size.split("x").map(Number);
     await render(at(`blue-${size}.mp4`), [{ from: 0, to: 0.4 }], {
-      inserts: [{ path: at(insert), from: 0, to: 0.4, effects }],
+      inserts: [{ path: at(insert), from: 0, to: 0.4, effects, ...how }],
       out,
     });
     const raw = ffmpeg(
@@ -137,6 +143,55 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
       }
     }, 60_000);
   }
+
+  test("a grade leaves no row of the subject black (#887)", async () => {
+    // Tall enough that ffmpeg converts it on several threads, which is where it lost rows.
+    const [w, h] = [640, 360];
+    const flat = (colour: string) => `color=c=${colour}:s=${w}x${h}:r=30:d=0.4`;
+    made(flat("blue"), ...x264, at(`blue-${w}x${h}.mp4`));
+    const box = `${flat("black")},format=rgba,geq=r=200:g=150:b=100:a='255*between(X,80,559)'`;
+    made(box, "-frames:v", "1", at("tall.png"));
+    // Through rgba64, since ffmpeg makes rgba black on its way to gbrap16.
+    made(`${box},format=rgba64le,format=gbrap16le`, "-c:v", "ffv1", at("deep.mkv"));
+    const lost: string[] = [];
+    for (const insert of ["tall.png", "deep.mkv"]) {
+      for (const how of [
+        { exposure: 0.3 },
+        { bloom: 0.6 },
+        { halation: 0.6 },
+        { diffusion: 0.6 },
+        { sharpen: 1 },
+      ]) {
+        const shot = await over(insert, [{ name: "grade", ...how }], `${w}x${h}`);
+        for (let y = 0; y < h; y++) {
+          if ((shot(320, y)[0] ?? 0) < 150) lost.push(`${insert} ${JSON.stringify(how)} row ${y}`);
+        }
+      }
+    }
+    expect(lost).toEqual([]);
+  }, 60_000);
+
+  test("a blend mode ignores what's see-through, with no band round the subject (#887)", async () => {
+    // Its hidden colours are black, which screen adds nothing of.
+    for (const effect of [
+      { name: "blur", radius: 3 },
+      { name: "sharpen", amount: 1.5 },
+      { name: "stabilize" },
+      { name: "grade", bloom: 0.6, bloomThreshold: 0.4 },
+      { name: "blur", radius: 3, mask: left },
+    ] as Effect[]) {
+      const how = { blend: "screen" };
+      const shot = await over("logo.png", [effect], undefined, how);
+      // The same picture with nothing see-through in it.
+      let most = 0;
+      const solid = await over("solid.png", [effect], undefined, how);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) most = Math.max(most, far(shot(x, y), solid(x, y)));
+      }
+      // The two reach yuv420p from other formats, which is worth up to 8.
+      expect([effect.name, most < 14, most]).toEqual([effect.name, true, most]);
+    }
+  }, 60_000);
 
   test("stabilize moves what's see-through with the picture (#887)", async () => {
     const steady = await over("half.mp4", [key, { name: "stabilize" }]);

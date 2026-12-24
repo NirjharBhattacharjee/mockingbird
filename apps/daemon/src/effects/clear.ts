@@ -61,13 +61,15 @@ export function clearSteps(
   // The rest change colours in place, so the alpha goes round them. One that reads the pixels
   // beside each (sharpen, a grade's glow) is given the subject's colours past its edge.
   const near = /gblur|unsharp/.test(filter);
-  // A grade reads its picture to RGB in its own way, so it's spread out in that.
+  // A grade reads its picture to RGB in its own way, so it's spread out in that. The alpha there
+  // is dropped by hand: ffmpeg's own gbrap16le to gbrp16le leaves rows black on several threads.
   const wide = name === "grade" ? `${filter.split(",")[0]},format=gbrap16le` : WIDE;
+  const solid = name === "grade" ? "mergeplanes=0x000102:gbrp16le," : "";
   return [
     `${from}${KEPT},split${l("ca")}${l("cb")}`,
     `${l("cb")}${ALPHA}${l("cc")}`,
     ...(near ? filled(l("ca"), l("cd"), width, l, wide) : []),
-    `${near ? l("cd") : l("ca")}${filter}${l("ce")}`,
+    `${near ? `${l("cd")}${solid}` : l("ca")}${filter}${l("ce")}`,
     `${l("ce")}${l("cc")}alphamerge${to}`,
   ];
 }
