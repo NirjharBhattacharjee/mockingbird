@@ -213,7 +213,9 @@ It exits 0 when everything mockingbird needs is there. A line starting `✗`
 is something missing, with a `fix:` line under it. Run that, or run step 2
 again. A line starting `!` is optional but worth fixing: `chrome` means the
 installer couldn't download the Chrome that captions, motion and music draw
-in, and `old plugin` means Claude Code still has the out-of-date
+in, `git` means the workspace can't make projects or keep versions (on a
+Mac its `fix:` opens Apple's install window, so tell the person first), and
+`old plugin` means Claude Code still has the out-of-date
 mockingbird-studio plugin. Run the `fix:` line, asking the person first for
 anything in Claude Code. On `Linux aarch64` there's no Chrome to download,
 so leave that `!` alone. The last lines list the coding agents on this

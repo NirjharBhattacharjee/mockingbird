@@ -426,3 +426,65 @@ test("doctor fails a whisper-server that won't start, an override that isn't the
     detail: "/usr/bin/ffmpeg won't run: Segmentation fault",
   });
 });
+
+test("doctor and setup check git, without failing over it (#910)", () => {
+  const h = home();
+  const git = (platform: string, which: (n: string) => string | null, out = "", code = 0) =>
+    checks({
+      platform,
+      arch: "arm64",
+      home: h,
+      mbHome: join(h, "mb"),
+      env: {},
+      which,
+      run: () => ({ code, out }),
+    }).find((c) => c.name === "git");
+  for (const [platform, fix] of [
+    ["darwin", "xcode-select --install"],
+    ["linux", "sudo apt install git"],
+    ["win32", "winget install Git.Git"],
+  ] as const) {
+    const missing = git(platform, none);
+    expect(missing).toMatchObject({ ok: false, needed: false });
+    expect(missing?.detail).toContain("can't make projects or keep versions");
+    expect(missing?.fix).toContain(fix);
+  }
+  const at = (n: string) => (n === "git" ? "/opt/git" : null);
+  expect(git("linux", at, "git version 2.50")).toMatchObject({ ok: true, detail: "/opt/git" });
+  expect(git("linux", at, "bad image", 1)?.detail).toContain("/opt/git won't run (bad image)");
+});
+
+test("a Mac's own git isn't run until Apple's tools are found, so no install window opens (#910)", () => {
+  const h = home();
+  const mac = (tools: { code: number; out: string }, version = { code: 0, out: "git version" }) => {
+    const ran: string[] = [];
+    const check = checks({
+      platform: "darwin",
+      arch: "arm64",
+      home: h,
+      mbHome: join(h, "mb"),
+      env: {},
+      which: (n) => (n === "git" ? "/usr/bin/git" : null),
+      run: (argv) => {
+        ran.push(argv.join(" "));
+        return argv[0] === "xcode-select" ? tools : version;
+      },
+    }).find((c) => c.name === "git");
+    return { check, ranGit: ran.includes("/usr/bin/git --version") };
+  };
+  const none = mac({
+    code: 2,
+    out: "xcode-select: error: unable to get active developer directory",
+  });
+  expect(none.ranGit).toBe(false);
+  expect(none.check).toMatchObject({ ok: false, needed: false, fix: "`xcode-select --install`" });
+  // The folder is still chosen, but an upgrade of macOS emptied it.
+  const emptied = mac({ code: 0, out: `${h}\n` });
+  expect(emptied.ranGit).toBe(false);
+  expect(emptied.check?.fix).toContain("xcode-select --reset");
+  mkdirSync(join(h, "usr/bin"), { recursive: true });
+  writeFileSync(join(h, "usr/bin/git"), "");
+  expect(mac({ code: 0, out: `${h}\n` })).toMatchObject({ ranGit: true, check: { ok: true } });
+  const licence = { code: 69, out: "You have not agreed to the Xcode license agreements." };
+  expect(mac({ code: 0, out: h }, licence).check?.fix).toBe("`sudo xcodebuild -license`");
+});
