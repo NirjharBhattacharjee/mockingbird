@@ -106,9 +106,8 @@ function boardTarget(
 }
 
 /**
- * Shows a look before editing starts (#262): builds it, draws it, and saves
- * the clip and a contact sheet of twelve stills beside the look, for the user
- * to approve or send back. With `page`, the agent's own board (a page that
+ * Draws a look on a board (#262): builds it, draws it, and saves the clip and
+ * a contact sheet of twelve stills beside the look, to show the user. With `page`, the agent's own board (a page that
  * imports the look `from "LOOK"`, drawn from the video's content) is drawn,
  * over `path` if given; without, a generic storyboard of `board`'s words.
  */

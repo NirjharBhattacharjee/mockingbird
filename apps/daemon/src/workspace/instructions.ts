@@ -53,6 +53,6 @@ function already(dir: string): string {
     (v) => `"${v.name}" (${relative(dir, v.file).split(sep).join("/")})`,
   );
   return list.length
-    ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, before you make another. While you're exploring you may make several versions, each its own video.`
+    ? `- This project's videos are already here: ${list.join(", ")}. Put the edit in the one that fits, even when it's empty, before you make another. While you're exploring you may make several tries, each its own video. When the user keeps this conversation's work, every video you made or changed here goes into their project, tries included, so tell them which there are before they keep.`
     : "- This project has no video yet: make one, videos/<name>/project.json, named after the project.";
 }

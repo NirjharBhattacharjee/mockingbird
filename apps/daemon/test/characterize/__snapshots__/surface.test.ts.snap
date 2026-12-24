@@ -1265,7 +1265,7 @@ exports[`every tool's name, description and input schema 1`] = `
     "name": "measure",
   },
   {
-    "description": "Optional pages on editing with these tools, one for each kind of video or job, from mockingbird's plugin. Topics: <topics>.",
+    "description": "Optional pages on editing with these tools, one for each kind of video or job, from mockingbird's plugin. Topics: brief, captions, cocktail (several styles in one video), color-grade, faceless-tutorial (a neon 3D style), hooks, long-form, look, motion-graphics, music, product-demo, retention-editing, style-match (matching a reference video), talking-tutorial, viral-short, reviewer.",
     "inputSchema": {
       "properties": {
         "section": {
