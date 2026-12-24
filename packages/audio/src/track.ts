@@ -37,19 +37,34 @@ export const onClock = (label: number | string = "") => {
 };
 
 type Probed = {
-  format?: { format_name?: string; start_time?: string };
+  format?: { format_name?: string; start_time?: string; duration?: string };
   streams?: {
     codec_type?: string;
     start_time?: string;
+    duration?: string;
+    tags?: { DURATION?: string };
     disposition?: { attached_pic?: number };
   }[];
 };
 
-type Starts = { picture: number; late: boolean };
+/** Containers that give each piece of sound its time. In any other, sound can't stop and go on later. */
+const TIMED = /mov|matroska|mpeg|flv|nut|asf|ogg|mxf/;
+
+type Starts = {
+  picture: number;
+  /** When the sound starts. */
+  sound: number;
+  /** Whether ffmpeg would lose that when only the sound is asked for. */
+  lost: boolean;
+  /** When the sound ends and how long the file is, if its container says. */
+  end?: number;
+  length?: number;
+};
 /** `starts` of each file read so far, as it was then: a source is read in many stretches (#332). */
 const known = new Map<string, Promise<Starts>>();
 
-function startsOf(path: string): Promise<Starts> {
+/** When a file's picture and sound start, and when its sound ends, in seconds of the file. */
+export function startsOf(path: string): Promise<Starts> {
   const file = statSync(path, { throwIfNoEntry: false });
   const key = JSON.stringify([path, file?.size, file?.mtimeMs]);
   const found = known.get(key) ?? starts(path);
@@ -57,30 +72,37 @@ function startsOf(path: string): Promise<Starts> {
   return found;
 }
 
-/** When a file's picture starts, in seconds of the file, and whether ffmpeg would lose when its sound does. */
 async function starts(path: string): Promise<Starts> {
   try {
     const proc = Bun.spawn(
       [
         ...["ffprobe", "-v", "error", "-show_entries"],
-        "format=format_name,start_time:stream=codec_type,start_time:stream_disposition=attached_pic",
+        "format=format_name,start_time,duration:stream=codec_type,start_time,duration:stream_tags=DURATION:stream_disposition=attached_pic",
         ...["-of", "json", path],
       ],
       { stdin: "ignore", stderr: "ignore" },
     );
     const { format, streams = [] } = (await new Response(proc.stdout).json()) as Probed;
     const zero = Number(format?.start_time) || 0;
-    const start = (type: string) => {
-      const found = streams.find((s) => s.codec_type === type && !s.disposition?.attached_pic);
-      return Number(found?.start_time) - zero || 0;
-    };
+    const first = (type: string) =>
+      streams.find((s) => s.codec_type === type && !s.disposition?.attached_pic);
+    const start = (type: string) => Number(first(type)?.start_time) - zero || 0;
+    const [sound, kind] = [start("audio"), format?.format_name ?? ""];
+    const length = (TIMED.test(kind) && Number(format?.duration)) || undefined;
+    const lasts = Number(first("audio")?.duration);
+    // Matroska's tag is when the track ends: "00:00:07.021000000".
+    const [h, m, s] = first("audio")?.tags?.DURATION?.split(":").map(Number) ?? [];
+    const tag = Number(h) * 3600 + Number(m) * 60 + Number(s);
     return {
       picture: start("video"),
-      late: start("audio") > 0 && !/mov|matroska/.test(format?.format_name ?? ""),
+      sound,
+      lost: sound > 0 && !/mov|matroska/.test(kind),
+      end: length && (lasts ? sound + lasts : tag || length),
+      length,
     };
   } catch {
     // Without ffprobe, or for a file it can't read, ffmpeg says what's wrong.
-    return { picture: 0, late: false };
+    return { picture: 0, sound: 0, lost: false };
   }
 }
 
@@ -99,7 +121,7 @@ export async function soundInput(
   path: string,
   { from = 0, to }: { from?: number; to?: number } = {},
 ): Promise<{ input: string[]; cut: string; after: string[] }> {
-  const { picture, late } = await startsOf(path);
+  const { picture, lost } = await startsOf(path);
   const seek = from > 0 && picture <= from;
   const start = seek ? 0 : from;
   // -to counts from where sound that starts late does, so its end is cut here.
@@ -114,6 +136,6 @@ export async function soundInput(
       ...["-i", path],
     ],
     cut: `${trim && `atrim=${trim},`}${start ? `asetpts=PTS-${start}/TB,` : ""}`,
-    after: late ? ["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "null", "-"] : [],
+    after: lost ? ["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "null", "-"] : [],
   };
 }
