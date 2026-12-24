@@ -216,8 +216,9 @@ export async function setup(args: string[], deps: SetupDeps = {}): Promise<numbe
     for (const a of missing) {
       try {
         changed = true;
-        a.register();
+        const note = a.register();
         log(`added mockingbird to ${a.name} (${a.where}); restart it to load the tools`);
+        if (note) log(`${a.name}: ${note}`);
       } catch (error) {
         failed = true;
         log(`${a.name}: ${error instanceof Error ? error.message : error}`);
