@@ -4075,7 +4075,28 @@ var cosmic_default = {
 };
 
 // plugin/skills/motion-graphics/styles/letters/font.ts
+var RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+var FONTS = [
+  [/\p{Script=Bengali}/u, "Noto Sans Bengali"],
+  [/\p{Script=Devanagari}/u, "Noto Sans Devanagari"],
+  [/\p{Script=Arabic}/u, "Noto Sans Arabic"],
+  [/\p{Script=Hebrew}/u, "Noto Sans Hebrew"],
+  [/\p{Script=Tamil}/u, "Noto Sans Tamil"],
+  [/\p{Script=Thai}/u, "Noto Sans Thai"],
+  [/[\p{Script=Hiragana}\p{Script=Katakana}]/u, "Noto Sans JP"],
+  [/\p{Script=Hangul}/u, "Noto Sans KR"],
+  [/\p{Script=Han}/u, "Noto Sans SC"],
+  [/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u, "Noto Color Emoji"]
+];
+function stackFor(s) {
+  const own = FONTS.filter(([script]) => script.test(s)).map(([, name]) => name);
+  if (!own.length || own[0] === "Noto Color Emoji")
+    own.unshift("Noto Sans Bengali");
+  return `${own.map((name) => `"${name}"`).join(", ")}, sans-serif`;
+}
 function pieces(s, table) {
+  if (RTL.test(s))
+    return [{ text: s.toUpperCase(), glyph: undefined }];
   const out = [];
   for (const ch of graphemes(s.toUpperCase())) {
     const glyph = table[ch] ?? table[ch.normalize("NFD")[0]];
@@ -4095,13 +4116,17 @@ function inked(s, px, weight) {
   const had = g.__inked.get(key);
   if (had)
     return had;
-  const font = `${weight} ${px}px "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Color Emoji", sans-serif`;
+  const font = `${weight} ${px}px ${stackFor(s)}`;
+  g.document?.fonts.load(font, s).catch(() => {});
+  const direction = RTL.test(s.match(/\p{L}/u)?.[0] ?? "") ? "rtl" : "ltr";
   const probe = new OffscreenCanvas(1, 1).getContext("2d");
   probe.font = font;
   const w = Math.ceil(probe.measureText(s).width);
   const wide = w + 2 * px;
   const c = new OffscreenCanvas(wide, 3 * px).getContext("2d", { willReadFrequently: true });
   c.font = font;
+  c.direction = direction;
+  c.textAlign = "left";
   c.fillText(s, px, 2 * px);
   const { data } = c.getImageData(0, 0, wide, 3 * px);
   const cells = [];
@@ -4150,34 +4175,56 @@ var foot = (part) => {
   const low = part.filter((c) => c[1] >= -2);
   return (low.length ? low : part).reduce((a, c) => (low.length ? c[0] < a[0] || c[0] === a[0] && c[1] > a[1] : c[1] > a[1]) ? c : a);
 };
+function nearest(part, word) {
+  const from = new Map(part.map((c) => [cellId(...c), c]));
+  const ring = [...from.values()];
+  for (const c of ring) {
+    const start = from.get(cellId(...c));
+    for (const [i, j] of NEXT) {
+      const to = [c[0] + i, c[1] + j];
+      const id = cellId(...to);
+      if (from.has(id))
+        continue;
+      if (word.has(id))
+        return [start, to];
+      from.set(id, start);
+      ring.push(to);
+    }
+  }
+  return [part[0], part[0]];
+}
 function unbroken(cells) {
   const had = drawn.get(cells);
   if (had)
     return had;
   const all = new Map(cells.map((c) => [cellId(...c), c]));
   const seen = new Set;
-  const parts = cells.map((c) => seen.has(cellId(...c)) ? [] : wander(c, all, seen)).filter((p) => p.length).map((p) => ({ p, x0: Math.min(...p.map((c) => c[0])), x1: Math.max(...p.map((c) => c[0])) })).sort((a, b) => a.x0 - b.x0);
+  const parts = cells.map((c) => seen.has(cellId(...c)) ? [] : wander(c, all, seen)).filter((p) => p.length).map((p) => {
+    let [x0, x1] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (const [x] of p)
+      [x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
+    return { p, x0, x1 };
+  }).sort((a, b) => a.x0 - b.x0);
   const words = [];
+  let has = new Set;
   for (const part of parts) {
     const word = words.at(-1);
-    if (!word || part.x0 > word.x1) {
-      words.push(part);
-      continue;
-    }
-    let [near, a, b] = [Number.POSITIVE_INFINITY, part.p[0], word.p[0]];
-    for (const c of part.p)
-      for (const d of word.p) {
-        const far = Math.hypot(c[0] - d[0], c[1] - d[1]);
-        if (far < near)
-          [near, a, b] = [far, c, d];
+    if (word && part.x0 <= word.x1) {
+      const [a, b] = nearest(part.p, has);
+      const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      for (let i = 1;i < n; i++) {
+        const c = [Math.round(lerp(a[0], b[0], i / n)), Math.round(lerp(a[1], b[1], i / n))];
+        all.set(cellId(...c), c);
       }
-    const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
-    for (let i = 1;i < n; i++) {
-      const c = [Math.round(lerp(a[0], b[0], i / n)), Math.round(lerp(a[1], b[1], i / n))];
-      all.set(cellId(...c), c);
+      for (const c of part.p)
+        word.p.push(c);
+      word.x1 = Math.max(word.x1, part.x1);
+    } else {
+      words.push(part);
+      has = new Set;
     }
-    word.p = [...word.p, ...part.p];
-    word.x1 = Math.max(word.x1, part.x1);
+    for (const c of part.p)
+      has.add(cellId(...c));
   }
   seen.clear();
   const lines = words.map(({ p }) => wander(foot(p), all, seen));
@@ -4239,6 +4286,7 @@ function textCells(s, k, C) {
   const cells = [];
   let cx = 0;
   let work = 0;
+  let plain = true;
   for (const { text, glyph } of pieces(s, GLYPHS)) {
     if (glyph) {
       for (let r = 0;r < 5; r++)
@@ -4247,16 +4295,21 @@ function textCells(s, k, C) {
             for (let a = 0;a < k * k; a++, work++)
               cells.push([cx + (c * k + Math.floor(a / k)) * C, (r * k + a % k) * C]);
     } else if (text.trim()) {
+      plain = false;
       const f = C / (k > 1 ? 2 : 3);
       const word = inked(text, Math.round(8 * k * C / f), 500);
       for (const [i, j] of word.cells)
         cells.push([cx + i * f, 5 * k * C + j * f, f]);
-      work += len(text) * USUAL * k * k;
+      work += len(text.replace(/\s/g, "")) * USUAL * k * k;
       cx += Math.ceil(word.w * f / C - 3 * k) * C;
     }
     cx += 4 * k * C;
   }
-  return { cells, work, w: cx - k * C, h: 5 * k * C };
+  const h = 5 * k * C;
+  let [top, bottom] = [0, h];
+  for (const [, y, f = C] of cells)
+    [top, bottom] = [Math.min(top, y), Math.max(bottom, y + f)];
+  return { cells, work, k, w: cx - k * C, h, top, bottom, plain };
 }
 
 // plugin/skills/motion-graphics/styles/cross-stitch.ts
@@ -4312,7 +4365,7 @@ function make13(ctx, t, m) {
     }
     if (p < 1 && at >= needleAt) {
       const last = order[Math.max(0, n - 1)];
-      needle = { x: last[0] + C, y: last[1], color };
+      needle = { x: last[0] + (last[2] ?? C), y: last[1], color };
       needleAt = at;
     }
   }
@@ -4347,14 +4400,13 @@ function make13(ctx, t, m) {
     }
     return { holes, done: p >= 1 };
   }
+  const lettered = (s, size) => textCells(s, Math.max(1, Math.round(size * u / (5 * C))), C);
   function letters(s, x, y, size, tone, align, at, dur) {
-    const k = Math.max(1, Math.round(size * u / (5 * C)));
-    const { cells, work, w, h } = textCells(s, k, C);
+    const { cells, work, k, w, h } = lettered(s, size);
     const left = snap(leftOf(x, w, align));
     const top = snap(y - h / 2);
     const placed = cells.map(([i, j, size]) => [left + i, top + j, size]);
     stitch(placed, FLOSS[tone], at, dur ?? 0.02 * work / k + 0.2);
-    return w;
   }
   function discCells(cx, cy, r) {
     const cells = [];
@@ -4456,12 +4508,20 @@ function make13(ctx, t, m) {
       if (t < at)
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const w = letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
-      const low = /[^ -\u024F]/.test(sub ?? "") ? 2 * C : 0;
-      if (sub)
-        letters(sub, X(x), Y(y) + size * 0.8 * u + low, size * 0.3, "good", "center", at + 0.3, 0.4);
-      if (sub && t >= at + dur) {
-        const ring = ellipse(X(x), Y(y), w / 2 + C * 3, size * 0.75 * u, 24, 0);
+      letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
+      if (!sub)
+        return;
+      const [num, cap] = [lettered(value, size), lettered(sub, size * 0.3)];
+      let [rx, ry, low] = [num.w / 2 + C * 3, size * 0.75 * u, size * 0.8 * u];
+      if (!num.plain) {
+        ry = Math.max(ry, 1.5 * (Math.max(num.h / 2 - num.top, num.bottom - num.h / 2) + C));
+        rx = Math.max(rx, num.w / 2 / 0.745 + C);
+      }
+      if (!num.plain || !cap.plain)
+        low = Math.max(low, ry + 2 * C + cap.h / 2 - cap.top);
+      letters(sub, X(x), Y(y) + low, size * 0.3, "good", "center", at + 0.3, 0.4);
+      if (t >= at + dur) {
+        const ring = ellipse(X(x), Y(y), rx, ry, 24, 0);
         ctx.save();
         ctx.setLineDash([C * 1.2, C * 0.8]);
         backstitch(ring, FLOSS.bad, at + dur, 0.5, 0.2);
@@ -6144,7 +6204,8 @@ function make19(ctx, t, m) {
     const w = text.length * adv + text.reduce((sum, r) => sum + wide(r), 0) - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + rows.reduce((a, b) => Math.max(a, b), 0) + k * 1.5;
+    const [over, under] = rows.reduce(([a, b], r) => [Math.max(a, -h - r), Math.max(b, r)], [0, 0]);
+    const base = y0 + h + under + k * 1.5;
     const pts = [[left, base]];
     const go = (p) => {
       const last = pts.at(-1);
@@ -6171,7 +6232,7 @@ function make19(ctx, t, m) {
         }
     }
     go([left + w, base]);
-    return { pts, w, base, top: y0 + rows.reduce((a, b) => Math.min(a, h + b), 0) };
+    return { pts, w, base, top: y0 - over, over, under };
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
@@ -6261,12 +6322,14 @@ function make19(ctx, t, m) {
           [bx, by]
         ], { at, dur: 0.5 });
       }
-      if (sub)
-        write(sub, x, y - size * 0.75 * u / H, {
-          at: at + 0.3,
-          size: size * 0.3,
-          align: "center"
-        });
+      if (!sub)
+        return;
+      const up = size * 0.75 * u + gw.over + glyphs(sub, x, y, size * 0.3).under;
+      write(sub, x, y - up / H, {
+        at: at + 0.3,
+        size: size * 0.3,
+        align: "center"
+      });
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 30) * u;

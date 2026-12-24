@@ -117,7 +117,9 @@ function make(ctx: any, t: number, m: any): Look {
     const w = text.length * adv + text.reduce((sum, r) => sum + wide(r), 0) - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + rows.reduce((a, b) => Math.max(a, b), 0) + k * 1.5;
+    // How far letters from a font reach over the capitals, and under the line.
+    const [over, under] = rows.reduce(([a, b], r) => [Math.max(a, -h - r), Math.max(b, r)], [0, 0]);
+    const base = y0 + h + under + k * 1.5;
     const pts: Pt[] = [[left, base]];
     // Between strokes the stylus drops to a line under the text, slides along it and climbs back up.
     const go = (p: Pt) => {
@@ -142,7 +144,7 @@ function make(ctx: any, t: number, m: any): Look {
         }
     }
     go([left + w, base]);
-    return { pts, w, base, top: y0 + rows.reduce((a, b) => Math.min(a, h + b), 0) };
+    return { pts, w, base, top: y0 - over, over, under };
   }
 
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
@@ -243,12 +245,13 @@ function make(ctx: any, t: number, m: any): Look {
           { at, dur: 0.5 },
         );
       }
-      if (sub)
-        write(sub, x, y - (size * 0.75 * u) / H, {
-          at: at + 0.3,
-          size: size * 0.3,
-          align: "center",
-        });
+      if (!sub) return;
+      const up = size * 0.75 * u + gw.over + glyphs(sub, x, y, size * 0.3).under;
+      write(sub, x, y - up / H, {
+        at: at + 0.3,
+        size: size * 0.3,
+        align: "center",
+      });
     },
     mark(kind, x, y, o = {}) {
       const s = (o.size ?? 30) * u;

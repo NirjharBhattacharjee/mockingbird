@@ -64,12 +64,14 @@ export type Stitch = [number, number, number?];
 /**
  * A string's stitches from its top left corner, on a grid of `C` pixels, `k`
  * of them to a glyph's cell; `work` is how many a Latin string has, for the
- * time they take.
+ * time they take. `top` and `bottom` are where the stitches reach, and `plain`
+ * is whether the sampler had every letter.
  */
 export function textCells(s: string, k: number, C: number) {
   const cells: Stitch[] = [];
   let cx = 0;
   let work = 0;
+  let plain = true;
   for (const { text, glyph } of pieces(s, GLYPHS)) {
     if (glyph) {
       for (let r = 0; r < 5; r++)
@@ -78,13 +80,17 @@ export function textCells(s: string, k: number, C: number) {
             for (let a = 0; a < k * k; a++, work++)
               cells.push([cx + (c * k + Math.floor(a / k)) * C, (r * k + (a % k)) * C]);
     } else if (text.trim()) {
+      plain = false;
       const f = C / (k > 1 ? 2 : 3);
       const word = inked(text, Math.round((8 * k * C) / f), 500);
       for (const [i, j] of word.cells) cells.push([cx + i * f, 5 * k * C + j * f, f]);
-      work += len(text) * USUAL * k * k;
+      work += len(text.replace(/\s/g, "")) * USUAL * k * k;
       cx += Math.ceil((word.w * f) / C - 3 * k) * C;
     }
     cx += 4 * k * C;
   }
-  return { cells, work, w: cx - k * C, h: 5 * k * C };
+  const h = 5 * k * C;
+  let [top, bottom] = [0, h];
+  for (const [, y, f = C] of cells) [top, bottom] = [Math.min(top, y), Math.max(bottom, y + f)];
+  return { cells, work, k, w: cx - k * C, h, top, bottom, plain };
 }

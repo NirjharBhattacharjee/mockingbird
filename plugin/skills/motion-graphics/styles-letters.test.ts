@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { graphemes } from "./kit/math.ts";
 import { STYLES } from "./styles/index.ts";
-import { pieces, unbroken } from "./styles/letters/font.ts";
+import { pieces, stackFor, unbroken } from "./styles/letters/font.ts";
 import { textCells } from "./styles/letters/sampler.ts";
 
 // Every Indic letter here carries a sign and every emoji is several code
@@ -184,6 +184,18 @@ test("letters a glyph table lacks go to the font a phrase at a time", () => {
     { text: "চা ক্ষেত" },
     { text: "!", glyph: "x" },
   ]);
+  // Laid left to right in pieces, a right-to-left text would come out back to front.
+  for (const text of ["שלום, עולם!", "مرحبا 2026 بالعالم"])
+    expect(pieces(text, { ",": "c", "!": "x", "2": "2", "0": "0", "6": "6" })).toEqual([
+      { text, glyph: undefined },
+    ]);
+});
+
+test("a text asks for its own scripts' fonts, and no others", () => {
+  expect(stackFor("मशीन")).toBe('"Noto Sans Devanagari", sans-serif');
+  expect(stackFor("日本語の")).toBe('"Noto Sans JP", "Noto Sans SC", sans-serif');
+  expect(stackFor("עולם 🎉")).toBe('"Noto Sans Hebrew", "Noto Color Emoji", sans-serif');
+  expect(stackFor("€")).toBe('"Noto Sans Bengali", sans-serif');
 });
 
 test("a line that never lifts covers every cell in single steps", () => {
@@ -206,6 +218,8 @@ test("cross-stitch works a word from a font as fast as a Latin one", () => {
   onFake(() => {
     const latin = textCells("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 2, 9).work;
     expect(textCells("ক্ষ".repeat(26), 2, 9).work).toBeCloseTo(latin);
+    // The spaces between words are no work in either.
+    expect(textCells(`${"ক্ষ".repeat(13)} ${"ক্ষ ".repeat(13)}`, 2, 9).work).toBeCloseTo(latin);
   });
 });
 
@@ -238,7 +252,7 @@ test.each(Object.keys(STYLES))(
   "%s brings a text in at the same pace whatever its letters",
   (id) => {
     const frames = (letter: string) => {
-      const s = letter.repeat(12);
+      const s = `${letter.repeat(3)} `.repeat(4);
       const out: string[] = [];
       onFake(() => {
         for (let t = 0; t <= 2; t += 0.1) {
@@ -248,7 +262,9 @@ test.each(Object.keys(STYLES))(
           l.label(s, 0.5, 0.5);
           l.stat("7", 0.5, 0.8, { sub: s });
           l.finish();
-          out.push(String(Bun.hash(JSON.stringify(calls, brief).replaceAll(letter, "中"))));
+          // The fonts asked for go by the script, so they're left out.
+          const said = JSON.stringify(calls, brief).replace(/\\"Noto [^"]*", /g, "");
+          out.push(String(Bun.hash(said.replaceAll(letter, "中"))));
         }
       });
       return out;

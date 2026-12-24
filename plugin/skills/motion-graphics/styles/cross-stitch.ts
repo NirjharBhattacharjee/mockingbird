@@ -78,7 +78,7 @@ function make(ctx: any, t: number, m: any): Look {
     }
     if (p < 1 && at >= needleAt) {
       const last = order[Math.max(0, n - 1)] as Stitch;
-      needle = { x: last[0] + C, y: last[1], color };
+      needle = { x: last[0] + (last[2] ?? C), y: last[1], color };
       needleAt = at;
     }
   }
@@ -115,7 +115,11 @@ function make(ctx: any, t: number, m: any): Look {
     return { holes, done: p >= 1 };
   }
 
-  /** Lettering sized near `size` units, aligned at (x, y) centre-left/centre/right, stitched in. */
+  /** Lettering sized near `size` units, from its own corner. */
+  const lettered = (s: string, size: number) =>
+    textCells(s, Math.max(1, Math.round((size * u) / (5 * C))), C);
+
+  /** Lettering aligned at (x, y) centre-left/centre/right, stitched in. */
   function letters(
     s: string,
     x: number,
@@ -126,13 +130,11 @@ function make(ctx: any, t: number, m: any): Look {
     at: number,
     dur?: number,
   ) {
-    const k = Math.max(1, Math.round((size * u) / (5 * C)));
-    const { cells, work, w, h } = textCells(s, k, C);
+    const { cells, work, k, w, h } = lettered(s, size);
     const left = snap(leftOf(x, w, align));
     const top = snap(y - h / 2);
     const placed = cells.map(([i, j, size]): Stitch => [left + i, top + j, size]);
     stitch(placed, FLOSS[tone], at, dur ?? (0.02 * work) / k + 0.2);
-    return w;
   }
 
   /** Cells inside a circle. */
@@ -263,22 +265,20 @@ function make(ctx: any, t: number, m: any): Look {
       if (t < at) return;
       const value = count ? counting(t, at, dur, count) + s : s;
       // Re-stitched as it counts: the digits appear at once, the last one still being worked.
-      const w = letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
-      // A sign over a Bangla or Hindi letter needs two more rows to clear the number.
-      const low = /[^ -\u024F]/.test(sub ?? "") ? 2 * C : 0;
-      if (sub)
-        letters(
-          sub,
-          X(x),
-          Y(y) + size * 0.8 * u + low,
-          size * 0.3,
-          "good",
-          "center",
-          at + 0.3,
-          0.4,
-        );
-      if (sub && t >= at + dur) {
-        const ring = ellipse(X(x), Y(y), w / 2 + C * 3, size * 0.75 * u, 24, 0);
+      letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
+      if (!sub) return;
+      const [num, cap] = [lettered(value, size), lettered(sub, size * 0.3)];
+      let [rx, ry, low] = [num.w / 2 + C * 3, size * 0.75 * u, size * 0.8 * u];
+      if (!num.plain) {
+        // Letters from a font reach further, so the ring goes round their corners.
+        ry = Math.max(ry, 1.5 * (Math.max(num.h / 2 - num.top, num.bottom - num.h / 2) + C));
+        rx = Math.max(rx, num.w / 2 / 0.745 + C);
+      }
+      // They need the caption lower too, clear of the ring.
+      if (!num.plain || !cap.plain) low = Math.max(low, ry + 2 * C + cap.h / 2 - cap.top);
+      letters(sub, X(x), Y(y) + low, size * 0.3, "good", "center", at + 0.3, 0.4);
+      if (t >= at + dur) {
+        const ring = ellipse(X(x), Y(y), rx, ry, 24, 0);
         ctx.save();
         ctx.setLineDash([C * 1.2, C * 0.8]);
         backstitch(ring, FLOSS.bad, at + dur, 0.5, 0.2);
