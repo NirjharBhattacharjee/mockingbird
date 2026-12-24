@@ -125,6 +125,20 @@ every kind of render, and 42 of 69 in a project's draft through a proxy; none
 are after. A 100-clip draft of a 2-minute
 1080p one took 49.4 s, against 49.2 s before (median of four).
 
+One layer over the whole edit (a grade, a logo) can't be cut into segments, so
+with more than 100 clips under it the project is rendered in batches too, not
+from the segment cache (#901). In one ffmpeg, 300 clips of 0.2 s from a 1080p
+source peaked at 3,530 MB and 500 failed to open; in batches 300 peak at 1,701 MB, 500
+with an adjustment layer at 1,817 MB, and 500 with a logo at 1,855 MB. Two kinds of project notice:
+
+- One like that draws everything again on every draft, a draft with nothing
+  changed included, which used to be reused. An edit redrew it all before too.
+- One with more than 100 clips in a row joined by transitions is now refused,
+  naming the clips. Up to about 450 used to render in one ffmpeg.
+
+A long clip under such a layer is one input, not one for each 10 s piece, if
+the pieces come to more than 100, so it stays in the cache.
+
 **Segment cache (#165).** A project's render (`segmented` in `render/segmented.ts`) is
 cut into segments of whole clips. Once a segment is 6 s long it ends after the
 first clip that marks an end, and at 20 s or `CLIPS_PER_PASS` clips it ends at

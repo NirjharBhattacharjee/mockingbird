@@ -8,7 +8,8 @@ import type { Clip } from "../src/render/types.ts";
 
 /**
  * A cached render cut where its clips say (#890) has the picture and the sound
- * one pass gives, at every seam.
+ * one pass gives, at every seam. One layer over more clips than an ffmpeg can
+ * open goes on in batches instead (#901).
  */
 describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integration)", () => {
   let dir = "";
@@ -45,12 +46,12 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
     );
     return file;
   };
-  const frames = (file: string) => {
+  const frames = (file: string, w = W, h = H) => {
     const all = ffmpeg(
       ...["-i", file, "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
     );
-    return Array.from({ length: all.length / (W * H) }, (_, i) =>
-      all.subarray(i * W * H, (i + 1) * W * H),
+    return Array.from({ length: all.length / (w * h) }, (_, i) =>
+      all.subarray(i * w * h, (i + 1) * w * h),
     );
   };
   const sound = (file: string) =>
@@ -132,9 +133,7 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
       const [a, b] = [sound(out("whole")), sound(out("joined"))];
       // A segment's sound is whole samples, and at 29.97 its frames aren't: up to a sample a seam.
       expect(Math.abs(b.length - a.length)).toBeLessThanOrEqual(6);
-      expect(a.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(
-        0.1,
-      );
+      expect(a.reduce((m, v, i) => Math.max(m, Math.abs(v - (b[i] ?? v))), 0)).toBeLessThan(0.1);
 
       // The first clip taken out: every other segment is used again (#890).
       const rest = clips.slice(1);
@@ -145,4 +144,43 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("segments' seams (integrat
       );
     }, 180_000);
   }
+
+  test("one layer over more clips than an ffmpeg can open is rendered in batches (#901)", async () => {
+    const [file, logo] = [source("30"), join(dir, "logo.png")];
+    ffmpeg("-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1", logo);
+    const cut = (n: number, more: (i: number) => Partial<Clip> = () => ({})): Clip[] =>
+      Array.from({ length: n }, (_, i) => {
+        const from = (i % 100) / 5;
+        return { from, to: from + 0.2, ...more(i) };
+      });
+    const effects = [{ name: "color", exposure: 0.1 }];
+    const box = { x: 0, y: 0, w: 0.2, h: 0.2 };
+    const go = (path: string, clips: Clip[], how: object, fps = 30) => {
+      const out = join(dir, "many.mp4");
+      rmSync(out, { force: true });
+      return render(path, clips, { cache: true, draft: true, fps, out, ...how });
+    };
+    for (const over of [
+      { adjust: [{ from: 0, to: 100, effects }] },
+      { inserts: [{ path: logo, from: 0, to: 100, box }] },
+    ]) {
+      expect(await go(file, cut(500), over)).not.toContain("segments reused");
+      expect(frames(join(dir, "many.mp4"), W / 2, H / 2).length).toBe(3000);
+      // Up to 100 clips under it are still one segment, kept.
+      expect(await go(file, cut(100), over)).toContain("0 of 1 segments reused");
+      expect(await go(file, cut(100), over)).toContain("1 of 1 segments reused");
+    }
+    // A long clip under one isn't cut in more pieces than that: here 110, of 10 s.
+    const long = join(dir, "long.mp4");
+    ffmpeg("-f", "lavfi", "-i", `color=gray:s=${W}x${H}:r=5:d=1100`, "-pix_fmt", "yuv420p", long);
+    const all = { adjust: [{ from: 0, to: 1100, effects }] };
+    expect(await go(long, [{ from: 0, to: 1100 }], all, 5)).toContain("0 of 1 segments reused");
+    // More than 100 in a row joined by transitions need one ffmpeg, so they're refused by name.
+    const faded = cut(120, (i) =>
+      i && i < 110 ? { transition: { type: "fade", duration: 0.1 } } : {},
+    );
+    await expect(go(file, faded, {})).rejects.toThrow(
+      "Clips 1 to 110 are all joined by transitions, 110 in a row, and render can join 100 in a row at most. Take the transition off at least one of them.",
+    );
+  }, 180_000);
 });

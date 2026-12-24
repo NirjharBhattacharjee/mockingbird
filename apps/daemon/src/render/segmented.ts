@@ -11,7 +11,7 @@ import type { Grid } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { findChrome } from "../install/chrome.ts";
 import { mockingbirdHome, spokenLanguage } from "../runtime.ts";
-import { sameSound } from "./batch.ts";
+import { CLIPS_PER_PASS, sameSound } from "./batch.ts";
 import { frameAt, seekClips } from "./camera.ts";
 import { captionTracks, trackInputs } from "./caption-track.ts";
 import { renderGraph } from "./graph.ts";
@@ -40,8 +40,9 @@ export const SMALL = "scale=trunc(iw/4)*2:trunc(ih/4)*2,setsar=1";
  * so an edit renders again only the segments it touches. The segments are
  * joined without encoding again, then the sounds are mixed and levelled over
  * the whole video. Undefined, having made nothing, if the captions or texts
- * can't be drawn as pictures here, or a segment comes out the wrong length:
- * render's own way handles those.
+ * can't be drawn as pictures here, a segment would open more clips than one
+ * ffmpeg can (#901), or one comes out the wrong length: render's own way
+ * handles those.
  */
 export async function segmented(
   path: string,
@@ -102,7 +103,13 @@ export async function segmented(
       reached = Math.max(reached, f);
       given(reached);
     });
-  const clips = inPieces(whole, fps, grid ?? (() => undefined));
+  // A segment never cuts through an insert or an adjustment layer. One over the whole of a long
+  // cut makes a segment of all of it, so its clips aren't cut in pieces, each an input more, if
+  // that's too many. If the clips alone are, render joins them in batches (#901).
+  const [clips, runs] = [inPieces(whole, fps, grid ?? (() => undefined)), whole]
+    .map((cs) => [cs, segments(cs, [...inserts, ...adjust], fps)] as const)
+    .find(([, rs]) => rs.every(([a, b]) => b - a <= CLIPS_PER_PASS)) ?? [whole];
+  if (!runs) return undefined;
   const dir = mkdtempSync(join(tmpdir(), "mockingbird-segments-"));
   let target: string | undefined;
   let made = false;
@@ -138,8 +145,6 @@ export async function segmented(
     const encoded = (s: number) => progress?.(DRAWING + (s / length) * (ENCODING - DRAWING));
     const cache = join(mockingbirdHome(), "cache", draft ? "segments-draft" : "segments");
     mkdirSync(cache, { recursive: true });
-    // A segment never cuts through an insert or an adjustment layer.
-    const runs = segments(clips, [...inserts, ...adjust], fps);
     // ponytail: one segment at a time, since each is timed from the ones before; a first render is ~10% slower than one pass. Render the segments with nothing over them in parallel if that matters.
     const files: string[] = [];
     const counts: number[] = [];
