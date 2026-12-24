@@ -3,7 +3,7 @@
 
 import { noise } from "./camera.ts";
 import { type Core, canvasLike } from "./core.ts";
-import { clamp, easeIn, hash, type Pt, spring } from "./math.ts";
+import { clamp, easeIn, graphemes, hash, type Pt, spring } from "./math.ts";
 
 /** The kit's `stroke`: draws the first `p` (0-1) of a path that is `length` long. */
 type Stroke = (
@@ -176,7 +176,7 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
       ctx.font = font(size, weight, family, italic);
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
-      const chars = [...text];
+      const chars = graphemes(text);
       const widths = chars.map((ch) => ctx.measureText(ch).width);
       const total = widths.reduce((s, v) => s + v, 0);
       let cx = x - total / 2;
@@ -205,11 +205,11 @@ export function effects({ ctx, t, m, W, H, u, T, font, layer, fade }: Core, stro
               [-off, "#FF2E63"],
               [off, "#08D9D6"],
             ] as [number, string][]) {
-              ctx.globalAlpha = 0.8 * (1 - p);
+              fade((1 - leave) * 0.8 * (1 - p));
               ctx.fillStyle = c;
               ctx.fillText(ch, lx + dx, y);
             }
-            ctx.globalAlpha = 1;
+            fade(1 - leave);
             ctx.fillStyle = color;
             ctx.fillText(ch, lx, y);
             return;

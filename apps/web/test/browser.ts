@@ -65,6 +65,8 @@ export type Page = {
   key(name: "Tab" | "Enter" | "Escape" | "ArrowLeft" | "ArrowRight"): Promise<void>;
   /** The left mouse button going down or up at a point, or the mouse moving there with it held. */
   mouse(kind: "down" | "move" | "up", x: number, y: number): Promise<void>;
+  /** The mouse wheel turned at a point: up is negative. */
+  wheel(x: number, y: number, by: number): Promise<void>;
   /** Width, height and whether the system is dark, as the page sees it. */
   view(o: { width: number; height: number; dark?: boolean }): Promise<void>;
   goto(url: string): Promise<void>;
@@ -257,6 +259,10 @@ export async function launch(): Promise<{
         const held = { button: "left", buttons: kind === "up" ? 0 : 1, clickCount: 1 };
         await send("Input.dispatchMouseEvent", { type, x, y, ...held }, s);
       },
+      wheel: async (x, y, by) => {
+        const turn = { type: "mouseWheel", x, y, deltaX: 0, deltaY: by };
+        await send("Input.dispatchMouseEvent", turn, s);
+      },
       view: async ({ width, height, dark = false }) => {
         await send(
           "Emulation.setDeviceMetricsOverride",
@@ -266,7 +272,14 @@ export async function launch(): Promise<{
         await media(dark);
       },
       goto: async (to) => {
-        await send("Page.navigate", { url: to }, s);
+        for (let tries = 1; ; tries++) {
+          const { errorText } = await send<{ errorText?: string }>("Page.navigate", { url: to }, s);
+          if (!errorText) return;
+          // A CI machine's network can change mid-load (#1068). Any other error is the page's own.
+          if (errorText !== "net::ERR_NETWORK_CHANGED" || tries === 5)
+            throw new Error(`${to.replace(/[?#].*/, "")} didn't load: ${errorText}`);
+          await Bun.sleep(200);
+        }
       },
       close: async () => {
         await send("Target.closeTarget", { targetId }).catch(() => {});

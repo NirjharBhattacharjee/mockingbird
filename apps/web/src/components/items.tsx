@@ -18,21 +18,27 @@ import { QuestionCard } from "./question";
 
 type Of<K extends Item["kind"]> = Extract<Item, { kind: K }>;
 
-/** One item of a conversation. `streaming` marks the reply that's still arriving, `step` how a tool's row reads. */
-export function ItemView({
-  item,
-  thread,
-  streaming,
-  step,
-  board,
-}: {
+type ItemProps = {
   item: Item;
   thread: string;
   streaming: boolean;
   step?: Step;
   /** The look board a question asks about (#420). */
   board?: Output;
-}) {
+};
+
+/**
+ * One item of a conversation. `streaming` marks the reply that's still arriving, `step` how a tool's row reads.
+ * Drawn again only when something in it changed: a long conversation has thousands, and each
+ * piece of a reply and each key typed asks for them all (#893).
+ */
+export const ItemView = memo(function ItemView({
+  item,
+  thread,
+  streaming,
+  step,
+  board,
+}: ItemProps) {
   switch (item.kind) {
     case "user":
       return <UserMessage item={item} />;
@@ -45,6 +51,19 @@ export function ItemView({
     case "end":
       return <TurnEnd item={item} done={step?.done ?? []} />;
   }
+}, same);
+
+/** An item that didn't change stays the same object, but `steps` makes every step anew, so steps go by value. */
+function same(a: ItemProps, b: ItemProps): boolean {
+  return (
+    a.item === b.item &&
+    a.thread === b.thread &&
+    a.streaming === b.streaming &&
+    a.board === b.board &&
+    a.step?.state === b.step?.state &&
+    a.step?.why === b.step?.why &&
+    a.step?.done?.join("\n") === b.step?.done?.join("\n")
+  );
 }
 
 function UserMessage({ item }: { item: Of<"user"> }) {

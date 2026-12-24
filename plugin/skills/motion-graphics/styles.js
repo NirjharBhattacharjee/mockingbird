@@ -10,10 +10,12 @@ function expo(p) {
   return x === 1 ? 1 : 1 - 2 ** (-10 * x);
 }
 var easeIn = (p) => clamp(p) ** 3;
+var SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 function alpha(hex, a) {
   if (!hex.startsWith("#"))
     return hex;
-  const n = Number.parseInt(hex.slice(1, 7), 16);
+  const long = hex.length < 7 ? hex.replace(/[^#]/g, "$&$&") : hex;
+  const n = Number.parseInt(long.slice(1, 7), 16);
   return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
 }
 function spring(t, { from = 0, to = 1, start = 0, stiffness = 100, damping = 10, mass = 1 } = {}) {

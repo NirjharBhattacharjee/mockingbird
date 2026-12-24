@@ -3,6 +3,9 @@ import type { CaptionWord, HandOp } from "@mockingbird/wire";
 /** The most words a line of the captions panel holds. */
 const LINE = 20;
 
+/** The engine's `SENTENCE_END` (packages/timeline), which the page can't import: keep the two the same. */
+export const SENTENCE_END = /[.?!।॥؟۔。！？]["'”’»)\]」』]?$/;
+
 /** A video's words as lines to read: a new one at each clip, after a sentence, or once it's full. */
 export function captionLines(words: CaptionWord[]): CaptionWord[][] {
   const lines: CaptionWord[][] = [];
@@ -13,7 +16,7 @@ export function captionLines(words: CaptionWord[]): CaptionWord[][] {
       line = [];
     }
     line.push(w);
-    if (/[.?!]["')\]]?$/.test(w.word)) {
+    if (SENTENCE_END.test(w.word)) {
       lines.push(line);
       line = [];
     }

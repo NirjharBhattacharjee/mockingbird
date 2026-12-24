@@ -155,12 +155,18 @@ export function Row(props: {
 }
 
 export function Ruler({ length }: { length: number }) {
+  // On the whole second it names, not halfway (#951). A video too short to have one between its ends has none.
+  const mid = Math.round(length / 2);
   return (
     <div className={LABEL}>
       <span />
-      <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+      <div className="relative flex justify-between text-[11px] text-muted-foreground tabular-nums">
         <span>0:00</span>
-        <span>{clock(length / 2)}</span>
+        {mid > 0 && mid < Math.round(length) && (
+          <span className="absolute -translate-x-1/2" style={{ left: `${(mid / length) * 100}%` }}>
+            {clock(mid)}
+          </span>
+        )}
         <span>{clock(length)}</span>
       </div>
     </div>

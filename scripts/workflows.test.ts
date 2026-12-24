@@ -1,18 +1,25 @@
 // What the workflows promise, checked from their YAML: how many macOS machines
-// a run needs, and that a failed job fails its run.
+// a run needs, that a failed job fails its run, and what may be published.
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type Job = {
   "runs-on": string;
   "continue-on-error"?: boolean;
   if?: string;
+  needs?: string | string[];
   permissions?: Record<string, string>;
   strategy?: { matrix: { os?: string | string[] } };
-  steps: { run?: string }[];
+  steps: { id?: string; run?: string }[];
 };
-type Workflow = { on: Record<string, { paths?: string[] }>; jobs: Record<string, Job> };
+type Workflow = {
+  on: Record<string, { paths?: string[]; branches?: string[]; tags?: string[] } | null>;
+  concurrency: { group: string; "cancel-in-progress": string };
+  permissions: Record<string, string>;
+  jobs: Record<string, Job>;
+};
 
 const workflow = (name: string) =>
   Bun.YAML.parse(
@@ -34,16 +41,193 @@ test("a PR takes one macOS machine and a push two (#870)", () => {
   expect(mac("ci", "pull_request")).toEqual(["check"]);
   expect(mac("ci", "push")).toEqual(["check", "web"]);
   expect(mac("release", "push")).toEqual([]);
+  expect(mac("release", "pull_request")).toEqual([]);
 });
 
-test("only a push can publish a release", () => {
-  const writers = Object.entries(workflow("release").jobs).filter(
-    ([, job]) => job.permissions?.contents === "write",
+/** What starts a run, as the `github` context has it. */
+const EVENTS = {
+  pull: {
+    event_name: "pull_request",
+    ref: "refs/pull/7/merge",
+    ref_type: "branch",
+    event: { pull_request: { number: 7 } },
+  },
+  staging: { event_name: "push", ref: "refs/heads/staging", ref_type: "branch" },
+  main: { event_name: "push", ref: "refs/heads/main", ref_type: "branch" },
+  tag: { event_name: "push", ref: "refs/tags/v1.2.0", ref_type: "tag" },
+  dispatch: { event_name: "workflow_dispatch", ref: "refs/heads/staging", ref_type: "branch" },
+  elsewhere: { event_name: "workflow_dispatch", ref: "refs/heads/agent/x", ref_type: "branch" },
+  taggedByHand: { event_name: "workflow_dispatch", ref: "refs/tags/v1.2.0", ref_type: "tag" },
+};
+
+/** An expression's value. What these ones use of GitHub's language means the same in JavaScript. */
+const value = (expression: string, github: object, needs: object = {}) =>
+  new Function(
+    "github",
+    "needs",
+    "format",
+    `return ${expression.replace(/^\$\{\{|\}\}$/g, "").replace(/(?<=\w)\.(?=\w)/g, "?.")}`,
+  )({ workflow: "ci", ...github }, needs, (text: string, ...args: string[]) =>
+    text.replace(/\{(\d)\}/g, (_, n) => String(args[n])),
   );
-  expect(writers.map(([id, job]) => [id, job.if])).toEqual([
-    ["publish", "github.event_name == 'push'"],
-  ]);
+
+test("a newer push cancels the older run of a PR or staging, and nothing else (#1052)", () => {
+  const { group, "cancel-in-progress": cancel } = workflow("ci").concurrency;
+  const name = (github: object, sha: string) =>
+    group.replace(/\$\{\{.*?\}\}/g, (e) => String(value(e, { ...github, sha })));
+  const replaces = (event: object) => name(event, "aaa") === name(event, "bbb");
+  const { pull, staging, main } = EVENTS;
+  expect([pull, staging, main].map(replaces)).toEqual([true, true, false]);
+  expect([pull, staging, main].map((e) => value(cancel, e))).toEqual([true, true, false]);
+  const groups = [pull, staging, main].map((e) => name(e, "aaa"));
+  expect(new Set(groups).size).toBe(3);
+  // A PR's branch can have any name, staging's too: its number is what counts.
+  expect(name({ ...pull, head_ref: "staging" }, "aaa")).toBe("ci-7");
 });
+
+test("staging is published only once check has passed (#1052)", () => {
+  const start = workflow("ci").jobs["publish-staging"];
+  // No status function in the `if`, so a `check` that failed or was cancelled skips it.
+  expect(start?.needs).toBe("check");
+  expect(start?.if).not.toMatch(/always|failure|cancelled|success/);
+  expect(start?.permissions).toEqual({ actions: "write" });
+  const { pull, staging, main } = EVENTS;
+  expect([pull, staging, main].map((e) => value(start?.if ?? "", e))).toEqual([false, true, false]);
+  expect(start?.steps.map((s) => s.run)).toEqual(["gh workflow run release.yml --ref staging"]);
+  // Nothing else starts it for staging, and that run isn't cancelled halfway.
+  const release = workflow("release");
+  expect(release.on.push).toEqual({ tags: ["v*.*.*"] });
+  expect(Object.keys(release.on).sort()).toEqual(["pull_request", "push", "workflow_dispatch"]);
+  expect(value(release.concurrency["cancel-in-progress"], EVENTS.dispatch)).toBe(false);
+});
+
+test("only a checked tag or staging can publish a release, never a pull request", () => {
+  const { jobs, permissions } = workflow("release");
+  expect(permissions).toEqual({ contents: "read" });
+  const writers = Object.entries(jobs).filter(([, job]) =>
+    Object.values(job.permissions ?? {}).includes("write"),
+  );
+  expect(writers.map(([id]) => id)).toEqual(["publish"]);
+  const { checked, publish } = jobs;
+  expect(publish?.needs).toEqual(["build", "checked"]);
+  expect(publish?.if).not.toMatch(/always|failure|cancelled/);
+  const looked = Object.entries(EVENTS).filter(([, e]) => value(checked?.if ?? "", e));
+  expect(looked.map(([name]) => name)).toEqual(["tag", "dispatch"]);
+  const may = (event: object, answer?: string) =>
+    value(publish?.if ?? "", event, { checked: { outputs: { publish: answer } } });
+  expect(may(EVENTS.tag, "yes")).toBe(true);
+  expect(may(EVENTS.dispatch, "yes")).toBe(true);
+  expect(may(EVENTS.dispatch)).toBe(false);
+  expect(may(EVENTS.pull, "yes")).toBe(false);
+});
+
+/** One of ci.yml's runs, and what its `check` came to at each attempt. */
+type Run = { branch?: string; checks: (string | null)[] };
+
+/** Runs release.yml's lookup with a `gh` that answers from `runs`, as GitHub's API does. */
+function lookUp(runs: Run[], { tag = false, head = "abc", out = false, fails = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "look-"));
+  const put = (name: string, value: unknown) =>
+    writeFileSync(join(dir, name), JSON.stringify(value));
+  put("head", { sha: head });
+  put("runs", { workflow_runs: runs.map((r, id) => ({ id, head_branch: r.branch ?? "staging" })) });
+  runs.forEach((r, id) => {
+    const other = { name: "web (macos-15)", run_attempt: 1, status: "completed" };
+    const checks = r.checks.map((conclusion, n) => ({
+      name: "check",
+      run_attempt: n + 1,
+      status: conclusion ? "completed" : "queued",
+      conclusion,
+    }));
+    put(`jobs-${id}`, { jobs: [{ ...other, conclusion: "success" }, ...checks.reverse()] });
+  });
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/bin/bash
+[ "$1 $2" = "release view" ] && exit ${out ? 0 : 1}
+url="" jq=""
+while [ $# -gt 0 ]; do case "$1" in --jq) jq="$2"; shift ;; repos/*) url="$1" ;; esac; shift; done
+case "$url" in
+  repos/o/r/commits/staging) file=head ;;
+  "repos/o/r/actions/workflows/ci.yml/runs?event=push&head_sha=abc&per_page=100") file=runs ;;
+  repos/o/r/actions/runs/*/jobs\\?filter=all*) id="\${url#*/runs/}"; file="jobs-\${id%%/*}"; ${fails ? "exit 1" : ""} ;;
+  *) echo "unexpected: $url" >&2; exit 9 ;;
+esac
+exec jq -r "$jq" "${dir}/$file"
+`,
+  );
+  chmodSync(join(dir, "gh"), 0o755);
+  writeFileSync(join(dir, "output"), "");
+  const script = workflow("release").jobs.checked?.steps.find((s) => s.id === "look")?.run ?? "";
+  // As Actions runs a step with `shell: bash`.
+  const ran = Bun.spawnSync(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      GH_REPO: "o/r",
+      GITHUB_SHA: "abc",
+      GITHUB_REF_TYPE: tag ? "tag" : "branch",
+      GITHUB_REF_NAME: tag ? "v1.2.0" : "staging",
+      TAG: tag ? "v1.2.0" : "staging-abc",
+      GITHUB_OUTPUT: join(dir, "output"),
+    },
+  });
+  const publish = readFileSync(join(dir, "output"), "utf8") === "publish=yes\n";
+  rmSync(dir, { recursive: true });
+  return { publish, code: ran.exitCode, said: `${ran.stdout}${ran.stderr}`.trim() };
+}
+
+const sh = process.platform === "win32" ? test.skip : test;
+
+sh(
+  "the lookup lets a commit out only with a passing check (#1052)",
+  () => {
+    const yes = { publish: true, code: 0, said: "" };
+    for (const tag of [false, true]) {
+      expect(lookUp([{ checks: ["success"] }], { tag })).toEqual(yes);
+      // No machine at first, then a re-run that passed.
+      expect(lookUp([{ checks: ["cancelled", "success"] }], { tag })).toEqual(yes);
+      // The same commit was pushed to both branches.
+      const both = [{ checks: ["cancelled"] }, { branch: "main", checks: ["success"] }];
+      expect(lookUp(both, { tag })).toEqual(yes);
+    }
+    const no: [Run[], string][] = [
+      [[{ checks: ["failure"] }], "`check` is failure in https://github.com/o/r/actions/runs/0"],
+      [[{ checks: ["cancelled"] }], "`check` is cancelled in"],
+      [[{ checks: ["failure", null] }], "`check` is queued in"],
+      [[{ checks: [] }], "`check` is missing in"],
+      [[], "no run of ci.yml for a push of it"],
+      [[{ branch: "agent/x", checks: ["success"] }], "no run of ci.yml for a push of it"],
+    ];
+    for (const [runs, why] of no) {
+      const staging = lookUp(runs);
+      expect(staging).toMatchObject({ publish: false, code: 0 });
+      expect(staging.said).toStartWith("::warning::Not published. abc has no passing `check`");
+      expect(staging.said).toContain(why);
+      const tag = lookUp(runs, { tag: true });
+      expect(tag).toMatchObject({ publish: false, code: 1 });
+      expect(tag.said).toStartWith("::error::v1.2.0 isn't published. abc has no passing `check`");
+      expect(tag.said).toContain(why);
+    }
+  },
+  60_000,
+);
+
+sh(
+  "staging's older commits, and one already out, aren't published (#1052)",
+  () => {
+    const passed = [{ checks: ["success"] }];
+    const moved = lookUp(passed, { head: "def" });
+    expect(moved).toMatchObject({ publish: false, code: 0 });
+    expect(moved.said).toStartWith("::notice::Not published: staging has moved on to def");
+    const again = lookUp(passed, { out: true });
+    expect(again).toMatchObject({ publish: false, code: 0 });
+    expect(again.said).toContain("staging-abc is already out");
+    // Neither matters to a tag, and an API that's down isn't a yes.
+    expect(lookUp(passed, { tag: true, head: "def", out: true }).publish).toBe(true);
+    expect(lookUp(passed, { fails: true })).toMatchObject({ publish: false, code: 1 });
+  },
+  60_000,
+);
 
 test("a failed job fails its run (#928)", () => {
   const hidden = Object.entries(workflow("ci").jobs).filter(([, job]) => job["continue-on-error"]);

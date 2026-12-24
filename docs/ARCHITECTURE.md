@@ -412,8 +412,8 @@ last `rm`, a later 0.x install would put the old Fn setting back over it.
 
 ## 14. CI/CD pipeline
 
-**`ci.yml`**, on pull requests and pushes to `main` and `staging` (a newer
-push cancels a PR's older run; a PR takes one macOS runner and a push two):
+**`ci.yml`**, on pull requests and pushes to `main` and `staging` (a newer push
+cancels a PR's or staging's older run; a PR takes one macOS runner, a push two):
 
 1. `check` (macOS): `bun install --frozen-lockfile`, `bun run typecheck`,
    `bun run lint` (Biome), `bun test`. `web` (macOS, Linux, Windows) runs the
@@ -427,11 +427,12 @@ push cancels a PR's older run; a PR takes one macOS runner and a push two):
 5. `dco` (pull requests): every commit carries a `Signed-off-by` line for
    its author ([CONTRIBUTING.md §11](../CONTRIBUTING.md#11-contributor-licensing--dco-not-a-cla)).
 
-**`release.yml`**, on a `v*.*.*` tag (the `production` environment) or a
-push to the `staging` branch (the `staging` environment, #205), on Linux. A PR
-that changes the file runs `build` (1 to 4); only `publish` (5) can write:
+**`release.yml`**, on a `v*.*.*` tag (the `production` environment) or for
+`staging` (its own environment, #205), started by `ci.yml` once `check` passes. A
+PR that changes the file runs `build` (1 to 4); only `publish` (5) can write:
 
-1. Refuse a tag that isn't on `main` (tags only).
+1. Refuse a tag that isn't on `main`, or whose commit has no passing `check` from
+   a push (`checked`, #1052). Once `check` passes, re-run the release's failed jobs.
 2. Rerun the checks on the tagged commit.
 3. Build `apps/cli` for macOS (arm64, x64), Linux (x64, arm64) and
    Windows (x64), as `mockingbird-<os>-<arch>`, with the tag built in.
@@ -444,14 +445,13 @@ that changes the file runs `build` (1 to 4); only `publish` (5) can write:
    `url` and `sha256` (needs the `TAP_TOKEN` secret; not for prereleases or
    staging).
 
-A push to `staging` publishes steps 2 to 5 as a prerelease tagged
-`staging-<sha>`, never marked latest, and deletes the staging prerelease
-before it. `MOCKINGBIRD_CHANNEL=staging` makes the installers check out the
-head of `staging` and download its command by that tag (or build it with Go
-while the build is still running). Each build has its own tag because moving
-one tag would make `git fetch --tags` fail in every clone that has it. Each
-environment deploys only from its own refs: `production` from `v*` tags,
-`staging` from the `staging` branch.
+For `staging`, steps 2 to 5 publish its newest commit as a prerelease tagged
+`staging-<sha>`, never marked latest, and delete the one before it. If `check`
+failed or got no machine, nothing changes: `gh run rerun <ci run> --failed` runs it
+again, then publishes. `MOCKINGBIRD_CHANNEL=staging` makes the installers check out
+`staging`'s head and download its command by that tag (or build it with Go until
+it's out). Each build has its own tag, as moving one would make `git fetch --tags`
+fail in every clone that has it. `production` deploys only from `v*` tags.
 
 **`install.yml`**, on a pull request that changes an installer or what it
 runs: `install.sh` on clean Linux x64 and arm64 runners and `install.ps1`
