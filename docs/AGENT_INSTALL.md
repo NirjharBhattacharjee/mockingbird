@@ -109,9 +109,9 @@ if that's what it is (`ls -l` shows the target).
 The installer clones the code into `~/mockingbird`, installs Bun and ffmpeg,
 downloads the speech models and whisper-server into `~/.mockingbird`, and
 puts the `mockingbird` command on the PATH. The first run downloads a speech
-model (about 1.1 GB on an Apple Silicon Mac, 0.2 GB elsewhere) and, except on
-Linux ARM, Chrome with its fonts (about 150 MB), so it usually takes a few
-minutes. Where the tools come from:
+model (about 1.1 GB on an Apple Silicon Mac, 0.2 GB elsewhere) and Chrome with
+its fonts (about 150 MB; on Linux ARM the fonts alone, about 60 MB), so it
+usually takes a few minutes. Where the tools come from:
 
 - **macOS:** Bun, whisper-cpp and ffmpeg from Homebrew. `mockingbird setup`
   also offers tesseract, which only `screen_privacy` needs.

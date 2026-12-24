@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { printStatus } from "../src/install/status.ts";
+import { installStatus, printStatus } from "../src/install/status.ts";
 import { tilde } from "../src/install/tilde.ts";
 import { doctor } from "../src/setup.ts";
 
@@ -25,6 +25,11 @@ test("the home folder reads as ~, and only the home folder (#1123)", () => {
   // A command to run keeps a path that works there.
   expect(show("run `/home/ann/w --help` for /home/ann/w")).toBe("run `/home/ann/w --help` for ~/w");
   expect(tilde("/home/ann/a", "/", "linux")).toBe("/home/ann/a");
+  expect(show("[/home/ann/x] </home/ann/x> a,/home/ann/x")).toBe("[~/x] <~/x> a,~/x");
+  expect(show("[/home/ann] </home/ann> file:///home/ann/x -I/home/ann/x in /home/ann.")).toBe(
+    "[~] <~> file://~/x -I~/x in ~.",
+  );
+  expect(tilde("\\\\?\\C:\\Users\\ann\\x", "C:\\Users\\ann", "win32")).toBe("\\\\?\\~\\x");
 });
 
 test("Windows takes either separator and any case, and a Mac any case", () => {
@@ -72,6 +77,30 @@ test("status prints the home folder as ~", () => {
   );
   expect(lines.join("\n")).toContain(join("~", "models", "ggml.bin"));
   expect(lines.join("\n")).not.toContain(home);
+});
+
+// What an older Linux says when whisper-server needs a newer glibc (#223): it
+// opens a quote with a backtick and closes it with an apostrophe.
+test.skipIf(process.platform === "win32")("glibc's quote hides no path", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mb-glibc-"));
+  const server = join(dir, "whisper-server");
+  const said = `version \\\`GLIBC_2.34' not found (required by ${server})`;
+  writeFileSync(server, `#!/bin/sh\necho "${said}" >&2\nexit 1\n`, { mode: 0o755 });
+  const env = { MOCKINGBIRD_WHISPER_SERVER: server, CLAUDE_CONFIG_DIR: dir };
+  const status: string[] = [];
+  const found = await installStatus(
+    () => 0,
+    dir,
+    () => null,
+    env,
+  );
+  printStatus(found, (line) => status.push(line), dir);
+  const doctored: string[] = [];
+  doctor([], { home: dir, mbHome: dir, env, which: () => null, log: (l) => doctored.push(l) });
+  for (const out of [status.join("\n"), doctored.join("\n")]) {
+    expect(out).toContain("(required by ~/whisper-server)");
+    expect(out).not.toContain(`by ${dir}`);
+  }
 });
 
 test("doctor prints the home folder as ~, and keeps it whole in --json", () => {
