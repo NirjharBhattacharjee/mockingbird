@@ -16,6 +16,8 @@ import { join } from "node:path";
  * `--signed-out` one that wants a sign-in before a new session, `--log-in` one
  * that says so in words, `--refused` one whose provider has ended the client, and
  * `--refusal=<words>` one that refuses a new session with those words.
+ * `--late` plays the old conversation back after a load has answered, as Gemini
+ * CLI's code does, and `--endless` never stops playing it.
  */
 
 type Message = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown };
@@ -65,6 +67,7 @@ async function prompt(id: number, params: Record<string, unknown>) {
     return end("cancelled");
   }
   if (/\becho\b/.test(text)) {
+    if (flags.has("--late")) await Bun.sleep(300); // thinking, as a real one does
     say(sessionId, JSON.stringify({ started, loaded, prompts, pid: process.pid, text }));
     return end("end_turn");
   }
@@ -194,6 +197,18 @@ for await (const line of console) {
     }
     started = params;
     loaded = true;
+    if (flags.has("--late") || flags.has("--endless")) {
+      send({ id, result: {} });
+      const { sessionId } = params;
+      (async () => {
+        for (let i = 0; i < 4 || flags.has("--endless"); i++) {
+          await Bun.sleep(30);
+          say(sessionId, "an old answer");
+          update(sessionId, { sessionUpdate: "tool_call", toolCallId: `old${i}`, title: "old" });
+        }
+      })();
+      continue;
+    }
     // A load plays the old conversation back before it answers.
     update(params.sessionId, {
       sessionUpdate: "user_message_chunk",

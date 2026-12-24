@@ -65,7 +65,9 @@ the protocol is one more line there. This is what the driver does:
 - **Carrying a conversation on.** An agent that can load a session (Gemini
   CLI and OpenCode both say they can) runs for one turn at a time: each
   turn starts the program, loads the conversation and ends the program, so
-  nothing is left running between turns. An agent that can't load keeps
+  nothing is left running between turns. Gemini CLI's code answers a load
+  before it has played the old conversation back, so the message waits
+  until the agent has been quiet for 100 ms (#920). An agent that can't load keeps
   its program between turns, because the conversation lives nowhere else,
   until the thread changes agent or the workspace closes. If the agent no
   longer has the conversation, the turn starts a new one. OpenCode says

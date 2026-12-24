@@ -80,6 +80,8 @@ export function acpEvents(update: unknown, s: Seen): AgentEvent[] {
 /** The protocol's codes for "sign in first" and "there's no such thing". */
 const AUTH = -32000;
 const NOT_FOUND = -32002;
+/** How long an agent has to be quiet after a load for its playback to be over, in ms. */
+const QUIET = 100;
 const CANCELLED = { outcome: { outcome: "cancelled" } };
 
 /**
@@ -121,6 +123,8 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
       let fresh = false;
       /** A load plays the old conversation back as updates, which were shown when they happened. */
       let replaying = false;
+      /** When the last update of a load came. */
+      let played = 0;
       let asked = 0;
       let turn: { out: ReturnType<typeof channel<AgentEvent>>; seen: Seen } | undefined;
       let stopped = false;
@@ -173,6 +177,7 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
       const on: Handlers = {
         notify(method, params) {
           const p = obj(params);
+          if (replaying) played = performance.now();
           if (method !== "session/update" || replaying || !turn || p.sessionId !== session) return;
           for (const e of acpEvents(p.update, turn.seen)) turn.out.push(e);
         },
@@ -218,6 +223,13 @@ export function acp(o: { id: string; name: string; command: string; args?: strin
               for (let tries = 0; ; tries++) {
                 try {
                   await p.request("session/load", { sessionId: session, ...place });
+                  // Gemini CLI answers before it has played everything back (#920).
+                  // ponytail: a pause longer than QUIET ends the wait early; the protocol has no end mark.
+                  played = performance.now();
+                  for (let left = QUIET; left > 0 && !stopped; ) {
+                    await Bun.sleep(left);
+                    left = played + QUIET - performance.now();
+                  }
                   return p;
                 } catch (e) {
                   if (!(e instanceof RpcError) || e.code === AUTH) throw e;
