@@ -35,27 +35,37 @@ export const stamp = (file: string) => {
 };
 
 /**
- * Every file under `dir` that `keep` accepts, by path, size and time, into a
- * cache key: a page's image in assets/, or lib/harmony.js a generator
- * imports, changes the key when it changes. Hidden entries (a kit copy being
- * rendered, a temp file) and node_modules are left out.
+ * Every file under `dir` that's kept, by path, size and time, into a cache
+ * key: a page's image in assets/, or lib/harmony.js a generator imports,
+ * changes the key when it changes. `keep` says by name which files are listed
+ * at all. `choose` is then given the listed paths and says which of those go
+ * into the key. Hidden entries (a kit copy being rendered, a temp file) and
+ * node_modules are left out.
  */
 // ponytail: at most 5,000 files, so a page kept in a big folder can't stall a render; past that the rest go unnoticed.
-export function stampFolder(hash: Hash, dir: string, keep: (name: string) => boolean = () => true) {
-  let left = 5000;
+export function stampFolder(
+  hash: Hash,
+  dir: string,
+  keep: (name: string) => boolean = () => true,
+  choose: (files: string[]) => (name: string, path: string) => boolean = () => () => true,
+) {
+  const found: { name: string; path: string; size: number; mtimeMs: number }[] = [];
   const walk = (at: string) => {
     for (const f of readdirSync(at).sort()) {
-      if (left <= 0 || f.startsWith(".") || f === "node_modules") continue;
+      if (found.length >= 5000 || f.startsWith(".") || f === "node_modules") continue;
       const full = join(at, f);
-      const s = statSync(full);
-      if (s.isDirectory()) walk(full);
-      else if (s.isFile() && keep(f)) {
-        left--;
-        hash.update(`${relative(dir, full)}:${s.size}:${s.mtimeMs}\n`);
-      }
+      // A link to nothing has no size or time to go by.
+      const s = statSync(full, { throwIfNoEntry: false });
+      if (s?.isDirectory()) walk(full);
+      else if (s?.isFile() && keep(f))
+        found.push({ name: f, path: full, size: s.size, mtimeMs: s.mtimeMs });
     }
   };
   walk(dir);
+  const chosen = choose(found.map((f) => f.path));
+  for (const f of found) {
+    if (chosen(f.name, f.path)) hash.update(`${relative(dir, f.path)}:${f.size}:${f.mtimeMs}\n`);
+  }
 }
 
 /**

@@ -76,7 +76,8 @@ export async function renderProject(
     ? { inserts: [], sounds: [] }
     : await overlays(
         inserts,
-        { size: cut.size ?? source.size, fps },
+        // A split is always drawn tall, as `render` makes it (#896).
+        { size: cut.split ? "1080x1920" : (cut.size ?? source.size), fps },
         log,
         part(progress, PREPARING / 2, PREPARING),
       );
