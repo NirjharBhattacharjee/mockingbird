@@ -146,6 +146,8 @@ export function pageClock(
       await Promise.allSettled([...started, ...added].map((f) => f.loaded));
     }
   };
+  /** False for a page that set \`everyFrame = false\`: draw runs only for a frame that's captured. */
+  let each = true;
   const m = ${JSON.stringify(scene)};
   window.mockingbird = m;
   Object.defineProperty(window, "__mockingbird", { value: {
@@ -156,12 +158,14 @@ export function pageClock(
       for (const a of document.getAnimations()) born.set(a, 0);
       const audio = m.audio === undefined ? null : JSON.parse(JSON.stringify(m.audio));
       gpuCheck();
-      return { errors, audio, drawVideo: m.drawVideo === true };
+      each = m.everyFrame !== false;
+      const { everyFrame } = m;
+      return { errors, audio, drawVideo: m.drawVideo === true, everyFrame };
     },
     // \`picture\`, a JPEG as base64, is the video's frame \`to\`. It's m.video for that
     // frame only: the frames before it, stepped through so the page sees each time, get
-    // a blank picture, so no draw sees a frame ahead of its own.
-    async step(from, to, picture) {
+    // a blank picture, so no draw sees a frame ahead of its own. \`shown\` is whether \`to\` is captured.
+    async step(from, to, picture, shown = true) {
       let bitmap = null;
       if (picture) {
         if (m.video !== blank) m.video?.close();
@@ -176,7 +180,7 @@ export function pageClock(
         const due = [...callbacks.values()];
         callbacks.clear();
         for (const cb of due) cb(now);
-        if (typeof m.draw === "function") {
+        if (typeof m.draw === "function" && (each || (shown && f === to))) {
           await drawn().catch(async (e) => {
             // A lost GPU makes WebGPU calls throw before it says it's lost: that's the reason to give.
             await new Promise((r) => setTimeout(r, 0));

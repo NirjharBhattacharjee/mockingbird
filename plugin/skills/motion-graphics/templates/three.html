@@ -40,6 +40,9 @@
 
       const m = mockingbird;
       m.drawVideo = true;
+      // No frame needs the ones before it, so each is drawn once, not by every
+      // tab. Take this out if a frame builds on earlier ones (a trail, physics).
+      m.everyFrame = false;
       const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       renderer.setSize(m.width, m.height);
       renderer.shadowMap.enabled = true;

@@ -130,6 +130,22 @@ there. On Linux and Windows, WebGL is drawn in software.
   1080x1920 took 2.8 to 2.9 s this way against 2.0 s laid over the video.
   A `<video>` element seeking frame by frame took about 290 ms a frame, so
   the engine doesn't use one.
+- **Pages that remember, and slow pages: `mockingbird.everyFrame`** (#975), set
+  as the page loads. Several tabs share a render: each draws every frame and
+  keeps the ones it captures.
+  - `true`: one tab draws every frame, in order, and `m.video` is the real
+    picture on each. A page that keeps earlier frames of the video (a trail, an
+    echo, slit-scan, feedback) needs it: without it, most of what it keeps is
+    blank. Copy each frame to a canvas of your own, since `m.video` is closed
+    when the next one comes. It's slower, since nothing is drawn side by side:
+    3 s of a CSS page took 5.1 s against 2.5 s, and a light page can take four
+    times as long.
+  - `false`: a tab calls `draw` only for the frames it captures, so each frame
+    is drawn once in all. It's for a page whose frames don't need the ones
+    before them, and gives the same picture sooner: the 3D template took 1.9 s
+    against 4.0 s. A very heavy page needs it to finish: at 2.6 s a frame, a
+    1080p page failed after 60 s without it, and drew 16 frames in 41 s with it.
+  - Not set, every tab draws every frame, as above.
 - **`mockingbird`** is a global set before the page's own scripts run, and
   `draw`'s `m`: `width`, `height`, `fps`, `duration`, `frame`, `video` (with
   `drawVideo`) and `cues` (from

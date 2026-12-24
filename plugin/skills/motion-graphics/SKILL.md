@@ -311,6 +311,16 @@ board or a project's insert.
 - **Move the camera with the kit's presets**: `import { cameraAt } from
   "KIT"` and turn `cameraAt(t, { moves, shakes })` into a position, a field
   of view and a roll, as the template's `place(t)` does.
+- **Does a frame need the ones before it?** Say so as the page loads:
+  - It keeps earlier frames of the video (trails, echoes, slit-scan, feedback):
+    `mockingbird.everyFrame = true`. Without it, most of what it keeps is blank.
+    Copy each `m.video` to a canvas of your own; it's closed when the next frame
+    comes. The page is then drawn one frame at a time, which takes two to four
+    times as long for a light page. Try it on a second or two first.
+  - It doesn't, and everything comes from `t`: `mockingbird.everyFrame = false`.
+    Each frame is drawn once instead of by every tab, with the same picture in
+    about half the time. Always set it on a heavy page: at about a second a
+    frame or more, the render can fail after 60 s without it.
 - **"The GPU gave up on this page"** means a frame asked for too much at once:
   use fewer passes or samples, or smaller textures. Don't draw in a worker; its
   picture comes too late.

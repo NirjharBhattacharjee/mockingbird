@@ -133,6 +133,10 @@ async function render(
     const tabs = await Promise.all(
       Array.from({ length: Math.min(tabCount, count) }, () => openTab(browser, page, scene, clock)),
     );
+    // It remembers earlier frames, so one tab draws and captures them all, in order (#975).
+    if (tabs[0]?.everyFrame === true)
+      for (const { targetId } of tabs.splice(1))
+        await browser.send("Target.closeTarget", { targetId });
     onLoad({ audio: tabs[0]?.audio ?? undefined });
     const drawsVideo = !!video && !!tabs[0]?.drawVideo;
     const pre = videoFilters ? `${videoFilters},` : "";
@@ -212,7 +216,7 @@ async function render(
         const second = Math.max(1, Math.round(fps));
         for (let a = (stepped[k] as number) + 1; a < first; a += second) {
           const to = Math.min(a + second - 1, first - 1);
-          await onClock(browser, tab, `step(${a}, ${to}, "")`, to, fps);
+          await onClock(browser, tab, `step(${a}, ${to}, "", false)`, to, fps);
           stepped[k] = to;
         }
         // Every frame since its last, so its page has seen each of them.
