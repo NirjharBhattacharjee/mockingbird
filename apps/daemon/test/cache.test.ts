@@ -109,6 +109,7 @@ test.skipIf(process.platform === "win32")(
       "segments",
       "segments-draft",
       "proxies",
+      "streams",
       "masks",
       "music",
       "words",

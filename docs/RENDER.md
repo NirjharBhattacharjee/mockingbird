@@ -166,6 +166,19 @@ has most of its frames missing gets 60 or less. ffprobe's `r_frame_rate` isn't
 used: it said 60 for a 240 fps clip, and 8609/1316 for a recording in Matroska.
 A draft, its render and its cached render have the same rate and frames.
 
+**MPEG-TS footage (#900).** A camcorder's `.mts` and `.m2ts` and a stream
+recording's `.ts` have no index, so `ffmpeg -ss` starts at the next keyframe. A
+clip from 2.4 s opened on the picture from 4 s, over sound from 2.4 s, and one
+near the end had no picture. `seekable` (`inspect/stream.ts`) puts the same
+packets in a `.mov` under `cache/streams/` once, and clips, proxies, subject
+masks, stills, `frames`, `scenes`, `scopes`, `track` and colour matching read
+that. It took 5 to 10 s for 4 GB on an M3 Mac. Every picture is the same and at the same
+time, to a microsecond, and a recording whose clock starts again has one clock
+there. Sound a `.mov` can't hold (Blu-ray PCM, Opus) is made PCM. Without room
+on the disk for the copy and 1 GB to spare, or when ffmpeg can't make it, the
+call fails and says so. Inserts and sounds are read from their start, so they
+use the file itself.
+
 **A clip of a source off a grid (#846, #851).** A phone's video puts each
 frame a few milliseconds either side of its place, and a screen recorder's
 can go a while between two frames. `-ss` starts at the first frame at or

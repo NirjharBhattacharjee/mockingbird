@@ -12,6 +12,7 @@ import { pictureSteps } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { toSdrFor } from "../inspect/hdr.ts";
 import { even, probe, SQUARE } from "../inspect/probe.ts";
+import { seekable } from "../inspect/stream.ts";
 import { inBatches } from "../render/batch.ts";
 import type { Seen } from "./see.ts";
 
@@ -145,7 +146,7 @@ async function still(shot: Seen, effects: Effect[], w: number, h: number): Promi
     const bytes = await ffmpeg([
       // Seeking in a still picture, even to its start, finds no frame.
       ...(at ? ["-ss", String(at)] : []),
-      ...["-i", shot.path, "-filter_complex", graph.join(";"), "-map", "[c]"],
+      ...["-i", await seekable(shot.path), "-filter_complex", graph.join(";"), "-map", "[c]"],
       ...["-frames:v", "1", "-f", "rawvideo", "-"],
     ]);
     if (bytes.length === w * h * 3) return bytes;

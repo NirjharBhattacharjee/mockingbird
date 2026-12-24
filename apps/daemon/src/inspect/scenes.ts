@@ -2,6 +2,7 @@ import { spawn } from "@mockingbird/motion/children";
 import { fineClock } from "../clock.ts";
 import { requireFile } from "../runtime.ts";
 import { probe } from "./probe.ts";
+import { seekable } from "./stream.ts";
 
 /**
  * The shot changes ffmpeg's `scdet` logged, `from` seconds added back, since
@@ -41,7 +42,8 @@ export async function scenes(
   { from = 0, to, threshold = 10 }: { from?: number; to?: number; threshold?: number },
 ): Promise<string> {
   requireFile(path, "File");
-  const source = await probe(path);
+  const file = await seekable(path);
+  const source = await probe(file);
   if (!source.video) return `${path} has no video, only audio.`;
   // ffprobe can't always tell a length (some streams and broken files): 0 then
   // means unknown, so the asked-for range is scanned, or to the end.
@@ -57,7 +59,7 @@ export async function scenes(
       [
         ...["ffmpeg", "-nostdin", "-nostats", ...(hw ? ["-hwaccel", "auto"] : [])],
         ...["-ss", String(start), ...(end === undefined ? [] : ["-t", String(end - start)])],
-        ...["-i", path, "-an"],
+        ...["-i", file, "-an"],
         ...["-vf", `scale=-2:180,scdet=threshold=${threshold}`, "-f", "null", "-"],
       ],
       { stderr: "pipe" },

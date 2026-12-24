@@ -18,6 +18,7 @@ import { LOOKS, userLuts } from "../guide.ts";
 import { probe } from "../inspect/probe.ts";
 import { samples } from "../inspect/samples.ts";
 import { parseScenes } from "../inspect/scenes.ts";
+import { seekable } from "../inspect/stream.ts";
 import { saveLut } from "./library.ts";
 
 /** A file and, for a video, the stretch of it to read. */
@@ -77,13 +78,14 @@ const CLIP_FRAMES = 30;
 
 /** The reference's cut times in seconds, by ffmpeg's `scdet` at threshold 10 as `scenes` runs it; none for a still. */
 async function cuts({ path, from = 0, to }: Source): Promise<number[]> {
-  const info = await probe(path);
+  const file = await seekable(path);
+  const info = await probe(file);
   if (!(info.seconds > 0.1)) return [];
   const end = Math.min(to ?? info.seconds, info.seconds);
   const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-nostats", "-ss", String(from), "-t", String(end - from)],
-      ...["-i", path, "-an", "-vf", "scale=-2:180,scdet=threshold=10", "-f", "null", "-"],
+      ...["-i", file, "-an", "-vf", "scale=-2:180,scdet=threshold=10", "-f", "null", "-"],
     ],
     { stderr: "pipe" },
   );

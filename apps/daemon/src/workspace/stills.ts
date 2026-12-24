@@ -5,6 +5,7 @@ import type { SourceTags } from "@mockingbird/wire";
 import { toSdrFor, transferOf } from "../inspect/hdr.ts";
 import { is601 } from "../inspect/matrix.ts";
 import { SQUARE } from "../inspect/probe.ts";
+import { isStream, seekable } from "../inspect/stream.ts";
 import { trimSoon } from "../install/cache.ts";
 
 /**
@@ -129,6 +130,13 @@ function make(
 
 const hash = (what: unknown[]) => createHash("sha256").update(JSON.stringify(what)).digest("hex");
 
+/** In an MPEG-TS's keys: before #900 its stills were of the next keyframe. */
+const copied = (real: string) => (isStream(real) ? ["copy"] : []);
+
+/** What the still `file` of `real` is read from: an MPEG-TS's copy, made only if the still isn't there (#900). "" with none, so there's no picture. */
+const opened = async (home: string, real: string, file = "") =>
+  existsSync(file) ? real : await seekable(real, home).catch(() => "");
+
 /**
  * The frame a graded still is made from (docs/COLOUR.md): `real` at `t`,
  * decoded once, made 16-bit RGB with the YUV matrix and range the grade's
@@ -148,14 +156,15 @@ async function frame(
 ) {
   const matrix = grade.match(/scale=(in_color_matrix=[^,]+)/)?.[1] ?? "in_color_matrix=bt709";
   const fw = Math.round((w * 1.5) / 2) * 2;
-  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED]);
+  const key = hash([real, size, mtimeMs, t, fw, matrix, SHAPE, GRADED, ...copied(real)]);
   const folder = join(home, "cache", "frames");
   const file = join(folder, `${key}.mkv`);
-  const { hdr, old } = existsSync(file) ? { hdr: "" } : await sdr(real);
+  const read = await opened(home, real, file);
+  const { hdr, old } = existsSync(file) ? { hdr: "" } : await sdr(read);
   // A BT.601 file is read as that, as render does (#1080): log keeps its curve's own matrix.
   const as = old && matrix === "in_color_matrix=bt709" ? "in_color_matrix=bt601" : matrix;
   return make(key, folder, FRAMES_LIMIT, file, (part) => [
-    ...["-ss", String(t), "-i", real, "-frames:v", "1"],
+    ...["-ss", String(t), "-i", read, "-frames:v", "1"],
     ...["-vf", `${hdr}${SQUARE},scale=${as},format=gbrp16le,scale=${fw}:-2`],
     ...["-c:v", "ffv1", part],
   ]);
@@ -200,7 +209,7 @@ export async function still(
 ): Promise<string | undefined> {
   const made = await stillAt(home, real, t, w, grade, by);
   if (made || !Bun.which("ffmpeg")) return made;
-  const end = await lastFrame(real);
+  const end = await lastFrame(await opened(home, real));
   const last =
     end !== undefined && end < t ? await stillAt(home, real, end, w, grade, by) : undefined;
   if (!last) return;
@@ -215,7 +224,7 @@ export async function still(
 /** Where the still of `real` at `t` is kept: its key is everything the picture depends on. */
 function place(home: string, real: string, t: number, w: number, grade?: string) {
   const { size, mtimeMs } = statSync(real);
-  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED]);
+  const key = hash([real, size, mtimeMs, t, w, grade, SHAPE, grade && GRADED, ...copied(real)]);
   const folder = join(home, "cache", "stills");
   return { size, mtimeMs, key, folder, file: join(folder, `${key}.jpg`) };
 }
@@ -230,9 +239,10 @@ async function stillAt(
 ): Promise<string | undefined> {
   const { size, mtimeMs, key, folder, file } = place(home, real, t, w, by);
   if (!grade) {
-    const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(real);
+    const read = await opened(home, real, file);
+    const { hdr } = existsSync(file) ? { hdr: "" } : await sdr(read);
     return make(key, folder, LIMIT, file, (part) => [
-      ...["-ss", String(t), "-i", real],
+      ...["-ss", String(t), "-i", read],
       ...["-frames:v", "1", "-vf", `${hdr}${SQUARE},scale=${w}:-2`, "-q:v", "4", part],
     ]);
   }
