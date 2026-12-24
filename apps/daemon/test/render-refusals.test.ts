@@ -23,24 +23,36 @@ describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
   const picture = (size: string, rate = "30", d = 1) => [
     ...["-f", "lavfi", "-i", `testsrc2=size=${size}:rate=${rate}:duration=${d}`],
   ];
+  // testsrc2 rounds an odd size down; a plain colour keeps it.
+  const plain = (size: string) => ["-f", "lavfi", "-i", `color=c=red:size=${size}:duration=1`];
+  const sizeOf = (path: string) =>
+    Bun.spawnSync([
+      ...["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries"],
+      ...["stream=width,height", "-of", "csv=p=0:s=x", path],
+    ])
+      .stdout.toString()
+      .trim();
 
   test("a source with an odd height, turned or with wide pixels too (#902)", async () => {
     const odd = join(dir, "odd.mkv");
-    ffmpeg([...picture("641x361"), "-c:v", "ffv1", odd]);
+    ffmpeg([...plain("641x361"), "-c:v", "ffv1", odd]);
+    expect(sizeOf(odd)).toBe("641x361");
     expect((await probe(odd)).size).toBe("640x360");
     await render(odd, [{ from: 0, to: 1 }], { out: join(dir, "odd.mp4") });
     expect((await probe(join(dir, "odd.mp4"))).size).toBe("640x360");
 
     const stored = join(dir, "stored.mp4");
     const turned = join(dir, "turned.mp4");
-    ffmpeg([...picture("641x360"), "-c:v", "mpeg4", stored]);
+    ffmpeg([...plain("641x360"), "-c:v", "mpeg4", stored]);
+    expect(sizeOf(stored)).toBe("641x360");
     ffmpeg(["-display_rotation", "90", "-i", stored, "-c", "copy", turned]);
     expect((await probe(turned)).size).toBe("360x640");
     await render(turned, [{ from: 0, to: 1 }], { out: join(dir, "turned-cut.mp4") });
 
     const wide = join(dir, "wide.mkv");
-    ffmpeg([...picture("321x241"), "-vf", "setsar=4/3", "-c:v", "ffv1", wide]);
-    expect((await probe(wide)).size).toBe("426x240");
+    ffmpeg([...plain("321x241"), "-vf", "setsar=4/3", "-c:v", "ffv1", wide]);
+    expect(sizeOf(wide)).toBe("321x241");
+    expect((await probe(wide)).size).toBe("428x240");
     await render(wide, [{ from: 0, to: 1 }], { out: join(dir, "wide-cut.mp4") });
 
     const even = join(dir, "even.mkv");
@@ -92,6 +104,16 @@ describe.skipIf(!Bun.which("ffmpeg"))("render takes", () => {
     await made("lead", [next, { from: 2, to: 3.337, sound: lead }]);
     await made("j-cut", [next, { from: 2, to: 3.34, sound: { from: 1.8, to: 3.34 } }]);
     await made("l-cut", [{ from: 1, to: 3, sound: { from: 1, to: 3.38 } }, next]);
+    // The last frame starts at 3.303 s: from there on a sliver has one, a little later it has none.
+    expect(await made("last-frame", [next, { from: 3.3, to: 3.37 }, next])).toBe(62);
+    const none = { from: 3.32, to: 3.37 };
+    for (const clips of [
+      [next, none, next],
+      [none],
+      [{ from: 3, to: 3.37, sound: { from: 3.35, to: 3.37 } }],
+    ]) {
+      await expect(render(src, clips, {})).rejects.toThrow("after the end");
+    }
     await expect(render(src, [{ from: 0, to: 3.4 }], {})).rejects.toThrow("after the end");
     await expect(
       render(src, [{ from: 1, to: 2, sound: { from: 1, to: 3.4 } }], {}),

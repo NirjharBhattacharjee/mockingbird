@@ -18,6 +18,7 @@ import { opened, timeline } from "./camera.ts";
 import { DUCK, duckNote } from "./duck.ts";
 import type { Sound } from "./mix.ts";
 import { onePass } from "./pass.ts";
+import { checkLeft, pastEnd, tooFar } from "./past-end.ts";
 import { framesOf, onCuts, type Placed, place } from "./place.ts";
 import type { Fraction } from "./progress.ts";
 import { STILL, segmented } from "./segmented.ts";
@@ -53,9 +54,6 @@ type Cut = {
   /** A project's: rendered from cached segments, so an edit renders only what it changed (#165). */
   cache?: boolean;
 };
-
-/** How far past its source's end a clip may ask for, as the workspace's hand check allows. */
-const PAST_END = 0.05;
 
 /**
  * `effects` checked, and each LUT they read there. On an insert or an
@@ -180,11 +178,7 @@ async function renderCut(
     }
     // A clip past the end would come out short, and captions timed to it would drift. A hair
     // past is a rounded time (`pauses`, a project's milliseconds): clamped below (#904).
-    if (from.seconds && (range.to > from.seconds + PAST_END || c.from >= from.seconds)) {
-      throw new Error(
-        `A clip ${c.to < range.to ? "with an L cut needs sound until" : "ends at"} ${range.to}s, after the end of ${c.path ?? path} (${from.seconds}s).`,
-      );
-    }
+    if (tooFar(c, from.seconds)) throw pastEnd(c, path, from.seconds);
   }
   // The whole cut has sound if any clip does; a clip without fills its stretch with silence.
   const audio = clips.some((c) => of(c).audio);
@@ -222,6 +216,7 @@ async function renderCut(
     const held = await heldFrom(c.path ?? path, c.from, of(c).zero);
     if (held !== undefined) c.held = held;
   });
+  await inBatches(shaped, 8, (c) => checkLeft(c, c.path ?? path, of(c)));
   const masked = soundOnly ? [] : shaped.filter((c) => c.effects?.some(isSubject));
   // Making them takes far longer than the render, so they come first in its progress (#743).
   const { files: masks, progress } = await subjectMasks(
