@@ -1,6 +1,5 @@
-// Thick oil paint on a swirling night sky: every mark is a fat daub with a
-// dark edge, a coloured body and a lit ridge, laid on along its path. Chrome
-// yellow for the idea, vermilion for the fix, cream for structure.
+// Thick oil paint on a swirling night sky: every mark is a fat daub with a dark edge and a lit
+// ridge, laid along its path. Chrome yellow for the idea, vermilion for the fix, cream elsewhere.
 import {
   type Align,
   along,
@@ -11,6 +10,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -151,7 +151,7 @@ function make(ctx: any, t: number, m: any): Look {
     o: { at?: number; dur?: number; tone?: Tone; align?: Align; plate?: boolean } = {},
   ) {
     const { at = 0, tone = "accent", align = "left" } = o;
-    const dur = o.dur ?? 0.03 * s.length + 0.2;
+    const dur = o.dur ?? 0.03 * len(s) + 0.2;
     const p = progress(t, at, dur);
     if (p <= 0) return 0;
     const [dark, body, hi] = PAINT[tone];

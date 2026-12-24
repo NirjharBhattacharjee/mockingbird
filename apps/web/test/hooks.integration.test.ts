@@ -27,6 +27,13 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.until(faces);
       await page.until("window.asked.videos === 1");
 
+      // A no from before the person left doesn't say to wait for an agent that has finished.
+      const returned = `document.querySelector("[data-returned]").textContent`;
+      await page.until(returned);
+      expect(await page.eval<string>(returned)).toBe(
+        "Something you asked for before you left this conversation wasn't done.",
+      );
+
       // The arrows on Size stop at the sizes a text can have.
       const arrows = (key: string) =>
         page.eval<string>(`(async () => {
@@ -46,6 +53,12 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       expect(await page.eval<number>("window.asked.videos")).toBe(1);
       await page.eval(`window.library("a")`);
       await page.until("window.asked.videos === 2");
+
+      // A change answered at once lets the next one through (#1104).
+      await page.eval(`window.ask("first")`);
+      await Bun.sleep(100);
+      await page.eval(`window.ask("second")`);
+      await page.until(`window.made.join() === "first,second"`, 5000);
 
       // Another project, whose library hasn't answered: the last one's files are gone.
       await page.eval(`window.show("b")`);

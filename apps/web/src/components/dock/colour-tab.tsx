@@ -5,6 +5,7 @@ import { clipAt } from "@/lib/clip-at";
 import { useEditor } from "@/lib/editor";
 import { same, sourceAt, stillAt } from "@/lib/grade";
 import { storedView, storeView, useGrading } from "@/lib/grade-draft";
+import { dropped } from "@/lib/library";
 import { useColour, usePreview, useViewer, viewer } from "@/lib/use-grade";
 import { cn } from "@/lib/utils";
 import { Clips, Compare } from "../colour/bar";
@@ -175,7 +176,7 @@ function Grading(props: { picture?: boolean }) {
         const file = ev.dataTransfer.files[0];
         if (!file || off) return;
         setView("match");
-        void col.drop(file);
+        void col.drop(file, dropped(ev.dataTransfer).folders);
       }}
     >
       <h3 className="sr-only">Colour of {clip.label}</h3>

@@ -47,12 +47,16 @@ export function MarkButton(props: {
   disabled: boolean;
   onPick: (to?: { kind: Mark["kind"]; id: string }) => void;
   onOps: (ops: HandOp[]) => void;
+  /** A drag began or ended: the mark mustn't be taken away while it's held (#1104). */
+  onHold: (held: boolean) => void;
 }) {
   const { mark, pic, selected } = props;
   // Where it's being dragged or nudged to. The ref is the same, for the timer and the pointer.
   const [to, setTo] = useState<Area>();
   const pending = useRef<Area>(undefined);
-  const drag = useRef<{ grip: Grip; x: number; y: number; far: boolean }>(undefined);
+  // `free`: it could be changed when the drag began. A field typed into just before is left by
+  // that same press, and its save mustn't cost the drag: the drag's change waits behind it.
+  const drag = useRef<{ grip: Grip; x: number; y: number; far: boolean; free: boolean }>(undefined);
   /** The click that ends a drag, or follows the press that selected it, isn't one to let go by. */
   const spent = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -63,7 +67,9 @@ export function MarkButton(props: {
   useEffect(
     () => () => {
       clearTimeout(timer.current);
-      if (pending.current) live.current.onOps(place(live.current.mark, pending.current));
+      // Never a drag's: that's a place it was only passing through.
+      if (drag.current) live.current.onHold(false);
+      else if (pending.current) live.current.onOps(place(live.current.mark, pending.current));
     },
     [],
   );
@@ -82,6 +88,7 @@ export function MarkButton(props: {
   const drop = () => {
     if (!drag.current) return;
     drag.current = undefined;
+    props.onHold(false);
     // Let go over the mark, it still gets a click: the selection stays as it was.
     spent.current = true;
     show(undefined);
@@ -91,7 +98,7 @@ export function MarkButton(props: {
 
   // The outline is the thing's own size. What takes the pointer is at least a finger's width.
   // What can't be changed just now shows where it is, not where a drag had it.
-  const a = inside((!fixed && to) || mark.area);
+  const a = inside(((!fixed || drag.current?.free) && to) || mark.area);
   const w = Math.max(a.w * pic.w, HIT);
   const h = Math.max(a.h * pic.h, HIT);
   const top = (a.y + a.h / 2) * pic.h - h / 2;
@@ -129,7 +136,8 @@ export function MarkButton(props: {
         spent.current = false;
         if (e.button !== 0 || (!selected && e.pointerType !== "mouse")) return;
         const grip = (e.target as HTMLElement).closest("[data-corner]") ? "size" : "move";
-        drag.current = { grip, x: e.clientX, y: e.clientY, far: false };
+        drag.current = { grip, x: e.clientX, y: e.clientY, far: false, free: !fixed };
+        props.onHold(true);
         // The pointer keeps the mark while it's down, and the arrow keys go to it after.
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.focus();
@@ -146,15 +154,16 @@ export function MarkButton(props: {
         const d = drag.current;
         if (!d) return;
         d.far ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) > SLOP;
-        if (d.far && !fixed) show(gone(e, d));
+        if (d.far && d.free) show(gone(e, d));
       }}
       onPointerUp={(e) => {
         const d = drag.current;
         drag.current = undefined;
+        if (d) props.onHold(false);
         if (!d?.far) return;
         spent.current = true;
-        // The agent began, or another change did, mid-drag: nothing is changed and the outline goes back.
-        if (fixed) return show(undefined);
+        // Begun while nothing could be changed. If the agent began mid-drag, `onOps` refuses it.
+        if (!d.free) return show(undefined);
         pending.current = gone(e, d);
         commit();
       }}
@@ -170,6 +179,8 @@ export function MarkButton(props: {
         const step = ARROWS[e.key];
         if (!selected || (!step && e.key !== "Escape")) return;
         e.preventDefault();
+        // Mid-drag nothing is saved: Escape drops the drag, and an arrow key waits for the mouse.
+        if (drag.current) return step ? undefined : drop();
         if (!step) {
           commit();
           return props.onPick(undefined);
