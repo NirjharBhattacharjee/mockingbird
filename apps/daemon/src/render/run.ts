@@ -39,6 +39,10 @@ export async function ffmpeg(
   const proc = spawn(["ffmpeg", ...flags, ...args], { stderr: "pipe" });
   if (heard) await outTimes(proc.stdout, heard);
   if ((await proc.exited) !== 0) {
-    throw new Error(`ffmpeg couldn't ${what}: ${(await new Response(proc.stderr).text()).trim()}`);
+    const said = (await new Response(proc.stderr).text()).trim();
+    // Killed, as when the system is out of memory, it says nothing itself.
+    throw new Error(
+      `ffmpeg couldn't ${what}: ${said || (proc.signalCode ? `it was stopped (${proc.signalCode})` : "")}`,
+    );
   }
 }

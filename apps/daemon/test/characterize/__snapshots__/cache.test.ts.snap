@@ -213,42 +213,30 @@ exports[`where a render is cut into cached segments 2`] = `
   [
     [
       0,
-      4,
+      6,
     ],
     [
-      4,
-      7,
-    ],
-    [
-      7,
+      6,
       8,
     ],
   ],
   [
     [
       0,
-      4,
+      6,
     ],
     [
-      4,
-      7,
-    ],
-    [
-      7,
+      6,
       8,
     ],
   ],
   [
     [
       0,
-      4,
+      6,
     ],
     [
-      4,
-      7,
-    ],
-    [
-      7,
+      6,
       8,
     ],
   ],
@@ -259,10 +247,6 @@ exports[`where a render is cut into cached segments 2`] = `
     ],
     [
       3,
-      7,
-    ],
-    [
-      7,
       8,
     ],
   ],
