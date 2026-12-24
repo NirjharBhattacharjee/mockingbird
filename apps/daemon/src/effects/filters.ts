@@ -1,5 +1,5 @@
 import { type Ctx, DEFAULT_CTX, EFFECTS, type Effect } from "./catalog.ts";
-import { clearSteps, laidIn } from "./clear.ts";
+import { clearSteps, FROM_RGB, laidIn } from "./clear.ts";
 import { checkMask, type Mask, maskSteps } from "./masks.ts";
 
 /** `effects`, checked against the catalog: each one's numbers in range, its files given. */
@@ -140,6 +140,7 @@ export function pictureSteps(
   let at = input;
   let chain: string[] = [];
   let clear = !!ctx.clear;
+  let rgb = !!ctx.rgb;
   const flush = (to: string) => {
     steps.push(`${at}${chain.join(",") || "null"}${to}`);
     at = to;
@@ -152,6 +153,11 @@ export function pictureSteps(
     const was = clear;
     // A clip or a layer has nothing under it to show, so only an insert's is kept.
     clear ||= ctx.clear !== undefined && (e.name === "chromakey" || e.name === "crop");
+    // Once, and after a key: chromakey looks for its colour in BT.601.
+    if (was && rgb && e.name !== "chromakey") {
+      chain.push(FROM_RGB);
+      rgb = false;
+    }
     if (!e.mask) {
       if (!was) {
         chain.push(b.filter);

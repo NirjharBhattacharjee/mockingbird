@@ -144,6 +144,57 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("effects on a see-through 
     }, 60_000);
   }
 
+  test("a grade gives a see-through insert the colours it gives a solid one (#887)", async () => {
+    // Red, green, blue and skin, which a wrong YUV matrix moves by up to 39.
+    const bars = ["red", "lime", "blue", "0xF0C0A0"].map(
+      (c, i) => `drawbox=x=${i * 80}:y=0:w=80:h=${H}:color=${c}:t=fill`,
+    );
+    const drawn = `color=black:s=${W}x${H}:r=30:d=0.4,format=rgb24,${bars.join(",")}`;
+    const yuv = (matrix: string, format: string, tag = matrix) =>
+      `scale=out_color_matrix=${matrix}:out_range=tv,format=${format},setparams=colorspace=${tag}:range=tv`;
+    const video = (name: string, how: string) =>
+      made(`${drawn},${how}`, "-c:v", "ffv1", at(`${name}.mkv`));
+    for (const [name, format] of [
+      ["bars", "rgb24"],
+      ["bars-clear", "rgba"],
+    ] as const) {
+      made(`${drawn},format=${format}`, "-frames:v", "1", at(`${name}.png`));
+    }
+    video("bars", yuv("bt709", "yuv444p"));
+    made(`${drawn},format=rgba,${yuv("bt709", "yuva444p10le")}`, ...prores, at("bars-clear.mov"));
+    for (const [name, matrix, tag] of [
+      ["untagged", "bt709", "unknown"],
+      ["sd", "smpte170m", "smpte170m"],
+    ] as const) {
+      video(name, yuv(matrix, "yuv444p", tag));
+      video(`${name}-clear`, yuv(matrix, "yuva444p", tag));
+    }
+    const none: Effect = { name: "chromakey", color: "#ff00ff", spill: 0, similarity: 0.02 };
+    const off: string[] = [];
+    for (const [clear, solid, before] of [
+      ["bars-clear.png", "bars.png", []],
+      ["bars-clear.mov", "bars.mkv", []],
+      ["untagged-clear.mkv", "untagged.mkv", []],
+      ["sd-clear.mkv", "sd.mkv", []],
+      // A key makes what follows it see-through, and here takes nothing.
+      ["bars.png", "bars.png", [none]],
+      ["bars.mkv", "bars.mkv", [none]],
+      ["untagged.mkv", "untagged.mkv", [none]],
+      ["sd.mkv", "sd.mkv", [none]],
+      ["bars-clear.png", "bars.png", [{ name: "blur", radius: 1 }]],
+    ] as [string, string, Effect[]][]) {
+      for (const how of [{ exposure: 0.3 }, { exposure: 0.1, bloom: 0.01, bloomThreshold: 1 }]) {
+        const grade = { name: "grade", ...how };
+        const [a, b] = [await over(clear, [...before, grade]), await over(solid, [grade])];
+        for (const x of [40, 120, 200, 280]) {
+          const by = far(a(x, 90), b(x, 90));
+          if (by > 6) off.push(`${clear} ${before.length} ${JSON.stringify(how)} at ${x}: ${by}`);
+        }
+      }
+    }
+    expect(off).toEqual([]);
+  }, 60_000);
+
   test("a grade leaves no row of the subject black (#887)", async () => {
     // Tall enough that ffmpeg converts it on several threads, which is where it lost rows.
     const [w, h] = [640, 360];

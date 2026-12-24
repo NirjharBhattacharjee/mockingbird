@@ -29,6 +29,8 @@ export type Ctx = {
   tag?: string;
   /** Set for an insert, which has the cut under it: whether its picture is see-through anywhere, so its effects keep that (#887). */
   clear?: boolean;
+  /** For an insert: whether its picture is RGB. */
+  rgb?: boolean;
 };
 type Entry = {
   kind: "video" | "audio";

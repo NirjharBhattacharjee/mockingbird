@@ -6,7 +6,7 @@ import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
-import { CLEAR } from "../effects/clear.ts";
+import { CLEAR, RGB } from "../effects/clear.ts";
 import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
@@ -254,7 +254,12 @@ async function renderCut(
       if (still && !i.effects?.length) return i;
       const { transfer, pix } = await probe(i.path, { grid: false });
       const clear = !!i.effects?.length && CLEAR.test(pix);
-      return { ...i, ...(!still && { sdr: toSdrFor(transfer) }), ...(clear && { clear }) };
+      return {
+        ...i,
+        ...(!still && { sdr: toSdrFor(transfer) }),
+        ...(clear && { clear }),
+        ...(RGB.test(pix) && { rgb: true }),
+      };
     }),
   );
   // A split takes its areas from one picture, so its clips are brought to the first's size.

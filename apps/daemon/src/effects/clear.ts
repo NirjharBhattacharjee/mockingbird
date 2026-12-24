@@ -8,6 +8,14 @@
 /** The pixel formats that can be see-through, as ffprobe names them; a palette can be too. */
 export const CLEAR = /^(yuva|gbrap|rgba|bgra|argb|abgr|ya\d|ayuv|vuya|pal8)/;
 
+/** The pixel formats that are RGB. */
+export const RGB = /rgb|bgr|gbr|pal8/;
+/**
+ * An RGB picture as BT.709, which a grade reads all YUV as. Left to itself,
+ * ffmpeg makes it BT.601, and pure green came out a tenth darker.
+ */
+export const FROM_RGB = "scale=out_color_matrix=bt709:out_range=tv,format=yuva444p10le";
+
 /** 16 bits a channel, room for colours times their transparency. */
 const WIDE = "scale=out_range=tv,format=yuva444p16le";
 /** Before a split: one branch's filter takes no alpha, and ffmpeg would settle on a format without it for both. */
@@ -65,8 +73,11 @@ export function clearSteps(
   // is dropped by hand: ffmpeg's own gbrap16le to gbrp16le leaves rows black on several threads.
   const wide = name === "grade" ? `${filter.split(",")[0]},format=gbrap16le` : WIDE;
   const solid = name === "grade" ? "mergeplanes=0x000102:gbrp16le," : "";
+  // It reads YUV as BT.709 whatever it's tagged, so ffmpeg mustn't go by the tag on the way there.
+  const as709 =
+    name === "grade" ? "scale=in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv," : "";
   return [
-    `${from}${KEPT},split${l("ca")}${l("cb")}`,
+    `${from}${as709}${KEPT},split${l("ca")}${l("cb")}`,
     `${l("cb")}${ALPHA}${l("cc")}`,
     ...(near ? filled(l("ca"), l("cd"), width, l, wide) : []),
     `${near ? `${l("cd")}${solid}` : l("ca")}${filter}${l("ce")}`,
