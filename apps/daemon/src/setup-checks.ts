@@ -7,7 +7,7 @@ import { findChrome } from "./install/chrome.ts";
 import { MODEL_FILES } from "./install/download.ts";
 import { missingFonts } from "./install/fonts.ts";
 import { FFMPEG_NEEDS, ffmpegMissing } from "./install/probes.ts";
-import { findWhisperServer, pinnedWhisper } from "./install/whisper.ts";
+import { findWhisperServer, pinnedWhisper, WHISPER_HELP_MS } from "./install/whisper.ts";
 import { ASR_MODEL_SETTING, findAsrModel, mockingbirdHome, savedSetting } from "./runtime.ts";
 import { OLD_PLUGIN_FIX, oldPlugin, tesseractCheck, why } from "./setup-tools.ts";
 import { readDictionary } from "./transcript/dictionary.ts";
@@ -26,7 +26,7 @@ export type SetupDeps = {
   home?: string;
   mbHome?: string;
   which?: (name: string) => string | null;
-  run?: (argv: string[]) => { code: number; out: string };
+  run?: (argv: string[], timeout?: number) => { code: number; out: string; timedOut?: boolean };
   log?: (line: string) => void;
   ask?: (question: string, fallback: boolean) => boolean;
   /** `models pull`, with its progress shown. */
@@ -43,7 +43,8 @@ export type SetupDeps = {
 export const runIt = (argv: string[], timeout?: number) => {
   try {
     const r = Bun.spawnSync(argv, { stderr: "pipe", timeout, killSignal: "SIGKILL" });
-    return { code: r.exitCode ?? 1, out: `${r.stdout}${r.stderr}` };
+    const timedOut = r.exitedDueToTimeout;
+    return { code: r.exitCode ?? 1, out: `${r.stdout}${r.stderr}`, timedOut };
   } catch (error) {
     return { code: 127, out: error instanceof Error ? error.message : String(error) };
   }
@@ -71,7 +72,7 @@ export function modelThere(mb: string, file: string): boolean {
 export function checks(deps: SetupDeps = {}): Check[] {
   const which = deps.which ?? ((name: string) => Bun.which(name));
   // Probes only: setup's own `brew install` takes minutes, and runs without one.
-  const run = deps.run ?? ((argv: string[]) => runIt(argv, 10_000));
+  const run = deps.run ?? runIt;
   const mb = deps.mbHome ?? mockingbirdHome();
   const brew = which("brew") ? "`brew install" : "install";
   const list: Check[] = [];
@@ -82,7 +83,7 @@ export function checks(deps: SetupDeps = {}): Check[] {
   let broken: string | undefined;
   const lacks = ffmpeg
     ? ffmpegMissing((what) => {
-        const r = run(["ffmpeg", "-hide_banner", what]);
+        const r = run(["ffmpeg", "-hide_banner", what], 10_000);
         if (r.code !== 0) broken ??= why(r);
         return r.out;
       })
@@ -127,7 +128,7 @@ export function checks(deps: SetupDeps = {}): Check[] {
   const pinned = pinnedWhisper(mb, system);
   const there = !!whisper && (existsSync(whisper) || !!which(whisper));
   // There isn't enough: a build for a newer glibc is there but can't load (#223).
-  const help = there && whisper ? run([whisper, "--help"]) : undefined;
+  const help = there && whisper ? run([whisper, "--help"], WHISPER_HELP_MS) : undefined;
   const serverOverride = env.MOCKINGBIRD_WHISPER_SERVER;
   list.push({
     name: "whisper-server",
@@ -137,17 +138,22 @@ export function checks(deps: SetupDeps = {}): Check[] {
       ? serverOverride
         ? `${serverOverride} (MOCKINGBIRD_WHISPER_SERVER) isn't there`
         : "missing"
-      : help && help.code !== 0
-        ? `${whisper} won't start: ${why(help)}`
-        : (whisper as string),
-    // The override always wins, so downloading another wouldn't help.
-    fix: serverOverride
-      ? "point MOCKINGBIRD_WHISPER_SERVER at a whisper-server that runs, or unset it"
-      : there
-        ? "install a whisper-server built for this computer (`brew install whisper-cpp`, or build whisper.cpp) and set MOCKINGBIRD_WHISPER_SERVER to it"
-        : pinned
-          ? "`mockingbird models pull` (downloads whisper.cpp's build)"
-          : `${brew} whisper-cpp${brew.startsWith("`") ? "`" : ""}`,
+      : help?.timedOut
+        ? `${whisper} took too long to answer --help (over ${WHISPER_HELP_MS / 1000} s)`
+        : help && help.code !== 0
+          ? `${whisper} won't start: ${why(help)}`
+          : (whisper as string),
+    // The override always wins, so downloading another wouldn't help. A slow one
+    // may be fine, so it isn't told to install another.
+    fix: help?.timedOut
+      ? `run \`${whisper} --help\` once and let it finish, then run \`mockingbird doctor\` again`
+      : serverOverride
+        ? "point MOCKINGBIRD_WHISPER_SERVER at a whisper-server that runs, or unset it"
+        : there
+          ? "install a whisper-server built for this computer (`brew install whisper-cpp`, or build whisper.cpp) and set MOCKINGBIRD_WHISPER_SERVER to it"
+          : pinned
+            ? "`mockingbird models pull` (downloads whisper.cpp's build)"
+            : `${brew} whisper-cpp${brew.startsWith("`") ? "`" : ""}`,
     // Only a missing one with no override; one that won't start needs the person.
     install: serverOverride || there ? undefined : pinned ? "pull" : "brew",
   });

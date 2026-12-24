@@ -137,7 +137,7 @@ Constraints, not preferences. Check any proposed change against them.
 
 | Concern | Technology | Runs as |
 |---|---|---|
-| Engine | TypeScript on **Bun** ≥ 1.2, Bun workspaces | our process |
+| Engine | TypeScript on **Bun** ≥ 1.4, Bun workspaces | our process |
 | Command | **Go** ≥ 1.26, `apps/cli` | one compiled binary |
 | Decoding, cutting, mixing, encoding | the system's `ffmpeg` (Homebrew, apt, winget), never a copy we ship: a build with x264 is GPL ([#154](https://github.com/NirjharBhattacharjee/mockingbird/issues/154)) | subprocess |
 | Speech detection | Silero VAD via `onnxruntime-node` | native module in-process |

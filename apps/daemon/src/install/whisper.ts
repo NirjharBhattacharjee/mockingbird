@@ -81,12 +81,24 @@ export function pinnedWhisper(
 }
 
 /**
+ * How long `--help` may take: a Mac's first start compiles Metal shaders
+ * before it answers, about 15 s, and killing it doesn't keep them (#857).
+ */
+export const WHISPER_HELP_MS = 60_000;
+
+/** What `wontStart` says of one that didn't answer in time: slow, not known to be broken. */
+export const noAnswer = (ms: number) => `no answer to --help in ${ms / 1000} s`;
+
+/**
  * Why a whisper-server won't start, or undefined when `--help` runs: a build
  * for a newer glibc than this Linux has is there but can't load (#223). Async,
  * so the MCP server answers other calls meanwhile, and killed with SIGKILL at
  * `ms`, which a wrapper can't ignore.
  */
-export async function wontStart(program: string, ms = 10_000): Promise<string | undefined> {
+export async function wontStart(
+  program: string,
+  ms = WHISPER_HELP_MS,
+): Promise<string | undefined> {
   try {
     const p = Bun.spawn([program, "--help"], { stdout: "ignore", stderr: "pipe" });
     // Read as it comes: whisper-server prints its usage to stderr, and a full
@@ -95,7 +107,7 @@ export async function wontStart(program: string, ms = 10_000): Promise<string | 
     const timer = setTimeout(() => p.kill("SIGKILL"), ms);
     const code = await p.exited;
     clearTimeout(timer);
-    if (p.signalCode === "SIGKILL") return `no answer to --help in ${ms / 1000} s`;
+    if (p.signalCode === "SIGKILL") return noAnswer(ms);
     if (code === 0) return undefined;
     // A child it left running can hold stderr open: wait for the rest only briefly.
     const err = await Promise.race([stderr, Bun.sleep(500).then(() => "")]);

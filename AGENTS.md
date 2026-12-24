@@ -237,7 +237,7 @@ transcription, WER and time from `bench:models`.
 
 ## Environment quick reference
 
-- Runtime: Bun ≥ 1.2 — full stack table in
+- Runtime: Bun ≥ 1.4 — full stack table in
   [ARCHITECTURE.md §3](./docs/ARCHITECTURE.md#3-technology-stack).
 - Platforms: macOS, Linux (x64, arm64) and Windows (x64). Development and
   the measured numbers are on an Apple Silicon Mac; CI runs all three.
