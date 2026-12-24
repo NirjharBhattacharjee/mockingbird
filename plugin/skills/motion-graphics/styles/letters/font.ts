@@ -1,9 +1,6 @@
 // Letters a style's own alphabet hasn't got, from a font: which ones they are,
 // the cells they cover, and those cells as lines that never lift.
-import { graphemes, lerp, type Pt } from "../look.ts";
-
-/** A letter of a script written from right to left: Arabic, Hebrew and the like. */
-const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+import { direction, graphemes, lerp, type Pt, RTL } from "../look.ts";
 
 /** The fonts mockingbird ships for scripts a computer may lack. Kana comes before Han: a Japanese text has both. */
 const FONTS: [RegExp, string][] = [
@@ -55,18 +52,13 @@ export function inked(s: string, px: number, weight: number): { cells: Pt[]; w: 
   const had = g.__inked.get(key);
   if (had) return had;
   const font = `${weight} ${px}px ${stackFor(s)}`;
-  // Every font it needs, at once: a page draws a frame again only once, and
-  // Chrome would start on the second font when the first turned out to lack a letter.
-  void g.document?.fonts.load(font, s).catch(() => {});
-  // The text's first letter says which way the whole of it runs.
-  const direction = RTL.test(s.match(/\p{L}/u)?.[0] ?? "") ? "rtl" : "ltr";
   const probe = new OffscreenCanvas(1, 1).getContext("2d") as any;
   probe.font = font;
   const w = Math.ceil(probe.measureText(s).width);
   const wide = w + 2 * px;
   const c = new OffscreenCanvas(wide, 3 * px).getContext("2d", { willReadFrequently: true }) as any;
   c.font = font;
-  c.direction = direction;
+  c.direction = direction(s);
   c.textAlign = "left";
   c.fillText(s, px, 2 * px);
   const { data } = c.getImageData(0, 0, wide, 3 * px);
