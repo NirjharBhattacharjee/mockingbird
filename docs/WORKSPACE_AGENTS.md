@@ -35,6 +35,11 @@ way to turn off a tool server the user set up, so there the instructions
 are all, and an up to date engine still finds the thread from the folder
 it was started in.
 
+Claude Code cleans up its old conversations. When the one a thread carries
+on is gone, the Claude driver sends the message once more, to a new
+conversation, and a line in the thread says the earlier one couldn't be
+picked up (#919). It does so only when nothing has come of the message yet.
+
 The ACP driver (`packages/agents/src/acp.ts`) starts the user's own
 program, `gemini --acp` or `opencode acp`, in the thread's folder and
 exchanges JSON-RPC messages with it, one a line. Another agent that speaks
