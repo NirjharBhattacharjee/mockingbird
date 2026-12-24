@@ -22,6 +22,8 @@
 # Everything is inside main, so a download cut short by curl runs nothing.
 main() {
   set -euo pipefail
+  # The background steps ignore Ctrl-C, so it stops the whole process group (#874).
+  trap 'trap - TERM; kill 0' INT
 
   local repo_url="https://github.com/NirjharBhattacharjee/mockingbird.git"
 
@@ -53,9 +55,8 @@ main() {
     for tool in git ffmpeg unzip curl; do
       command -v "$tool" >/dev/null 2>&1 || need+=("$tool")
     done
-    if [ ${#need[@]} -gt 0 ]; then
+    [ ${#need[@]} -eq 0 ] ||
       fail "mockingbird needs ${need[*]}. Install them with your package manager (e.g. \`sudo apt install ${need[*]}\`), then run this again."
-    fi
   fi
   local brew_bin=/opt/homebrew/bin/brew
   [ "$arch" = x64 ] && brew_bin=/usr/local/bin/brew
@@ -145,18 +146,15 @@ main() {
       wait "$2" || failed+=("$1")
       shift 2
     done
-    if [ ${#failed[@]} -gt 0 ]; then
-      report "${failed[@]}"
-    fi
+    [ ${#failed[@]} -eq 0 ] || report "${failed[@]}"
   }
 
   # Moves a clone to the newest release tag, or to the latest main while there
   # are no releases yet. A clone with local edits is left alone, not overwritten.
   to_latest() {
     local d="$1" tag
-    if [ -n "$(git -C "$d" status --porcelain --untracked-files=no)" ]; then
+    [ -z "$(git -C "$d" status --porcelain --untracked-files=no)" ] ||
       fail "$d has local changes, so it wasn't updated. Commit or discard them, then run this again."
-    fi
     git -C "$d" fetch --quiet --tags origin
     # Staging's command is built per push, as a prerelease tagged staging-<sha>
     # (release.yml), so get_cli finds it by the tag on the commit.
@@ -221,9 +219,7 @@ main() {
     for formula in bun whisper-cpp ffmpeg; do
       command -v "$formula" >/dev/null 2>&1 || brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula")
     done
-    if [ ${#missing[@]} -gt 0 ]; then
-      quietly brew install "${missing[@]}"
-    fi
+    [ ${#missing[@]} -eq 0 ] || quietly brew install "${missing[@]}"
   }
 
   # Bun on Linux: its own release, pinned and checked, into ~/.mockingbird/bin.
@@ -278,9 +274,7 @@ main() {
   # contributor's clone left as it is.
   get_code() {
     [ "$dir" != "$here" ] || return 0
-    if [ -z "$before" ]; then
-      quietly git clone "$repo_url" "$dir"
-    fi
+    [ -n "$before" ] || quietly git clone "$repo_url" "$dir"
     quietly to_latest "$dir"
   }
 
@@ -298,15 +292,12 @@ main() {
     # The disk the models go on, which MOCKINGBIRD_HOME can move off $HOME's.
     mkdir -p "$models_dir"
     free_gb=$(($(df -Pk "$models_dir" | awk 'NR==2 {print $4}') / 1024 / 1024))
-    if [ "$free_gb" -lt 3 ]; then
+    [ "$free_gb" -ge 3 ] ||
       fail "mockingbird needs about 3 GB free on the disk with $models_dir, and it has ${free_gb} GB. Free up some space, then run this again."
-    fi
   fi
 
   printf '\n\033[1;35m==>\033[0m \033[1mInstalling mockingbird\033[0m (details in %s)\n' "$log_dir/install-*.log"
-  if [ -n "$first" ]; then
-    printf '    This takes a few minutes, most of it downloading %s of models.\n' "$size"
-  fi
+  [ -z "$first" ] || printf '    This takes a few minutes, most of it downloading %s of models.\n' "$size"
 
   # The tools and the code don't need each other, so they come down together.
   WORKING="tools and code"
@@ -360,7 +351,6 @@ main() {
     { quietly bun apps/daemon/src/cli.ts models pull chrome || touch "$chrome_failed"; }) &
   await chrome $!
   if [ -e "$chrome_failed" ]; then
-    rm -f "$chrome_failed"
     printf '    \033[1;33m!\033[0m Chrome: not downloaded (%s); captions are plain subtitles until `mockingbird models pull chrome` works\n' "$log_dir/install-chrome.log"
   else
     done_ "Chrome"
@@ -437,13 +427,15 @@ SHIM
   fi
 
   printf '\n\033[1;32mAll set.\033[0m mockingbird %s is installed.\n\n' "$(version "$dir")"
-  printf 'Give it to your AI agents:\n\n'
-  printf '    %s setup\n\n' "$cmd"
-  printf 'It adds mockingbird to Claude Code, Cursor, Codex, Gemini CLI and VS Code,\n'
-  printf 'after asking. `%s doctor` checks the install.\n' "$cmd"
-  if [ -n "$in_profile" ]; then
-    printf 'In a new terminal window, plain `mockingbird` works too.\n'
-  fi
+  cat <<NEXT
+Give it to your AI agents:
+
+    $cmd setup
+
+It adds mockingbird to Claude Code, Cursor, Codex, Gemini CLI and VS Code,
+after asking. \`$cmd doctor\` checks the install.
+NEXT
+  [ -z "$in_profile" ] || echo 'In a new terminal window, plain `mockingbird` works too.'
   printf 'To update later, run the install command again.\n\n'
 }
 

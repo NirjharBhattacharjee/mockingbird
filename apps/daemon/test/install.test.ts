@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { spawn } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/** The installers and a Bun older than 1.4, which can't read bun.lock (#856). */
+/** The installers: an old Bun (#856), Ctrl-C (#874), a custom home (#875), errors on Windows (#876). */
 
 const SCRIPTS = resolve(import.meta.dir, "../../../scripts");
 const sh = process.platform === "win32" ? test.skip : test;
@@ -19,10 +21,13 @@ const sh = process.platform === "win32" ? test.skip : test;
  * install.sh run on a pretend system, with a throwaway home and every command
  * it would change something with stubbed. `calls` is what ran, in order.
  */
-function install(system: "Darwin" | "Linux") {
+function pretend(
+  system: "Darwin" | "Linux",
+  opts: { mbHome?: string; bunVersion?: string; env?: Record<string, string> } = {},
+) {
   const home = mkdtempSync(join(tmpdir(), "mb-install-"));
   const bin = join(home, "stubs");
-  const mb = join(home, ".mockingbird");
+  const mb = resolve(home, opts.mbHome ?? ".mockingbird");
   const dir = join(home, "mockingbird");
   const log = join(home, "calls");
   const stub = (path: string, body: string) => {
@@ -31,10 +36,17 @@ function install(system: "Darwin" | "Linux") {
     chmodSync(path, 0o755);
   };
   const bun = (path: string, name: string, version: string) =>
-    stub(path, `[ "$1" = --version ] && { echo ${version}; exit; }\necho "${name} $*" >>"${log}"`);
+    stub(
+      path,
+      `[ "$1" = --version ] && { echo ${version}; exit; }
+echo "${name} $* home=$MOCKINGBIRD_HOME" >>"${log}"
+# A model download that doesn't end, for Ctrl-C.
+[ "$3" = pull ] && [ -n "$PULL_HANGS" ] && { echo $$ >"${home}/pull.pid"; exec sleep 30; }
+exit 0`,
+    );
   stub(join(bin, "uname"), `[ "$1" = -s ] && echo ${system} || echo x86_64`);
   for (const name of ["git", "brew", "ffmpeg", "unzip", "curl"]) stub(join(bin, name), "exit 0");
-  bun(join(bin, "bun"), "old", "1.3.14");
+  bun(join(bin, "bun"), "old", opts.bunVersion ?? "1.3.14");
   // Linux's pinned Bun, already there, so nothing is downloaded.
   bun(join(mb, "bin", "bun-1.4.2", "bun"), "pinned", "1.4.2");
   // An existing install and its model: an update, with no disk space check.
@@ -47,10 +59,19 @@ function install(system: "Darwin" | "Linux") {
   mkdirSync(join(home, "s"));
   copyFileSync(join(SCRIPTS, "install.sh"), script);
   writeFileSync(log, "");
-  const r = Bun.spawnSync(["bash", script], {
-    cwd: home,
-    env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, SHELL: "/bin/sh" },
-  });
+  const env = {
+    HOME: home,
+    PATH: `${bin}:/usr/bin:/bin`,
+    SHELL: "/bin/sh",
+    ...(opts.mbHome && { MOCKINGBIRD_HOME: opts.mbHome }),
+    ...opts.env,
+  };
+  return { home, mb, log, script, env };
+}
+
+function install(...args: Parameters<typeof pretend>) {
+  const { home, mb, log, script, env } = pretend(...args);
+  const r = Bun.spawnSync(["bash", script], { cwd: home, env });
   return {
     code: r.exitCode,
     out: `${r.stdout}${r.stderr}`,
@@ -78,6 +99,44 @@ sh("on Linux an old Bun is passed over for the pinned one, in the shim too", () 
   const shim = readFileSync(join(r.home, ".local", "bin", "mockingbird"), "utf8");
   expect(shim).toContain(`export PATH="${join(r.mb, "bin", "bun-1.4.2")}:$PATH"`);
 });
+
+sh(
+  "Ctrl-C stops the model download too (#874)",
+  async () => {
+    const p = pretend("Darwin", { bunVersion: "1.4.2", env: { PULL_HANGS: "1" } });
+    // Its own process group, as a terminal gives it: Ctrl-C signals the group.
+    const run = spawn("bash", [p.script], {
+      cwd: p.home,
+      env: p.env,
+      detached: true,
+      stdio: "ignore",
+    });
+    const running = (pid: number) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(50);
+      return done();
+    };
+    const pidFile = join(p.home, "pull.pid");
+    let pull = 0;
+    try {
+      expect(await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "")).toBe(
+        true,
+      );
+      pull = Number(readFileSync(pidFile, "utf8"));
+      process.kill(-(run.pid as number), "SIGINT");
+      expect(await until(() => !running(pull))).toBe(true);
+    } finally {
+      if (pull && running(pull)) process.kill(pull, "SIGKILL");
+    }
+  },
+  30_000,
+);
 
 test("install.ps1 counts a Bun older than 1.4 as none", () => {
   const ps1 = readFileSync(join(SCRIPTS, "install.ps1"), "utf8");
