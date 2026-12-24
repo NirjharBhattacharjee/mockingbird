@@ -287,6 +287,25 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("changing the video in the
     expect(await page.eval<string>(allText("document.body"))).not.toMatch(GIT_WORDS);
   }, 60_000);
 
+  test("past the render's end, the marker stays until the player's own bar moves it", async () => {
+    const page = await open({ width: 1440, height: 900 }, "#t2");
+    await loaded(page);
+    const tram = mark("overlay", "i1");
+    const title = mark("text", "x1");
+    await page.eval(
+      `Object.defineProperty(document.querySelector("video"), "ended", { get: () => false }); 0`,
+    );
+    await seek(page, 24);
+    await page.until(tram);
+    // As the player's bar does it: the title shows from 1 s to 6 s, and not at 0.3 s.
+    const bar = (seconds: number) =>
+      page.eval(`document.querySelector("video").currentTime = ${seconds}`);
+    await bar(1);
+    await page.until(`${title} && !${tram}`);
+    await bar(0.3);
+    await page.until(`!${title} && !${tram}`);
+  }, 30_000);
+
   test("the captions: out of the player's controls' way, dragged, and nudged by the keys", async () => {
     const page = await open({ width: 1440, height: 900 }, "#t2");
     const start = await loaded(page);

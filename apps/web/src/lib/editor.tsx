@@ -93,8 +93,9 @@ function Live(props: { thread: Thread; state: VideoState; children: ReactNode })
   // A render shorter than the timeline stops at its own end when it's sent past it. The
   // marker stays where the timeline put it, so a clip past that end can still be split.
   const seeked = (v: HTMLVideoElement) => {
-    // Past its end by its length too: not every player that stopped there says it ended (#1055).
-    const past = v.ended || (sent.current ?? 0) >= v.duration;
+    // Not every player that stopped at its end says it ended, and a clip's length can grow a
+    // little while the seek lands, so it stops just short of the new end: hence 0.1 s (#1055).
+    const past = v.ended || v.currentTime >= v.duration - 0.1;
     if (past && sent.current !== undefined && sent.current > v.currentTime) return;
     played(v.currentTime);
   };
