@@ -270,6 +270,60 @@ describe("pullModels", () => {
   });
 });
 
+// A real server and the real fetch, so the header arrives as it would (#1111).
+describe("after a 429", () => {
+  /** The waits and the log of a pull whose every try is refused with `retryAfter`. */
+  async function refused(retryAfter?: string) {
+    let calls = 0;
+    const server = Bun.serve({
+      port: 0,
+      fetch: () => {
+        calls++;
+        const headers: Record<string, string> = retryAfter ? { "retry-after": retryAfter } : {};
+        return new Response(null, { status: 429, headers });
+      },
+    });
+    const waits: number[] = [];
+    const logged: string[] = [];
+    try {
+      const error = await pullFile({ ...modelOf("weights"), url: server.url.href }, tempDir(), {
+        wait: async (ms) => void waits.push(ms / 1000),
+        log: (line) => logged.push(line),
+      }).catch((e: Error) => e.message);
+      return { calls, waits, error, log: logged.join("\n") };
+    } finally {
+      server.stop(true);
+    }
+  }
+
+  test("with no Retry-After, waits 20 then 40 s and says so", async () => {
+    const { calls, waits, log } = await refused();
+    expect([calls, waits]).toEqual([3, [20, 40]]);
+    expect(log).toContain("HTTP 429; trying again in 20 s");
+  });
+
+  test("waits the seconds Retry-After gives", async () => {
+    expect((await refused("50")).waits).toEqual([50, 50]);
+  });
+
+  test("waits until the date Retry-After gives", async () => {
+    const { waits } = await refused(new Date(Date.now() + 50_000).toUTCString());
+    expect(waits).toHaveLength(2);
+    for (const s of waits) expect(s).toBeWithin(45, 51);
+  });
+
+  test("an absurd Retry-After ends the pull at once, naming the limit", async () => {
+    const { calls, waits, error } = await refused("999999999");
+    expect([calls, waits]).toEqual([1, []]);
+    expect(error).toContain("waits 120 s at most");
+  });
+
+  test("an unreadable or past Retry-After counts as none", async () => {
+    expect((await refused("soon")).waits).toEqual([20, 40]);
+    expect((await refused("Thu, 01 Jan 1970 00:00:00 GMT")).waits).toEqual([20, 40]);
+  });
+});
+
 describe("progressLine", () => {
   test("shows each running download with a bar, and drops finished ones", () => {
     expect(

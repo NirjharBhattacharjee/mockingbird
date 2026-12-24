@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { drawCaptions } from "@mockingbird/captions";
 import { renderHtml } from "@mockingbird/motion";
 import { findChrome } from "../src/install/chrome.ts";
-import { fontFaces, userFonts } from "../src/install/fonts.ts";
+import { pullFile } from "../src/install/download.ts";
+import { FONT_FILES, fontFaces, userFonts } from "../src/install/fonts.ts";
 
 /**
  * Bengali and CJK drawn with the fonts mockingbird ships (#156). A glyph a
@@ -29,6 +30,14 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("shipped fonts (integratio
     expect(fonts.map((f) => f.family)).toContain("Noto Sans Bengali");
     expect(fonts.map((f) => f.family)).toContain("Noto Sans SC");
   });
+
+  // CI takes the fonts from its cache (#1111), so one is downloaded here, to
+  // notice a pin that no longer matches what the address serves.
+  test("a pinned font still downloads and matches its checksum", async () => {
+    const font = FONT_FILES.find((f) => f.name === "Anton");
+    const dir = mkdtempSync(join(tmpdir(), "fonts-real-"));
+    expect(await pullFile(font as (typeof FONT_FILES)[number], dir)).toBe(true);
+  }, 180_000);
 
   // With the shipped fonts and without, the same text: if they match, the
   // shipped font wasn't used. Where the system has no font for the script
