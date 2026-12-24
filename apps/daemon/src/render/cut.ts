@@ -6,6 +6,7 @@ import { lengthOf } from "@mockingbird/timeline";
 import { captionFontWarning } from "../captions/burn.ts";
 import { CAPTIONS_Y } from "../captions/style.ts";
 import { EFFECTS, type Effect } from "../effects/catalog.ts";
+import { CLEAR } from "../effects/clear.ts";
 import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
@@ -245,11 +246,16 @@ async function renderCut(
     if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
   }
   const [laid, layers, lines] = [inserts.map(snap), adjust.map(snap), texts.map(snap)];
-  // HDR b-roll too: a video insert is probed for its transfer, a still has none.
+  // HDR b-roll too: a video insert is probed for its transfer, a still has none. With effects,
+  // either is probed for whether it can be see-through, which they keep (#887).
   const placed = await Promise.all(
-    laid.map(async (i) =>
-      STILL.test(i.path) ? i : { ...i, sdr: toSdrFor((await probe(i.path)).transfer) },
-    ),
+    laid.map(async (i) => {
+      const still = STILL.test(i.path);
+      if (still && !i.effects?.length) return i;
+      const { transfer, pix } = await probe(i.path, { grid: false });
+      const clear = !!i.effects?.length && CLEAR.test(pix);
+      return { ...i, ...(!still && { sdr: toSdrFor(transfer) }), ...(clear && { clear }) };
+    }),
   );
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);

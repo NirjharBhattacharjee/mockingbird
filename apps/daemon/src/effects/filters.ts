@@ -1,4 +1,5 @@
 import { type Ctx, DEFAULT_CTX, EFFECTS, type Effect } from "./catalog.ts";
+import { clearSteps, laidIn } from "./clear.ts";
 import { checkMask, type Mask, maskSteps } from "./masks.ts";
 
 /** `effects`, checked against the catalog: each one's numbers in range, its files given. */
@@ -125,6 +126,8 @@ export const masked = (effects: Effect[] = []) => effects.some((e) => e.mask);
  * The picture effects from `input` to `output` as graph steps; each masked
  * one is split off, put through its effect, given the mask as its alpha and
  * laid back over the picture. `tag` keeps the labels apart between clips.
+ * An insert's see-through area (`ctx.clear`, or made here by a key or a crop)
+ * is kept through every effect after it (clear.ts, #887).
  */
 export function pictureSteps(
   effects: Effect[],
@@ -136,6 +139,7 @@ export function pictureSteps(
   const steps: string[] = [];
   let at = input;
   let chain: string[] = [];
+  let clear = !!ctx.clear;
   const flush = (to: string) => {
     steps.push(`${at}${chain.join(",") || "null"}${to}`);
     at = to;
@@ -144,12 +148,33 @@ export function pictureSteps(
   effects.forEach((e, n) => {
     const b = built(e, ctx, `${tag}g${n}`);
     if (!b?.filter || b.kind !== "video") return;
+    const l = (s: string) => `[${tag}${s}${n}]`;
+    const was = clear;
+    // A clip or a layer has nothing under it to show, so only an insert's is kept.
+    clear ||= ctx.clear !== undefined && (e.name === "chromakey" || e.name === "crop");
     if (!e.mask) {
-      chain.push(b.filter);
+      if (!was) {
+        chain.push(b.filter);
+        return;
+      }
+      flush(l("p"));
+      steps.push(...clearSteps(e.name, b.filter, at, l("o"), ctx.width, l));
+      at = l("o");
       return;
     }
-    const l = (s: string) => `[${tag}${s}${n}]`;
     flush(l("p"));
+    if (clear) {
+      steps.push(
+        `${at}split${l("k")}${l("e")}`,
+        ...maskSteps(e.mask as Mask, ctx, l("m"), `${tag}q${n}`),
+        ...(was
+          ? clearSteps(e.name, b.filter, l("e"), l("f"), ctx.width, l)
+          : [`${l("e")}${b.filter}${l("f")}`]),
+        ...laidIn(l("k"), l("f"), l("m"), l("o"), l),
+      );
+      at = l("o");
+      return;
+    }
     steps.push(
       `${at}split${l("k")}${l("e")}`,
       // A letter between tag and index, as l() has: clip 1's effect 10 and clip 11's effect 0 differ.

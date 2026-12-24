@@ -106,6 +106,7 @@ export function codeHash(paths: string[]): string {
 // pass.ts isn't here: cached segments never go through it, and what it picks for drawCaptions is in the caption line's own key. Add it if it comes to shape anything else cached.
 export const ENGINE_CODE = [
   "../effects/catalog.ts",
+  "../effects/clear.ts",
   "../effects/filters.ts",
   "../effects/masks.ts",
   "../captions/burn.ts",

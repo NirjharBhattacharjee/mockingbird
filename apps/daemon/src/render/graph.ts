@@ -79,7 +79,7 @@ export function renderGraph(
     burn?: boolean;
     captionsY?: number;
     overlays?: (Omit<Cue, "text"> & { y?: number; held?: boolean; top?: number })[];
-    inserts?: (Omit<Cue, "text"> & Look & { sdr?: string })[];
+    inserts?: (Omit<Cue, "text"> & Look & { sdr?: string; clear?: boolean })[];
     /** Adjustment layers: effects on everything under the text for a stretch (#198). */
     adjust?: (Omit<Cue, "text"> & { effects: Effect[] })[];
     sounds?: Sound[];
@@ -185,6 +185,7 @@ export function renderGraph(
     input: number;
     kind: string;
     sdr?: string;
+    clear?: boolean;
   } & Look;
   const layers: Layer[] = [
     ...inserts.map((cue, i) => ({
@@ -246,7 +247,13 @@ export function renderGraph(
       : "";
     const steps = [
       `[${input}:v]${sdr}${cut},${fill({ x: 0, y: 0, w: 1, h: 1 }, shape)}${moved},setsar=1[ib${i}]`,
-      ...pictureSteps(effects, `[ib${i}]`, `[ie${i}]`, { ...ctx, width: bw, height: bh }, `i${i}`),
+      ...pictureSteps(
+        effects,
+        `[ib${i}]`,
+        `[ie${i}]`,
+        { ...ctx, width: bw, height: bh, clear: !!layer.clear },
+        `i${i}`,
+      ),
       `[ie${i}]${placed}[i${i}]`,
     ];
     if (blend && blend !== "normal") {

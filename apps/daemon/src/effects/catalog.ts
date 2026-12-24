@@ -27,6 +27,8 @@ export type Ctx = {
   speed?: number;
   /** Keeps an effect's graph labels apart from other clips' and effects' (the grade's finishing has some); stable across runs. */
   tag?: string;
+  /** Set for an insert, which has the cut under it: whether its picture is see-through anywhere, so its effects keep that (#887). */
+  clear?: boolean;
 };
 type Entry = {
   kind: "video" | "audio";
