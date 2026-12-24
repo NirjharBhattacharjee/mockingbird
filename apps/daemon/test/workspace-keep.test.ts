@@ -36,6 +36,8 @@ afterEach(async () => {
 const film = (dir: string, name: string) => join(dir, "videos", name, "project.json");
 const clip = { op: "add", type: "clip", path: "../../footage/a.mp4", from: 0, to: 2 };
 
+const graphic = (root: string, file: string) => join(root, "videos", "One", file);
+
 /** A project with a video, Film, on a server, and two threads that have each made one of their own, One and Two. */
 async function shots() {
   const home = temp();
@@ -65,7 +67,6 @@ async function shots() {
     edit(film(t.dir, t.name), [clip]);
   }
   // A graphic made by a program of the agent's own, its source beside it (#986, #988).
-  const graphic = (root: string, file: string) => join(root, "videos", "One", file);
   writeFileSync(graphic(threads[0].dir, "planet.mov"), "not really a video either");
   writeFileSync(graphic(threads[0].dir, "planet.cpp"), "int main() {}");
   const insert = { op: "add", type: "insert", path: "planet.mov", from: 0, to: 1 };
