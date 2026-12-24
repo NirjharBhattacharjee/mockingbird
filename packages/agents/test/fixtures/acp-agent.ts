@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -17,7 +17,10 @@ import { join } from "node:path";
  * that says so in words, `--refused` one whose provider has ended the client, and
  * `--refusal=<words>` one that refuses a new session with those words.
  * `--late` plays the old conversation back after a load has answered, as Gemini
- * CLI's code does, and `--endless` never stops playing it.
+ * CLI's code does, and `--endless` never stops playing it. `--parent=<file>`
+ * starts itself again as a child, as Gemini CLI does, and `--hang=<file>` is
+ * that child: it says nothing, doesn't leave when its input closes, and writes
+ * its pid to the file.
  */
 
 type Message = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown };
@@ -39,6 +42,21 @@ const say = (sessionId: unknown, text: string, more: object = {}) => {
     });
   }
 };
+
+const given = (flag: string) =>
+  process.argv.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
+const parent = given("--parent");
+if (parent) {
+  const child = Bun.spawn([process.execPath, import.meta.path, `--hang=${parent}`], {
+    stdio: ["inherit", "inherit", "inherit"],
+  });
+  process.exit(await child.exited);
+}
+const hang = given("--hang");
+if (hang) {
+  writeFileSync(hang, String(process.pid));
+  await new Promise(() => setInterval(() => {}, 1000));
+}
 
 let sessions = 0;
 let prompts = 0;

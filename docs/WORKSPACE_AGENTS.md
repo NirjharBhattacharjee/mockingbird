@@ -62,6 +62,12 @@ the protocol is one more line there. This is what the driver does:
   tool the agent asks about is a question, mockingbird's own included.
 - **Stop.** The driver sends the protocol's cancel. An agent that hasn't
   ended the turn two seconds later is closed, which ends it.
+- **Ending the program.** Its input closes, and it's killed if it's still
+  there two seconds later. On macOS and Linux it has a process group of its
+  own, so what it started is ended too: SIGTERM after those two seconds,
+  SIGKILL four seconds on. A small shell does that, and it still does when
+  the engine quits or is killed (#959). On Windows the whole tree is
+  killed. Codex is ended the same way.
 - **Carrying a conversation on.** An agent that can load a session (Gemini
   CLI and OpenCode both say they can) runs for one turn at a time: each
   turn starts the program, loads the conversation and ends the program, so
