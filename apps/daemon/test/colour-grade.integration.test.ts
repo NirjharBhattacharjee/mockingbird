@@ -177,11 +177,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("color_grade (integration)
     const both = () => [of(file, "c1"), of(file, "c2")];
     await grade({ project: file });
     const auto = blue();
-    const point = { white: { x: 0.8, y: 0.8 } };
-    for (const said of [{ light: "white" }, point, { light: "keep" }]) {
+    const [point, keep] = [{ white: { x: 0.8, y: 0.8 } }, { light: "keep" }];
+    for (const said of [{ light: "white" }, point, keep]) {
       const [one] = (await grade({ project: file, clips: ["c1"], ...said })).scenes;
       const [was, gain] = [both(), blue()];
-      if (said.light === "keep") expect(gain).toBe(1);
+      if (said === keep) expect(gain).toBe(1);
       else expect(gain).toBeGreaterThan(auto + 0.05);
       // The whole project again, then the clip at another strength, in another film, and after a change by hand.
       const [again] = (await grade({ project: file })).scenes;
