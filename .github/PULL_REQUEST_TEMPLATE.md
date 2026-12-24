@@ -12,13 +12,12 @@ this template is the short version of what's expected there.
 
 - [ ] I have read `PHILOSOPHY.md` and `CONTRIBUTING.md`
 - [ ] This change does not add a paywall, usage cap, telemetry default,
-      required account, or cloud dependency for core dictation
+      required account, or cloud dependency
       (see `docs/PHILOSOPHY.md §3`)
 - [ ] I updated the relevant docs (`ARCHITECTURE.md` / `SECURITY_PRIVACY.md`
       / `MODELS.md`) in this same PR, if applicable
 - [ ] I added/updated tests, and ran the checks in `CONTRIBUTING.md §8`
       locally
-- [ ] I added a changeset (`bunx changeset`), if applicable
 - [ ] My commits are signed off (`git commit -s`) per the DCO
       (`CONTRIBUTING.md §11`)
 

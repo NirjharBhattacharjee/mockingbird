@@ -194,6 +194,17 @@ async function everyFrameOn(path: string, rate: number): Promise<boolean> {
   return on;
 }
 
+/**
+ * When the first frame of a picture on `grid` shows in a clip from `t`, before
+ * the picture starts: its own time, less the part of a frame every clip on a
+ * grid is early by. Undefined if it starts less than a frame after `t`. The
+ * clip holds that frame until then, or the picture would start early (#879).
+ */
+export function firstAfter({ rate, start }: Grid, t: number): number | undefined {
+  const frames = Math.floor((start - t) * rate + 1e-6);
+  return frames > 0 ? t + frames / rate : undefined;
+}
+
 /** A frame that starts this little after a time is on screen at it: its timestamp was rounded. */
 export const ON_TIME = 1e-4;
 
@@ -204,19 +215,21 @@ export const ON_TIME = 1e-4;
  * one rate: a phone's, a few milliseconds either side, or a screen
  * recorder's, with gaps. `-ss t` starts at the first frame at or after `t`,
  * so render opens the clip at this frame instead and times every frame from
- * it (#846, #851). Undefined if no frame starts before `t` + 0.5 s. Reads only
- * the packets near `t`, from further back each time until one is before it.
+ * it (#846, #851). Undefined if there's no frame at all. Reads only the packets
+ * near `t`, from further back each time until one is before it, and the file's
+ * first few when its picture starts later still (#879).
  * `zero` is the file's start time, as probe gives it.
  */
 export async function heldFrom(path: string, t: number, zero: number): Promise<number | undefined> {
-  for (let back = 1; ; back *= 4) {
+  for (let back = 1, first = false; ; back *= 4) {
     const from = Math.max(0, t - back);
     // ffprobe stops at the first packet past the end in decode order, before
     // the B-frames shown ahead of it, so it reads half a second further.
     const proc = spawn(
       [
         ...["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time"],
-        ...["-read_intervals", `${zero + from}%${zero + t + 0.5}`, "-of", "json", path],
+        ...["-read_intervals", first ? "%+#16" : `${zero + from}%${zero + t + 0.5}`],
+        ...["-of", "json", path],
       ],
       { stderr: "ignore" },
     );
@@ -227,6 +240,8 @@ export async function heldFrom(path: string, t: number, zero: number): Promise<n
       .filter(Number.isFinite);
     const before = times.filter((s) => s <= t + ON_TIME);
     if (before.length) return Math.max(...before);
-    if (!from) return times.length ? Math.min(...times) : undefined;
+    if (times.length && !from) return Math.min(...times);
+    if (first) return;
+    first = !from;
   }
 }

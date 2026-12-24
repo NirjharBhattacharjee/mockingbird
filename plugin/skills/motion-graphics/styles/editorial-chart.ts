@@ -12,6 +12,7 @@ import {
   frame,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -71,7 +72,7 @@ function make(ctx: any, t: number, m: any): Look {
     align: string,
     at: number,
   ) {
-    const dur = 0.04 * s.length + 0.15;
+    const dur = 0.04 * len(s) + 0.15;
     const p = progress(t, at, dur);
     if (p <= 0) return;
     ctx.save();

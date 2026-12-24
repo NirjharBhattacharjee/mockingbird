@@ -23,22 +23,45 @@ export function windowLevels({ sampleRate, samples }: PcmAudio, ms = 400): numbe
 }
 
 /**
+ * Where `samples` are exactly 0 for a second or more, as [from, to): sound
+ * that starts late or stops for a while, filled in (#879). That's no sound at
+ * all rather than a quiet room, so it isn't measured as one.
+ */
+function empty({ sampleRate, samples }: PcmAudio): [number, number][] {
+  const found: [number, number][] = [];
+  let from = 0;
+  for (let i = 0; i <= samples.length; i++) {
+    if (samples[i] === 0) continue;
+    if (i - from >= sampleRate) found.push([from, i]);
+    from = i + 1;
+  }
+  return found;
+}
+
+/**
  * The quietest tenth of the sound, in dBFS: the 10th percentile of 400 ms
  * window levels. Hiss, hum and room tone show up here; under about −60 is
- * clean, and -Infinity is digital silence.
+ * clean, and -Infinity is digital silence. Stretches with no sound at all
+ * don't count, unless there's nothing else.
  */
 export function noiseFloor(audio: PcmAudio): number {
-  const levels = windowLevels(audio).sort((a, b) => a - b);
+  const size = Math.round(audio.sampleRate * 0.4);
+  const none = empty(audio);
+  const levels = windowLevels(audio)
+    .filter((_, i) => !none.some(([from, to]) => from < (i + 1) * size && to > i * size))
+    .sort((a, b) => a - b);
   return levels.length ? (levels[Math.floor(levels.length / 10)] as number) : -Infinity;
 }
 
-/** The level of the parts of `audio` inside `spans` ([from, to) in samples), in dBFS. */
-export function levelOf({ samples }: PcmAudio, spans: [number, number][]): number {
+/** The level of the parts of `audio` inside `spans` ([from, to) in samples), in dBFS, but for stretches with no sound at all. */
+export function levelOf(audio: PcmAudio, spans: [number, number][]): number {
+  const none = empty(audio);
   let sum = 0;
   let count = 0;
   for (const [from, to] of spans) {
-    sum += power(samples, from, to) * (to - from);
+    sum += power(audio.samples, from, to) * (to - from);
     count += to - from;
+    for (const [a, b] of none) count -= Math.max(0, Math.min(b, to) - Math.max(a, from));
   }
   return count ? dB(sum / count) : -Infinity;
 }

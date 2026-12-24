@@ -60,6 +60,23 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the library alone (integr
     expect(await page.eval<number>("window.asked.upload")).toBe(0);
   }, 30_000);
 
+  test("only dragged files are taken: text dragged over it isn't (#911)", async () => {
+    await open();
+    const taken = (set: string) =>
+      page.eval<[boolean, string]>(`(() => {
+        const dataTransfer = new DataTransfer();
+        ${set};
+        // Chrome ignores a set dropEffect outside a real drag, so it's a plain field here.
+        Object.defineProperty(dataTransfer, "dropEffect", { value: "copy", writable: true });
+        const over = new DragEvent("dragover", { dataTransfer, bubbles: true, cancelable: true });
+        ${LIB}.querySelector("[data-drop]").dispatchEvent(over);
+        return [over.defaultPrevented, dataTransfer.dropEffect];
+      })()`);
+    // Text is refused, not left to the browser, which would open a link over the page.
+    expect(await taken(`dataTransfer.setData("text/plain", "words")`)).toEqual([true, "none"]);
+    expect(await taken(`dataTransfer.items.add(new File(["x"], "a.mp4"))`)).toEqual([true, "copy"]);
+  }, 30_000);
+
   const tiles = () =>
     page.eval<number>(`${LIB}.querySelectorAll('[data-group="Footage"] li').length`);
 

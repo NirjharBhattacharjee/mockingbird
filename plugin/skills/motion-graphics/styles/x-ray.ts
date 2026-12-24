@@ -1,7 +1,6 @@
-// A radiograph on a lightbox: blue-black film under metal clips, a glowing
-// white viewer around it, and every element a translucent density, its
-// edges brighter than its middle like hollow bone. Things develop out of a
-// milky fog; notes and arrows are grease pencil, numbers come from the ID
+// A radiograph on a lightbox: blue-black film under metal clips, a glowing white viewer around it,
+// and every element a translucent density, its edges brighter than its middle like hollow bone.
+// Things develop out of a milky fog; notes and arrows are grease pencil, numbers come from the ID
 // flasher's typewriter, and a strip of masking tape holds the heading.
 import {
   along,
@@ -15,6 +14,7 @@ import {
   hash,
   type Look,
   leftOf,
+  len,
   type Pt,
   progress,
   roughen,
@@ -216,7 +216,7 @@ function make(ctx: any, t: number, m: any): Look {
         size,
         PENCIL[tone],
         align,
-        progress(t, at, o.dur ?? 0.04 * s.length + 0.15),
+        progress(t, at, o.dur ?? 0.04 * len(s) + 0.15),
       );
     },
     node(x, y, r, o = {}) {

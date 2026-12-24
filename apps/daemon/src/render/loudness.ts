@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { TRACK } from "@mockingbird/audio";
 import { inBatches } from "./batch.ts";
 import { graphFile, spawn } from "./run.ts";
 
@@ -94,7 +95,7 @@ export function levelNote(
 export async function loudness(file: string, filter = ""): Promise<number> {
   const proc = spawn(
     [
-      ...["ffmpeg", "-nostdin", "-nostats", "-i", file, "-map", "0:a"],
+      ...["ffmpeg", "-nostdin", "-nostats", "-i", file, "-map", `0:${TRACK}`],
       ...["-af", `${filter}ebur128=framelog=quiet`, "-f", "null", "-"],
     ],
     { stderr: "pipe" },

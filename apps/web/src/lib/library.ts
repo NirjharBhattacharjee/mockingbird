@@ -52,6 +52,15 @@ export function dropped(data: Pick<DataTransfer, "items">): { files: File[]; fol
 export const folderSaid = (name: string) =>
   `${name} is a folder, and a folder can't be added. Drop the files in it instead.`;
 
+/**
+ * `send`, unless `file` is one of the dropped `folders`, which is said instead: a folder's bytes
+ * can't be read, and Chrome on Windows gives no error for trying.
+ */
+export async function unlessFolder<T>(file: File, folders: string[], send: () => Promise<T>) {
+  if (folders.includes(file.name)) throw new Error(folderSaid(file.name));
+  return send();
+}
+
 /** What became of a file, with the name it had when it was picked. */
 export type Brought = Imported & { asked?: string };
 

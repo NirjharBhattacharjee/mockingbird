@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeFile } from "@mockingbird/motion/children";
-import { heldFrom, probe } from "../inspect/probe.ts";
+import { firstAfter, heldFrom, probe } from "../inspect/probe.ts";
 import { hit } from "../install/cache.ts";
 import { mockingbirdHome } from "../runtime.ts";
 import { inBatches } from "./batch.ts";
@@ -34,12 +34,14 @@ export async function proxied(clips: Clip[]): Promise<Clip[]> {
       out[i] = c;
       return;
     }
-    // From the frame on screen at its start, off a grid (#846, #851).
-    const held = p.grid ? undefined : await heldFrom(path, c.from, p.zero);
+    // From the frame on screen at its start, off a grid (#846, #851), or from 0, before the picture (#879).
+    const held = p.grid ? firstAfter(p.grid, c.from) : await heldFrom(path, c.from, p.zero);
     const { from, to } = opened({ ...c, held });
     const { size, mtimeMs } = statSync(path);
+    // 3 and 4 have the sound from before the picture too: what 1 and 2 were made without.
+    const kind = (p.grid ? 1 : 2) + ((held ?? 0) > c.from ? 2 : 0);
     const key = createHash("sha256")
-      .update(JSON.stringify([p.grid ? 1 : 2, path, size, mtimeMs, from, to]))
+      .update(JSON.stringify([kind, path, size, mtimeMs, from, to]))
       .digest("hex")
       .slice(0, 32);
     const file = join(mockingbirdHome(), "cache", "proxies", `${key}.mp4`);
@@ -73,7 +75,9 @@ async function makeProxy(path: string, from: number, to: number, file: string, o
   try {
     await ffmpeg(
       [
-        ...["-hwaccel", "auto", "-ss", num(from), "-t", num(to - from), "-i", path],
+        // No seek at 0, as in seekClips.
+        ...["-hwaccel", "auto", ...(num(from) === "0" ? [] : ["-ss", num(from)])],
+        ...["-t", num(to - from), "-i", path],
         ...[
           "-map",
           "0:v:0",

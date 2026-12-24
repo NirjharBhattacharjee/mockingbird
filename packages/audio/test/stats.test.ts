@@ -59,6 +59,15 @@ describe("levels", () => {
     expect(noiseFloor(sound(1, () => 0))).toBe(-Infinity);
   });
 
+  test("a stretch with no sound at all isn't measured as a quiet room (#879)", () => {
+    const hiss = noise(0.005);
+    const audio = sound(30, (t) => (t >= 10 && t < 15 ? 0 : hiss()));
+    // -50.8 dBFS for 0.005, the level of the noise by itself.
+    expect(noiseFloor(audio)).toBeCloseTo(-50.8, 0);
+    expect(levelOf(audio, [[5 * RATE, 15 * RATE]])).toBeCloseTo(-50.8, 0);
+    expect(levelOf(audio, [[10 * RATE, 15 * RATE]])).toBe(-Infinity);
+  });
+
   test("the level of some spans of the sound", () => {
     const audio = sound(2, (t) => (t < 1 ? sine(440, 0.5)(t) : sine(440, 0.05)(t)));
     expect(levelOf(audio, [[0, RATE]])).toBeCloseTo(-9.03, 1);

@@ -174,4 +174,35 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("the Review tab's rows (in
     },
     60_000,
   );
+
+  test("a picture that didn't come is asked for once more, half a minute later (#1092)", async () => {
+    const page = await open(true);
+    const row = `${rows("#dock", "What changed")}[0]`;
+    await page.until(row);
+    await page.eval(`${row}.querySelector("button[aria-expanded='false']")?.click()`);
+    // The large ones: the small pair is in the row's button.
+    const large = `[...${row}.querySelectorAll("img")].filter((i) => !i.closest("button"))`;
+    await page.until(`${large}.length > 0`);
+    const all = await page.eval<number>(`${large}.length`);
+    await page.eval(`(() => {
+      const { setTimeout } = window;
+      window.waits = 0;
+      window.setTimeout = (f, ms, ...a) => {
+        if (!(ms > 30_000 && ms < 40_000)) return setTimeout(f, ms, ...a);
+        window.waits++;
+        return setTimeout(f, 700);
+      };
+    })()`);
+    const fail = async () => {
+      await page.eval(`${large}[0].dispatchEvent(new Event("error"))`);
+      await page.until(`${large}.length < ${all}`);
+    };
+    await fail();
+    await page.until(`${large}.length === ${all}`);
+    // One that's really gone isn't asked for again and again.
+    await fail();
+    await Bun.sleep(1200);
+    expect(await page.eval<number>("window.waits")).toBe(1);
+    expect(await page.eval<number>(`${large}.length`)).toBeLessThan(all);
+  }, 30_000);
 });

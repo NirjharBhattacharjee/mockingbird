@@ -17,8 +17,10 @@ import { parseSrt, toSrt } from "@mockingbird/captions";
 import { lengthOf, lookGate, type Project } from "@mockingbird/timeline";
 import { read } from "@mockingbird/timeline/changes";
 import { excerpt, wholePaths } from "@mockingbird/timeline/excerpt";
+import { git } from "@mockingbird/versions";
 import { trimSoon } from "../install/cache.ts";
 import type { AskEngine } from "./engine.ts";
+import { reading } from "./history.ts";
 import { LIMIT, turns } from "./stills.ts";
 
 /**
@@ -95,11 +97,10 @@ const stamp = (f: string) => {
 };
 
 async function draw(o: Composed): Promise<string | undefined> {
-  const shown = Bun.spawnSync(
-    ["git", "--no-optional-locks", "-C", o.dir, "show", `${o.version}:${o.file}`],
-    { stdin: "ignore", stderr: "ignore" },
+  const shown = reading(o.dir, () =>
+    git(o.dir, ["--no-optional-locks", "show", `${o.version}:${o.file}`]),
   );
-  const p = shown.exitCode === 0 ? read(shown.stdout.toString()) : undefined;
+  const p = shown.ok ? read(shown.out) : undefined;
   // The render would refuse it: no engine for that, every time the card shows.
   if (!p || lookGate(p)) return;
   const dir = dirname(join(o.dir, o.file));

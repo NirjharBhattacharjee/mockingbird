@@ -1,6 +1,5 @@
-// A long-exposure light painting in a dark field: every line is a glowing trail left by a moving
-// LED wand, shaky like a hand drew it in the air, with a white-hot core and a spark at the tip.
-// Numbers come from a pixel stick of amber LEDs. Stars overhead, town bokeh on the horizon.
+// A long-exposure light painting in a dark field: every line is the glowing trail of an LED wand,
+// white-hot at its core. Numbers come from a stick of amber LEDs; stars above, town lights below.
 import {
   along,
   alpha,
@@ -12,6 +11,7 @@ import {
   graphemes,
   hash,
   type Look,
+  len,
   type Pt,
   progress,
   roughen,
@@ -177,7 +177,7 @@ function make(ctx: any, t: number, m: any): Look {
     },
     label(s, x, y, o = {}) {
       const { at = 0, size = 30, tone = "ink", align = "center" } = o;
-      script(s, X(x), Y(y), size, LIGHT[tone], align, at, o.dur ?? 0.04 * s.length + 0.15);
+      script(s, X(x), Y(y), size, LIGHT[tone], align, at, o.dur ?? 0.04 * len(s) + 0.15);
     },
     node(x, y, r, o = {}) {
       const { at = 0, dur = 0.2, tone = "accent" } = o;
