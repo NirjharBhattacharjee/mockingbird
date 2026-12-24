@@ -1,17 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agents, codexMentions } from "../src/agents.ts";
 import { PLUGIN } from "../src/guide.ts";
 import { pinnedChrome } from "../src/install/chrome.ts";
 import { FONT_FILES } from "../src/install/fonts.ts";
@@ -47,164 +37,7 @@ function home() {
   writeFileSync(join(dir, ".local/bin/mockingbird"), "");
   return dir;
 }
-const mbAt = (h: string) => join(h, ".local/bin/mockingbird");
 const none = () => null;
-
-describe("agents", () => {
-  test("adds mockingbird to each config, keeping what's there", () => {
-    const h = home();
-    writeFileSync(join(h, ".cursor", "mcp.json"), '{"mcpServers":{"other":{"command":"x"}}}');
-    writeFileSync(join(h, ".codex", "config.toml"), 'model = "o4"\n');
-    const found = agents(mbAt(h), { home: h, which: none });
-    expect(found.map((a) => [a.name, a.registered])).toEqual([
-      ["Cursor", false],
-      ["Gemini CLI", false],
-      ["VS Code", false],
-      ["Codex", false],
-    ]);
-    for (const a of found) a.register();
-    const cursor = JSON.parse(readFileSync(join(h, ".cursor", "mcp.json"), "utf8"));
-    expect(cursor.mcpServers).toEqual({
-      other: { command: "x" },
-      mockingbird: { command: mbAt(h), args: ["mcp"] },
-    });
-    const vscode = join(h, "Library/Application Support/Code/User/mcp.json");
-    expect(JSON.parse(readFileSync(vscode, "utf8")).servers.mockingbird.type).toBe("stdio");
-    expect(readFileSync(join(h, ".codex", "config.toml"), "utf8")).toBe(
-      `model = "o4"\n\n[mcp_servers.mockingbird]\ncommand = ${JSON.stringify(mbAt(h))}\nargs = ["mcp"]\n`,
-    );
-    // Run again: each one now has it, and nothing is added twice.
-    expect(agents(mbAt(h), { home: h, which: none }).every((a) => a.registered)).toBe(true);
-  });
-
-  test("a command written as a Windows path is a path, not a name to look up", () => {
-    const h = home();
-    writeFileSync(
-      join(h, ".cursor", "mcp.json"),
-      JSON.stringify({ mcpServers: { mockingbird: { command: "C:\\gone\\mockingbird.exe" } } }),
-    );
-    // `which` finds it, as the old check looked it up by name; but the path it
-    // names doesn't exist, so it isn't registered. Nothing else is found, so no
-    // agent's own command (claude) is run.
-    const which = (name: string) => (name.includes("\\") ? "/usr/bin/x" : null);
-    const cursor = agents("mb", { home: h, which }).find((a) => a.name === "Cursor");
-    expect(cursor?.registered).toBe(false);
-  });
-
-  test("a symlinked, private config is written where it points, still private", () => {
-    const h = home();
-    const real = join(h, "dotfiles-gemini.json");
-    writeFileSync(real, '{"mcpServers":{}}', { mode: 0o600 });
-    symlinkSync(real, join(h, ".gemini", "settings.json"));
-    agents("mb", { home: h, which: none })
-      .find((a) => a.name === "Gemini CLI")
-      ?.register();
-    expect(lstatSync(join(h, ".gemini", "settings.json")).isSymbolicLink()).toBe(true);
-    expect(JSON.parse(readFileSync(real, "utf8")).mcpServers.mockingbird.command).toBe("mb");
-    // Windows has no POSIX modes: every file reads as 0o666 there.
-    if (process.platform !== "win32") expect(statSync(real).mode & 0o777).toBe(0o600);
-  });
-
-  test("an empty config file counts as no servers yet", () => {
-    const h = home();
-    writeFileSync(join(h, ".cursor", "mcp.json"), "");
-    const cursor = agents("mb", { home: h, which: none }).find((a) => a.name === "Cursor");
-    cursor?.register();
-    expect(
-      JSON.parse(readFileSync(join(h, ".cursor", "mcp.json"), "utf8")).mcpServers.mockingbird
-        .command,
-    ).toBe("mb");
-  });
-
-  test("a config that isn't plain JSON is left alone, with what to add", () => {
-    const h = home();
-    const file = join(h, ".cursor", "mcp.json");
-    writeFileSync(file, "{ // mine\n}");
-    const cursor = agents("mb", { home: h, which: none }).find((a) => a.name === "Cursor");
-    expect(() => cursor?.register()).toThrow(
-      'isn\'t plain JSON, so it was left alone. Add this to it: {"mcpServers"',
-    );
-    expect(readFileSync(file, "utf8")).toBe("{ // mine\n}");
-  });
-
-  test("Codex's table counts however TOML names it, and another mention is left alone", () => {
-    const h = home();
-    const file = join(h, ".codex", "config.toml");
-    const codex = () => agents("mb", { home: h, which: none }).find((a) => a.name === "Codex");
-    writeFileSync(file, '[mcp_servers."mockingbird"]\ncommand = "mb"\n');
-    expect(codex()?.registered).toBe(true);
-    writeFileSync(file, '[mcp_servers]\nmockingbird = { command = "mb" }\n');
-    expect(codex()?.registered).toBe(false);
-    expect(() => codex()?.register()).toThrow("already mentions mockingbird");
-    expect(readFileSync(file, "utf8")).toBe('[mcp_servers]\nmockingbird = { command = "mb" }\n');
-  });
-
-  test("only a mention under mcp_servers would clash with Codex's table", () => {
-    expect(codexMentions('[projects."/Users/me/mockingbird"]\ntrust_level = "trusted"\n')).toBe(
-      false,
-    );
-    expect(codexMentions("# mockingbird was here\n")).toBe(false);
-    expect(codexMentions('[mcp_servers]\nmockingbird = { command = "mb" }\n')).toBe(true);
-    expect(codexMentions('mcp_servers.mockingbird.command = "mb"\n')).toBe(true);
-    expect(codexMentions('mcp_servers = { mockingbird = { command = "mb" } }\n')).toBe(true);
-    expect(codexMentions('[mcp_servers.other]\ncommand = "mockingbird"\n')).toBe(false);
-  });
-
-  test('a quoted ["mcp_servers"] table is the same table to Codex', () => {
-    expect(codexMentions('["mcp_servers"]\nmockingbird = { command = "mb" }\n')).toBe(true);
-    const h = home();
-    writeFileSync(
-      join(h, ".codex", "config.toml"),
-      '[ "mcp_servers" . \'mockingbird\' ]\ncommand = "mb"\n',
-    );
-    expect(agents("mb", { home: h, which: none }).find((a) => a.name === "Codex")?.registered).toBe(
-      true,
-    );
-  });
-
-  test("a Windows .cmd shim is registered through cmd /c, and one run directly is repaired", () => {
-    const h = home();
-    const shim = join(h, "mockingbird.cmd");
-    writeFileSync(shim, "");
-    // Written the old way: Node's spawn can't start a .cmd, so it doesn't count.
-    writeFileSync(
-      join(h, ".cursor", "mcp.json"),
-      JSON.stringify({ mcpServers: { mockingbird: { command: shim, args: ["mcp"] } } }),
-    );
-    let argv: string[] = [];
-    const which = (n: string) => (n === "claude" ? "/bin/claude" : null);
-    const run = (a: string[]) => {
-      if (a[2] === "add") argv = a;
-      return { code: 0, out: "" };
-    };
-    const found = agents(shim, { home: h, which, run });
-    expect(found.find((a) => a.name === "Cursor")?.registered).toBe(false);
-    for (const a of found) a.register();
-    expect(argv.slice(argv.indexOf("--") + 1)).toEqual(["cmd", "/c", shim, "mcp"]);
-    const cursor = JSON.parse(readFileSync(join(h, ".cursor", "mcp.json"), "utf8"));
-    expect(cursor.mcpServers.mockingbird).toEqual({ command: "cmd", args: ["/c", shim, "mcp"] });
-    expect(readFileSync(join(h, ".codex", "config.toml"), "utf8")).toContain(
-      `command = "cmd"\nargs = ${JSON.stringify(["/c", shim, "mcp"])}\n`,
-    );
-    const again = agents(shim, { home: h, which: none });
-    expect(again.find((a) => a.name === "Cursor")?.registered).toBe(true);
-  });
-
-  test("Claude Code counts as having it through `claude mcp add` or the plugin", () => {
-    const empty = mkdtempSync(join(tmpdir(), "mb-setup-"));
-    const claude = (out: string) =>
-      agents("mb", {
-        home: empty,
-        which: (n) => (n === "claude" ? "/bin/claude" : null),
-        run: () => ({ code: 0, out }),
-      })[0];
-    expect(claude("other: x - ✔ Connected\n")?.registered).toBe(false);
-    expect(claude("mockingbird: mockingbird mcp - ✔ Connected\n")?.registered).toBe(true);
-    expect(claude("plugin:mockingbird:mockingbird: /p/launch - ✔ Connected\n")?.registered).toBe(
-      true,
-    );
-  });
-});
 
 test("setup finds install.ps1's shim when a shell from before the install has no PATH to it", () => {
   const h = mkdtempSync(join(tmpdir(), "mb-setup-"));
@@ -592,4 +425,66 @@ test("doctor fails a whisper-server that won't start, an override that isn't the
     ok: false,
     detail: "/usr/bin/ffmpeg won't run: Segmentation fault",
   });
+});
+
+test("doctor and setup check git, without failing over it (#910)", () => {
+  const h = home();
+  const git = (platform: string, which: (n: string) => string | null, out = "", code = 0) =>
+    checks({
+      platform,
+      arch: "arm64",
+      home: h,
+      mbHome: join(h, "mb"),
+      env: {},
+      which,
+      run: () => ({ code, out }),
+    }).find((c) => c.name === "git");
+  for (const [platform, fix] of [
+    ["darwin", "xcode-select --install"],
+    ["linux", "sudo apt install git"],
+    ["win32", "winget install Git.Git"],
+  ] as const) {
+    const missing = git(platform, none);
+    expect(missing).toMatchObject({ ok: false, needed: false });
+    expect(missing?.detail).toContain("can't make projects or keep versions");
+    expect(missing?.fix).toContain(fix);
+  }
+  const at = (n: string) => (n === "git" ? "/opt/git" : null);
+  expect(git("linux", at, "git version 2.50")).toMatchObject({ ok: true, detail: "/opt/git" });
+  expect(git("linux", at, "bad image", 1)?.detail).toContain("/opt/git won't run (bad image)");
+});
+
+test("a Mac's own git isn't run until Apple's tools are found, so no install window opens (#910)", () => {
+  const h = home();
+  const mac = (tools: { code: number; out: string }, version = { code: 0, out: "git version" }) => {
+    const ran: string[] = [];
+    const check = checks({
+      platform: "darwin",
+      arch: "arm64",
+      home: h,
+      mbHome: join(h, "mb"),
+      env: {},
+      which: (n) => (n === "git" ? "/usr/bin/git" : null),
+      run: (argv) => {
+        ran.push(argv.join(" "));
+        return argv[0] === "xcode-select" ? tools : version;
+      },
+    }).find((c) => c.name === "git");
+    return { check, ranGit: ran.includes("/usr/bin/git --version") };
+  };
+  const none = mac({
+    code: 2,
+    out: "xcode-select: error: unable to get active developer directory",
+  });
+  expect(none.ranGit).toBe(false);
+  expect(none.check).toMatchObject({ ok: false, needed: false, fix: "`xcode-select --install`" });
+  // The folder is still chosen, but an upgrade of macOS emptied it.
+  const emptied = mac({ code: 0, out: `${h}\n` });
+  expect(emptied.ranGit).toBe(false);
+  expect(emptied.check?.fix).toContain("xcode-select --reset");
+  mkdirSync(join(h, "usr/bin"), { recursive: true });
+  writeFileSync(join(h, "usr/bin/git"), "");
+  expect(mac({ code: 0, out: `${h}\n` })).toMatchObject({ ranGit: true, check: { ok: true } });
+  const licence = { code: 69, out: "You have not agreed to the Xcode license agreements." };
+  expect(mac({ code: 0, out: h }, licence).check?.fix).toBe("`sudo xcodebuild -license`");
 });

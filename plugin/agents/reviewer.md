@@ -81,10 +81,11 @@ does not make a landscape demo a vertical social short.
    - Slides, screen recordings and white product backgrounds are white on
      purpose: skip saturation and clipping for those shots.
 
-   Report the numbers. The fix is in **color-grade**: a clip's `grade`
-   (`color_match` to fit it again, or to bring a clip to its neighbour or
-   to a reference; then one setting by hand, such as `temperature` 10 on
-   clip 2). A look or more saturation over a wrong grade moves the right shots too.
+   Report the numbers and the clips. The fix is in **color-grade**:
+   `color_grade` on those clips again with what you see in them (`light`,
+   `white`, `relight`), `color_match` to bring one to its neighbour or to a
+   reference, or one setting by hand, such as `exposure` 0.3 on clip 2. A
+   look or more saturation over a wrong grade moves the right shots too.
 6. **Ending.** The last still: a finished sentence, not cut mid-word or on a
    frozen face.
 7. **Look.** For a render of an `edit` project with titles or graphics, read

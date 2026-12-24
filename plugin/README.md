@@ -39,14 +39,8 @@ Both come out at −14 LUFS, the loudness the platforms play at.
 
 You need mockingbird installed on macOS, Linux or Windows. Its installers
 are in [mockingbird's README](https://github.com/NirjharBhattacharjee/mockingbird#-install):
-`install.sh` for macOS and Linux, `install.ps1` for Windows. On an Apple
-silicon Mac, Homebrew works too:
-
-```sh
-brew install nirjharbhattacharjee/mockingbird/mockingbird
-mockingbird models pull         # the speech model, once
-mockingbird models pull chrome  # the Chrome that motion and captions draw in
-```
+`install.sh` for macOS and Linux, `install.ps1` for Windows. An Apple silicon
+Mac can use Homebrew instead.
 
 Then in Claude Code:
 
@@ -93,7 +87,7 @@ so Claude doesn't see every tool twice.
 | `motion-graphics` | Animation as code for mockingbird's `motion` tool: a design kit, templates for shorts and explainers, and sound effects, set from a frame-by-frame study of twenty professional edits |
 | `look` | A look made for each video: read the transcript, settle the mood, write a style for this video using the 86 explainer styles as references, show it as a look board, and edit only once the user approves |
 | `music` | Background music written as code: five generators, an energy curve drawn from the edit, mixed and ducked under the speech |
-| `color-grade` | Grading each scene from its own picture, as a film's colourist would: fix the camera's fault, fit a film grade with `color_match`, match the shots, check with `scopes` and full-size stills |
+| `color-grade` | Grading a whole project in one call, `color_grade`, each scene from its own picture as a film's colourist would; then judging it before and after, saying what only an eye can (a lamp or a wrong white balance, shade or dark skin), and matching a reference |
 | `style-match` | Measure a video that worked and match its pace and colour |
 | `reviewer` agent | Checks every render: size, loudness, black frames, colour, opening, captions, framing |
 

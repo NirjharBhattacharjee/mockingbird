@@ -69,6 +69,24 @@ test("a grade by hand keeps the mask the agent put on it (#558)", async () => {
   expect(load(file).project.clips[0]?.effects).toEqual([{ name: "grade", exposure: 0.5, mask }]);
 });
 
+test("a grade by hand leaves a window over it as it is, and in its place (#__WINDOW__)", async () => {
+  const mask = { shape: "ellipse", x: -0.1, y: 0.1, w: 0.5, h: 1.2, feather: 0.1 };
+  const window = { name: "grade", gammaM: 1.3, saturation: 1.1, mask };
+  const effects = [{ name: "grade", exposure: 0.2 }, window, { name: "blur" }];
+  const { hand, file, video } = await setup({
+    first: [FIRST[0], { op: "set", id: "c1", effects }],
+  });
+  expect((await video()).timelines[0]?.clips[0]?.grade).toMatchObject({ exposure: 0.2, gammaM: 1 });
+  expect((await hand([{ op: "grade", id: "c1", grade: { exposure: 0.5 } }])).status).toBe(200);
+  expect(load(file).project.clips[0]?.effects).toEqual([
+    { name: "grade", exposure: 0.5 },
+    window,
+    { name: "blur" },
+  ]);
+  expect((await hand([{ op: "grade", id: "c1", grade: null }])).status).toBe(200);
+  expect(load(file).project.clips[0]?.effects).toEqual([{ name: "blur" }]);
+});
+
 test("a grade that isn't one, or on no clip, changes nothing", async () => {
   const { hand, file } = await setup({ first: FIRST });
   const before = readFileSync(file, "utf8");

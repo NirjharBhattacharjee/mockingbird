@@ -4,9 +4,12 @@
  * `evals/grade-checks.ts` scores each picture.
  *
  * It judges itself first. The film's own colourist has to pass, and bad
- * grades have to fail, a look laid on with no correction above all. It exits
- * with 1 when the colourist or the film grade scores low, or a bad one
- * scores high.
+ * grades have to fail, a look laid on with no correction above all. The film
+ * grade is only held to a floor: the checks are one film's taste, and blind
+ * judges put `natural` above that film's own colourist (docs/COLOUR_BENCH.md).
+ * The floor is there for the change that breaks it, such as the one that left
+ * dim pictures' blacks milky and took it to 43%. It exits with 1 when any of
+ * these fails.
  *
  * The shots are the half the film grade's tone lines were not fitted on,
  * less the ones that are mostly neon effects: one ungraded frame each, in
@@ -15,7 +18,7 @@
  * fetched once into `MOCKINGBIRD_BENCH_COLOUR` (default
  * `~/.cache/mockingbird-bench/colour`).
  *
- * `bun run bench:grade film auto-balance` runs those methods and nothing else;
+ * `bun run bench:grade "film natural" "film warm"` runs those methods and nothing else;
  * `--why` lists every check they fail.
  */
 // bench/ isn't a workspace, so the packages are imported by path.
@@ -24,10 +27,15 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { apart, gradeChecks, passes, recovered } from "../evals/grade-checks.ts";
 import { gradePixel, parseCube } from "../packages/grade/src/bake.ts";
-import { balance } from "../packages/grade/src/balance.ts";
 import { displayToOklab, luma, toLch } from "../packages/grade/src/colour.ts";
-import { filmGrade, type Mood } from "../packages/grade/src/film.ts";
-import { GRADE_DEFAULTS, type Grade } from "../packages/grade/src/index.ts";
+import {
+  cameraGrade,
+  FILM_MOODS,
+  type FilmLight,
+  filmGrade,
+  type Mood,
+} from "../packages/grade/src/film.ts";
+import { type Face, GRADE_DEFAULTS, type Grade } from "../packages/grade/src/index.ts";
 import type { V3 } from "../packages/grade/src/inputs.ts";
 import SHOTS from "./grade-shots.json";
 
@@ -39,7 +47,13 @@ const [W, H] = [240, 100];
 const EVERY = 5;
 
 type Shot = { exr: string; frame: number; faces?: [number, number, number, number][] };
-type Pair = { id: string; light: Float32Array; film: V3[]; face: (i: number) => number };
+type Pair = {
+  id: string;
+  light: Float32Array;
+  film: V3[];
+  face: (i: number) => number;
+  faces: Face[];
+};
 
 // ── The footage ──
 async function fetched(url: string, file: string): Promise<string> {
@@ -92,7 +106,10 @@ async function pair(id: string, s: Shot): Promise<Pair> {
     const box = (s.faces ?? []).findIndex(([l, t, r, b]) => x >= l && x < r && y >= t && y < b);
     return skin ? box + 1 : 0;
   });
-  return { id, light, film, face: (i) => face[i] ?? 0 };
+  const faces = (s.faces ?? []).map(([l, t, r, b]) => ({
+    ...{ frame: 0, x: l / W, y: t / H, w: (r - l) / W, h: (b - t) / H },
+  }));
+  return { id, light, film, face: (i) => face[i] ?? 0, faces };
 }
 
 const px = (a: ArrayLike<number>, i: number) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]] as V3;
@@ -121,18 +138,33 @@ const through = (rgb: V3[], g: Partial<Grade>) => {
   const all = { ...GRADE_DEFAULTS, ...g };
   return rgb.map((c) => gradePixel(c, all, looks.get(all.look)));
 };
-const film = (mood: Mood) => (rgb: V3[]) =>
-  through(rgb, filmGrade(samples(rgb), undefined, mood).grade);
-const balanced = (rgb: V3[]) => through(rgb, balance(samples(rgb)).settings);
+// The checks look at every fifth pixel, but the grade sees the whole picture and its faces, as it does in the engine.
+const film =
+  (mood: Mood | "off", light?: FilmLight): Method["grade"] =>
+  (rgb, _, p, whole = camera(p.light)) => {
+    const s = { ...samples(whole), faces: p.faces };
+    const { grade } =
+      mood === "off"
+        ? cameraGrade(s, undefined, 1, light)
+        : filmGrade(s, undefined, mood, 1, light);
+    return through(rgb, grade);
+  };
 
-type Method = { is: "good" | "bad" | "shown"; grade: (rgb: V3[], film: V3[]) => V3[] };
+type Method = {
+  is: "good" | "held" | "bad" | "shown";
+  /** `rgb` is every fifth pixel of the shot, `film` the same of the finished film, `whole` all of the shot. */
+  grade: (rgb: V3[], film: V3[], p: Pair, whole?: V3[]) => V3[];
+};
 const METHODS: Record<string, Method> = {
   colourist: { is: "good", grade: (_, end) => end },
-  film: { is: "good", grade: film("natural") },
-  "film, moody": { is: "shown", grade: film("moody") },
-  "film, crisp": { is: "shown", grade: film("crisp") },
+  ...Object.fromEntries(
+    FILM_MOODS.map((mood): [string, Method] => [
+      `film ${mood}`,
+      { is: mood === "natural" ? "held" : "shown", grade: film(mood) },
+    ]),
+  ),
+  "film off": { is: "shown", grade: film("off") },
   "nothing done": { is: "bad", grade: (rgb) => rgb },
-  "auto-balance": { is: "bad", grade: balanced },
   ...Object.fromEntries(
     [...looks.keys()].map((look): [string, Method] => [
       `look ${look}`,
@@ -193,7 +225,7 @@ for (const [name, m] of Object.entries(METHODS)) {
   const fails = new Map<string, number>();
   for (const p of pairs) {
     const [before, end] = [thin(camera(p.light)), thin(p.film)];
-    const after = m.grade(before, end);
+    const after = m.grade(before, end, p);
     const checks = gradeChecks(before, after, (i) => p.face(i * EVERY));
     const [c, g] = [passes(checks, "correct"), passes(checks, "good")];
     correct += +c;
@@ -212,30 +244,40 @@ for (const [name, m] of Object.entries(METHODS)) {
   );
   if (m.is === "good" && Math.min(correct, good) / n < 0.85)
     wrong.push(`${name} should pass, and only ${pct(both / n)} of its shots do`);
+  if (m.is === "held" && both / n < 0.55)
+    wrong.push(`${name} fell to ${pct(both / n)}, under the 55% it's held to`);
   if (m.is === "bad" && both / n > 0.25)
     wrong.push(`${name} should fail, and ${pct(both / n)} of its shots pass`);
 }
 
 if (!names.length) {
-  const by = { film: film("natural"), "auto-balance": balanced };
+  const by: Record<string, Method["grade"]> = {
+    "as it reads": film("natural"),
+    'light "white"': film("natural", "white"),
+  };
   console.log("\nHow much of a camera fault each takes out, on a quarter of the shots:\n");
   console.log(`| Fault | ${Object.keys(by).join(" | ")} |\n|---|${"---|".repeat(2)}`);
-  const some = pairs
-    .filter((_, i) => i % 4 === 1)
-    .map((p) => ({ ...p, clean: thin(camera(p.light)) }));
-  // The clean shot's grade is the same for every fault.
-  const once = (grade: (rgb: V3[]) => V3[]) => {
-    const kept = new Map(some.map((p) => [p.clean, grade(p.clean)]));
-    return (rgb: V3[]) => kept.get(rgb) ?? grade(rgb);
-  };
-  const methods = Object.values(by).map(once);
+  const some = pairs.filter((_, i) => i % 4 === 1);
+  const methods = Object.values(by).map((grade) => ({
+    grade,
+    // The clean shot's grade is the same for every fault.
+    clean: some.map((p) => grade(thin(camera(p.light)), [], p, camera(p.light))),
+  }));
   for (const [fault, bad] of Object.entries(FAULTS)) {
-    const mean = methods.map((grade) => {
-      const each = some.map((p) => recovered(p.clean, thin(camera(p.light, bad)), grade));
+    const mean = methods.map(({ grade, clean }) => {
+      const each = some.map((p, i) => {
+        const [whole, was] = [camera(p.light, bad), thin(camera(p.light))];
+        return recovered(was, thin(whole), (rgb) =>
+          rgb === was ? (clean[i] as V3[]) : grade(rgb, [], p, whole),
+        );
+      });
       return pct(each.reduce((a, b) => a + b) / each.length);
     });
     console.log(`| ${fault} | ${mean.join(" | ")} |`);
   }
+  console.log(
+    "\nThis is how much nearer the whole picture comes, and a grade's contrast and colour make what's left of a fault count for more. So light \"white\" reads far lower here than the 61 to 95% of a cast it takes off a grey surface, on 40 videos (plugin/skills/color-grade/SKILL.md).",
+  );
 }
 for (const w of wrong) console.error(`\nFAILED: ${w}.`);
 process.exit(wrong.length ? 1 : 0);

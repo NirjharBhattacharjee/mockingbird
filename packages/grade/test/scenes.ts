@@ -3,13 +3,9 @@
  * `eval_scenes.py` (MIT): a pristine frame (a neutral wall at the target
  * median, a grey step wedge, five skin tones, four saturated props), the
  * same frame with a defect applied, and the frame as a log camera would
- * record it. Auto-balance's tests and `bun run bench:colour` (#578) score
- * how much of each defect a grade removes.
+ * record it.
  */
-import { gradePixel } from "../src/bake.ts";
-import { type BalanceResult, balance } from "../src/balance.ts";
-import { deltaE2000, displayToLab } from "../src/colour.ts";
-import { GRADE_DEFAULTS, type GradeInput, type Samples } from "../src/index.ts";
+import type { GradeInput, Samples } from "../src/index.ts";
 import { DECODE } from "../src/inputs.ts";
 import { random } from "../src/stats.ts";
 
@@ -140,47 +136,4 @@ export function encodeLog(input: Exclude<GradeInput, "rec709">, v: number): numb
 export function asLog(s: Samples, input: Exclude<GradeInput, "rec709">, stops = 0): Samples {
   const k = 2 ** (stops / 2.4);
   return { ...s, rgb: s.rgb.map((v) => encodeLog(input, v * k)) };
-}
-
-/** How auto-balance did on one scene: the error before and after, and the mean ΔE2000 to the clean scene. */
-export type SceneScore = {
-  name: string;
-  result: BalanceResult;
-  /** The share of the error removed, `(before − after) / before`. */
-  removed: number;
-  de00Before: number;
-  de00After: number;
-};
-
-/** Mean ΔE2000 between two frames, pixel by pixel. */
-function meanDe(a: ArrayLike<number>, b: ArrayLike<number>): number {
-  let sum = 0;
-  for (let i = 0; i < a.length; i += 3) {
-    const at = (v: ArrayLike<number>) => [v[i], v[i + 1], v[i + 2]] as V3;
-    sum += deltaE2000(displayToLab(at(a)), displayToLab(at(b)));
-  }
-  return sum / (a.length / 3);
-}
-
-/**
- * Each of `CASES` balanced with no reference and scored: what `bun run
- * bench:colour` prints and `balance.test.ts` puts a floor on.
- */
-export function scoreScenes(): SceneScore[] {
-  const clean = pristine();
-  return Object.entries(CASES).map(([name, defect]) => {
-    const bad = degrade(clean, defect);
-    const r = balance(bad);
-    const g = { ...GRADE_DEFAULTS, ...r.settings };
-    const fixed = new Float32Array(bad.rgb.length);
-    for (let i = 0; i < fixed.length; i += 3)
-      fixed.set(gradePixel([bad.rgb[i], bad.rgb[i + 1], bad.rgb[i + 2]] as V3, g), i);
-    return {
-      name,
-      result: r,
-      removed: (r.before.total - r.after.total) / r.before.total,
-      de00Before: meanDe(bad.rgb, clean.rgb),
-      de00After: meanDe(fixed, clean.rgb),
-    };
-  });
 }

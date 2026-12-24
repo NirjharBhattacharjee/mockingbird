@@ -37,7 +37,7 @@ test("scopes gives measurements with units, and a talking head's targets only wh
       "crushed blacks 3.0%, clipped whites 0.0% of pixels",
       "saturation (0-1): mean 0.12",
       "skin: 20.0% of the picture, its hue 3.2° toward red of the skin-tone line",
-      "footage: Rec.709, not log: highlights stop at 0.600, dull colour, purity 0.300",
+      "footage: Rec.709, not log (all it has of log's signs: highlights stop at 0.600, dull colour, purity 0.300)",
     ].join("\n"),
   );
   const aimed = report(night, "night.mp4", true);

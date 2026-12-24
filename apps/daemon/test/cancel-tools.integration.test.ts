@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { cancellable } from "@mockingbird/motion/children";
@@ -228,9 +236,21 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION || process.platform === "wi
         const shot = { path: video, to: 5 };
         await check("color_match", { clip: shot, reference: shot }, hung(/ffmpeg/));
       }, 30_000);
-      test("color_match balancing", async () => {
+      test("color_grade", async () => {
         slow("");
-        await check("color_match", { clip: { path: video, to: 5 } }, hung(/ffmpeg/));
+        await check("color_grade", { clip: { path: video, to: 5 } }, hung(/ffmpeg/));
+        const project = join(dir, "grade.json");
+        const clip = { id: "c1", path: video, from: 0, to: 5 };
+        const text = JSON.stringify({
+          version: 1,
+          clips: [clip],
+          texts: [],
+          inserts: [],
+          audio: [],
+        });
+        writeFileSync(project, text);
+        await check("color_grade", { project }, hung(/ffmpeg/));
+        expect(readFileSync(project, "utf8")).toBe(text);
       }, 30_000);
       test("color_lut import", async () => {
         slow("-frames:v");

@@ -1,6 +1,6 @@
 // The input schemas of the colour tools, kept out of tools.ts for its size.
 import { MATCH_MODES, MATCH_RANGES } from "@mockingbird/grade";
-import { FILM_MOODS } from "@mockingbird/grade/film";
+import { FILM_LIGHTS, FILM_MOODS } from "@mockingbird/grade/film";
 
 const path = { type: "string", description: "Absolute path to the file" };
 const from = { type: "number", description: "Start, in seconds of the file" };
@@ -19,23 +19,74 @@ const range = (k: keyof typeof MATCH_RANGES, what: string) => ({
 });
 
 export const INPUT = {
+  color_grade: {
+    type: "object",
+    properties: {
+      project: {
+        type: "string",
+        description: "A project file: its clips are graded and saved. Or give `clip`",
+      },
+      clips: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Only these clips and inserts, by id, whatever grade they have (default: all the footage that has no look of its own)",
+      },
+      film: {
+        type: "string",
+        enum: [...FILM_MOODS, "all", "off"],
+        description:
+          "Default: the film a clip was graded for before, or `natural`. `natural`: real light, soft highlights, deep but open shadows. `warm`: golden skin, teal shade. `moody`: low key, thin cold colour. `crisp`: bright, clean and neutral, deep black. `all`: a sheet of the four on each scene, nothing saved. `off`: only the camera's faults, white balance and a dark exposure",
+      },
+      light: {
+        type: "string",
+        enum: [...FILM_LIGHTS],
+        description:
+          "What the light's colour is, which only somebody who sees the picture can say. Default: what was last said of the clip, here or with `white`, or `auto`. `auto`: takes out a little, a fifth of it at most. `white`: the camera was set wrong, so most of it goes. `keep`: a lamp, a sunset, a neon sign, so none does",
+      },
+      white: {
+        type: "object",
+        description:
+          "Better than `light` when there's something white or grey in the picture (paper, a shirt, a road): where it is. The light is read off it and all of it taken out, for the clips in `clips`",
+        properties: {
+          x: { type: "number", description: "0 to 1 across the clip's picture in the sheet" },
+          y: { type: "number", description: "0 to 1 down it" },
+          clip: { type: "string", description: "The clip it's in (default the first of `clips`)" },
+          at: { type: "number", description: "Seconds of its source (default the sheet's moment)" },
+        },
+        required: ["x", "y"],
+      },
+      strength: {
+        type: "number",
+        minimum: 0,
+        maximum: 1,
+        description:
+          "0 to 1 (default: what the clip was graded at before, or 1): how much of the grade",
+      },
+      relight: {
+        type: "number",
+        minimum: 0,
+        maximum: 2.5,
+        description:
+          "For people in shade against something bright, which only somebody who sees the picture can tell from dark skin in good light: stops of light on them, 1 to 1.5 as a rule, through a soft window that follows their faces. For the clips in `clips`. On its own it leaves their grade as it is. 0 takes the window off",
+      },
+      clip: source("A file's stretch, graded without a project: the reply has its `effect`"),
+      base: {
+        type: "object",
+        description:
+          "With `clip`: its `grade` now (no `name`), whose input, exposure, temperature, tint and finishing are kept",
+      },
+    },
+  },
   color_match: {
     type: "object",
     properties: {
-      reference: source(
-        "The look to match: a video (its shots are read) or a still. Leave it out for a film grade of the clip's own",
-      ),
+      reference: source("The look to match: a video (its shots are read) or a still"),
       clip: source("The footage to give that look: a video stretch or a still"),
       base: {
         type: "object",
         description:
           "The clip's `grade` now (its settings, no `name`). Its input, exposure, temperature, tint and finishing are kept. Default: the identity",
-      },
-      film: {
-        type: "string",
-        enum: [...FILM_MOODS, "off"],
-        description:
-          "Without a `reference`: `natural` (default), `moody`, `crisp`, or `off` to only balance",
       },
       mode: {
         type: "string",
@@ -54,7 +105,7 @@ export const INPUT = {
       ),
       smoothness: range("smoothness", "0 follows the samples, 1 is stiff"),
     },
-    required: ["clip"],
+    required: ["reference", "clip"],
   },
   color_lut: {
     type: "object",
