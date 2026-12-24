@@ -244,10 +244,11 @@ Windows:
 It adds the MCP server to each agent's config (Claude Code with `claude mcp
 add`; Cursor, Gemini CLI, VS Code and Codex in their config files, which it
 edits rather than replaces). An entry whose program has gone is repaired
-where it is, and the rest of the file stays as it was. If `setup` says it
-left a file alone, it names the file and what the entry should run: show
-that to the person. Entries from the Claude Code plugin are never changed.
-VS Code's settings are looked for in `~/Library/Application Support`,
+where it is, and the rest of the file stays as it was. One with arguments of
+the person's own is left alone, and one reached by URL counts as working. If
+`setup` says it left a file alone, it names the file and what the entry
+should run: show that to the person. Entries from the Claude Code plugin are
+never changed. VS Code's settings are looked for in `~/Library/Application Support`,
 `~/.config` and `~/AppData/Roaming`, whichever has `Code/User`.
 If you're not in that list, the server is the
 `mockingbird` command with the argument `mcp`, over stdio, and
