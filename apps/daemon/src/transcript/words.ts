@@ -149,7 +149,7 @@ export function heardFile(
 const filling = new Map<string, Promise<unknown>>();
 
 /** `fn` once no other call in this process is filling `file`. */
-async function serially<T>(file: string, fn: () => Promise<T>): Promise<T> {
+export async function serially<T>(file: string, fn: () => Promise<T>): Promise<T> {
   const run = (filling.get(file) ?? Promise.resolve()).catch(() => {}).then(fn);
   filling.set(file, run);
   try {

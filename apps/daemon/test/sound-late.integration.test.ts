@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onClock } from "@mockingbird/audio";
+import { cancellable } from "@mockingbird/motion/children";
 import { audioStats } from "../src/inspect/audio-stats.ts";
 import { findPauses } from "../src/inspect/pauses.ts";
 import { render } from "../src/render/cut.ts";
+import { onTime } from "../src/render/mix.ts";
 import { BEEPS, beeps, FLASHES, ffmpeg, near, X264 } from "./beeps.ts";
 
 /** Music whose sound starts after its picture (#1117), and ranges with no sound in them (#1122). */
@@ -180,6 +182,42 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("late sound and gaps (inte
       near(name, [onset / 48000, samples.length / 48000], [back, 6], 0.005);
     }
   });
+
+  test("the filled copy of a loop is made once, and a cancel leaves none half made", async () => {
+    const music = { path: at("long.mkv"), at: 0, volume: 1, loop: true, duck: false };
+    const long = ["-f", "lavfi", "-i", "sine=r=48000:d=1200", "-ac", "2", "-c:a", "pcm_s16le"];
+    ffmpeg(...long, "-af", "aselect='not(between(t,3,5))'", music.path);
+    const folder = at("home/cache/music");
+    rmSync(folder, { recursive: true, force: true });
+    const spawned = spyOn(Bun, "spawn");
+    const fills = () => spawned.mock.calls.filter(([cmd]) => String(cmd).includes("pcm_f32le"));
+    const begun = async (n: number) => {
+      while (fills().length < n) await Bun.sleep(1);
+    };
+    try {
+      const alone = new AbortController();
+      const stopped = cancellable(alone.signal, () => onTime([music]));
+      await begun(1);
+      alone.abort();
+      await expect(stopped).rejects.toThrow();
+      expect(readdirSync(folder)).toEqual([]);
+
+      // One of three asking at once is stopped: the others still get it, from one more try.
+      const one = new AbortController();
+      const first = cancellable(one.signal, () => onTime([music]));
+      const others = [onTime([music]), onTime([music])];
+      await begun(2);
+      one.abort();
+      await expect(first).rejects.toThrow();
+      const [a, b] = (await Promise.all(others)).map((sounds) => sounds[0]?.path);
+      expect(a).toBe(b as string);
+      expect(readdirSync(folder).map((name) => join(folder, name))).toEqual([a as string]);
+      await onTime([music]);
+      expect(fills().length).toBe(3);
+    } finally {
+      spawned.mockRestore();
+    }
+  }, 60_000);
 
   test.each([
     [50, 450],
