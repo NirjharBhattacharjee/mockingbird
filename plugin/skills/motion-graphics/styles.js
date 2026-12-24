@@ -4074,15 +4074,119 @@ var cosmic_default = {
   make: make12
 };
 
-// plugin/skills/motion-graphics/styles/cross-stitch.ts
-var FLOSS = {
-  ink: "#2E3A6E",
-  accent: "#E6A43A",
-  good: "#3E9A8E",
-  bad: "#C8323A",
-  muted: "#8C8A96"
+// plugin/skills/motion-graphics/styles/letters/font.ts
+function pieces(s, table) {
+  const out = [];
+  for (const ch of graphemes(s.toUpperCase())) {
+    const glyph = table[ch] ?? table[ch.normalize("NFD")[0]];
+    const last = glyph || !ch.trim() ? -1 : out.findLastIndex((r) => r.text.trim());
+    if (last >= 0 && !out[last]?.glyph) {
+      const text = out.splice(last).map((r) => r.text);
+      out.push({ text: text.join("") + ch });
+    } else
+      out.push({ text: ch, glyph });
+  }
+  return out;
+}
+function inked(s, px, weight) {
+  const g = globalThis;
+  g.__inked ??= new Map;
+  const key = `${weight} ${px} ${s}`;
+  const had = g.__inked.get(key);
+  if (had)
+    return had;
+  const font = `${weight} ${px}px "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Color Emoji", sans-serif`;
+  const probe = new OffscreenCanvas(1, 1).getContext("2d");
+  probe.font = font;
+  const w = Math.ceil(probe.measureText(s).width);
+  const wide = w + 2 * px;
+  const c = new OffscreenCanvas(wide, 3 * px).getContext("2d", { willReadFrequently: true });
+  c.font = font;
+  c.fillText(s, px, 2 * px);
+  const { data } = c.getImageData(0, 0, wide, 3 * px);
+  const cells = [];
+  for (let i = 0;i < wide * 3 * px; i++)
+    if (data[i * 4 + 3] > 110)
+      cells.push([i % wide - px, Math.floor(i / wide) - 2 * px]);
+  if (g.document?.fonts.status !== "loading")
+    g.__inked.set(key, { cells, w });
+  return { cells, w };
+}
+var cellId = (x, y) => y * 1e5 + x;
+var NEXT = [
+  [0, 1],
+  [0, -1],
+  [-1, 0],
+  [-1, 1],
+  [-1, -1],
+  [1, 1],
+  [1, -1],
+  [1, 0]
+];
+function wander(from, cells, seen) {
+  const line = [from];
+  const back = [from];
+  seen.add(cellId(...from));
+  while (back.length) {
+    const [x, y] = back.at(-1);
+    const step = NEXT.find(([i, j]) => {
+      const id = cellId(x + i, y + j);
+      return cells.has(id) && !seen.has(id);
+    });
+    if (step) {
+      const to = [x + step[0], y + step[1]];
+      seen.add(cellId(...to));
+      back.push(to);
+      line.push(to);
+    } else {
+      back.pop();
+      if (back.length)
+        line.push(back.at(-1));
+    }
+  }
+  return line;
+}
+var foot = (part) => {
+  const low = part.filter((c) => c[1] >= -2);
+  return (low.length ? low : part).reduce((a, c) => (low.length ? c[0] < a[0] || c[0] === a[0] && c[1] > a[1] : c[1] > a[1]) ? c : a);
 };
-var AIDA = "#EAE1CC";
+function unbroken(cells) {
+  const had = drawn.get(cells);
+  if (had)
+    return had;
+  const all = new Map(cells.map((c) => [cellId(...c), c]));
+  const seen = new Set;
+  const parts = cells.map((c) => seen.has(cellId(...c)) ? [] : wander(c, all, seen)).filter((p) => p.length).map((p) => ({ p, x0: Math.min(...p.map((c) => c[0])), x1: Math.max(...p.map((c) => c[0])) })).sort((a, b) => a.x0 - b.x0);
+  const words = [];
+  for (const part of parts) {
+    const word = words.at(-1);
+    if (!word || part.x0 > word.x1) {
+      words.push(part);
+      continue;
+    }
+    let [near, a, b] = [Number.POSITIVE_INFINITY, part.p[0], word.p[0]];
+    for (const c of part.p)
+      for (const d of word.p) {
+        const far = Math.hypot(c[0] - d[0], c[1] - d[1]);
+        if (far < near)
+          [near, a, b] = [far, c, d];
+      }
+    const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+    for (let i = 1;i < n; i++) {
+      const c = [Math.round(lerp(a[0], b[0], i / n)), Math.round(lerp(a[1], b[1], i / n))];
+      all.set(cellId(...c), c);
+    }
+    word.p = [...word.p, ...part.p];
+    word.x1 = Math.max(word.x1, part.x1);
+  }
+  seen.clear();
+  const lines = words.map(({ p }) => wander(foot(p), all, seen));
+  drawn.set(cells, lines);
+  return lines;
+}
+var drawn = new WeakMap;
+
+// plugin/skills/motion-graphics/styles/letters/sampler.ts
 var GLYPHS = {
   A: "010101111101101",
   B: "110101110101110",
@@ -4129,9 +4233,45 @@ var GLYPHS = {
   ":": "000010000010000",
   "'": "010010000000000"
 };
+var LATIN = Object.keys(GLYPHS).filter((c) => /[A-Z]/.test(c));
+var USUAL = LATIN.map((c) => GLYPHS[c]).join("").replaceAll("0", "").length / LATIN.length;
+function textCells(s, k, C) {
+  const cells = [];
+  let cx = 0;
+  let work = 0;
+  for (const { text, glyph } of pieces(s, GLYPHS)) {
+    if (glyph) {
+      for (let r = 0;r < 5; r++)
+        for (let c = 0;c < 3; c++)
+          if (glyph[r * 3 + c] === "1")
+            for (let a = 0;a < k * k; a++, work++)
+              cells.push([cx + (c * k + Math.floor(a / k)) * C, (r * k + a % k) * C]);
+    } else if (text.trim()) {
+      const f = C / (k > 1 ? 2 : 3);
+      const word = inked(text, Math.round(8 * k * C / f), 500);
+      for (const [i, j] of word.cells)
+        cells.push([cx + i * f, 5 * k * C + j * f, f]);
+      work += len(text) * USUAL * k * k;
+      cx += Math.ceil(word.w * f / C - 3 * k) * C;
+    }
+    cx += 4 * k * C;
+  }
+  return { cells, work, w: cx - k * C, h: 5 * k * C };
+}
+
+// plugin/skills/motion-graphics/styles/cross-stitch.ts
+var FLOSS = {
+  ink: "#2E3A6E",
+  accent: "#E6A43A",
+  good: "#3E9A8E",
+  bad: "#C8323A",
+  muted: "#8C8A96"
+};
+var AIDA = "#EAE1CC";
 function make13(ctx, t, m) {
   const { W, H, u, X, Y } = frame(m);
   const C = Math.max(4, Math.round(9 * u));
+  const cell = C;
   const snap = (v) => Math.round(v / C) * C;
   let needle = null;
   let needleAt = -1;
@@ -4142,8 +4282,8 @@ function make13(ctx, t, m) {
   const hy = H / 2;
   const rx = W * 0.5;
   const ry = H * 0.62;
-  function cross(px, py, color) {
-    const i = 1.2 * u;
+  function cross(px, py, color, C) {
+    const i = 1.2 * u * C / cell;
     ctx.strokeStyle = color;
     ctx.lineWidth = C * 0.34;
     ctx.lineCap = "round";
@@ -4167,8 +4307,8 @@ function make13(ctx, t, m) {
     const p = progress(t, at, dur);
     const n = Math.ceil(order.length * p);
     for (let k = 0;k < n; k++) {
-      const [px, py] = order[k];
-      cross(px, py, color);
+      const [px, py, size = C] = order[k];
+      cross(px, py, color, size);
     }
     if (p < 1 && at >= needleAt) {
       const last = order[Math.max(0, n - 1)];
@@ -4207,31 +4347,14 @@ function make13(ctx, t, m) {
     }
     return { holes, done: p >= 1 };
   }
-  function textCells(s, x, y, k) {
-    const cells = [];
-    let cx = snap(x);
-    const cy = snap(y);
-    for (const ch of graphemes(s.toUpperCase())) {
-      const gl = GLYPHS[ch] ?? GLYPHS[ch[0]];
-      if (gl) {
-        for (let r = 0;r < 5; r++)
-          for (let c = 0;c < 3; c++)
-            if (gl[r * 3 + c] === "1")
-              for (let a = 0;a < k; a++)
-                for (let b = 0;b < k; b++)
-                  cells.push([cx + (c * k + a) * C, cy + (r * k + b) * C]);
-      }
-      cx += 4 * k * C;
-    }
-    return { cells, w: cx - snap(x) - k * C, h: 5 * k * C };
-  }
   function letters(s, x, y, size, tone, align, at, dur) {
     const k = Math.max(1, Math.round(size * u / (5 * C)));
-    const probe = textCells(s, 0, 0, k);
-    const left = align === "center" ? x - probe.w / 2 : align === "right" ? x - probe.w : x;
-    const { cells } = textCells(s, left, y - probe.h / 2, k);
-    stitch(cells, FLOSS[tone], at, dur ?? 0.02 * cells.length / k + 0.2);
-    return probe.w;
+    const { cells, work, w, h } = textCells(s, k, C);
+    const left = snap(leftOf(x, w, align));
+    const top = snap(y - h / 2);
+    const placed = cells.map(([i, j, size]) => [left + i, top + j, size]);
+    stitch(placed, FLOSS[tone], at, dur ?? 0.02 * work / k + 0.2);
+    return w;
   }
   function discCells(cx, cy, r) {
     const cells = [];
@@ -4281,13 +4404,8 @@ function make13(ctx, t, m) {
       const cells = discCells(X(x), Y(y), r * u);
       stitch(cells, FLOSS[tone], at, dur);
       if (t >= at + dur) {
-        const ring = Array.from({ length: 13 }, (_, i) => {
-          const a = i / 12 * Math.PI * 2;
-          return [
-            X(x) + C / 2 + Math.cos(a) * (r * u + C * 0.6),
-            Y(y) + C / 2 + Math.sin(a) * (r * u + C * 0.6)
-          ];
-        });
+        const [c, R] = [C / 2, r * u + C * 0.6];
+        const ring = ellipse(X(x) + c, Y(y) + c, R, R, 12, 0);
         backstitch(ring, "#5A3A2A", at + dur, 0.15, 0.16);
       }
     },
@@ -4339,13 +4457,11 @@ function make13(ctx, t, m) {
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
       const w = letters(value, X(x), Y(y), size, tone, "center", at, 0.12);
+      const low = /[^ -\u024F]/.test(sub ?? "") ? 2 * C : 0;
       if (sub)
-        letters(sub, X(x), Y(y) + size * 0.8 * u, size * 0.3, "good", "center", at + 0.3, 0.4);
+        letters(sub, X(x), Y(y) + size * 0.8 * u + low, size * 0.3, "good", "center", at + 0.3, 0.4);
       if (sub && t >= at + dur) {
-        const ring = Array.from({ length: 25 }, (_, i) => {
-          const a = i / 24 * Math.PI * 2;
-          return [X(x) + Math.cos(a) * (w / 2 + C * 3), Y(y) + Math.sin(a) * size * 0.75 * u];
-        });
+        const ring = ellipse(X(x), Y(y), w / 2 + C * 3, size * 0.75 * u, 24, 0);
         ctx.save();
         ctx.setLineDash([C * 1.2, C * 0.8]);
         backstitch(ring, FLOSS.bad, at + dur, 0.5, 0.2);
@@ -6018,11 +6134,17 @@ function make19(ctx, t, m) {
     const h = size * 0.75 * u;
     const k = h / 6;
     const adv = k * 5.4;
-    const text = graphemes(s.toUpperCase());
-    const w = text.length * adv - k * 1.4;
+    const f = 1.2 * u;
+    const text = pieces(s, GLYPH).map((r) => {
+      const font = !r.glyph && r.text.trim() ? inked(r.text, Math.round(h * 1.6 / f), 400) : null;
+      return { ...r, font };
+    });
+    const rows = text.flatMap((r) => r.font?.cells.map((c) => c[1] * f) ?? []);
+    const wide = (r) => r.font ? r.font.w * f + k * 1.4 - adv : 0;
+    const w = text.length * adv + text.reduce((sum, r) => sum + wide(r), 0) - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + k * 1.5;
+    const base = y0 + h + rows.reduce((a, b) => Math.max(a, b), 0) + k * 1.5;
     const pts = [[left, base]];
     const go = (p) => {
       const last = pts.at(-1);
@@ -6034,18 +6156,22 @@ function make19(ctx, t, m) {
         pts.push([p[0], base]);
       pts.push(p);
     };
-    for (const [i, ch] of text.entries()) {
-      const g0 = GLYPH[ch] ?? GLYPH[ch[0]];
-      const ox = left + i * adv;
-      if (!g0)
-        continue;
-      for (const [j, pair] of g0.split(" ").entries()) {
+    let extra = 0;
+    for (const [i, r] of text.entries()) {
+      const ox = left + i * adv + extra;
+      extra += wide(r);
+      for (const [j, pair] of (r.glyph?.split(" ") ?? []).entries()) {
         const p = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
         j ? pts.push(p) : go(p);
       }
+      for (const line of unbroken(r.font?.cells ?? []))
+        for (const [j, [cx, cy]] of line.entries()) {
+          const p = [ox + cx * f, y0 + h + cy * f];
+          j ? pts.push(p) : go(p);
+        }
     }
     go([left + w, base]);
-    return { pts, w, left, h, base };
+    return { pts, w, base, top: y0 + rows.reduce((a, b) => Math.min(a, h + b), 0) };
   }
   function write(s, x, y, o = {}) {
     const { at = 0, size = 34, tone = "ink", align = "left" } = o;
@@ -6125,7 +6251,7 @@ function make19(ctx, t, m) {
       if (size >= 80) {
         const pad = 14 * u;
         const bx = X(x) - gw.w / 2 - pad;
-        const by = Y(y) - gw.h / 2 - pad;
+        const by = gw.top - pad;
         const bh = gw.base + pad - by;
         etch([
           [bx, by],

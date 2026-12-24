@@ -3,6 +3,8 @@
 // sideways or up and down: slants and curves come out as little stairs, and
 // letters are a single stroke with travel lines between them. The knobs turn
 // with the stylus.
+
+import { inked, pieces, unbroken } from "./letters/font.ts";
 import {
   along,
   type Cue,
@@ -10,7 +12,6 @@ import {
   curve,
   ellipse,
   frame,
-  graphemes,
   hash,
   type Look,
   len,
@@ -105,11 +106,18 @@ function make(ctx: any, t: number, m: any): Look {
     const h = size * 0.75 * u;
     const k = h / 6;
     const adv = k * 5.4;
-    const text = graphemes(s.toUpperCase());
-    const w = text.length * adv - k * 1.4;
+    // Letters the alphabet lacks come from a font, a fine line at a time.
+    const f = 1.2 * u;
+    const text = pieces(s, GLYPH).map((r) => {
+      const font = !r.glyph && r.text.trim() ? inked(r.text, Math.round((h * 1.6) / f), 400) : null;
+      return { ...r, font };
+    });
+    const rows = text.flatMap((r) => r.font?.cells.map((c) => c[1] * f) ?? []);
+    const wide = (r: (typeof text)[number]) => (r.font ? r.font.w * f + k * 1.4 - adv : 0);
+    const w = text.length * adv + text.reduce((sum, r) => sum + wide(r), 0) - k * 1.4;
     const left = align === "center" ? X(x) - w / 2 : align === "right" ? X(x) - w : X(x);
     const y0 = Y(y) - h / 2;
-    const base = y0 + h + k * 1.5;
+    const base = y0 + h + rows.reduce((a, b) => Math.max(a, b), 0) + k * 1.5;
     const pts: Pt[] = [[left, base]];
     // Between strokes the stylus drops to a line under the text, slides along it and climbs back up.
     const go = (p: Pt) => {
@@ -119,17 +127,22 @@ function make(ctx: any, t: number, m: any): Look {
       if (last[0] !== p[0]) pts.push([p[0], base]);
       pts.push(p);
     };
-    for (const [i, ch] of text.entries()) {
-      const g0 = GLYPH[ch] ?? GLYPH[ch[0] as string]; // or its base, without the accent
-      const ox = left + i * adv;
-      if (!g0) continue;
-      for (const [j, pair] of g0.split(" ").entries()) {
+    let extra = 0;
+    for (const [i, r] of text.entries()) {
+      const ox = left + i * adv + extra;
+      extra += wide(r);
+      for (const [j, pair] of (r.glyph?.split(" ") ?? []).entries()) {
         const p: Pt = [ox + Number(pair[0]) * k, y0 + Number(pair[1]) * k];
         j ? pts.push(p) : go(p);
       }
+      for (const line of unbroken(r.font?.cells ?? []))
+        for (const [j, [cx, cy]] of line.entries()) {
+          const p: Pt = [ox + cx * f, y0 + h + cy * f];
+          j ? pts.push(p) : go(p);
+        }
     }
     go([left + w, base]);
-    return { pts, w, left, h, base };
+    return { pts, w, base, top: y0 + rows.reduce((a, b) => Math.min(a, h + b), 0) };
   }
 
   function write(s: string, x: number, y: number, o: Cue & { size?: number; align?: string } = {}) {
@@ -217,7 +230,7 @@ function make(ctx: any, t: number, m: any): Look {
       if (size >= 80) {
         const pad = 14 * u;
         const bx = X(x) - gw.w / 2 - pad;
-        const by = Y(y) - gw.h / 2 - pad;
+        const by = gw.top - pad;
         const bh = gw.base + pad - by;
         etch(
           [

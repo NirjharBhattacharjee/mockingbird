@@ -6,6 +6,8 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { graphemes } from "./kit/math.ts";
 import { STYLES } from "./styles/index.ts";
+import { pieces, unbroken } from "./styles/letters/font.ts";
+import { textCells } from "./styles/letters/sampler.ts";
 
 // Every Indic letter here carries a sign and every emoji is several code
 // points, so any one of them coming apart draws something that isn't in the list.
@@ -34,11 +36,12 @@ function fake(name = ""): any {
       check(s, "measures");
       return { width: graphemes(s).length * 10 };
     },
-    getImageData: (_x: number, _y: number, w: number, h: number) => ({
-      width: w,
-      height: h,
-      data: new Uint8ClampedArray(Math.max(0, w * h) * 4),
-    }),
+    getImageData: (_x: number, _y: number, w: number, h: number) => {
+      const data = new Uint8ClampedArray(Math.max(0, w * h) * 4);
+      // One short stroke, so a letter read back from a font has something to it.
+      data.fill(255, 0, 40);
+      return { width: w, height: h, data };
+    },
     createImageData: (w: number, h: number) => own.getImageData?.call(null, 0, 0, w, h),
     [Symbol.toPrimitive]: () => 0,
   };
@@ -165,6 +168,45 @@ test.each(["cross-stitch", "etch-sketch"])("%s keeps a letter that has an accent
     return JSON.stringify(calls);
   };
   expect(drawn("CAFE\u0301 cre\u0300me")).toBe(drawn("CAFE creme"));
+  expect(drawn("CAF\u00C9 cr\u00E8me")).toBe(drawn("CAFE creme"));
+  // A letter outside the table is drawn too, in any script.
+  for (const letter of ["ক্ষ", "क्या", "Ж", "€", "&"]) expect(drawn(letter)).not.toBe(drawn(" "));
+});
+
+test("letters a glyph table lacks go to the font a phrase at a time", () => {
+  expect(pieces("Tea é চা ক্ষেত!", { T: "t", E: "e", A: "a", "!": "x" })).toEqual([
+    { text: "T", glyph: "t" },
+    { text: "E", glyph: "e" },
+    { text: "A", glyph: "a" },
+    { text: " " },
+    { text: "É", glyph: "e" },
+    { text: " " },
+    { text: "চা ক্ষেত" },
+    { text: "!", glyph: "x" },
+  ]);
+});
+
+test("a line that never lifts covers every cell in single steps", () => {
+  // A bar with a leg, a dot over it, and a letter apart.
+  const letter = [0, 1, 2, 3].map((x) => [x, -4] as [number, number]);
+  const cells: [number, number][] = [...letter, [1, -3], [1, -2], [1, -1], [2, -8], [9, -1]];
+  const lines = unbroken(cells);
+  expect(lines.length).toBe(2);
+  expect(lines[0]?.[0]).toEqual([1, -1]);
+  const walked = new Set(lines.flat().map(String));
+  for (const c of cells) expect(walked.has(String(c))).toBe(true);
+  for (const line of lines)
+    for (const [i, [x, y]] of line.slice(1).entries()) {
+      const [a, b] = line[i] as [number, number];
+      expect(Math.max(Math.abs(x - a), Math.abs(y - b))).toBe(1);
+    }
+});
+
+test("cross-stitch works a word from a font as fast as a Latin one", () => {
+  onFake(() => {
+    const latin = textCells("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 2, 9).work;
+    expect(textCells("ক্ষ".repeat(26), 2, 9).work).toBeCloseTo(latin);
+  });
 });
 
 test.each(["ascii-render", "teletext", "vector-arcade", "light-painting"])(
