@@ -4,6 +4,9 @@ import { leave, refused, settled } from "./leftover";
 
 const BEFORE = "Something you asked for before you left this conversation wasn't done.";
 
+/** `no` without being told to wait for an agent that has finished. */
+const unwaited = (no: string) => no.replace(/Wait for the agent to finish[^.]*\.\s*/g, "").trim();
+
 /**
  * One change to the thread's video at a time. It stays busy after the
  * server's yes until the video has been fetched again, so the next change is
@@ -28,6 +31,8 @@ export function useChange(
 ) {
   const latest = useRef(video);
   latest.current = video;
+  const idle = useRef(!working);
+  idle.current = !working;
   // `true` while the request is out; then the video it was answered against.
   const [held, setHeld] = useState<ThreadVideo | true>();
   const [error, setError] = useState<string>();
@@ -70,15 +75,15 @@ export function useChange(
 
   // Being told to wait for the agent is over once it has finished (#1104).
   useEffect(() => {
-    if (!working)
-      setError(
-        (no) => no?.replace(/Wait for the agent to finish[^.]*\.\s*/g, "").trim() || undefined,
-      );
+    if (!working) setError((no) => no && (unwaited(no) || undefined));
   }, [working]);
 
   // What the last editor of this conversation was told no to, said now that someone's back.
   useEffect(() => {
-    void settled(thread).then((no) => no && setError(`${BEFORE} ${no}`));
+    void settled(thread).then((no) => {
+      // The agent may have finished while the person was away.
+      if (no) setError(`${BEFORE} ${idle.current ? unwaited(no) : no}`.trim());
+    });
   }, [thread]);
 
   useEffect(

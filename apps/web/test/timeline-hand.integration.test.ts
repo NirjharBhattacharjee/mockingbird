@@ -413,4 +413,119 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("editing by hand loses not
     await page.until(title);
     expect((await box(page, title)).y).toBeLessThan(at.y - 20);
   }, 30_000);
+
+  /** The page with the title's words in the panel, and ways to type them and read what's said. */
+  const titled = async () => {
+    const page = await open();
+    await rows(page);
+    await page.eval(`${q('[data-row="Text"] button')}.click()`);
+    await page.until(hand("Words"));
+    return {
+      page,
+      type: async (words: string) => {
+        await page.eval(`${hand("Words")}.focus(); ${hand("Words")}.select()`);
+        await page.text(words);
+        await page.eval(
+          `${hand("Words")}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`,
+        );
+      },
+      says: (text: string) =>
+        page.until(`${PANEL}.innerText.includes(${JSON.stringify(text)})`, 5000),
+      panel: () => page.eval<string>(`${PANEL}.innerText`),
+    };
+  };
+
+  test("a drag longer than the save ends where the mouse lets go (#1104)", async () => {
+    const { page } = await titled();
+    const row = await box(page, q('[data-row="Clips"]'));
+    await page.mouse("down", row.left + (row.width * 3) / 96, row.y);
+    await page.mouse("up", row.left + (row.width * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    await page.eval(`${q('[data-row="Text"] button')}.click()`);
+    await page.until(hand("Words"));
+    const start = await versions(page);
+    // The draft the save starts never finishes, so the render stays stale with one on its way.
+    await page.eval("window.slowFake = 100; window.holdFake = true");
+    await page.eval(`${hand("Words")}.focus()`);
+    // One letter more, so the title stays the shape it was and its middle says where it went.
+    await page.eval(`${hand("Words")}.setSelectionRange(999, 999)`);
+    await page.text("!");
+    await page.eval(`${title}.scrollIntoView({ block: "center" })`);
+    const at = await box(page, title);
+    // How far down the picture the title is: the panel may move under it as the words save.
+    const down = async () => (await box(page, title)).y - (await box(page, q("[data-picture]"))).y;
+    const from = await down();
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x, at.y + 20);
+    await saved(page, start);
+    await Bun.sleep(300);
+    expect(await page.eval<boolean>(`!!${title}`)).toBe(true);
+    expect(await versions(page)).toBe(start + 1);
+    await page.mouse("move", at.x, at.y + 60);
+    await page.mouse("up", at.x, at.y + 60);
+    await saved(page, start + 1);
+    await page.eval("delete window.holdFake");
+    await page.until(title);
+    await Bun.sleep(300);
+    expect(Math.abs((await down()) - (from + 60))).toBeLessThan(4);
+  }, 30_000);
+
+  test("a mark that goes away while it's dragged saves nothing (#1104)", async () => {
+    const page = await open();
+    await rows(page);
+    const row = await box(page, q('[data-row="Clips"]'));
+    await page.mouse("down", row.left + (row.width * 3) / 96, row.y);
+    await page.mouse("up", row.left + (row.width * 3) / 96, row.y);
+    const title = q('[data-mark="text"][data-id="x1"]');
+    await page.until(title);
+    const start = await versions(page);
+    await page.eval(`${title}.scrollIntoView({ block: "center" })`);
+    const at = await box(page, title);
+    await page.mouse("down", at.x, at.y);
+    await page.mouse("move", at.x, at.y - 40);
+    // The player moves to a later clip, past the title's end.
+    await page.eval(`${bar("Clips", "Why Lisbon")}.click()`);
+    await page.until(`!${title}`);
+    await page.mouse("up", at.x, at.y - 40);
+    await Bun.sleep(500);
+    expect(await versions(page)).toBe(start);
+  }, 30_000);
+
+  test("clearing the field keeps the refused words, which were never sent (#1104)", async () => {
+    const { page, type, says, panel } = await titled();
+    await page.eval("window.refuseEdit = true");
+    await type("FIRST");
+    await says("Not saved: “FIRST”");
+    await page.until(`!${hand("Words")}.disabled`);
+    await type(" ");
+    await says("A text needs words");
+    expect(await panel()).toContain("Not saved: “FIRST”");
+  }, 30_000);
+
+  test("words refused while the captions are picked are said when the text is (#1104)", async () => {
+    const { page, type, says } = await titled();
+    await page.eval("window.holdEdit = true");
+    await type("FIRST");
+    await page.eval(`${q('[data-row="Captions"] button')}.click()`);
+    await page.until(`!${hand("Words")}`);
+    await page.eval("window.refuseEdit = true; delete window.holdEdit");
+    await says("That change couldn't be saved.");
+    await page.eval(`${q('[data-row="Text"] button')}.click()`);
+    await says("Not saved: “FIRST”");
+  }, 30_000);
+
+  test("an older send's no leaves the newer words, and their save ends it (#1104)", async () => {
+    const { page, type, says, panel } = await titled();
+    await page.eval("window.slowFake = 500; window.holdEdit = true");
+    await type("FIRST");
+    await Bun.sleep(100);
+    await type("SECOND");
+    await page.eval("window.refuseEdit = true; delete window.holdEdit");
+    await says("Not saved: “FIRST”");
+    expect(await value(page, "Words")).toBe("SECOND");
+    await page.until(`!${PANEL}.innerText.includes("Not saved")`, 5000);
+    expect(await panel()).not.toContain("Not saved");
+    expect(await value(page, "Words")).toBe("SECOND");
+  }, 30_000);
 });

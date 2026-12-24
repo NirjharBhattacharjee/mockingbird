@@ -1,11 +1,21 @@
 import type { Bar, HandOp, Timeline } from "@mockingbird/wire";
 import { ArrowLeft, ArrowRight, CircleAlert, Scissors, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { move, remove, SIZE, secondsOf, show, sizeTo, split, startSound, trimTo } from "@/lib/hand";
 import { whenAnswered } from "@/lib/use-change";
 import { Button } from "../ui/button";
 import { Field, TOUCH } from "./field";
 import { FontList } from "./text-style";
+
+/** Words a save refused, by video and text id. */
+type Lost = Record<string, string | undefined>;
 
 /** The rows something can be selected on. */
 export type Kind = "clip" | "text" | "overlay" | "sound";
@@ -40,6 +50,8 @@ export function Inspector(props: {
    */
   locked: boolean;
   onOps: (ops: HandOp[]) => void;
+  /** Kept above, so a no that comes while something else is picked is still said. */
+  lost: [Lost, Dispatch<SetStateAction<Lost>>];
 }) {
   const { kind, bar, tl, disabled, locked, onOps } = props;
   const hint = useId();
@@ -71,7 +83,8 @@ export function Inspector(props: {
   const [sent, setSent] = useState<{ id: string; text: string }>();
   // Words the server refused, such as because the agent had just started: the field goes back to
   // what's saved, and they're said here until the next words are sent, to be copied (#1104).
-  const [lost, setLost] = useState<{ id: string; text: string }>();
+  const [lost, setLost] = props.lost;
+  const key = `${tl.name}/${bar.id}`;
   useEffect(() => {
     if (disabled) return;
     setFieldOut(false);
@@ -157,25 +170,31 @@ export function Inspector(props: {
           disabled={locked}
           {...flag("Words")}
           onCommit={(text) => {
-            setLost(undefined);
             const words = { id: bar.id, text };
+            const unsaid = (to?: string) => setLost((all) => ({ ...all, [key]: to }));
             whenAnswered(
               (ok) => {
-                if (ok) return;
-                setSent(undefined);
-                setLost(words);
+                // Saved, so what an earlier send of this text lost is past.
+                if (ok) return unsaid();
+                // A later send may be waiting: the field keeps showing that one.
+                setSent((now) => (now === words ? undefined : now));
+                unsaid(text);
               },
               () => {
-                if (ask("Words", show(bar, { text }, undefined, disabled))) setSent(words);
+                if (!ask("Words", show(bar, { text }, undefined, disabled))) return;
+                setSent(words);
+                unsaid();
               },
             );
           }}
         />
       )}
-      {kind === "text" && lost?.id === bar.id && (
+      {kind === "text" && lost[key] !== undefined && (
         <p role="alert" className="flex items-start gap-2 text-sm">
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          <span className="min-w-0 break-words whitespace-pre-wrap">Not saved: “{lost.text}”</span>
+          <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
+            Not saved: “{lost[key]}”
+          </span>
         </p>
       )}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2">

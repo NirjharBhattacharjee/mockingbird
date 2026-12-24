@@ -47,6 +47,8 @@ export function MarkButton(props: {
   disabled: boolean;
   onPick: (to?: { kind: Mark["kind"]; id: string }) => void;
   onOps: (ops: HandOp[]) => void;
+  /** A drag began or ended: the mark mustn't be taken away while it's held (#1104). */
+  onHold: (held: boolean) => void;
 }) {
   const { mark, pic, selected } = props;
   // Where it's being dragged or nudged to. The ref is the same, for the timer and the pointer.
@@ -65,7 +67,9 @@ export function MarkButton(props: {
   useEffect(
     () => () => {
       clearTimeout(timer.current);
-      if (pending.current) live.current.onOps(place(live.current.mark, pending.current));
+      // Never a drag's: that's a place it was only passing through.
+      if (drag.current) live.current.onHold(false);
+      else if (pending.current) live.current.onOps(place(live.current.mark, pending.current));
     },
     [],
   );
@@ -84,6 +88,7 @@ export function MarkButton(props: {
   const drop = () => {
     if (!drag.current) return;
     drag.current = undefined;
+    props.onHold(false);
     // Let go over the mark, it still gets a click: the selection stays as it was.
     spent.current = true;
     show(undefined);
@@ -132,6 +137,7 @@ export function MarkButton(props: {
         if (e.button !== 0 || (!selected && e.pointerType !== "mouse")) return;
         const grip = (e.target as HTMLElement).closest("[data-corner]") ? "size" : "move";
         drag.current = { grip, x: e.clientX, y: e.clientY, far: false, free: !fixed };
+        props.onHold(true);
         // The pointer keeps the mark while it's down, and the arrow keys go to it after.
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.focus();
@@ -153,6 +159,7 @@ export function MarkButton(props: {
       onPointerUp={(e) => {
         const d = drag.current;
         drag.current = undefined;
+        if (d) props.onHold(false);
         if (!d?.far) return;
         spent.current = true;
         // Begun while nothing could be changed. If the agent began mid-drag, `onOps` refuses it.

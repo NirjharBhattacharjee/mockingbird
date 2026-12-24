@@ -27,6 +27,13 @@ test.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)(
       await page.until(faces);
       await page.until("window.asked.videos === 1");
 
+      // A no from before the person left doesn't say to wait for an agent that has finished.
+      const returned = `document.querySelector("[data-returned]").textContent`;
+      await page.until(returned);
+      expect(await page.eval<string>(returned)).toBe(
+        "Something you asked for before you left this conversation wasn't done.",
+      );
+
       // The arrows on Size stop at the sizes a text can have.
       const arrows = (key: string) =>
         page.eval<string>(`(async () => {

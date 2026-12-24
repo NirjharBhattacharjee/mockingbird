@@ -1,8 +1,9 @@
 import type { LibraryItem, ServerMessage } from "@mockingbird/wire";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Inspector } from "../src/components/video/inspector";
 import { type Workspace, WorkspaceContext } from "../src/lib/context";
+import { leave } from "../src/lib/leftover";
 import type { Transport } from "../src/lib/transport";
 import { useChange } from "../src/lib/use-change";
 import { useVideo } from "../src/lib/use-video";
@@ -45,6 +46,7 @@ function Changes() {
 
 function Page({ project }: { project: string }) {
   useVideo(t, "t1", "a");
+  const lost = useState<Record<string, string | undefined>>({});
   return (
     <Inspector
       kind="text"
@@ -56,16 +58,30 @@ function Page({ project }: { project: string }) {
       disabled={false}
       locked={false}
       onOps={() => {}}
+      lost={lost}
     />
   );
 }
 
 const root = createRoot(document.body.appendChild(document.createElement("div")));
+/** The editor of a conversation left with a no to be said, the agent idle by now. */
+function Returned() {
+  const video = useMemo(() => ({}) as Parameters<typeof useChange>[0], []);
+  const { error } = useChange(video, () => {}, "t8");
+  return <p data-returned>{error}</p>;
+}
+leave(
+  "t8",
+  Promise.reject(new Error("Wait for the agent to finish before changing the video by hand.")),
+  [],
+);
+
 const show = (project: string) =>
   root.render(
     <WorkspaceContext value={{ t } as Workspace}>
       <Page project={project} />
       <Changes />
+      <Returned />
     </WorkspaceContext>,
   );
 Object.assign(window, {
