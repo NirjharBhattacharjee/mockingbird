@@ -2,7 +2,7 @@
  * A reference match from files (#561, docs/COLOUR.md §8): reads the
  * reference's shots and the clip through `inspect/samples.ts`, runs
  * `matchSamples`, and saves the LUT it makes to the library. `color_match`
- * (F5) and the colour tab's Match (F6) call it.
+ * and the colour tab's Match call it.
  */
 import {
   correction,

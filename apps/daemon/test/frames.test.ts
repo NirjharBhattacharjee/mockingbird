@@ -6,9 +6,10 @@ import { fineClock } from "../src/clock.ts";
 import { DENSE, denseLimit, frames, oncePass } from "../src/inspect/frames.ts";
 
 test("close stills come from one pass that numbers each still (#326)", () => {
-  expect(oncePass(2, "/t/stills.txt")).toBe(
-    "select='gte(t,ld(0)*2-0.000001)*st(0,floor((t+0.000001)/2)+1)'," +
-      "setpts='floor((T+0.000001)/2)/TB',settb=1,metadata=add:still:1,metadata=print:file=/t/stills.txt",
+  const at = (t: string) => `(round((${t}+3)*10)/10+${-4 + (0.5 - 1e-6) / 10})`;
+  expect(oncePass(2, "/t/stills.txt", { rate: 10, start: 0 }, 4, 3)).toBe(
+    `select='gte(${at("t")},ld(0)*2)*st(0,floor(${at("t")}/2)+1)',` +
+      `setpts='floor(${at("T")}/2)/TB',settb=1,metadata=add:still:1,metadata=print:file=/t/stills.txt`,
   );
 });
 

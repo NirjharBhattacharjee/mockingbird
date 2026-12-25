@@ -1,5 +1,5 @@
 /**
- * Colour metrics (#564, docs/COLOUR_PLAN.md F4): one picture's read in
+ * Colour metrics (#564): one picture's read in
  * Oklab, and a clip against a reference (docs/COLOUR_RESEARCH.md §8). The
  * same samples give the same numbers on every run.
  */

@@ -1,6 +1,5 @@
 /**
- * Small, seeded statistics the match and the metrics share
- * (docs/COLOUR_PLAN.md, foundation): a PRNG, quantiles, robust spread,
+ * Small, seeded statistics the match and the metrics share: a PRNG, quantiles, robust spread,
  * weighted k-means and fixed directions on the sphere. The same input gives
  * the same output on every run, so a match's LUT hashes the same.
  */
