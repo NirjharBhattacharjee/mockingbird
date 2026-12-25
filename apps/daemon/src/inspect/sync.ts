@@ -8,6 +8,7 @@
 import { onClock, soundInput, TRACK } from "@mockingbird/audio";
 import { spawn } from "@mockingbird/motion/children";
 import { sounded } from "./probe.ts";
+import { oneClock } from "./stream.ts";
 
 /** Envelope hop, in seconds: 10 ms. */
 const HOP = 0.01;
@@ -21,7 +22,8 @@ async function samples(
   from: number,
   seconds: number,
 ): Promise<Float32Array> {
-  const { input, cut, after } = await soundInput(path, { from, to: from + seconds });
+  const file = await oneClock(path);
+  const { input, cut, after } = await soundInput(file, { from, to: from + seconds });
   const proc = spawn(
     [
       ...["ffmpeg", "-nostdin", "-v", "error", ...input],
