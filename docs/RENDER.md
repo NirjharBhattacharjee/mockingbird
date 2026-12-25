@@ -67,10 +67,12 @@ made BT.709 before a mask or a filter that takes no RGB. A JPEG is BT.601. Left 
 itself, ffmpeg uses BT.601 at those places, and a graded red came out 255, 46, 0.
 Log footage is read by its curve, whatever its tag: the first grade a clip meets,
 its own or a layer's over it, says whether it's log. A file with no tag is never
-guessed BT.601 from its size. An insert over a clip with no tag needs the same with
-no grade (#1138): ffmpeg made a PNG's red 255, 24, 0 there. So every clip with no tag
-in that edit is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
-When the first clip is BT.601 the file is too, the PNG is right in it, and no clip changes.
+guessed BT.601 from its size. An insert, a caption or a text over a clip with no tag
+needs the same with no grade (#1138, #1212): ffmpeg made a red 255, 24, 0 there. So does
+an edit where only some clips have a tag, whose colours it changed. So every clip with no tag
+in those edits is labelled, a BT.601 one is made BT.709, and the file is tagged BT.709.
+When the first clip is BT.601 the file is too, what's laid over it is right, and nothing changes.
+The labelled clips are encoded, and a BT.709 one beside them can still be copied (#166).
 A video laid over an edit that has no tag is read as BT.709 whatever is under it (#1225).
 
 **See-through inserts.** ffmpeg's own VP9 and VP8 decoders leave out a WebM's

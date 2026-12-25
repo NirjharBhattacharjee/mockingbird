@@ -12,6 +12,9 @@ The match now runs as a global match, by region where it helps, then the
 old colour transfer as a residual, after color-grade-ai's `match_grade.py`
 (MIT, see [NOTICE.md](../NOTICE.md)).
 
+Reimplement from the papers and copy no code: color-matcher is GPL-3.0 and
+Neural Preset's code is CC BY-NC-SA.
+
 ## 1. A global match in a closed loop
 
 `globalMatch` in `packages/grade/src/match-global.ts` moves a few numbers

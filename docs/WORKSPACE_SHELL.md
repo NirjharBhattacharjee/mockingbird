@@ -146,15 +146,15 @@ CSS is Latte or Mocha (by the system's light or dark) before any is set.
 
 `themes/catppuccin.css` holds the four flavours' 26 values each, from
 catppuccin/palette 1.8.0, as `--ctp-*`, with the MIT licence beside it in
-`themes/CATPPUCCIN_LICENSE`. `index.css` maps the page's tokens onto them
-as the plan's table says, with one change: muted text is `subtext1`, not
+`themes/CATPPUCCIN_LICENSE`. `index.css` maps the page's tokens onto them.
+muted text is `subtext1`, not
 `subtext0`, and the muted, secondary and accent surfaces are one colour:
 `crust` in Latte and `surface0` in the dark flavours. That keeps body and
 muted text at 4.5:1 or better on every surface they're drawn on, a hovered
 or picked row included (`subtext0` on `surface0` is 3.2:1 in Latte, and
 `subtext1` on Frappé's `surface1` 3.92:1). A picked row is told apart by a
 bar in the primary colour as well. `test/themes.test.ts` checks
-the 104 values against the plan and every pair the page draws, in the four
+the 104 values against the palette's own table and every pair the page draws, in the four
 flavours and Classic. `themes/classic.css` sets the tokens itself. Every
 element with a `data-theme` gets its theme's tokens, so a swatch can show a
 flavour inside a page in another. `--dock` (crust) colours the rail.

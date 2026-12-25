@@ -22,7 +22,6 @@ import { newThread, projectId, threads, versions } from "@mockingbird/versions";
 import { adoptProject } from "../src/workspace/adopt.ts";
 import { importFile, kindOf, library } from "../src/workspace/library.ts";
 import {
-  addVideo,
   createProject,
   findProject,
   threadsHome,
@@ -84,14 +83,11 @@ test("a new project has its folders, a first video and a version, and is listed"
 
 test("a name or a video that can't be made is a refusal in words, not an error to log", () => {
   const ws = db(temp());
-  const p = createProject(ws, "Names", temp());
   const refused = (run: () => unknown, message: string) => {
     expect(run).toThrow(Refuse);
     expect(run).toThrow(message);
   };
   refused(() => createProject(ws, "///", temp()), "Give the project a name.");
-  refused(() => addVideo(p.dir, ":::"), "Give the video a name.");
-  refused(() => addVideo(p.dir, "Names"), "There's already a video called Names.");
 });
 
 test("a name too long for a folder is refused in words, and nothing is made (#412)", () => {

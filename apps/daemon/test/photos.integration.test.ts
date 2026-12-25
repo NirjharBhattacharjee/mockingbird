@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GRADE_DEFAULTS } from "@mockingbird/grade";
+import { graded } from "@mockingbird/grade/bake";
 import type { Imported, Library, State } from "@mockingbird/wire";
 import { matchFiles } from "../src/colour/match.ts";
 import { frames } from "../src/inspect/frames.ts";
@@ -59,6 +61,11 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
     near(pixel(file, 0.75, 0.2, t), [220, 60, 30], off);
     near(pixel(file, 0.25, 0.8, t), [40, 180, 30], off);
     near(pixel(file, 0.75, 0.8, t), [40, 60, 30], off);
+  };
+  /** The logo's still: mid grey where it's clear, its red beside it. */
+  const onGrey = (file: string) => {
+    near(pixel(file, 0.25, 0.5), [128, 128, 128], 4);
+    near(pixel(file, 0.8, 0.5), [200, 60, 40], 14);
   };
   const size = (file: string) =>
     Bun.spawnSync([
@@ -130,10 +137,26 @@ describe.skipIf(!process.env.MOCKINGBIRD_INTEGRATION)("photos ffmpeg reads as vi
       for (const every of [undefined, 1]) {
         const said = await frames(at(name), every ?? 60);
         expect(said).toStartWith("[00:00] ");
-        expect(said.split("\n")).toHaveLength(1);
-        if (name === "phone.heic") standing(said.slice(8), 14);
+        const [still = "", ...more] = said.split("\n");
+        if (name === "phone.heic") {
+          expect(more).toEqual([]);
+          standing(still.slice(8), 14);
+        } else expect(more).toEqual([expect.stringContaining("drawn mid grey")]);
+        if (name === "logo.avif") onGrey(still.slice(8));
       }
+    // Its sheet is that one still, grey where the photo is clear.
+    const [first = ""] = (await frames(at("logo.avif"), 0.04, { sheet: true })).split("\n");
+    expect(first).toContain("sheet.jpg: 1 stills from 00:00");
+    near(pixel(first.split(": 1 stills")[0] ?? "", 0.25, 0.4), [128, 128, 128], 4);
     await expect(frames(at("phone.heic"), 1, { from: 2 })).rejects.toThrow("No stills from 2s");
+  });
+
+  test("a page's still of a see-through photo is grey where it's clear (#997)", async () => {
+    const home = at("grey-home");
+    const grade = graded(GRADE_DEFAULTS, undefined, { width: 64, tag: "s" });
+    for (const by of [undefined, grade])
+      onGrey((await still(home, at("logo.avif"), 0, 64, by)) ?? "");
+    standing((await still(home, at("phone.heic"), 0, 128)) ?? "", 14);
   });
 
   test("an SVG insert says what to do", async () => {

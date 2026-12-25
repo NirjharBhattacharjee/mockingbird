@@ -18,10 +18,11 @@ template nor the kit: plain HTML, CSS, SVG, canvas or WebGL all work, and
 
 ## The workflow
 
-1. **Cut first.** `render` makes the cut: clips, framing (`split` for a
-   screen and a face), b-roll `inserts`, music. Leave out its `captions` and
-   `texts`; the kit draws them.
-2. **Caption speech when needed.** `captions` with the same clips and `perCue: 3` gives SRT
+1. **Cut first.** `edit` makes the project: clips, framing (`split` for a
+   screen and a face), b-roll, music. Leave out `captions` and texts, which the
+   kit draws, then `render`.
+2. **Caption speech when needed.** `captions` with the `project` and
+   `perCue: 3` gives SRT
    timed to the cut with the spoken word `*marked*`. It's `motion`'s
    `captions`, and the pages read it as `m.cues`. Silent product footage
    uses the shot ledger and brief instead.
@@ -64,7 +65,7 @@ template nor the kit: plain HTML, CSS, SVG, canvas or WebGL all work, and
    beats, at their own volumes. Only sounds marked `duck: true`, like music,
    drop while someone speaks. The first `motion` call asks for Chrome if it isn't
    there: `mockingbird models pull chrome`.
-7. **Review**: `frames` over the result, then the **reviewer** agent.
+7. **Review**: `frames` with `sheet: true`, then the **reviewer** agent.
 
 Without a video, `motion` with `size` and `duration` makes graphics on their
 own: run the explainer template with no footage to make a title sequence or
