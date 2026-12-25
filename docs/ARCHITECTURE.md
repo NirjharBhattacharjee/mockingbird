@@ -280,11 +280,11 @@ the same function. The old `data.db` is migrated: its words stay, learned
 ones included, and the dictation tables go ([DATABASE.md](./DATABASE.md)).
 
 **When the stub goes:** `agent.ts`, `retire.ts` and the `retire` step in
-`install.sh` and `mockingbird uninstall` stay in every 0.x release and are
-deleted in v1.0.0. A Mac that skips straight from v0.3.2 to v1.0.0 would keep
-a launchd agent pointing at a missing file and a changed Fn setting, so the
-v1.0.0 release notes tell anyone on v0.3.2 or earlier to install v0.4.2
-first (it retires dictation on install), or to run
+`install.sh` and `mockingbird uninstall` were to be deleted in v1.0.0, and
+v1.0.0 still ships them. They go in a later release, whose notes will warn:
+a Mac that skips straight from v0.3.2 to it would keep a launchd agent
+pointing at a missing file and a changed Fn setting. Anyone on v0.3.2 or
+earlier can install v0.4.2 first (it retires dictation on install), or run
 `launchctl bootout gui/$(id -u)/com.mockingbird.agent`,
 `rm ~/Library/LaunchAgents/com.mockingbird.agent.plist`,
 `lsregister -u ~/.mockingbird/bin/mockingbird.app` (from
