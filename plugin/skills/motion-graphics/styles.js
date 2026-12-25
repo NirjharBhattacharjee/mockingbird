@@ -3380,11 +3380,12 @@ function make9(ctx, t0, m) {
       slammed(x0 + bw, Y(y), at + dur, () => tape(x0 + bw, Y(y) + 4 * u, 0.7, 36));
     },
     stat(s, x, y, o = {}) {
-      const { at = 0, dur = 1, count, size = 90, sub, tone = "ink" } = o;
+      const { at = 0, dur = 1, count, size = 90, sub } = o;
       if (t < at)
         return;
       const value = count ? counting(t, at, dur, count) + s : s;
-      const seed = Number.parseInt(value.replace(/\D/g, ""), 10) || 0;
+      const cut = count && RTL.test(value) ? counting(1, 0, 1, count) + s : value;
+      const seed = Number.parseInt(cut.replace(/\D/g, ""), 10) || 0;
       const w = ransom(value, X(x), Y(y), size, {
         align: "center",
         seed: seed * 1.37 + 5,

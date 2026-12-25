@@ -215,7 +215,7 @@ is brought to SDR first ([MCP.md, HDR sources](./MCP.md#hdr-sources)), so grade 
   kept as a one-frame FFV1 `.mkv` in `<home>/cache/frames/`, apart from the
   stills. Each new grade of that moment runs only the LUT and the scale on
   it. The JPEGs are kept in `<home>/cache/stills/` by the frame and the
-  filter, which names the LUT's hash. A bad grade is a 400.
+  filter, which names the LUT's hash. A bad grade is a 400, one whose LUT is gone a 422.
 - **The LUT route**, `GET /api/lut?grade=<JSON>` (`workspace/grade.ts`
   `lutOf`), answers the text of the `.cube` `render` and the still read, a
   pending match's LUT included (§11), from memory: it writes no file (#891).

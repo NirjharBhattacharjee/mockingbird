@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { loadAudio, onClock, type PcmAudio, soundInput, TRACK } from "@mockingbird/audio";
+import {
+  loadAudio,
+  onClock,
+  type PcmAudio,
+  sawTracks,
+  soundInput,
+  TRACK,
+  tracksOf,
+} from "@mockingbird/audio";
 import { callSignal, spawn } from "@mockingbird/motion/children";
 import type { Word } from "@mockingbird/timeline";
 import { probe } from "../inspect/probe.ts";
@@ -67,7 +75,14 @@ export function uncovered(needed: Span[], covered: Span[]): Span[] {
  * cover. `language` is the one detected for it on auto, and `model` the one
  * that heard it, kept so every later stretch is heard the same way.
  */
-type Heard = { covered: Span[]; words: Word[]; gaps: Span[]; language?: string; model?: string };
+type Heard = {
+  covered: Span[];
+  words: Word[];
+  gaps: Span[];
+  language?: string;
+  model?: string;
+  tracks?: number;
+};
 
 /**
  * The silences in `source` from `from` to `to` seconds: 80 ms or more under
@@ -240,7 +255,10 @@ export async function sourceWords(
           return mine;
         };
         try {
-          if ((await probe(source)).audio) {
+          const info = await probe(source);
+          // Kept with the words, so a later call says it with no ffprobe (#1100).
+          heard.tracks = await tracksOf(source);
+          if (info.audio) {
             const before = heard.covered;
             const fresh = (middle: number, s: Span) =>
               middle >= s.from &&
@@ -294,6 +312,7 @@ export async function sourceWords(
           await (mine as Engines | undefined)?.close();
         }
       });
+      if (heard.tracks !== undefined) sawTracks(source, heard.tracks);
       // Names are fixed as English ones only when the words are English.
       const spoken = heard.language ?? language;
       const spell = spellerFor(spoken);
