@@ -272,10 +272,11 @@ encode after tags the file SDR. That covers a render's video `inserts` as
 well as its clips. In an edit that mixes HDR and SDR sources, the SDR clips
 are labelled BT.709 too, so the file is tagged whichever clip comes first. A
 BT.601 one is made BT.709 (#1080). An SDR-only render keeps its source's tags,
-untagged or not, unless something in it has a `grade`: then it's BT.709. The parts
-of an untagged SD file that the grade leaves alone keep their values, but a player
-that would have guessed BT.601 for a file with no tag now shows them as BT.709, a
-little different.
+untagged or not, unless something in it has a `grade`, or an insert is over an edit
+that has a clip with no tag and doesn't start with a BT.601 one (#1138): then it's
+BT.709. The parts of an untagged SD file that the grade or insert leaves alone keep
+their values, but a player that would have guessed BT.601 for a file with no tag now
+shows them as BT.709, a little different.
 
 `motion` converts an HDR `path` the same way before the page sees it or it's
 drawn under, and tags its output BT.709, a transparent `alpha` page included.

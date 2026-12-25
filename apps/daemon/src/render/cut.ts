@@ -10,7 +10,7 @@ import { checkEffects } from "../effects/filters.ts";
 import type { Mask } from "../effects/masks.ts";
 import { isSubject, unmaskSubjects } from "../effects/subject.ts";
 import { BT709, toSdrFor } from "../inspect/hdr.ts";
-import { gradedAs, is601, TO_709, to709 } from "../inspect/matrix.ts";
+import { gradedAs, is601, needs709, TO_709, to709 } from "../inspect/matrix.ts";
 import { firstAfter, heldFrom, probe, SQUARE } from "../inspect/probe.ts";
 import { trimCache } from "../install/cache.ts";
 import { mockingbirdHome, requireFile } from "../runtime.ts";
@@ -194,13 +194,15 @@ async function renderCut(
   const hdr = clips.some((c) => of(c).transfer);
   // A grade is BT.709, so the clips it's on, beside or under are read as that, or made it (#1080).
   const graded = [...clips, ...inserts, ...adjust].some((c) => gradedAs(c.effects));
+  // So is an edit with a picture over a clip with no tag (#1138).
+  const under = !!inserts.length && needs709(clips.map((c) => of(c).matrix));
   const { starts } = timeline(clips);
   const as709 = (c: Clip, i: number) => {
     const from = starts[i] as number;
     const over = adjust.filter((a) => a.from < from + lengthOf(c) && a.to > from);
     const as = gradedAs(c.effects, ...over.map((a) => a.effects));
     if (hdr) return is601(of(c).matrix) && as !== "log" ? `${TO_709},${BT709}` : BT709;
-    return graded ? to709(of(c).matrix, as === "tag") : undefined;
+    return graded || under ? to709(of(c).matrix, graded ? as === "tag" : under) : undefined;
   };
   const shaped = clips.map((c, i) => ({
     ...c,
@@ -263,7 +265,7 @@ async function renderCut(
     if (c.sound) c.sound = { ...c.sound, to: Math.min(c.sound.to, end) };
   }
   const [laid, layers, lines] = [inserts.map(on.layer), adjust.map(on.layer), texts.map(on.layer)];
-  const placed = await Promise.all(laid.map((i) => read(i, graded || hdr)));
+  const placed = await Promise.all(laid.map((i) => read(i, graded || hdr || under)));
   // A split takes its areas from one picture, so its clips are brought to the first's size.
   const frameSize = split ? source.size : (size ?? source.size);
   const bare =
