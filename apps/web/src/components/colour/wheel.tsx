@@ -125,7 +125,8 @@ export function Puck(props: {
           drag.current = { x: e.clientX, y: e.clientY, px: x, py: y, fine: e.shiftKey };
         } else fromPointer(e.clientX, e.clientY, e.shiftKey);
       }}
-      onPointerUp={() => {
+      // Let go, or taken away: the system cancels a touch without a pointerup (#956).
+      onLostPointerCapture={() => {
         if (!drag.current) return;
         drag.current = null;
         props.onCommit();
